@@ -37,9 +37,10 @@ If you don't want `HostAdapter`, this library is not for you. There are many oth
 - `TaskRequest` deferred (only file loading via `LoadRequest` / `CompletedLoad` in v1)
 - Streamed BGM deferred (parallel to `TaskRequest`); v1 plays sounds fully decoded into memory
 - Content loading uses **seekable streams**: `CompletedLoad` carries a `Box<dyn ReadSeek + 'static>` so archive helpers (SFF/SND) can extract individual entries without buffering the whole file. The `Send` bound is gated by the `multi_thread_loaders` cargo feature (default-on for native; off for wasm/web)
-- Typed per-item mutations (`update_sprite`, `update_indexed_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
+- Unified sprite item API: `SpriteSource` accepts `ImageId`, `AtlasRegionId`, or `PaletteVariantId`; indexed/palette behavior stays at the resource level, not as a separate item kind
+- Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable, deterministic draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`.
-- **Cascading + idempotent** resource destruction; stale IDs return `Err(StaleHandle)` from any subsequent call (never panic)
+- **Cascading + idempotent** resource destruction; non-idempotent operations on stale IDs return `Err(StaleHandle)` (never panic)
 - Framework-level audio resources (`SoundId`, `PlaybackHandle`, `AudioGroupId`) with **built-in decoders** for `Pcm16`, `Wav`, `OggVorbis`, and `Mp3`. Decoder backends are a **platform-internal implementation detail** — native targets bundle pure-Rust decoders; wasm/web bridges to the browser's `AudioContext.decodeAudioData` (no MP3 decoder shipped in the wasm binary). The user-facing `AudioFormat` and `create_sound` API is identical on every platform; on async-decode platforms (wasm), `AudioEvent`s targeting a still-decoding sound are queued internally and applied as soon as it becomes audible.
 - **Singleton output `Viewport`** configured on `Renderer` at construction; not a runtime resource
 - `Audio` is configured with `AudioConfig { sample_rate, tick_rate_hz, channels }` at construction; an internal fixed-point accumulator handles fractional samples per tick deterministically
@@ -269,7 +270,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
     - `destroy_indexed_image(img)` invalidates all `PaletteVariantId`s derived from it.
     - `destroy_group(group)` stops all members (like `AudioEvent::StopGroup`) and invalidates the group ID; member `SoundId`s themselves are not destroyed.
 3. **Idempotent destroy.** Destroying an already-destroyed or unknown ID returns `Ok(())`. Useful for the M.U.G.E.N helper which can tear down a screen by destroying its parent layer without first checking whether each child is still alive. `AudioEvent::Stop` on a finished/unknown `PlaybackHandle` is also a no-op (the sound is already gone).
-4. **Stale IDs never panic.** Any other operation on a destroyed/unknown ID returns `Err(StaleHandle)`:
+4. **Stale IDs never panic.** Any non-idempotent operation on a destroyed/unknown ID returns `Err(StaleHandle)`:
     ```rust
     renderer.destroy_layer(menu_layer)?;          // wipes children
     renderer.destroy_layer(menu_layer)?;          // Ok — idempotent
@@ -419,7 +420,7 @@ sync()        → audio.create_sound / audio.destroy_sound, etc.
 
 `anyhow::Error` everywhere for rich error context and easy `?` propagation. The framework defines a few well-known concrete errors (using `thiserror`) that callers can downcast and pattern-match on without parsing strings:
 
-- `StaleHandle { kind: HandleKind, id: u64 }` — using a destroyed/unknown ID.
+- `StaleHandle { kind: HandleKind, id: u64 }` — using a destroyed/unknown ID in a non-idempotent operation.
 - `LoadFailed { id: LoadRequestId, source: anyhow::Error }` — host runner could not fulfill a load.
 - `DecodeFailed { format: AudioFormat, source: anyhow::Error }` — built-in decoder rejected the bytes.
 
@@ -522,7 +523,7 @@ renderer.update_palette_variant(team_red, new_red_palette)?;
 
 ### 3.2 Updating Items — Typed Mutations
 
-Each item kind has its own typed mutation struct and `update_*` method. The compiler keeps you from setting `palette_row` on a text item, etc. Batching/optimization happens **internally** in the renderer.
+Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is RGBA, atlas-backed, or palette-backed; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer.
 
 ```rust
 // Sprite
@@ -533,10 +534,10 @@ m.set_color_mod(Color::rgba(255, 200, 200, 255));
 m.set_z(10);                                // within-layer ordering
 renderer.update_sprite(item_id, m)?;
 
-// Indexed sprite (only this method accepts palette_row)
-let mut m = IndexedSpriteMutation::new(item_id);
-m.set_palette_row(7);
-renderer.update_indexed_sprite(item_id, m)?;
+// Sprite source swap (e.g. switch to a different palette variant)
+let mut m = SpriteMutation::new(item_id);
+m.set_source(SpriteSource::PaletteVariant(team_blue));
+renderer.update_sprite(item_id, m)?;
 
 // Mesh
 let mut m = MeshMutation::new(item_id);
@@ -556,7 +557,8 @@ renderer.set_layer_transform(layer_id, transform)?;
 
 **Key points:**
 - Each item type has its own `update_*` method + mutation struct.
-- Type-safe (you can't set invalid properties on the wrong item type).
+- Palette-backed sprites share the same transform/blend/clip logic as RGBA sprites.
+- Palette operations stay on `PaletteVariantId` resources; sprite items just point at a drawable source.
 - The renderer can batch/optimize internally if desired.
 - Game code stays simple and readable.
 
@@ -582,7 +584,9 @@ let bg_sprite = renderer.create_sprite(
 
 ### 3.4 Creating Sprites
 
-`create_sprite` takes a `SpriteSource` (any of the three drawable kinds) plus a `SpriteInit` whose fields mirror `SpriteMutation`'s — so creation and update use the same vocabulary.
+`create_sprite` takes a `SpriteSource` plus a `SpriteInit` for per-item state. `SpriteMutation` can update the source and the same per-item state, so creation and update use one vocabulary.
+
+**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is converted to a `PaletteVariantId`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
 
 ```rust
 pub enum SpriteSource {
@@ -672,9 +676,9 @@ let mut m = SpriteMutation::new(item_id);
 m.set_blend(BlendMode::AddAlpha);
 renderer.update_sprite(item_id, m)?;
 
-let mut m = IndexedSpriteMutation::new(item_id);
+let mut m = SpriteMutation::new(item_id);
 m.set_blend(BlendMode::AlphaSrcDst { src: 128, dst: 128 });
-renderer.update_indexed_sprite(item_id, m)?;
+renderer.update_sprite(item_id, m)?;
 ```
 
 All modes are implemented correctly for both GLES2 and modern GL backends, including the critical `AddAlpha` premultiplication rule (source RGB must be multiplied by final alpha).
@@ -717,9 +721,10 @@ renderer.set_layer_transform(world_layer, camera_transform)?;
 renderer.set_layer_transform(hud_layer,   Transform2D::identity())?;
 
 // Within world: characters at z=0, sparks/explods at z=100
-let char_item  = renderer.create_indexed_sprite(char_variant, SpriteInit {
-    layer: world_layer, z: 0, ..Default::default()
-})?;
+let char_item  = renderer.create_sprite(
+    SpriteSource::PaletteVariant(char_variant),
+    SpriteInit { layer: world_layer, z: 0, ..Default::default() },
+)?;
 let spark_item = renderer.create_sprite(SpriteSource::Image(spark_image), SpriteInit {
     layer: world_layer, z: 100, ..Default::default()
 })?;
@@ -885,7 +890,7 @@ audio.destroy_group(menu_voice)?;          // stops all menu sounds; sounds them
 // Idempotent — fine to call again
 renderer.destroy_layer(menu_layer)?;       // Ok(())
 
-// Stale IDs from any other call return StaleHandle (never panic)
+// Stale IDs from non-idempotent calls return StaleHandle (never panic)
 match renderer.update_sprite(stale_sprite, m) {
     Err(e) if e.is::<StaleHandle>() => { /* expected */ }
     other => other?,
@@ -933,9 +938,10 @@ Standalone host runners may add an accumulator/catch-up around `tick`. Libretro 
 - ✅ `HostAdapter` is the **default contract** for portable games targeting Libretro + Mobile + Web.
 - ✅ Thin host-integration contract (`tick` + `sync` + save states).
 - ✅ Retained-mode renderer with simple typed mutation methods (batching is internal).
+- ✅ Unified sprite item API: RGBA images, atlas regions, and palette variants all draw through `SpriteSource`.
 - ✅ Safe graphics reset handling (IDs survive, GPU objects rebuilt on demand).
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
-- ✅ Cascading + idempotent destroy; stale IDs return `Err(StaleHandle)` (no panics).
+- ✅ Cascading + idempotent destroy; non-idempotent operations on stale IDs return `Err(StaleHandle)` (no panics).
 - ✅ Resource-creation timing invariant explicit (one-frame delay between `create_*` in sync and use in tick).
 - ✅ Singleton output viewport set at construction; layers/z handle compositing.
 - ✅ Framework-level audio resources with built-in decoders (Pcm16, Wav, OggVorbis, Mp3 — backends are platform-internal: native bundles pure-Rust decoders; wasm bridges to the browser), groups, a HostAdapter-owned `PlaybackHandleAllocator` for save-state-safe handles, and host-configured `AudioConfig { sample_rate, tick_rate_hz, channels }` with deterministic fixed-point fractional-sample handling.
@@ -1156,6 +1162,12 @@ pub type LayerId          = u64;
 pub type ItemId           = u64;
 pub type FontId           = u64;
 
+pub enum SpriteSource {
+    Image(ImageId),
+    AtlasRegion(AtlasRegionId),
+    PaletteVariant(PaletteVariantId),
+}
+
 pub struct Renderer { /* ... */ }
 
 impl Renderer {
@@ -1166,7 +1178,7 @@ impl Renderer {
 
     // --- Images ---
     pub fn create_image(&mut self, data: ImageData) -> anyhow::Result<ImageId>;
-    pub fn destroy_image(&mut self, image: ImageId) -> anyhow::Result<()>;
+    pub fn destroy_image(&mut self, image: ImageId) -> anyhow::Result<()>; // idempotent
 
     pub fn create_indexed_image(
         &mut self,
@@ -1174,7 +1186,7 @@ impl Renderer {
         width:   u32,
         height:  u32,
     ) -> anyhow::Result<IndexedImageId>;
-    pub fn destroy_indexed_image(&mut self, image: IndexedImageId) -> anyhow::Result<()>;
+    pub fn destroy_indexed_image(&mut self, image: IndexedImageId) -> anyhow::Result<()>; // idempotent; invalidates variants
 
     pub fn get_or_create_palette_variant(
         &mut self,
@@ -1187,7 +1199,7 @@ impl Renderer {
         variant: PaletteVariantId,
         palette: Palette,
     ) -> anyhow::Result<()>;
-    pub fn destroy_palette_variant(&mut self, variant: PaletteVariantId) -> anyhow::Result<()>;
+    pub fn destroy_palette_variant(&mut self, variant: PaletteVariantId) -> anyhow::Result<()>; // idempotent
 
     // --- Atlases ---
     pub fn create_atlas(&mut self, config: AtlasConfig) -> anyhow::Result<AtlasId>;
@@ -1199,29 +1211,18 @@ impl Renderer {
     ) -> anyhow::Result<()>;
     pub fn upload_atlas(&mut self, atlas: AtlasId) -> anyhow::Result<()>;
     pub fn atlas_region(&self, atlas: AtlasId, image: ImageId) -> anyhow::Result<AtlasRegionId>;
-    pub fn destroy_atlas(&mut self, atlas: AtlasId) -> anyhow::Result<()>;
+    pub fn destroy_atlas(&mut self, atlas: AtlasId) -> anyhow::Result<()>; // idempotent; invalidates regions
     // (AtlasRegionId is owned by its parent atlas — no separate destroy.)
 
     // --- Layers (viewport is singleton, configured at construction) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;
     pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> anyhow::Result<()>;
     pub fn set_layer_clip(&mut self, layer: LayerId, clip: ClipRect) -> anyhow::Result<()>;
-    pub fn destroy_layer(&mut self, layer: LayerId) -> anyhow::Result<()>; // cascades to items
+    pub fn destroy_layer(&mut self, layer: LayerId) -> anyhow::Result<()>; // idempotent; cascades to items
 
     // --- Items: typed create + typed update + destroy ---
     pub fn create_sprite(&mut self, source: SpriteSource, init: SpriteInit) -> anyhow::Result<ItemId>;
     pub fn update_sprite(&mut self, item: ItemId, mutation: SpriteMutation) -> anyhow::Result<()>;
-
-    pub fn create_indexed_sprite(
-        &mut self,
-        variant: PaletteVariantId,
-        init:    SpriteInit,
-    ) -> anyhow::Result<ItemId>;
-    pub fn update_indexed_sprite(
-        &mut self,
-        item:     ItemId,
-        mutation: IndexedSpriteMutation,
-    ) -> anyhow::Result<()>;
 
     pub fn create_mesh(&mut self, init: MeshInit) -> anyhow::Result<ItemId>;
     pub fn update_mesh(&mut self, item: ItemId, mutation: MeshMutation) -> anyhow::Result<()>;
@@ -1229,7 +1230,7 @@ impl Renderer {
     pub fn create_text(&mut self, init: TextInit) -> anyhow::Result<ItemId>;
     pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> anyhow::Result<()>;
 
-    pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // works for any item kind
+    pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // idempotent; works for any item kind
 
     // --- Fonts ---
     pub fn create_ttf_font(&mut self, desc: TtfFontDesc) -> anyhow::Result<FontId>;
@@ -1239,7 +1240,7 @@ impl Renderer {
         font:     FontId,
         mutation: BitmapFontMutation,
     ) -> anyhow::Result<()>;
-    pub fn destroy_font(&mut self, font: FontId) -> anyhow::Result<()>;
+    pub fn destroy_font(&mut self, font: FontId) -> anyhow::Result<()>; // idempotent
 
     // --- Frame ---
     pub fn render(&mut self) -> anyhow::Result<()>;
@@ -1288,7 +1289,7 @@ pub struct DecodeFailed {
 }
 ```
 
-**Note:** Full mutation/init field listings will be expanded in the next iteration alongside the implementation.
+**Note:** Supporting data types (`RendererConfig`, `ViewportConfig`, `LayerConfig`, `Transform2D`, `ClipRect`, text options, mesh fields, etc.) plus full mutation/init field listings will be expanded in the next iteration alongside the implementation.
 
 ---
 
@@ -1316,16 +1317,22 @@ Same character indices, different team colors, on screen at the same time:
 let p1 = renderer.get_or_create_palette_variant(img, p1_palette, MaskPolicy::Index0Transparent)?;
 let p2 = renderer.get_or_create_palette_variant(img, p2_palette, MaskPolicy::Index0Transparent)?;
 
-let p1_item = renderer.create_indexed_sprite(p1, SpriteInit {
-    layer: world_layer, z: 0,
-    position: (200.0, 300.0),
-    ..Default::default()
-})?;
-let p2_item = renderer.create_indexed_sprite(p2, SpriteInit {
-    layer: world_layer, z: 0,
-    position: (600.0, 300.0),
-    ..Default::default()
-})?;
+let p1_item = renderer.create_sprite(
+    SpriteSource::PaletteVariant(p1),
+    SpriteInit {
+        layer: world_layer, z: 0,
+        position: (200.0, 300.0),
+        ..Default::default()
+    },
+)?;
+let p2_item = renderer.create_sprite(
+    SpriteSource::PaletteVariant(p2),
+    SpriteInit {
+        layer: world_layer, z: 0,
+        position: (600.0, 300.0),
+        ..Default::default()
+    },
+)?;
 ```
 
 ### A.3 Stage parallax DSL
