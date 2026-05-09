@@ -120,7 +120,7 @@ The split is deliberate: **`Assets` owns I/O** (path → handle), **`Renderer` o
 
 ### Loading: Submit-and-Forget
 
-All asset loading goes through `ctx.assets`. Each call returns a refcounted handle synchronously:
+All asset loading goes through `ctx.assets`. Each call returns a refcounted handle synchronously. **Loads are deduplicated by `(path, asset type)`**: calling `ctx.assets.load_image("bg.png")` ten frames in a row returns ten clones of the same handle — only one `LoadRequest` is enqueued, only one fetch happens. This makes "load every frame" safe and lets `Loader::load`-spawned dependent loads share state across callers without bookkeeping. (For per-load parameters that change behavior, like `load_ttf(path, size)`, the dedup key includes those params.)
 
 ```rust
 let punch: Sound       = ctx.assets.load_audio("punch.wav");
@@ -1207,9 +1207,13 @@ impl Assets {
     // immediately. The handle is `Loading` until `deliver_load` runs the matching
     // registered loader on the fetched bytes.
 
+    // Loads are deduplicated by (path, asset type, optional loader params).
+    // Repeat calls return clones of the same handle and do not enqueue
+    // a second LoadRequest — calling load_image every frame is safe.
+
     pub fn load_audio(&mut self, path: &str)                  -> Sound;       // shortcut for load::<Sound>
     pub fn load_image(&mut self, path: &str)                  -> Image;       // shortcut for load::<Image>
-    pub fn load_ttf(&mut self,   path: &str, size_px: u32)    -> Font;        // size_px is loader param
+    pub fn load_ttf(&mut self,   path: &str, size_px: u32)    -> Font;        // size_px participates in the dedup key
     pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // shortcut for load::<BinaryAsset>
 
     /// Generic dispatch. Looks up the loader registered for the path's
@@ -1585,9 +1589,15 @@ pub struct LoadFailed {
 
 This appendix shows how M.U.G.E.N-specific concepts map onto the generic primitives. **Nothing here is part of the framework core** — it lives in a M.U.G.E.N helper crate on top.
 
+**Determinism and pacing are helper-owned.** The framework deliberately does not impose a fixed-tick loop. M.U.G.E.N's gameplay is canonically 60 Hz, and compatibility with original characters/stages depends on that. The helper runs its own accumulator inside `frame(ctx)` and steps fight logic at fixed 60 Hz regardless of `ctx.dt`; the framework's job is just to deliver inputs and accept render/audio commands. If your project needs libretro netplay or replay determinism, that's the helper's responsibility, not the framework's.
+
 ### A.1 SFF asset loading
 
-SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper loads the archive's bytes via `assets.load_binary`, parses entries itself, and feeds indexed pixel buffers to `renderer.create_indexed_image`:
+SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `BinaryAsset::take()` is one-shot — calling it consumes the stream cell, so subsequent callers (and clones) see `Err`.
+
+**Pattern 1 — register an `SffArchive` Loader (preferred).** Publish an `SffArchive` asset type whose payload is the parsed sprite directory + on-demand frame access; register `SffArchiveLoader` once at startup. Gameplay calls `ctx.assets.load::<SffArchive>("char/kfm/kfm.sff")`, gets a refcounted handle, and reads frames through it — multiple callers share the parse without consuming any one-shot stream.
+
+**Pattern 2 — parse from `BinaryAsset` (one-off code).** Use only when the archive truly has a single consumer (a quick test fixture, a one-off dump tool):
 
 ```rust
 // At boot:
@@ -1691,11 +1701,36 @@ Maps directly onto the generic blend primitives:
 
 `.snd` is M.U.G.E.N's sound container. **Each entry is a WAV file** — the container does not normalize to raw PCM, but the format inside is always WAV by the M.U.G.E.N spec. (Stage BGM is OGG/MP3, but it lives outside `.snd` and is referenced by path in the stage `.def` — that path goes straight through `assets.load_audio`, which dispatches to whichever audio loader the host runner registered.)
 
-There are two equally valid integration patterns; both produce the same `Sound` type, so the rest of the helper is unchanged.
+#### Audio readiness is mandatory for M.U.G.E.N
 
-**Pattern 1 — register a `.snd` Loader (preferred when the helper crate is reusable).** The helper publishes a `SndArchiveLoader` and a `SndArchive` asset type; the host runner registers it once at startup, and gameplay code calls `ctx.assets.load::<SndArchive>("char/kfm/kfm.snd")`. The loader parses the container, reads each entry's WAV bytes, hands them to `ctx.audio.create_sound(...)` (decoding to PCM first on `CpuMixerBackend`, or as `SoundPayload::Encoded` on `WebAudioBackend`), and returns a `SndArchive` whose internal map exposes `(group, sound) → Sound`.
+The framework's *play-on-loading* convenience (a `play()` call on a still-loading `Sound` queues a voice that starts when the backend installs the payload) is appropriate for casual SFX where a missed frame doesn't matter. **It is not appropriate for fighting-game gameplay.** A punch SFX that drops because its PCM hadn't arrived yet is a correctness bug, not a cosmetic glitch — original M.U.G.E.N expects every entry in `.snd` to be available the moment fight logic runs.
 
-**Pattern 2 — parse from `BinaryAsset` (one-off helper code).** Same shape as SFF in A.1: load the archive bytes, extract entries by hand:
+The helper therefore enforces a strict readiness rule:
+
+1. **Decode at load time.** Audio decoding happens during `Loader::load` (or inside `ctx.audio.create_sound` for the BinaryAsset path) — never deferred to `play()`. By the time a `Sound` handle becomes `Ready`, its PCM (or backend-installed payload) is fully available.
+2. **Preload the bank.** The character-load step submits the `.snd` archive load and any auxiliary sounds before the fight screen is allowed to start.
+3. **Gate fight start on readiness.** The pre-fight screen polls `archive.is_ready()` (or the equivalent on whatever loader is in use) and only transitions into combat once every required `Sound` is `Ready`. If a load fails, the helper surfaces the error (loading screen → error dialog) — it does not enter the fight with a broken bank.
+
+Inside the running fight, gameplay code does *not* check readiness — by construction, every `Sound` in the bank is already `Ready`. `audio.play(&punch, params)` is a fire-and-forget call.
+
+#### Integration pattern (preferred)
+
+The helper publishes an `SndArchiveLoader` and an `SndArchive` asset type; the host runner registers it once at startup, and the pre-fight loader calls `ctx.assets.load::<SndArchive>("char/kfm/kfm.snd")`. The loader parses the container, reads each entry's WAV bytes, hands them to `ctx.audio.create_sound(...)` (decoding to PCM first on `CpuMixerBackend`, or as `SoundPayload::Encoded` on `WebAudioBackend`), and returns a `SndArchive` whose internal map exposes `(group, sound) → Sound`. Every `Sound` in the returned archive is already `Ready` — the loader does the decode work up front, exactly to satisfy the readiness rule above.
+
+```rust
+// Pre-fight load step:
+self.snd = ctx.assets.load::<SndArchive>("char/kfm/kfm.snd");
+
+// Pre-fight gate (each frame in the loading screen):
+if !self.snd.is_ready() { return Ok(()); }   // stay on loading screen
+if let Some(err) = self.snd.error()         { /* surface to UI, abort */ }
+
+// Fight start: every Sound is Ready, no further checks needed.
+```
+
+#### Fallback: parse from `BinaryAsset`
+
+For one-off helper code (test fixtures, dump tools), the same shape as SFF in A.1 works — load the archive bytes, extract entries by hand. Note that `BinaryAsset::take()` is one-shot, so this path is unsuitable for archives shared across multiple consumers:
 
 ```rust
 // At boot:
@@ -1741,7 +1776,7 @@ if let Some(group) = self.p1_voice {
 }
 ```
 
-`bank.get` returns a `&Sound`; `play` takes `&Sound` and may be called even when the sound is still `Loading` — the voice queues and starts when the backend installs the payload. The helper does not need a "ready" gate before `PlaySnd` triggers.
+`bank.get` returns a `&Sound`; `play` takes `&Sound`. Inside the running fight there is no per-call readiness check — the *bank-level* gate at fight start (see *Audio readiness is mandatory for M.U.G.E.N* above) guarantees every `Sound` is already `Ready`. Framework-level play-on-loading still works as a safety net (a missed preload won't crash, just go silent), but production fight logic must not depend on it.
 
 ### A.8 Z-order conventions for a fight scene
 
