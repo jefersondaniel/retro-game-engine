@@ -7,50 +7,48 @@ The framework's core is game-agnostic. Game-specific concerns (asset formats, co
 
 **Purpose:** A **portable game framework** so you can write your game logic **once** and compile to multiple platforms: **Libretro (RetroArch), Mobile (Android/iOS), Web (WebAssembly), and Standalone desktop**.
 
-**HostAdapter is the default and primary way to use this library.**
+**HostAdapter is the primary way to use this library.**
 
-If your goal is to support **Libretro + Mobile + Web** (the main targets of this project), you implement `HostAdapter`. This is not optional — it is the contract that makes cross-platform compatibility automatic.
+If your goal is to support **Libretro + Mobile + Web** (the main targets of this project), you implement `HostAdapter`. It is the contract that makes cross-platform compatibility automatic.
 
-The `HostAdapter` (`tick()` + `sync()`) is what enables:
-- Deterministic fixed-tick simulation (required for libretro netplay and replay)
-- Clean save state support
+`HostAdapter` (`frame(ctx)` + `on_graphics_reset(ctx)`) is what enables:
 - Graphics context reset handling (critical for mobile and web)
 - Host-owned input, audio, and file loading
 - The **same game code** running everywhere without platform-specific branches
+
+What the framework deliberately does **not** do:
+- It does not own a fixed-tick loop or impose simulation determinism. Game pacing is the HostAdapter's responsibility (use `ctx.dt`, or run your own accumulator). Libretro netplay and replays — if you want them — require deterministic gameplay logic on your side.
+- It does not provide save-state support. If your game needs save-states, you serialize whatever gameplay state matters to you over an API of your own.
 
 If you don't want `HostAdapter`, this library is not for you. There are many other lightweight renderers for single-platform games. This framework exists specifically to solve the **write once, run on Libretro + Mobile + Web** problem.
 
 **Vocabulary used throughout this doc:**
 - **framework** — this library.
 - **HostAdapter** (or *HostAdapter impl*) — the user's game-side runtime that implements the `HostAdapter` trait.
-- **host runner** — the platform-side loop (libretro shim, standalone window, web bootstrap, etc.) that drives `tick`/`sync` and owns the GL context, audio device, and filesystem.
+- **host runner** — the platform-side loop (libretro shim, standalone window, web bootstrap, etc.) that drives `frame(ctx)` and owns the GL context, audio device, and filesystem.
 
 **Key Decisions Already Locked:**
 - `anyhow::Error` for all fallible APIs; `thiserror` for concrete error types (downcastable from `anyhow::Error`)
-- `HostAdapter` (`tick` + `sync`) as the **default and primary contract**
-- No high-level `Game` trait (game logic lives in `HostAdapter` implementation)
-- Retained-mode renderer (ID-based, explicit `sync`) — cache-friendly, safe across graphics reset, cheap per-frame updates
-- First-class explicit `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`
+- **`HostAdapter::frame(ctx)`** as the single per-frame callback; **`on_graphics_reset(ctx)`** for context-loss recovery. No fixed-tick / sync split — pacing is host-runner owned, save-state support is not a framework concern
+- No high-level `Game` trait (game logic lives in `HostAdapter::frame`)
+- Retained-mode renderer for items — cache-friendly, safe across graphics reset, cheap per-frame updates
+- **Asset resources are refcounted handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`). `Clone` is cheap; the underlying asset is freed automatically when the last clone is dropped *and* nothing inside the framework still references it. This replaces `destroy_*` calls for asset-like resources
+- **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets
 - CPU-only indexed → RGBA conversion (no shader)
-- **Single-threaded framework** (host runner services may be async; the HostAdapter sees only synchronous `tick`/`sync`)
+- **Single-threaded framework** (host runner services may be async; the HostAdapter sees only synchronous calls)
 - No hard dependency on macroquad/miniquad
-- `TaskRequest` deferred (only file loading via `LoadRequest` / `CompletedLoad` in v1)
-- Streamed BGM deferred (parallel to `TaskRequest`); v1 plays sounds fully decoded into memory
-- Content loading uses **seekable streams**: `CompletedLoad` carries a `Box<dyn ReadSeek + 'static>` so archive helpers (SFF/SND) can extract individual entries without buffering the whole file. The `Send` bound is gated by the `multi_thread_loaders` cargo feature (default-on for native; off for wasm/web)
-- Unified sprite item API: `SpriteSource` accepts `ImageId`, `AtlasRegionId`, or `PaletteVariantId`; indexed/palette behavior stays at the resource level, not as a separate item kind
+- **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The HostAdapter calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path, size) -> Font`, `assets.load_binary(path) -> BinaryAsset`. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a refcounted handle synchronously; bytes / decode complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives. The HostAdapter never sees `LoadRequest` / `CompletedLoad` directly; those are host-runner-facing types on `Assets`
+- Content loading uses **seekable streams** for binary / image / font (`Box<dyn ReadSeek + 'static>` in the load payload); `Send` bound gated by the `multi_thread_loaders` cargo feature (default-on for native; off for wasm/web)
+- **Audio decoding lives in the loader, not in the framework.** `LoadKind::Audio` delivers already-decoded PCM (`DecodedPcm { samples, sample_rate, channels }`) in `CompletedLoad`; `Audio::create_sound` takes only PCM (low-level escape hatch). Native loaders use pure-Rust decoders; wasm loaders bridge to `AudioContext.decodeAudioData`. The framework has no `AudioFormat` enum, no decoder set
+- Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
-- Per-item `z: i32` for stable, deterministic draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`.
-- **Cascading + idempotent** resource destruction; non-idempotent operations on stale IDs return `Err(StaleHandle)` (never panic)
-- Framework-level audio resources (`SoundId`, `PlaybackHandle`, `AudioGroupId`) with **built-in decoders** for `Pcm16`, `Wav`, `OggVorbis`, and `Mp3`. Decoder backends are a **platform-internal implementation detail** — native targets bundle pure-Rust decoders; wasm/web bridges to the browser's `AudioContext.decodeAudioData` (no MP3 decoder shipped in the wasm binary)
-- **Sound readiness is reported via `TickInput`:** decode completion arrives as `sound_ready: Vec<SoundId>` (and `sound_failed: Vec<SoundDecodeFailure>` for decode errors). HostAdapters MUST NOT emit `AudioEvent::Play` for a `SoundId` until they have observed it in `sound_ready`. The framework does **not** queue `Play` events targeting not-yet-ready sounds — it drops them, because that would mask game sequencing bugs
+- Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
+- **Cascading + idempotent destroy** for ID-based items / layers / groups; non-idempotent operations on stale IDs return `Err(StaleHandle)` (never panic). Asset handles never go stale — they live as long as anyone holds a clone
+- Direct-call audio playback API (`audio.play(&sound, params)`, `audio.stop(handle)`, `audio.set_params`, …) — no event queue
+- `Audio` is configured with `AudioConfig { sample_rate, channels }` at construction; mixing is pumped by the host runner from its platform audio callback (cpal, Web Audio, libretro `audio_batch_cb`) outside `frame()`
 - **Singleton output `Viewport`** configured on `Renderer` at construction; not a runtime resource
-- `Audio` is configured with `AudioConfig { sample_rate, tick_rate_hz, channels }` at construction; an internal fixed-point accumulator handles fractional samples per tick deterministically
-- HostAdapter owns the `PlaybackHandle` counter via a framework-provided `PlaybackHandleAllocator`, embedded in HostAdapter state so it serializes with save-states and stays consistent across netplay peers
-- **Resource-creation timing invariant:** resources are created in `sync()`; an ID returned from frame N's `sync` is referenceable starting in frame N+1's `tick` (see §1 *Resource Creation Timing*)
-- **`sync()` is repeat-safe reconciliation, not pure idempotence:** it reconciles framework registries with gameplay state via the HostAdapter **presentation cache**. Repeated calls without an intervening `tick`/load/reset converge to the same retained set — same insertion order, no duplicates. `sync()` may mutate the presentation cache and framework registries; it MUST NOT mutate gameplay state
-- **HostAdapter state has two buckets:** *gameplay state* (deterministic, serialized, mutated by `tick`) and *presentation cache* (transient, never serialized, holds cached framework IDs and readiness flags, mutated by `sync` and by `tick`'s consumption of `sound_ready`)
-- **Framework resource IDs are transient presentation handles** — `ImageId`, `IndexedImageId`, `PaletteVariantId`, `AtlasId`, `LayerId`, `ItemId`, `FontId`, `SoundId`, `AudioGroupId` live in the presentation cache and MUST NOT be serialized. Gameplay state holds logical references (asset keys, character/state IDs, RNG, timers, animation state) and `sync()` rebuilds the framework IDs after restore
-- **Save-state restore boundary:** `deserialize_state(&mut self, bytes, &mut Renderer, &mut Audio)` clears framework transient state (active playback, decoder jobs, accumulator, transient renderer items) as part of restore; pending host-side loads are canceled by the host runner before the call
+- Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
+- **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateHostAdapter`, no `serialize_state`/`deserialize_state`, no restore protocol
 
 ---
 
@@ -60,64 +58,41 @@ If you don't want `HostAdapter`, this library is not for you. There are many oth
 
 ```rust
 pub trait HostAdapter {
-    fn tick(&mut self, input: TickInput) -> anyhow::Result<TickOutput>;
-    fn sync(&mut self, renderer: &mut Renderer, audio: &mut Audio) -> anyhow::Result<()>;
-    fn on_graphics_reset(&mut self) -> anyhow::Result<()>;
+    fn frame(&mut self, ctx: &mut FrameContext) -> anyhow::Result<()>;
+    fn on_graphics_reset(&mut self, ctx: &mut FrameContext) -> anyhow::Result<()>;
     fn on_graphics_destroy(&mut self);
 }
 ```
 
-Each frame the host runner runs:
+Each frame the host runner calls `host_adapter.frame(&mut ctx)` once. Inside `frame`, the HostAdapter:
+
+- reads input via `ctx.input`
+- requests assets via `ctx.assets.load_audio(path)` / `ctx.assets.load_image(path)` / `ctx.assets.load_ttf(path, size)` / `ctx.assets.load_binary(path)`, which return refcounted handles immediately
+- creates / updates / destroys retained renderer and audio runtime objects (sprites, meshes, text, layers, groups) via `ctx.renderer` / `ctx.audio`
+- starts/stops audio via `ctx.audio.play(&sound, ...)` / `stop(handle)` / `set_params(handle, ...)`
+- appends host effects to `ctx.host_effects`
+
+After `frame` returns, the host runner submits the renderer for drawing, drains pending load requests from `ctx.assets`, and applies host effects produced this frame.
+
+`on_graphics_reset` runs after the renderer has rebuilt GPU objects from CPU mirrors following a context reset. It gives the HostAdapter a chance to reassert any presentation state it owns outside the renderer's mirrors — most games leave it empty.
+
+**Cross-platform what-you-get:**
+
+- **Graphics reset safety**: Mobile and Web frequently lose the graphics context. The renderer rebuilds GPU objects from its CPU mirrors automatically; `on_graphics_reset(ctx)` exists for any extra reassertion the HostAdapter wants.
+- **Host-owned services**: input sampling, audio output, and file loading are provided by the host runner. Your game code never calls platform APIs directly — no `#ifdef` for Android vs Web vs Libretro.
+- **Same game code everywhere**: the HostAdapter sees only `ctx`. Libretro/standalone/mobile/web are host-runner concerns.
+
+### FrameContext
 
 ```rust
-let output = host_adapter.tick(tick_input)?;
-// ... apply output (load_requests, audio_events, host_effects) ...
-host_adapter.sync(&mut renderer, &mut audio)?;
-renderer.render()?;
-```
-
-- `tick`: advance the simulation by one fixed step. Deterministic; no access to mutable resource state. Mutates gameplay state only.
-- `sync`: reconciles retained renderer/audio registries with the HostAdapter's gameplay state — creating, updating, and destroying framework resources to match. **Repeat-safe reconciliation**, not pure idempotence — see below.
-- `renderer.render()`: host runner submits the already-synced renderer (draw call).
-
-**`sync()` is repeat-safe reconciliation.** It reconciles framework renderer/audio registries with the HostAdapter's gameplay state, using the **presentation cache** (see *HostAdapter State* below) to track which framework resources already exist. `sync()` may create resources (when the cache shows a logical thing has no framework handle yet), update resources (when the cache already has a handle), and destroy resources (when gameplay state no longer needs them). The first call after a fresh start or restore allocates handles; later calls update or no-op. Internal state therefore *does* change between calls — `sync()` is **not** idempotent in the strict mathematical sense. What is guaranteed is convergence:
-
-- Repeated `sync()` calls **without an intervening `tick()`, completed load, or reset event** must produce the same observable presentation: same retained items in the same insertion order, no duplicate sounds, no z-order drift.
-- `sync()` MUST NOT mutate gameplay state. It may mutate the presentation cache and framework registries; it must read gameplay state as input only. This is what makes `sync()` safe to re-run after a graphics reset and after save-state restore — neither path is allowed to alter the deterministic simulation.
-
-This contract is what lets graphics reset, save-state restore, and deterministic netplay share one code path: `sync()` is always safe to re-run, because the presentation cache absorbs the "have I built this yet?" question and the gameplay state is the single source of truth.
-
-**Why does `sync` get both `Renderer` and `Audio`?** Both are framework-owned resource registries with the same retained-mode lifecycle: create on demand, mutate per frame, rebuild after a reset. Threading them through `sync` keeps resource creation in one place and out of `tick` (which must stay deterministic and free of host-side I/O).
-
-**Why `tick()` + `sync()` separation? (The Cross-Platform Magic)**
-
-This separation is what makes your game **automatically portable** to Libretro, Mobile, and Web:
-
-- **Determinism** (`tick()`): Game logic runs at a fixed rate with no platform-specific timing. **Required** for libretro netplay, replays, and consistent behavior across phones, browsers, and desktops.
-- **Graphics Reset Safety** (`sync()`): Mobile and Web frequently lose the graphics context. `sync()` lets you re-upload all retained renderer state without touching your game logic.
-- **Host-owned services**: Input sampling, audio output, and file loading are provided by the host runner. Your game code never calls platform APIs directly — no `#ifdef` for Android vs Web vs Libretro.
-- **Save states & replays**: The `HostAdapter` boundary makes save states and deterministic replays clean and automatic.
-
-### TickInput / TickOutput
-
-```rust
-pub struct TickInput {
-    pub frame:           u64,
-    pub sampled_inputs:  SampledInputs,
-    pub completed_loads: Vec<CompletedLoad>,
-    pub sound_ready:     Vec<SoundId>,            // sounds whose decode finished and are now playable
-    pub sound_failed:    Vec<SoundDecodeFailure>, // sounds the framework could not decode
-}
-
-pub struct SoundDecodeFailure {
-    pub sound: SoundId,
-    pub error: anyhow::Error,
-}
-
-pub struct TickOutput {
-    pub load_requests: Vec<LoadRequest>,
-    pub audio_events:  Vec<AudioEvent>,
-    pub host_effects:  Vec<HostEffect>,
+pub struct FrameContext<'a> {
+    pub frame:        u64,                   // monotonic frame counter
+    pub dt:           std::time::Duration,   // elapsed time since previous frame
+    pub input:        &'a SampledInputs,
+    pub assets:       &'a mut Assets,
+    pub renderer:     &'a mut Renderer,
+    pub audio:        &'a mut Audio,
+    pub host_effects: &'a mut Vec<HostEffect>,
 }
 
 pub struct SampledInputs {
@@ -136,116 +111,63 @@ pub enum HostEffect {
 }
 ```
 
-The host runner owns the outer loop, input sampling, filesystem, audio output, and graphics context. The HostAdapter owns deterministic game progression and emits effects/requests.
+The host runner owns the outer loop, input sampling, filesystem, audio output, and graphics context. The HostAdapter owns game progression and emits effects/requests through `ctx`.
 
-`sound_ready` / `sound_failed` are the readiness signal for sounds created in earlier `sync()` calls. See *Audio Contract* below — HostAdapters MUST NOT emit `AudioEvent::Play` for a `SoundId` until they have observed it in `sound_ready`.
+Resources can be created and used in the same `frame(ctx)` call. `ctx.assets.load_image(path)` returns an `Image` handle you may immediately pass to `ctx.renderer.create_sprite(...)` — the sprite renders nothing until the image's bytes arrive (typically a frame or two later); after that it draws normally. `ctx.assets.load_audio(path)` returns a `Sound` handle you may immediately pass to `ctx.audio.play(&sound, params)` — the voice is queued and starts producing audio as soon as the PCM lands. There is no deferred-creation rule and no readiness gate.
 
-### HostAdapter State: Gameplay vs. Presentation Cache
+The split is deliberate: **`Assets` owns I/O** (path → handle), **`Renderer` owns the runtime graph** (handle + init → drawable item), **`Audio` owns the mixer** (handle + params → playing voice). Adding a new asset kind only touches `Assets`; changing how sprites batch only touches `Renderer`.
 
-The HostAdapter holds **two distinct kinds of state**. The split is structural and load-bearing — most of the framework's invariants are easier to state and harder to violate when expressed in these terms.
+### Loading: Submit-and-Forget
 
-- **Gameplay state** — the deterministic simulation: current screen/state, character positions, RNG, timers, animation cursors, asset keys, sound-bank lookup tables. Mutated *only* by `tick()`. Serialized whole into save-states. Identical across netplay peers given the same inputs. Never holds framework resource IDs.
-- **Presentation cache** — transient bookkeeping that maps gameplay state onto the live framework: cached `ImageId`/`SoundId`/`ItemId` handles (typically `Option<ItemId>` fields next to the gameplay object that owns them), decode-readiness flags built from `TickInput.sound_ready`, "have I created the title-background sprite yet?" markers, etc. Mutated by `sync()` (which creates/updates/destroys handles) and by `tick()` (which records readiness/failure signals from `TickInput`). **Never serialized.** Wiped and rebuilt from gameplay state on save-state restore; survives a graphics reset (CPU mirrors are intact, so handles stay valid).
-
-Why the split matters:
-
-- **`tick()` determinism** — `tick()` mutates gameplay state only; it never touches framework registries directly. This is what makes the simulation reproducible across runs and netplay peers.
-- **`sync()` safety** — `sync()` mutates presentation cache and framework registries only; it MUST NOT mutate gameplay state. This is what makes `sync()` safe to re-run after a graphics reset or a save-state restore.
-- **Save-state cleanliness** — only gameplay state serializes. Framework IDs (`ImageId`, `SoundId`, `AudioGroupId`, …) live in the presentation cache and never reach the save buffer (see *Save-State Boundary*).
-- **Graphics reset** — the renderer rebuilds GPU objects from CPU mirrors; the presentation cache stays valid and `sync()` reasserts whatever the cache requires.
-
-A typical layout:
+All asset loading goes through `ctx.assets`. Each call returns a refcounted handle synchronously:
 
 ```rust
-struct MyGame {
-    // ---- Gameplay state (serialized) ----
-    current_screen:       ScreenState,
-    rng:                  Pcg32,
-    entities:             Vec<Entity>,          // logical: id, position, asset key, anim cursor
-    handles:              PlaybackHandleAllocator,
+let punch: Sound       = ctx.assets.load_audio("punch.wav");
+let bg:    Image       = ctx.assets.load_image("bg.png");
+let hud:   Font        = ctx.assets.load_ttf("hud.ttf", 24);
 
-    // ---- Presentation cache (NOT serialized) ----
-    world_layer:          Option<LayerId>,                // built on first sync()
-    title_bg_item:        Option<ItemId>,                 // singleton presentation handle
-    entity_sprites:       HashMap<EntityId, ItemId>,      // per-entity sprites
-    sound_bank:           HashMap<SoundKey, SoundEntry>,  // SoundEntry { id, ready }
-    sound_ready_pending:  HashSet<SoundId>,
+// For game-specific archives (SFF, SND, custom indexed formats, …) — raw seekable bytes:
+let sff: BinaryAsset   = ctx.assets.load_binary("char/kfm.sff");
+```
+
+There is intentionally no `load_indexed_image` — indexed pixel data has no universal file format. Helper crates parse their game-specific container (SFF, sprite sheet, …) from `load_binary` bytes and feed the resulting indices to `renderer.create_indexed_image` (see *Low-level escape hatches* below).
+
+Each handle is a cheap `Clone`able `Arc`-wrapper. Internally each holds a state cell:
+
+```rust
+enum AssetState<T> {
+    Loading,                   // request submitted, bytes / decode pending
+    Ready(T),                  // payload available; ready to use
+    Failed(anyhow::Error),     // host runner reported failure
 }
 ```
 
-#### The reconcile loop
+The HostAdapter typically does not check the state — it just uses the handle:
 
-A `sync()` body is a reconciliation against gameplay state. The cache answers "have I built this yet?" and `update_*` does the cheap per-frame work. Concretely:
+- `ctx.audio.play(&punch, params)` on a `Loading` sound queues a voice that starts the moment the PCM arrives. On a `Failed` sound it is a logged no-op.
+- `ctx.renderer.create_sprite(SpriteSource::Image(bg.clone()), …)` on a `Loading` image creates the sprite immediately; the renderer skips drawing it until the bytes arrive, then draws normally.
+
+For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), every asset handle implements an `AssetHandle` trait:
 
 ```rust
-fn sync(&mut self, renderer: &mut Renderer, audio: &mut Audio) -> anyhow::Result<()> {
-    // First-appearance / post-reset: build singletons the cache hasn't yet seen.
-    let world_layer = match self.world_layer {
-        Some(layer) => layer,
-        None => {
-            let layer = renderer.create_layer(LayerConfig { priority: 0 })?;
-            self.world_layer = Some(layer);
-            layer
-        }
-    };
-
-    // Pass 1 — create-or-update for every gameplay entity.
-    for entity in &self.entities {
-        match self.entity_sprites.get(&entity.id).copied() {
-            Some(item) => {
-                // Already cached: cheap per-frame update.
-                let mut m = SpriteMutation::new(item);
-                m.set_position(entity.x, entity.y);
-                renderer.update_sprite(item, m)?;
-            }
-            None => {
-                // Not yet built: create once, store the handle in the cache.
-                let source = self.sprite_source_for(entity.sprite_key, renderer)?;
-                let item = renderer.create_sprite(
-                    source,
-                    SpriteInit {
-                        layer:    world_layer,
-                        position: (entity.x, entity.y),
-                        ..Default::default()
-                    },
-                )?;
-                self.entity_sprites.insert(entity.id, item);
-            }
-        }
-    }
-
-    // Pass 2 — destroy cache entries whose gameplay entity is gone.
-    let live: HashSet<EntityId> = self.entities.iter().map(|e| e.id).collect();
-    self.entity_sprites.retain(|entity_id, item| {
-        if live.contains(entity_id) {
-            true
-        } else {
-            let _ = renderer.destroy_item(*item); // idempotent; safe regardless of prior state
-            false
-        }
-    });
-
-    Ok(())
+pub trait AssetHandle: Clone {
+    fn is_ready(&self)   -> bool;
+    fn is_loading(&self) -> bool;
+    fn error(&self)      -> Option<&anyhow::Error>;
 }
 ```
 
-Why this shape works:
+`BinaryAsset` additionally exposes `take() -> anyhow::Result<StreamPayload>` so a parser can consume the bytes once ready. (See *Resource Lifetime* below for how this composes with refcounting.)
 
-- **Repeated `sync()` does not duplicate.** The cache lookup short-circuits the `create_*` branch on every call after the first.
-- **Repeated `sync()` does not change order.** `create_*` runs at most once per logical entity (or once per logical entity *per reset*), so insertion order is fully determined by the order entities first appeared in gameplay state.
-- **Restore works without special cases.** `deserialize_state` clears the cache, then the next `sync()` re-runs the same body — every cache lookup misses, every `create_*` fires, the renderer is rebuilt from gameplay state.
-- **Graphics reset works without special cases.** The renderer's CPU mirrors are intact, so cached `ItemId`s are still valid; every cache lookup hits, every `update_*` fires, no rebuild needed. (If the host runner ever decides to wipe CPU state too, it goes through `reset_for_restore` and the restore path applies.)
-- **Gameplay state is untouched.** `sync()` reads `self.entities` but writes only to the cache and the renderer.
+#### Host runner ↔ framework: `LoadRequest` / `CompletedLoad`
 
-Singletons (HUD layers, title backgrounds, font handles) follow the same shape with `Option<ItemId>` / `Option<FontId>` instead of a map — see the `world_layer` block above. Per-character sprite collections, sound banks, and atlas regions follow the map shape.
-
-`serialize_state` writes only the gameplay-state group; `deserialize_state` calls `audio.reset_for_restore()`, `renderer.reset_for_restore()`, then wipes every presentation-cache field (back to `None` / empty maps), then restores the gameplay group from `bytes`. The next `sync()` rebuilds everything from the restored state via the loop above.
-
-### Content Loading (Seekable Streaming)
+Every `load_*` call enqueues a `LoadRequest` in `Assets`'s internal queue. The host runner drains and fulfills these requests from outside `frame(ctx)`:
 
 ```rust
 pub trait ReadSeek: std::io::Read + std::io::Seek {}
 impl<T: std::io::Read + std::io::Seek> ReadSeek for T {}
+
+pub type LoadRequestId = u64;
 
 pub struct LoadRequest {
     pub id:   LoadRequestId,
@@ -254,32 +176,67 @@ pub struct LoadRequest {
 }
 
 pub enum LoadKind {
-    Binary,
-    Image,        // host runner may pre-decode if it wants; otherwise raw bytes
-    Audio,        // raw bytes; framework decodes via AudioFormat in create_sound
-    Font,         // TTF bytes
+    Binary,       // delivered as StreamPayload
+    Image,        // delivered as StreamPayload (raw image bytes; renderer decodes)
+    Audio,        // delivered as DecodedPcm
+    Font,         // TTF bytes via StreamPayload
 }
 
 #[cfg(feature = "multi_thread_loaders")]
-pub type LoadPayload = Box<dyn ReadSeek + Send + 'static>;
+pub type StreamPayload = Box<dyn ReadSeek + Send + 'static>;
 #[cfg(not(feature = "multi_thread_loaders"))]
-pub type LoadPayload = Box<dyn ReadSeek + 'static>;
+pub type StreamPayload = Box<dyn ReadSeek + 'static>;
+
+pub struct DecodedPcm {
+    pub samples:     Vec<i16>,    // interleaved
+    pub sample_rate: u32,
+    pub channels:    u16,
+}
+
+pub enum CompletedPayload {
+    Binary(StreamPayload),
+    Image(StreamPayload),
+    Audio(DecodedPcm),
+    Font(StreamPayload),
+}
 
 pub struct CompletedLoad {
     pub id:     LoadRequestId,
-    pub result: anyhow::Result<LoadPayload>,
+    pub result: anyhow::Result<CompletedPayload>,
 }
 ```
 
-The HostAdapter emits `LoadRequest`s in `TickOutput.load_requests`. The host runner fulfills them however it likes (filesystem, HTTP with range support, libretro VFS, asset bundle, …) and returns `CompletedLoad`s in the next `TickInput.completed_loads`.
+Host-runner-facing methods on `Assets`:
 
-Completions carry a `Read + Seek` stream so indexed archives (SFF, SND, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`, which implements both traits. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) must materialize to a buffer first.
+```rust
+impl Assets {
+    pub fn drain_load_requests(&mut self) -> Vec<LoadRequest>;
+    pub fn deliver_load(&mut self, completed: CompletedLoad);
+}
+```
 
-**Web fallback.** A v1 web host runner is free to satisfy the seekable contract by buffering the whole fetched file into a `Cursor<Vec<u8>>`. That works correctly for any archive size that fits in memory but is not memory-optimal for very large SFFs. A range-backed `ReadSeek` (HTTP `Range` requests, IndexedDB-cached chunks, etc.) can be added later **without changing the HostAdapter contract** — only the host runner's loader implementation changes.
+Each frame the host runner: drains requests after `frame(ctx)`, ships them through whatever I/O it owns (filesystem, HTTP, libretro VFS, asset bundle, …), and feeds completions back via `assets.deliver_load` before the next `frame(ctx)`. `deliver_load` flips the matching `Loading` cell to `Ready(...)` (or `Failed(...)`); any voices / sprites that were already attached to the handle pick up immediately. Image data lands in the renderer (uploads happen on the next frame) and PCM lands in the audio mixer (queued voices unblock); the HostAdapter doesn't observe any of that.
 
-**Send bound (cargo feature `multi_thread_loaders`).** On native targets the feature is enabled by default and `LoadPayload` is `Send + 'static`, so a worker thread can hand the stream to the HostAdapter thread. Web/wasm builds disable the feature; loaders may then yield non-Send streams (e.g. a wrapper around a JS-backed reader). The framework itself is single-threaded either way.
+**Streamed payloads** (`Binary` / `Image` / `Font`) carry a `Read + Seek` stream so indexed archives (SFF, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) materialize to a buffer first.
 
-After a save-state restore, pending host-side load work is **canceled** by the host runner before `deserialize_state` is called (see *Save-State Boundary*). The HostAdapter reissues needed requests on the next tick.
+**Audio is decoded by the loader, not by the framework.** A `LoadKind::Audio` request is fulfilled with `CompletedPayload::Audio(DecodedPcm { samples, sample_rate, channels })`. The host runner is responsible for decoding (Wav / Ogg / Mp3 / …) before delivering: on native, a pure-Rust decoder; on wasm, `AudioContext.decodeAudioData` followed by an `AudioBuffer` → interleaved-i16 conversion. The framework never sees encoded audio bytes. This keeps the framework's audio surface tiny and identical on every platform; failure modes (corrupt bytes, unsupported format) surface as `Failed(LoadFailed)` on the `Sound` handle and are reported via `Sound::error()`.
+
+**Web fallback for streaming.** A v1 web host runner is free to satisfy the seekable contract by buffering the whole fetched file into a `Cursor<Vec<u8>>`. That works correctly for any archive size that fits in memory but is not memory-optimal for very large SFFs. A range-backed `ReadSeek` (HTTP `Range` requests, IndexedDB-cached chunks, etc.) can be added later without changing the HostAdapter contract — only the host runner's loader implementation changes.
+
+**Send bound (cargo feature `multi_thread_loaders`).** On native targets the feature is enabled by default and `StreamPayload` is `Send + 'static`, so a worker thread can hand the stream to the loader's deliver step. Web/wasm builds disable the feature; loaders may then yield non-Send streams (e.g. a wrapper around a JS-backed reader). The framework itself is single-threaded either way.
+
+#### Low-level escape hatches
+
+For embedded assets, custom decoders, or in-memory generation, the consumer subsystems (`Renderer`, `Audio`) expose synchronous `create_*` constructors that take an already-prepared payload and return a `Ready` handle:
+
+```rust
+let img:  Image         = ctx.renderer.create_image(ImageData::Rgba8 { … })?;     // already ready
+let idx:  IndexedImage  = ctx.renderer.create_indexed_image(indices, w, h)?;
+let snd:  Sound         = ctx.audio.create_sound(pcm)?;
+let font: Font          = ctx.renderer.create_ttf_font(TtfFontDesc { reader, size })?;
+```
+
+These cover three of the four `Assets::load_*` calls (`load_audio` ↔ `create_sound`, `load_image` ↔ `create_image`, `load_ttf` ↔ `create_ttf_font`). `load_binary` has no `create_*` counterpart by design — its purpose is to ferry raw bytes in from outside the framework; if the bytes are already in memory, wrap them in a `Cursor<Vec<u8>>` and use them directly. These are the right primitives for tests, baked-in default assets, or game-specific helpers (e.g. an SFF parser that already has the indexed pixel buffer in memory).
 
 ### HostAdapter Creation
 
@@ -292,142 +249,79 @@ pub trait HostAdapterFactory {
 pub struct HostAdapterConfig {
     // Reserved for future host runner→HostAdapter configuration.
 }
-
-pub trait SaveStateHostAdapterFactory: HostAdapterFactory
-where
-    Self::HostAdapter: SaveStateHostAdapter,
-{}
 ```
 
 Host runners use `register_libretro_host_adapter::<MyHostAdapterFactory>()` or equivalent for standalone.
 
-### Save-State Boundary
-
-```rust
-pub trait SaveStateHostAdapter: HostAdapter {
-    fn serialize_state(&self) -> anyhow::Result<Vec<u8>>;
-    fn deserialize_state(
-        &mut self,
-        bytes:    &[u8],
-        renderer: &mut Renderer,
-        audio:    &mut Audio,
-    ) -> anyhow::Result<()>;
-}
-```
-
-Save states serialize **deterministic gameplay state only**. The framework enforces this structurally, but restoring also requires explicit cleanup of transient framework state — otherwise sounds from before the save can keep playing, and renderer items orphaned by the restore can survive in the registries. The HostAdapter owns this cleanup as part of `deserialize_state`.
-
-**Framework resource IDs are transient presentation handles, not durable save data.** `ImageId`, `IndexedImageId`, `PaletteVariantId`, `AtlasId`, `LayerId`, `ItemId`, `FontId`, `SoundId`, and `AudioGroupId` are valid only for the lifetime of the current `Renderer` / `Audio` instance. HostAdapters MUST NOT serialize them. Save **logical references** instead — asset keys/paths, character or screen identifiers, RNG state, timers, animation cursors, etc. — and rebuild the framework IDs in the post-restore `sync()` (the same path used after a graphics reset). `reset_for_restore` on `Renderer` and `Audio` invalidates any cached IDs the HostAdapter may be holding from before the save; the rebuild step repopulates them.
-
-**What's serialized:**
-- HostAdapter's own gameplay state (logical references only — never framework IDs).
-- The `PlaybackHandleAllocator` counter (lives inside HostAdapter state, so handle allocation stays deterministic across save/restore and netplay peers — see *Audio Contract*).
-
-**What's NOT serialized (transient framework state):**
-- Renderer items, atlases, GPU objects, palette variants, fonts.
-- Sound buffers, active playback instances, audio decoder jobs, the audio rate accumulator.
-- Pending file loads and platform-side I/O tasks.
-
-**Restore protocol** (host runner orchestrates the outer steps; HostAdapter handles the inner ones):
-
-1. **Host runner:** cancels all pending file loads (the loader is host-owned).
-2. **Host runner:** calls `host_adapter.deserialize_state(bytes, &mut renderer, &mut audio)`.
-3. **Inside `deserialize_state` (HostAdapter):**
-    - Calls `audio.reset_for_restore()` — stops all playback, clears decoder jobs, resets the rate accumulator.
-    - Calls `renderer.reset_for_restore()` — destroys all retained items, atlases, images, fonts; CPU mirrors are wiped so the next `sync()` rebuilds from scratch.
-    - **Clears the HostAdapter's presentation cache** — every cached `ImageId`/`SoundId`/`ItemId`, every readiness flag, every "already built" marker. The cache is rebuildable from gameplay state, so the next `sync()` will recreate it; leaving stale handles in the cache after the framework registries have been reset is the bug this step prevents.
-    - Restores gameplay state from `bytes`.
-4. **Host runner:** calls `host_adapter.sync(&mut renderer, &mut audio)` — reconciles renderer/audio registries with the restored gameplay state, repopulating the presentation cache as it goes (same path as graphics reset, just with an empty cache).
-
-Libretro can require or probe `SaveStateHostAdapter`.
-
 ### Graphics Reset Rules
 
-Explicit call order after the host runner receives a context reset:
+After the host runner receives a context reset:
 
-1. Renderer rebuilds/restores GPU objects from CPU mirrors.
-2. `host_adapter.on_graphics_reset()`
-3. `host_adapter.sync(&mut renderer, &mut audio)`
-4. `renderer.render()`
+1. Renderer rebuilds GPU objects from CPU mirrors internally.
+2. `host_adapter.on_graphics_reset(&mut ctx)` — gives the HostAdapter a chance to reassert presentation if it kept any state that depends on the GL context outside the renderer's mirrors. Most games leave this empty.
+3. Normal `frame(ctx)` resumes.
 
-- Gameplay state and screen state **survive** reset.
-- Retained IDs survive if CPU state survives.
-- Renderer owns CPU mirrors and rebuilds GPU objects internally.
-- HostAdapter calls `sync` to reassert item state if needed.
-- The host runner owns context callbacks; the framework does **not** rebuild gameplay state — that lives in the HostAdapter.
+Game state is not affected by graphics reset — the framework does not touch HostAdapter state. CPU-side resource mirrors are owned by the renderer, so retained asset handles (`Image`, `Atlas`, `Font`, …) and ID-based items (`ItemId`, `LayerId`, …) stay valid across the reset.
 
-### Tick Rate Ownership
+### Frame Pacing
 
-The framework does **not** own catch-up policy. The host runner owns pacing.
+The framework does **not** own pacing.
 
-- Standalone host runners can run accumulator/catch-up outside the framework.
-- Libretro normally calls one tick per `retro_run()`.
+- Standalone host runners can run any pacing strategy (vsync, fixed-timestep accumulator, free-run) and call `frame(ctx)` accordingly.
+- Libretro normally calls one `frame(ctx)` per `retro_run()`.
+- `ctx.dt` is whatever the host runner reports as elapsed time since the previous `frame` call.
 
-Game logic is free to assume a fixed simulation rate (60 Hz is common); that's a documented convention shared between the HostAdapter and its host runner, not a framework config field.
+Game logic that wants a fixed-rate simulation can run its own accumulator inside `frame(ctx)` — that's a HostAdapter concern, not a framework one.
 
 ### Threading
 
-The framework is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and the HostAdapter is invoked sequentially. Host runner services (e.g. async file loading, audio output thread) may run on other threads, but they communicate with the HostAdapter only through `TickInput`/`TickOutput` — never by calling into framework state directly.
+The framework is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and the HostAdapter is invoked sequentially inside `frame`. Host runner services (e.g. async file loading, the platform audio callback that pumps `Audio::fill`) may run on other threads, but they communicate with the HostAdapter only through `ctx` fields — never by calling into framework state from another thread.
 
 ### Host Runner Services (Seams)
 
 ```rust
-pub trait InputSource {
-    fn sample_inputs(&mut self) -> SampledInputs;
-}
+// Input sampling: the host runner implements the `InputSource` trait (see §6)
+// and feeds the result to each frame as `ctx.input: &SampledInputs`.
 
-// `AudioPlayer` (the final PCM sink) is defined in §6 alongside `Audio`.
+// Audio output is wired by the host runner: the platform's audio callback
+// (cpal on desktop, Web Audio on wasm, libretro `audio_batch_cb`) calls
+// `Audio::fill(&mut [i16])` to drain interleaved PCM.
+
+// File loading is wired by the host runner pulling `LoadRequest`s from
+// `Assets` and pushing back `CompletedLoad`s:
+//   let reqs = assets.drain_load_requests();
+//   /* fulfill (filesystem, fetch, libretro VFS, …) */
+//   for completed in completions { assets.deliver_load(completed); }
 ```
 
-Host runners implement these traits. The HostAdapter communicates with the host runner primarily through `TickInput` (consumes sampled input + completed loads) and `TickOutput` (emits load requests, audio events, and host effects). File loading flows entirely through `LoadRequest` / `CompletedLoad` — there is no separate `Filesystem` trait in the public framework API.
-
-`AudioPlayer` is just the final PCM sink. The framework-owned `Audio` struct (see *Audio Contract* below) sits between the HostAdapter's `AudioEvent`s and `AudioPlayer`, owning sound resources and the mixer.
+Host runners implement input sampling, route the platform's audio callback into `Audio::fill`, and bridge file I/O via `Assets::drain_load_requests` / `Assets::deliver_load`. The HostAdapter communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` calls — it never touches `LoadRequest` or `CompletedLoad` directly. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
-The framework **does not** model screen scopes, asset bundles, or "rooms." Lifetime management is entirely the game's responsibility. The framework just provides reliable creation and destruction primitives.
+The framework **does not** model screen scopes, asset bundles, or "rooms." Lifetime management is split by resource kind:
+
+- **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are refcounted. `Clone` is cheap; the framework keeps the underlying asset alive until the last clone is dropped *and* nothing inside the framework still references it (active sprite, pending atlas membership, in-flight playback). There is no `destroy_image`, no `destroy_sound`. The asset frees itself when no one needs it.
+- **Items, layers, and groups** (`ItemId`, `LayerId`, `AudioGroupId`) are ID-based with explicit `destroy_*` and cascading + idempotent semantics. They model retained per-frame state (a sprite slot in a layer, a voice grouping for batch-stop) rather than reusable assets.
+- **`PlaybackHandle`** is an event-scope handle for an active voice, not a resource — `stop` / `set_params` on a finished or unknown handle are no-ops.
 
 **Rules:**
 
-1. **Explicit create, explicit destroy.** Every resource (`ImageId`, `IndexedImageId`, `PaletteVariantId`, `AtlasId`, `LayerId`, `ItemId`, `FontId`, `SoundId`, `AudioGroupId`) has a `create_*` and a `destroy_*` method. `AtlasRegionId` is owned by its parent atlas (no separate destroy). `PlaybackHandle` is an event-scope handle, not a resource — `Stop`/`SetParams` on a finished or unknown handle behave per the rules below.
-2. **Cascading destroy.** Destroying a container destroys its contents:
-    - `destroy_layer(layer)` destroys all items in that layer.
-    - `destroy_atlas(atlas)` invalidates regions; sprites pointing at those regions go stale.
-    - `destroy_indexed_image(img)` invalidates all `PaletteVariantId`s derived from it.
-    - `destroy_group(group)` stops all members (like `AudioEvent::StopGroup`) and invalidates the group ID; member `SoundId`s themselves are not destroyed.
-3. **Idempotent destroy.** Destroying an already-destroyed or unknown ID returns `Ok(())`. Useful for the M.U.G.E.N helper which can tear down a screen by destroying its parent layer without first checking whether each child is still alive. `AudioEvent::Stop` on a finished/unknown `PlaybackHandle` is also a no-op (the sound is already gone).
+1. **Asset handles are immortal while in use.** As long as some `Image`/`Sound`/etc. clone is alive (in HostAdapter state, in a sprite, in an atlas, in a playing voice), the framework keeps the bytes / GPU object live. Drop the last clone and the asset is freed at the end of the frame.
+2. **Items / layers / groups have explicit `create_*` + `destroy_*`** with cascading + idempotent destruction:
+    - `renderer.destroy_layer(layer)` destroys all items in that layer. The asset clones those items held are dropped — assets free themselves naturally if nothing else references them.
+    - `audio.destroy_group(group)` stops all active voices in the group and invalidates the group ID; the `Sound` clones the voices held are dropped.
+    - `renderer.destroy_item(item)` removes a single item and drops its asset clones.
+3. **Idempotent destroy.** Destroying an already-destroyed or unknown ID returns `Ok(())`. The M.U.G.E.N helper can tear down a screen by destroying its parent layer without first checking whether each child is still alive. `audio.stop(handle)` on a finished/unknown `PlaybackHandle` is also a no-op.
 4. **Stale IDs never panic.** Any non-idempotent operation on a destroyed/unknown ID returns `Err(StaleHandle)`:
     ```rust
     renderer.destroy_layer(menu_layer)?;          // wipes children
     renderer.destroy_layer(menu_layer)?;          // Ok — idempotent
     renderer.update_sprite(stale_sprite_id, m)?;  // Err(StaleHandle)
     ```
-5. **No reference counting in the framework.** If two screens share a sprite atlas, the game layer must coordinate — destroying the atlas affects both. Reference counting (if needed) lives in the helper.
+5. **Asset handles never go stale.** A `Sound` clone is always usable: `play()` on it succeeds whether it is `Loading`, `Ready`, or `Failed` (with the queued / playing / no-op semantics described in *Audio Contract*). There is no `StaleHandle` variant for asset kinds.
+6. **Sharing assets across screens is free.** Two layers can hold sprites whose `SpriteSource` clones the same `Image`. The image stays alive as long as either layer's items reference it. Tearing down one layer drops only that layer's clones; the image survives if the other layer still holds it.
 
-This keeps the framework minimal while letting the M.U.G.E.N layer build whatever screen / scope policy it wants on top.
-
-### Resource Creation Timing
-
-Resources are always created during `sync()` (where `&mut Renderer` and `&mut Audio` are available). Bytes for new resources arrive in `tick()` via `CompletedLoad`s. The typical pattern is:
-
-```text
-Frame N
-    tick(input)   → stash bytes from input.completed_loads in HostAdapter state
-    sync()        → id = audio.create_sound(EncodedAudio { bytes, format });
-                    record id in HostAdapter state for later use
-
-Frame N+1 (or later for sounds — see readiness gate below)
-    tick(input2)  → once id has been observed in input2.sound_ready,
-                    can emit AudioEvent::Play { sound: id, .. }
-```
-
-**Invariant:** A resource ID created in frame N's `sync` is *referenceable* starting in frame N+1's `tick` and onward — i.e., the ID is allocated and may be stored in HostAdapter state. It is **not** referenceable in the same frame's tick — that tick already ran before sync.
-
-Same applies to `create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`, `create_atlas` + `add_image_to_atlas` + `upload_atlas`, etc.
-
-**Sounds add a second gate: decode readiness.** A `SoundId` is *playable* only after it appears in `TickInput.sound_ready` (see *Audio Contract*). On native this is normally the very next tick after creation; on wasm it may take additional ticks because the browser decodes asynchronously. Emitting `AudioEvent::Play` before that point is a HostAdapter bug — the framework drops the event rather than queueing it.
-
-HostAdapters that need a resource on screen immediately should preload during initialization (the first few ticks emit the load requests; a splash/loading screen covers the latency before the resources are ready to use).
+This keeps the framework minimal while letting the M.U.G.E.N layer build whatever screen / scope policy it wants on top — without manual reference-counting bookkeeping for shared assets.
 
 ### Screen Lifecycle (Game Layer Only — Not in Core)
 
@@ -437,57 +331,28 @@ The core framework does **not** include a `Screen` trait.
 
 **Simpler model (recommended):**
 - Your `HostAdapter` implementation owns a state machine (current screen/state).
-- In `tick()`, you delegate to the current state.
-- In `sync()`, you update the renderer based on current state.
+- Inside `frame(ctx)`, you delegate to the current state — both for advancing simulation and for updating the renderer.
 
 If a game wants a reusable screen stack, it can implement one **on top** of the core `HostAdapter` (as a separate crate or module). The cascading-destroy rule above makes per-screen layers a clean teardown unit.
 
 ### Audio Contract
 
-Audio uses the same retained-mode shape as graphics: you upload a `SoundId` once, then play/stop instances via `AudioEvent`s emitted from `HostAdapter::tick()`. The framework provides built-in decoders for common formats; the M.U.G.E.N (or other) helper layer handles game-specific containers (.snd archives, character banks) by extracting payload bytes, detecting their format from the payload signature, and feeding them into `create_sound` with the matching `AudioFormat`.
+Audio uses a retained, direct-call model with refcounted `Sound` handles. The HostAdapter loads sounds via `ctx.assets.load_audio(path)` (or builds them from in-memory PCM via `ctx.audio.create_sound(pcm)`), plays them, and optionally stops them — all by calling methods on `ctx.audio` inside `frame`. The framework owns mixing; the host runner pumps the mixer from its platform audio callback.
 
 **Audio is configured at construction (host-side):**
 
 ```rust
 pub struct AudioConfig {
-    pub sample_rate:  u32,   // PCM output rate, e.g. 48_000
-    pub tick_rate_hz: u32,   // simulation rate the HostAdapter assumes, e.g. 60
-    pub channels:     u16,   // 2 = stereo
+    pub sample_rate: u32,   // PCM output rate, e.g. 48_000
+    pub channels:    u16,   // 2 = stereo
 }
 ```
 
-`Audio` carries an internal fixed-point accumulator so `mix_tick()` returns either `floor(sample_rate / tick_rate_hz)` or `ceil(...)` interleaved-PCM samples per call, deterministically — fractional samples never drift. The accumulator is **transient**: it's reset by `audio.reset_for_restore()` during save-state restore (see *Save-State Boundary*).
+`AudioConfig` only describes the output format. The framework does not assume a tick rate; the host runner's audio callback determines how often `Audio::fill` is called and how many samples are produced per call.
 
-**Decoder set in v1:** `Pcm16`, `Wav`, `OggVorbis`, `Mp3`. The same `AudioFormat` works on every platform — the framework dispatches internally to a backend appropriate for the target. Game code and helper layers never see this split.
-
-**`create_sound` is the decode/normalization boundary.** A `SoundId` is **playable only after** the framework has successfully decoded its bytes. `AudioEvent::Play` never decodes — the play path takes pre-decoded PCM only.
-
-**Readiness reporting (uniform on every platform).** When decode completes, the framework reports the result on a subsequent `TickInput`:
-
-- success → `TickInput.sound_ready` contains the `SoundId`.
-- failure → `TickInput.sound_failed` contains a `SoundDecodeFailure { sound, error }`. The `SoundId` is permanently unplayable; the HostAdapter should `destroy_sound` it and decide whether to surface the error to the player.
-
-HostAdapters MUST track which of their `SoundId`s have appeared in `sound_ready` and MUST NOT emit `AudioEvent::Play` (or `SetParams` / `Stop` for that matter) before that point. The framework drops events targeting a not-yet-ready sound rather than queueing them — silently delaying a `Play` would mask game sequencing bugs. Loading and immediately playing a sound in the same tick is a HostAdapter bug, not something the framework will paper over.
-
-**Platform-internal dispatch:**
-- **Native (libretro, standalone, mobile):** decoders are pure-Rust crates bundled in the framework. `create_sound` decodes synchronously: on bad bytes it returns `Err(DecodeFailed)` and no `SoundId` is allocated; on success the `SoundId` appears in the very next tick's `sound_ready` (consistent with the *Resource Creation Timing* invariant).
-- **Wasm/web:** the framework bridges to the browser's `AudioContext.decodeAudioData` (no MP3 decoder is shipped in the wasm binary, keeping the bundle slim). `create_sound` returns `Ok(SoundId)` immediately while decode runs asynchronously in the browser. The `SoundId` appears in `sound_ready` (or `sound_failed`) on a later tick — typically one or two, but no upper bound is guaranteed.
-
-The API surface (`AudioFormat`, `create_sound`, `AudioEvent`, `sound_ready`, `sound_failed`) is identical on every platform. The only observable difference is timing — how many ticks pass between `create_sound` returning a `SoundId` and that `SoundId` showing up in `sound_ready`.
+**No framework-level decoders.** `Audio::create_sound` only takes `DecodedPcm` (samples + sample_rate + channels). Wav / Ogg / Mp3 decoding is the loader's job — see *Loading: Submit-and-Forget* above.
 
 ```rust
-pub struct EncodedAudio {
-    pub bytes:  Vec<u8>,
-    pub format: AudioFormat,
-}
-
-pub enum AudioFormat {
-    Pcm16 { sample_rate: u32, channels: u16 },
-    Wav,
-    OggVorbis,
-    Mp3,
-}
-
 pub struct PlayParams {
     pub volume:  f32,                  // 0.0..=1.0
     pub pan:     f32,                  // -1.0..=1.0
@@ -496,73 +361,71 @@ pub struct PlayParams {
     pub group:   Option<AudioGroupId>, // for batch stop
 }
 
-pub enum AudioEvent {
-    Play      { sound: SoundId, params: PlayParams, handle: PlaybackHandle },
-    Stop      { handle: PlaybackHandle },
-    StopGroup { group: AudioGroupId },
-    SetParams { handle: PlaybackHandle, params: PlayParams },
-}
+impl Default for PlayParams { /* volume = 1.0, pan = 0.0, pitch = 1.0, looping = false, group = None */ }
 ```
 
-Resource APIs live on `Audio` (passed into `sync`):
+Audio handles and APIs:
 
 ```rust
-let snd: SoundId = audio.create_sound(EncodedAudio {
-    bytes,
-    format: AudioFormat::Wav,
-})?;
+// Load (high-level) — async under the hood, returns immediately.
+let punch: Sound = ctx.assets.load_audio("punch.wav");
 
-let group: AudioGroupId = audio.create_group()?;
+// Or build from in-memory PCM (low-level escape hatch on Audio).
+let beep: Sound = ctx.audio.create_sound(decoded_pcm)?;
 
-audio.destroy_sound(snd)?;
-audio.destroy_group(group)?;
+// Voice grouping for batch-stop is still ID-based.
+let p1_voice: AudioGroupId = ctx.audio.create_group()?;
+
+// Play. Works on any handle state — see "Play-on-loading" below.
+let handle: PlaybackHandle = ctx.audio.play(&punch, PlayParams {
+    volume: 1.0, group: Some(p1_voice), ..Default::default()
+});
+
+// Adjust / stop a single voice.
+ctx.audio.set_params(handle, new_params);
+ctx.audio.stop(handle);
+
+// Batch-stop every active voice in a group.
+ctx.audio.stop_group(p1_voice);
+
+// Group destroy: stops members and invalidates the group ID.
+ctx.audio.destroy_group(p1_voice)?;   // idempotent
 ```
 
-#### PlaybackHandle ownership
+There is **no `destroy_sound`**. The `Sound` handle frees itself when (a) no clones remain in HostAdapter state, (b) no active voices are playing it, and (c) no pending-play queue references it.
 
-`PlaybackHandle`s are allocated by the **HostAdapter** using a framework-provided counter. The counter is part of HostAdapter state, so it serializes with `serialize_state`/`deserialize_state` and netplay peers stay in sync automatically.
+#### Play-on-loading semantics
 
-```rust
-pub struct PlaybackHandleAllocator { /* counter inside */ }
+`audio.play(&sound, params)` always succeeds and returns a `PlaybackHandle`. The voice's behavior depends on the sound's state at the moment of the call:
 
-impl PlaybackHandleAllocator {
-    pub fn new() -> Self;
-    pub fn next(&mut self) -> PlaybackHandle;
-}
+| State at `play()`        | Voice behavior                                                                  |
+|--------------------------|---------------------------------------------------------------------------------|
+| `Ready(pcm)`             | Voice starts producing audio on the next mix block.                             |
+| `Loading`                | Voice is queued. As soon as the matching `CompletedLoad` is delivered and PCM lands, the voice starts. The handle is valid throughout. |
+| `Failed(err)`            | Voice is a no-op (silent, finishes immediately). Diagnostic available via `Sound::error()`. |
 
-// Embed it in your HostAdapter:
-struct MyGame {
-    handles: PlaybackHandleAllocator,
-    // ... other gameplay state ...
-}
+`stop` / `set_params` are accepted at any state. A `stop()` on a queued voice cancels it before it ever produces audio.
 
-let handle = self.handles.next();
-output.audio_events.push(AudioEvent::Play { sound, params, handle });
-```
+`PlaybackHandle`s are allocated by the framework on every `play()`. Once a voice has finished (naturally, via `stop`, or because the sound failed to load), `stop` / `set_params` on its handle are no-ops returning `Ok(())`.
 
-#### Per-tick flow
+#### Mixing flow
 
 ```text
-host runner   → ready, failed = audio.take_decode_results()
-                (folded into next TickInput.sound_ready / sound_failed)
-tick()        → emits AudioEvents in TickOutput
-host runner   → audio.apply_events(events)
-host runner   → samples = audio.mix_tick()
-host runner   → audio_player.submit_interleaved_i16(samples)
-sync()        → audio.create_sound / audio.destroy_sound, etc.
+HostAdapter (inside frame)    → ctx.assets.load_audio / ctx.audio.create_sound / play / stop / set_params / …
+Host runner (between frames)  → assets.deliver_load(completed)   (PCM lands, audio mixer is notified, queued voices unblock)
+Host runner (audio callback)  → audio.fill(&mut [i16])           (platform audio thread)
 ```
 
-`Audio::mix_tick` always returns a deterministic batch, even when no events were applied — its length is `floor(sample_rate / tick_rate_hz)` or `ceil(...)` from the fixed-point accumulator (always the same sequence given the same `AudioConfig` and reset history). The host runner submits this batch every tick — silence keeps libretro audio pacing consistent.
+`Audio::fill` is what produces output PCM. The host runner wires it into whatever the platform expects (cpal callback, Web Audio script processor, libretro `audio_batch_cb`). Mixing is independent of frame pacing — frame jitter or skipped frames don't cause audio glitches.
 
-**Streamed BGM is deferred** to a future version, parallel to `TaskRequest`. v1 plays sounds fully decoded into memory.
+**Streamed BGM is deferred** to a future version. v1 plays sounds fully held in memory as `DecodedPcm`.
 
 ### Error Handling
 
 `anyhow::Error` everywhere for rich error context and easy `?` propagation. The framework defines a few well-known concrete errors (using `thiserror`) that callers can downcast and pattern-match on without parsing strings:
 
-- `StaleHandle { kind: HandleKind, id: u64 }` — using a destroyed/unknown ID in a non-idempotent operation.
-- `LoadFailed { id: LoadRequestId, source: anyhow::Error }` — host runner could not fulfill a load.
-- `DecodeFailed { format: AudioFormat, source: anyhow::Error }` — built-in decoder rejected the bytes.
+- `StaleHandle { kind: HandleKind, id: u64 }` — using a destroyed/unknown ID in a non-idempotent operation. Only ID-based handles can stale: `Layer`, `Item`, `AudioGroup`, `Playback`. Asset handles (`Sound`, `Image`, …) cannot stale by construction.
+- `LoadFailed { id: LoadRequestId, source: anyhow::Error }` — host runner could not fulfill a load. Surfaces as `Failed(LoadFailed)` on the asset handle's state cell, queryable via `<Handle>::error()`. Audio decode errors surface the same way: the loader's audio decoder failed, the framework propagates it onto the `Sound` handle.
 
 All other errors propagate as `anyhow::Error`.
 
@@ -576,10 +439,12 @@ my_game::register_libretro_host_adapter::<MyHostAdapterFactory>();
 
 The libretro host runner:
 - Converts libretro input into `SampledInputs`
+- Drives the loader bridge: drains `LoadRequest`s from `Assets`, fulfills them via libretro VFS (decoding audio with a vendored pure-Rust decoder helper), and feeds completions back through `Assets::deliver_load`
+- Pumps `Audio::fill` from libretro's audio callback
 - Handles framebuffer binding, GL state cleanup, and present logic
 - Hides every libretro symbol from game code
 
-**Result:** Your game works with `TickInput` / `TickOutput`, retained renderer primitives, and host runner services — nothing else.
+**Result:** Your game works with `FrameContext`, asset handles, retained renderer primitives, and direct-call audio — nothing else.
 
 ---
 
@@ -601,17 +466,25 @@ In order:
 
 > The renderer does **not** handle input, mouse, keyboard, or gamepad. That belongs in your game code or a separate `InputContext`. All examples below assume you have your own input system.
 >
-> **All create and update functions return or accept IDs** (`ImageId`, `ItemId`, `AtlasId`, `LayerId`, `PaletteVariantId`, `FontId`, `SoundId`, …), never objects. The framework owns all state internally.
+> **Asset operations return refcounted handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`); items / layers / groups return / accept IDs (`ItemId`, `LayerId`, `AudioGroupId`). Either way the framework owns all state internally — handles and IDs are opaque.
 
-### 3.1 Creating Images
+### 3.1 Loading and Creating Images
 
-The renderer does **not** load files or track assets. Your game (or asset manager) is responsible for decoding game-specific formats into ready-to-use bytes.
-
-#### RGBA images
+#### High-level load (preferred)
 
 ```rust
-let pixels: Vec<u8> = your_asset_manager.load_rgba("hero.png");
-let image_id: ImageId = renderer.create_image(ImageData::Rgba8 {
+let bg: Image = ctx.assets.load_image("bg.png");
+```
+
+Returns a refcounted handle immediately. The host runner fulfills the underlying load asynchronously; sprites built from the handle render nothing until the bytes arrive, then draw normally. Drop the handle and the asset frees itself once nothing else holds it.
+
+Indexed images (palette-indexed pixel data) have no universal file format, so they go through the low-level `renderer.create_indexed_image` path below — typically fed by a helper that has parsed bytes obtained from `ctx.assets.load_binary`.
+
+#### Low-level create (in-memory bytes)
+
+```rust
+let pixels: Vec<u8> = your_helper.decode_rgba("hero.png", &existing_bytes);
+let image: Image = ctx.renderer.create_image(ImageData::Rgba8 {
     width:  64,
     height: 64,
     pixels,
@@ -628,35 +501,32 @@ pub enum ImageData {
 }
 ```
 
+`create_image` returns a `Ready` handle directly (the data is already decoded). Same shape applies to `create_indexed_image(indices, w, h) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves.
+
 #### Indexed images and palette variants
 
-Indexed pixel data is **not drawable on its own** — it's just indices into a palette that doesn't exist yet. To draw it, you pair it with a palette → `PaletteVariantId`.
+Indexed pixel data is **not drawable on its own** — it's just indices into a palette that doesn't exist yet. To draw it, you pair it with a palette → `PaletteVariant`. (Assume `hero: IndexedImage` was produced by a helper from `create_indexed_image`.)
 
 ```rust
-// 1. Upload raw indices
-let indices: Vec<u8> = your_asset_manager.load_indexed("hero.indexed");
-let indexed: IndexedImageId = renderer.create_indexed_image(indices, 64, 64)?;
-
-// 2. Pair with a palette to produce a drawable variant
-let team_red: PaletteVariantId = renderer.get_or_create_palette_variant(
-    indexed,
+let team_red: PaletteVariant = ctx.renderer.get_or_create_palette_variant(
+    &hero,
     red_palette,
     MaskPolicy::Index0Transparent,
 )?;
 
-let team_blue: PaletteVariantId = renderer.get_or_create_palette_variant(
-    indexed,
+let team_blue: PaletteVariant = ctx.renderer.get_or_create_palette_variant(
+    &hero,
     blue_palette,
     MaskPolicy::Index0Transparent,
 )?;
 ```
 
-`get_or_create_palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same ID and shares the same converted RGBA texture on the GPU.
+`get_or_create_palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns clones of the same handle (and shares the same converted RGBA texture on the GPU). The `IndexedImage` source stays alive as long as any derived `PaletteVariant` does.
 
-To re-tint a variant later (only that variant; others sharing the source are untouched):
+To re-tint a variant later (only that variant; other variants sharing the source are untouched):
 
 ```rust
-renderer.update_palette_variant(team_red, new_red_palette)?;
+ctx.renderer.update_palette_variant(&team_red, new_red_palette)?;
 ```
 
 **Why this shape?** The CPU index→RGBA conversion is non-trivial; it's chosen specifically to avoid shader texture lookups on tiled mobile GPUs. Caching the result per `(source, palette)` pair lets many sprites share one converted texture, and lets you re-tint one team without touching the other.
@@ -676,7 +546,7 @@ renderer.update_sprite(item_id, m)?;
 
 // Sprite source swap (e.g. switch to a different palette variant)
 let mut m = SpriteMutation::new(item_id);
-m.set_source(SpriteSource::PaletteVariant(team_blue));
+m.set_source(SpriteSource::PaletteVariant(team_blue.clone()));
 renderer.update_sprite(item_id, m)?;
 
 // Mesh
@@ -698,23 +568,23 @@ renderer.set_layer_transform(layer_id, transform)?;
 **Key points:**
 - Each item type has its own `update_*` method + mutation struct.
 - Palette-backed sprites share the same transform/blend/clip logic as RGBA sprites.
-- Palette operations stay on `PaletteVariantId` resources; sprite items just point at a drawable source.
+- Palette operations stay on `PaletteVariant` handles; sprite items just point at a drawable source.
 - The renderer can batch/optimize internally if desired.
 - Game code stays simple and readable.
 
 ### 3.3 Atlases
 
 ```rust
-let atlas: AtlasId = renderer.create_atlas(AtlasConfig {
+let atlas: Atlas = renderer.create_atlas(AtlasConfig {
     size:   (1024, 1024),
     format: AtlasFormat::Rgba8,
 })?;
 
-renderer.add_image_to_atlas(atlas, bg_image,   Padding::one())?;
-renderer.add_image_to_atlas(atlas, char_image, Padding::one())?;
-renderer.upload_atlas(atlas)?;
+renderer.add_image_to_atlas(&atlas, &bg_image,   Padding::one())?;
+renderer.add_image_to_atlas(&atlas, &char_image, Padding::one())?;
+renderer.upload_atlas(&atlas)?;
 
-let bg_region: AtlasRegionId = renderer.atlas_region(atlas, bg_image)?;
+let bg_region: AtlasRegion = renderer.atlas_region(&atlas, &bg_image)?;
 
 let bg_sprite = renderer.create_sprite(
     SpriteSource::AtlasRegion(bg_region),
@@ -722,17 +592,19 @@ let bg_sprite = renderer.create_sprite(
 )?;
 ```
 
+Both `Atlas` and `AtlasRegion` are refcounted handles. An `AtlasRegion` keeps a clone of its parent `Atlas`, so destroying the last `Atlas` clone while regions are still in use is impossible — the atlas survives until every region clone (and every sprite using one) is dropped.
+
 ### 3.4 Creating Sprites
 
 `create_sprite` takes a `SpriteSource` plus a `SpriteInit` for per-item state. `SpriteMutation` can update the source and the same per-item state, so creation and update use one vocabulary.
 
-**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is converted to a `PaletteVariantId`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
+**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is converted to a `PaletteVariant`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
 
 ```rust
 pub enum SpriteSource {
-    Image(ImageId),
-    AtlasRegion(AtlasRegionId),
-    PaletteVariant(PaletteVariantId),
+    Image(Image),
+    AtlasRegion(AtlasRegion),
+    PaletteVariant(PaletteVariant),
 }
 
 pub struct SpriteInit {
@@ -748,7 +620,7 @@ pub struct SpriteInit {
 }
 
 let item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(team_red),
+    SpriteSource::PaletteVariant(team_red.clone()),
     SpriteInit {
         layer:    world_layer,
         z:        0,
@@ -757,6 +629,8 @@ let item = renderer.create_sprite(
     },
 )?;
 ```
+
+`SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose source is still `Loading` produces nothing for that frame; once the bytes arrive the sprite draws normally with no further action by the HostAdapter.
 
 ### 3.5 Viewport & Coordinate Handling
 
@@ -862,17 +736,18 @@ renderer.set_layer_transform(hud_layer,   Transform2D::identity())?;
 
 // Within world: characters at z=0, sparks/explods at z=100
 let char_item  = renderer.create_sprite(
-    SpriteSource::PaletteVariant(char_variant),
+    SpriteSource::PaletteVariant(char_variant.clone()),
     SpriteInit { layer: world_layer, z: 0, ..Default::default() },
 )?;
-let spark_item = renderer.create_sprite(SpriteSource::Image(spark_image), SpriteInit {
-    layer: world_layer, z: 100, ..Default::default()
-})?;
+let spark_item = renderer.create_sprite(
+    SpriteSource::Image(spark_image.clone()),
+    SpriteInit { layer: world_layer, z: 100, ..Default::default() },
+)?;
 
 // HUD elements (fixed on screen, drawn above world by layer priority)
 let score_text = renderer.create_text(TextInit {
     string:  "Score: 999".to_string(),
-    font:    font_id,
+    font:    font.clone(),
     options: TextOptions::default(),
     layer:   hud_layer,
     z:       0,
@@ -884,7 +759,7 @@ let score_text = renderer.create_text(TextInit {
 - `set_layer_transform(layer, transform)` only affects that specific layer.
 - HUD layers never receive the camera transform.
 - Any number of layers with arbitrary priorities.
-- Within-layer ordering is fully deterministic via per-item `z` (no surprises during netplay).
+- Within-layer ordering is fully deterministic via per-item `z` (no surprises, no implicit sorting).
 - Game-specific parallax DSLs are implemented on top using per-element transforms or meshes — not renderer primitives. See Appendix A for a M.U.G.E.N example.
 
 ### 3.9 Skewed / Transformed Content (Mesh)
@@ -903,7 +778,7 @@ let indices = vec![0, 1, 2, 2, 3, 0];
 let skewed_bg = renderer.create_mesh(MeshInit {
     vertices,
     indices,
-    texture: Some(MeshTexture::Image(bg_image)),
+    texture: Some(MeshTexture::Image(bg_image.clone())),
     layer:   world_layer,
     z:       -10,                   // behind characters
 })?;
@@ -913,11 +788,19 @@ Meshes give you full control for skew, perspective, etc.
 
 ### 3.10 Text (TTF + Bitmap Fonts)
 
-#### TTF
+#### TTF — high-level load
 
 ```rust
-// `ttf_reader` is the `Box<dyn ReadSeek + ...>` from a CompletedLoad
-let font_id: FontId = renderer.create_ttf_font(TtfFontDesc {
+let hud: Font = ctx.assets.load_ttf("hud.ttf", 24);
+```
+
+`load_ttf(path, size)` returns a refcounted `Font` handle immediately. Text items built from it render nothing while the bytes are still in flight; they pop into view once the file lands.
+
+#### TTF — low-level create (in-memory bytes)
+
+```rust
+// `ttf_reader` is a `Box<dyn ReadSeek + ...>` you already have in hand
+let font: Font = ctx.renderer.create_ttf_font(TtfFontDesc {
     reader: ttf_reader,
     size:   24,
 })?;
@@ -925,7 +808,7 @@ let font_id: FontId = renderer.create_ttf_font(TtfFontDesc {
 
 #### Bitmap fonts (built up front with a descriptor)
 
-Bitmap fonts use the same Image/Atlas system as everything else. Build a `BitmapFontDesc` value (height, ascent, glyphs), then pass it to `create_bitmap_font` to get a `FontId`. Mutations afterward go through `update_bitmap_font` like every other item kind.
+Bitmap fonts use the same Image/Atlas system as everything else. Build a `BitmapFontDesc` value (height, ascent, glyphs), then pass it to `create_bitmap_font` to get a `Font` handle. Mutations afterward go through `update_bitmap_font` like every other item kind.
 
 ```rust
 let mut desc = BitmapFontDesc::new(BitmapFontMetrics {
@@ -933,14 +816,14 @@ let mut desc = BitmapFontDesc::new(BitmapFontMetrics {
     ascent: 20.0,
 });
 
-let region_a = renderer.atlas_region(my_atlas, image_a)?;
+let region_a = renderer.atlas_region(&my_atlas, &image_a)?;
 desc.add_glyph('A', GlyphInfo {
     atlas_region: Some(region_a),
     advance:      13.0,
     align:        0.0,
 });
 
-let region_b = renderer.atlas_region(my_atlas, image_b)?;
+let region_b = renderer.atlas_region(&my_atlas, &image_b)?;
 desc.add_glyph('B', GlyphInfo {
     atlas_region: Some(region_b),
     advance:      14.0,
@@ -949,12 +832,12 @@ desc.add_glyph('B', GlyphInfo {
 
 desc.add_glyph(' ', GlyphInfo { advance: 6.0, ..Default::default() });
 
-let font_id: FontId = renderer.create_bitmap_font(desc)?;
+let font: Font = renderer.create_bitmap_font(desc)?;
 
 // Add more glyphs later via mutation
-let mut m = BitmapFontMutation::new(font_id);
+let mut m = BitmapFontMutation::new(&font);
 m.add_glyph('C', GlyphInfo { /* ... */ });
-renderer.update_bitmap_font(font_id, m)?;
+renderer.update_bitmap_font(&font, m)?;
 ```
 
 #### Drawing text
@@ -962,7 +845,7 @@ renderer.update_bitmap_font(font_id, m)?;
 ```rust
 let text_item = renderer.create_text(TextInit {
     string:  "Score: 999".to_string(),
-    font:    font_id,
+    font:    hud.clone(),
     options: TextOptions { align: Align::Left, ..Default::default() },
     layer:   hud_layer,
     z:       0,
@@ -975,75 +858,64 @@ m.set_text("K.O.");
 renderer.update_text(text_item, m)?;
 ```
 
-For TTF, glyphs are rasterized once and packed into a texture atlas. For bitmap fonts, glyphs reference existing `atlas_region`s (or full images). Most text draws in a single batch.
+For TTF, glyphs are rasterized once and packed into a texture atlas. For bitmap fonts, glyphs reference existing `AtlasRegion` clones (or full `Image` clones). Most text draws in a single batch.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 
-Sounds are created during `sync` (when a `CompletedLoad` arrives carrying audio bytes). Playback is driven from `tick` via `AudioEvent`s. Two timing rules apply:
-
-1. **Resource Creation Timing invariant** — a `SoundId` returned in frame N's `sync` is *referenceable* (e.g. recordable in HostAdapter state) starting in frame N+1's `tick`.
-2. **Decode readiness** — a `SoundId` is *playable* only after the HostAdapter has observed it in `TickInput.sound_ready`. On native this typically happens on the very next tick after creation; on wasm it can take longer because the browser decodes asynchronously. Either way, emitting `Play` before that point is a sequencing bug — the framework drops the event rather than queueing it.
+Loading and playing a sound is two lines.
 
 ```rust
-// During sync(): build a sound from completed bytes, cache the SoundId
-let punch: SoundId = audio.create_sound(EncodedAudio {
-    bytes:  bytes_from_completed_load,
-    format: AudioFormat::OggVorbis,
-})?;
-self.punch_sound = Some(punch);
-self.punch_ready = false;          // gate flipped by sound_ready
+// At boot (or anywhere): submit-and-forget. Returns immediately.
+self.punch = ctx.assets.load_audio("punch.wav");
 
-// Optional: group instances so the helper can stop them in bulk
-let p1_voice: AudioGroupId = audio.create_group()?;
+// Optional: group instances so they can be stopped in bulk.
+if self.p1_voice.is_none() {
+    self.p1_voice = Some(ctx.audio.create_group()?);
+}
 ```
 
 ```rust
-// During tick(): consume readiness signals first
-for sound in &input.sound_ready {
-    if Some(*sound) == self.punch_sound { self.punch_ready = true; }
-}
-for failure in &input.sound_failed {
-    if Some(failure.sound) == self.punch_sound {
-        // permanently unplayable — drop the cached id, surface the error, etc.
-        self.punch_sound = None;
-    }
-}
-
-// Only emit Play once the sound is actually ready
-if self.punch_ready {
-    let handle = self.handles.next();      // self.handles: PlaybackHandleAllocator
-    output.audio_events.push(AudioEvent::Play {
-        sound:  self.punch_sound.unwrap(),
-        params: PlayParams {
-            volume:  1.0,
-            pan:     -0.2,
-            pitch:   1.0,
-            looping: false,
-            group:   Some(p1_voice),
-        },
-        handle,
-    });
-    self.active_punches.push(handle);
-}
+// Anywhere later (same frame or any later frame): play it.
+let handle: PlaybackHandle = ctx.audio.play(&self.punch, PlayParams {
+    volume: 1.0,
+    pan:    -0.2,
+    group:  self.p1_voice,
+    ..Default::default()
+});
+self.active_punches.push(handle);
 ```
+
+If the sound's bytes haven't arrived yet, the voice is queued and starts the moment the PCM lands. You don't need to gate playback on a "ready" flag for typical SFX — the queueing happens for free. (See *Audio Contract* for the full state table.)
 
 ```rust
 // Stop one instance
-output.audio_events.push(AudioEvent::Stop { handle });
+ctx.audio.stop(handle);
 
 // Stop everything in a group (e.g. character KO'd, silence its voice channel)
-output.audio_events.push(AudioEvent::StopGroup { group: p1_voice });
+ctx.audio.stop_group(p1_voice);
 ```
 
-### 3.12 Destroying Resources
-
-Every resource has a `destroy_*` method. Destruction is **cascading + idempotent**.
+If you already have decoded PCM in memory (test fixtures, baked-in sound effects), use `create_sound`:
 
 ```rust
-// Tear down a whole screen by destroying its parent layer
-renderer.destroy_layer(menu_layer)?;       // also destroys all items in it
-renderer.destroy_atlas(menu_atlas)?;       // sprites that pointed at it are now stale
-audio.destroy_group(menu_voice)?;          // stops all menu sounds; sounds themselves remain
+let beep: Sound = ctx.audio.create_sound(decoded_pcm)?;
+```
+
+Both `assets.load_audio` and `audio.create_sound` produce the same `Sound` type, so call sites downstream are identical.
+
+### 3.12 Releasing Resources
+
+Lifetime split:
+
+- **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`): drop the last clone and the asset frees itself once nothing inside the framework still references it. There is no `destroy_image` / `destroy_sound`.
+- **Items / layers / groups** (`ItemId`, `LayerId`, `AudioGroupId`): explicit `destroy_*` with cascading + idempotent semantics.
+
+```rust
+// Tear down a whole screen by destroying its parent layer.
+// Items in the layer are destroyed; the asset clones they held drop with them.
+// Any image / sprite atlas no longer referenced anywhere frees automatically.
+renderer.destroy_layer(menu_layer)?;       // cascades to items
+audio.destroy_group(menu_voice)?;          // stops all menu voices, drops their Sound clones
 
 // Idempotent — fine to call again
 renderer.destroy_layer(menu_layer)?;       // Ok(())
@@ -1053,9 +925,13 @@ match renderer.update_sprite(stale_sprite, m) {
     Err(e) if e.is::<StaleHandle>() => { /* expected */ }
     other => other?,
 }
+
+// Releasing an asset is just dropping the handle:
+self.menu_logo = None;          // drop the Image clone the HostAdapter held
+                                // — frees the GPU texture once no sprite/atlas still references it
 ```
 
-The framework does **not** reference-count. If two screens share an atlas, the helper layer must coordinate.
+Sharing an atlas across two screens is free: each screen's items hold their own `AtlasRegion` clones, the parent `Atlas` survives until both screens have torn down.
 
 ---
 
@@ -1063,33 +939,43 @@ The framework does **not** reference-count. If two screens share an atlas, the h
 
 ```rust
 loop {
-    let (sound_ready, sound_failed) = audio.take_decode_results();
+    let dt = pacing.tick();             // host runner's pacing: vsync, fixed-step, free-run, …
+    let input = input_source.sample_inputs();
 
-    let tick_input = TickInput {
-        frame,
-        sampled_inputs:  input_source.sample_inputs(),
-        completed_loads: loader.poll_completed(),
-        sound_ready,
-        sound_failed,
-    };
+    // Deliver any loads completed since the last frame. Assets routes the payload
+    // to the right destination internally (image bytes → renderer upload queue,
+    // PCM → audio mixer, raw bytes → BinaryAsset cell).
+    for completed in loader.poll_completed() { assets.deliver_load(completed); }
 
-    let output = host_adapter.tick(tick_input)?;
+    let mut host_effects = Vec::new();
 
-    loader.submit(output.load_requests);
-    audio.apply_events(output.audio_events);
-    apply_host_effects(output.host_effects);
+    {
+        let mut ctx = FrameContext {
+            frame,
+            dt,
+            input:        &input,
+            assets:       &mut assets,
+            renderer:     &mut renderer,
+            audio:        &mut audio,
+            host_effects: &mut host_effects,
+        };
 
-    let samples = audio.mix_tick();
-    audio_player.submit_interleaved_i16(samples);
+        host_adapter.frame(&mut ctx)?;
+    }
 
-    host_adapter.sync(&mut renderer, &mut audio)?;
+    // Pull new requests (HostAdapter populated them via ctx.assets.load_*).
+    loader.submit(assets.drain_load_requests());
+    apply_host_effects(host_effects);
+
     renderer.render()?;
+    // Audio is pumped independently by the platform audio callback,
+    // which calls `audio.fill(&mut buffer)` from its own thread.
 
     frame += 1;
 }
 ```
 
-Standalone host runners may add an accumulator/catch-up around `tick`. Libretro calls this body once per `retro_run()`.
+Standalone host runners can use any pacing strategy (vsync, fixed-timestep accumulator, free-run). Libretro calls this body once per `retro_run()`.
 
 ---
 
@@ -1097,33 +983,24 @@ Standalone host runners may add an accumulator/catch-up around `tick`. Libretro 
 
 **Current state (ready for feedback):**
 
-- ✅ `HostAdapter` is the **default contract** for portable games targeting Libretro + Mobile + Web.
-- ✅ Thin host-integration contract (`tick` + `sync` + save states).
-- ✅ Retained-mode renderer with simple typed mutation methods (batching is internal).
-- ✅ Unified sprite item API: RGBA images, atlas regions, and palette variants all draw through `SpriteSource`.
-- ✅ Safe graphics reset handling (IDs survive, GPU objects rebuilt on demand).
+- ✅ `HostAdapter` is the primary contract for portable games targeting Libretro + Mobile + Web.
+- ✅ Single per-frame callback: `frame(ctx)` plus `on_graphics_reset(ctx)` for context-loss recovery. No fixed-tick / sync split, no save-state contract — those are HostAdapter-side concerns.
+- ✅ **Three-subsystem split: `Assets` / `Renderer` / `Audio`.** Assets owns all I/O (`load_audio`, `load_image`, `load_ttf`, `load_binary`); Renderer owns the runtime graph + synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`); Audio owns the mixer + synchronous PCM constructor (`create_sound`). Adding a new asset kind only touches `Assets`.
+- ✅ **Submit-and-forget loading:** `ctx.assets.load_audio(path) -> Sound`, `ctx.assets.load_image(path) -> Image`, `ctx.assets.load_ttf(path, size) -> Font`, `ctx.assets.load_binary(path) -> BinaryAsset`. Returns refcounted handles synchronously; bytes / decode complete asynchronously. The HostAdapter never sees `LoadRequest` / `CompletedLoad` directly — those types live on `Assets` for the host runner.
+- ✅ **Asset handles are refcounted** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`); cheap `Clone`, drop frees when no clone / sprite / voice still references the asset. No `destroy_image` / `destroy_sound`.
+- ✅ Items / layers / groups (`ItemId`, `LayerId`, `AudioGroupId`) remain ID-based with explicit cascading + idempotent destroy. Stale IDs return `Err(StaleHandle)`.
+- ✅ Retained-mode renderer with typed mutation methods (batching is internal). Resources can be created and used in the same `frame(ctx)` — sprites built on a `Loading` image render nothing until bytes arrive, then draw normally.
+- ✅ Unified sprite item API: RGBA images, atlas regions, and palette variants all draw through `SpriteSource` (which carries an asset-handle clone).
+- ✅ Safe graphics reset handling (IDs / handles survive; GPU objects rebuilt from CPU mirrors on demand).
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
-- ✅ Cascading + idempotent destroy; non-idempotent operations on stale IDs return `Err(StaleHandle)` (no panics).
-- ✅ Resource-creation timing invariant explicit (one-frame delay between `create_*` in sync and use in tick).
 - ✅ Singleton output viewport set at construction; layers/z handle compositing.
-- ✅ Framework-level audio resources with built-in decoders (Pcm16, Wav, OggVorbis, Mp3 — backends are platform-internal: native bundles pure-Rust decoders; wasm bridges to the browser), groups, a HostAdapter-owned `PlaybackHandleAllocator` for save-state-safe handles, and host-configured `AudioConfig { sample_rate, tick_rate_hz, channels }` with deterministic fixed-point fractional-sample handling.
-- ✅ Decode readiness reported via `TickInput.sound_ready` / `sound_failed`; HostAdapters wait for readiness before emitting `Play`. The framework never queues `Play` events for not-yet-ready sounds.
-- ✅ `sync()` is **repeat-safe reconciliation** (not pure idempotence): it converges framework registries to match gameplay state via the HostAdapter presentation cache. Repeated calls without intervening `tick`/load/reset produce the same retained set — no duplicates, no z-order drift. `sync()` MUST NOT mutate gameplay state.
-- ✅ HostAdapter state is split into *gameplay state* (deterministic, serialized) and *presentation cache* (transient, never serialized, holds framework IDs and readiness flags). The split is what makes the determinism, save-state, and graphics-reset rules compose cleanly.
-- ✅ Framework resource IDs (`ImageId`, `SoundId`, etc.) live in the presentation cache; HostAdapters save logical references in gameplay state and rebuild IDs via `sync()` after restore.
-- ✅ `TaskRequest` deferred (only file loading in v1). Streamed BGM deferred.
-- ✅ Seekable streaming content loading (`Box<dyn ReadSeek + 'static>` in `CompletedLoad`); `Send` bound gated by `multi_thread_loaders` cargo feature so wasm/web can opt out. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the HostAdapter contract.
-- ✅ HostAdapter-owned save-state restore cleanup: `deserialize_state(bytes, &mut Renderer, &mut Audio)` calls `audio.reset_for_restore()` and `renderer.reset_for_restore()` before re-loading state; pending host loads are canceled by the host runner first.
-- ✅ All game-specific logic (coordinate systems, camera, parallax, HUD, asset formats, .snd archives, blend DSL) lives in helper layers (see Appendix A for M.U.G.E.N).
+- ✅ Direct-call audio API: `audio.play(&sound, params)` / `audio.stop(handle)` / `audio.set_params`; `AudioConfig { sample_rate, channels }`. Mixing pumped by the host runner from the platform audio callback (`Audio::fill`), independent of frame pacing. **Play-on-loading semantics:** `play()` on a not-yet-decoded `Sound` queues a voice that starts the moment PCM lands.
+- ✅ Audio decoding lives in the loader. `LoadKind::Audio` delivers `DecodedPcm`; `Audio::create_sound` only takes PCM (low-level escape hatch). The framework has no `AudioFormat` enum and no decoder set. Decode failures surface as `LoadFailed` on the `Sound` handle's state cell.
+- ✅ Seekable streaming for `Binary` / `Image` / `Font` payloads (`Box<dyn ReadSeek + 'static>`); `Send` bound gated by `multi_thread_loaders` cargo feature so wasm/web can opt out. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the HostAdapter contract.
+- ✅ Streamed BGM deferred (v1 holds sounds fully in memory as PCM).
+- ✅ `TaskRequest` (general async work) deferred — only file loading via `LoadRequest` / `CompletedLoad` (host-runner-facing) in v1.
+- ✅ All game-specific logic (coordinate systems, camera, parallax, HUD, asset formats, .snd archives, blend DSL, save-state if needed) lives in helper layers / game code (see Appendix A for M.U.G.E.N).
 - ✅ Canonical vocabulary: *framework* / *HostAdapter* / *host runner*.
-
-**Implementation readiness checklist (HostAdapter authors):**
-- Split your HostAdapter state into *gameplay state* and *presentation cache*. Only the first goes into `serialize_state`; `deserialize_state` clears the second.
-- Treat `sync()` as reconciliation: consult the presentation cache, `create_*` only on first appearance (or after restore), `update_*` on an existing cached handle, `destroy_*` what gameplay state no longer references. Never recreate every call.
-- Never mutate gameplay state inside `sync()` — that path runs on graphics reset and save-state restore, both of which must leave the simulation untouched.
-- Preload and decode required sound banks before any gameplay state can reference them; gate references on `TickInput.sound_ready`.
-- Keep M.U.G.E.N channel semantics (PlaySnd / StopSnd routing, replacement, owner channels, sound-bank lookup) in the helper layer, not in the framework. `AudioGroupId` is an ownership bucket for batch stop, not the full channel model.
-- Treat web full-file buffering as an acceptable v1 fallback; range-backed `ReadSeek` is a later optimization.
 
 **Open questions for the team:**
 - Is the `HostAdapter` scope correct (thin enough)?
@@ -1137,15 +1014,14 @@ Please review and give feedback. We can refine before moving to implementation.
 
 ## 6. Public API Signatures (Draft)
 
-All APIs use `anyhow::Result` for errors. Concrete error types like `StaleHandle`, `LoadFailed`, and `DecodeFailed` derive `thiserror::Error` and can be downcast from `anyhow::Error`.
+All APIs use `anyhow::Result` for errors. Concrete error types like `StaleHandle` and `LoadFailed` derive `thiserror::Error` and can be downcast from `anyhow::Error`.
 
 ### Core HostAdapter
 
 ```rust
 pub trait HostAdapter {
-    fn tick(&mut self, input: TickInput) -> anyhow::Result<TickOutput>;
-    fn sync(&mut self, renderer: &mut Renderer, audio: &mut Audio) -> anyhow::Result<()>;
-    fn on_graphics_reset(&mut self) -> anyhow::Result<()>;
+    fn frame(&mut self, ctx: &mut FrameContext) -> anyhow::Result<()>;
+    fn on_graphics_reset(&mut self, ctx: &mut FrameContext) -> anyhow::Result<()>;
     fn on_graphics_destroy(&mut self);
 }
 
@@ -1157,43 +1033,19 @@ pub trait HostAdapterFactory {
 pub struct HostAdapterConfig {
     // Reserved for future host runner→HostAdapter configuration.
 }
-
-pub trait SaveStateHostAdapter: HostAdapter {
-    fn serialize_state(&self) -> anyhow::Result<Vec<u8>>;
-    fn deserialize_state(
-        &mut self,
-        bytes:    &[u8],
-        renderer: &mut Renderer,
-        audio:    &mut Audio,
-    ) -> anyhow::Result<()>;
-}
-
-pub trait SaveStateHostAdapterFactory: HostAdapterFactory
-where
-    Self::HostAdapter: SaveStateHostAdapter,
-{}
 ```
 
-### TickInput / TickOutput
+### FrameContext
 
 ```rust
-pub struct TickInput {
-    pub frame:           u64,
-    pub sampled_inputs:  SampledInputs,
-    pub completed_loads: Vec<CompletedLoad>,
-    pub sound_ready:     Vec<SoundId>,
-    pub sound_failed:    Vec<SoundDecodeFailure>,
-}
-
-pub struct SoundDecodeFailure {
-    pub sound: SoundId,
-    pub error: anyhow::Error,
-}
-
-pub struct TickOutput {
-    pub load_requests: Vec<LoadRequest>,
-    pub audio_events:  Vec<AudioEvent>,
-    pub host_effects:  Vec<HostEffect>,
+pub struct FrameContext<'a> {
+    pub frame:        u64,
+    pub dt:           std::time::Duration,
+    pub input:        &'a SampledInputs,
+    pub assets:       &'a mut Assets,
+    pub renderer:     &'a mut Renderer,
+    pub audio:        &'a mut Audio,
+    pub host_effects: &'a mut Vec<HostEffect>,
 }
 
 pub struct SampledInputs {
@@ -1212,7 +1064,87 @@ pub enum HostEffect {
 }
 ```
 
-### Loading
+### Asset handles (refcounted)
+
+Every asset kind exposes the same shape: cheap `Clone`, drop frees when no clone / sprite / voice / atlas still references the asset.
+
+```rust
+/// Common shape — every asset handle exposes this.
+pub trait AssetHandle: Clone {
+    fn is_ready(&self)   -> bool;
+    fn is_loading(&self) -> bool;
+    fn error(&self)      -> Option<&anyhow::Error>;
+}
+
+#[derive(Clone)] pub struct Sound          { /* Arc<…> */ }
+#[derive(Clone)] pub struct Image          { /* Arc<…> */ }
+#[derive(Clone)] pub struct IndexedImage   { /* Arc<…> */ }
+#[derive(Clone)] pub struct PaletteVariant { /* Arc<…> */ }
+#[derive(Clone)] pub struct Atlas          { /* Arc<…> */ }
+#[derive(Clone)] pub struct AtlasRegion    { /* Arc<Atlas-clone + region index> */ }
+#[derive(Clone)] pub struct Font           { /* Arc<…> */ }
+
+/// Raw seekable bytes for game-specific archives (SFF, SND, …).
+/// Implements `AssetHandle`; additionally exposes `take()` to consume the payload
+/// once ready (the first successful `take` empties the shared state cell, so
+/// subsequent calls — on this clone or any sibling — return `Err`).
+#[derive(Clone)] pub struct BinaryAsset { /* Arc<…> */ }
+impl BinaryAsset {
+    pub fn take(&mut self) -> anyhow::Result<StreamPayload>; // Err if not yet Ready or already taken
+}
+
+/// ID-based, retained graphics / runtime state (not assets).
+pub type LayerId      = u64;
+pub type ItemId       = u64;
+pub type AudioGroupId = u64;
+
+/// Event-scope handle for an active voice — not a resource.
+pub type PlaybackHandle = u64;
+```
+
+### Assets
+
+All asset I/O lives here. The HostAdapter calls the `load_*` methods; the host runner drives the loader bridge.
+
+```rust
+pub struct Assets { /* ... */ }
+
+impl Assets {
+    /// Construction (host runner side; HostAdapter never sees it).
+    /// `Assets` is constructed alongside the live `Renderer` and `Audio` and wires
+    /// up internal dispatch channels to them — the exact signature is
+    /// implementation-defined and not part of the HostAdapter-facing API.
+    pub fn new(/* host-runner-supplied wiring to Renderer + Audio */) -> Self;
+
+    // --- High-level (HostAdapter-facing): submit-and-forget ---
+    //
+    // Each call enqueues a LoadRequest internally and returns a refcounted handle
+    // immediately. The handle is `Loading` until `deliver_load` completes it.
+
+    pub fn load_audio(&mut self, path: &str)                  -> Sound;
+    pub fn load_image(&mut self, path: &str)                  -> Image;
+    pub fn load_ttf(&mut self,   path: &str, size_px: u32)    -> Font;
+    pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset;
+
+    // --- Loader bridge (host-runner-facing) ---
+    //
+    // After `frame(ctx)` returns, the host runner drains pending requests, fulfills them
+    // (filesystem, fetch, libretro VFS, asset bundle, …), decodes audio if applicable, and
+    // pushes results back via `deliver_load` before the next frame. `deliver_load` flips
+    // the matching handle's state cell to `Ready(...)` (or `Failed(...)`) and routes the
+    // payload onward — image bytes are queued for renderer upload, PCM is queued for the
+    // audio mixer's voice unblock pass, raw bytes land in the BinaryAsset cell.
+
+    pub fn drain_load_requests(&mut self) -> Vec<LoadRequest>;
+    pub fn deliver_load(&mut self, completed: CompletedLoad);
+}
+```
+
+`Assets` is wired to the live `Renderer` and `Audio` instances at construction (host-side); that wiring is internal and not part of the HostAdapter-facing API.
+
+### Loading (host-runner-facing types)
+
+The HostAdapter never touches these directly — it goes through `ctx.assets.load_*`. The host runner uses them to bridge between `Assets`'s internal load queue and platform I/O.
 
 ```rust
 pub type LoadRequestId = u64;
@@ -1221,9 +1153,15 @@ pub trait ReadSeek: std::io::Read + std::io::Seek {}
 impl<T: std::io::Read + std::io::Seek> ReadSeek for T {}
 
 #[cfg(feature = "multi_thread_loaders")]
-pub type LoadPayload = Box<dyn ReadSeek + Send + 'static>;
+pub type StreamPayload = Box<dyn ReadSeek + Send + 'static>;
 #[cfg(not(feature = "multi_thread_loaders"))]
-pub type LoadPayload = Box<dyn ReadSeek + 'static>;
+pub type StreamPayload = Box<dyn ReadSeek + 'static>;
+
+pub struct DecodedPcm {
+    pub samples:     Vec<i16>,    // interleaved
+    pub sample_rate: u32,
+    pub channels:    u16,
+}
 
 pub struct LoadRequest {
     pub id:   LoadRequestId,
@@ -1238,60 +1176,35 @@ pub enum LoadKind {
     Font,
 }
 
+pub enum CompletedPayload {
+    Binary(StreamPayload),
+    Image(StreamPayload),
+    Audio(DecodedPcm),
+    Font(StreamPayload),
+}
+
 pub struct CompletedLoad {
     pub id:     LoadRequestId,
-    pub result: anyhow::Result<LoadPayload>,
+    pub result: anyhow::Result<CompletedPayload>,
 }
 ```
 
 ### Audio
 
 ```rust
-pub type SoundId        = u64;
-pub type PlaybackHandle = u64;
-pub type AudioGroupId   = u64;
-
 pub struct AudioConfig {
-    pub sample_rate:  u32,   // PCM output rate, e.g. 48_000
-    pub tick_rate_hz: u32,   // simulation rate the HostAdapter assumes
-    pub channels:     u16,   // 2 = stereo
-}
-
-pub struct EncodedAudio {
-    pub bytes:  Vec<u8>,
-    pub format: AudioFormat,
-}
-
-pub enum AudioFormat {
-    Pcm16 { sample_rate: u32, channels: u16 },
-    Wav,
-    OggVorbis,
-    Mp3,
+    pub sample_rate: u32,   // PCM output rate, e.g. 48_000
+    pub channels:    u16,   // 2 = stereo
 }
 
 pub struct PlayParams {
-    pub volume:  f32,
-    pub pan:     f32,
-    pub pitch:   f32,
-    pub looping: bool,
-    pub group:   Option<AudioGroupId>,
+    pub volume:  f32,                  // default 1.0
+    pub pan:     f32,                  // default 0.0
+    pub pitch:   f32,                  // default 1.0
+    pub looping: bool,                 // default false
+    pub group:   Option<AudioGroupId>, // default None
 }
-
-pub enum AudioEvent {
-    Play      { sound: SoundId, params: PlayParams, handle: PlaybackHandle },
-    Stop      { handle: PlaybackHandle },
-    StopGroup { group: AudioGroupId },
-    SetParams { handle: PlaybackHandle, params: PlayParams },
-}
-
-/// Embedded in HostAdapter state — serializes with save-state and stays
-/// consistent across netplay peers.
-pub struct PlaybackHandleAllocator { /* counter inside */ }
-
-impl PlaybackHandleAllocator {
-    pub fn new() -> Self;
-    pub fn next(&mut self) -> PlaybackHandle;
-}
+impl Default for PlayParams { /* … */ }
 
 pub struct Audio { /* ... */ }
 
@@ -1299,38 +1212,46 @@ impl Audio {
     /// Construction (host runner side; HostAdapter never sees it).
     pub fn new(config: AudioConfig) -> anyhow::Result<Self>;
 
-    pub fn create_sound(&mut self, data: EncodedAudio) -> anyhow::Result<SoundId>;
-    pub fn destroy_sound(&mut self, sound: SoundId) -> anyhow::Result<()>; // idempotent
+    // --- High-level (HostAdapter-facing) ---
+    //
+    // Loading is on `Assets` (`ctx.assets.load_audio`). `Audio` only owns the
+    // synchronous in-memory constructor and the playback / grouping API.
+
+    /// Build a `Ready` sound from in-memory PCM (test fixtures, baked-in SFX, custom decoders).
+    pub fn create_sound(&mut self, pcm: DecodedPcm) -> anyhow::Result<Sound>;
 
     pub fn create_group(&mut self) -> anyhow::Result<AudioGroupId>;
     pub fn destroy_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>; // idempotent; stops members
 
-    /// Apply emitted AudioEvents (called by the host runner once per tick).
-    /// Events targeting a SoundId that has not yet been reported as ready are dropped.
-    pub fn apply_events(&mut self, events: Vec<AudioEvent>);
+    /// Start playback. Always succeeds — see "Play-on-loading semantics" in §1.
+    /// Returns a fresh `PlaybackHandle` valid until the voice finishes.
+    pub fn play(&mut self, sound: &Sound, params: PlayParams) -> PlaybackHandle;
 
-    /// Drain decode-completion results for the host runner to fold into the next
-    /// `TickInput`. Returns `(ready, failed)` since the previous call.
-    pub fn take_decode_results(&mut self) -> (Vec<SoundId>, Vec<SoundDecodeFailure>);
+    /// Stop one playback instance. No-op if the voice has already finished.
+    pub fn stop(&mut self, handle: PlaybackHandle);
 
-    /// Mix one tick's worth of interleaved i16 PCM. Length is `floor(sample_rate / tick_rate_hz)`
-    /// or `ceil(...)` from the internal fixed-point accumulator — deterministic across runs and
-    /// netplay peers given the same `AudioConfig` and reset history.
-    pub fn mix_tick(&mut self) -> &[i16];
+    /// Stop every active voice in the group.
+    pub fn stop_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>;
 
-    /// Wipes transient framework-side audio state for save-state restore: stops all active
-    /// playback, clears decoder jobs, resets the rate accumulator. Sounds and groups created
-    /// from gameplay state are re-created by the next `sync()`. Called by the HostAdapter
-    /// inside `deserialize_state` (see §1 *Save-State Boundary*).
-    pub fn reset_for_restore(&mut self);
+    /// Update playback parameters mid-flight. No-op for a finished voice;
+    /// returns `Err(StaleHandle)` if the handle is unknown (never existed).
+    pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> anyhow::Result<()>;
+
+    // --- Mixer (platform audio callback) ---
+
+    /// Mix the next `buffer.len()` interleaved i16 samples into `buffer`. Called by the
+    /// platform audio callback (cpal, Web Audio, libretro audio_batch_cb), typically on
+    /// a different thread than `frame(ctx)`. The host runner is responsible for whatever
+    /// synchronization the platform requires.
+    pub fn fill(&mut self, buffer: &mut [i16]);
 }
+```
 
-/// Implemented by the host runner. The final PCM sink.
-pub trait AudioPlayer {
-    fn submit_interleaved_i16(&mut self, samples: &[i16]);
-}
+### Inputs
 
-/// Implemented by the host runner.
+```rust
+/// Implemented by the host runner; called once per frame to produce
+/// the `SampledInputs` value surfaced to the HostAdapter as `ctx.input`.
 pub trait InputSource {
     fn sample_inputs(&mut self) -> SampledInputs;
 }
@@ -1339,19 +1260,10 @@ pub trait InputSource {
 ### Renderer (selected — full surface to be expanded)
 
 ```rust
-pub type ImageId          = u64;
-pub type IndexedImageId   = u64;
-pub type PaletteVariantId = u64;
-pub type AtlasId          = u64;
-pub type AtlasRegionId    = u64;
-pub type LayerId          = u64;
-pub type ItemId           = u64;
-pub type FontId           = u64;
-
 pub enum SpriteSource {
-    Image(ImageId),
-    AtlasRegion(AtlasRegionId),
-    PaletteVariant(PaletteVariantId),
+    Image(Image),
+    AtlasRegion(AtlasRegion),
+    PaletteVariant(PaletteVariant),
 }
 
 pub struct Renderer { /* ... */ }
@@ -1362,43 +1274,44 @@ impl Renderer {
     // RendererConfig carries `viewport: ViewportConfig` plus backend fields.
     // The HostAdapter never sees RendererConfig.
 
-    // --- Images ---
-    pub fn create_image(&mut self, data: ImageData) -> anyhow::Result<ImageId>;
-    pub fn destroy_image(&mut self, image: ImageId) -> anyhow::Result<()>; // idempotent
+    // --- Images: synchronous in-memory constructors ---
+    //
+    // High-level path-based loading is on `Assets` (`ctx.assets.load_image`).
+    // These are the in-memory escape hatches for tests, baked-in defaults, or
+    // helper crates that have already parsed their own format.
+
+    pub fn create_image(&mut self, data: ImageData) -> anyhow::Result<Image>;   // sync; handle returns Ready
 
     pub fn create_indexed_image(
         &mut self,
         indices: Vec<u8>,
         width:   u32,
         height:  u32,
-    ) -> anyhow::Result<IndexedImageId>;
-    pub fn destroy_indexed_image(&mut self, image: IndexedImageId) -> anyhow::Result<()>; // idempotent; invalidates variants
+    ) -> anyhow::Result<IndexedImage>;
 
     pub fn get_or_create_palette_variant(
         &mut self,
-        source:  IndexedImageId,
+        source:  &IndexedImage,
         palette: Palette,
         policy:  MaskPolicy,
-    ) -> anyhow::Result<PaletteVariantId>;
+    ) -> anyhow::Result<PaletteVariant>;
     pub fn update_palette_variant(
         &mut self,
-        variant: PaletteVariantId,
+        variant: &PaletteVariant,
         palette: Palette,
     ) -> anyhow::Result<()>;
-    pub fn destroy_palette_variant(&mut self, variant: PaletteVariantId) -> anyhow::Result<()>; // idempotent
 
     // --- Atlases ---
-    pub fn create_atlas(&mut self, config: AtlasConfig) -> anyhow::Result<AtlasId>;
+    pub fn create_atlas(&mut self, config: AtlasConfig) -> anyhow::Result<Atlas>;
     pub fn add_image_to_atlas(
         &mut self,
-        atlas:   AtlasId,
-        image:   ImageId,
+        atlas:   &Atlas,
+        image:   &Image,
         padding: Padding,
     ) -> anyhow::Result<()>;
-    pub fn upload_atlas(&mut self, atlas: AtlasId) -> anyhow::Result<()>;
-    pub fn atlas_region(&self, atlas: AtlasId, image: ImageId) -> anyhow::Result<AtlasRegionId>;
-    pub fn destroy_atlas(&mut self, atlas: AtlasId) -> anyhow::Result<()>; // idempotent; invalidates regions
-    // (AtlasRegionId is owned by its parent atlas — no separate destroy.)
+    pub fn upload_atlas(&mut self, atlas: &Atlas) -> anyhow::Result<()>;
+    pub fn atlas_region(&self, atlas: &Atlas, image: &Image) -> anyhow::Result<AtlasRegion>;
+    // (No `destroy_atlas` — drop the last `Atlas` clone and it frees automatically.)
 
     // --- Layers (viewport is singleton, configured at construction) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;
@@ -1418,24 +1331,17 @@ impl Renderer {
 
     pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // idempotent; works for any item kind
 
-    // --- Fonts ---
-    pub fn create_ttf_font(&mut self, desc: TtfFontDesc) -> anyhow::Result<FontId>;
-    pub fn create_bitmap_font(&mut self, desc: BitmapFontDesc) -> anyhow::Result<FontId>;
+    // --- Fonts (synchronous in-memory constructors only; path-based load is on Assets) ---
+    pub fn create_ttf_font(&mut self, desc: TtfFontDesc) -> anyhow::Result<Font>;
+    pub fn create_bitmap_font(&mut self, desc: BitmapFontDesc) -> anyhow::Result<Font>;
     pub fn update_bitmap_font(
         &mut self,
-        font:     FontId,
+        font:     &Font,
         mutation: BitmapFontMutation,
     ) -> anyhow::Result<()>;
-    pub fn destroy_font(&mut self, font: FontId) -> anyhow::Result<()>; // idempotent
 
     // --- Frame ---
     pub fn render(&mut self) -> anyhow::Result<()>;
-
-    // --- Save-state restore ---
-    /// Wipes all retained items, atlases, images, palette variants, and fonts (CPU mirrors
-    /// included). After this, the next `sync()` rebuilds renderer state from gameplay state.
-    /// Called by the HostAdapter inside `deserialize_state` (see §1 *Save-State Boundary*).
-    pub fn reset_for_restore(&mut self);
 }
 ```
 
@@ -1449,28 +1355,19 @@ pub struct StaleHandle {
     pub id:   u64,
 }
 
-/// Handle kinds that can become stale. `AtlasRegion` is included because
-/// regions are invalidated when their parent atlas is destroyed. `Playback`
-/// is included for `SetParams` on a finished/unknown handle (`Stop` on the
-/// same is idempotent and returns `Ok`).
+/// Handle kinds that can become stale. Asset handles (Sound/Image/…) cannot stale
+/// by construction (they're refcounted), so they're not represented here.
+/// `Playback` covers `set_params` on an unknown handle (`stop` on a finished
+/// or unknown handle is a no-op).
 #[derive(Debug, Copy, Clone)]
 pub enum HandleKind {
-    Image, IndexedImage, PaletteVariant, Atlas, AtlasRegion,
-    Layer, Item, Font,
-    Sound, AudioGroup, Playback,
+    Layer, Item, AudioGroup, Playback,
 }
 
 #[derive(Debug, thiserror::Error)]
 #[error("load failed for request #{id}")]
 pub struct LoadFailed {
     pub id:     LoadRequestId,
-    #[source] pub source: anyhow::Error,
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("decode failed for {format:?}")]
-pub struct DecodeFailed {
-    pub format: AudioFormat,
     #[source] pub source: anyhow::Error,
 }
 ```
@@ -1485,26 +1382,36 @@ This appendix shows how M.U.G.E.N-specific concepts map onto the generic primiti
 
 ### A.1 SFF asset loading
 
-SFF is M.U.G.E.N's sprite container format. It is **not** a renderer concern. Your asset layer parses an SFF and produces:
-
-- raw indexed pixel buffers → `renderer.create_indexed_image(indices, w, h)`
-- palette tables             → passed into `get_or_create_palette_variant`
+SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper loads the archive's bytes via `assets.load_binary`, parses entries itself, and feeds indexed pixel buffers to `renderer.create_indexed_image`:
 
 ```rust
-let frame = sff_parser.read_frame("kfm.sff", /* group */ 5000, /* image */ 0)?;
-let img   = renderer.create_indexed_image(frame.indices, frame.width, frame.height)?;
+// At boot:
+self.sff = ctx.assets.load_binary("char/kfm/kfm.sff");
+
+// In a later frame, once the bytes have arrived:
+if self.sff.is_ready() {
+    let stream = self.sff.take()?;                               // consume the seekable bytes
+    let parser = SffParser::new(stream)?;
+    let frame  = parser.read_frame(/* group */ 5000, /* image */ 0)?;
+    let img: IndexedImage = ctx.renderer.create_indexed_image(
+        frame.indices, frame.width, frame.height,
+    )?;
+    self.kfm_indexed.insert((5000, 0), img);
+}
 ```
+
+The resulting `IndexedImage` is a refcounted handle; pair it with a palette to get a drawable `PaletteVariant`.
 
 ### A.2 P1 / P2 palette variants
 
 Same character indices, different team colors, on screen at the same time:
 
 ```rust
-let p1 = renderer.get_or_create_palette_variant(img, p1_palette, MaskPolicy::Index0Transparent)?;
-let p2 = renderer.get_or_create_palette_variant(img, p2_palette, MaskPolicy::Index0Transparent)?;
+let p1 = renderer.get_or_create_palette_variant(&img, p1_palette, MaskPolicy::Index0Transparent)?;
+let p2 = renderer.get_or_create_palette_variant(&img, p2_palette, MaskPolicy::Index0Transparent)?;
 
 let p1_item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(p1),
+    SpriteSource::PaletteVariant(p1.clone()),
     SpriteInit {
         layer: world_layer, z: 0,
         position: (200.0, 300.0),
@@ -1512,7 +1419,7 @@ let p1_item = renderer.create_sprite(
     },
 )?;
 let p2_item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(p2),
+    SpriteSource::PaletteVariant(p2.clone()),
     SpriteInit {
         layer: world_layer, z: 0,
         position: (600.0, 300.0),
@@ -1577,63 +1484,55 @@ Maps directly onto the generic blend primitives:
 
 ### A.7 Audio (.snd archives, character voice channels)
 
-The M.U.G.E.N helper extracts SFX bytes from a `.snd` archive and feeds them into `create_sound`. **A `.snd` entry carries an arbitrary audio payload** (typically a complete WAV, OGG, or MP3 file as authored by the character maker) — the container does not normalize to raw PCM. The helper detects the payload's real format from its signature (`RIFF...WAVE`, `OggS`, `ID3` / MPEG sync, …) and tags it with the matching `AudioFormat`. With seekable `CompletedLoad` streams the helper reads the SND directory, then seeks to each entry's payload region rather than buffering the whole archive.
+`.snd` is M.U.G.E.N's sound container. **Each entry is a WAV file** — the container does not normalize to raw PCM, but the format inside is always WAV by the M.U.G.E.N spec. (Stage BGM is OGG/MP3, but it lives outside `.snd` and is referenced by path in the stage `.def` — that path goes straight through `assets.load_audio`.)
 
-**v1 decoder coverage:** Pcm16, Wav, OggVorbis, Mp3 — every common SND payload format is supported out of the box. The helper just tags the detected format; the framework picks the right backend for the platform (native: pure-Rust decoders; wasm: browser bridge). Helpers don't need to know whether they're running on libretro, native desktop, or in a browser tab.
-
-**Pre-decode the sound bank before gameplay states can reference it.** On wasm, decode is async — `create_sound` returns a `SoundId` immediately but the sound is not playable until it appears in `TickInput.sound_ready`. The M.U.G.E.N helper should treat sound-bank loading as a distinct startup phase (typically behind a "loading…" screen) and only let gameplay states begin once every required `SoundId` has been observed as ready. This is how the helper avoids the bug class "PlaySnd fires on round-start but the sound is still decoding."
-
-**`AudioGroupId` is an ownership bucket, not the full M.U.G.E.N channel model.** The framework's group is good for "stop every active sound that belongs to player 1" (KO, character switch) — that's the batch-stop use case. M.U.G.E.N's full channel semantics — `PlaySnd` channel routing, automatic replacement of an older instance on the same channel, persistent channel assignments per character, owner-channel arithmetic, sound-bank lookup by `(group, sound)` — stay in the helper. The helper owns the channel table and decides which `SoundId` to play, which `PlaybackHandle` to `Stop` for replacement, and which `AudioGroupId` to attach for batch-stop.
+The flow is the same shape as SFF in A.1: load the archive bytes, extract one entry, finish the decode in the helper, and hand the result to a synchronous `create_*` constructor:
 
 ```rust
-// Helper-side: extract group/sound number 5000/0 from kfm.snd.
-// `snd_archive` wraps the seekable CompletedLoad payload; extract() seeks to
-// the entry and returns the raw payload bytes plus the detected format.
-let entry = snd_archive.extract(5000, 0)?;
-let format = match entry.detected {
-    SndPayload::Wav         => AudioFormat::Wav,
-    SndPayload::OggVorbis   => AudioFormat::OggVorbis,
-    SndPayload::Mp3         => AudioFormat::Mp3,
-    SndPayload::Pcm16 { sample_rate, channels } =>
-        AudioFormat::Pcm16 { sample_rate, channels },
-};
-let punch: SoundId = audio.create_sound(EncodedAudio {
-    bytes:  entry.bytes,
-    format,
-})?;
-self.bank.insert((5000, 0), SoundEntry { id: punch, ready: false });
+// At boot:
+self.snd = ctx.assets.load_binary("char/kfm/kfm.snd");
 
-// One AudioGroup per character keeps voice channels manageable
-let p1_voice: AudioGroupId = audio.create_group()?;
-```
-
-```rust
-// Helper-side, in tick(): consume readiness signals first
-for sound in &input.sound_ready {
-    if let Some(entry) = self.bank.values_mut().find(|e| e.id == *sound) {
-        entry.ready = true;
+// In a later frame, once the bytes have arrived:
+if self.snd.is_ready() {
+    let stream = self.snd.take()?;                               // consume seekable bytes
+    let parser = SndParser::new(stream)?;
+    for entry in parser.entries() {
+        let wav_bytes  = parser.read_entry(entry)?;              // a complete WAV file
+        let pcm        = decode_wav(&wav_bytes)?;                // helper-bundled (e.g. `hound`)
+        let sound: Sound = ctx.audio.create_sound(pcm)?;         // Ready immediately
+        self.bank.insert((entry.group, entry.sound), sound);     // (group, sound) → Sound
     }
 }
 
-// PlaySnd 5000,0 with channel = p1's voice — only if the sound is ready
-if let Some(entry) = self.bank.get(&(5000, 0)) {
-    if entry.ready {
-        let handle = self.handles.next();         // self.handles: PlaybackHandleAllocator
-        output.audio_events.push(AudioEvent::Play {
-            sound: entry.id,
-            params: PlayParams {
-                volume: 1.0, pan: 0.0, pitch: 1.0,
-                looping: false,
-                group: Some(p1_voice),
-            },
-            handle,
-        });
-    }
+// One AudioGroup per character keeps voice channels manageable
+if self.p1_voice.is_none() {
+    self.p1_voice = Some(ctx.audio.create_group()?);
+}
+```
+
+A simpler shape works when each `.snd` entry has been pre-extracted to disk: just call `ctx.assets.load_audio(path)` per entry and let the host runner's loader do the WAV decode. Both flows produce the same `Sound` type, so the rest of the helper doesn't care which path was taken.
+
+**Decode failures surface uniformly.** Whether the decode happens in the helper (returning `Err` from `decode_wav`) or in the host runner's loader (`LoadFailed` on the handle's state cell), the helper sees the same outcome: `play()` on a failed sound is a logged no-op and `Sound::error()` exposes the cause.
+
+**`AudioGroupId` is an ownership bucket, not the full M.U.G.E.N channel model.** The framework's group is good for "stop every active sound that belongs to player 1" (KO, character switch) — that's the batch-stop use case. M.U.G.E.N's full channel semantics — `PlaySnd` channel routing, automatic replacement of an older instance on the same channel, persistent channel assignments per character, owner-channel arithmetic, sound-bank lookup by `(group, sound)` — stay in the helper. The helper owns the channel table and decides which `Sound` to play, which `PlaybackHandle` to `stop` for replacement, and which `AudioGroupId` to attach for batch-stop.
+
+```rust
+// PlaySnd 5000,0 with channel = p1's voice
+if let (Some(punch), Some(group)) = (self.bank.get(&(5000, 0)), self.p1_voice) {
+    let handle = ctx.audio.play(punch, PlayParams {
+        group: Some(group),
+        ..Default::default()
+    });
+    self.channel_table[ChannelId::P1Voice].active = Some(handle);
 }
 
 // Character KO'd — silence their channel (batch stop via group)
-output.audio_events.push(AudioEvent::StopGroup { group: p1_voice });
+if let Some(group) = self.p1_voice {
+    ctx.audio.stop_group(group)?;
+}
 ```
+
+`bank.get` returns a `&Sound`; `play` takes `&Sound` and may be called even when the sound is still `Loading` — the voice queues and starts when PCM lands. The helper does not need a "ready" gate before `PlaySnd` triggers.
 
 ### A.8 Z-order conventions for a fight scene
 
