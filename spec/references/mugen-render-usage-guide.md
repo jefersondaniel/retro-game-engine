@@ -17,7 +17,7 @@ The `Game` trait (`config()`, `loaders()`, `new(ctx)`, `frame(ctx)`, optional `o
 - The **same game code** running everywhere without platform-specific branches
 
 What the framework deliberately does **not** do:
-- It does not own a fixed-tick loop or impose simulation determinism. Game pacing is the game's responsibility (use `ctx.dt`, or run your own accumulator). Libretro netplay and replays — if you want them — require deterministic gameplay logic on your side.
+- It does not own a fixed-tick loop or impose simulation determinism. Simulation pacing is the game's responsibility (use `ctx.dt`, or run your own accumulator). Libretro netplay and replays — if you want them — require deterministic gameplay logic on your side.
 - It does not provide save-state support. If your game needs save-states, you serialize whatever gameplay state matters to you over an API of your own.
 
 If you don't want the `Game` trait, this library is not for you. There are many other lightweight renderers for single-platform games. This framework exists specifically to solve the **write once, run on Libretro + Mobile + Web** problem.
@@ -31,7 +31,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 **Key Decisions Already Locked:**
 - `anyhow::Error` for all fallible APIs; `thiserror` for concrete error types (downcastable from `anyhow::Error`)
 - **`Game` trait is the user-facing contract.** A game implements `Game::config()`, `Game::loaders()`, `Game::new(ctx)`, and `Game::frame(ctx)` (plus an optional `on_graphics_reset`). The single entry macro `engine::run!(MyGame)` emits the right platform shim per target — same source file on native, wasm, and libretro. The internal frame-driving trait is still called `HostAdapter`; reference host runners (`engine::native`, `engine::wasm`, `engine::libretro`) wrap a `Game` impl behind it so game authors never touch host-runner plumbing.
-- **`Game::frame(ctx)`** is the single per-frame callback; **`on_graphics_reset(ctx)`** for context-loss recovery. No fixed-tick / sync split — pacing is host-runner owned, save-state support is not a framework concern
+- **`Game::frame(ctx)`** is the single per-frame callback; **`on_graphics_reset(ctx)`** for context-loss recovery. No fixed-tick / sync split — frame-call cadence is host-runner owned, save-state support is not a framework concern
 - Retained-mode renderer for items — cache-friendly, safe across graphics reset, cheap per-frame updates
 - **Asset resources are refcounted handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`). `Clone` is cheap; the underlying asset is freed automatically when the last clone is dropped *and* nothing inside the framework still references it. This replaces `destroy_*` calls for asset-like resources
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets
@@ -39,19 +39,19 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). Loaders run on the host runner's worker — a thread pool on native, an async task on wasm, a synchronous loop on libretro — so heavy parsing happens off the game thread by default
 - **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker; completed assets are bound to their handles before the next frame
 - No hard dependency on macroquad/miniquad
-- **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path, size) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> T` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a refcounted handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
+- **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> Handle<T>` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a refcounted handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
 - **Channels, not method pairs, between framework and host runner.** `Assets::load_channels()` returns a `LoadChannels { requests, completions }` pair the host runner wires once at startup to whatever worker it owns (thread pool, async task, web worker, synchronous loop). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — game code that needs ordering chains via `LoadDeps::load` for dependent loads.
 - **`Loader` is a single-method trait.** `Loader::load(stream, &LoadDeps) -> Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is the subsystem's responsibility (see next bullet)
-- **Engine subsystems own install via `prepare`.** `Renderer::prepare()` drains pending GPU uploads; `Audio::prepare()` drains pending backend installs. Asset handles produced by loaders carry their parsed payload in an internal `Pending*` state until the matching subsystem's prepare step flips them to `Ready`. Reference host runners call `prepare` between frames; game code never calls it directly
-- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> T` is the generic dispatch. Built-in shortcuts (`load_audio`, `load_image`, `load_ttf`, `load_binary`) are pre-registered loaders. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
-- Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `PreparedPayload` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `PreparedPayload` or asset state cells. No `multi_thread_loaders` feature gate
-- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type and runs identically everywhere. Two reference backends ship: `CpuMixerBackend` (native + libretro; consumes `SoundPayload::Pcm`, drives `Audio::fill`) and `WebAudioBackend` (wasm; consumes `SoundPayload::Pcm` and `SoundPayload::Encoded`, dispatches to Web Audio, `fill` is a no-op). `Audio::create_sound` accepts a `SoundPayload` enum so loaders can produce raw PCM or encoded bytes — whichever the active backend understands. Backend-native handles (e.g. a Web Audio `AudioBuffer`) live entirely inside the backend implementation and never cross into framework-owned types
+- **Engine subsystems own install via `prepare`.** `Renderer::prepare()` drains pending GPU uploads; `Audio::prepare()` drains pending backend installs. Asset handles produced by loaders carry their parsed payload in the internal `Loading` state until the matching subsystem's prepare step flips them to `Ready`. Reference host runners call `prepare` between frames; game code never calls it directly
+- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`) and OGG Vorbis (`lewton`) → `Sound`; PNG and JPEG (`image`) → `Image`; TTF (`fontdue` or `rusttype`) → `Font`; raw bytes → `BinaryAsset`. MP3 / FLAC / WebP / KTX2 / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
+- Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `PreparedPayload`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `PreparedPayload` or asset state cells. No `multi_thread_loaders` feature gate
+- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type and runs identically everywhere. Two reference backends ship: `CpuMixerBackend` (native + libretro + mobile; consumes `SoundPayload::Pcm`, drives `Audio::fill`) and `WebAudioBackend` (wasm; consumes `SoundPayload::Pcm` and `SoundPayload::Encoded`, dispatches to Web Audio, `fill` is a no-op). `Audio::create_sound` accepts a `SoundPayload` enum so loaders can produce raw PCM or encoded bytes — whichever the active backend understands. Backend-native handles (e.g. a Web Audio `AudioBuffer`) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups; non-idempotent operations on stale IDs return `Err(StaleHandle)` (never panic). Asset handles never go stale — they live as long as anyone holds a clone
 - Direct-call audio playback API (`audio.play(&sound, params)`, `audio.stop(handle)`, `audio.set_params`, …) — no event queue
-- On software-mixer backends (`CpuMixerBackend`), the host runner drives `Audio::fill` according to the platform's audio model: cpal-on-standalone is pull (the host's audio callback thread calls `Audio::fill`); libretro is push (the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing — required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
+- On software-mixer backends (`CpuMixerBackend`), the host runner drives `Audio::fill` according to the platform's audio model. On standalone, the host runner sets up a `Send`-able shim shared with the cpal callback thread: the game thread advances the shim by calling `Audio::fill` between frames, and the cpal callback drains it (`Audio` itself stays !Send). On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
 - **Singleton output `Viewport`** configured on `Renderer` at construction; not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
 - **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateGame`, no `serialize_state`/`deserialize_state`, no restore protocol
@@ -70,7 +70,7 @@ pub trait Game: Sized + 'static {
     }
 
     /// Loaders the game registers at startup (in addition to built-in
-    /// PNG/WAV/TTF/binary). Called once after `config()`.
+    /// PNG/JPEG/WAV/OGG/TTF/binary). Called once after `config()`.
     fn loaders() -> Vec<BoxedLoader> {
         Vec::new()
     }
@@ -88,6 +88,7 @@ pub trait Game: Sized + 'static {
     }
 }
 
+#[derive(Default)]
 pub struct GameConfig {
     pub title:               &'static str,
     pub internal_resolution: (u32, u32),
@@ -106,7 +107,7 @@ engine::run!(MyGame);
 Inside `frame`, the game:
 
 - reads input via `ctx.input`
-- requests assets via `ctx.assets.load_audio(path)` / `ctx.assets.load_image(path)` / `ctx.assets.load_ttf(path, size)` / `ctx.assets.load_binary(path)` (or `ctx.assets.load::<T>(path)` for any registered loader), which return refcounted handles immediately
+- requests assets via `ctx.assets.load_audio(path)` / `ctx.assets.load_image(path)` / `ctx.assets.load_ttf(path)` / `ctx.assets.load_binary(path)` (or `ctx.assets.load::<T>(path)` for any registered loader), which return refcounted handles immediately
 - creates / updates / destroys retained renderer and audio runtime objects (sprites, meshes, text, layers, groups) via `ctx.renderer` / `ctx.audio`
 - starts/stops audio via `ctx.audio.play(&sound, ...)` / `stop(handle)` / `set_params(handle, ...)`
 - appends host effects to `ctx.host_effects`
@@ -162,38 +163,41 @@ The split is deliberate: **`Assets` owns I/O** (path → handle), **`Renderer` o
 
 ### Loading: Submit-and-Forget
 
-All asset loading goes through `ctx.assets`. Each call returns a refcounted handle synchronously. **Loads are deduplicated by `(path, asset type)`**: calling `ctx.assets.load_image("bg.png")` ten frames in a row returns ten clones of the same handle — only one `LoadRequest` is enqueued, only one fetch happens. This makes "load every frame" safe and lets a `Loader`'s dependent loads (via `LoadDeps`) share state across callers without bookkeeping. (For per-load parameters that change behavior, like `load_ttf(path, size)`, the dedup key includes those params.)
+All asset loading goes through `ctx.assets`. Each call returns a refcounted handle synchronously. **Loads are deduplicated by `(path, asset type)`**: calling `ctx.assets.load_image("bg.png")` ten frames in a row returns ten clones of the same handle — only one `LoadRequest` is enqueued, only one fetch happens. This makes "load every frame" safe and lets a `Loader`'s dependent loads (via `LoadDeps`) share state across callers without bookkeeping.
 
 ```rust
 let punch: Sound       = ctx.assets.load_audio("punch.wav");
 let bg:    Image       = ctx.assets.load_image("bg.png");
-let hud:   Font        = ctx.assets.load_ttf("hud.ttf", 24);
+let hud:   Font        = ctx.assets.load_ttf("hud.ttf");
 
 // For game-specific archives (SFF, SND, custom indexed formats, …) — raw seekable bytes:
 let sff: BinaryAsset   = ctx.assets.load_binary("char/kfm.sff");
 
 // Generic dispatch: looks up the registered loader by file extension and asset type.
-let snd: SndArchive    = ctx.assets.load::<SndArchive>("char/kfm.snd");
+// SndArchive is a `Handle<SndArchiveData>` typedef the helper publishes.
+let snd: SndArchive    = ctx.assets.load::<SndArchiveData>("char/kfm.snd");
 ```
 
-The four shortcuts (`load_audio`, `load_image`, `load_ttf`, `load_binary`) are pre-registered loaders for common formats. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchive>("…sff")` runs that loader on the fetched bytes — no engine changes needed. `load_indexed_image` does not exist as a shortcut for the same reason as `load_audio` does: indexed pixel data has no universal file format. Game-specific archive parsers register a `Loader` (or fall back to `load_binary` and parse explicitly).
+The four shortcuts (`load_audio`, `load_image`, `load_ttf`, `load_binary`) are pre-registered loaders for common formats. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG are standard). Game-specific archive parsers register a `Loader` (or fall back to `load_binary` and parse explicitly).
 
-Each handle is a cheap `Clone`able `Arc`-wrapper. Internally each holds a state cell:
+Each handle is a cheap `Clone`able `Arc`-wrapper around a state cell holding the loaded value:
 
 ```rust
 enum AssetState<T> {
     Loading,                   // request submitted, bytes / parse / install pending
-    Ready(T),                  // payload available; ready to use
+    Ready(T),                  // value available; ready to use
     Failed(anyhow::Error),     // load / parse / install failed
 }
 ```
+
+Handles are typed: built-in `Sound`, `Image`, `Font`, `BinaryAsset` are aliases (or thin newtypes) over a generic `Handle<T>` that wraps the value. Custom asset types are defined as plain data structs marked with `impl Asset for MyData {}`; the framework then provides `Handle<MyData>` as the loadable handle type. (See §6 for the trait shapes.)
 
 The game typically does not check the state — it just uses the handle:
 
 - `ctx.audio.play(&punch, params)` on a `Loading` sound queues a voice that starts the moment the audio backend installs the payload. On a `Failed` sound it is a logged no-op.
 - `ctx.renderer.create_sprite(SpriteSource::Image(bg.clone()), …)` on a `Loading` image creates the sprite immediately; the renderer skips drawing it until the bytes arrive, then draws normally.
 
-For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), every asset handle implements an `AssetHandle` trait:
+For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), every loadable asset handle (built-in `Sound` / `Image` / `Font` / `BinaryAsset` plus any `Handle<T>` produced by a registered `Loader`) implements an `AssetHandle` trait. (Renderer-constructed handles — `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion` — are constructed directly in `Ready` and don't carry a load state, so they don't implement `AssetHandle`.)
 
 ```rust
 pub trait AssetHandle: Clone + Send + Sync + 'static {
@@ -203,7 +207,7 @@ pub trait AssetHandle: Clone + Send + Sync + 'static {
 }
 ```
 
-`BinaryAsset` additionally exposes `take() -> anyhow::Result<StreamPayload>` so a parser can consume the bytes once ready. (See *Resource Lifetime* below for how this composes with refcounting.)
+To borrow the loaded value of a generic `Handle<T>`, call `handle.get() -> Option<HandleGuard<'_, T>>` — `Some(&T)` when `Ready`, `None` when `Loading` or `Failed`. Built-in aliases (`Sound`, `Image`, …) inherit `get()` automatically; the newtype wrappers (`BinaryAsset`) can add domain-specific methods on top — `BinaryAsset` exposes `take() -> anyhow::Result<StreamPayload>` so a parser can consume the bytes once ready. (See *Resource Lifetime* below for how this composes with refcounting.)
 
 #### Non-blocking guarantee
 
@@ -268,12 +272,13 @@ For game authors who do not write a host runner, this entire mechanism is invisi
 
 **Streamed payloads** carry a `Read + Seek` stream so indexed archives (SFF, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) materialize to a buffer first.
 
-**Web fallback for streaming.** A v1 web host runner is free to satisfy the seekable contract by buffering the whole fetched file into a `Cursor<Vec<u8>>`. That works correctly for any archive size that fits in memory but is not memory-optimal for very large SFFs. A range-backed `ReadSeek` (HTTP `Range` requests, IndexedDB-cached chunks, etc.) can be added later without changing the contract — only the host runner's byte-fetch implementation changes.
+**Web fallback for streaming.** A web host runner is free to satisfy the seekable contract by buffering the whole fetched file into a `Cursor<Vec<u8>>`. That works correctly for any archive size that fits in memory but is not memory-optimal for very large SFFs. A range-backed `ReadSeek` (HTTP `Range` requests, IndexedDB-cached chunks, etc.) can be added later without changing the contract — only the host runner's byte-fetch implementation changes.
 
 **Send bounds.** Public types across the load pipeline are unconditionally `Send + 'static` so they can flow worker→main through channels; types that are also *shared* require `Sync` on top. The exact split (declared in §6):
 
-- `Send + 'static` (one-shot transfer or game-thread-owned): `StreamPayload`, `AudioBackend`.
-- `Send + Sync + 'static` (shared state — loader registry, asset cells, payload boxes): `Loader`, `AssetHandle`, `PreparedPayload`.
+- `Send + 'static` (one-shot transfer): `StreamPayload`.
+- `Send + Sync + 'static` (shared state — loader registry, asset cells, payload boxes): `Loader`, `AssetHandle`, `PreparedPayload`, `Asset` (marker on loader output value types).
+- `'static` only (host-runner-owned, never crosses threads from the framework's perspective): `AudioBackend`. Concrete impls may hold non-`Send` resources (e.g. `WebAudioBackend`'s `AudioContext` / `AudioBuffer` JS handles); the host runner is responsible for any cross-thread plumbing it needs around them (see *Audio Contract* below).
 
 These bounds are honest because **the load pipeline only carries pure Rust data.** Loader payloads are decoded PCM, encoded byte buffers, parsed structs — nothing JS-side. Backend-native handles (a Web Audio `AudioBuffer`, a native FMOD handle, a GPU texture descriptor) live entirely inside the backend implementation, indexed by opaque `BackendSoundId` / GPU resource ids. Those ids cross into framework asset cells; the underlying JS/native handles do not. We therefore do **not** rely on wasm-bindgen's auto-impls for `Send + Sync` (`JsValue` is `!Send + !Sync` in modern wasm-bindgen).
 
@@ -287,10 +292,10 @@ For embedded assets, custom decoders, or in-memory generation, the consumer subs
 let img:  Image         = ctx.renderer.create_image(ImageData::Rgba8 { … })?;     // Ready
 let idx:  IndexedImage  = ctx.renderer.create_indexed_image(indices, w, h)?;       // Ready
 let snd:  Sound         = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;         // Ready (Pcm path)
-let font: Font          = ctx.renderer.create_ttf_font(TtfFontDesc { reader, size })?;  // Ready
+let font: Font          = ctx.renderer.create_ttf_font(TtfFontDesc { reader })?;        // Ready
 ```
 
-These cover three of the four `Assets::load_*` shortcuts (`load_audio` ↔ `create_sound`, `load_image` ↔ `create_image`, `load_ttf` ↔ `create_ttf_font`). `load_binary` has no `create_*` counterpart by design — its purpose is to ferry raw bytes in from outside the framework; if the bytes are already in memory, wrap them in a `Cursor<Vec<u8>>` and use them directly. These are the right primitives for tests, baked-in default assets, or `Loader` implementations that finish parsing inside `Loader::load`.
+These cover three of the four `Assets::load_*` shortcuts (`load_audio` ↔ `create_sound`, `load_image` ↔ `create_image`, `load_ttf` ↔ `create_ttf_font`). `load_binary` has no `create_*` counterpart by design — its purpose is to ferry raw bytes in from outside the framework; if the bytes are already in memory, wrap them in a `Cursor<Vec<u8>>` and use them directly. These are the right primitives for tests, baked-in default assets, or `Loader` implementations that finish parsing inside `Loader::load`. Font size is not part of font loading or creation — it's specified per-text-item at `create_text` / `update_text` time.
 
 **Renderer `create_*` always returns `Ready`** — GPU upload is effectively synchronous from the caller's view on every backend (WebGL, native GL, Vulkan, Metal). **`Audio::create_sound` returns `Ready` synchronously for `SoundPayload::Pcm` on every backend.** For other payloads see the readiness rule in *Audio Contract* below — the only authoritative readiness check is `Sound::is_ready()`.
 
@@ -319,6 +324,8 @@ After the host runner receives a context reset:
 
 Game state is not affected by graphics reset — the framework does not touch `Game` state. CPU-side resource mirrors are owned by the renderer, so retained asset handles (`Image`, `Atlas`, `Font`, …) and ID-based items (`ItemId`, `LayerId`, …) stay valid across the reset.
 
+If the platform permanently destroys the graphics context (app killed, EGL surface torn down), the host runner calls `HostAdapter::on_graphics_destroy` which drops internal GPU state. The game is not running after this point — no game notification is needed.
+
 ### Frame Pacing
 
 The framework does **not** own pacing.
@@ -331,7 +338,7 @@ Game logic that wants a fixed-rate simulation can run its own accumulator inside
 
 ### Threading
 
-The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run on the host runner's worker — a thread pool on native, a `spawn_local` task on wasm, a synchronous loop on libretro — so heavy parsing happens off the game thread by default. Audio output is host-runner-shaped: cpal pulls `Audio::fill` from its callback thread (backend-internal synchronization), while libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread).
+The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run on the host runner's worker — a thread pool on native, a `spawn_local` task on wasm, a synchronous loop on libretro — so heavy parsing happens off the game thread by default. Audio output is host-runner-shaped: on standalone the host runner sets up a small `Send`-able mixer-state shim shared with the cpal callback thread; the cpal callback drains the shim, and `Audio::fill` (called from the game thread between frames on `CpuMixerBackend`) advances the shim. Libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread, no shim needed). Both arrangements are host-runner-internal; `Audio` itself stays single-threaded.
 
 Host runner services communicate with the game only through `ctx` fields and the asset handles `Assets` returns. They never call into `Renderer`, `Audio`, or game state from another thread.
 
@@ -345,14 +352,17 @@ The reference host runners (`engine::native`, `engine::wasm`, `engine::libretro`
 
 // Audio backend: the host runner picks the platform-appropriate AudioBackend
 // at startup and constructs Audio with it, e.g.
-//   let audio = Audio::new(Box::new(CpuMixerBackend::new(config)))?;     // native / libretro
-//   let audio = Audio::new(Box::new(WebAudioBackend::new(audio_ctx))?);  // wasm
+//   let audio = Audio::new(Box::new(CpuMixerBackend::new(config)))?;     // native / libretro / mobile
+//   let audio = Audio::new(Box::new(WebAudioBackend::new(audio_ctx)?))?;  // wasm
 // The game sees only `ctx.audio` with the same API regardless.
 
 // Audio output (CpuMixerBackend only): the host runner drives `Audio::fill`
 // according to the platform model.
-//   - cpal on desktop: pull. The platform audio callback (on its own
-//     thread) calls `Audio::fill(&mut [i16])` to drain interleaved PCM.
+//   - cpal on desktop: pull. The host runner sets up a Send-able
+//     mixer-state shim shared with the cpal callback thread. The
+//     game thread calls `Audio::fill(&mut buf)` between frames to
+//     advance the shim's PCM ring; the cpal callback drains it.
+//     `Audio` itself stays !Send.
 //   - libretro: push. Each `retro_run`, the host runner calls
 //     `Audio::fill(&mut buf)` itself and submits the result via
 //     `audio_batch_cb(&buf, frames)`. Silence must still be submitted
@@ -362,7 +372,7 @@ The reference host runners (`engine::native`, `engine::wasm`, `engine::libretro`
 // audio graph.
 
 // Loaders: registered at startup from `Game::loaders()`. The framework ships
-// defaults for PNG/JPEG/WAV/TTF/binary; the game adds more by returning them
+// defaults for PNG/JPEG/WAV/OGG/TTF/binary; the game adds more by returning them
 // from `Game::loaders()`. Third-party crates publish loader impls for
 // custom formats (SFF, SND, …).
 
@@ -377,7 +387,7 @@ The reference host runners (`engine::native`, `engine::wasm`, `engine::libretro`
 // resources (GPU upload, audio backend install). Cheap by construction.
 ```
 
-A host runner implements input sampling, picks an `AudioBackend`, routes the platform's audio callback into `Audio::fill` when applicable, wires `LoadChannels` to its worker, and runs the per-frame sequence: drain completions → `Renderer::prepare` → `Audio::prepare` → `Game::frame` → `Renderer::render`. Game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, `Loader`, or any `AudioBackend` type directly. There is no separate `Filesystem` trait in the public framework API.
+A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the cpal callback thread on standalone), wires `LoadChannels` to its worker, and runs the per-frame sequence: `Renderer::prepare` → `Audio::prepare` → `Game::frame` → `Renderer::render`. Game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, `Loader`, or any `AudioBackend` type directly. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
@@ -385,7 +395,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
 
 - **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are refcounted. `Clone` is cheap; the framework keeps the underlying asset alive until the last clone is dropped *and* nothing inside the framework still references it (active sprite, pending atlas membership, in-flight playback). There is no `destroy_image`, no `destroy_sound`. The asset frees itself when no one needs it.
 - **Items, layers, and groups** (`ItemId`, `LayerId`, `AudioGroupId`) are ID-based with explicit `destroy_*` and cascading + idempotent semantics. They model retained per-frame state (a sprite slot in a layer, a voice grouping for batch-stop) rather than reusable assets.
-- **`PlaybackHandle`** is an event-scope handle for an active voice, not a resource — `stop` / `set_params` on a finished or unknown handle are no-ops.
+- **`PlaybackHandle`** is an event-scope handle for an active voice, not a resource — `stop` on a finished or unknown handle is a no-op; `set_params` on a finished handle is a no-op, but on an unknown handle returns `Err(StaleHandle)`.
 
 **Rules:**
 
@@ -424,7 +434,7 @@ Audio uses a retained, direct-call model with refcounted `Sound` handles. The ga
 
 **Audio backend is host-runner-side.** `Audio` is constructed off-frame as `Audio::new(Box::new(SomeBackend::new(...)))`. Game code never imports a concrete backend, never reads `AudioConfig`, and never branches on the platform. Two reference backends ship:
 
-- **`CpuMixerBackend`** — software mixer in framework Rust code. Accepts `SoundPayload::Pcm` only. Output is host-runner driven via `Audio::fill`: cpal-on-standalone pulls from its audio callback thread; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`. Default for native / libretro / mobile.
+- **`CpuMixerBackend`** — software mixer in framework Rust code. Accepts `SoundPayload::Pcm` only. Output is host-runner driven via `Audio::fill`: on standalone the host runner advances a `Send`-able shim from the game thread between frames and the cpal callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`. Default for native / libretro / mobile.
 - **`WebAudioBackend`** — bridge to the browser's Web Audio graph. Accepts `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously) and `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally and the `Sound` flips to `Ready` when `poll_installs` reports completion). `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
 A third party can write an `AudioBackend` for a target the framework hasn't seen yet (FMOD, Wwise, AAudio direct, …) and game code doesn't change.
@@ -432,17 +442,19 @@ A third party can write an `AudioBackend` for a target the framework hasn't seen
 **`AudioConfig` is host-runner-facing:**
 
 ```rust
+#[derive(Default)]
 pub struct AudioConfig {
     pub sample_rate: u32,   // PCM output rate, e.g. 48_000
     pub channels:    u16,   // 2 = stereo
 }
 ```
 
-`AudioConfig` describes the software-mixer output format. `CpuMixerBackend::new(config)` consumes it; graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on `CpuMixerBackend` the platform's audio callback determines how often `Audio::fill` is called and how many samples are produced per call.
+`AudioConfig` describes the software-mixer output format. `CpuMixerBackend::new(config)` consumes it; graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on `CpuMixerBackend` the host runner decides how often `Audio::fill` is called (each `retro_run` on libretro; once per game-thread frame to refill the cpal shim on standalone) and how many samples are produced per call.
 
 **`SoundPayload` and the loader/backend axis.** `Audio::create_sound` takes a `SoundPayload`:
 
 ```rust
+#[derive(Clone)]
 pub enum SoundPayload {
     /// Pre-decoded interleaved PCM. Accepted by every backend; installs synchronously.
     Pcm(DecodedPcm),
@@ -490,11 +502,11 @@ let handle: PlaybackHandle = ctx.audio.play(&punch, PlayParams {
 });
 
 // Adjust / stop a single voice.
-ctx.audio.set_params(handle, new_params);
+ctx.audio.set_params(handle, new_params)?;
 ctx.audio.stop(handle);
 
 // Batch-stop every active voice in a group.
-ctx.audio.stop_group(p1_voice);
+ctx.audio.stop_group(p1_voice)?;
 
 // Group destroy: stops members and invalidates the group ID.
 ctx.audio.destroy_group(p1_voice)?;   // idempotent
@@ -514,7 +526,7 @@ There is **no `destroy_sound`**. The `Sound` handle frees itself when (a) no clo
 
 `stop` / `set_params` are accepted at any state. A `stop()` on a queued voice cancels it before it ever produces audio.
 
-`PlaybackHandle`s are allocated by the framework on every `play()`. Once a voice has finished (naturally, via `stop`, or because the sound failed to load), `stop` / `set_params` on its handle are no-ops returning `Ok(())`.
+`PlaybackHandle`s are allocated by the framework on every `play()`. Once a voice has finished (naturally, via `stop`, or because the sound failed to load), `stop` on its handle is a no-op and `set_params` returns `Ok(())`.
 
 #### Readiness invariant
 
@@ -545,12 +557,12 @@ See *Appendix A.7* for the M.U.G.E.N enforcement of this rule.
 Game        (inside frame)    → ctx.assets.load_audio / ctx.audio.create_sound / play / stop / set_params / …
 Host worker (off thread)      → fetch bytes; Loader::load(stream, &deps) → SoundPayload
 Host runner (between frames)  → audio.prepare()                 (advances pending installs in active backend; queued voices unblock as installs complete)
-Host runner (audio output)    → audio.fill(&mut [i16])          (CpuMixerBackend only; pulled from cpal callback on standalone, called inside retro_run + pushed via audio_batch_cb on libretro; no-op on WebAudioBackend)
+Host runner (audio output)    → audio.fill(&mut [i16])          (CpuMixerBackend only; called from the game thread to advance a Send shim drained by the cpal callback on standalone, called inside retro_run + pushed via audio_batch_cb on libretro; no-op on WebAudioBackend)
 ```
 
 `Audio::fill` delegates to the active backend. Software-mixer backends (`CpuMixerBackend`) produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave it empty since the browser handles output through its own audio graph. Mixing is independent of frame pacing — frame jitter or skipped frames don't cause audio glitches.
 
-**Streamed BGM is deferred** to a future version. v1 plays sounds fully held in memory (PCM, encoded blob, or backend handle, depending on what the loader produced).
+**Streamed BGM is not in scope.** Sounds are played fully held in memory (PCM or encoded blob, depending on what the loader produced). Streaming-from-disk decoders can be added later as a separate audio path without changing the existing `Sound` / `Audio` contract.
 
 ### Error Handling
 
@@ -571,7 +583,7 @@ engine::run!(MyGame);   // expands to libretro `retro_*` exports under feature =
 
 The reference libretro host runner:
 - Converts libretro input into `SampledInputs`
-- Constructs `Audio::new(Box::new(CpuMixerBackend::new(config)))` and registers default loaders (WAV/OGG via vendored Rust decoders, PNG/TTF passthrough)
+- Constructs `Audio::new(Box::new(CpuMixerBackend::new(config)))` and registers default loaders (PNG/JPEG via `image`, WAV/OGG via `hound`/`lewton`, TTF via `fontdue`/`rusttype`, raw bytes → `BinaryAsset`)
 - Wires `Assets::load_channels()` to a per-tick worker that drains requests, fetches bytes via libretro VFS, runs `Loader::load`, and pushes typed completions back
 - Calls `Renderer::prepare` and `Audio::prepare` between frames so installs land before the next `frame(ctx)`
 - Calls `Audio::fill(&mut buf)` once per `retro_run` and submits the buffer via `audio_batch_cb(&buf, frames)`, even when nothing audible is queued (silence advances the frontend's audio clock — skipping submission causes pacing drift)
@@ -880,11 +892,12 @@ let spark_item = renderer.create_sprite(
 
 // HUD elements (fixed on screen, drawn above world by layer priority)
 let score_text = renderer.create_text(TextInit {
-    string:  "Score: 999".to_string(),
-    font:    font.clone(),
-    options: TextOptions::default(),
-    layer:   hud_layer,
-    z:       0,
+    string:    "Score: 999".to_string(),
+    font:      font.clone(),
+    font_size: 24,
+    options:   TextOptions::default(),
+    layer:     hud_layer,
+    z:         0,
     ..Default::default()
 })?;
 ```
@@ -925,10 +938,10 @@ Meshes give you full control for skew, perspective, etc.
 #### TTF — high-level load
 
 ```rust
-let hud: Font = ctx.assets.load_ttf("hud.ttf", 24);
+let hud: Font = ctx.assets.load_ttf("hud.ttf");
 ```
 
-`load_ttf(path, size)` returns a refcounted `Font` handle immediately. Text items built from it render nothing while the bytes are still in flight; they pop into view once the file lands.
+`load_ttf(path)` returns a refcounted `Font` handle immediately (font outlines/metrics, no size baked in). Text items built from it render nothing while the bytes are still in flight; they pop into view once the file lands. Font size is specified per-text-item at `create_text` / `update_text` time.
 
 #### TTF — low-level create (in-memory bytes)
 
@@ -936,13 +949,12 @@ let hud: Font = ctx.assets.load_ttf("hud.ttf", 24);
 // `ttf_reader` is a `Box<dyn ReadSeek + ...>` you already have in hand
 let font: Font = ctx.renderer.create_ttf_font(TtfFontDesc {
     reader: ttf_reader,
-    size:   24,
 })?;
 ```
 
 #### Bitmap fonts (built up front with a descriptor)
 
-Bitmap fonts use the same Image/Atlas system as everything else. Build a `BitmapFontDesc` value (height, ascent, glyphs), then pass it to `create_bitmap_font` to get a `Font` handle. Mutations afterward go through `update_bitmap_font` like every other item kind.
+Bitmap fonts use the same Image/Atlas system as everything else. Build a `BitmapFontDesc` value (height, ascent, glyphs), then pass it to `create_bitmap_font` to get a `Font` handle. Mutations afterward go through `update_bitmap_font`, following the same typed-mutation pattern as other renderer operations.
 
 ```rust
 let mut desc = BitmapFontDesc::new(BitmapFontMetrics {
@@ -978,11 +990,12 @@ renderer.update_bitmap_font(&font, m)?;
 
 ```rust
 let text_item = renderer.create_text(TextInit {
-    string:  "Score: 999".to_string(),
-    font:    hud.clone(),
-    options: TextOptions { align: Align::Left, ..Default::default() },
-    layer:   hud_layer,
-    z:       0,
+    string:    "Score: 999".to_string(),
+    font:      hud.clone(),
+    font_size: 24,
+    options:   TextOptions { align: Align::Left, ..Default::default() },
+    layer:     hud_layer,
+    z:         0,
     ..Default::default()
 })?;
 
@@ -992,7 +1005,7 @@ m.set_text("K.O.");
 renderer.update_text(text_item, m)?;
 ```
 
-For TTF, glyphs are rasterized once and packed into a texture atlas. For bitmap fonts, glyphs reference existing `AtlasRegion` clones (or full `Image` clones). Most text draws in a single batch.
+Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in a texture atlas. For bitmap fonts, glyphs reference existing `AtlasRegion` clones (or full `Image` clones) and `font_size` controls scaling. Most text draws in a single batch.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 
@@ -1026,7 +1039,7 @@ If the sound's bytes haven't arrived yet, the voice is queued and starts the mom
 ctx.audio.stop(handle);
 
 // Stop everything in a group (e.g. character KO'd, silence its voice channel)
-ctx.audio.stop_group(p1_voice);
+ctx.audio.stop_group(p1_voice)?;
 ```
 
 If you already have decoded PCM in memory (test fixtures, baked-in sound effects), use `create_sound`:
@@ -1092,6 +1105,7 @@ enum GameState {
     Fight(Fight),
 }
 
+#[derive(Clone)]
 struct PendingChar {
     sff: SffArchive,
     snd: SndArchive,
@@ -1160,9 +1174,11 @@ impl Game for MugenGame {
 fn load_char(ctx: &mut FrameContext<'_>, slug: &str) -> PendingChar {
     let dir = format!("char/{slug}");
     PendingChar {
-        sff: ctx.assets.load::<SffArchive>(&format!("{dir}/{slug}.sff")),
-        snd: ctx.assets.load::<SndArchive>(&format!("{dir}/{slug}.snd")),
-        air: ctx.assets.load::<AirScript> (&format!("{dir}/{slug}.air")),
+        // The aliases on the right are Handle<T> typedefs from `mugen_formats`:
+        //   pub type SffArchive = Handle<SffArchiveData>; etc.
+        sff: ctx.assets.load::<SffArchiveData>(&format!("{dir}/{slug}.sff")),
+        snd: ctx.assets.load::<SndArchiveData>(&format!("{dir}/{slug}.snd")),
+        air: ctx.assets.load::<AirScriptData> (&format!("{dir}/{slug}.air")),
     }
 }
 
@@ -1202,9 +1218,9 @@ The `MugenGame` source file does not change between targets. Reference host runn
 - ✅ Single per-frame callback: `Game::frame(ctx)` plus `on_graphics_reset(ctx)` for context-loss recovery. No fixed-tick / sync split, no save-state contract — those are game-side concerns.
 - ✅ **`frame(ctx)` never blocks on I/O or parsing.** Loading is asynchronous from the game thread; loaders run on the host runner's worker (thread pool on native, async task on wasm, synchronous loop on libretro); engine subsystems install parsed data via `Renderer::prepare` / `Audio::prepare` between frames. Completion ordering is not guaranteed — chain dependent loads through `LoadDeps::load`.
 - ✅ **Three-subsystem split: `Assets` / `Renderer` / `Audio`.** Assets owns all I/O + the loader registry; Renderer owns the runtime graph + synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`) + GPU-upload prepare; Audio owns the playback API surface, delegates mixing/decoding to a host-runner-selected `AudioBackend`, and runs backend-install prepare. Adding a new asset kind only touches `Assets`.
-- ✅ **Submit-and-forget loading:** `ctx.assets.load_audio(path) -> Sound`, `ctx.assets.load_image(path) -> Image`, `ctx.assets.load_ttf(path, size) -> Font`, `ctx.assets.load_binary(path) -> BinaryAsset`, `ctx.assets.load::<T>(path) -> T` (generic dispatch via the loader registry). Returns refcounted handles synchronously; bytes / parse / install complete asynchronously. The game never sees `LoadRequest` / `CompletedLoad` / `Loader` / `AudioBackend` directly — those are host-runner-facing seams.
+- ✅ **Submit-and-forget loading:** `ctx.assets.load_audio(path) -> Sound`, `ctx.assets.load_image(path) -> Image`, `ctx.assets.load_ttf(path) -> Font`, `ctx.assets.load_binary(path) -> BinaryAsset`, `ctx.assets.load::<T>(path) -> Handle<T>` (generic dispatch via the loader registry). Returns refcounted handles synchronously; bytes / parse / install complete asynchronously. Font size is not a load parameter — it's specified per-text-item at creation/mutation time. The game never sees `LoadRequest` / `CompletedLoad` / `Loader` / `AudioBackend` directly — those are host-runner-facing seams.
 - ✅ **Channels at construction, not method pairs.** `Assets::load_channels()` returns a `LoadChannels { requests, completions }` pair the host runner wires to its worker once at startup. The frame loop carries no per-frame `drain` / `deliver` ceremony.
-- ✅ **Single-method `Loader` trait.** `fn load(&self, stream, &LoadDeps) -> Result<Self::Output>`. Loaders parse only; `LoadDeps` lets them enqueue dependent loads. Engine subsystems own install (GPU upload, audio backend install) via `Renderer::prepare` / `Audio::prepare`. Game authors register loaders by returning them from `Game::loaders()`; built-in loaders for PNG/JPEG/WAV/TTF/binary are pre-registered.
+- ✅ **Single-method `Loader` trait.** `fn load(&self, stream, &LoadDeps) -> Result<Self::Output>`. Loaders parse only; `LoadDeps` lets them enqueue dependent loads. Engine subsystems own install (GPU upload, audio backend install) via `Renderer::prepare` / `Audio::prepare`. Game authors register loaders by returning them from `Game::loaders()`; built-in loaders for PNG/JPEG/WAV/OGG/TTF/binary are pre-registered.
 - ✅ **Asset handles are refcounted** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`); cheap `Clone`, drop frees when no clone / sprite / voice still references the asset. No `destroy_image` / `destroy_sound`.
 - ✅ Items / layers / groups (`ItemId`, `LayerId`, `AudioGroupId`) remain ID-based with explicit cascading + idempotent destroy. Stale IDs return `Err(StaleHandle)`.
 - ✅ Retained-mode renderer with typed mutation methods (batching is internal). Resources can be created and used in the same `frame(ctx)` — sprites built on a `Loading` image render nothing until bytes arrive, then draw normally.
@@ -1214,9 +1230,9 @@ The `MugenGame` source file does not change between targets. Reference host runn
 - ✅ Singleton output viewport set at construction; layers/z handle compositing.
 - ✅ Direct-call audio API: `audio.play(&sound, params)` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend.
 - ✅ **Pluggable audio backend (host-runner-side).** `AudioBackend` trait + two reference impls: `CpuMixerBackend` (software mix, drives `Audio::fill`; native + libretro + mobile; consumes `SoundPayload::Pcm` only) and `WebAudioBackend` (Web Audio bridge, accepts `Pcm` synchronously and `Encoded` asynchronously via `decodeAudioData`; wasm). Game code never imports a backend type — write once, run everywhere is preserved by host-runner-side selection. `Audio::create_sound(SoundPayload)` accepts `Pcm` (universal, synchronous Ready) and `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`). Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; what's available is what the host registered.
-- ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading and are satisfied automatically on wasm32 single-threaded (wasm-bindgen auto-impls). Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
-- ✅ Streamed BGM deferred (v1 holds sounds fully in memory; payload kind depends on the loader's output).
-- ✅ `TaskRequest` (general async work) deferred — only file loading via `LoadRequest` / `CompletedLoad` (host-runner-facing) in v1.
+- ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading; on wasm they're trivially satisfied because the pipeline only carries pure Rust data — JS-side state lives inside backend implementations, never inside framework-owned types. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
+- ✅ Streamed BGM not in scope (sounds held fully in memory; payload kind depends on the loader's output).
+- ✅ `TaskRequest` (general async work) not in scope — only file loading via `LoadRequest` / `CompletedLoad` (host-runner-facing).
 - ✅ All game-specific logic (coordinate systems, camera, parallax, HUD, asset formats, .snd archives, blend DSL, save-state if needed) lives in helper layers / game code (see Appendix A for M.U.G.E.N).
 - ✅ Canonical vocabulary: *framework* / *game* (the user's `Game` impl) / *host runner* (reference platform shim) / *HostAdapter* (internal trait the host runner drives).
 
@@ -1284,8 +1300,11 @@ Expands per target:
 /// host runner reads `Game::config()` and `Game::loaders()`, builds the
 /// runtime, and drives this trait once per platform tick.
 pub trait HostAdapter {
-    fn frame(&mut self, ctx: &mut FrameContext) -> anyhow::Result<()>;
-    fn on_graphics_reset(&mut self, ctx: &mut FrameContext) -> anyhow::Result<()>;
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()>;
+    fn on_graphics_reset(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()>;
+    /// Called when the platform permanently destroys the graphics context
+    /// (app killed, EGL surface torn down). The impl drops internal GPU
+    /// state without game notification — the game is not running after this.
     fn on_graphics_destroy(&mut self);
 }
 ```
@@ -1321,39 +1340,73 @@ pub enum HostEffect {
 
 ### Asset handles (refcounted)
 
-Every asset kind exposes the same shape: cheap `Clone`, drop frees when no clone / sprite / voice / atlas still references the asset.
+The framework splits the asset model into two pieces: a **value type** (the parsed data a loader produces) and a **handle** (the cheap `Clone`able refcounted reference game code holds).
 
 ```rust
-/// Common shape — every asset handle exposes this.
+/// Marker trait for value types produced by a `Loader` and wrapped in
+/// `Handle<T>`. No methods — just a bound. Custom asset authors define a
+/// data struct and add `impl Asset for MyData {}`.
+pub trait Asset: Send + Sync + 'static {}
+
+/// Common shape exposed by every asset handle.
 pub trait AssetHandle: Clone + Send + Sync + 'static {
     fn is_ready(&self)   -> bool;
     fn is_loading(&self) -> bool;
     fn error(&self)      -> Option<&anyhow::Error>;
 }
 
-/// Marker trait for asset kinds that can be produced by a `Loader` and
-/// returned from `Assets::load::<T>`. Implementation details (how the
-/// framework mints a `Loading` handle and binds it to a loader's output)
-/// are crate-internal and not part of the public surface.
-pub trait Asset: AssetHandle {}
+/// Generic refcounted handle wrapping the loaded value `T`. Internally:
+/// `Arc<RwLock<AssetState<T>>>`. Cheap `Clone`. The asset frees when the
+/// last clone is dropped *and* nothing inside the framework still
+/// references it (sprite source, atlas membership, in-flight playback).
+pub struct Handle<T: Asset> { /* Arc<…> */ }
+impl<T: Asset> Clone        for Handle<T> { /* … */ }
+impl<T: Asset> AssetHandle  for Handle<T> { /* … */ }
+impl<T: Asset> Handle<T> {
+    /// Borrow the loaded value, or `None` if the handle is `Loading` /
+    /// `Failed`. Returns a guard that releases the underlying lock on
+    /// drop.
+    pub fn get(&self) -> Option<HandleGuard<'_, T>>;
+}
 
-#[derive(Clone)] pub struct Sound          { /* Arc<…> */ } // impl Asset
-#[derive(Clone)] pub struct Image          { /* Arc<…> */ } // impl Asset
+/// Built-in value types — the data that lives inside the matching
+/// `Handle<…>`. Field layout is implementation-defined; the public contract
+/// is just that they implement `Asset`. The state cell flips to `Ready`
+/// only once the value is fully usable: decode complete *and* the relevant
+/// engine subsystem has finished its install (GPU upload for images/fonts,
+/// backend install for sounds). The post-Ready value carries whatever
+/// internal ids the runtime needs (backend sound id, GPU texture id, …).
+pub struct SoundData;            impl Asset for SoundData       {}
+pub enum   ImageData { /* Rgba8, A8 — see §3.1 for variants */ }
+                                 impl Asset for ImageData       {}
+pub struct FontData;             impl Asset for FontData        {}
+pub struct BinaryAssetData;      impl Asset for BinaryAssetData {}
+
+/// Built-in handle aliases. Game code uses these names; they're typedefs
+/// over `Handle<…Data>` (or thin newtypes when extra methods are needed).
+pub type Sound       = Handle<SoundData>;
+pub type Image       = Handle<ImageData>;
+pub type Font        = Handle<FontData>;
+
+/// `BinaryAsset` is a thin newtype because it adds the `take()` method.
+pub struct BinaryAsset(Handle<BinaryAssetData>);
+impl AssetHandle for BinaryAsset { /* delegates to inner */ }
+impl BinaryAsset {
+    /// Consume the seekable bytes once `Ready`. The first successful
+    /// `take` empties the shared state cell; subsequent calls — on this
+    /// clone or any sibling — return `Err`.
+    pub fn take(&mut self) -> anyhow::Result<StreamPayload>;
+}
+
+/// Renderer-constructed refcounted handles. Not loadable (no `Loader`
+/// produces them); produced by `Renderer::create_*` or by helper crates
+/// that parse archives. They carry the same refcounted `Clone` shape as
+/// loadable handles but don't go through the load pipeline, so there's no
+/// `is_loading` state to report — they're constructed directly in `Ready`.
 #[derive(Clone)] pub struct IndexedImage   { /* Arc<…> */ }
 #[derive(Clone)] pub struct PaletteVariant { /* Arc<…> */ }
 #[derive(Clone)] pub struct Atlas          { /* Arc<…> */ }
 #[derive(Clone)] pub struct AtlasRegion    { /* Arc<Atlas-clone + region index> */ }
-#[derive(Clone)] pub struct Font           { /* Arc<…> */ } // impl Asset
-
-/// Raw seekable bytes for game-specific archives (SFF, SND, …).
-/// Implements `AssetHandle` and `Asset`; additionally exposes `take()` to
-/// consume the payload once ready (the first successful `take` empties the
-/// shared state cell, so subsequent calls — on this clone or any sibling —
-/// return `Err`).
-#[derive(Clone)] pub struct BinaryAsset { /* Arc<…> */ } // impl Asset
-impl BinaryAsset {
-    pub fn take(&mut self) -> anyhow::Result<StreamPayload>; // Err if not yet Ready or already taken
-}
 
 /// ID-based, retained graphics / runtime state (not assets).
 pub type LayerId      = u64;
@@ -1364,7 +1417,9 @@ pub type AudioGroupId = u64;
 pub type PlaybackHandle = u64;
 ```
 
-`IndexedImage`, `PaletteVariant`, `Atlas`, and `AtlasRegion` are **not** `Asset`: they're produced by `Renderer` constructors (or by helper crates that parse archives), not by file-format loaders, so `Assets::load::<T>` never returns one. They're still refcounted with the same `AssetHandle` semantics.
+**The split mirrors Bevy's vocabulary** (data type derives `Asset`; handles are separate refcounted references) **but skips Bevy's typed central store** (`Assets<T>` resource). We don't have ECS to make `Res<Assets<T>>` ergonomic, and hot-reload / weak handles aren't in scope, so `Handle<T>` wraps `Arc<RwLock<AssetState<T>>>` directly. Game code calls `handle.get()` to borrow the value; the underlying lock is uncontended in practice (game thread only).
+
+`IndexedImage`, `PaletteVariant`, `Atlas`, and `AtlasRegion` are not `Handle<…>` because they're never produced by file-format loaders — `Assets::load::<T>` never returns one. They're refcounted on their own (`Arc`-wrapped) and constructed in `Ready` state by `Renderer` methods.
 
 ### Assets
 
@@ -1382,12 +1437,19 @@ impl Assets {
 
     // --- Loader registry (host-runner-facing; called at startup) ---
     //
-    // Built-in loaders for common formats (PNG/JPEG → Image, TTF → Font,
-    // WAV → Sound, raw bytes → BinaryAsset) are registered by the framework
-    // when `Assets::new` runs. Reference host runners additionally register
-    // every loader returned from `Game::loaders()`. Registering a loader
-    // for a `(extension, Output type)` pair already claimed replaces the
-    // previous registration; the most recently registered loader wins.
+    // Default loaders shipped by the framework:
+    //   • PNG, JPEG          → Image    (via `image` crate)
+    //   • TTF                → Font     (via `fontdue` / `rusttype`)
+    //   • WAV, OGG Vorbis    → Sound    (via `hound`, `lewton`)
+    //   • <any extension>    → BinaryAsset (raw bytes, terminal fallback)
+    //
+    // MP3 / FLAC / WebP / KTX2 / GIF / BMP / etc. are NOT defaults —
+    // game-side helpers register them via `Game::loaders()` if needed.
+    //
+    // Reference host runners additionally register every loader returned
+    // from `Game::loaders()`. Registering a loader for an `(extension,
+    // Output type)` pair already claimed replaces the previous
+    // registration; the most recently registered loader wins.
 
     pub fn register_loader<L: Loader>(&mut self, loader: L);
     pub fn register_boxed(&mut self, loader: BoxedLoader);
@@ -1398,22 +1460,22 @@ impl Assets {
     // immediately. The handle is `Loading` until the load channel completes
     // and the matching subsystem's `prepare` step installs the result.
 
-    // Loads are deduplicated by (path, asset type, optional loader params).
+    // Loads are deduplicated by (path, asset type).
     // Repeat calls return clones of the same handle and do not enqueue
     // a second LoadRequest — calling load_image every frame is safe.
 
-    pub fn load_audio(&mut self, path: &str)                  -> Sound;       // shortcut for load::<Sound>
-    pub fn load_image(&mut self, path: &str)                  -> Image;       // shortcut for load::<Image>
-    pub fn load_ttf(&mut self,   path: &str, size_px: u32)    -> Font;        // size_px participates in the dedup key
-    pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // shortcut for load::<BinaryAsset>
+    pub fn load_audio(&mut self, path: &str)                  -> Sound;       // shortcut for load::<SoundData>
+    pub fn load_image(&mut self, path: &str)                  -> Image;       // shortcut for load::<ImageData>
+    pub fn load_ttf(&mut self,   path: &str)                   -> Font;        // loads font outlines; size is per-text-item
+    pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // wraps load::<BinaryAssetData> in the BinaryAsset newtype
 
     /// Generic dispatch. Looks up the loader registered for the path's
-    /// extension and asset type `T`. Returns a `Loading` handle immediately;
-    /// completion runs the loader on the host runner's worker and the
-    /// matching subsystem's `prepare` step installs the result before the
-    /// next `frame(ctx)`. If no loader matches, the handle resolves to
-    /// `Failed(LoadFailed)`.
-    pub fn load<T: Asset>(&mut self, path: &str) -> T;
+    /// extension and asset value type `T`. Returns a `Loading` handle
+    /// immediately; completion runs the loader on the host runner's
+    /// worker and the matching subsystem's `prepare` step installs the
+    /// result before the next `frame(ctx)`. If no loader matches, the
+    /// handle resolves to `Failed(LoadFailed)`.
+    pub fn load<T: Asset>(&mut self, path: &str) -> Handle<T>;
 
     // --- Load bridge (host-runner-facing) ---
     //
@@ -1454,10 +1516,15 @@ Loaders are how `Assets` learns about new file formats. Game authors return them
 A loader has **one** responsibility: parse bytes into the asset's `Output`. Installing the parsed payload into engine resources (GPU upload, audio backend install) is the subsystem's responsibility, drained between frames by `Renderer::prepare` / `Audio::prepare`.
 
 ```rust
-/// Parses a stream of bytes into an asset of type `Output`. Runs on the host
+/// Parses a stream of bytes into a value of type `Output`. Runs on the host
 /// runner's worker (off the game thread on platforms with worker threads;
-/// cooperatively on single-threaded targets).
+/// cooperatively on single-threaded targets). The framework wraps the
+/// returned value in a `Handle<Output>` and binds it to the originating
+/// load request.
 pub trait Loader: Send + Sync + 'static {
+    /// The value type the loader produces. Pure data — no handle, no
+    /// engine-resource access. `Asset` is a marker trait (`Send + Sync +
+    /// 'static`).
     type Output: Asset;
 
     /// File extensions this loader claims, lowercase, no leading dot
@@ -1465,9 +1532,11 @@ pub trait Loader: Send + Sync + 'static {
     fn extensions(&self) -> &'static [&'static str];
 
     /// Parse `stream` into an `Output`. The loader does **not** receive
-    /// `&mut Renderer` / `&mut Audio` — engine resource creation is deferred
-    /// to the subsystem's `prepare` step. `LoadDeps` lets the loader enqueue
-    /// dependent loads (e.g. an SFF that references a PAL palette file).
+    /// `&mut Renderer` / `&mut Audio` — engine resource creation is
+    /// deferred to the subsystem's `prepare` step. `LoadDeps` lets the
+    /// loader enqueue dependent loads (e.g. an SFF that references a PAL
+    /// palette file); the returned handles flow through the same load
+    /// pipeline.
     fn load(
         &self,
         stream: StreamPayload,
@@ -1480,13 +1549,14 @@ pub trait Loader: Send + Sync + 'static {
 pub struct LoadDeps { /* sender into the load-request channel + dedup table */ }
 
 impl LoadDeps {
-    /// Enqueue a dependent load by path. Returns a `Loading` handle exactly
-    /// like the game-facing `Assets::load::<T>`.
-    pub fn load<T: Asset>(&self, path: &str)        -> T;
-    pub fn load_image (&self, path: &str)           -> Image;
-    pub fn load_audio (&self, path: &str)           -> Sound;
-    pub fn load_ttf   (&self, path: &str, size_px: u32)  -> Font;
-    pub fn load_binary(&self, path: &str)           -> BinaryAsset;
+    /// Enqueue a dependent load by path. Returns a `Loading` handle
+    /// (`Handle<T>` or built-in alias) exactly like the game-facing
+    /// `Assets::load::<T>`.
+    pub fn load<T: Asset>(&self, path: &str)             -> Handle<T>;
+    pub fn load_image (&self, path: &str)                -> Image;
+    pub fn load_audio (&self, path: &str)                -> Sound;
+    pub fn load_ttf   (&self, path: &str)                -> Font;
+    pub fn load_binary(&self, path: &str)                -> BinaryAsset;
 }
 ```
 
@@ -1523,12 +1593,11 @@ pub struct CompletedLoad {
 
 /// Receiver / sender halves of the load channels. Concrete types are
 /// implementation-defined (e.g. `crossbeam_channel::Receiver` on native,
-/// `futures_channel` on wasm). Both halves are `Send + 'static` —
-/// satisfied for free on wasm32 single-threaded via wasm-bindgen
-/// auto-impls.
+/// `futures_channel` on wasm). Both halves are `Send + 'static`.
 pub struct LoadRequestRx   { /* ... */ }
 pub struct CompletedLoadTx { /* ... */ }
 
+#[derive(Clone)]
 pub struct DecodedPcm {
     pub samples:     Vec<i16>,    // interleaved
     pub sample_rate: u32,
@@ -1539,6 +1608,7 @@ pub struct DecodedPcm {
 ### Audio
 
 ```rust
+#[derive(Default)]
 pub struct AudioConfig {
     pub sample_rate: u32,   // PCM output rate, e.g. 48_000
     pub channels:    u16,   // 2 = stereo
@@ -1555,7 +1625,10 @@ impl Default for PlayParams { /* … */ }
 
 /// Sound payload variants. Loaders produce one of these; the active backend
 /// installs it into a `Sound` handle. Both variants are pure Rust data —
-/// backend-native handles never appear here.
+/// backend-native handles never appear here. `Clone` so helpers can fan a
+/// composite-asset payload (e.g. an `.snd` archive entry) into multiple
+/// `Sound` handles via `Audio::create_sound`.
+#[derive(Clone)]
 pub enum SoundPayload {
     /// Pre-decoded interleaved PCM. Accepted by every backend; installs
     /// synchronously (the resulting `Sound` is `Ready` on return).
@@ -1581,7 +1654,7 @@ impl Audio {
 
     // --- High-level (game-facing) ---
     //
-    // Loading is on `Assets` (`ctx.assets.load_audio` / `ctx.assets.load::<Sound>`).
+    // Loading is on `Assets` (`ctx.assets.load_audio` / `ctx.assets.load::<SoundData>`).
     // `Audio` only owns the synchronous in-memory constructor and the playback /
     // grouping API. Same surface on every platform — no backend types appear here.
 
@@ -1607,7 +1680,8 @@ impl Audio {
     /// Returns a fresh `PlaybackHandle` valid until the voice finishes.
     pub fn play(&mut self, sound: &Sound, params: PlayParams) -> PlaybackHandle;
 
-    /// Stop one playback instance. No-op if the voice has already finished.
+    /// Stop one playback instance. No-op if the voice has already finished
+    /// or the handle is unknown (never existed).
     pub fn stop(&mut self, handle: PlaybackHandle);
 
     /// Stop every active voice in the group.
@@ -1620,8 +1694,9 @@ impl Audio {
     // --- Install bridge (host-runner-facing) ---
 
     /// Advance pending installs in the active audio backend. Called by
-    /// the host runner between frames, after `Assets` has drained its
-    /// completion channel and before the next `Game::frame`. Cheap by
+    /// the host runner between frames, before the next `Game::frame`.
+    /// The framework drains its internal completion channel
+    /// automatically as part of this cycle. Cheap by
     /// construction — heavy decode happened on the worker inside
     /// `Loader::load`.
     ///
@@ -1642,14 +1717,17 @@ impl Audio {
     /// Drain the next `buffer.len()` interleaved i16 samples into `buffer`.
     /// Delegates to the active backend: software-mixer backends (CpuMixerBackend)
     /// produce real PCM; graph-based backends (WebAudioBackend) leave it empty
-    /// and rely on the platform's own audio output. The host runner calls
-    /// this on whatever cadence the platform requires:
-    ///   - cpal on standalone: pulled from the audio callback thread.
-    ///   - libretro: called inside `retro_run` once per tick; the result is
-    ///     submitted via `audio_batch_cb(&buf, frames)`. Submit silence when
-    ///     nothing is queued — required to advance the frontend's audio clock.
-    /// The host runner is responsible for whatever synchronization the
-    /// platform requires.
+    /// and rely on the platform's own audio output. Always called from the
+    /// game thread (`Audio` is !Send) — the host runner is responsible for
+    /// whatever cross-thread plumbing the platform's audio output requires:
+    ///   - cpal on standalone: the host runner sets up a Send-able shim
+    ///     shared with the cpal callback thread. The game thread calls
+    ///     `Audio::fill` between frames to refill the shim's ring; the
+    ///     cpal callback drains it. `Audio` itself never crosses threads.
+    ///   - libretro: the host runner calls `Audio::fill` once per
+    ///     `retro_run` and submits the result via `audio_batch_cb(&buf,
+    ///     frames)`. Submit silence when nothing is queued — required to
+    ///     advance the frontend's audio clock.
     pub fn fill(&mut self, buffer: &mut [i16]);
 }
 ```
@@ -1661,7 +1739,7 @@ impl Audio {
 ```rust
 pub type BackendSoundId = u64;
 
-pub trait AudioBackend: Send + 'static {
+pub trait AudioBackend: 'static {
     /// Begin installing a sound payload into the backend. Returns an opaque
     /// id immediately; the install may complete synchronously (and the id
     /// is usable on the next `play()` right away) or asynchronously (the id
@@ -1675,7 +1753,7 @@ pub trait AudioBackend: Send + 'static {
     /// item is `(id, Ok(()))` for a successful install or `(id, Err(_))`
     /// for a failed one. `Audio::prepare` calls this once per tick and
     /// flips the corresponding `Sound` handle states. Backends with only
-    /// synchronous installs return an empty iterator.
+    /// synchronous installs return an empty vector.
     fn poll_installs(&mut self) -> Vec<(BackendSoundId, anyhow::Result<()>)> {
         Vec::new()
     }
@@ -1825,8 +1903,9 @@ impl Renderer {
 
     /// Install all parsed image / font / atlas payloads pending from
     /// completed loads into GPU resources. Called by the host runner
-    /// between frames, after `Assets` has drained its completion channel
-    /// and before the next `Game::frame`. Cheap by construction — heavy
+    /// between frames, before the next `Game::frame`. The framework
+    /// drains its internal completion channel automatically as part of
+    /// this cycle. Cheap by construction — heavy
     /// decode happened on the worker inside `Loader::load`. Flips
     /// affected `Image` / `Font` handles from `Loading` to `Ready` (or
     /// `Failed` if GPU upload errored).
@@ -1878,7 +1957,7 @@ This appendix shows how M.U.G.E.N-specific concepts map onto the generic primiti
 
 SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `BinaryAsset::take()` is one-shot — calling it consumes the stream cell, so subsequent callers (and clones) see `Err`.
 
-**Pattern 1 — composite asset + helper materialization (preferred).** Publish an `SffArchive` asset type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffArchiveLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchive>("char/kfm/kfm.sff")` and gets a refcounted handle. Once `is_ready()`, the helper materializes drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `get_or_create_palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
+**Pattern 1 — composite asset + helper materialization (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("char/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once `is_ready()`, the helper materializes drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `get_or_create_palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
 
 **Pattern 2 — parse from `BinaryAsset` (one-off code).** Use only when the archive truly has a single consumer (a quick test fixture, a one-off dump tool):
 
@@ -1982,7 +2061,7 @@ Maps directly onto the generic blend primitives:
 
 ### A.7 Audio (.snd archives, character voice channels)
 
-`.snd` is M.U.G.E.N's sound container. **Each entry is a WAV file** — the container does not normalize to raw PCM, but the format inside is always WAV by the M.U.G.E.N spec. (Stage BGM is OGG/MP3, but it lives outside `.snd` and is referenced by path in the stage `.def` — that path goes straight through `assets.load_audio`, which dispatches to whichever audio loader the host runner registered.)
+`.snd` is M.U.G.E.N's sound container. **Each entry is a WAV file** — the container does not normalize to raw PCM, but the format inside is always WAV by the M.U.G.E.N spec. (Stage BGM is OGG or MP3, lives outside `.snd`, and is referenced by path in the stage `.def`. OGG goes straight through `assets.load_audio` — it's a default framework loader. MP3 stage BGM requires the M.U.G.E.N helper to register an MP3 loader on top of the framework defaults; MP3 is not shipped by the framework itself.)
 
 #### Audio readiness is mandatory for M.U.G.E.N
 
@@ -2002,18 +2081,21 @@ Inside the running fight, gameplay code does *not* check readiness — by constr
 The loader contract (single-method `Loader::load(stream, &LoadDeps) -> Output`) gives a loader no access to `Renderer` or `Audio` — it can't directly produce engine resources like `Sound` handles. The clean pattern is **composite asset, helper materialization**: the loader produces parsed/decoded *data*; the helper turns that data into `Sound` handles in the pre-fight phase using `ctx.audio.create_sound(...)`.
 
 ```rust
-// Helper-published asset type — pure data, no engine handles:
-pub struct SndArchive {
+// Helper-published value type — plain data marked Asset:
+pub struct SndArchiveData {
     pub entries: HashMap<(u16, u16), SoundPayload>,   // (group, sound) -> decoded payload
 }
-impl Asset for SndArchive {}
+impl Asset for SndArchiveData {}
+
+// Ergonomic alias for the handle game code holds:
+pub type SndArchive = Handle<SndArchiveData>;
 
 // Helper-published loader. Runs on the host runner's worker:
-impl Loader for SndArchiveLoader {
-    type Output = SndArchive;
+impl Loader for SndLoader {
+    type Output = SndArchiveData;
     fn extensions(&self) -> &'static [&'static str] { &["snd"] }
     fn load(&self, mut stream: StreamPayload, _deps: &LoadDeps)
-        -> anyhow::Result<SndArchive>
+        -> anyhow::Result<SndArchiveData>
     {
         let parser = SndParser::new(&mut stream)?;
         let mut entries = HashMap::new();
@@ -2022,7 +2104,7 @@ impl Loader for SndArchiveLoader {
             let pcm  = decode_wav(&wav)?;                     // CPU-side decode
             entries.insert((entry.group, entry.sound), SoundPayload::Pcm(pcm));
         }
-        Ok(SndArchive { entries })
+        Ok(SndArchiveData { entries })
     }
 }
 ```
@@ -2031,16 +2113,17 @@ The fight helper then walks the archive once on the game thread to build the ban
 
 ```rust
 // Pre-fight load step:
-self.snd_archive = ctx.assets.load::<SndArchive>("char/kfm/kfm.snd");
+self.snd_archive = ctx.assets.load::<SndArchiveData>("char/kfm/kfm.snd");
 self.bank        = None;
 
 // Each frame in the loading screen:
-if !self.snd_archive.is_ready() { return Ok(()); }
 if let Some(err) = self.snd_archive.error() { /* surface to UI, abort */ }
+if !self.snd_archive.is_ready() { return Ok(()); }
 
 // Materialize once: build (group, sound) -> Sound from the archive's payloads.
 if self.bank.is_none() {
-    let archive = self.snd_archive.as_ref();              // helper accessor for &SndArchive
+    let archive = self.snd_archive.get()                  // borrow &SndArchiveData
+        .expect("is_ready() returned true above");
     let mut bank = HashMap::new();
     for ((group, sound), payload) in archive.entries.iter() {
         bank.insert((*group, *sound), ctx.audio.create_sound(payload.clone())?);
