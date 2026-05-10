@@ -37,15 +37,15 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets
 - CPU-only indexed → RGBA conversion (no shader)
 - **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). Loaders run on the host runner's worker — a thread pool on native, an async task on wasm, a synchronous loop on libretro — so heavy parsing happens off the game thread by default
-- **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker; completed assets are bound to their handles before the next frame
+- **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker; completed payloads are bound to their handles and installed by subsystem `prepare` before the handles become `Ready`
 - No hard dependency on macroquad/miniquad
 - **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> Handle<T>` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a refcounted handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
 - **Channels, not method pairs, between framework and host runner.** `Assets::load_channels()` returns a `LoadChannels { requests, completions }` pair the host runner wires once at startup to whatever worker it owns (thread pool, async task, web worker, synchronous loop). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — game code that needs ordering chains via `LoadDeps::load` for dependent loads.
 - **`Loader` is a single-method trait.** `Loader::load(stream, &LoadDeps) -> Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is the subsystem's responsibility (see next bullet)
-- **Engine subsystems own install via `prepare`.** `Renderer::prepare()` drains pending GPU uploads; `Audio::prepare()` drains pending backend installs. Asset handles produced by loaders carry their parsed payload in the internal `Loading` state until the matching subsystem's prepare step flips them to `Ready`. Reference host runners call `prepare` between frames; game code never calls it directly
+- **Engine subsystems own install via `prepare`.** `Renderer::prepare()` drains pending GPU uploads; `Audio::prepare()` drains pending backend installs. Asset handles produced by loaders carry their parsed payload in an internal `Installing` state until the matching subsystem's prepare step flips them to `Ready`. Reference host runners call `prepare` between frames; game code never calls it directly
 - **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`) and OGG Vorbis (`lewton`) → `Sound`; PNG and JPEG (`image`) → `Image`; TTF (`fontdue` or `rusttype`) → `Font`; raw bytes → `BinaryAsset`. MP3 / FLAC / WebP / KTX2 / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `PreparedPayload`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `PreparedPayload` or asset state cells. No `multi_thread_loaders` feature gate
-- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type and runs identically everywhere. Two reference backends ship: `CpuMixerBackend` (native + libretro + mobile; consumes `SoundPayload::Pcm`, drives `Audio::fill`) and `WebAudioBackend` (wasm; consumes `SoundPayload::Pcm` and `SoundPayload::Encoded`, dispatches to Web Audio, `fill` is a no-op). `Audio::create_sound` accepts a `SoundPayload` enum so loaders can produce raw PCM or encoded bytes — whichever the active backend understands. Backend-native handles (e.g. a Web Audio `AudioBuffer`) live entirely inside the backend implementation and never cross into framework-owned types
+- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type and runs identically everywhere. Two reference backends ship: `CpuMixerBackend` (native + libretro + mobile; consumes `SoundPayload::Pcm`, drives `Audio::fill`) and `WebAudioBackend` (wasm; consumes `SoundPayload::Pcm` and `SoundPayload::Encoded`, dispatches to Web Audio, `fill` is a no-op). `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from the same payload choices — raw PCM or encoded bytes, whichever the active backend understands. Backend-native handles (e.g. a Web Audio `AudioBuffer`) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
@@ -112,13 +112,13 @@ Inside `frame`, the game:
 - starts/stops audio via `ctx.audio.play(&sound, ...)` / `stop(handle)` / `set_params(handle, ...)`
 - appends host effects to `ctx.host_effects`
 
-`frame(ctx)` never blocks on I/O or parsing. Loading is enqueued, fulfilled by the host runner's worker, and bound between frames — handles produced from `load_*` flip from `Loading` to `Ready` asynchronously without the game thread waiting.
+`frame(ctx)` never blocks on I/O or parsing. Loading is enqueued, fulfilled by the host runner's worker, and installed between frames — handles produced from `load_*` stay pending until they flip to `Ready` asynchronously without the game thread waiting.
 
 `on_graphics_reset` runs after the renderer has rebuilt GPU objects from CPU mirrors following a context reset. It gives the game a chance to reassert any presentation state it owns outside the renderer's mirrors — most games leave it empty.
 
 #### `HostAdapter` (internal)
 
-Reference host runners (`engine::native`, `engine::wasm`, `engine::libretro`) wrap a `Game` impl behind an internal `HostAdapter` trait that drives `frame(ctx)`, completion drain, and graphics-reset hooks. Game authors never implement `HostAdapter` directly — it's the seam between the public `Game` trait and the platform-specific host runner. Custom host runners (porting to a new platform) implement against `HostAdapter` and read `Game::config()` / `Game::loaders()` to wire themselves up; see *Appendix B*.
+Reference host runners (`engine::native`, `engine::wasm`, `engine::libretro`) wrap a `Game` impl behind an internal `HostAdapter` trait that drives the game callbacks (`frame(ctx)`, graphics-reset hooks, and graphics-destroy cleanup). Completion drain and subsystem `prepare` calls are host-runner responsibilities around that adapter. Game authors never implement `HostAdapter` directly — it's the seam between the public `Game` trait and the platform-specific host runner. Custom host runners (porting to a new platform) implement against `HostAdapter` and read `Game::config()` / `Game::loaders()` to wire themselves up; see *Appendix B*.
 
 **Cross-platform what-you-get:**
 
@@ -184,7 +184,8 @@ Each handle is a cheap `Clone`able `Arc`-wrapper around a state cell holding the
 
 ```rust
 enum AssetState<T> {
-    Loading,                   // request submitted, bytes / parse / install pending
+    Loading,                   // request submitted; bytes / parse pending
+    Installing(PreparedPayload), // parsed payload waiting for subsystem install
     Ready(T),                  // value available; ready to use
     Failed(anyhow::Error),     // load / parse / install failed
 }
@@ -194,30 +195,30 @@ Handles are typed: built-in `Sound`, `Image`, `Font`, `BinaryAsset` are aliases 
 
 The game typically does not check the state — it just uses the handle:
 
-- `ctx.audio.play(&punch, params)` on a `Loading` sound queues a voice that starts the moment the audio backend installs the payload. On a `Failed` sound it is a logged no-op.
-- `ctx.renderer.create_sprite(SpriteSource::Image(bg.clone()), …)` on a `Loading` image creates the sprite immediately; the renderer skips drawing it until the bytes arrive, then draws normally.
+- `ctx.audio.play(&punch, params)` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload. On a `Failed` sound it is a logged no-op.
+- `ctx.renderer.create_sprite(SpriteSource::Image(bg.clone()), …)` on a pending image creates the sprite immediately; the renderer skips drawing it until the image is ready, then draws normally.
 
 For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), every loadable asset handle (built-in `Sound` / `Image` / `Font` / `BinaryAsset` plus any `Handle<T>` produced by a registered `Loader`) implements an `AssetHandle` trait. (Renderer-constructed handles — `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion` — are constructed directly in `Ready` and don't carry a load state, so they don't implement `AssetHandle`.)
 
 ```rust
 pub trait AssetHandle: Clone + Send + Sync + 'static {
     fn is_ready(&self)   -> bool;
-    fn is_loading(&self) -> bool;
+    fn is_loading(&self) -> bool; // true while Loading or Installing
     fn error(&self)      -> Option<&anyhow::Error>;
 }
 ```
 
-To borrow the loaded value of a generic `Handle<T>`, call `handle.get() -> Option<HandleGuard<'_, T>>` — `Some(&T)` when `Ready`, `None` when `Loading` or `Failed`. Built-in aliases (`Sound`, `Image`, …) inherit `get()` automatically; the newtype wrappers (`BinaryAsset`) can add domain-specific methods on top — `BinaryAsset` exposes `take() -> anyhow::Result<StreamPayload>` so a parser can consume the bytes once ready. (See *Resource Lifetime* below for how this composes with refcounting.)
+To borrow the loaded value of a generic `Handle<T>`, call `handle.get() -> Option<HandleGuard<'_, T>>` — `Some(&T)` when `Ready`, `None` when `Loading`, `Installing`, or `Failed`. Built-in aliases (`Sound`, `Image`, …) inherit `get()` automatically; the newtype wrappers (`BinaryAsset`) can add domain-specific methods on top — `BinaryAsset` exposes `take() -> anyhow::Result<StreamPayload>` so a parser can consume the bytes once ready. (See *Resource Lifetime* below for how this composes with refcounting.)
 
 #### Non-blocking guarantee
 
-`Game::frame(ctx)` never blocks on I/O or parsing. The framework only enqueues `LoadRequest`s on a queue the host runner drains; the worker fetches bytes and runs `Loader::load` off the game thread; engine subsystems install the parsed data into their own pending-upload queues, drained between frames by `Renderer::prepare()` and `Audio::prepare()`. From the game's perspective, the only observable effect is that handles flip from `Loading` to `Ready` (or `Failed`) some number of frames after the `load_*` call.
+`Game::frame(ctx)` never blocks on I/O or parsing. The framework only enqueues `LoadRequest`s on a queue the host runner drains; the worker fetches bytes and runs `Loader::load` off the game thread; engine subsystems install the parsed data into their own pending-upload queues, drained between frames by `Renderer::prepare()` and `Audio::prepare()`. From the game's perspective, the only observable effect is that handles remain pending until they flip to `Ready` (or `Failed`) some number of frames after the `load_*` call.
 
 **Completion ordering is not guaranteed.** Once decoding is parallel on a worker pool, completions come back in whatever order the worker produces them. Game code that needs a fixed order should chain dependent loads through `LoadDeps::load` inside a parent loader, not assume submission order.
 
 #### Host runner ↔ framework: load channels
 
-Every `load_*` (and `load::<T>`) call enqueues a `LoadRequest` on a channel the host runner reads from once at startup. Completed loads come back on a paired channel. The host's job is uniform regardless of asset kind: take a path, return a seekable byte stream; the framework picks the matching loader and runs it on whichever worker the host wired the channels to.
+Every `load_*` (and `load::<T>`) call enqueues a `LoadRequest` on a channel the host runner reads from once at startup. Completed loads come back on a paired channel. The host's job is uniform regardless of asset kind: take a path plus requested asset type, return a seekable byte stream; the framework picks the matching loader and runs it on whichever worker the host wired the channels to.
 
 ```rust
 pub trait ReadSeek: std::io::Read + std::io::Seek {}
@@ -226,8 +227,9 @@ impl<T: std::io::Read + std::io::Seek> ReadSeek for T {}
 pub type LoadRequestId = u64;
 
 pub struct LoadRequest {
-    pub id:   LoadRequestId,
-    pub path: String,
+    pub id:         LoadRequestId,
+    pub path:       String,
+    pub asset_type: std::any::TypeId,
 }
 
 pub type StreamPayload = Box<dyn ReadSeek + Send + 'static>;
@@ -238,7 +240,8 @@ pub struct CompletedLoad {
 }
 
 /// Boxed `Send + Sync + 'static` value carrying the loader's `Output`.
-/// Downcast inside `Assets` against the loader's recorded `TypeId`.
+/// Downcast inside `Assets` against the `asset_type` recorded on the
+/// originating `LoadRequest`.
 pub type PreparedPayload = Box<dyn std::any::Any + Send + Sync + 'static>;
 ```
 
@@ -264,7 +267,7 @@ pub struct LoadChannels {
 }
 ```
 
-The reference host runners ship a worker that consumes `requests`, fetches bytes through the platform's I/O (filesystem, fetch, libretro VFS, asset bundle, …), runs `decoders.run(&path, stream)` to invoke the matching `Loader::load` off the game thread, and pushes a `CompletedLoad` carrying the loader's typed output back through `completions`. The framework drains the completions channel between frames and binds each result to the originating handle's state cell — flipping it to `Ready(...)` (or `Failed(...)` if the loader errored, no loader matched, or the active subsystem rejected the payload). Any voices / sprites already attached pick up immediately. **No `drain_load_requests` / `deliver_load` API on `Assets` — channels replace the per-frame method pair.**
+The reference host runners ship a worker that consumes `requests`, fetches bytes through the platform's I/O (filesystem, fetch, libretro VFS, asset bundle, …), runs `decoders.run(&path, asset_type, stream)` to invoke the matching `Loader::load` off the game thread, and pushes a `CompletedLoad` carrying the loader's typed output back through `completions`. The framework drains the completions channel between frames and binds each parsed result to the originating handle's state cell as `Installing(...)`; the matching subsystem's `prepare` step flips it to `Ready(...)` (or `Failed(...)` if the loader errored, no loader matched, or the active subsystem rejected the payload). Any voices / sprites already attached pick up immediately. **No `drain_load_requests` / `deliver_load` API on `Assets` — channels replace the per-frame method pair.**
 
 For game authors who do not write a host runner, this entire mechanism is invisible: `engine::run!(MyGame)` and the reference host crates handle channel wiring, worker spawning, and completion drain.
 
@@ -280,7 +283,7 @@ For game authors who do not write a host runner, this entire mechanism is invisi
 - `Send + Sync + 'static` (shared state — loader registry, asset cells, payload boxes): `Loader`, `AssetHandle`, `PreparedPayload`, `Asset` (marker on loader output value types).
 - `'static` only (host-runner-owned, never crosses threads from the framework's perspective): `AudioBackend`. Concrete impls may hold non-`Send` resources (e.g. `WebAudioBackend`'s `AudioContext` / `AudioBuffer` JS handles); the host runner is responsible for any cross-thread plumbing it needs around them (see *Audio Contract* below).
 
-These bounds are honest because **the load pipeline only carries pure Rust data.** Loader payloads are decoded PCM, encoded byte buffers, parsed structs — nothing JS-side. Backend-native handles (a Web Audio `AudioBuffer`, a native FMOD handle, a GPU texture descriptor) live entirely inside the backend implementation, indexed by opaque `BackendSoundId` / GPU resource ids. Those ids cross into framework asset cells; the underlying JS/native handles do not. We therefore do **not** rely on wasm-bindgen's auto-impls for `Send + Sync` (`JsValue` is `!Send + !Sync` in modern wasm-bindgen).
+These bounds are honest because **the load pipeline only carries pure Rust data.** Loader payloads are decoded PCM, encoded byte buffers, parsed structs — nothing JS-side. Backend-native handles (a Web Audio `AudioBuffer`, a native FMOD handle, a GPU texture descriptor) live entirely inside the backend implementation, indexed by opaque `BackendSoundId` / GPU resource ids stored in subsystem-owned sidecars. Those JS/native handles never enter asset state cells. We therefore do **not** rely on wasm-bindgen's auto-impls for `Send + Sync` (`JsValue` is `!Send + !Sync` in modern wasm-bindgen).
 
 These are *capability* bounds — they enable native worker pools without forcing any work to actually cross threads. The game thread is still single-threaded; the worker shape (real thread pool on native, `spawn_local` task on wasm, synchronous loop on libretro) is the host runner's choice. (If a future target opts into wasm shared-memory threads, the same bounds become real cross-thread requirements without an API change.)
 
@@ -411,7 +414,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
     renderer.destroy_layer(menu_layer)?;          // Ok — idempotent
     renderer.update_sprite(stale_sprite_id, m)?;  // Err(StaleHandle)
     ```
-5. **Asset handles never go stale.** A `Sound` clone is always usable: `play()` on it succeeds whether it is `Loading`, `Ready`, or `Failed` (with the queued / playing / no-op semantics described in *Audio Contract*). There is no `StaleHandle` variant for asset kinds.
+5. **Asset handles never go stale.** A `Sound` clone is always usable: `play()` on it succeeds whether it is still pending (`Loading` / `Installing`), `Ready`, or `Failed` (with the queued / playing / no-op semantics described in *Audio Contract*). There is no `StaleHandle` variant for asset kinds.
 6. **Sharing assets across screens is free.** Two layers can hold sprites whose `SpriteSource` clones the same `Image`. The image stays alive as long as either layer's items reference it. Tearing down one layer drops only that layer's clones; the image survives if the other layer still holds it.
 
 This keeps the framework minimal while letting the M.U.G.E.N layer build whatever screen / scope policy it wants on top — without manual reference-counting bookkeeping for shared assets.
@@ -521,7 +524,7 @@ There is **no `destroy_sound`**. The `Sound` handle frees itself when (a) no clo
 | State at `play()`        | Voice behavior                                                                  |
 |--------------------------|---------------------------------------------------------------------------------|
 | `Ready`                  | Voice starts producing audio on the next mix block (or the next browser graph tick on `WebAudioBackend`). |
-| `Loading`                | Voice is queued. The voice starts once `is_ready()` flips — i.e. once fetch + parse/decode + backend install have all finished (one `prepare` tick for synchronous-install paths; possibly several for async). The handle is valid throughout. |
+| `Loading` / `Installing` | Voice is queued. The voice starts once `is_ready()` flips — i.e. once fetch + parse/decode + backend install have all finished (one `prepare` tick for synchronous-install paths; possibly several for async). The handle is valid throughout. |
 | `Failed(err)`            | Voice is a no-op (silent, finishes immediately). Diagnostic available via `Sound::error()`. |
 
 `stop` / `set_params` are accepted at any state. A `stop()` on a queued voice cancels it before it ever produces audio.
@@ -555,7 +558,7 @@ See *Appendix A.7* for the M.U.G.E.N enforcement of this rule.
 
 ```text
 Game        (inside frame)    → ctx.assets.load_audio / ctx.audio.create_sound / play / stop / set_params / …
-Host worker (off thread)      → fetch bytes; Loader::load(stream, &deps) → SoundPayload
+Host worker (off thread)      → fetch bytes; Loader::load(stream, &deps) → SoundData (wrapping SoundPayload)
 Host runner (between frames)  → audio.prepare()                 (advances pending installs in active backend; queued voices unblock as installs complete)
 Host runner (audio output)    → audio.fill(&mut [i16])          (CpuMixerBackend only; called from the game thread to advance a Send shim drained by the cpal callback on standalone, called inside retro_run + pushed via audio_batch_cb on libretro; no-op on WebAudioBackend)
 ```
@@ -1351,7 +1354,7 @@ pub trait Asset: Send + Sync + 'static {}
 /// Common shape exposed by every asset handle.
 pub trait AssetHandle: Clone + Send + Sync + 'static {
     fn is_ready(&self)   -> bool;
-    fn is_loading(&self) -> bool;
+    fn is_loading(&self) -> bool; // true while Loading or Installing
     fn error(&self)      -> Option<&anyhow::Error>;
 }
 
@@ -1363,20 +1366,21 @@ pub struct Handle<T: Asset> { /* Arc<…> */ }
 impl<T: Asset> Clone        for Handle<T> { /* … */ }
 impl<T: Asset> AssetHandle  for Handle<T> { /* … */ }
 impl<T: Asset> Handle<T> {
-    /// Borrow the loaded value, or `None` if the handle is `Loading` /
-    /// `Failed`. Returns a guard that releases the underlying lock on
-    /// drop.
+    /// Borrow the loaded value, or `None` if the handle is `Loading`,
+    /// `Installing`, or `Failed`. Returns a guard that releases the
+    /// underlying lock on drop.
     pub fn get(&self) -> Option<HandleGuard<'_, T>>;
 }
 
-/// Built-in value types — the data that lives inside the matching
-/// `Handle<…>`. Field layout is implementation-defined; the public contract
-/// is just that they implement `Asset`. The state cell flips to `Ready`
-/// only once the value is fully usable: decode complete *and* the relevant
-/// engine subsystem has finished its install (GPU upload for images/fonts,
-/// backend install for sounds). The post-Ready value carries whatever
-/// internal ids the runtime needs (backend sound id, GPU texture id, …).
-pub struct SoundData;            impl Asset for SoundData       {}
+/// Built-in value types — the pure Rust payloads that live inside the
+/// matching `Handle<…>`. The state cell flips to `Ready` only once the value
+/// is fully usable: decode complete *and* the relevant engine subsystem has
+/// finished its install (GPU upload for images/fonts, backend install for
+/// sounds). Backend-native handles and GPU ids are stored in subsystem-owned
+/// sidecars keyed by the asset handle; they never appear in these payload
+/// values or in `PreparedPayload`.
+pub struct SoundData { /* wraps the decoded or encoded SoundPayload */ }
+                                 impl Asset for SoundData       {}
 pub enum   ImageData { /* Rgba8, A8 — see §3.1 for variants */ }
                                  impl Asset for ImageData       {}
 pub struct FontData;             impl Asset for FontData        {}
@@ -1457,8 +1461,9 @@ impl Assets {
     // --- High-level (game-facing): submit-and-forget ---
     //
     // Each call enqueues a LoadRequest internally and returns a refcounted handle
-    // immediately. The handle is `Loading` until the load channel completes
-    // and the matching subsystem's `prepare` step installs the result.
+    // immediately. The handle is `Loading` until the load channel completes,
+    // `Installing` while a parsed payload waits for subsystem install, and
+    // `Ready` after the matching subsystem's `prepare` step installs the result.
 
     // Loads are deduplicated by (path, asset type).
     // Repeat calls return clones of the same handle and do not enqueue
@@ -1487,8 +1492,9 @@ impl Assets {
     pub fn load_channels(&mut self) -> Option<LoadChannels>;
 
     /// `Send + Sync + Clone` view of the registered loaders. The host runner
-    /// hands clones to its worker pool; each worker calls `decoders.run(&path,
-    /// stream)` to invoke the matching `Loader::load` off the game thread.
+    /// hands clones to its worker pool; each worker calls
+    /// `decoders.run(&path, asset_type, stream)` to invoke the matching
+    /// `Loader::load` off the game thread.
     pub fn decoder_registry(&self) -> DecoderRegistry;
 }
 
@@ -1500,10 +1506,15 @@ pub struct LoadChannels {
 #[derive(Clone)]
 pub struct DecoderRegistry { /* Arc<Inner>; Send + Sync */ }
 impl DecoderRegistry {
-    /// Find the loader for `path` (by extension) and run it on `stream`.
-    /// Returns the boxed `Output` paired with the loader's recorded `TypeId`
-    /// so `Assets` can downcast safely on the receiving side.
-    pub fn run(&self, path: &str, stream: StreamPayload) -> anyhow::Result<PreparedPayload>;
+    /// Find the loader for `(path extension, asset_type)` and run it on
+    /// `stream`. Returns the boxed `Output`; `Assets` downcasts against the
+    /// requested `asset_type` recorded on the originating `LoadRequest`.
+    pub fn run(
+        &self,
+        path:       &str,
+        asset_type: std::any::TypeId,
+        stream:     StreamPayload,
+    ) -> anyhow::Result<PreparedPayload>;
 }
 ```
 
@@ -1560,11 +1571,11 @@ impl LoadDeps {
 }
 ```
 
-**Disambiguation when extensions overlap.** Loaders are keyed on the pair `(extension, TypeId of Output)`. Two loaders may register the same extension only if they produce different `Output` types — `Assets::load::<T>(path)` then dispatches by `T`. If the user calls a shortcut (`load_audio`) or generic `load::<T>` and no loader is registered for the matching `(extension, T)` pair, the handle resolves to `Failed(LoadFailed)`.
+**Disambiguation when extensions overlap.** Loaders are keyed on the pair `(extension, TypeId of requested asset value)`. Two loaders may register the same extension only if they produce different asset value types — `Assets::load::<T>(path)` then dispatches by `T`. If the user calls a shortcut (`load_audio`) or generic `load::<T>` and no loader is registered for the matching `(extension, T)` pair, the handle resolves to `Failed(LoadFailed)`.
 
 ### Loading (host-runner-facing types)
 
-Game code never touches these directly — it goes through `ctx.assets.load_*` / `ctx.assets.load::<T>`. The host runner uses them to bridge between `Assets`'s load channels and platform I/O. The host's contract is uniform: pull a path, fetch seekable bytes, run the matching loader via `DecoderRegistry`, push a typed completion back.
+Game code never touches these directly — it goes through `ctx.assets.load_*` / `ctx.assets.load::<T>`. The host runner uses them to bridge between `Assets`'s load channels and platform I/O. The host's contract is uniform: pull a path plus requested asset type, fetch seekable bytes, run the matching loader via `DecoderRegistry`, push a typed completion back.
 
 ```rust
 pub type LoadRequestId = u64;
@@ -1575,15 +1586,16 @@ impl<T: std::io::Read + std::io::Seek> ReadSeek for T {}
 pub type StreamPayload = Box<dyn ReadSeek + Send + 'static>;
 
 pub struct LoadRequest {
-    pub id:   LoadRequestId,
-    pub path: String,
+    pub id:         LoadRequestId,
+    pub path:       String,
+    pub asset_type: std::any::TypeId,
 }
 
 /// Boxed `Send + Sync + 'static` value carrying the loader's `Output`. The
-/// framework downcasts inside `Assets` against the loader's recorded
-/// `TypeId`; mismatches surface as `LoadFailed`. Sync because the boxed
-/// `Output` is an `Asset` (which is `Send + Sync`) and may live in
-/// shared state cells once the asset is bound.
+/// framework downcasts inside `Assets` against the `asset_type` recorded on
+/// the originating `LoadRequest`; mismatches surface as `LoadFailed`. Sync
+/// because the boxed `Output` is an `Asset` (which is `Send + Sync`) and may
+/// live in shared state cells once the asset is bound.
 pub type PreparedPayload = Box<dyn std::any::Any + Send + Sync + 'static>;
 
 pub struct CompletedLoad {
@@ -1701,8 +1713,8 @@ impl Audio {
     /// `Loader::load`.
     ///
     /// On backends with synchronous install (e.g. `CpuMixerBackend`),
-    /// every install completes during this call and affected `Sound`
-    /// handles flip from `Loading` to `Ready` (or `Failed`).
+    /// every install completes during this call and affected pending
+    /// `Sound` handles flip to `Ready` (or `Failed`).
     ///
     /// On backends with asynchronous install (e.g. `WebAudioBackend`'s
     /// `Encoded` path, which uses `decodeAudioData`), some installs
@@ -1739,20 +1751,24 @@ impl Audio {
 ```rust
 pub type BackendSoundId = u64;
 
+pub enum BackendInstall {
+    Ready(BackendSoundId),
+    Pending(BackendSoundId),
+}
+
 pub trait AudioBackend: 'static {
-    /// Begin installing a sound payload into the backend. Returns an opaque
-    /// id immediately; the install may complete synchronously (and the id
-    /// is usable on the next `play()` right away) or asynchronously (the id
-    /// is reserved but the sound is not yet usable — `play()` queues the
-    /// voice until completion lands via `poll_installs`).
+    /// Begin installing a sound payload into the backend. Returns whether
+    /// the opaque id is immediately usable (`Ready`) or reserved for an
+    /// asynchronous install (`Pending`). Pending sounds are not usable yet —
+    /// `play()` queues the voice until completion lands via `poll_installs`.
     /// Backends reject payload variants they don't support with `Err`
     /// (rejection is synchronous; no id is allocated).
-    fn install(&mut self, payload: SoundPayload) -> anyhow::Result<BackendSoundId>;
+    fn install(&mut self, payload: SoundPayload) -> anyhow::Result<BackendInstall>;
 
-    /// Drain completion events for previously-`install`-ed sounds. Each
-    /// item is `(id, Ok(()))` for a successful install or `(id, Err(_))`
-    /// for a failed one. `Audio::prepare` calls this once per tick and
-    /// flips the corresponding `Sound` handle states. Backends with only
+    /// Drain completion events for previously-`install`-ed `Pending` sounds.
+    /// Each item is `(id, Ok(()))` for a successful install or `(id, Err(_))`
+    /// for a failed one. `Audio::prepare` calls this once per tick and flips
+    /// the corresponding `Sound` handle states. Backends with only
     /// synchronous installs return an empty vector.
     fn poll_installs(&mut self) -> Vec<(BackendSoundId, anyhow::Result<()>)> {
         Vec::new()
@@ -1793,9 +1809,9 @@ impl AudioBackend for CpuMixerBackend { /* … */ }
 /// Web Audio bridge for wasm host runners. Accepts both `SoundPayload` variants:
 /// - `Pcm`     → uploaded to an `AudioBuffer` via `copyToChannel` (synchronous).
 /// - `Encoded` → decoded via `AudioContext.decodeAudioData` (asynchronous;
-///               the backend stores the resulting `AudioBuffer` keyed by the
-///               returned `BackendSoundId` and reports completion through
-///               `poll_installs`).
+///               the backend returns `BackendInstall::Pending(id)`, stores
+///               the resulting `AudioBuffer` keyed by that id, and reports
+///               completion through `poll_installs`).
 /// `fill` is a no-op — output is driven by the browser's audio graph.
 pub struct WebAudioBackend { /* … */ }
 impl WebAudioBackend {
@@ -1901,13 +1917,13 @@ impl Renderer {
 
     // --- Install bridge (host-runner-facing) ---
 
-    /// Install all parsed image / font / atlas payloads pending from
+    /// Install all parsed image / font payloads pending from
     /// completed loads into GPU resources. Called by the host runner
     /// between frames, before the next `Game::frame`. The framework
     /// drains its internal completion channel automatically as part of
     /// this cycle. Cheap by construction — heavy
     /// decode happened on the worker inside `Loader::load`. Flips
-    /// affected `Image` / `Font` handles from `Loading` to `Ready` (or
+    /// affected `Image` / `Font` handles from `Installing` to `Ready` (or
     /// `Failed` if GPU upload errored).
     pub fn prepare(&mut self) -> anyhow::Result<()>;
 
@@ -2264,7 +2280,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
 }
 ```
 
-The worker pulls from `requests`, fetches bytes through the platform's I/O, runs `decoders.run(&path, stream)` to invoke the matching `Loader::load` off the game thread, and pushes typed completions back through `completions`. On platforms with threads it's a worker pool; on single-threaded targets it's a synchronous loop drained between ticks.
+The worker pulls from `requests`, fetches bytes through the platform's I/O, runs `decoders.run(&path, asset_type, stream)` to invoke the matching `Loader::load` off the game thread, and pushes typed completions back through `completions`. On platforms with threads it's a worker pool; on single-threaded targets it's a synchronous loop drained between ticks.
 
 Custom host runners that want to ship with the framework itself implement the platform glue as a separate crate (mirroring `engine::native`) and are surfaced through their own entry macro.
 
