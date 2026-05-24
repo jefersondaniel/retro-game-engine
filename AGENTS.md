@@ -10,7 +10,7 @@ The engine itself is a generic 2D Rust framework that compiles to four host targ
 
 - **[`spec/constitution.md`](spec/constitution.md)** — the decisions every plan must respect. Read it before drafting.
 - **[`spec/references/game-engine-guide.md`](spec/references/game-engine-guide.md)** — the full API and rationale. Cite section numbers from this doc in your plans.
-- **[`spec/patterns/`](spec/patterns/)** — short, recurring lessons distilled from past plans. Readers (design-explorer, plan-author, both reviewers) consult them before doing their work; the main agent authors a new pattern when a lesson recurs across plans. See [`spec/patterns/README.md`](spec/patterns/README.md).
+- **[`spec/patterns/`](spec/patterns/)** — short, recurring lessons distilled from past plans. Readers (design-explorer, plan-author, both reviewers, child-plan-implementer) consult them before doing their work; the main agent authors a new pattern when a lesson recurs across plans. See [`spec/patterns/README.md`](spec/patterns/README.md).
 
 ## Where plans live
 
@@ -78,7 +78,7 @@ The main agent may run phases 1 and 2 in parallel for sibling child plans, but P
 
 ### After implementation: pattern capture
 
-When a plan merges, the main agent reviews the implementer's report. If the implementer surfaced a candidate pattern (a non-obvious lesson worth recording), and the lesson has now shown up **at least twice** across plans, the main agent writes a new file in `spec/patterns/` using `spec/patterns/TEMPLATE.md`. One-off surprises stay in the plan's `Status` section; recurring lessons get promoted. Patterns that become load-bearing across many plans should be promoted further into `spec/constitution.md` via a constitutional amendment.
+When a plan merges, the main agent reviews the implementer's report. If the implementer surfaced a candidate pattern (a non-obvious lesson worth recording), and the lesson has now shown up **at least twice** across plans (or is genuinely likely to recur), the main agent writes a new file in `spec/patterns/` using `spec/patterns/TEMPLATE.md`. One-off surprises stay in the plan's `Status` section; recurring lessons get promoted. Patterns that become load-bearing across many plans should be promoted further into `spec/constitution.md` via a constitutional amendment.
 
 ## What counts as a "locked decision"
 
