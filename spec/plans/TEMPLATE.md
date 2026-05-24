@@ -1,0 +1,52 @@
+---
+id: 0000
+parent:               # omit or delete the key for top-level plans
+title: Short imperative title
+layer: framework      # framework | host-runner | helper
+locked_decisions:
+  - "Restate each locked decision as a short question or assertion"
+  - "One entry per AskUserQuestion the main agent must run in Phase 4"
+---
+
+# {{title}}
+
+## Context
+
+Why this plan exists. The problem or need it addresses, what prompted it, the intended outcome. One or two paragraphs. Avoid restating things obvious from the code — focus on motivation a reader two months from now would not be able to reconstruct. Cite relevant sections of `spec/references/game-engine-guide.md` (e.g. "guide §3.5") where the design background already lives.
+
+## Locked Decisions
+
+| # | Decision | Choice | Rationale |
+|---|---|---|---|
+| 1 | (mirror first entry from frontmatter `locked_decisions`) | TBD | — |
+| 2 | (mirror second entry) | TBD | — |
+
+Draft plans leave `Choice` and `Rationale` as `TBD`. Phase 4 (Gate) fills them in with the user's pick + one-line reason.
+
+## Proposed Approach
+
+The recommended path. Name the files to touch, the functions to add or modify, and the existing utilities being reused (with paths). Keep it concrete — a reader should be able to predict the diff. Reversible design choices live here, not in the locked-decisions table.
+
+## Child Plans
+
+Optional. Bulleted list, one line each:
+
+- [`0000.01-foo.md`](0000.01-foo.md) — one-line scope.
+- [`0000.02-bar.md`](0000.02-bar.md) — one-line scope.
+
+If listed, children together must cover this plan's scope without gaps. The reviewer checks this.
+
+## Verification
+
+How to confirm the implementation works end-to-end. Concrete and runnable:
+
+- Commands to run (`cargo test --package foo`, `./target/debug/engine --headless --frames 60`).
+- Behavior to observe (window opens, golden image matches, no panics in stderr).
+- Negative tests where relevant (running with an invalid config exits non-zero).
+
+## Status
+
+Free-form, trailing. Populated after the implementation merges:
+
+- Implemented in PR #123 (commit `abc1234`), merged YYYY-MM-DD.
+- Follow-ups: link to any spillover plans.
