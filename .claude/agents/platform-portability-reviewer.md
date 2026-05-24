@@ -17,8 +17,9 @@ The four targets are:
 
 1. `AGENTS.md` at the repo root.
 2. `spec/constitution.md` — especially the *Threading & concurrency*, *Loading model*, *Audio model*, and *Platform independence* sections.
-3. `spec/references/game-engine-guide.md` — the per-target behavior is described there; cite section numbers in findings.
-4. The plan file under review.
+3. `spec/patterns/` — any pattern whose `applies_to` includes `framework`, `host-runner`, or `all`. Cite patterns the plan violates per target.
+4. `spec/references/game-engine-guide.md` — the per-target behavior is described there; cite section numbers in findings.
+5. The plan file under review.
 
 ## Per-target checklist
 

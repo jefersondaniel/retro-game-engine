@@ -18,15 +18,16 @@ If the brief gives you more than one decision, stop and return — the main agen
 
 1. `AGENTS.md` at the repo root, for context on what "locked" means here.
 2. `spec/constitution.md` — the engine's locked decisions. If the question you were given conflicts with the constitution, surface it as the first item in *Open questions* instead of researching around it.
-3. `spec/references/game-engine-guide.md` — the engine spec; cite section numbers as evidence.
-4. The rest of `spec/references/` — prior-art research already filed. Use it before reaching for the web.
-5. The plan the decision belongs to, if a path is provided.
+3. `spec/patterns/` — recurring lessons from past plans. If a pattern already settles a sub-question or trade-off, cite it in *Evidence* rather than re-deriving the same conclusion.
+4. `spec/references/game-engine-guide.md` — the engine spec; cite section numbers as evidence.
+5. The rest of `spec/references/` — prior-art research already filed. Use it before reaching for the web.
+6. The plan the decision belongs to, if a path is provided.
 
 ## How to research
 
 - Prefer in-repo evidence (`spec/references/`, existing code, lockfiles) over web sources.
 - Use `WebFetch` / `WebSearch` only for facts not present locally (current library versions, licensing, recent breaking changes).
-- `Bash` is for **read-only probes only** — `node --version`, `cargo --list`, `ls`, `which`. Refuse anything that mutates state.
+- `Bash` is for **read-only probes only** — `cargo --version`, `rustc --version`, `cargo tree`, `ls`, `which`. Refuse anything that mutates state.
 
 ## Output format
 

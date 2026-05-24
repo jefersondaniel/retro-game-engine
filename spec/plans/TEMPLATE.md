@@ -21,7 +21,9 @@ Why this plan exists. The problem or need it addresses, what prompted it, the in
 | 1 | (mirror first entry from frontmatter `locked_decisions`) | TBD | — |
 | 2 | (mirror second entry) | TBD | — |
 
-Draft plans leave `Choice` and `Rationale` as `TBD`. Phase 4 (Gate) fills them in with the user's pick + one-line reason.
+Draft plans leave `Choice` as `TBD` and `Rationale` as `—`. Phase 4 (Gate) fills them in with the user's pick + one-line reason.
+
+For amendments to `spec/constitution.md`, prefix the Decision text with `[amendment]` (e.g. `[amendment] Replace anyhow with eyre`). The tag is what authorizes `child-plan-implementer` to edit the constitution as Step 0.
 
 ## Proposed Approach
 
@@ -46,7 +48,10 @@ How to confirm the implementation works end-to-end. Concrete and runnable:
 
 ## Status
 
-Free-form, trailing. Populated after the implementation merges:
+Free-form, trailing. Populated after merge:
 
-- Implemented in PR #123 (commit `abc1234`), merged YYYY-MM-DD.
+- **Leaf plans**: list the PR/commit that implemented this plan.
+  - Example: `Implemented in PR #123 (commit abc1234), merged YYYY-MM-DD.`
+- **Parent plans**: roll up the PRs of all merged children once they are done.
+  - Example: `All children merged. 0001.01 → PR #123; 0001.02 → PR #124.`
 - Follow-ups: link to any spillover plans.
