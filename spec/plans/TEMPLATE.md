@@ -5,7 +5,7 @@ title: Short imperative title
 layer: framework      # framework | host-runner | helper
 locked_decisions:
   - "Restate each locked decision as a short question or assertion"
-  - "One entry per AskUserQuestion the main agent must run in Phase 4"
+  - "One entry per user question the main assistant must ask in Phase 4"
 ---
 
 # {{title}}
@@ -23,7 +23,7 @@ Why this plan exists. The problem or need it addresses, what prompted it, the in
 
 Draft plans leave `Choice` as `TBD` and `Rationale` as `—`. Phase 4 (Gate) fills them in with the user's pick + one-line reason.
 
-For amendments to `spec/constitution.md`, prefix the Decision text with `[amendment]` (e.g. `[amendment] Replace anyhow with eyre`). The tag is what authorizes `child-plan-implementer` to edit the constitution as Step 0.
+For amendments to `spec/constitution.md`, prefix the Decision text with `[amendment]` (e.g. `[amendment] Replace anyhow with eyre`). The tag is what authorizes implementation to edit the constitution as Step 0.
 
 ## Proposed Approach
 
@@ -36,7 +36,7 @@ Optional. Bulleted list, one line each:
 - [`0000.01-foo.md`](0000.01-foo.md) — one-line scope.
 - [`0000.02-bar.md`](0000.02-bar.md) — one-line scope.
 
-If listed, children together must cover this plan's scope without gaps. The reviewer checks this.
+If listed, children together must cover this plan's scope without gaps. Review checks this.
 
 ## Verification
 

@@ -80,6 +80,6 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 ## Amendment process
 
 1. Identify the rule being amended; quote it.
-2. Open a top-level plan (`spec/plans/NNNN-...md`) whose `Locked Decisions` table includes the amendment as a single entry, with the decision text prefixed by `[amendment]` (e.g. `"[amendment] Drop CpuMixerBackend in favor of cpal"`). The tag is what tells `child-plan-implementer` that editing this file is permitted as Step 0.
-3. Run the normal Phase 4 gate with the user via `AskUserQuestion`. If approved, the implementer's Step 0 is to update this file and any affected sections of `spec/references/game-engine-guide.md` to match, then proceed with the implementation.
-4. No code-level workaround is allowed for an unapproved amendment — `plan-reviewer` will block it.
+2. Open a top-level plan (`spec/plans/NNNN-...md`) whose `Locked Decisions` table includes the amendment as a single entry, with the decision text prefixed by `[amendment]` (e.g. `"[amendment] Drop CpuMixerBackend in favor of cpal"`). The tag is what permits editing this file as implementation Step 0.
+3. Run the normal Phase 4 gate with the user. If approved, implementation Step 0 is to update this file and any affected sections of `spec/references/game-engine-guide.md` to match, then proceed with the implementation.
+4. No code-level workaround is allowed for an unapproved amendment — review must block it.

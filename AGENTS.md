@@ -1,16 +1,60 @@
 # AGENTS.md — Planning Workflow
 
-This file is the workflow contract for `retro-game-engine`. Any agent (Claude Code, Codex, Aider, or a human pairing with one) should read it before starting work on a non-trivial change. The rules below are the source of truth — if runtime behavior contradicts them, fix the agent prompt, not this file.
+This file is the workflow contract for `retro-game-engine`. Any coding assistant, automation, or human pairing with one should read it before starting work on a non-trivial change. The rules below are the source of truth. If runtime behavior contradicts them, fix the assistant instructions or this workflow deliberately rather than working around it ad hoc.
 
 ## Purpose
 
-We split large changes into a tree of plans before writing code. Every plan is a markdown file under `spec/plans/`. Decisions that are expensive to reverse (scope, public API, dependencies, on-disk formats, cross-cutting invariants) are gated through the user with `AskUserQuestion`; reversible decisions live in the plan body and are reviewed asynchronously.
+We split large changes into a tree of plans before writing code. Every plan is a markdown file under `spec/plans/`. Decisions that are expensive to reverse (scope, public API, dependencies, on-disk formats, cross-cutting invariants) are gated through the user with the available user-question capability; reversible decisions live in the plan body and are reviewed before implementation.
 
 The engine itself is a generic 2D Rust framework that compiles to four host targets — native, mobile, wasm, and libretro — with a single `Game` impl per project. Three repository-wide artifacts anchor every plan:
 
 - **[`spec/constitution.md`](spec/constitution.md)** — the decisions every plan must respect. Read it before drafting.
 - **[`spec/references/game-engine-guide.md`](spec/references/game-engine-guide.md)** — the full API and rationale. Cite section numbers from this doc in your plans.
-- **[`spec/patterns/`](spec/patterns/)** — short, recurring lessons distilled from past plans. Readers (design-explorer, plan-author, both reviewers, child-plan-implementer) consult them before doing their work; the main agent authors a new pattern when a lesson recurs across plans. See [`spec/patterns/README.md`](spec/patterns/README.md).
+- **[`spec/patterns/`](spec/patterns/)** — short, recurring lessons distilled from past plans. Planning, review, and implementation work consult applicable patterns before making changes; the main assistant authors a new pattern when a lesson recurs across plans. See [`spec/patterns/README.md`](spec/patterns/README.md).
+
+## Two paths
+
+Use the smallest workflow that protects the project from expensive mistakes.
+
+This is a prototype engine. Prefer clean design and fast learning over preserving early APIs or implementation structure. Big changes are acceptable when they simplify the model, improve cross-target correctness, or retire a bad abstraction. Do not add backward-compatibility layers unless there is persisted data, shipped external usage, or an explicit user requirement.
+
+Prototype flexibility does **not** permit silent drift from established decisions. Assistants should challenge inefficient or outdated decisions when a better direction is visible, but must never go against `spec/constitution.md`, an approved locked decision, or a documented plan decision without explicit user acknowledgement. If a better direction conflicts with an established decision, stop, name the conflict, explain the trade-off, gate it with the user, and update the constitution, guide, locked-decision table, or follow-up plan so the specs continue to match the code.
+
+### Lightweight path
+
+Use this for small, reversible changes that do not affect public API, dependencies, on-disk or wire formats, cross-target behavior, constitutional rules, or long-lived invariants.
+
+The assistant should:
+
+- Read enough context to understand the change.
+- Make the smallest correct edit that preserves the design direction.
+- Run appropriate verification.
+- Report what changed and what was verified.
+
+If the work reveals a locked decision, unclear scope boundary, platform portability risk, or constitution conflict, stop the lightweight path and switch to the full planning workflow before implementation continues.
+
+### Full planning path
+
+Use this for non-trivial changes where being wrong would be expensive: engine architecture, public API, host-runner behavior, cross-platform contracts, asset formats, external dependencies, threading/lifecycle invariants, or constitutional amendments.
+
+The full planning path uses the six phases below and writes plan files under `spec/plans/`.
+
+## Decision principles
+
+When multiple valid options exist, prefer:
+
+- Constitution-compatible choices over amendments, unless the amendment clearly improves the prototype's direction.
+- Clean architecture over preserving early APIs.
+- Cross-target correctness over host-specific convenience.
+- Removing weak abstractions over layering compatibility around them.
+- Challenging inefficient established decisions through explicit amendments over blindly preserving them.
+- Documented decisions over implicit drift; if a decision changes, update the relevant spec artifact in the same workflow.
+- Existing patterns and dependencies over new ones, unless a new dependency materially reduces risk or complexity.
+- Explicit user-gated decisions over hidden assumptions.
+- Designs that keep one `Game` implementation working across native, mobile, wasm, and libretro.
+- Plans that can be verified with concrete commands or observable behavior.
+
+If two options are technically valid, choose the one that teaches more and is easier to evolve, not necessarily the one with the smallest diff.
 
 ## Where plans live
 
@@ -40,45 +84,42 @@ locked_decisions:                 # ordered list, each entry is gated with the u
 
 ### Layer
 
-`layer` declares which slice of the engine the plan touches. It governs which reviewers run and how strict the constitution check is.
+`layer` declares which slice of the engine the plan touches. It governs which review passes run and how strict the constitution check is.
 
-- `framework` — the game-agnostic core (`Assets`, `Renderer`, `Audio`, `Loader` trait, `Game` trait). Every change must respect the constitution and compile on all four host targets. `platform-portability-reviewer` always runs.
-- `host-runner` — one of the reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`). Changes are platform-scoped but must keep the `HostAdapter` seam and the public `Game` contract intact. `platform-portability-reviewer` runs to confirm sibling host runners are not silently broken.
+- `framework` — the game-agnostic core (`Assets`, `Renderer`, `Audio`, `Loader` trait, `Game` trait). Every change must respect the constitution and compile on all four host targets. Always include a platform-portability review pass.
+- `host-runner` — one of the reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`). Changes are platform-scoped but must keep the `HostAdapter` seam and the public `Game` contract intact. Include a platform-portability review pass to confirm sibling host runners are not silently broken.
 - `helper` — game-agnostic helpers built on top of the framework (asset format helpers, coordinate-system helpers, HUD primitives). Lower-stakes than `framework`; the constitution still applies because these compile against the four targets.
 
 ### Locked decisions
 
-`locked_decisions` is the contract for Phase 4 — the main agent will call `AskUserQuestion` once per entry. Drafts leave the *answer* blank (`Choice` as `TBD`, `Rationale` as `—`) but the *question* must already be listed.
+`locked_decisions` is the contract for Phase 4 — the main assistant asks the user once per entry. Drafts leave the *answer* blank (`Choice` as `TBD`, `Rationale` as `—`) but the *question* must already be listed.
 
 See [`spec/plans/TEMPLATE.md`](spec/plans/TEMPLATE.md) for the full body schema.
 
 ## The six phases
 
-Execute these in order. Each phase has a designated owner — usually a subagent, except Phase 0 (Shape) and Phase 4 (Gate), which the main agent performs directly via `AskUserQuestion`. The main agent orchestrates throughout and never does a subagent's role inline.
+Execute these in order for the full planning path. The main assistant owns the workflow end-to-end. It may use available subagents or parallel tasks to accelerate read-only exploration and review, but missing role-specific agents are not a blocker and are not required by this repository.
 
-0. **Shape** — the user's ask usually lands as a one-liner ("plan the bootstrap"). Before any agent fires, the main agent reads `AGENTS.md`, `spec/constitution.md`, applicable `spec/patterns/` files, and the parent plan if any, then uses `AskUserQuestion` to convert the ask into a structured brief:
+0. **Shape** — the user's ask usually lands as a one-liner ("plan the bootstrap"). Before planning, the main assistant reads `AGENTS.md`, `spec/constitution.md`, applicable `spec/patterns/` files, and the parent plan if any, then asks only the questions needed to convert the ask into a structured brief:
    - **Scope** — what's in, what's explicitly out.
    - **Layer** — `framework | host-runner | helper`.
    - **Anticipated locked decisions** — the big questions that will need Phase 4 gating.
    - **Constraints / non-goals** — anything the plan must not do.
    - **Reference anchors** — relevant guide sections, patterns, sibling plans to align with.
 
-   Output: a short brief held in the main agent's context (not a separate file). For child plans, Phase 0 is lighter — most context comes from the parent; only fill the unknowns.
+   Output: a short brief held in the main assistant's context (not a separate file). For child plans, Phase 0 is lighter — most context comes from the parent; only fill the unknowns.
 
-1. **Explore** — launch [`design-explorer`](.claude/agents/design-explorer.md) (or the built-in `Explore` for pure code-location lookups) to map alternatives for each anticipated locked decision. Read-only. Parallelize when decisions are independent. The explorer always checks `spec/constitution.md`, `spec/patterns/`, and `spec/references/game-engine-guide.md` before going to the web.
-2. **Draft** — launch [`plan-author`](.claude/agents/plan-author.md) with the brief plus exploration results. It writes the draft to `spec/plans/`. `locked_decisions` is populated; the decision table is `TBD`.
-3. **Review** — launch reviewers in **parallel**:
-   - [`plan-reviewer`](.claude/agents/plan-reviewer.md) for general critique (always).
-   - [`platform-portability-reviewer`](.claude/agents/platform-portability-reviewer.md) if `layer` is `framework` or `host-runner` (almost always).
-   Both return critiques only; neither edits. The main agent applies blocking fixes (use `Edit` directly or re-launch `plan-author`).
-4. **Gate** — for each entry in `locked_decisions`, the main agent calls `AskUserQuestion` with concrete options drawn from the explorer's comparison. Update the plan's decision table with the user's pick + one-line rationale.
-5. **Implement** — for each leaf plan (no children), launch [`child-plan-implementer`](.claude/agents/child-plan-implementer.md). For a plan with children, this phase delegates: each child runs the full workflow (phases 0–5) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge.
+1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/patterns/`, and `spec/references/game-engine-guide.md` before going to the web.
+2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files.
+3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, and applicable patterns. If `layer` is `framework` or `host-runner`, also run a platform-portability review for native, mobile, wasm, and libretro impact. The review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant.
+4. **Gate** — for each entry in `locked_decisions`, ask the user with concrete options drawn from the exploration and review. Update the plan's decision table with the user's pick + one-line rationale.
+5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-5) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge.
 
-The main agent may run phases 1 and 2 in parallel for sibling child plans, but Phase 0 and Phase 4 (both user-facing) are strictly serial — the user sees one shaping or gating exchange at a time.
+The main assistant may run phases 1 and 2 in parallel for sibling child plans, but Phase 0 and Phase 4 (both user-facing) are strictly serial — the user sees one shaping or gating exchange at a time.
 
 ### After implementation: pattern capture
 
-When a plan merges, the main agent reviews the implementer's report. If the implementer surfaced a candidate pattern (a non-obvious lesson worth recording), and the lesson has now shown up **at least twice** across plans (or is genuinely likely to recur), the main agent writes a new file in `spec/patterns/` using `spec/patterns/TEMPLATE.md`. One-off surprises stay in the plan's `Status` section; recurring lessons get promoted. Patterns that become load-bearing across many plans should be promoted further into `spec/constitution.md` via a constitutional amendment.
+When a plan merges, the main assistant reviews the implementation notes. If the work surfaced a candidate pattern (a non-obvious lesson worth recording), and the lesson has now shown up **at least twice** across plans (or is genuinely likely to recur), the main assistant writes a new file in `spec/patterns/` using `spec/patterns/TEMPLATE.md`. One-off surprises stay in the plan's `Status` section; recurring lessons get promoted. Patterns that become load-bearing across many plans should be promoted further into `spec/constitution.md` via a constitutional amendment.
 
 ## What counts as a "locked decision"
 
@@ -89,7 +130,7 @@ A decision is **locked** (gate it with the user) if a wrong choice now would cos
 - **External dependencies** — adding a crate, choosing between crates, depending on a system tool.
 - **On-disk / wire formats** — savefile layout, asset bundle format, network packet shape.
 - **Cross-cutting invariants** — threading rules, refcount/destroy semantics, coordinate-system handedness, time units, draw-order tuple shape.
-- **Constitutional amendments** — any change to a rule in `spec/constitution.md`. The amendment is itself the gated decision: list it in `locked_decisions` prefixed with `[amendment]`, e.g. `"[amendment] Replace anyhow with eyre"`. After Phase 4 approval, the implementer's Step 0 is to edit `spec/constitution.md` (and any affected sections of `spec/references/game-engine-guide.md`) to match.
+- **Constitutional amendments** — any change to a rule in `spec/constitution.md`. The amendment is itself the gated decision: list it in `locked_decisions` prefixed with `[amendment]`, e.g. `"[amendment] Replace anyhow with eyre"`. After Phase 4 approval, implementation Step 0 is to edit `spec/constitution.md` (and any affected sections of `spec/references/game-engine-guide.md`) to match.
 
 A decision is **not locked** (put it in the plan body, don't gate) if it lives inside one module and can be swapped without touching callers — e.g. choice of hash function for an internal cache, name of a private helper, internal struct layout.
 
@@ -98,22 +139,39 @@ The rule of thumb: *if we change our mind in a month, is the cost greater than t
 ## Recursion rules
 
 - Children may have children; depth is not capped.
-- Each level must add scope clarity. A single child that just restates its parent is a smell — collapse it. The reviewer enforces this.
-- Locked decisions cascade *down*, not up: a child may discover new locked decisions, which it adds to its own `locked_decisions` (not the parent's). If a child discovery invalidates a parent decision or a constitutional rule, the implementer escalates rather than deciding silently.
+- Each level must add scope clarity. A single child that just restates its parent is a smell — collapse it during review.
+- Locked decisions cascade *down*, not up: a child may discover new locked decisions, which it adds to its own `locked_decisions` (not the parent's). If a child discovery invalidates a parent decision or a constitutional rule, implementation pauses and escalates rather than deciding silently.
 
 ## How to mark a plan "done"
 
 You don't — there is no `status` field. A plan is "done" when its implementation is merged. After merge, append a `Status` section (free-form, trailing) to the plan itself with PR/commit refs. Parent plans' `Status` sections roll up the PRs of their merged children. Use `git log spec/plans/<file>` to see the history of any plan.
 
-## Subagents
+## Tooling model
 
-All five are defined under `.claude/agents/`. Each has a narrow tool allowlist by design — do not bypass them by doing the role inline as the main agent.
+This repository does not require Claude-specific agent files. Prefer the capabilities available in the current assistant environment:
 
-- [`plan-author`](.claude/agents/plan-author.md) — drafts plans. Read + Write to `spec/plans/`.
-- [`plan-reviewer`](.claude/agents/plan-reviewer.md) — critiques drafts against the workflow contract and the constitution. Read-only.
-- [`platform-portability-reviewer`](.claude/agents/platform-portability-reviewer.md) — audits per-target impact (native / mobile / wasm / libretro). Read-only.
-- [`child-plan-implementer`](.claude/agents/child-plan-implementer.md) — implements one leaf plan. Never edits `spec/plans/**`. Edits `spec/constitution.md` only when the plan's `Locked Decisions` table contains an approved `[amendment]` entry. Edits `spec/references/game-engine-guide.md` when the plan changes public API material the guide documents.
-- [`design-explorer`](.claude/agents/design-explorer.md) — researches alternatives for one locked decision. Read-only (Bash for read-only checks like `cargo --version`).
+- Use fast repository discovery before making design claims.
+- Use parallel read-only work for broad exploration and independent review.
+- Use a separate task or subagent when a role benefits from an isolated context.
+- Use the available user-question capability for Phase 0 shaping when needed and for every Phase 4 locked decision.
+- Use safe, reviewable edits for documentation and code changes.
+
+Role names such as explorer, author, reviewer, portability reviewer, and implementer are workflow responsibilities, not required tool identities. The main assistant may perform them inline when that is the most reliable path, but must still preserve the read-only boundary for exploration/review and the user gate for locked decisions.
+
+## Optional project agents
+
+Project-local OpenCode agents may live under `.opencode/agent/`. They are accelerators for the workflow roles above, not a second source of truth. If they are unavailable, stale, or too narrow for the task, the main assistant performs the role inline while following this file.
+
+- `spec-explorer` — read-only exploration for alternatives, constraints, and likely locked decisions.
+- `plan-author` — drafts or revises plan files under `spec/plans/` from a shaped brief.
+- `plan-reviewer` — read-only review for workflow, constitution, locked-decision, and verification issues.
+- `portability-reviewer` — read-only review for native, mobile, wasm, and libretro impact.
+- `leaf-implementer` — implements one approved leaf plan and reports verification and follow-ups.
+- `pattern-curator` — reviews completed work for recurring lessons that should become patterns.
+
+Use these agents mainly for the full planning path. For lightweight work, direct implementation is usually cheaper than delegation unless a focused read-only review would materially reduce risk.
+
+Keep Phase 4 gating with the main assistant. Do not delegate user-facing locked-decision approval.
 
 ## Template
 
