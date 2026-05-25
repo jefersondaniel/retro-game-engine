@@ -1,4 +1,4 @@
-//! Loads a shared Kenney sprite asset and steers it with portable input actions.
+//! Loads shared Kenney sprite and audio assets for an interactive bounce demo.
 
 #![allow(dead_code)]
 
@@ -8,6 +8,7 @@ const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
 const SPRITE_PATH: &str =
     "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png";
+const JUMP_SOUND_PATH: &str = "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg";
 const MOVE_LEFT: &str = "move_left";
 const MOVE_RIGHT: &str = "move_right";
 const MOVE_UP: &str = "move_up";
@@ -26,6 +27,7 @@ const INPUT_BINDINGS: &[InputBinding] = &[
 
 struct BouncingSprite {
     image: Image,
+    jump_sound: Sound,
     sprite: ItemId,
     position: (f32, f32),
     velocity: (f32, f32),
@@ -47,6 +49,7 @@ impl Game for BouncingSprite {
         ctx.renderer.set_clear_color(Color::rgb(0.04, 0.07, 0.12));
 
         let image = ctx.assets.load_image(SPRITE_PATH);
+        let jump_sound = ctx.assets.load_audio(JUMP_SOUND_PATH);
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let mut init = SpriteInit::new(layer);
         init.position = (48.0, 48.0);
@@ -57,6 +60,7 @@ impl Game for BouncingSprite {
 
         Ok(Self {
             image,
+            jump_sound,
             sprite,
             position: (48.0, 48.0),
             velocity: (110.0, 82.0),
@@ -100,14 +104,20 @@ impl Game for BouncingSprite {
         if let Some((sprite_width, sprite_height)) = self.image.dimensions() {
             let max_x = WIDTH as f32 - sprite_width as f32 * self.scale;
             let max_y = HEIGHT as f32 - sprite_height as f32 * self.scale;
+            let mut bounced = false;
 
             if self.position.0 <= 0.0 || self.position.0 >= max_x {
                 self.position.0 = self.position.0.clamp(0.0, max_x.max(0.0));
                 self.velocity.0 = -self.velocity.0;
+                bounced = true;
             }
             if self.position.1 <= 0.0 || self.position.1 >= max_y {
                 self.position.1 = self.position.1.clamp(0.0, max_y.max(0.0));
                 self.velocity.1 = -self.velocity.1;
+                bounced = true;
+            }
+            if bounced {
+                ctx.audio.play(&self.jump_sound, PlayParams::default())?;
             }
         }
 

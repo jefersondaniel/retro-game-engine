@@ -16,4 +16,4 @@ Open `http://localhost:3000/examples/wasm/`.
 
 The shell imports `./target/wasm_example.js`, matching Bevy's shared `examples/wasm/` pattern.
 Serving the workspace root lets examples fetch committed assets through origin-root-relative paths such as `/examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png`.
-Input examples expect the canvas to own focus. Click or tap the canvas before using keyboard controls; pointer/touch input is scoped to the canvas surface.
+Input and audio examples expect the canvas to own focus. Click, tap, or press a mapped key on the canvas before using keyboard controls or hearing WebAudio playback; pointer/touch input is scoped to the canvas surface.

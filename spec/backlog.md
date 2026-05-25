@@ -34,10 +34,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Full Default Loader Coverage
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md)
-- Deferred because: The first asset slice exercised PNG only to prove `LoadChannels` and renderer install without implementing every promised asset type.
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md)
+- Deferred because: The first asset slice exercised PNG only, and the first audio slice exercises OGG through WebAudio without implementing every promised asset/font/binary/default decode path.
 - Revisit when: Examples or tests need audio, fonts, binary assets, JPEG, WAV, OGG, or custom loader registration.
-- Notes: The constitution still describes the intended broader loading model.
+- Notes: The constitution still describes the intended broader loading model; after plan 0004, narrow this entry to the remaining unimplemented defaults.
 
 ### Advanced 2D Renderer Features
 
@@ -49,8 +49,8 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Audio Runtime and Playback API
 
-- Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md)
+- Status: Planned in 0004
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md)
 - Deferred because: The asset-backed sprite plan intentionally avoided audio while proving image loading and rendering.
 - Revisit when: Adding an audio playback example, software mixer backend, WebAudio backend, or asset-backed sound loading.
 - Notes: Follow the direct-call audio model in the constitution and guide.

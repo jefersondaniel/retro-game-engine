@@ -13,6 +13,7 @@ pub mod host;
 pub type Result<T> = anyhow::Result<T>;
 
 static NEXT_IMAGE_ID: AtomicU64 = AtomicU64::new(1);
+static NEXT_SOUND_ID: AtomicU64 = AtomicU64::new(1);
 
 pub trait Game: Sized + 'static {
     fn config() -> GameConfig {
@@ -550,6 +551,7 @@ impl BoxedLoader {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AssetKind {
     Image,
+    Sound,
 }
 
 #[derive(Debug, Clone)]
@@ -577,6 +579,7 @@ impl CompletedLoad {
 #[derive(Debug)]
 pub enum LoadedAsset {
     Image(ImageData),
+    Sound(SoundData),
 }
 
 pub type LoadRequestRx = Receiver<LoadRequest>;
@@ -595,6 +598,8 @@ pub struct Assets {
     completion_rx: Receiver<CompletedLoad>,
     images_by_path: HashMap<String, Image>,
     images_by_request: HashMap<u64, Image>,
+    sounds_by_path: HashMap<String, Sound>,
+    sounds_by_request: HashMap<u64, Sound>,
     next_request_id: u64,
 }
 
@@ -609,6 +614,8 @@ impl Assets {
             completion_rx,
             images_by_path: HashMap::new(),
             images_by_request: HashMap::new(),
+            sounds_by_path: HashMap::new(),
+            sounds_by_request: HashMap::new(),
             next_request_id: 1,
         }
     }
@@ -646,6 +653,30 @@ impl Assets {
         image
     }
 
+    pub fn load_audio(&mut self, path: &str) -> Sound {
+        if let Some(sound) = self.sounds_by_path.get(path) {
+            return sound.clone();
+        }
+
+        let id = self.next_request_id;
+        self.next_request_id += 1;
+
+        let sound = Sound::loading();
+        self.sounds_by_path.insert(path.to_string(), sound.clone());
+        self.sounds_by_request.insert(id, sound.clone());
+
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind: AssetKind::Sound,
+        };
+        if let Err(error) = self.request_tx.send(request) {
+            sound.set_failed(format!("failed to enqueue audio load: {error}"));
+        }
+
+        sound
+    }
+
     pub fn prepare(&mut self) -> Result<()> {
         loop {
             match self.completion_rx.try_recv() {
@@ -657,14 +688,38 @@ impl Assets {
     }
 
     fn apply_completion(&mut self, completed: CompletedLoad) {
-        let Some(image) = self.images_by_request.get(&completed.id) else {
-            return;
-        };
-
         match completed.result {
-            Ok(LoadedAsset::Image(data)) => image.set_installing(data),
-            Err(error) => image.set_failed(error),
+            Ok(LoadedAsset::Image(data)) => {
+                if let Some(image) = self.images_by_request.get(&completed.id) {
+                    image.set_installing(data);
+                }
+            }
+            Ok(LoadedAsset::Sound(data)) => {
+                if let Some(sound) = self.sounds_by_request.get(&completed.id) {
+                    sound.set_installing(data);
+                }
+            }
+            Err(error) => {
+                if let Some(image) = self.images_by_request.get(&completed.id) {
+                    image.set_failed(error.clone());
+                }
+                if let Some(sound) = self.sounds_by_request.get(&completed.id) {
+                    sound.set_failed(error);
+                }
+            }
         }
+    }
+
+    #[doc(hidden)]
+    pub fn prepare_audio(&mut self, audio: &mut Audio) -> Result<()> {
+        for sound in self.sounds_by_request.values() {
+            if let Some(data) = sound.take_installing() {
+                if let Err(error) = audio.install_sound(sound, data) {
+                    sound.set_failed(error.to_string());
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -680,6 +735,13 @@ pub fn decode_load_request(request: &LoadRequest, bytes: Vec<u8>) -> CompletedLo
             Ok(data) => CompletedLoad {
                 id: request.id,
                 result: Ok(LoadedAsset::Image(data)),
+            },
+            Err(error) => CompletedLoad::failed(request, error.to_string()),
+        },
+        AssetKind::Sound => match decode_sound_data(&request.path, bytes) {
+            Ok(data) => CompletedLoad {
+                id: request.id,
+                result: Ok(LoadedAsset::Sound(data)),
             },
             Err(error) => CompletedLoad::failed(request, error.to_string()),
         },
@@ -701,6 +763,18 @@ pub fn decode_image_data(path: &str, bytes: &[u8]) -> Result<ImageData> {
         .to_rgba8();
     let (width, height) = image.dimensions();
     ImageData::rgba8(width, height, image.into_raw())
+}
+
+pub fn decode_sound_data(path: &str, bytes: Vec<u8>) -> Result<SoundData> {
+    let extension = path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "ogg" => SoundData::encoded(bytes, "audio/ogg"),
+        _ => anyhow::bail!("unsupported audio format for {path:?}; only OGG is implemented"),
+    }
 }
 
 #[derive(Clone)]
@@ -827,6 +901,250 @@ impl ImageData {
     }
 }
 
+#[derive(Clone)]
+pub struct Sound {
+    id: u64,
+    state: Arc<Mutex<SoundState>>,
+}
+
+impl Sound {
+    fn loading() -> Self {
+        Self {
+            id: NEXT_SOUND_ID.fetch_add(1, Ordering::Relaxed),
+            state: Arc::new(Mutex::new(SoundState::Loading)),
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(
+            *self.state.lock().expect("sound state lock poisoned"),
+            SoundState::Ready(_)
+        )
+    }
+
+    pub fn is_loading(&self) -> bool {
+        matches!(
+            *self.state.lock().expect("sound state lock poisoned"),
+            SoundState::Loading | SoundState::Installing(_)
+        )
+    }
+
+    pub fn error(&self) -> Option<String> {
+        match &*self.state.lock().expect("sound state lock poisoned") {
+            SoundState::Failed(error) => Some(error.clone()),
+            SoundState::Loading | SoundState::Installing(_) | SoundState::Ready(_) => None,
+        }
+    }
+
+    fn backend_id(&self) -> Option<BackendSoundId> {
+        match &*self.state.lock().expect("sound state lock poisoned") {
+            SoundState::Ready(installed) => Some(installed.backend_id),
+            SoundState::Loading | SoundState::Installing(_) | SoundState::Failed(_) => None,
+        }
+    }
+
+    fn set_installing(&self, data: SoundData) {
+        *self.state.lock().expect("sound state lock poisoned") = SoundState::Installing(data);
+    }
+
+    fn take_installing(&self) -> Option<SoundData> {
+        let mut state = self.state.lock().expect("sound state lock poisoned");
+        let SoundState::Installing(data) = &*state else {
+            return None;
+        };
+        let data = data.clone();
+        *state = SoundState::Loading;
+        Some(data)
+    }
+
+    fn set_ready(&self, data: SoundData, backend_id: BackendSoundId) {
+        *self.state.lock().expect("sound state lock poisoned") =
+            SoundState::Ready(InstalledSound { data, backend_id });
+    }
+
+    fn set_failed(&self, error: String) {
+        *self.state.lock().expect("sound state lock poisoned") = SoundState::Failed(error);
+    }
+}
+
+impl fmt::Debug for Sound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Sound")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SoundState {
+    Loading,
+    Installing(SoundData),
+    Ready(InstalledSound),
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct InstalledSound {
+    data: SoundData,
+    backend_id: BackendSoundId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoundData {
+    pub payload: SoundPayload,
+}
+
+impl SoundData {
+    pub fn encoded(bytes: Vec<u8>, mime: &'static str) -> Result<Self> {
+        if bytes.is_empty() {
+            anyhow::bail!("encoded sound payload is empty");
+        }
+        Ok(Self {
+            payload: SoundPayload::Encoded { bytes, mime },
+        })
+    }
+
+    pub fn pcm(pcm: DecodedPcm) -> Self {
+        Self {
+            payload: SoundPayload::Pcm(pcm),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SoundPayload {
+    Pcm(DecodedPcm),
+    Encoded { bytes: Vec<u8>, mime: &'static str },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedPcm {
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub samples: Vec<i16>,
+}
+
+impl DecodedPcm {
+    pub fn new(sample_rate: u32, channels: u16, samples: Vec<i16>) -> Result<Self> {
+        if sample_rate == 0 {
+            anyhow::bail!("PCM sample rate must be non-zero");
+        }
+        if channels == 0 {
+            anyhow::bail!("PCM channel count must be non-zero");
+        }
+        if samples.len() % channels as usize != 0 {
+            anyhow::bail!(
+                "PCM sample count {} is not divisible by channel count {channels}",
+                samples.len()
+            );
+        }
+        Ok(Self {
+            sample_rate,
+            channels,
+            samples,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaybackHandle(u64);
+
+impl PlaybackHandle {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AudioGroupId(u64);
+
+impl AudioGroupId {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayParams {
+    pub volume: f32,
+    pub pan: f32,
+    pub pitch: f32,
+    pub looping: bool,
+    pub group: Option<AudioGroupId>,
+}
+
+impl Default for PlayParams {
+    fn default() -> Self {
+        Self {
+            volume: 1.0,
+            pan: 0.0,
+            pitch: 1.0,
+            looping: false,
+            group: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BackendSoundId(u64);
+
+impl BackendSoundId {
+    pub fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BackendPlaybackId(u64);
+
+impl BackendPlaybackId {
+    pub fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+pub enum BackendInstall {
+    Ready(BackendSoundId),
+    Pending,
+}
+
+pub enum BackendPlay {
+    Started(BackendPlaybackId),
+    Suppressed,
+}
+
+pub trait AudioBackend: 'static {
+    fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall>;
+
+    fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {
+        Vec::new()
+    }
+
+    fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> Result<BackendPlay>;
+
+    fn stop(&mut self, _playback: BackendPlaybackId) {}
+
+    fn set_params(&mut self, _playback: BackendPlaybackId, _params: &PlayParams) -> Result<()> {
+        Ok(())
+    }
+
+    fn fill(&mut self, buffer: &mut [i16]) {
+        buffer.fill(0);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct LayerId(u64);
 
@@ -938,6 +1256,7 @@ pub struct StaleHandle {
 pub enum HandleKind {
     Layer,
     Item,
+    AudioGroup,
 }
 
 #[derive(Debug)]
@@ -1160,16 +1479,31 @@ impl Color {
     }
 }
 
-#[derive(Debug)]
 pub struct Audio {
     config: AudioConfig,
+    backend: Box<dyn AudioBackend>,
+    next_group_id: u64,
+    next_playback_id: u64,
+    groups: HashMap<AudioGroupId, AudioGroup>,
+    playback_instances: HashMap<PlaybackHandle, PlaybackInstance>,
+    pending_installs: HashMap<u64, (Sound, SoundData)>,
     _not_send_sync: PhantomData<Rc<()>>,
 }
 
 impl Audio {
     pub fn new(config: AudioConfig) -> Result<Self> {
+        Self::with_backend(config, Box::new(SilentAudioBackend::default()))
+    }
+
+    pub fn with_backend(config: AudioConfig, backend: Box<dyn AudioBackend>) -> Result<Self> {
         Ok(Self {
             config,
+            backend,
+            next_group_id: 1,
+            next_playback_id: 1,
+            groups: HashMap::new(),
+            playback_instances: HashMap::new(),
+            pending_installs: HashMap::new(),
             _not_send_sync: PhantomData,
         })
     }
@@ -1179,11 +1513,196 @@ impl Audio {
     }
 
     pub fn prepare(&mut self) -> Result<()> {
+        for (sound_id, result) in self.backend.poll_installs() {
+            if let Some((sound, data)) = self.pending_installs.remove(&sound_id) {
+                match result {
+                    Ok(backend_id) => sound.set_ready(data, backend_id),
+                    Err(error) => sound.set_failed(error),
+                }
+            }
+        }
+
+        let handles = self.playback_instances.keys().copied().collect::<Vec<_>>();
+        for handle in handles {
+            self.start_playback_if_ready(handle)?;
+        }
         Ok(())
     }
 
     pub fn fill(&mut self, buffer: &mut [i16]) {
-        buffer.fill(0);
+        self.backend.fill(buffer);
+    }
+
+    #[doc(hidden)]
+    pub fn install_sound(&mut self, sound: &Sound, data: SoundData) -> Result<()> {
+        match self.backend.install_sound(sound.id(), &data.payload)? {
+            BackendInstall::Ready(backend_id) => sound.set_ready(data, backend_id),
+            BackendInstall::Pending => {
+                self.pending_installs
+                    .insert(sound.id(), (sound.clone(), data));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn create_sound(&mut self, payload: SoundPayload) -> Result<Sound> {
+        let sound = Sound::loading();
+        self.install_sound(&sound, SoundData { payload })?;
+        Ok(sound)
+    }
+
+    pub fn create_group(&mut self) -> Result<AudioGroupId> {
+        let id = AudioGroupId(self.next_group_id);
+        self.next_group_id += 1;
+        self.groups.insert(id, AudioGroup);
+        Ok(id)
+    }
+
+    pub fn destroy_group(&mut self, group: AudioGroupId) -> Result<()> {
+        if self.groups.remove(&group).is_some() {
+            let handles = self
+                .playback_instances
+                .iter()
+                .filter_map(|(handle, playback)| {
+                    (playback.params.group == Some(group)).then_some(*handle)
+                })
+                .collect::<Vec<_>>();
+            for handle in handles {
+                self.stop(handle);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn stop_group(&mut self, group: AudioGroupId) -> Result<()> {
+        if !self.groups.contains_key(&group) {
+            return Err(StaleHandle {
+                kind: HandleKind::AudioGroup,
+                id: group.raw(),
+            }
+            .into());
+        }
+
+        let handles = self
+            .playback_instances
+            .iter()
+            .filter_map(|(handle, playback)| {
+                (playback.params.group == Some(group)).then_some(*handle)
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            self.stop(handle);
+        }
+        Ok(())
+    }
+
+    pub fn play(&mut self, sound: &Sound, params: PlayParams) -> Result<PlaybackHandle> {
+        if let Some(group) = params.group {
+            if !self.groups.contains_key(&group) {
+                return Err(StaleHandle {
+                    kind: HandleKind::AudioGroup,
+                    id: group.raw(),
+                }
+                .into());
+            }
+        }
+
+        let handle = PlaybackHandle(self.next_playback_id);
+        self.next_playback_id += 1;
+        self.playback_instances.insert(
+            handle,
+            PlaybackInstance {
+                sound: sound.clone(),
+                params,
+                backend_playback: None,
+                finished: false,
+            },
+        );
+        self.start_playback_if_ready(handle)?;
+        Ok(handle)
+    }
+
+    pub fn stop(&mut self, handle: PlaybackHandle) {
+        if let Some(playback) = self.playback_instances.remove(&handle) {
+            if let Some(backend_playback) = playback.backend_playback {
+                self.backend.stop(backend_playback);
+            }
+        }
+    }
+
+    pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {
+        let Some(playback) = self.playback_instances.get_mut(&handle) else {
+            return Ok(());
+        };
+        playback.params = params;
+        if let Some(backend_playback) = playback.backend_playback {
+            self.backend
+                .set_params(backend_playback, &playback.params)?;
+        }
+        Ok(())
+    }
+
+    fn start_playback_if_ready(&mut self, handle: PlaybackHandle) -> Result<()> {
+        let Some(playback) = self.playback_instances.get_mut(&handle) else {
+            return Ok(());
+        };
+        if playback.backend_playback.is_some() || playback.finished {
+            return Ok(());
+        }
+
+        if let Some(backend_id) = playback.sound.backend_id() {
+            match self.backend.play(backend_id, &playback.params)? {
+                BackendPlay::Started(backend_playback) => {
+                    playback.backend_playback = Some(backend_playback)
+                }
+                BackendPlay::Suppressed => playback.finished = true,
+            }
+            return Ok(());
+        }
+
+        if playback.sound.error().is_some() {
+            playback.finished = true;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for Audio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Audio")
+            .field("config", &self.config)
+            .field("groups", &self.groups.len())
+            .field("playback_instances", &self.playback_instances.len())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone)]
+struct AudioGroup;
+
+#[derive(Debug, Clone)]
+struct PlaybackInstance {
+    sound: Sound,
+    params: PlayParams,
+    backend_playback: Option<BackendPlaybackId>,
+    finished: bool,
+}
+
+#[derive(Debug, Default)]
+struct SilentAudioBackend {
+    next_playback_id: u64,
+}
+
+impl AudioBackend for SilentAudioBackend {
+    fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
+        Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
+    }
+
+    fn play(&mut self, _sound: BackendSoundId, _params: &PlayParams) -> Result<BackendPlay> {
+        self.next_playback_id += 1;
+        Ok(BackendPlay::Started(BackendPlaybackId::new(
+            self.next_playback_id,
+        )))
     }
 }
 
@@ -1342,6 +1861,136 @@ mod tests {
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].path, "sprite.png");
         assert_eq!(requests[0].kind, AssetKind::Image);
+    }
+
+    #[test]
+    fn sound_loads_are_deduplicated_by_path_and_type() {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let first = assets.load_audio("jump.ogg");
+        let second = assets.load_audio("jump.ogg");
+        assert_eq!(first.id(), second.id());
+
+        let requests = channels.requests.try_iter().collect::<Vec<_>>();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "jump.ogg");
+        assert_eq!(requests[0].kind, AssetKind::Sound);
+    }
+
+    #[test]
+    fn image_and_sound_loads_with_same_path_are_distinct() {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let _image = assets.load_image("shared.ogg");
+        let _sound = assets.load_audio("shared.ogg");
+
+        let requests = channels.requests.try_iter().collect::<Vec<_>>();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[0].kind, AssetKind::Image);
+        assert_eq!(requests[1].kind, AssetKind::Sound);
+    }
+
+    #[test]
+    fn play_on_loading_sound_starts_after_install() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let sound = assets.load_audio("jump.ogg");
+        let request = channels.requests.recv().expect("request");
+        let mut audio = Audio::new(AudioConfig::default())?;
+        let handle = audio.play(&sound, PlayParams::default())?;
+        assert!(audio
+            .playback_instances
+            .get(&handle)
+            .unwrap()
+            .backend_playback
+            .is_none());
+
+        channels.completions.send(CompletedLoad {
+            id: request.id,
+            result: Ok(LoadedAsset::Sound(SoundData::encoded(
+                vec![1, 2, 3],
+                "audio/ogg",
+            )?)),
+        })?;
+        assets.prepare()?;
+        assets.prepare_audio(&mut audio)?;
+        audio.prepare()?;
+        assert!(sound.is_ready());
+        assert!(audio
+            .playback_instances
+            .get(&handle)
+            .unwrap()
+            .backend_playback
+            .is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_sound_play_is_silent_no_op() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let sound = assets.load_audio("missing.ogg");
+        let request = channels.requests.recv().expect("request");
+        let mut audio = Audio::new(AudioConfig::default())?;
+        let handle = audio.play(&sound, PlayParams::default())?;
+
+        channels
+            .completions
+            .send(CompletedLoad::failed(&request, "missing"))?;
+        assets.prepare()?;
+        audio.prepare()?;
+        let playback = audio.playback_instances.get(&handle).unwrap();
+        assert!(playback.finished);
+        assert!(playback.backend_playback.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn stale_audio_group_rejects_play() -> Result<()> {
+        let mut audio = Audio::new(AudioConfig::default())?;
+        let sound = audio.create_sound(SoundPayload::Encoded {
+            bytes: vec![1, 2, 3],
+            mime: "audio/ogg",
+        })?;
+        let group = audio.create_group()?;
+        audio.destroy_group(group)?;
+
+        let error = audio
+            .play(
+                &sound,
+                PlayParams {
+                    group: Some(group),
+                    ..PlayParams::default()
+                },
+            )
+            .expect_err("destroyed group should be stale");
+        assert!(error.downcast_ref::<StaleHandle>().is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn looping_play_params_are_retained() -> Result<()> {
+        let mut audio = Audio::new(AudioConfig::default())?;
+        let sound = audio.create_sound(SoundPayload::Encoded {
+            bytes: vec![1, 2, 3],
+            mime: "audio/ogg",
+        })?;
+        let handle = audio.play(
+            &sound,
+            PlayParams {
+                looping: true,
+                ..PlayParams::default()
+            },
+        )?;
+        assert!(
+            audio
+                .playback_instances
+                .get(&handle)
+                .unwrap()
+                .params
+                .looping
+        );
+        Ok(())
     }
 
     #[test]

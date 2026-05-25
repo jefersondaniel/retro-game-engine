@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::TryRecvError;
@@ -6,20 +6,21 @@ use std::time::Duration;
 
 use engine_core::host::{GameAdapter, HostAdapter};
 use engine_core::{
-    decode_load_request, Assets, Audio, ButtonState, CompletedLoad, CompletedLoadTx, FrameContext,
-    Game, HostEffect, InputResolver, LoadRequest, LoadRequestRx, PlayerButton, PlayerInputSet,
-    PlayerInputSnapshot, PointerInputSnapshot, PortableControl, RenderSprite, Renderer,
-    RendererConfig, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot,
-    ViewportConfig, PLAYER_SLOTS,
+    decode_load_request, Assets, Audio, AudioBackend, BackendInstall, BackendPlay,
+    BackendPlaybackId, BackendSoundId, ButtonState, CompletedLoad, CompletedLoadTx, FrameContext,
+    Game, HostEffect, InputResolver, LoadRequest, LoadRequestRx, PlayParams, PlayerButton,
+    PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot, PortableControl, RenderSprite,
+    Renderer, RendererConfig, SampledInputs, SoundPayload, SystemButton, SystemInputSnapshot,
+    TextInputSnapshot, ViewportConfig, PLAYER_SLOTS,
 };
 use js_sys::{Float32Array, Uint8Array};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{
-    Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent, Response,
-    WebGlBuffer, WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlTexture,
-    WebGlUniformLocation,
+    AudioBuffer, AudioBufferSourceNode, AudioContext, Event, EventTarget, GainNode,
+    HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent, Response, WebGlBuffer,
+    WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlTexture, WebGlUniformLocation,
 };
 
 pub use wasm_bindgen as __wasm_bindgen;
@@ -57,8 +58,10 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         viewport: ViewportConfig { size },
         ..RendererConfig::default()
     })?;
-    let mut audio = Audio::new(config.audio)?;
-    let input_collector = BrowserInput::new(&canvas, size)?;
+    let web_audio = WebAudioBackend::new()?;
+    let audio_unlock = web_audio.unlock_handle();
+    let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
+    let input_collector = BrowserInput::new(&canvas, size, audio_unlock)?;
     let input_resolver = InputResolver::new(config.input);
     let input = SampledInputs::default();
     let mut host_effects = Vec::new();
@@ -134,6 +137,7 @@ impl<G: Game> WasmRuntime<G> {
 
         self.drain_load_requests();
         self.assets.prepare()?;
+        self.assets.prepare_audio(&mut self.audio)?;
         self.renderer.prepare()?;
         self.audio.prepare()?;
 
@@ -173,13 +177,227 @@ impl<G: Game> WasmRuntime<G> {
     }
 }
 
+struct WebAudioBackend {
+    context: AudioContext,
+    unlocked: Rc<Cell<bool>>,
+    decode_completions: Rc<RefCell<Vec<WebAudioDecodeCompletion>>>,
+    buffers: HashMap<u64, AudioBuffer>,
+    playbacks: HashMap<u64, WebAudioPlayback>,
+    next_playback_id: u64,
+}
+
+impl WebAudioBackend {
+    fn new() -> anyhow::Result<Self> {
+        let context = AudioContext::new()
+            .map_err(|error| js_error("failed to create Web Audio context", error))?;
+        Ok(Self {
+            context,
+            unlocked: Rc::new(Cell::new(false)),
+            decode_completions: Rc::new(RefCell::new(Vec::new())),
+            buffers: HashMap::new(),
+            playbacks: HashMap::new(),
+            next_playback_id: 1,
+        })
+    }
+
+    fn unlock_handle(&self) -> WebAudioUnlock {
+        WebAudioUnlock {
+            context: self.context.clone(),
+            unlocked: Rc::clone(&self.unlocked),
+        }
+    }
+}
+
+impl AudioBackend for WebAudioBackend {
+    fn install_sound(
+        &mut self,
+        sound_id: u64,
+        payload: &SoundPayload,
+    ) -> anyhow::Result<BackendInstall> {
+        match payload {
+            SoundPayload::Encoded { bytes, .. } => {
+                let bytes = bytes.clone();
+                let context = self.context.clone();
+                let completions = Rc::clone(&self.decode_completions);
+                spawn_local(async move {
+                    let result = decode_web_audio_buffer(&context, &bytes).await;
+                    completions
+                        .borrow_mut()
+                        .push(WebAudioDecodeCompletion { sound_id, result });
+                });
+                Ok(BackendInstall::Pending)
+            }
+            SoundPayload::Pcm(pcm) => {
+                let buffer = create_audio_buffer(&self.context, pcm).map_err(|error| {
+                    anyhow::anyhow!("failed to create Web Audio buffer: {error:?}")
+                })?;
+                self.buffers.insert(sound_id, buffer);
+                Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
+            }
+        }
+    }
+
+    fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {
+        self.decode_completions
+            .borrow_mut()
+            .drain(..)
+            .map(|completion| match completion.result {
+                Ok(buffer) => {
+                    self.buffers.insert(completion.sound_id, buffer);
+                    (
+                        completion.sound_id,
+                        Ok(BackendSoundId::new(completion.sound_id)),
+                    )
+                }
+                Err(error) => (completion.sound_id, Err(error)),
+            })
+            .collect()
+    }
+
+    fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
+        if !self.unlocked.get() {
+            return Ok(BackendPlay::Suppressed);
+        }
+
+        let buffer = self
+            .buffers
+            .get(&sound.raw())
+            .ok_or_else(|| anyhow::anyhow!("Web Audio buffer {} is not installed", sound.raw()))?;
+        let source = self
+            .context
+            .create_buffer_source()
+            .map_err(|error| js_error("failed to create Web Audio source", error))?;
+        source.set_buffer(Some(buffer));
+        source.set_loop(params.looping);
+        source.playback_rate().set_value(params.pitch.max(0.01));
+
+        let gain = self
+            .context
+            .create_gain()
+            .map_err(|error| js_error("failed to create Web Audio gain", error))?;
+        gain.gain().set_value(params.volume.max(0.0));
+        source
+            .connect_with_audio_node(&gain)
+            .map_err(|error| js_error("failed to connect Web Audio source", error))?;
+        gain.connect_with_audio_node(&self.context.destination())
+            .map_err(|error| js_error("failed to connect Web Audio gain", error))?;
+        source
+            .start()
+            .map_err(|error| js_error("failed to start Web Audio source", error))?;
+
+        let id = self.next_playback_id;
+        self.next_playback_id += 1;
+        self.playbacks.insert(id, WebAudioPlayback { source, gain });
+        Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
+    }
+
+    fn stop(&mut self, playback: BackendPlaybackId) {
+        if let Some(playback) = self.playbacks.remove(&playback.raw()) {
+            #[allow(deprecated)]
+            let _ = playback.source.stop_with_when(0.0);
+        }
+    }
+
+    fn set_params(
+        &mut self,
+        playback: BackendPlaybackId,
+        params: &PlayParams,
+    ) -> anyhow::Result<()> {
+        if let Some(playback) = self.playbacks.get(&playback.raw()) {
+            playback.gain.gain().set_value(params.volume.max(0.0));
+            playback.source.set_loop(params.looping);
+            playback
+                .source
+                .playback_rate()
+                .set_value(params.pitch.max(0.01));
+        }
+        Ok(())
+    }
+}
+
+struct WebAudioPlayback {
+    source: AudioBufferSourceNode,
+    gain: GainNode,
+}
+
+struct WebAudioDecodeCompletion {
+    sound_id: u64,
+    result: std::result::Result<AudioBuffer, String>,
+}
+
+#[derive(Clone)]
+struct WebAudioUnlock {
+    context: AudioContext,
+    unlocked: Rc<Cell<bool>>,
+}
+
+impl WebAudioUnlock {
+    fn resume(&self) {
+        if self.unlocked.get() {
+            return;
+        }
+        let context = self.context.clone();
+        let unlocked = Rc::clone(&self.unlocked);
+        spawn_local(async move {
+            match context.resume() {
+                Ok(promise) => match JsFuture::from(promise).await {
+                    Ok(_) => unlocked.set(true),
+                    Err(error) => log_error(&format!("failed to resume Web Audio: {error:?}")),
+                },
+                Err(error) => log_error(&format!("failed to request Web Audio resume: {error:?}")),
+            }
+        });
+    }
+}
+
+async fn decode_web_audio_buffer(
+    context: &AudioContext,
+    bytes: &[u8],
+) -> std::result::Result<AudioBuffer, String> {
+    let array = Uint8Array::new_with_length(bytes.len() as u32);
+    array.copy_from(bytes);
+    let promise = context
+        .decode_audio_data(&array.buffer())
+        .map_err(|error| format!("decodeAudioData failed to start: {error:?}"))?;
+    let decoded = JsFuture::from(promise)
+        .await
+        .map_err(|error| format!("decodeAudioData failed: {error:?}"))?;
+    decoded
+        .dyn_into::<AudioBuffer>()
+        .map_err(|_| "decodeAudioData returned a non-AudioBuffer value".to_string())
+}
+
+fn create_audio_buffer(
+    context: &AudioContext,
+    pcm: &engine_core::DecodedPcm,
+) -> std::result::Result<AudioBuffer, wasm_bindgen::JsValue> {
+    let frames = pcm.samples.len() / pcm.channels as usize;
+    let buffer =
+        context.create_buffer(pcm.channels as u32, frames as u32, pcm.sample_rate as f32)?;
+    for channel in 0..pcm.channels as usize {
+        let mut samples = Vec::with_capacity(frames);
+        for frame in 0..frames {
+            let sample =
+                pcm.samples[frame * pcm.channels as usize + channel] as f32 / i16::MAX as f32;
+            samples.push(sample);
+        }
+        buffer.copy_to_channel(&mut samples, channel as i32)?;
+    }
+    Ok(buffer)
+}
+
 struct BrowserInput {
     state: Rc<RefCell<BrowserInputState>>,
+    _audio_unlock: WebAudioUnlock,
     _listeners: Vec<Closure<dyn FnMut(Event)>>,
 }
 
 impl BrowserInput {
-    fn new(canvas: &HtmlCanvasElement, size: (u32, u32)) -> anyhow::Result<Self> {
+    fn new(
+        canvas: &HtmlCanvasElement,
+        size: (u32, u32),
+        audio_unlock: WebAudioUnlock,
+    ) -> anyhow::Result<Self> {
         let html: &HtmlElement = canvas.unchecked_ref();
         html.set_tab_index(0);
         html.style()
@@ -196,10 +414,12 @@ impl BrowserInput {
 
         listeners.push(add_event_listener(&target, "keydown", {
             let state = Rc::clone(&state);
+            let audio_unlock = audio_unlock.clone();
             move |event| {
                 let event = event.unchecked_into::<KeyboardEvent>();
                 if let Some(control) = key_control(&event.code()) {
                     event.prevent_default();
+                    audio_unlock.resume();
                     if !event.repeat() {
                         state.borrow_mut().controls_down.insert(control);
                     }
@@ -221,6 +441,7 @@ impl BrowserInput {
         listeners.push(add_event_listener(&target, "pointerdown", {
             let state = Rc::clone(&state);
             let canvas = canvas.clone();
+            let audio_unlock = audio_unlock.clone();
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
                 if !event.is_primary() {
@@ -231,6 +452,7 @@ impl BrowserInput {
                     return;
                 }
                 event.prevent_default();
+                audio_unlock.resume();
                 let html: &HtmlElement = canvas.unchecked_ref();
                 let _ = html.focus();
                 let _ = canvas.set_pointer_capture(event.pointer_id());
@@ -300,6 +522,7 @@ impl BrowserInput {
 
         Ok(Self {
             state,
+            _audio_unlock: audio_unlock,
             _listeners: listeners,
         })
     }

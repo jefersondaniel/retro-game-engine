@@ -17,12 +17,21 @@ wasm-bindgen-futures.workspace = true
 [dependencies.web-sys]
 version = "0.3"
 features = [
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "BaseAudioContext",
     "CssStyleDeclaration",
     "Document",
     "DomRect",
     "Element",
     "Event",
     "EventTarget",
+    "GainNode",
     "HtmlCanvasElement",
     "HtmlElement",
     "KeyboardEvent",
