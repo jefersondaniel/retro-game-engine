@@ -17,6 +17,7 @@ Read `AGENTS.md` before creating, reviewing, gating, or implementing a plan. Thi
 
 - Read `AGENTS.md`.
 - Read `spec/constitution.md`.
+- Read `spec/backlog.md` and account for relevant deferred work.
 - Read `spec/references/README.md` and then the relevant reference files.
 - Read `spec/patterns/README.md` and applicable pattern files.
 - For example or docs work, apply `spec/references/bevy-examples.md` and `spec/patterns/platform-neutral-examples.md` when relevant.

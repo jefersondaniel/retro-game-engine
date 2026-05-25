@@ -12,6 +12,7 @@ impl Game for ClearColor {
             title: "Clear Color",
             internal_resolution: (640, 360),
             audio: AudioConfig::default(),
+            input: InputConfig::default(),
         }
     }
 

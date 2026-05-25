@@ -55,7 +55,8 @@ macro_rules! run {
 
 pub mod prelude {
     pub use crate::{
-        run, Assets, Audio, AudioConfig, Color, FrameContext, Game, GameConfig, Image, ImageData,
-        ItemId, LayerConfig, LayerId, SpriteInit, SpriteMutation, SpriteSource,
+        run, Assets, Audio, AudioConfig, ButtonState, Color, FrameContext, Game, GameConfig, Image,
+        ImageData, InputBinding, InputConfig, ItemId, LayerConfig, LayerId, PlayerButton,
+        PointerButton, PortableControl, SpriteInit, SpriteMutation, SpriteSource, SystemButton,
     };
 }

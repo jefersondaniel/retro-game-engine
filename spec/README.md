@@ -7,6 +7,7 @@ Before editing or implementing work that depends on any spec subdirectory, read 
 ## Layout
 
 - `constitution.md` — locked repository-wide decisions. Changing it requires an approved constitutional amendment plan.
+- `backlog.md` — meaningful deferred work from approved plans. Read it during planning so postponed scope is discoverable.
 - `plans/` — approved and draft implementation plans. Read `plans/README.md` before creating or editing a plan.
 - `references/` — long-form research/reference documents. Read `references/README.md` before choosing anchors for a plan or design.
 - `patterns/` — recurring lessons distilled from plans. Read `patterns/README.md` before adding or applying patterns.

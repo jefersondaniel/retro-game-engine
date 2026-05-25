@@ -94,6 +94,7 @@ pub struct GameConfig {
     pub title:               &'static str,
     pub internal_resolution: (u32, u32),
     pub audio:               AudioConfig,
+    pub input:               InputConfig,
 }
 ```
 
@@ -140,21 +141,75 @@ pub struct FrameContext<'a> {
     pub host_effects: &'a mut Vec<HostEffect>,
 }
 
-pub struct SampledInputs {
-    pub system:  SystemInputSnapshot,
-    pub players: PlayerInputSet,
-    pub pointer: PointerInputSnapshot,
-    pub text:    TextInputSnapshot,
+pub struct SampledInputs { /* private snapshots + resolved action states */ }
+impl SampledInputs {
+    pub fn system(&self) -> &SystemInputSnapshot;
+    pub fn players(&self) -> &PlayerInputSet;
+    pub fn pointer(&self) -> &PointerInputSnapshot;
+    pub fn text(&self) -> &TextInputSnapshot;
+    pub fn action(&self, name: &str) -> ButtonState;
 }
 
-pub struct SystemInputSnapshot { /* start/back/menu/system buttons */ }
+pub struct ButtonState { /* down + pressed/released edges */ }
+impl ButtonState {
+    pub fn is_down(self) -> bool;
+    pub fn pressed(self) -> bool;
+    pub fn released(self) -> bool;
+}
+
+pub struct SystemInputSnapshot { /* start/back/menu buttons */ }
 impl SystemInputSnapshot {
-    pub fn start_pressed(&self) -> bool { false }
+    pub fn button(&self, button: SystemButton) -> ButtonState;
+    pub fn start(&self) -> ButtonState;
+    pub fn back(&self) -> ButtonState;
+    pub fn menu(&self) -> ButtonState;
 }
+pub enum SystemButton { Start, Back, Menu }
 
-pub struct PlayerInputSet { /* per-player digital/analog inputs */ }
-pub struct PointerInputSnapshot { /* pointer/touch position and buttons */ }
+pub struct PlayerInputSet { /* four player slots */ }
+impl PlayerInputSet {
+    pub fn player(&self, index: usize) -> Option<&PlayerInputSnapshot>;
+    pub fn player0(&self) -> &PlayerInputSnapshot;
+}
+pub struct PlayerInputSnapshot { /* d-pad + four action buttons */ }
+impl PlayerInputSnapshot {
+    pub fn button(&self, button: PlayerButton) -> ButtonState;
+    pub fn up(&self) -> ButtonState;
+    pub fn down(&self) -> ButtonState;
+    pub fn left(&self) -> ButtonState;
+    pub fn right(&self) -> ButtonState;
+    pub fn action_south(&self) -> ButtonState;
+    pub fn action_east(&self) -> ButtonState;
+    pub fn action_west(&self) -> ButtonState;
+    pub fn action_north(&self) -> ButtonState;
+}
+pub enum PlayerButton { Up, Down, Left, Right, ActionSouth, ActionEast, ActionWest, ActionNorth }
+
+pub struct PointerInputSnapshot { /* inside-only logical position + primary button */ }
+impl PointerInputSnapshot {
+    pub fn is_inside(&self) -> bool;
+    pub fn position(&self) -> Option<(f32, f32)>;
+    pub fn delta(&self) -> (f32, f32);
+    pub fn primary(&self) -> ButtonState;
+}
+pub enum PointerButton { Primary }
+
 pub struct TextInputSnapshot { /* text input events for this frame */ }
+
+pub struct InputConfig { pub bindings: &'static [InputBinding] }
+impl InputConfig {
+    pub const fn new(bindings: &'static [InputBinding]) -> Self;
+}
+impl Default for InputConfig { /* empty bindings */ }
+
+pub struct InputBinding { pub action: &'static str, pub control: PortableControl }
+impl InputBinding {
+    pub const fn new(action: &'static str, control: PortableControl) -> Self;
+    pub const fn system(action: &'static str, button: SystemButton) -> Self;
+    pub const fn player(action: &'static str, player: usize, button: PlayerButton) -> Self;
+    pub const fn pointer(action: &'static str, button: PointerButton) -> Self;
+}
+pub enum PortableControl { System(SystemButton), Player { player: usize, button: PlayerButton }, Pointer(PointerButton) }
 
 pub enum HostEffect {
     RequestQuit,
@@ -1221,6 +1276,7 @@ impl Game for MugenGame {
             title: "MUGEN-rs",
             internal_resolution: (320, 240),
             audio: AudioConfig { sample_rate: 48_000, channels: 2 },
+            input: InputConfig::default(),
         }
     }
 
@@ -1253,7 +1309,7 @@ impl Game for MugenGame {
                     ctx.audio.play(theme, PlayParams::default())?;
                     *theme_started = true;
                 }
-                if ctx.input.system.start_pressed() {
+                if ctx.input.system().start().pressed() {
                     next_state = Some(GameState::Loading {
                         p1: load_char(ctx, "kfm"),
                         p2: load_char(ctx, "kfm"),
@@ -1396,6 +1452,7 @@ pub struct GameConfig {
     pub title:               &'static str,
     pub internal_resolution: (u32, u32),
     pub audio:               AudioConfig,
+    pub input:               InputConfig,
 }
 
 /// Type-erased loader, produced by `BoxedLoader::new(MyLoader)`.
@@ -1454,21 +1511,75 @@ pub struct FrameContext<'a> {
     pub host_effects: &'a mut Vec<HostEffect>,
 }
 
-pub struct SampledInputs {
-    pub system:  SystemInputSnapshot,
-    pub players: PlayerInputSet,
-    pub pointer: PointerInputSnapshot,
-    pub text:    TextInputSnapshot,
+pub struct SampledInputs { /* private snapshots + resolved action states */ }
+impl SampledInputs {
+    pub fn system(&self) -> &SystemInputSnapshot;
+    pub fn players(&self) -> &PlayerInputSet;
+    pub fn pointer(&self) -> &PointerInputSnapshot;
+    pub fn text(&self) -> &TextInputSnapshot;
+    pub fn action(&self, name: &str) -> ButtonState;
 }
 
-pub struct SystemInputSnapshot { /* start/back/menu/system buttons */ }
+pub struct ButtonState { /* down + pressed/released edges */ }
+impl ButtonState {
+    pub fn is_down(self) -> bool;
+    pub fn pressed(self) -> bool;
+    pub fn released(self) -> bool;
+}
+
+pub struct SystemInputSnapshot { /* start/back/menu buttons */ }
 impl SystemInputSnapshot {
-    pub fn start_pressed(&self) -> bool { false }
+    pub fn button(&self, button: SystemButton) -> ButtonState;
+    pub fn start(&self) -> ButtonState;
+    pub fn back(&self) -> ButtonState;
+    pub fn menu(&self) -> ButtonState;
 }
+pub enum SystemButton { Start, Back, Menu }
 
-pub struct PlayerInputSet { /* per-player digital/analog inputs */ }
-pub struct PointerInputSnapshot { /* pointer/touch position and buttons */ }
+pub struct PlayerInputSet { /* four player slots */ }
+impl PlayerInputSet {
+    pub fn player(&self, index: usize) -> Option<&PlayerInputSnapshot>;
+    pub fn player0(&self) -> &PlayerInputSnapshot;
+}
+pub struct PlayerInputSnapshot { /* d-pad + four action buttons */ }
+impl PlayerInputSnapshot {
+    pub fn button(&self, button: PlayerButton) -> ButtonState;
+    pub fn up(&self) -> ButtonState;
+    pub fn down(&self) -> ButtonState;
+    pub fn left(&self) -> ButtonState;
+    pub fn right(&self) -> ButtonState;
+    pub fn action_south(&self) -> ButtonState;
+    pub fn action_east(&self) -> ButtonState;
+    pub fn action_west(&self) -> ButtonState;
+    pub fn action_north(&self) -> ButtonState;
+}
+pub enum PlayerButton { Up, Down, Left, Right, ActionSouth, ActionEast, ActionWest, ActionNorth }
+
+pub struct PointerInputSnapshot { /* inside-only logical position + primary button */ }
+impl PointerInputSnapshot {
+    pub fn is_inside(&self) -> bool;
+    pub fn position(&self) -> Option<(f32, f32)>;
+    pub fn delta(&self) -> (f32, f32);
+    pub fn primary(&self) -> ButtonState;
+}
+pub enum PointerButton { Primary }
+
 pub struct TextInputSnapshot { /* text input events for this frame */ }
+
+pub struct InputConfig { pub bindings: &'static [InputBinding] }
+impl InputConfig {
+    pub const fn new(bindings: &'static [InputBinding]) -> Self;
+}
+impl Default for InputConfig { /* empty bindings */ }
+
+pub struct InputBinding { pub action: &'static str, pub control: PortableControl }
+impl InputBinding {
+    pub const fn new(action: &'static str, control: PortableControl) -> Self;
+    pub const fn system(action: &'static str, button: SystemButton) -> Self;
+    pub const fn player(action: &'static str, player: usize, button: PlayerButton) -> Self;
+    pub const fn pointer(action: &'static str, button: PointerButton) -> Self;
+}
+pub enum PortableControl { System(SystemButton), Player { player: usize, button: PlayerButton }, Pointer(PointerButton) }
 
 pub enum HostEffect {
     RequestQuit,
@@ -2003,6 +2114,27 @@ pub trait InputSource {
     fn sample_inputs(&mut self) -> SampledInputs;
 }
 ```
+
+Host runners sample platform devices into portable controls first. Browser keys,
+native keyboard scancodes, mobile touch events, and libretro controller state do
+not reach game code directly. The shared framework resolver then applies
+`GameConfig.input.bindings` so named actions have identical aggregate edge
+semantics on every host: an action is down when any bound portable control is
+down, `pressed()` fires only when that aggregate changes from up to down, and
+`released()` fires only when it changes from down to up.
+
+The first binding surface is intentionally small and portable:
+
+- `SystemButton::{Start, Back, Menu}`.
+- Four player slots, each with `PlayerButton::{Up, Down, Left, Right,
+  ActionSouth, ActionEast, ActionWest, ActionNorth}`.
+- A primary pointer button with inside-only internal-resolution coordinates.
+
+Bindings use action names as `&'static str` and `PortableControl` values inside
+`InputConfig`, which is returned from the existing `Game::config()` hook. Raw
+keyboard keys, DOM event data, rebinding UI, persisted binding files, text input,
+gamepad enumeration, and multi-touch gestures are layered on later APIs rather
+than this first action-map slice.
 
 ### Renderer (selected — full surface to be expanded)
 

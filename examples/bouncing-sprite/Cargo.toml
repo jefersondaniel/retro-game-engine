@@ -17,7 +17,7 @@ engine = { path = "../../crates/engine" }
 
 [package.metadata.example]
 name = "Bouncing Sprite"
-description = "Loads a PNG sprite asset and bounces it around the viewport."
+description = "Loads a PNG sprite asset and steers it with portable input actions."
 category = "Basics"
 wasm = true
 native = false   # The native host runner is compile-only in plan 0002.

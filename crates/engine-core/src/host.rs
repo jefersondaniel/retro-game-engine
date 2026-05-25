@@ -1,4 +1,9 @@
-use crate::{FrameContext, Game, Result};
+use crate::{FrameContext, Game, Result, SampledInputs};
+
+#[doc(hidden)]
+pub trait InputSource {
+    fn sample_inputs(&mut self) -> SampledInputs;
+}
 
 #[doc(hidden)]
 pub trait HostAdapter {

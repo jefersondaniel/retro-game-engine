@@ -6,12 +6,13 @@ This file is the workflow contract for `retro-game-engine`. Any coding assistant
 
 We split large changes into a tree of plans before writing code. Every plan is a markdown file under `spec/plans/`. Decisions that are expensive to reverse (scope, public API, dependencies, on-disk formats, cross-cutting invariants) are gated through the user with the available user-question capability; reversible decisions live in the plan body and are reviewed before implementation.
 
-The engine itself is a generic 2D Rust framework that compiles to four host targets — native, mobile, wasm, and libretro — with a single `Game` impl per project. Four repository-wide artifacts anchor every plan:
+The engine itself is a generic 2D Rust framework that compiles to four host targets — native, mobile, wasm, and libretro — with a single `Game` impl per project. Five repository-wide artifacts anchor every plan:
 
 - **[`spec/constitution.md`](spec/constitution.md)** — the decisions every plan must respect. Read it before drafting.
 - **[`spec/references/README.md`](spec/references/README.md)** — the index for long-form references and when to use each one. Read it before choosing reference anchors.
 - **[`spec/references/game-engine-guide.md`](spec/references/game-engine-guide.md)** — the full API and rationale. Cite section numbers from this doc in your plans.
 - **[`spec/patterns/`](spec/patterns/)** — short, recurring lessons distilled from past plans. Planning, review, and implementation work consult applicable patterns before making changes; the main assistant authors a new pattern when a lesson recurs across plans. See [`spec/patterns/README.md`](spec/patterns/README.md).
+- **[`spec/backlog.md`](spec/backlog.md)** — meaningful work intentionally deferred by approved plans. Planning and review consult it so postponed scope is discoverable instead of buried in old `Out of scope` sections.
 
 Directory-level `README.md` files are local instructions. Before creating, editing, or implementing work in a spec subdirectory, read that directory's README first and follow its conventions. If a new long-lived spec subdirectory is added, include a `README.md` in the same change.
 
@@ -59,6 +60,16 @@ When multiple valid options exist, prefer:
 - Designs that keep one `Game` implementation working across native, mobile, wasm, and libretro.
 - Platform-neutral examples over host-specific examples: example game code should compile through the shared `Game` API on every host; host-specific HTML, native launchers, mobile manifests, or libretro packaging live as thin wrappers around the same example.
 - Plans that can be verified with concrete commands or observable behavior.
+- Plans that either consume, preserve, or deliberately update relevant backlog entries rather than rediscovering deferred work implicitly.
+
+## Deferred work backlog
+
+`spec/backlog.md` is the index for meaningful postponed work. Use it for deferred scope that future plans are likely to rediscover: host runtimes, asset kinds, renderer features, input modes, persisted formats, docs infrastructure, and similar durable gaps.
+
+- Add an entry when a plan deliberately defers work that is larger than a local TODO and likely to matter later.
+- Update an entry when a new plan takes ownership of it, supersedes it, narrows it, or implements it.
+- Do not add every nice-to-have idea. If it is not tied to an approved plan, reference, or recurring need, leave it out.
+- The backlog is not authoritative over the constitution, guide, locked decisions, or approved plan bodies. If an entry conflicts with those artifacts, fix the authoritative artifact through the normal workflow.
 
 ## Examples and demos
 
@@ -118,20 +129,21 @@ See [`spec/plans/TEMPLATE.md`](spec/plans/TEMPLATE.md) for the full body schema.
 
 Execute these in order for the full planning path. The main assistant owns the workflow end-to-end. It may use available subagents or parallel tasks to accelerate read-only exploration and review, but missing role-specific agents are not a blocker and are not required by this repository.
 
-0. **Shape** — the user's ask usually lands as a one-liner ("plan the bootstrap"). Before planning, the main assistant reads `AGENTS.md`, `spec/constitution.md`, `spec/references/README.md`, applicable `spec/patterns/` files, and the parent plan if any, then asks only the questions needed to convert the ask into a structured brief:
+0. **Shape** — the user's ask usually lands as a one-liner ("plan the bootstrap"). Before planning, the main assistant reads `AGENTS.md`, `spec/constitution.md`, `spec/backlog.md`, `spec/references/README.md`, applicable `spec/patterns/` files, and the parent plan if any, then asks only the questions needed to convert the ask into a structured brief:
    - **Scope** — what's in, what's explicitly out.
    - **Layer** — `framework | host-runner | helper`.
    - **Anticipated locked decisions** — the big questions that will need Phase 4 gating.
    - **Constraints / non-goals** — anything the plan must not do.
+   - **Backlog links** — deferred items this plan consumes, preserves, supersedes, or adds.
    - **Reference anchors** — relevant guide sections, patterns, sibling plans to align with.
 
    Output: a short brief held in the main assistant's context (not a separate file). For child plans, Phase 0 is lighter — most context comes from the parent; only fill the unknowns.
 
-1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/patterns/`, `spec/references/README.md`, and `spec/references/game-engine-guide.md` before going to the web.
-2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files.
-3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, and applicable patterns. If `layer` is `framework` or `host-runner`, also run a platform-portability review for native, mobile, wasm, and libretro impact. The review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant.
+1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/backlog.md`, `spec/patterns/`, `spec/references/README.md`, and `spec/references/game-engine-guide.md` before going to the web.
+2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files. If the plan consumes or supersedes a backlog item, cite it in the context or proposed approach. If the plan intentionally defers meaningful work, name the expected backlog entry in `Out of scope` or the proposed approach so review can validate it.
+3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, the backlog, and applicable patterns. If `layer` is `framework` or `host-runner`, also run a platform-portability review for native, mobile, wasm, and libretro impact. The review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant. The review must validate backlog handling: relevant existing entries are cited, implemented/superseded entries are planned for update, and newly deferred meaningful work has a proposed backlog entry.
 4. **Gate** — for each entry in `locked_decisions`, ask the user with concrete options drawn from the exploration and review. Update the plan's decision table with the user's pick + one-line rationale.
-5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-5) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge.
+5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-5) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge. Before final verification, update `spec/backlog.md` for any backlog item this implementation completes, narrows, supersedes, or creates through intentional deferral.
 
 The main assistant may run phases 1 and 2 in parallel for sibling child plans, but Phase 0 and Phase 4 (both user-facing) are strictly serial — the user sees one shaping or gating exchange at a time.
 
@@ -182,7 +194,7 @@ Project-local OpenCode agents may live under `.opencode/agent/`. They are accele
 
 - `spec-explorer` — read-only exploration for alternatives, constraints, and likely locked decisions.
 - `plan-author` — drafts or revises plan files under `spec/plans/` from a shaped brief.
-- `plan-reviewer` — read-only review for workflow, constitution, locked-decision, and verification issues.
+- `plan-reviewer` — read-only review for workflow, constitution, backlog, locked-decision, and verification issues.
 - `portability-reviewer` — read-only review for native, mobile, wasm, and libretro impact.
 - `leaf-implementer` — implements one approved leaf plan and reports verification and follow-ups.
 - `pattern-curator` — reviews completed work for recurring lessons that should become patterns.
