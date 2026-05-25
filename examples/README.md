@@ -1,0 +1,23 @@
+# Examples
+
+Examples are small, platform-neutral crates that teach the public `engine::prelude::*` API. Host-specific files are wrappers only; they should not fork game logic.
+
+This README is maintained manually until a future docs generator reads `package.metadata.example` from each example crate.
+
+## Basics
+
+Example | Description | Web
+--- | --- | ---
+[`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
+
+## Web Smoke Test
+
+Build any wasm-capable example into the shared static shell:
+
+```bash
+cargo build --target wasm32-unknown-unknown -p clear-color
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/clear_color.wasm
+python3 -m http.server 3000 --bind 0.0.0.0 --directory examples/wasm
+```
+
+Open `http://localhost:3000`.

@@ -1,0 +1,26 @@
+# Plans
+
+This directory contains plan files for non-trivial work. Plans are the bridge between the constitution/reference docs and implementation.
+
+Read `AGENTS.md` before creating, reviewing, gating, or implementing a plan. This README only summarizes the local directory conventions.
+
+## File Layout
+
+- Keep plans flat in this directory.
+- Use zero-padded IDs and kebab-case slugs.
+- Top-level plan example: `0001-engine-bootstrap.md`.
+- Child plan example: `0001.01-window-loop.md`.
+- Grandchild plan example: `0001.01.01-event-queue.md`.
+- Parent/child relationships live in YAML frontmatter via `parent:`, not only in filenames.
+
+## Before Drafting
+
+- Read `AGENTS.md`.
+- Read `spec/constitution.md`.
+- Read `spec/references/README.md` and then the relevant reference files.
+- Read `spec/patterns/README.md` and applicable pattern files.
+- For example or docs work, apply `spec/references/bevy-examples.md` and `spec/patterns/platform-neutral-examples.md` when relevant.
+
+## Status
+
+Do not add a `status` frontmatter field. A plan is done when its implementation is merged. After merge, append a trailing `Status` section with PR or commit references and any follow-ups.

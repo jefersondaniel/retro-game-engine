@@ -6,11 +6,14 @@ This file is the workflow contract for `retro-game-engine`. Any coding assistant
 
 We split large changes into a tree of plans before writing code. Every plan is a markdown file under `spec/plans/`. Decisions that are expensive to reverse (scope, public API, dependencies, on-disk formats, cross-cutting invariants) are gated through the user with the available user-question capability; reversible decisions live in the plan body and are reviewed before implementation.
 
-The engine itself is a generic 2D Rust framework that compiles to four host targets — native, mobile, wasm, and libretro — with a single `Game` impl per project. Three repository-wide artifacts anchor every plan:
+The engine itself is a generic 2D Rust framework that compiles to four host targets — native, mobile, wasm, and libretro — with a single `Game` impl per project. Four repository-wide artifacts anchor every plan:
 
 - **[`spec/constitution.md`](spec/constitution.md)** — the decisions every plan must respect. Read it before drafting.
+- **[`spec/references/README.md`](spec/references/README.md)** — the index for long-form references and when to use each one. Read it before choosing reference anchors.
 - **[`spec/references/game-engine-guide.md`](spec/references/game-engine-guide.md)** — the full API and rationale. Cite section numbers from this doc in your plans.
 - **[`spec/patterns/`](spec/patterns/)** — short, recurring lessons distilled from past plans. Planning, review, and implementation work consult applicable patterns before making changes; the main assistant authors a new pattern when a lesson recurs across plans. See [`spec/patterns/README.md`](spec/patterns/README.md).
+
+Directory-level `README.md` files are local instructions. Before creating, editing, or implementing work in a spec subdirectory, read that directory's README first and follow its conventions. If a new long-lived spec subdirectory is added, include a `README.md` in the same change.
 
 ## Two paths
 
@@ -39,6 +42,8 @@ Use this for non-trivial changes where being wrong would be expensive: engine ar
 
 The full planning path uses the six phases below and writes plan files under `spec/plans/`.
 
+Before implementing an approved plan, re-check applicable directory READMEs for the files being changed. They may contain local conventions that are too specific for this top-level workflow.
+
 ## Decision principles
 
 When multiple valid options exist, prefer:
@@ -52,7 +57,20 @@ When multiple valid options exist, prefer:
 - Existing patterns and dependencies over new ones, unless a new dependency materially reduces risk or complexity.
 - Explicit user-gated decisions over hidden assumptions.
 - Designs that keep one `Game` implementation working across native, mobile, wasm, and libretro.
+- Platform-neutral examples over host-specific examples: example game code should compile through the shared `Game` API on every host; host-specific HTML, native launchers, mobile manifests, or libretro packaging live as thin wrappers around the same example.
 - Plans that can be verified with concrete commands or observable behavior.
+
+## Examples and demos
+
+Examples are part of the public API surface. Design them to teach the engine contract, not a single host runner.
+
+- Put shared example game logic in `examples/<name>/` with a neutral name such as `clear-color`, `sprite-basics`, or `audio-playback`; avoid names such as `html5-*`, `desktop-*`, or `libretro-*` unless the example exists specifically to document that host runner.
+- Keep one `Game` implementation per example. The same example crate should compile for native, mobile, wasm, and libretro whenever the APIs it uses are available.
+- Host-specific files are packaging only: prefer shared wrappers such as `examples/wasm/` over per-example boilerplate; native launch scripts, mobile manifests, and libretro metadata should call into the shared example rather than forking game logic.
+- Generated example artifacts are not source: wasm-bindgen output, optimized `.wasm` blobs, screenshots, and temporary gallery bundles belong in ignored build directories or a future release artifact pipeline, not in `examples/<name>/`.
+- Record example metadata near the example crate and keep `examples/README.md` in sync until a docs generator owns it.
+- Before adding or changing examples, read `examples/README.md`, `examples/STYLE.md`, and any host-shell README such as `examples/wasm/README.md`.
+- When planning examples or docs infrastructure, read `spec/references/README.md` first and apply `spec/references/bevy-examples.md` when relevant.
 
 If two options are technically valid, choose the one that teaches more and is easier to evolve, not necessarily the one with the smallest diff.
 
@@ -100,7 +118,7 @@ See [`spec/plans/TEMPLATE.md`](spec/plans/TEMPLATE.md) for the full body schema.
 
 Execute these in order for the full planning path. The main assistant owns the workflow end-to-end. It may use available subagents or parallel tasks to accelerate read-only exploration and review, but missing role-specific agents are not a blocker and are not required by this repository.
 
-0. **Shape** — the user's ask usually lands as a one-liner ("plan the bootstrap"). Before planning, the main assistant reads `AGENTS.md`, `spec/constitution.md`, applicable `spec/patterns/` files, and the parent plan if any, then asks only the questions needed to convert the ask into a structured brief:
+0. **Shape** — the user's ask usually lands as a one-liner ("plan the bootstrap"). Before planning, the main assistant reads `AGENTS.md`, `spec/constitution.md`, `spec/references/README.md`, applicable `spec/patterns/` files, and the parent plan if any, then asks only the questions needed to convert the ask into a structured brief:
    - **Scope** — what's in, what's explicitly out.
    - **Layer** — `framework | host-runner | helper`.
    - **Anticipated locked decisions** — the big questions that will need Phase 4 gating.
@@ -109,7 +127,7 @@ Execute these in order for the full planning path. The main assistant owns the w
 
    Output: a short brief held in the main assistant's context (not a separate file). For child plans, Phase 0 is lighter — most context comes from the parent; only fill the unknowns.
 
-1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/patterns/`, and `spec/references/game-engine-guide.md` before going to the web.
+1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/patterns/`, `spec/references/README.md`, and `spec/references/game-engine-guide.md` before going to the web.
 2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files.
 3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, and applicable patterns. If `layer` is `framework` or `host-runner`, also run a platform-portability review for native, mobile, wasm, and libretro impact. The review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant.
 4. **Gate** — for each entry in `locked_decisions`, ask the user with concrete options drawn from the exploration and review. Update the plan's decision table with the user's pick + one-line rationale.

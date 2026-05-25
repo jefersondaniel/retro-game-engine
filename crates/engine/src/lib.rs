@@ -1,0 +1,58 @@
+pub use engine_core::*;
+
+#[cfg(feature = "libretro")]
+#[doc(hidden)]
+pub use engine_libretro as __engine_libretro;
+
+#[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
+#[doc(hidden)]
+pub use engine_wasm as __engine_wasm;
+
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    any(target_os = "android", target_os = "ios"),
+    not(feature = "libretro")
+))]
+#[doc(hidden)]
+pub use engine_mobile as __engine_mobile;
+
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    not(target_os = "android"),
+    not(target_os = "ios"),
+    not(feature = "libretro")
+))]
+#[doc(hidden)]
+pub use engine_native as __engine_native;
+
+#[macro_export]
+macro_rules! run {
+    ($game:ty) => {
+        #[cfg(feature = "libretro")]
+        $crate::__engine_libretro::export_core!($game);
+
+        #[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
+        $crate::__engine_wasm::export_start!($game);
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            any(target_os = "android", target_os = "ios"),
+            not(feature = "libretro")
+        ))]
+        $crate::__engine_mobile::export_app!($game);
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            not(target_os = "android"),
+            not(target_os = "ios"),
+            not(feature = "libretro")
+        ))]
+        fn main() -> ::anyhow::Result<()> {
+            $crate::__engine_native::run::<$game>()
+        }
+    };
+}
+
+pub mod prelude {
+    pub use crate::{run, Assets, Audio, AudioConfig, Color, FrameContext, Game, GameConfig};
+}

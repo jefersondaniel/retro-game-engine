@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>retro-game-engine wasm example</title>
+    <style>
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #111827;
+      }
+
+      body {
+        display: grid;
+        place-items: center;
+      }
+
+      canvas {
+        width: min(100vw, 960px);
+        height: auto;
+        image-rendering: pixelated;
+        border: 1px solid #334155;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import init from "./target/wasm_example.js";
+
+      init();
+    </script>
+  </body>
+</html>
