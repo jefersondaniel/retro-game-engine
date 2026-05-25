@@ -1,4 +1,4 @@
-//! Loads a PNG sprite asset and steers it with portable input actions.
+//! Loads a shared Kenney sprite asset and steers it with portable input actions.
 
 #![allow(dead_code)]
 
@@ -6,7 +6,8 @@ use engine::prelude::*;
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
-const SPRITE_PATH: &str = "examples/bouncing-sprite/assets/kenney-character-0000.png";
+const SPRITE_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png";
 const MOVE_LEFT: &str = "move_left";
 const MOVE_RIGHT: &str = "move_right";
 const MOVE_UP: &str = "move_up";
@@ -49,7 +50,7 @@ impl Game for BouncingSprite {
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let mut init = SpriteInit::new(layer);
         init.position = (48.0, 48.0);
-        init.scale = 4.0;
+        init.scale = 1.0;
         let sprite = ctx
             .renderer
             .create_sprite(SpriteSource::Image(image.clone()), init)?;
@@ -59,7 +60,7 @@ impl Game for BouncingSprite {
             sprite,
             position: (48.0, 48.0),
             velocity: (110.0, 82.0),
-            scale: 4.0,
+            scale: 1.0,
             speed: 140.0,
         })
     }

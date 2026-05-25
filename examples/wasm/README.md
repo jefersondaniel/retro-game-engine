@@ -15,5 +15,5 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 Open `http://localhost:3000/examples/wasm/`.
 
 The shell imports `./target/wasm_example.js`, matching Bevy's shared `examples/wasm/` pattern.
-Serving the workspace root lets examples fetch committed assets through origin-root-relative paths such as `/examples/bouncing-sprite/assets/kenney-character-0000.png`.
+Serving the workspace root lets examples fetch committed assets through origin-root-relative paths such as `/examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png`.
 Input examples expect the canvas to own focus. Click or tap the canvas before using keyboard controls; pointer/touch input is scoped to the canvas surface.

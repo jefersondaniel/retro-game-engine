@@ -8,7 +8,7 @@ This README is maintained manually until a future docs generator reads `package.
 
 Example | Description | Web
 --- | --- | ---
-[`bouncing-sprite`](./bouncing-sprite) | Loads a PNG sprite asset and steers it with portable input actions. | Yes
+[`bouncing-sprite`](./bouncing-sprite) | Loads a shared Kenney sprite asset and steers it with portable input actions. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
 
 ## Web Smoke Test
@@ -26,3 +26,5 @@ Open `http://localhost:3000/examples/wasm/`.
 For `bouncing-sprite`, replace the package and wasm path in the first two commands with `bouncing-sprite` and `target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm`.
 
 In the `bouncing-sprite` wasm build, click/focus the canvas, then use arrows/WASD to steer, Space/Z to toggle speed, and pointer press/drag to target the sprite.
+
+Shared example assets live under [`assets/`](./assets/). They are committed directly so native and wasm examples can load the same logical paths without symlinks or build-time copy steps.
