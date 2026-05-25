@@ -17,6 +17,7 @@ Read `AGENTS.md` before creating, reviewing, gating, or implementing a plan. Thi
 
 - Read `AGENTS.md`.
 - Read `spec/constitution.md`.
+- Read `spec/roadmap.md` and account for current product direction.
 - Read `spec/backlog.md` and account for relevant deferred work.
 - Read `spec/references/README.md` and then the relevant reference files.
 - Read `spec/patterns/README.md` and applicable pattern files.
