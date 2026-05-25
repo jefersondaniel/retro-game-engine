@@ -8,6 +8,7 @@ This README is maintained manually until a future docs generator reads `package.
 
 Example | Description | Web
 --- | --- | ---
+[`bouncing-sprite`](./bouncing-sprite) | Loads a PNG sprite asset and bounces it around the viewport. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
 
 ## Web Smoke Test
@@ -17,7 +18,9 @@ Build any wasm-capable example into the shared static shell:
 ```bash
 cargo build --target wasm32-unknown-unknown -p clear-color
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/clear_color.wasm
-python3 -m http.server 3000 --bind 0.0.0.0 --directory examples/wasm
+python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000/examples/wasm/`.
+
+For `bouncing-sprite`, replace the package and wasm path in the first two commands with `bouncing-sprite` and `target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm`.

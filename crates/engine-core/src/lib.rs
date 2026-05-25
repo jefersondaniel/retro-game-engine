@@ -1,10 +1,18 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::io::{Read, Seek};
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub mod host;
 
 pub type Result<T> = anyhow::Result<T>;
+
+static NEXT_IMAGE_ID: AtomicU64 = AtomicU64::new(1);
 
 pub trait Game: Sized + 'static {
     fn config() -> GameConfig {
@@ -108,27 +116,431 @@ pub enum HostEffect {
     RequestGraphicsReset,
 }
 
+pub trait ReadSeek: Read + Seek {}
+impl<T: Read + Seek> ReadSeek for T {}
+
+pub type StreamPayload = Box<dyn ReadSeek + Send + 'static>;
+
+pub trait Loader: Send + Sync + 'static {
+    type Output: Send + 'static;
+
+    fn extensions(&self) -> &'static [&'static str];
+    fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> Result<Self::Output>;
+}
+
+#[derive(Debug, Default)]
+pub struct LoadDeps;
+
 #[derive(Debug, Clone)]
 pub struct BoxedLoader;
 
-#[derive(Debug, Default)]
-pub struct Assets;
+impl BoxedLoader {
+    pub fn new<L: Loader>(_loader: L) -> Self {
+        Self
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AssetKind {
+    Image,
+}
+
+#[derive(Debug, Clone)]
+pub struct LoadRequest {
+    pub id: u64,
+    pub path: String,
+    pub kind: AssetKind,
+}
+
+#[derive(Debug)]
+pub struct CompletedLoad {
+    pub id: u64,
+    pub result: std::result::Result<LoadedAsset, String>,
+}
+
+impl CompletedLoad {
+    pub fn failed(request: &LoadRequest, error: impl Into<String>) -> Self {
+        Self {
+            id: request.id,
+            result: Err(error.into()),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum LoadedAsset {
+    Image(ImageData),
+}
+
+pub type LoadRequestRx = Receiver<LoadRequest>;
+pub type CompletedLoadTx = Sender<CompletedLoad>;
+
+pub struct LoadChannels {
+    pub requests: LoadRequestRx,
+    pub completions: CompletedLoadTx,
+}
+
+#[derive(Debug)]
+pub struct Assets {
+    request_tx: Sender<LoadRequest>,
+    request_rx: Option<LoadRequestRx>,
+    completion_tx: CompletedLoadTx,
+    completion_rx: Receiver<CompletedLoad>,
+    images_by_path: HashMap<String, Image>,
+    images_by_request: HashMap<u64, Image>,
+    next_request_id: u64,
+}
 
 impl Assets {
     pub fn new() -> Self {
-        Self
+        let (request_tx, request_rx) = mpsc::channel();
+        let (completion_tx, completion_rx) = mpsc::channel();
+        Self {
+            request_tx,
+            request_rx: Some(request_rx),
+            completion_tx,
+            completion_rx,
+            images_by_path: HashMap::new(),
+            images_by_request: HashMap::new(),
+            next_request_id: 1,
+        }
     }
 
     pub fn register_boxed(&mut self, _loader: BoxedLoader) {}
 
-    pub fn prepare(&mut self) -> Result<()> {
-        Ok(())
+    pub fn load_channels(&mut self) -> Option<LoadChannels> {
+        self.request_rx.take().map(|requests| LoadChannels {
+            requests,
+            completions: self.completion_tx.clone(),
+        })
     }
+
+    pub fn load_image(&mut self, path: &str) -> Image {
+        if let Some(image) = self.images_by_path.get(path) {
+            return image.clone();
+        }
+
+        let id = self.next_request_id;
+        self.next_request_id += 1;
+
+        let image = Image::loading();
+        self.images_by_path.insert(path.to_string(), image.clone());
+        self.images_by_request.insert(id, image.clone());
+
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind: AssetKind::Image,
+        };
+        if let Err(error) = self.request_tx.send(request) {
+            image.set_failed(format!("failed to enqueue image load: {error}"));
+        }
+
+        image
+    }
+
+    pub fn prepare(&mut self) -> Result<()> {
+        loop {
+            match self.completion_rx.try_recv() {
+                Ok(completed) => self.apply_completion(completed),
+                Err(TryRecvError::Empty) => return Ok(()),
+                Err(TryRecvError::Disconnected) => return Ok(()),
+            }
+        }
+    }
+
+    fn apply_completion(&mut self, completed: CompletedLoad) {
+        let Some(image) = self.images_by_request.get(&completed.id) else {
+            return;
+        };
+
+        match completed.result {
+            Ok(LoadedAsset::Image(data)) => image.set_installing(data),
+            Err(error) => image.set_failed(error),
+        }
+    }
+}
+
+impl Default for Assets {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub fn decode_load_request(request: &LoadRequest, bytes: Vec<u8>) -> CompletedLoad {
+    match request.kind {
+        AssetKind::Image => match decode_image_data(&request.path, &bytes) {
+            Ok(data) => CompletedLoad {
+                id: request.id,
+                result: Ok(LoadedAsset::Image(data)),
+            },
+            Err(error) => CompletedLoad::failed(request, error.to_string()),
+        },
+    }
+}
+
+pub fn decode_image_data(path: &str, bytes: &[u8]) -> Result<ImageData> {
+    let extension = path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if extension != "png" {
+        anyhow::bail!("unsupported image format for {path:?}; only PNG is implemented")
+    }
+
+    let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .map_err(|error| anyhow::anyhow!("failed to decode PNG {path:?}: {error}"))?
+        .to_rgba8();
+    let (width, height) = image.dimensions();
+    ImageData::rgba8(width, height, image.into_raw())
+}
+
+#[derive(Clone)]
+pub struct Image {
+    id: u64,
+    state: Arc<Mutex<AssetState<ImageData>>>,
+}
+
+impl Image {
+    fn loading() -> Self {
+        Self {
+            id: NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
+            state: Arc::new(Mutex::new(AssetState::Loading)),
+        }
+    }
+
+    fn ready(data: ImageData) -> Self {
+        Self {
+            id: NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
+            state: Arc::new(Mutex::new(AssetState::Ready(data))),
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(
+            *self.state.lock().expect("image state lock poisoned"),
+            AssetState::Ready(_)
+        )
+    }
+
+    pub fn dimensions(&self) -> Option<(u32, u32)> {
+        match &*self.state.lock().expect("image state lock poisoned") {
+            AssetState::Installing(data) | AssetState::Ready(data) => Some(data.dimensions()),
+            AssetState::Loading | AssetState::Failed(_) => None,
+        }
+    }
+
+    pub fn ready_data(&self) -> Option<ImageData> {
+        match &*self.state.lock().expect("image state lock poisoned") {
+            AssetState::Ready(data) => Some(data.clone()),
+            AssetState::Loading | AssetState::Installing(_) | AssetState::Failed(_) => None,
+        }
+    }
+
+    pub fn error(&self) -> Option<String> {
+        match &*self.state.lock().expect("image state lock poisoned") {
+            AssetState::Failed(error) => Some(error.clone()),
+            AssetState::Loading | AssetState::Installing(_) | AssetState::Ready(_) => None,
+        }
+    }
+
+    fn set_installing(&self, data: ImageData) {
+        *self.state.lock().expect("image state lock poisoned") = AssetState::Installing(data);
+    }
+
+    fn finish_installing(&self) {
+        let mut state = self.state.lock().expect("image state lock poisoned");
+        let AssetState::Installing(data) = &*state else {
+            return;
+        };
+        *state = AssetState::Ready(data.clone());
+    }
+
+    fn set_failed(&self, error: String) {
+        *self.state.lock().expect("image state lock poisoned") = AssetState::Failed(error);
+    }
+}
+
+impl fmt::Debug for Image {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Image")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum AssetState<T> {
+    Loading,
+    Installing(T),
+    Ready(T),
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageData {
+    Rgba8 {
+        width: u32,
+        height: u32,
+        pixels: Vec<u8>,
+    },
+}
+
+impl ImageData {
+    pub fn rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self> {
+        let expected_len = width as usize * height as usize * 4;
+        if pixels.len() != expected_len {
+            anyhow::bail!(
+                "RGBA8 image buffer has {} bytes, expected {expected_len} for {width}x{height}",
+                pixels.len()
+            );
+        }
+        Ok(Self::Rgba8 {
+            width,
+            height,
+            pixels,
+        })
+    }
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        match self {
+            Self::Rgba8 { width, height, .. } => (*width, *height),
+        }
+    }
+
+    pub fn pixels(&self) -> &[u8] {
+        match self {
+            Self::Rgba8 { pixels, .. } => pixels,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LayerId(u64);
+
+impl LayerId {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ItemId(u64);
+
+impl ItemId {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayerConfig {
+    pub priority: i32,
+}
+
+impl Default for LayerConfig {
+    fn default() -> Self {
+        Self { priority: 0 }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum SpriteSource {
+    Image(Image),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteInit {
+    pub layer: LayerId,
+    pub z: i32,
+    pub position: (f32, f32),
+    pub scale: f32,
+    pub color_mod: Color,
+}
+
+impl SpriteInit {
+    pub fn new(layer: LayerId) -> Self {
+        Self {
+            layer,
+            z: 0,
+            position: (0.0, 0.0),
+            scale: 1.0,
+            color_mod: Color::WHITE,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct SpriteMutation {
+    source: Option<SpriteSource>,
+    z: Option<i32>,
+    position: Option<(f32, f32)>,
+    scale: Option<f32>,
+    color_mod: Option<Color>,
+}
+
+impl SpriteMutation {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set_source(&mut self, source: SpriteSource) {
+        self.source = Some(source);
+    }
+
+    pub fn set_z(&mut self, z: i32) {
+        self.z = Some(z);
+    }
+
+    pub fn set_position(&mut self, x: f32, y: f32) {
+        self.position = Some((x, y));
+    }
+
+    pub fn set_scale(&mut self, scale: f32) {
+        self.scale = Some(scale);
+    }
+
+    pub fn set_color_mod(&mut self, color: Color) {
+        self.color_mod = Some(color);
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RenderSprite {
+    pub item: ItemId,
+    pub image: Image,
+    pub image_data: ImageData,
+    pub position: (f32, f32),
+    pub scale: f32,
+    pub color_mod: Color,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("stale handle: {kind:?} #{id}")]
+pub struct StaleHandle {
+    pub kind: HandleKind,
+    pub id: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandleKind {
+    Layer,
+    Item,
 }
 
 #[derive(Debug)]
 pub struct Renderer {
     clear_color: Color,
+    next_layer_id: u64,
+    next_item_id: u64,
+    next_insertion_order: u64,
+    layers: HashMap<LayerId, Layer>,
+    sprites: HashMap<ItemId, Sprite>,
     _not_send_sync: PhantomData<Rc<()>>,
 }
 
@@ -136,6 +548,11 @@ impl Renderer {
     pub fn new(config: RendererConfig) -> Result<Self> {
         Ok(Self {
             clear_color: config.clear_color,
+            next_layer_id: 1,
+            next_item_id: 1,
+            next_insertion_order: 1,
+            layers: HashMap::new(),
+            sprites: HashMap::new(),
             _not_send_sync: PhantomData,
         })
     }
@@ -148,7 +565,87 @@ impl Renderer {
         self.clear_color = color;
     }
 
+    pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
+        Ok(Image::ready(data))
+    }
+
+    pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
+        let id = LayerId(self.next_layer_id);
+        self.next_layer_id += 1;
+        self.layers.insert(id, Layer { config });
+        Ok(id)
+    }
+
+    pub fn destroy_layer(&mut self, layer: LayerId) -> Result<()> {
+        if self.layers.remove(&layer).is_some() {
+            self.sprites.retain(|_, sprite| sprite.layer != layer);
+        }
+        Ok(())
+    }
+
+    pub fn create_sprite(&mut self, source: SpriteSource, init: SpriteInit) -> Result<ItemId> {
+        if !self.layers.contains_key(&init.layer) {
+            return Err(StaleHandle {
+                kind: HandleKind::Layer,
+                id: init.layer.raw(),
+            }
+            .into());
+        }
+
+        let id = ItemId(self.next_item_id);
+        self.next_item_id += 1;
+        let insertion_order = self.next_insertion_order;
+        self.next_insertion_order += 1;
+        self.sprites.insert(
+            id,
+            Sprite {
+                source,
+                layer: init.layer,
+                z: init.z,
+                position: init.position,
+                scale: init.scale,
+                color_mod: init.color_mod,
+                insertion_order,
+            },
+        );
+        Ok(id)
+    }
+
+    pub fn update_sprite(&mut self, item: ItemId, mutation: SpriteMutation) -> Result<()> {
+        let sprite = self.sprites.get_mut(&item).ok_or(StaleHandle {
+            kind: HandleKind::Item,
+            id: item.raw(),
+        })?;
+
+        if let Some(source) = mutation.source {
+            sprite.source = source;
+        }
+        if let Some(z) = mutation.z {
+            sprite.z = z;
+        }
+        if let Some(position) = mutation.position {
+            sprite.position = position;
+        }
+        if let Some(scale) = mutation.scale {
+            sprite.scale = scale;
+        }
+        if let Some(color_mod) = mutation.color_mod {
+            sprite.color_mod = color_mod;
+        }
+        Ok(())
+    }
+
+    pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
+        self.sprites.remove(&item);
+        Ok(())
+    }
+
     pub fn prepare(&mut self) -> Result<()> {
+        for sprite in self.sprites.values() {
+            match &sprite.source {
+                SpriteSource::Image(image) => image.finish_installing(),
+            }
+        }
         Ok(())
     }
 
@@ -159,6 +656,54 @@ impl Renderer {
     pub fn render(&mut self) -> Result<()> {
         Ok(())
     }
+
+    #[doc(hidden)]
+    pub fn render_sprites(&self) -> Vec<RenderSprite> {
+        let mut sprites = self
+            .sprites
+            .iter()
+            .filter_map(|(item, sprite)| {
+                let layer = self.layers.get(&sprite.layer)?;
+                let SpriteSource::Image(image) = &sprite.source;
+                let image_data = image.ready_data()?;
+                Some((
+                    layer.config.priority,
+                    sprite.z,
+                    sprite.insertion_order,
+                    RenderSprite {
+                        item: *item,
+                        image: image.clone(),
+                        image_data,
+                        position: sprite.position,
+                        scale: sprite.scale,
+                        color_mod: sprite.color_mod,
+                    },
+                ))
+            })
+            .collect::<Vec<_>>();
+
+        sprites.sort_by_key(|(priority, z, insertion_order, _)| (*priority, *z, *insertion_order));
+        sprites
+            .into_iter()
+            .map(|(_, _, _, sprite)| sprite)
+            .collect()
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Layer {
+    config: LayerConfig,
+}
+
+#[derive(Debug, Clone)]
+struct Sprite {
+    source: SpriteSource,
+    layer: LayerId,
+    z: i32,
+    position: (f32, f32),
+    scale: f32,
+    color_mod: Color,
+    insertion_order: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -197,6 +742,7 @@ pub struct Color {
 
 impl Color {
     pub const BLACK: Self = Self::rgba(0.0, 0.0, 0.0, 1.0);
+    pub const WHITE: Self = Self::rgba(1.0, 1.0, 1.0, 1.0);
 
     pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self { r, g, b, a }
@@ -274,6 +820,128 @@ mod tests {
         let mut adapter = GameAdapter::<TestGame>::new(&mut ctx)?;
         adapter.frame(&mut ctx)?;
         assert_eq!(ctx.renderer.clear_color(), Color::rgb(0.1, 0.2, 0.3));
+        Ok(())
+    }
+
+    #[test]
+    fn load_channels_are_one_shot() {
+        let mut assets = Assets::new();
+        assert!(assets.load_channels().is_some());
+        assert!(assets.load_channels().is_none());
+    }
+
+    #[test]
+    fn image_loads_are_deduplicated_by_path() {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let first = assets.load_image("sprite.png");
+        let second = assets.load_image("sprite.png");
+        assert_eq!(first.id(), second.id());
+
+        let requests = channels.requests.try_iter().collect::<Vec<_>>();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].path, "sprite.png");
+        assert_eq!(requests[0].kind, AssetKind::Image);
+    }
+
+    #[test]
+    fn failed_load_marks_image_failed() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let image = assets.load_image("missing.png");
+        let request = channels.requests.recv().expect("request");
+        channels
+            .completions
+            .send(CompletedLoad::failed(&request, "missing"))?;
+        assets.prepare()?;
+        assert_eq!(image.error().as_deref(), Some("missing"));
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_png_completion_marks_image_failed() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let image = assets.load_image("bad.png");
+        let request = channels.requests.recv().expect("request");
+        channels
+            .completions
+            .send(decode_load_request(&request, b"not a png".to_vec()))?;
+        assets.prepare()?;
+        assert!(image
+            .error()
+            .expect("image should be failed")
+            .contains("failed to decode PNG"));
+        Ok(())
+    }
+
+    #[test]
+    fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let image = assets.load_image("sprite.png");
+        let request = channels.requests.recv().expect("request");
+
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        renderer.create_sprite(SpriteSource::Image(image.clone()), SpriteInit::new(layer))?;
+        assert!(renderer.render_sprites().is_empty());
+
+        channels.completions.send(CompletedLoad {
+            id: request.id,
+            result: Ok(LoadedAsset::Image(ImageData::rgba8(
+                1,
+                1,
+                vec![255, 255, 255, 255],
+            )?)),
+        })?;
+        assets.prepare()?;
+        assert!(renderer.render_sprites().is_empty());
+        renderer.prepare()?;
+        assert_eq!(renderer.render_sprites().len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let back = renderer.create_layer(LayerConfig { priority: 0 })?;
+        let front = renderer.create_layer(LayerConfig { priority: 10 })?;
+        let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
+
+        let mut front_init = SpriteInit::new(front);
+        front_init.z = -100;
+        let front_item = renderer.create_sprite(SpriteSource::Image(image.clone()), front_init)?;
+
+        let mut back_second = SpriteInit::new(back);
+        back_second.z = 5;
+        let back_second_item =
+            renderer.create_sprite(SpriteSource::Image(image.clone()), back_second)?;
+
+        let mut back_first = SpriteInit::new(back);
+        back_first.z = 5;
+        let back_first_item = renderer.create_sprite(SpriteSource::Image(image), back_first)?;
+
+        let ordered = renderer.render_sprites();
+        assert_eq!(ordered[0].item, back_second_item);
+        assert_eq!(ordered[1].item, back_first_item);
+        assert_eq!(ordered[2].item, front_item);
+        Ok(())
+    }
+
+    #[test]
+    fn destroy_layer_cascades_and_destroy_is_idempotent() -> Result<()> {
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
+        let item = renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+        renderer.destroy_layer(layer)?;
+        renderer.destroy_layer(layer)?;
+        renderer.destroy_item(item)?;
+        let error = renderer
+            .update_sprite(item, SpriteMutation::new())
+            .expect_err("update should fail after cascade");
+        assert!(error.downcast_ref::<StaleHandle>().is_some());
         Ok(())
     }
 }
