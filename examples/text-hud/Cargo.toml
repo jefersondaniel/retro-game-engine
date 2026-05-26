@@ -1,0 +1,25 @@
+[package]
+name = "text-hud"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+
+[package.metadata.example]
+name = "Text HUD"
+description = "Renders and updates HUD text from a Kenney TTF font."
+category = "Basics"
+wasm = true
+native = false   # The native host runner is compile-only in plan 0006.
+mobile = false   # The mobile host runner is compile-only in plan 0006.
+libretro = false # The libretro host runner is compile-only in plan 0006.

@@ -14,7 +14,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 Open `http://localhost:3000/examples/wasm/`.
 
-For another example, replace `clear-color` and `clear_color.wasm` with that package and output name, such as `sprite-animation` and `sprite_animation.wasm`.
+For another example, replace `clear-color` and `clear_color.wasm` with that package and output name, such as `text-hud` and `text_hud.wasm`.
 
 The shell imports `./target/wasm_example.js`, matching Bevy's shared `examples/wasm/` pattern.
 Serving the workspace root lets examples fetch committed assets through origin-root-relative paths such as `/examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png`.

@@ -40,7 +40,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). Loaders run through the host runner's load worker — a thread pool on native/mobile, an async task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro
 - **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker/load pump; `Assets::prepare` binds completed payloads to their handles and routes image/font/sound payloads to subsystem install queues before handles become `Ready`
 - No hard dependency on macroquad/miniquad
-- **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> Handle<T>` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a refcounted handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
+- **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> Handle<T>` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a refcounted handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
 - **Channels, not method pairs, between framework and host runner.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair once at startup to whatever worker/load pump it owns (thread pool on native/mobile, async task on wasm, synchronous loop on libretro). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — parent loaders can store child handles returned by `LoadDeps::load`, and game code gates on every required handle instead of assuming completion order.
 - **`Loader` has one parsing method plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`; `fn extensions(&self) -> &'static [&'static str]` declares which file extensions it handles. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is handled after completion (see next bullet)
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed to `Renderer` pending uploads; sound payloads are routed to `Audio` pending installs. `Renderer::prepare()` drains pending GPU uploads; `Audio::prepare()` drains pending backend installs. Reference host runners call these `prepare` steps between frames; game code never calls them directly
@@ -363,7 +363,7 @@ For embedded assets, custom decoders, or in-memory generation, the consumer subs
 let img:  Image         = ctx.renderer.create_image(ImageData::Rgba8 { … })?;     // Ready
 let idx:  IndexedImage  = ctx.renderer.create_indexed_image(indices, w, h)?;       // Ready
 let snd:  Sound         = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;         // Ready (Pcm path)
-let font: Font          = ctx.renderer.create_ttf_font(TtfFontDesc { reader })?;        // Ready
+let font: Font          = ctx.renderer.create_ttf_font(ttf_data)?;                     // Ready
 ```
 
 These cover three of the four `Assets::load_*` shortcuts (`load_audio` ↔ `create_sound`, `load_image` ↔ `create_image`, `load_ttf` ↔ `create_ttf_font`). `load_binary` has no `create_*` counterpart by design — its purpose is to ferry raw bytes in from outside the framework; if the bytes are already in memory, wrap them in a `Cursor<Vec<u8>>` and use them directly. These constructors are the right primitives for tests, baked-in default assets, or helper/game-thread code that has already parsed payloads. `Loader` implementations still return pure data and let `Assets::prepare` plus subsystem `prepare` handle installation. Font size is not part of font loading or creation — it's specified per-text-item at `create_text` / `update_text` time.
@@ -1023,60 +1023,29 @@ let hud: Font = ctx.assets.load_ttf("hud.ttf");
 
 `load_ttf(path)` returns a refcounted `Font` handle immediately (font outlines/metrics, no size baked in). Text items built from it render nothing while the bytes are still in flight; they pop into view once the file lands. Font size is specified per-text-item at `create_text` / `update_text` time.
 
-#### TTF — low-level create (in-memory bytes)
+#### TTF — low-level create (parsed in-memory data)
 
 ```rust
-// `ttf_reader` is a `Box<dyn ReadSeek + ...>` you already have in hand
-let font: Font = ctx.renderer.create_ttf_font(TtfFontDesc {
-    reader: ttf_reader,
-})?;
+let data = TtfFontData::from_bytes(include_bytes!("hud.ttf"))?;
+let font: Font = ctx.renderer.create_ttf_font(data)?;
 ```
 
-#### Bitmap fonts (built up front with a descriptor)
+#### Bitmap fonts (future work)
 
-Bitmap fonts use the same Image/Atlas system as everything else. Build a `BitmapFontDesc` value (height, ascent, glyphs), then pass it to `create_bitmap_font` to get a `Font` handle. Mutations afterward go through `update_bitmap_font`, following the same typed-mutation pattern as other renderer operations.
-
-```rust
-let mut desc = BitmapFontDesc::new(BitmapFontMetrics {
-    height: 24.0,
-    ascent: 20.0,
-});
-
-let region_a = renderer.atlas_region(&my_atlas, AtlasRegionRect::new(0, 0, 12, 24)?)?;
-desc.add_glyph('A', GlyphInfo {
-    atlas_region: Some(region_a),
-    advance:      13.0,
-    align:        0.0,
-});
-
-let region_b = renderer.atlas_region(&my_atlas, AtlasRegionRect::new(12, 0, 13, 24)?)?;
-desc.add_glyph('B', GlyphInfo {
-    atlas_region: Some(region_b),
-    advance:      14.0,
-    align:        0.0,
-});
-
-desc.add_glyph(' ', GlyphInfo { advance: 6.0, ..Default::default() });
-
-let font: Font = renderer.create_bitmap_font(desc)?;
-
-// Add more glyphs later via mutation
-let mut m = BitmapFontMutation::new();
-m.add_glyph('C', GlyphInfo { /* ... */ });
-renderer.update_bitmap_font(&font, m)?;
-```
+Bitmap fonts are intentionally deferred after the first TTF slice. The TTF implementation already uses shared glyph metrics, atlas pages, and render-quad extraction so a later bitmap-font plan can feed pre-authored atlas regions into the same retained text draw path instead of creating a second text renderer.
 
 #### Drawing text
 
 ```rust
 let text_item = renderer.create_text(TextInit {
-    string:    "Score: 999".to_string(),
+    text:      "Score: 999".to_string(),
     font:      hud.clone(),
     font_size: 24,
-    options:   TextOptions { align: Align::Left, ..Default::default() },
+    options:   TextOptions { align: TextAlign::Left, max_width: None },
     layer:     hud_layer,
     z:         0,
-    ..Default::default()
+    position:  (24.0, 24.0),
+    color:     Color::WHITE,
 })?;
 
 // Cheap update — reuses the glyph cache
@@ -1085,7 +1054,7 @@ m.set_text("K.O.");
 renderer.update_text(text_item, m)?;
 ```
 
-Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in a texture atlas. For bitmap fonts, glyphs reference existing `AtlasRegion` clones (or full `Image` clones) and `font_size` controls scaling. Most text draws in a single batch.
+Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. `TextOptions` currently supports left/center/right alignment and simple max-width whitespace wrapping. Complex shaping, fallback fonts, bitmap-font descriptors, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are future work.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 
@@ -1399,7 +1368,7 @@ The shared `MugenGame` module does not change between targets; only the thin cra
 - ✅ **`Game` trait + `engine::run!(MyGame)` macro** as the public contract. Game authors implement `config()`, `loaders()`, `new()`, `frame()` (+ optional `on_graphics_reset`); the macro emits the right entry shape per target. Reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) wrap the game behind an internal `HostAdapter` trait so the same source compiles on every platform.
 - ✅ Single per-frame callback: `Game::frame(ctx)` plus `on_graphics_reset(ctx)` for context-loss recovery. No fixed-tick / sync split, no save-state contract — those are game-side concerns.
 - ✅ **`frame(ctx)` never blocks on I/O or parsing.** Loading is asynchronous from the game thread; loaders run through the host runner's worker/load pump (thread pool on native/mobile, async task on wasm, synchronous loop on libretro); `Assets::prepare` settles pure data and routes image/font/sound payloads, then `Renderer::prepare` / `Audio::prepare` install subsystem-owned resources between frames. Completion ordering is not guaranteed — parent loaders can store child handles returned by `LoadDeps::load`, and game code gates on the full handle set.
-- ✅ **Three-subsystem split: `Assets` / `Renderer` / `Audio`.** Assets owns all I/O + the loader registry; Renderer owns the runtime graph + synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, `create_bitmap_font`) + GPU-upload prepare; Audio owns the playback API surface, delegates mixing/decoding to a host-runner-selected `AudioBackend`, and runs backend-install prepare. Adding a new asset kind only touches `Assets`.
+- ✅ **Three-subsystem split: `Assets` / `Renderer` / `Audio`.** Assets owns all I/O + the loader registry; Renderer owns the runtime graph + synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`) + GPU-upload prepare; Audio owns the playback API surface, delegates mixing/decoding to a host-runner-selected `AudioBackend`, and runs backend-install prepare. Adding a new asset kind only touches `Assets`.
 - ✅ **Submit-and-forget loading:** `ctx.assets.load_audio(path) -> Sound`, `ctx.assets.load_image(path) -> Image`, `ctx.assets.load_ttf(path) -> Font`, `ctx.assets.load_binary(path) -> BinaryAsset`, `ctx.assets.load::<T>(path) -> Handle<T>` (generic dispatch via the loader registry). Returns refcounted handles synchronously; bytes / parse / install complete asynchronously. Font size is not a load parameter — it's specified per-text-item at creation/mutation time. Runtime game code never sees `LoadRequest` / `CompletedLoad` / decoder registry / `AudioBackend` directly — those are host-runner-facing seams. Normal game authors register loaders only at startup via `Game::loaders()`; custom host runners wire those loaders through `Assets::register_boxed` / `register_loader` during runtime construction.
 - ✅ **Channels at construction, not method pairs.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair to its worker/load pump once at startup. The frame loop carries no per-frame `drain` / `deliver` ceremony.
 - ✅ **Single parse-method `Loader` trait plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes; `fn extensions(&self) -> &'static [&'static str]` declares dispatch keys. Loaders parse only; `LoadDeps` lets them enqueue dependent loads and store returned handles in the parent output. `Assets::prepare` settles pure data; engine subsystems own install (GPU upload, audio backend install) via `Renderer::prepare` / `Audio::prepare`. Game authors register loaders by returning them from `Game::loaders()`; built-in loaders for PNG/JPEG/WAV/OGG/TTF/binary are pre-registered.
@@ -2207,13 +2176,9 @@ impl Renderer {
     pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // idempotent; works for any item kind
 
     // --- Fonts (synchronous in-memory constructors only; path-based load is on Assets) ---
-    pub fn create_ttf_font(&mut self, desc: TtfFontDesc) -> anyhow::Result<Font>;
-    pub fn create_bitmap_font(&mut self, desc: BitmapFontDesc) -> anyhow::Result<Font>;
-    pub fn update_bitmap_font(
-        &mut self,
-        font:     &Font,
-        mutation: BitmapFontMutation,
-    ) -> anyhow::Result<()>;
+    pub fn create_ttf_font(&mut self, data: TtfFontData) -> anyhow::Result<Font>;
+    // Bitmap font creation is future work; it should reuse the same glyph
+    // metrics / atlas page / render-quad path as TTF text.
 
     // --- Install bridge (host-runner-facing) ---
 

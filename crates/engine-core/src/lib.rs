@@ -9,11 +9,13 @@ pub mod host;
 mod assets;
 mod audio;
 mod effects;
+mod font;
 mod game;
 mod image;
 mod input;
 mod loading;
 mod renderer;
+mod text;
 
 pub use assets::Assets;
 pub use audio::{
@@ -21,6 +23,7 @@ pub use audio::{
     BackendSoundId, DecodedPcm, PlayParams, PlaybackHandle, Sound, SoundData, SoundPayload,
 };
 pub use effects::HostEffect;
+pub use font::{Font, FontData, TtfFontData};
 pub use game::{FrameContext, Game, GameConfig, Result};
 pub use image::{Image, ImageData};
 pub use input::{
@@ -29,15 +32,16 @@ pub use input::{
     SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, PLAYER_SLOTS,
 };
 pub use loading::{
-    decode_image_data, decode_load_request, decode_sound_data, AssetKind, BoxedLoader,
-    CompletedLoad, CompletedLoadTx, LoadChannels, LoadDeps, LoadRequest, LoadRequestRx,
-    LoadedAsset, Loader, ReadSeek, StreamPayload,
+    decode_font_data, decode_image_data, decode_load_request, decode_sound_data, AssetKind,
+    BoxedLoader, CompletedLoad, CompletedLoadTx, LoadChannels, LoadDeps, LoadRequest,
+    LoadRequestRx, LoadedAsset, Loader, ReadSeek, StreamPayload,
 };
 pub use renderer::{
-    Atlas, AtlasRegion, AtlasRegionRect, Color, HandleKind, ItemId, LayerConfig, LayerId,
-    RenderSprite, Renderer, RendererConfig, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
-    ViewportConfig,
+    Atlas, AtlasRegion, AtlasRegionRect, Color, GlyphAtlasTexture, HandleKind, ItemId, LayerConfig,
+    LayerId, RenderQuad, RenderSprite, RenderTexture, Renderer, RendererConfig, SpriteInit,
+    SpriteMutation, SpriteSource, StaleHandle, TextureFilter, ViewportConfig,
 };
+pub use text::{TextAlign, TextInit, TextMutation, TextOptions};
 
 #[cfg(test)]
 mod tests;

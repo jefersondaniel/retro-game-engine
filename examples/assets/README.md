@@ -11,4 +11,5 @@ Rules:
 
 ## Packs
 
+- [`kenney-fonts`](./kenney-fonts/) - Kenney Fonts, CC0.
 - [`kenney-new-platformer-pack`](./kenney-new-platformer-pack/) - Kenney New Platformer Pack 1.1, CC0.

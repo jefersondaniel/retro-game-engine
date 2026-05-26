@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use engine_core::{RenderSprite, Renderer};
+use engine_core::{RenderQuad, RenderTexture, Renderer, TextureFilter};
 use js_sys::Float32Array;
 use wasm_bindgen::JsCast;
 use web_sys::{
@@ -24,7 +24,13 @@ pub(crate) struct BrowserGl {
     tex_coord_location: u32,
     resolution_uniform: WebGlUniformLocation,
     color_uniform: WebGlUniformLocation,
-    textures: HashMap<u64, WebGlTexture>,
+    image_textures: HashMap<u64, WebGlTexture>,
+    glyph_textures: HashMap<u64, GlyphTexture>,
+}
+
+struct GlyphTexture {
+    version: u64,
+    texture: WebGlTexture,
 }
 
 impl BrowserGl {
@@ -99,14 +105,15 @@ impl BrowserGl {
             tex_coord_location,
             resolution_uniform,
             color_uniform,
-            textures: HashMap::new(),
+            image_textures: HashMap::new(),
+            glyph_textures: HashMap::new(),
         })
     }
 
-    pub(crate) fn render(&mut self, renderer: &Renderer) -> anyhow::Result<()> {
+    pub(crate) fn render(&mut self, renderer: &mut Renderer) -> anyhow::Result<()> {
         self.clear(renderer.clear_color());
-        let sprites = renderer.render_sprites();
-        if sprites.is_empty() {
+        let quads = renderer.render_quads();
+        if quads.is_empty() {
             return Ok(());
         }
 
@@ -140,8 +147,8 @@ impl BrowserGl {
             self.gl.drawing_buffer_height() as f32,
         );
 
-        for sprite in &sprites {
-            self.draw_sprite(sprite)?;
+        for quad in &quads {
+            self.draw_quad(quad)?;
         }
         Ok(())
     }
@@ -157,17 +164,17 @@ impl BrowserGl {
         self.gl.clear(WebGlRenderingContext::COLOR_BUFFER_BIT);
     }
 
-    fn draw_sprite(&mut self, sprite: &RenderSprite) -> anyhow::Result<()> {
-        let texture = self.ensure_texture(sprite)?;
-        let (width, height) = sprite.image_data.dimensions();
-        let x = sprite.position.0;
-        let y = sprite.position.1;
-        let w = sprite.size.0;
-        let h = sprite.size.1;
-        let u0 = sprite.source_rect.x as f32 / width as f32;
-        let v0 = sprite.source_rect.y as f32 / height as f32;
-        let u1 = (sprite.source_rect.x + sprite.source_rect.width) as f32 / width as f32;
-        let v1 = (sprite.source_rect.y + sprite.source_rect.height) as f32 / height as f32;
+    fn draw_quad(&mut self, quad: &RenderQuad) -> anyhow::Result<()> {
+        let texture = self.ensure_texture(quad)?;
+        let (width, height) = texture_dimensions(&quad.texture);
+        let x = quad.position.0;
+        let y = quad.position.1;
+        let w = quad.size.0;
+        let h = quad.size.1;
+        let u0 = quad.source_rect.x as f32 / width as f32;
+        let v0 = quad.source_rect.y as f32 / height as f32;
+        let u1 = (quad.source_rect.x + quad.source_rect.width) as f32 / width as f32;
+        let v1 = (quad.source_rect.y + quad.source_rect.height) as f32 / height as f32;
         let vertices: [f32; 24] = [
             x,
             y,
@@ -199,10 +206,10 @@ impl BrowserGl {
             .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
         self.gl.uniform4f(
             Some(&self.color_uniform),
-            sprite.color_mod.r,
-            sprite.color_mod.g,
-            sprite.color_mod.b,
-            sprite.color_mod.a,
+            quad.color_mod.r,
+            quad.color_mod.g,
+            quad.color_mod.b,
+            quad.color_mod.a,
         );
 
         let vertex_array = unsafe { Float32Array::view(&vertices) };
@@ -215,58 +222,127 @@ impl BrowserGl {
         Ok(())
     }
 
-    fn ensure_texture(&mut self, sprite: &RenderSprite) -> anyhow::Result<WebGlTexture> {
-        let id = sprite.image.id();
-        if !self.textures.contains_key(&id) {
-            let texture = self
-                .gl
-                .create_texture()
-                .ok_or_else(|| anyhow::anyhow!("failed to create WebGL texture"))?;
-            let (width, height) = sprite.image_data.dimensions();
-            self.gl
-                .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
-            self.gl
-                .pixel_storei(WebGlRenderingContext::UNPACK_ALIGNMENT, 1);
-            self.gl.tex_parameteri(
-                WebGlRenderingContext::TEXTURE_2D,
-                WebGlRenderingContext::TEXTURE_WRAP_S,
-                WebGlRenderingContext::CLAMP_TO_EDGE as i32,
-            );
-            self.gl.tex_parameteri(
-                WebGlRenderingContext::TEXTURE_2D,
-                WebGlRenderingContext::TEXTURE_WRAP_T,
-                WebGlRenderingContext::CLAMP_TO_EDGE as i32,
-            );
-            self.gl.tex_parameteri(
-                WebGlRenderingContext::TEXTURE_2D,
-                WebGlRenderingContext::TEXTURE_MIN_FILTER,
-                WebGlRenderingContext::NEAREST as i32,
-            );
-            self.gl.tex_parameteri(
-                WebGlRenderingContext::TEXTURE_2D,
-                WebGlRenderingContext::TEXTURE_MAG_FILTER,
-                WebGlRenderingContext::NEAREST as i32,
-            );
-            self.gl
-                .tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
-                    WebGlRenderingContext::TEXTURE_2D,
-                    0,
-                    WebGlRenderingContext::RGBA as i32,
-                    width as i32,
-                    height as i32,
-                    0,
-                    WebGlRenderingContext::RGBA,
-                    WebGlRenderingContext::UNSIGNED_BYTE,
-                    Some(sprite.image_data.pixels()),
-                )
-                .map_err(|error| js_error("failed to upload sprite texture", error))?;
-            self.textures.insert(id, texture);
+    fn ensure_texture(&mut self, quad: &RenderQuad) -> anyhow::Result<WebGlTexture> {
+        match &quad.texture {
+            RenderTexture::Image {
+                image,
+                data,
+                filter,
+            } => {
+                let id = image.id();
+                if !self.image_textures.contains_key(&id) {
+                    let texture = self.create_texture(*filter)?;
+                    let (width, height) = data.dimensions();
+                    self.upload_texture(&texture, width, height, data.pixels(), "sprite texture")?;
+                    self.image_textures.insert(id, texture);
+                }
+                self.image_textures
+                    .get(&id)
+                    .cloned()
+                    .ok_or_else(|| anyhow::anyhow!("image texture cache insert failed"))
+            }
+            RenderTexture::GlyphAtlas { page, filter } => {
+                let needs_upload = self
+                    .glyph_textures
+                    .get(&page.id)
+                    .map(|cached| cached.version != page.version)
+                    .unwrap_or(true);
+                if needs_upload {
+                    let texture = self
+                        .glyph_textures
+                        .get(&page.id)
+                        .map(|cached| cached.texture.clone())
+                        .unwrap_or(self.create_texture(*filter)?);
+                    self.upload_texture(
+                        &texture,
+                        page.width,
+                        page.height,
+                        page.pixels.as_ref(),
+                        "glyph atlas texture",
+                    )?;
+                    self.glyph_textures.insert(
+                        page.id,
+                        GlyphTexture {
+                            version: page.version,
+                            texture,
+                        },
+                    );
+                }
+                self.glyph_textures
+                    .get(&page.id)
+                    .map(|cached| cached.texture.clone())
+                    .ok_or_else(|| anyhow::anyhow!("glyph texture cache insert failed"))
+            }
         }
+    }
 
-        self.textures
-            .get(&id)
-            .cloned()
-            .ok_or_else(|| anyhow::anyhow!("texture cache insert failed"))
+    fn create_texture(&self, filter: TextureFilter) -> anyhow::Result<WebGlTexture> {
+        let texture = self
+            .gl
+            .create_texture()
+            .ok_or_else(|| anyhow::anyhow!("failed to create WebGL texture"))?;
+        self.gl
+            .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
+        self.gl
+            .pixel_storei(WebGlRenderingContext::UNPACK_ALIGNMENT, 1);
+        self.gl.tex_parameteri(
+            WebGlRenderingContext::TEXTURE_2D,
+            WebGlRenderingContext::TEXTURE_WRAP_S,
+            WebGlRenderingContext::CLAMP_TO_EDGE as i32,
+        );
+        self.gl.tex_parameteri(
+            WebGlRenderingContext::TEXTURE_2D,
+            WebGlRenderingContext::TEXTURE_WRAP_T,
+            WebGlRenderingContext::CLAMP_TO_EDGE as i32,
+        );
+        let filter = match filter {
+            TextureFilter::Nearest => WebGlRenderingContext::NEAREST,
+            TextureFilter::Linear => WebGlRenderingContext::LINEAR,
+        } as i32;
+        self.gl.tex_parameteri(
+            WebGlRenderingContext::TEXTURE_2D,
+            WebGlRenderingContext::TEXTURE_MIN_FILTER,
+            filter,
+        );
+        self.gl.tex_parameteri(
+            WebGlRenderingContext::TEXTURE_2D,
+            WebGlRenderingContext::TEXTURE_MAG_FILTER,
+            filter,
+        );
+        Ok(texture)
+    }
+
+    fn upload_texture(
+        &self,
+        texture: &WebGlTexture,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+        label: &str,
+    ) -> anyhow::Result<()> {
+        self.gl
+            .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
+        self.gl
+            .tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
+                WebGlRenderingContext::TEXTURE_2D,
+                0,
+                WebGlRenderingContext::RGBA as i32,
+                width as i32,
+                height as i32,
+                0,
+                WebGlRenderingContext::RGBA,
+                WebGlRenderingContext::UNSIGNED_BYTE,
+                Some(pixels),
+            )
+            .map_err(|error| js_error(&format!("failed to upload {label}"), error))?;
+        Ok(())
+    }
+}
+
+fn texture_dimensions(texture: &RenderTexture) -> (u32, u32) {
+    match texture {
+        RenderTexture::Image { data, .. } => data.dimensions(),
+        RenderTexture::GlyphAtlas { page, .. } => (page.width, page.height),
     }
 }
 

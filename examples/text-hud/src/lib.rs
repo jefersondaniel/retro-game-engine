@@ -1,0 +1,84 @@
+//! Renders and updates HUD text from a Kenney TTF font.
+
+#![allow(dead_code)]
+
+use std::time::Duration;
+
+use engine::prelude::*;
+
+const WIDTH: u32 = 640;
+const HEIGHT: u32 = 360;
+const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
+
+struct TextHud {
+    score_text: ItemId,
+    prompt_text: ItemId,
+    elapsed: Duration,
+    score: u32,
+}
+
+impl Game for TextHud {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Text HUD",
+            internal_resolution: (WIDTH, HEIGHT),
+            audio: AudioConfig::default(),
+            input: InputConfig::default(),
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.04, 0.05, 0.08));
+
+        let font = ctx.assets.load_ttf(FONT_PATH);
+        let hud_layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+
+        let mut score_init = TextInit::new("Score: 0000", font.clone(), 32, hud_layer);
+        score_init.position = (24.0, 24.0);
+        score_init.color = Color::rgb(1.0, 0.92, 0.42);
+        let score_text = ctx.renderer.create_text(score_init)?;
+
+        let mut prompt_init = TextInit::new(
+            "TTF glyphs are cached into reusable atlas pages.",
+            font,
+            20,
+            hud_layer,
+        );
+        prompt_init.position = (WIDTH as f32 * 0.5, 92.0);
+        prompt_init.color = Color::rgb(0.72, 0.86, 1.0);
+        prompt_init.options = TextOptions {
+            align: TextAlign::Center,
+            max_width: Some(420.0),
+        };
+        let prompt_text = ctx.renderer.create_text(prompt_init)?;
+
+        Ok(Self {
+            score_text,
+            prompt_text,
+            elapsed: Duration::ZERO,
+            score: 0,
+        })
+    }
+
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        self.elapsed += ctx.dt.min(Duration::from_millis(100));
+        if self.elapsed >= Duration::from_millis(250) {
+            self.elapsed = Duration::ZERO;
+            self.score = self.score.wrapping_add(25);
+
+            let mut score = TextMutation::new();
+            score.set_text(format!("Score: {:04}", self.score % 10_000));
+            ctx.renderer.update_text(self.score_text, score)?;
+        }
+
+        if ctx.frame == 180 {
+            let mut prompt = TextMutation::new();
+            prompt.set_text("The same retained text item updates without reloading the font.");
+            ctx.renderer.update_text(self.prompt_text, prompt)?;
+        }
+
+        Ok(())
+    }
+}
+
+engine::run!(TextHud);

@@ -34,18 +34,18 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Full Default Loader Coverage
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md)
-- Deferred because: The first asset slice exercised PNG only, and the first audio slice exercises OGG through WebAudio without implementing every promised asset/font/binary/default decode path.
-- Revisit when: Examples or tests need audio, fonts, binary assets, JPEG, WAV, OGG, or custom loader registration.
-- Notes: The constitution still describes the intended broader loading model; after plan 0004, narrow this entry to the remaining unimplemented defaults.
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md)
+- Deferred because: Early asset slices exercised PNG, OGG, and TTF only without implementing every promised binary, JPEG, WAV, custom loader registration, or generic asset path.
+- Revisit when: Examples or tests need binary assets, JPEG, WAV, custom loader registration, generic typed loaders, or non-TTF font formats.
+- Notes: Plan `0006` consumes the TTF default-loader slice; keep remaining loader coverage explicit instead of assuming the broad constitution text is fully implemented.
 
 ### Advanced 2D Renderer Features
 
-- Status: Planned in 0005
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md)
-- Deferred because: The sprite slice implemented retained images, layers, and sprites only; plan `0005` takes the first atlas-region and manual-animation slice.
-- Revisit when: A demo or helper requires indexed images, palette variants, meshes, text, clipping, cameras, runtime atlas packing, or batching beyond shared spritesheet texture reuse.
-- Notes: Keep browser/WebGL backend details out of `engine-core` and preserve CPU mirrors for reset safety.
+- Status: Open
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md)
+- Deferred because: Plans `0005` and `0006` consume atlas-region animation and TTF HUD text, but other renderer primitives remain intentionally unplanned.
+- Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, cameras, runtime atlas packing, or batching beyond shared spritesheet/glyph texture reuse.
+- Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, and reuse the shared render-quad path for future bitmap fonts where possible.
 
 ### Audio Runtime and Playback API
 

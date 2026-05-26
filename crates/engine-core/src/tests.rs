@@ -14,6 +14,13 @@ struct TestGame {
     frames: u64,
 }
 
+fn kenney_ttf() -> TtfFontData {
+    TtfFontData::from_bytes(include_bytes!(
+        "../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf"
+    ))
+    .expect("Kenney test font should parse")
+}
+
 impl Game for TestGame {
     fn new(ctx: &mut FrameContext<'_>) -> Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.1, 0.2, 0.3));
@@ -208,6 +215,20 @@ fn sound_loads_are_deduplicated_by_path_and_type() {
 }
 
 #[test]
+fn font_loads_are_deduplicated_by_path_and_type() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let first = assets.load_ttf("hud.ttf");
+    let second = assets.load_ttf("hud.ttf");
+    assert_eq!(first.id(), second.id());
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, "hud.ttf");
+    assert_eq!(requests[0].kind, AssetKind::Font);
+}
+
+#[test]
 fn image_and_sound_loads_with_same_path_are_distinct() {
     let mut assets = Assets::new();
     let channels = assets.load_channels().expect("channels");
@@ -218,6 +239,21 @@ fn image_and_sound_loads_with_same_path_are_distinct() {
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].kind, AssetKind::Image);
     assert_eq!(requests[1].kind, AssetKind::Sound);
+}
+
+#[test]
+fn image_sound_and_font_loads_with_same_path_are_distinct() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let _image = assets.load_image("shared.ttf");
+    let _sound = assets.load_audio("shared.ttf");
+    let _font = assets.load_ttf("shared.ttf");
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].kind, AssetKind::Image);
+    assert_eq!(requests[1].kind, AssetKind::Sound);
+    assert_eq!(requests[2].kind, AssetKind::Font);
 }
 
 #[test]
@@ -339,6 +375,89 @@ fn invalid_png_completion_marks_image_failed() -> Result<()> {
         .error()
         .expect("image should be failed")
         .contains("failed to decode PNG"));
+    Ok(())
+}
+
+#[test]
+fn unsupported_font_completion_marks_font_failed() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let font = assets.load_ttf("bad.otf");
+    let request = channels.requests.recv().expect("request");
+    channels
+        .completions
+        .send(decode_load_request(&request, b"not a ttf".to_vec()))?;
+    assets.prepare()?;
+    assert!(font
+        .error()
+        .expect("font should be failed")
+        .contains("unsupported font format"));
+    Ok(())
+}
+
+#[test]
+fn retained_text_from_loading_font_appears_after_renderer_install() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let font = assets.load_ttf("hud.ttf");
+    let request = channels.requests.recv().expect("request");
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new("Score", font.clone(), 24, layer))?;
+    assert!(renderer.render_quads().is_empty());
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Font(kenney_ttf())),
+    })?;
+    assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
+
+    assert!(font.is_ready());
+    assert!(!renderer.render_quads().is_empty());
+    Ok(())
+}
+
+#[test]
+fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+
+    let mut left = TextInit::new("AAAA", font.clone(), 24, layer);
+    left.position = (100.0, 20.0);
+    left.options.align = TextAlign::Left;
+    renderer.create_text(left)?;
+
+    let mut center = TextInit::new("AAAA", font.clone(), 24, layer);
+    center.position = (100.0, 60.0);
+    center.options.align = TextAlign::Center;
+    renderer.create_text(center)?;
+
+    let mut right = TextInit::new("AAAA", font, 24, layer);
+    right.position = (100.0, 100.0);
+    right.options.align = TextAlign::Right;
+    renderer.create_text(right)?;
+
+    let quads = renderer.render_quads();
+    assert!(quads[0].position.0 > quads[4].position.0);
+    assert!(quads[4].position.0 > quads[8].position.0);
+    Ok(())
+}
+
+#[test]
+fn text_max_width_wraps_at_whitespace() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mut init = TextInit::new("AAAA AAAA", font, 24, layer);
+    init.options.max_width = Some(1.0);
+    renderer.create_text(init)?;
+
+    let quads = renderer.render_quads();
+    let first_y = quads[0].position.1;
+    assert!(quads.iter().any(|quad| quad.position.1 > first_y));
     Ok(())
 }
 

@@ -1,0 +1,318 @@
+//! Retained text item API and glyph atlas helpers.
+//!
+//! This module owns text-specific public structs plus the internal glyph cache
+//! records used by `Renderer`. It deliberately keeps glyph placement and atlas
+//! page data independent from TTF so future bitmap fonts can feed the same
+//! render-quad extraction path.
+
+use std::sync::Arc;
+
+use crate::renderer::{AtlasRegionRect, Color, GlyphAtlasTexture, LayerId};
+use crate::{Font, TtfFontData};
+
+pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
+const GLYPH_PADDING: u32 = 1;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextAlign {
+    Left,
+    Center,
+    Right,
+}
+
+impl Default for TextAlign {
+    fn default() -> Self {
+        Self::Left
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextOptions {
+    pub align: TextAlign,
+    pub max_width: Option<f32>,
+}
+
+impl Default for TextOptions {
+    fn default() -> Self {
+        Self {
+            align: TextAlign::Left,
+            max_width: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct TextInit {
+    pub text: String,
+    pub font: Font,
+    pub font_size: u32,
+    pub layer: LayerId,
+    pub z: i32,
+    pub position: (f32, f32),
+    pub color: Color,
+    pub options: TextOptions,
+}
+
+impl TextInit {
+    pub fn new(text: impl Into<String>, font: Font, font_size: u32, layer: LayerId) -> Self {
+        Self {
+            text: text.into(),
+            font,
+            font_size,
+            layer,
+            z: 0,
+            position: (0.0, 0.0),
+            color: Color::WHITE,
+            options: TextOptions::default(),
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct TextMutation {
+    pub(crate) text: Option<String>,
+    pub(crate) font: Option<Font>,
+    pub(crate) font_size: Option<u32>,
+    pub(crate) z: Option<i32>,
+    pub(crate) position: Option<(f32, f32)>,
+    pub(crate) color: Option<Color>,
+    pub(crate) options: Option<TextOptions>,
+}
+
+impl TextMutation {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set_text(&mut self, text: impl Into<String>) {
+        self.text = Some(text.into());
+    }
+
+    pub fn set_font(&mut self, font: Font) {
+        self.font = Some(font);
+    }
+
+    pub fn set_font_size(&mut self, font_size: u32) {
+        self.font_size = Some(font_size);
+    }
+
+    pub fn set_z(&mut self, z: i32) {
+        self.z = Some(z);
+    }
+
+    pub fn set_position(&mut self, x: f32, y: f32) {
+        self.position = Some((x, y));
+    }
+
+    pub fn set_color(&mut self, color: Color) {
+        self.color = Some(color);
+    }
+
+    pub fn set_options(&mut self, options: TextOptions) {
+        self.options = Some(options);
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct TextItem {
+    pub(crate) text: String,
+    pub(crate) font: Font,
+    pub(crate) font_size: u32,
+    pub(crate) layer: LayerId,
+    pub(crate) z: i32,
+    pub(crate) position: (f32, f32),
+    pub(crate) color: Color,
+    pub(crate) options: TextOptions,
+    pub(crate) insertion_order: u64,
+}
+
+impl TextItem {
+    pub(crate) fn from_init(init: TextInit, insertion_order: u64) -> Self {
+        Self {
+            text: init.text,
+            font: init.font,
+            font_size: init.font_size,
+            layer: init.layer,
+            z: init.z,
+            position: init.position,
+            color: init.color,
+            options: init.options,
+            insertion_order,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct GlyphKey {
+    pub(crate) font_id: u64,
+    pub(crate) font_size: u32,
+    pub(crate) ch: char,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct CachedGlyph {
+    pub(crate) advance_width: f32,
+    pub(crate) xmin: i32,
+    pub(crate) ymin: i32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) page_index: usize,
+    pub(crate) rect: Option<AtlasRegionRect>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GlyphLine {
+    pub(crate) text: String,
+    pub(crate) width: f32,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct GlyphAtlasPage {
+    id: u64,
+    width: u32,
+    height: u32,
+    cursor_x: u32,
+    cursor_y: u32,
+    row_height: u32,
+    version: u64,
+    pixels: Vec<u8>,
+    snapshot: Arc<[u8]>,
+}
+
+impl GlyphAtlasPage {
+    pub(crate) fn new(id: u64, width: u32, height: u32) -> Self {
+        let pixels = vec![0; width as usize * height as usize * 4];
+        let snapshot = Arc::from(pixels.clone().into_boxed_slice());
+        Self {
+            id,
+            width,
+            height,
+            cursor_x: GLYPH_PADDING,
+            cursor_y: GLYPH_PADDING,
+            row_height: 0,
+            version: 0,
+            pixels,
+            snapshot,
+        }
+    }
+
+    pub(crate) fn allocate(&mut self, width: u32, height: u32) -> Option<AtlasRegionRect> {
+        let padded_width = width.checked_add(GLYPH_PADDING * 2)?;
+        let padded_height = height.checked_add(GLYPH_PADDING * 2)?;
+        if padded_width > self.width || padded_height > self.height {
+            return None;
+        }
+
+        if self.cursor_x + padded_width > self.width {
+            self.cursor_x = GLYPH_PADDING;
+            self.cursor_y += self.row_height + GLYPH_PADDING;
+            self.row_height = 0;
+        }
+        if self.cursor_y + padded_height > self.height {
+            return None;
+        }
+
+        let rect = AtlasRegionRect {
+            x: self.cursor_x,
+            y: self.cursor_y,
+            width,
+            height,
+        };
+        self.cursor_x += padded_width;
+        self.row_height = self.row_height.max(padded_height);
+        Some(rect)
+    }
+
+    pub(crate) fn write_alpha_rect(&mut self, rect: AtlasRegionRect, alpha: &[u8]) {
+        for row in 0..rect.height as usize {
+            for col in 0..rect.width as usize {
+                let src = row * rect.width as usize + col;
+                let dst =
+                    ((rect.y as usize + row) * self.width as usize + rect.x as usize + col) * 4;
+                let coverage = alpha[src];
+                self.pixels[dst] = 255;
+                self.pixels[dst + 1] = 255;
+                self.pixels[dst + 2] = 255;
+                self.pixels[dst + 3] = coverage;
+            }
+        }
+        self.version += 1;
+        self.snapshot = Arc::from(self.pixels.clone().into_boxed_slice());
+    }
+
+    pub(crate) fn texture(&self) -> GlyphAtlasTexture {
+        GlyphAtlasTexture {
+            id: self.id,
+            version: self.version,
+            width: self.width,
+            height: self.height,
+            pixels: Arc::clone(&self.snapshot),
+        }
+    }
+}
+
+pub(crate) fn layout_text(
+    font_data: &TtfFontData,
+    text: &str,
+    font_size: u32,
+    options: TextOptions,
+) -> Vec<GlyphLine> {
+    let max_width = options.max_width.filter(|width| *width > 0.0);
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        if let Some(max_width) = max_width {
+            wrap_paragraph(font_data, paragraph, font_size, max_width, &mut lines);
+        } else {
+            lines.push(GlyphLine {
+                text: paragraph.to_string(),
+                width: measure_text(font_data, paragraph, font_size),
+            });
+        }
+    }
+    if lines.is_empty() {
+        lines.push(GlyphLine {
+            text: String::new(),
+            width: 0.0,
+        });
+    }
+    lines
+}
+
+fn wrap_paragraph(
+    font_data: &TtfFontData,
+    paragraph: &str,
+    font_size: u32,
+    max_width: f32,
+    lines: &mut Vec<GlyphLine>,
+) {
+    let mut current = String::new();
+    for word in paragraph.split_whitespace() {
+        let candidate = if current.is_empty() {
+            word.to_string()
+        } else {
+            format!("{current} {word}")
+        };
+        let candidate_width = measure_text(font_data, &candidate, font_size);
+        if !current.is_empty() && candidate_width > max_width {
+            let width = measure_text(font_data, &current, font_size);
+            lines.push(GlyphLine {
+                text: current,
+                width,
+            });
+            current = word.to_string();
+        } else {
+            current = candidate;
+        }
+    }
+    let width = measure_text(font_data, &current, font_size);
+    lines.push(GlyphLine {
+        text: current,
+        width,
+    });
+}
+
+fn measure_text(font_data: &TtfFontData, text: &str, font_size: u32) -> f32 {
+    text.chars()
+        .map(|ch| font_data.font().metrics(ch, font_size as f32).advance_width)
+        .sum()
+}

@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 
 use crate::{
-    AssetKind, Audio, BoxedLoader, CompletedLoad, CompletedLoadTx, Image, LoadChannels,
-    LoadRequest, LoadRequestRx, LoadedAsset, Result, Sound,
+    AssetKind, Audio, BoxedLoader, CompletedLoad, CompletedLoadTx, Font, Image, LoadChannels,
+    LoadRequest, LoadRequestRx, LoadedAsset, Renderer, Result, Sound,
 };
 
 #[derive(Debug)]
@@ -22,6 +22,8 @@ pub struct Assets {
     images_by_request: HashMap<u64, Image>,
     sounds_by_path: HashMap<String, Sound>,
     sounds_by_request: HashMap<u64, Sound>,
+    fonts_by_path: HashMap<String, Font>,
+    fonts_by_request: HashMap<u64, Font>,
     next_request_id: u64,
 }
 
@@ -38,6 +40,8 @@ impl Assets {
             images_by_request: HashMap::new(),
             sounds_by_path: HashMap::new(),
             sounds_by_request: HashMap::new(),
+            fonts_by_path: HashMap::new(),
+            fonts_by_request: HashMap::new(),
             next_request_id: 1,
         }
     }
@@ -99,6 +103,30 @@ impl Assets {
         sound
     }
 
+    pub fn load_ttf(&mut self, path: &str) -> Font {
+        if let Some(font) = self.fonts_by_path.get(path) {
+            return font.clone();
+        }
+
+        let id = self.next_request_id;
+        self.next_request_id += 1;
+
+        let font = Font::loading();
+        self.fonts_by_path.insert(path.to_string(), font.clone());
+        self.fonts_by_request.insert(id, font.clone());
+
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind: AssetKind::Font,
+        };
+        if let Err(error) = self.request_tx.send(request) {
+            font.set_failed(format!("failed to enqueue font load: {error}"));
+        }
+
+        font
+    }
+
     pub fn prepare(&mut self) -> Result<()> {
         loop {
             match self.completion_rx.try_recv() {
@@ -121,12 +149,20 @@ impl Assets {
                     sound.set_installing(data);
                 }
             }
+            Ok(LoadedAsset::Font(data)) => {
+                if let Some(font) = self.fonts_by_request.get(&completed.id) {
+                    font.set_installing(data);
+                }
+            }
             Err(error) => {
                 if let Some(image) = self.images_by_request.get(&completed.id) {
                     image.set_failed(error.clone());
                 }
                 if let Some(sound) = self.sounds_by_request.get(&completed.id) {
-                    sound.set_failed(error);
+                    sound.set_failed(error.clone());
+                }
+                if let Some(font) = self.fonts_by_request.get(&completed.id) {
+                    font.set_failed(error);
                 }
             }
         }
@@ -139,6 +175,16 @@ impl Assets {
                 if let Err(error) = audio.install_sound(sound, data) {
                     sound.set_failed(error.to_string());
                 }
+            }
+        }
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn prepare_renderer(&mut self, renderer: &mut Renderer) -> Result<()> {
+        for font in self.fonts_by_request.values() {
+            if let Some(data) = font.take_installing() {
+                renderer.install_font(font, data)?;
             }
         }
         Ok(())

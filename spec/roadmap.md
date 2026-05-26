@@ -17,7 +17,7 @@ The MVP should make `engine-wasm` feel like a real reference host runner while k
    Covered by plan `0005`: image-backed atlas regions, retained sprite sources backed by regions, and a simple manual frame-animation example using existing Kenney spritesheets. External spritesheet metadata parsing remains deferred unless a later plan deliberately chooses a format.
 
 3. **Text and HUD**
-   Add enough text rendering or bitmap-font support for score, debug state, loading/error messages, and prompts such as "click to enable audio." Keep this focused on wasm-visible HUD needs before adding a full UI system.
+   Covered by plan `0006`: Kenney TTF loading, retained text items, basic alignment/wrapping helpers, shared glyph atlas pages, and a wasm-visible HUD example. Bitmap fonts, shaping, rich text, and UI widgets remain deferred.
 
 4. **Wasm Gamepad Input**
    Add browser Gamepad API polling into the existing portable input model. Resolve host device state into portable controls before action lookup, matching the input direction from plan `0003`.
@@ -27,23 +27,22 @@ The MVP should make `engine-wasm` feel like a real reference host runner while k
 
 ## Recommended Next Plan
 
-The next full plan should probably be **Text and HUD Wasm Slice**.
+The next full plan should probably be **Wasm Gamepad Input**.
 
 Reasons:
 
-- Text is the next wasm-visible primitive needed for loading state, error messages, score/debug readouts, and prompts.
-- It builds on the retained renderer and the wasm MVP polish needs without adding a full UI system.
-- It can consume another focused part of the `Advanced 2D Renderer Features` backlog while preserving host-neutral game code.
-- It can remain wasm-visible while native, mobile, and libretro stay compile seams.
+- Browser gamepad support is the next roadmap item after the TTF HUD slice.
+- It can extend the portable input model from plan `0003` without adding raw browser APIs to game code.
+- It keeps the wasm MVP focused on real runtime UX while native, mobile, and libretro remain compile seams.
 
 Likely locked decisions:
 
-- Text source: bitmap-font over atlas regions vs TTF rasterization first.
-- Public text API scope: retained text items only vs font asset loading plus layout helpers.
-- Example strategy: add a neutral text/HUD example vs update an existing demo.
+- Browser Gamepad API polling strategy and frame timing.
+- Portable player-control mapping for gamepads without raw host device leakage.
+- Example strategy: update an existing interactive demo vs add a focused gamepad demo.
 - Runtime target scope: wasm visible while native, mobile, and libretro compile-only.
 
-Recommended first slice: enough text rendering for a small HUD or browser-visible prompt. Avoid committing to a full UI system until basic text assets, retained text items, and wasm rendering behavior are proven.
+Recommended first slice: enough browser gamepad polling for one player through the existing portable action map. Avoid committing to rebinding UI, persisted profiles, haptics, or libretro controller parity in the same slice.
 
 ## Relationship To Backlog
 
@@ -51,7 +50,7 @@ Use `spec/backlog.md` to track deferred work; use this roadmap to decide orderin
 
 Known backlog links:
 
-- `Advanced 2D Renderer Features` — partly consumed by plan `0005`; text/HUD can consume the next focused renderer slice.
-- `Text Input and IME`, `Gamepad and Libretro Controller Mapping`, and `Advanced Pointer, Touch, and Cursor Input` — input work remains scoped to wasm MVP needs before host parity.
+- `Advanced 2D Renderer Features` — partly consumed by plans `0005` and `0006`; bitmap fonts, cameras, clipping, meshes, palette variants, and advanced batching remain deferred.
+- `Text Input and IME`, `Gamepad and Libretro Controller Mapping`, and `Advanced Pointer, Touch, and Cursor Input` — gamepad input can consume the next focused wasm input slice before host parity.
 - `Docs Gallery and Example Metadata Generator` — revisit after enough examples exist that manual wasm runner use becomes friction.
 - `Native, Mobile, and Libretro Runtime Host Implementations` — intentionally deferred until the wasm MVP proves the framework surface.

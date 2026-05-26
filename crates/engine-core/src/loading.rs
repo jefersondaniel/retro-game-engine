@@ -7,7 +7,7 @@
 use std::io::{Read, Seek};
 use std::sync::mpsc::{Receiver, Sender};
 
-use crate::{ImageData, Result, SoundData};
+use crate::{ImageData, Result, SoundData, TtfFontData};
 
 pub trait ReadSeek: Read + Seek {}
 impl<T: Read + Seek> ReadSeek for T {}
@@ -37,6 +37,7 @@ impl BoxedLoader {
 pub enum AssetKind {
     Image,
     Sound,
+    Font,
 }
 
 #[derive(Debug, Clone)]
@@ -65,6 +66,7 @@ impl CompletedLoad {
 pub enum LoadedAsset {
     Image(ImageData),
     Sound(SoundData),
+    Font(TtfFontData),
 }
 
 pub type LoadRequestRx = Receiver<LoadRequest>;
@@ -88,6 +90,13 @@ pub fn decode_load_request(request: &LoadRequest, bytes: Vec<u8>) -> CompletedLo
             Ok(data) => CompletedLoad {
                 id: request.id,
                 result: Ok(LoadedAsset::Sound(data)),
+            },
+            Err(error) => CompletedLoad::failed(request, error.to_string()),
+        },
+        AssetKind::Font => match decode_font_data(&request.path, bytes) {
+            Ok(data) => CompletedLoad {
+                id: request.id,
+                result: Ok(LoadedAsset::Font(data)),
             },
             Err(error) => CompletedLoad::failed(request, error.to_string()),
         },
@@ -120,5 +129,17 @@ pub fn decode_sound_data(path: &str, bytes: Vec<u8>) -> Result<SoundData> {
     match extension.as_str() {
         "ogg" => SoundData::encoded(bytes, "audio/ogg"),
         _ => anyhow::bail!("unsupported audio format for {path:?}; only OGG is implemented"),
+    }
+}
+
+pub fn decode_font_data(path: &str, bytes: Vec<u8>) -> Result<TtfFontData> {
+    let extension = path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "ttf" => TtfFontData::from_bytes(bytes),
+        _ => anyhow::bail!("unsupported font format for {path:?}; only TTF is implemented"),
     }
 }

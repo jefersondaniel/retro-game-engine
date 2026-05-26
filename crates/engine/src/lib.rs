@@ -56,9 +56,10 @@ macro_rules! run {
 pub mod prelude {
     pub use crate::{
         run, Assets, Atlas, AtlasRegion, AtlasRegionRect, Audio, AudioConfig, AudioGroupId,
-        ButtonState, Color, DecodedPcm, FrameContext, Game, GameConfig, Image, ImageData,
-        InputBinding, InputConfig, ItemId, LayerConfig, LayerId, PlayParams, PlaybackHandle,
-        PlayerButton, PointerButton, PortableControl, Sound, SoundPayload, SpriteInit,
-        SpriteMutation, SpriteSource, SystemButton,
+        ButtonState, Color, DecodedPcm, Font, FontData, FrameContext, Game, GameConfig, Image,
+        ImageData, InputBinding, InputConfig, ItemId, LayerConfig, LayerId, PlayParams,
+        PlaybackHandle, PlayerButton, PointerButton, PortableControl, Sound, SoundPayload,
+        SpriteInit, SpriteMutation, SpriteSource, SystemButton, TextAlign, TextInit, TextMutation,
+        TextOptions, TtfFontData,
     };
 }

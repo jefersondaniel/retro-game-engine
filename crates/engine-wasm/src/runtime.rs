@@ -115,6 +115,7 @@ impl<G: Game> WasmRuntime<G> {
 
         self.drain_load_requests();
         self.assets.prepare()?;
+        self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;
         self.renderer.prepare()?;
         self.audio.prepare()?;
@@ -131,7 +132,7 @@ impl<G: Game> WasmRuntime<G> {
         self.adapter.frame(&mut ctx)?;
         drop(ctx);
 
-        self.gl.render(&self.renderer)?;
+        self.gl.render(&mut self.renderer)?;
 
         if self
             .host_effects

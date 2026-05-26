@@ -10,7 +10,11 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, Weak};
 
-use crate::{Image, ImageData, Result};
+use crate::text::{
+    layout_text, CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextInit, TextItem,
+    TextMutation, GLYPH_ATLAS_SIZE,
+};
+use crate::{Font, Image, ImageData, Result, TtfFontData};
 
 #[derive(Clone)]
 pub struct Atlas {
@@ -283,6 +287,44 @@ pub struct RenderSprite {
     pub color_mod: Color,
 }
 
+#[derive(Debug, Clone)]
+pub struct RenderQuad {
+    pub item: ItemId,
+    pub texture: RenderTexture,
+    pub source_rect: AtlasRegionRect,
+    pub position: (f32, f32),
+    pub size: (f32, f32),
+    pub color_mod: Color,
+}
+
+#[derive(Debug, Clone)]
+pub enum RenderTexture {
+    Image {
+        image: Image,
+        data: ImageData,
+        filter: TextureFilter,
+    },
+    GlyphAtlas {
+        page: GlyphAtlasTexture,
+        filter: TextureFilter,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextureFilter {
+    Nearest,
+    Linear,
+}
+
+#[derive(Debug, Clone)]
+pub struct GlyphAtlasTexture {
+    pub id: u64,
+    pub version: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Arc<[u8]>,
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("stale handle: {kind:?} #{id}")]
 pub struct StaleHandle {
@@ -305,7 +347,11 @@ pub struct Renderer {
     next_insertion_order: u64,
     layers: HashMap<LayerId, Layer>,
     sprites: HashMap<ItemId, Sprite>,
+    texts: HashMap<ItemId, TextItem>,
     atlas_regions: Vec<Weak<AtlasRegionInner>>,
+    glyph_cache: HashMap<GlyphKey, CachedGlyph>,
+    glyph_pages: Vec<GlyphAtlasPage>,
+    next_glyph_page_id: u64,
     _not_send_sync: PhantomData<Rc<()>>,
 }
 
@@ -318,7 +364,11 @@ impl Renderer {
             next_insertion_order: 1,
             layers: HashMap::new(),
             sprites: HashMap::new(),
+            texts: HashMap::new(),
             atlas_regions: Vec::new(),
+            glyph_cache: HashMap::new(),
+            glyph_pages: Vec::new(),
+            next_glyph_page_id: 1,
             _not_send_sync: PhantomData,
         })
     }
@@ -333,6 +383,16 @@ impl Renderer {
 
     pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
         Ok(Image::ready(data))
+    }
+
+    pub fn create_ttf_font(&mut self, data: TtfFontData) -> Result<Font> {
+        Ok(Font::ready(data))
+    }
+
+    #[doc(hidden)]
+    pub fn install_font(&mut self, font: &Font, data: TtfFontData) -> Result<()> {
+        font.set_ready(data);
+        Ok(())
     }
 
     pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
@@ -362,6 +422,7 @@ impl Renderer {
     pub fn destroy_layer(&mut self, layer: LayerId) -> Result<()> {
         if self.layers.remove(&layer).is_some() {
             self.sprites.retain(|_, sprite| sprite.layer != layer);
+            self.texts.retain(|_, text| text.layer != layer);
         }
         Ok(())
     }
@@ -418,8 +479,63 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn create_text(&mut self, init: TextInit) -> Result<ItemId> {
+        if init.font_size == 0 {
+            anyhow::bail!("text font size must be non-zero");
+        }
+        if !self.layers.contains_key(&init.layer) {
+            return Err(StaleHandle {
+                kind: HandleKind::Layer,
+                id: init.layer.raw(),
+            }
+            .into());
+        }
+
+        let id = ItemId(self.next_item_id);
+        self.next_item_id += 1;
+        let insertion_order = self.next_insertion_order;
+        self.next_insertion_order += 1;
+        self.texts
+            .insert(id, TextItem::from_init(init, insertion_order));
+        Ok(id)
+    }
+
+    pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> Result<()> {
+        let text = self.texts.get_mut(&item).ok_or(StaleHandle {
+            kind: HandleKind::Item,
+            id: item.raw(),
+        })?;
+
+        if let Some(value) = mutation.text {
+            text.text = value;
+        }
+        if let Some(font) = mutation.font {
+            text.font = font;
+        }
+        if let Some(font_size) = mutation.font_size {
+            if font_size == 0 {
+                anyhow::bail!("text font size must be non-zero");
+            }
+            text.font_size = font_size;
+        }
+        if let Some(z) = mutation.z {
+            text.z = z;
+        }
+        if let Some(position) = mutation.position {
+            text.position = position;
+        }
+        if let Some(color) = mutation.color {
+            text.color = color;
+        }
+        if let Some(options) = mutation.options {
+            text.options = options;
+        }
+        Ok(())
+    }
+
     pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
         self.sprites.remove(&item);
+        self.texts.remove(&item);
         Ok(())
     }
 
@@ -428,6 +544,11 @@ impl Renderer {
             match &sprite.source {
                 SpriteSource::Image(image) => image.finish_installing(),
                 SpriteSource::AtlasRegion(region) => region.source_image().finish_installing(),
+            }
+        }
+        for text in self.texts.values() {
+            if let Some(data) = text.font.take_installing() {
+                text.font.set_ready(data);
             }
         }
         self.atlas_regions.retain(|region| {
@@ -483,6 +604,165 @@ impl Renderer {
             .into_iter()
             .map(|(_, _, _, sprite)| sprite)
             .collect()
+    }
+
+    #[doc(hidden)]
+    pub fn render_quads(&mut self) -> Vec<RenderQuad> {
+        let mut quads = Vec::new();
+
+        for (item, sprite) in &self.sprites {
+            let Some(layer) = self.layers.get(&sprite.layer) else {
+                continue;
+            };
+            let Some((image, image_data, source_rect)) = render_source(&sprite.source) else {
+                continue;
+            };
+            quads.push((
+                layer.config.priority,
+                sprite.z,
+                sprite.insertion_order,
+                0,
+                RenderQuad {
+                    item: *item,
+                    texture: RenderTexture::Image {
+                        image,
+                        data: image_data,
+                        filter: TextureFilter::Nearest,
+                    },
+                    source_rect,
+                    position: sprite.position,
+                    size: (
+                        source_rect.width as f32 * sprite.scale,
+                        source_rect.height as f32 * sprite.scale,
+                    ),
+                    color_mod: sprite.color_mod,
+                },
+            ));
+        }
+
+        let texts = self
+            .texts
+            .iter()
+            .map(|(item, text)| (*item, text.clone()))
+            .collect::<Vec<_>>();
+        for (item, text) in texts {
+            let Some(layer) = self.layers.get(&text.layer) else {
+                continue;
+            };
+            let priority = layer.config.priority;
+            let z = text.z;
+            let insertion_order = text.insertion_order;
+            for (glyph_order, quad) in self.render_text_quads(item, &text).into_iter().enumerate() {
+                quads.push((priority, z, insertion_order, glyph_order as u64, quad));
+            }
+        }
+
+        quads.sort_by_key(|(priority, z, insertion_order, glyph_order, _)| {
+            (*priority, *z, *insertion_order, *glyph_order)
+        });
+        quads.into_iter().map(|(_, _, _, _, quad)| quad).collect()
+    }
+
+    fn render_text_quads(&mut self, item: ItemId, text: &TextItem) -> Vec<RenderQuad> {
+        let Some(font_data) = text.font.ready_data() else {
+            return Vec::new();
+        };
+        let lines = layout_text(&font_data, &text.text, text.font_size, text.options);
+        let line_metrics = font_data
+            .font()
+            .horizontal_line_metrics(text.font_size as f32);
+        let (ascent, line_height) = line_metrics
+            .map(|metrics| (metrics.ascent, metrics.new_line_size))
+            .unwrap_or((text.font_size as f32, text.font_size as f32));
+
+        let mut quads = Vec::new();
+        for (line_index, line) in lines.iter().enumerate() {
+            let x_offset = match text.options.align {
+                TextAlign::Left => 0.0,
+                TextAlign::Center => -line.width * 0.5,
+                TextAlign::Right => -line.width,
+            };
+            let mut pen_x = text.position.0 + x_offset;
+            let baseline_y = text.position.1 + line_index as f32 * line_height + ascent;
+            for ch in line.text.chars() {
+                let glyph = self.cached_glyph(&font_data, text.font.id(), text.font_size, ch);
+                if let Some(rect) = glyph.rect {
+                    let page = self.glyph_pages[glyph.page_index].texture();
+                    quads.push(RenderQuad {
+                        item,
+                        texture: RenderTexture::GlyphAtlas {
+                            page,
+                            filter: TextureFilter::Linear,
+                        },
+                        source_rect: rect,
+                        position: (
+                            pen_x + glyph.xmin as f32,
+                            baseline_y - glyph.ymin as f32 - glyph.height as f32,
+                        ),
+                        size: (glyph.width as f32, glyph.height as f32),
+                        color_mod: text.color,
+                    });
+                }
+                pen_x += glyph.advance_width;
+            }
+        }
+        quads
+    }
+
+    fn cached_glyph(
+        &mut self,
+        font_data: &TtfFontData,
+        font_id: u64,
+        font_size: u32,
+        ch: char,
+    ) -> CachedGlyph {
+        let key = GlyphKey {
+            font_id,
+            font_size,
+            ch,
+        };
+        if let Some(glyph) = self.glyph_cache.get(&key) {
+            return glyph.clone();
+        }
+
+        let (metrics, bitmap) = font_data.font().rasterize(ch, font_size as f32);
+        let mut glyph = CachedGlyph {
+            advance_width: metrics.advance_width,
+            xmin: metrics.xmin,
+            ymin: metrics.ymin,
+            width: metrics.width as u32,
+            height: metrics.height as u32,
+            page_index: 0,
+            rect: None,
+        };
+
+        if metrics.width > 0 && metrics.height > 0 && !bitmap.is_empty() {
+            let (page_index, rect) =
+                self.allocate_glyph(metrics.width as u32, metrics.height as u32);
+            self.glyph_pages[page_index].write_alpha_rect(rect, &bitmap);
+            glyph.page_index = page_index;
+            glyph.rect = Some(rect);
+        }
+
+        self.glyph_cache.insert(key, glyph.clone());
+        glyph
+    }
+
+    fn allocate_glyph(&mut self, width: u32, height: u32) -> (usize, AtlasRegionRect) {
+        for (index, page) in self.glyph_pages.iter_mut().enumerate() {
+            if let Some(rect) = page.allocate(width, height) {
+                return (index, rect);
+            }
+        }
+
+        let id = self.next_glyph_page_id;
+        self.next_glyph_page_id += 1;
+        let mut page = GlyphAtlasPage::new(id, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE);
+        let rect = page
+            .allocate(width, height)
+            .expect("fresh glyph atlas page should fit first glyph");
+        self.glyph_pages.push(page);
+        (self.glyph_pages.len() - 1, rect)
     }
 }
 
