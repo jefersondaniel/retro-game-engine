@@ -32,6 +32,7 @@ Review for:
 - Scope gaps between parent and children.
 - Public API, dependency, format, or invariant choices hidden in prose instead of gated.
 - Proposed approach that conflicts with the constitution or guide.
+- Game-facing APIs or examples that ignore applicable developer-ergonomics patterns, especially tuple-heavy math values, verbose mutable initialization, unclear generic transform methods, boolean traps, or names that hide common intent.
 - Missing decomposition for large or mixed-responsibility Rust source, including missed application of `spec/patterns/split-large-source-files.md`.
 - Verification that is vague, incomplete, or not runnable.
 

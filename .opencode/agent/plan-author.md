@@ -29,6 +29,7 @@ Rules:
 - Cite guide sections where they support the plan.
 - Keep reversible implementation details in `Proposed Approach`.
 - Use external engine reference-research notes as advisory input only. Cite useful upstream lessons, but do not let them override the constitution, approved locked decisions, or `spec/references/game-engine-guide.md`.
+- For game-facing APIs and examples, apply `spec/patterns/readable-game-facing-api.md` when relevant: prefer named math/domain types, intent-revealing methods, and builder-style initialization over tuple-heavy or assignment-heavy call sites.
 - If the plan touches large or mixed-responsibility Rust source, include decomposition steps and cite `spec/patterns/split-large-source-files.md`.
 - Include concrete verification steps.
 
