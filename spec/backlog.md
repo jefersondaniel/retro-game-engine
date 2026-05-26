@@ -42,9 +42,9 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Advanced 2D Renderer Features
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md)
-- Deferred because: Plans `0005` and `0006` consume atlas-region animation and TTF HUD text, but other renderer primitives remain intentionally unplanned.
-- Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, cameras, runtime atlas packing, or batching beyond shared spritesheet/glyph texture reuse.
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0008-renderer-quad-batching.md`](plans/0008-renderer-quad-batching.md)
+- Deferred because: Plan `0008` consumes basic contiguous textured-quad batching for sprites, atlas regions, and glyphs, but other renderer primitives and advanced batching strategies remain intentionally unplanned.
+- Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, cameras, runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, or deeper native/mobile/libretro renderer integration.
 - Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, and reuse the shared render-quad path for future bitmap fonts where possible.
 
 ### Viewport and Backing-Store Oversampling

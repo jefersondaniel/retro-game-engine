@@ -11,9 +11,10 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, Weak};
 
 use crate::text::{
-    render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit, TextItem, TextMutation,
+    prepare_text_glyphs, render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
+    TextItem, TextMutation,
 };
-use crate::{Font, Image, ImageData, Result, TtfFontData};
+use crate::{Font, Image, ImageData, ImageSnapshot, Result, TtfFontData};
 
 #[derive(Clone)]
 pub struct Atlas {
@@ -200,6 +201,11 @@ impl ItemId {
     pub fn raw(self) -> u64 {
         self.0
     }
+
+    #[doc(hidden)]
+    pub fn from_raw_for_tests(id: u64) -> Self {
+        Self(id)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -299,8 +305,7 @@ pub struct RenderQuad {
 #[derive(Debug, Clone)]
 pub enum RenderTexture {
     Image {
-        image: Image,
-        data: ImageData,
+        snapshot: ImageSnapshot,
         filter: TextureFilter,
     },
     GlyphAtlas {
@@ -309,7 +314,7 @@ pub enum RenderTexture {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureFilter {
     Nearest,
     Linear,
@@ -322,6 +327,24 @@ pub struct GlyphAtlasTexture {
     pub width: u32,
     pub height: u32,
     pub pixels: Arc<[u8]>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RenderStats {
+    pub extracted_quads: u32,
+    pub batches: u32,
+    pub draw_calls: u32,
+    pub texture_uploads: u32,
+    pub buffer_uploads: u32,
+    pub uploaded_vertex_bytes: u32,
+    pub path: RenderPath,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RenderPath {
+    #[default]
+    DynamicVertex,
+    Advanced,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -351,6 +374,8 @@ pub struct Renderer {
     glyph_cache: HashMap<GlyphKey, CachedGlyph>,
     glyph_pages: Vec<GlyphAtlasPage>,
     next_glyph_page_id: u64,
+    render_order: Vec<OrderedItem>,
+    render_order_dirty: bool,
     _not_send_sync: PhantomData<Rc<()>>,
 }
 
@@ -368,6 +393,8 @@ impl Renderer {
             glyph_cache: HashMap::new(),
             glyph_pages: Vec::new(),
             next_glyph_page_id: 1,
+            render_order: Vec::new(),
+            render_order_dirty: true,
             _not_send_sync: PhantomData,
         })
     }
@@ -415,6 +442,7 @@ impl Renderer {
         let id = LayerId(self.next_layer_id);
         self.next_layer_id += 1;
         self.layers.insert(id, Layer { config });
+        self.render_order_dirty = true;
         Ok(id)
     }
 
@@ -422,6 +450,7 @@ impl Renderer {
         if self.layers.remove(&layer).is_some() {
             self.sprites.retain(|_, sprite| sprite.layer != layer);
             self.texts.retain(|_, text| text.layer != layer);
+            self.render_order_dirty = true;
         }
         Ok(())
     }
@@ -451,6 +480,7 @@ impl Renderer {
                 insertion_order,
             },
         );
+        self.render_order_dirty = true;
         Ok(id)
     }
 
@@ -465,6 +495,7 @@ impl Renderer {
         }
         if let Some(z) = mutation.z {
             sprite.z = z;
+            self.render_order_dirty = true;
         }
         if let Some(position) = mutation.position {
             sprite.position = position;
@@ -496,6 +527,7 @@ impl Renderer {
         self.next_insertion_order += 1;
         self.texts
             .insert(id, TextItem::from_init(init, insertion_order));
+        self.render_order_dirty = true;
         Ok(id)
     }
 
@@ -519,6 +551,7 @@ impl Renderer {
         }
         if let Some(z) = mutation.z {
             text.z = z;
+            self.render_order_dirty = true;
         }
         if let Some(position) = mutation.position {
             text.position = position;
@@ -533,8 +566,10 @@ impl Renderer {
     }
 
     pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
-        self.sprites.remove(&item);
-        self.texts.remove(&item);
+        let removed = self.sprites.remove(&item).is_some() || self.texts.remove(&item).is_some();
+        if removed {
+            self.render_order_dirty = true;
+        }
         Ok(())
     }
 
@@ -608,58 +643,76 @@ impl Renderer {
     #[doc(hidden)]
     pub fn render_quads(&mut self) -> Vec<RenderQuad> {
         let mut quads = Vec::new();
+        self.render_quads_into(&mut quads);
+        quads
+    }
 
-        for (item, sprite) in &self.sprites {
-            let Some(layer) = self.layers.get(&sprite.layer) else {
+    #[doc(hidden)]
+    pub fn render_quads_into(&mut self, quads: &mut Vec<RenderQuad>) {
+        quads.clear();
+        self.rebuild_render_order_if_dirty();
+
+        let render_order = self.render_order.clone();
+        for ordered in &render_order {
+            let OrderedItemKind::Text(item) = ordered.kind else {
                 continue;
             };
-            let Some((image, image_data, source_rect)) = render_source(&sprite.source) else {
+            let Some(text) = self.texts.get(&item) else {
                 continue;
             };
-            quads.push((
-                layer.config.priority,
-                sprite.z,
-                sprite.insertion_order,
-                0,
-                RenderQuad {
-                    item: *item,
-                    texture: RenderTexture::Image {
-                        image,
-                        data: image_data,
-                        filter: TextureFilter::Nearest,
-                    },
-                    source_rect,
-                    position: sprite.position,
-                    size: (
-                        source_rect.width as f32 * sprite.scale,
-                        source_rect.height as f32 * sprite.scale,
-                    ),
-                    color_mod: sprite.color_mod,
-                },
-            ));
+            if !self.layers.contains_key(&text.layer) {
+                continue;
+            }
+            prepare_text_glyphs(
+                text,
+                &mut self.glyph_cache,
+                &mut self.glyph_pages,
+                &mut self.next_glyph_page_id,
+            );
+        }
+        for page in &mut self.glyph_pages {
+            page.finish_snapshot();
         }
 
-        let texts = self
-            .texts
-            .iter()
-            .map(|(item, text)| (*item, text.clone()))
-            .collect::<Vec<_>>();
-        for (item, text) in texts {
-            let Some(layer) = self.layers.get(&text.layer) else {
-                continue;
-            };
-            let priority = layer.config.priority;
-            let z = text.z;
-            let insertion_order = text.insertion_order;
-            for (glyph_order, quad) in self.render_text_quads(item, &text).into_iter().enumerate() {
-                quads.push((priority, z, insertion_order, glyph_order as u64, quad));
+        for ordered in render_order {
+            match ordered.kind {
+                OrderedItemKind::Sprite(item) => {
+                    let Some(sprite) = self.sprites.get(&item) else {
+                        continue;
+                    };
+                    if !self.layers.contains_key(&sprite.layer) {
+                        continue;
+                    }
+                    let Some((snapshot, source_rect)) = render_source_snapshot(&sprite.source)
+                    else {
+                        continue;
+                    };
+                    quads.push(RenderQuad {
+                        item,
+                        texture: RenderTexture::Image {
+                            snapshot,
+                            filter: TextureFilter::Nearest,
+                        },
+                        source_rect,
+                        position: sprite.position,
+                        size: (
+                            source_rect.width as f32 * sprite.scale,
+                            source_rect.height as f32 * sprite.scale,
+                        ),
+                        color_mod: sprite.color_mod,
+                    });
+                }
+                OrderedItemKind::Text(item) => {
+                    let Some(text) = self.texts.get(&item).cloned() else {
+                        continue;
+                    };
+                    if !self.layers.contains_key(&text.layer) {
+                        continue;
+                    }
+                    quads.extend(self.render_text_quads(item, &text));
+                }
             }
         }
-
-        quads.sort_by_key(|(priority, z, insertion_order, glyph_order, _)| {
-            (*priority, *z, *insertion_order, *glyph_order)
-        });
-        quads.into_iter().map(|(_, _, _, _, quad)| quad).collect()
     }
 
     fn render_text_quads(&mut self, item: ItemId, text: &TextItem) -> Vec<RenderQuad> {
@@ -671,6 +724,50 @@ impl Renderer {
             &mut self.next_glyph_page_id,
         )
     }
+
+    fn rebuild_render_order_if_dirty(&mut self) {
+        if !self.render_order_dirty {
+            return;
+        }
+        self.render_order.clear();
+        self.render_order
+            .extend(self.sprites.iter().filter_map(|(item, sprite)| {
+                let layer = self.layers.get(&sprite.layer)?;
+                Some(OrderedItem {
+                    priority: layer.config.priority,
+                    z: sprite.z,
+                    insertion_order: sprite.insertion_order,
+                    kind: OrderedItemKind::Sprite(*item),
+                })
+            }));
+        self.render_order
+            .extend(self.texts.iter().filter_map(|(item, text)| {
+                let layer = self.layers.get(&text.layer)?;
+                Some(OrderedItem {
+                    priority: layer.config.priority,
+                    z: text.z,
+                    insertion_order: text.insertion_order,
+                    kind: OrderedItemKind::Text(*item),
+                })
+            }));
+        self.render_order
+            .sort_by_key(|item| (item.priority, item.z, item.insertion_order));
+        self.render_order_dirty = false;
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct OrderedItem {
+    priority: i32,
+    z: i32,
+    insertion_order: u64,
+    kind: OrderedItemKind,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum OrderedItemKind {
+    Sprite(ItemId),
+    Text(ItemId),
 }
 
 fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegionRect)> {
@@ -689,6 +786,24 @@ fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegion
             let image = region.source_image().clone();
             let image_data = image.ready_data()?;
             Some((image, image_data, region.rect()))
+        }
+    }
+}
+
+fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, AtlasRegionRect)> {
+    match source {
+        SpriteSource::Image(image) => {
+            let snapshot = image.ready_snapshot()?;
+            let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
+            Some((snapshot, source_rect))
+        }
+        SpriteSource::AtlasRegion(region) => {
+            region.validate_if_possible();
+            if !region.is_ready() {
+                return None;
+            }
+            let snapshot = region.source_image().ready_snapshot()?;
+            Some((snapshot, region.rect()))
         }
     }
 }

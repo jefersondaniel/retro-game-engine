@@ -758,7 +758,11 @@ ctx.renderer.update_palette_variant(&team_red, new_red_palette)?;
 
 ### 3.2 Updating Items — Typed Mutations
 
-Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is RGBA, atlas-backed, or palette-backed; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer.
+Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is RGBA, atlas-backed, or palette-backed; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer and host runner.
+
+The renderer extracts an ordered stream of textured `RenderQuad`s for simple 2D work. OpenGL-family hosts may coalesce adjacent compatible quads into one draw submission, but they do not reorder non-contiguous quads by texture or state. The retained draw order remains `(layer.priority, item.z, insertion_order, glyph_order)` for extraction; batching is a submission optimization over that order.
+
+Read-only render statistics are observational diagnostics. They can report aggregate counts such as extracted quads, batches, draw calls, texture uploads, buffer uploads, uploaded vertex bytes, and selected path class for the most recently completed host render. They are not batching controls, are not stable performance guarantees, and games should not use them to steer backend policy.
 
 ```rust
 // Sprite
@@ -795,6 +799,7 @@ renderer.set_layer_transform(layer_id, transform)?;
 - Palette-backed sprites share the same transform/blend/clip logic as RGBA sprites.
 - Palette operations stay on `PaletteVariant` handles; sprite items just point at a drawable source.
 - The renderer can batch/optimize internally if desired.
+- Public render stats observe batching after the fact; game code does not control batch keys, chunk sizes, upload policy, or capability paths.
 - Game code stays simple and readable.
 
 ### 3.3 Atlases

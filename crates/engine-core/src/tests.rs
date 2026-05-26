@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::*;
@@ -136,6 +137,7 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
         frame: 0,
         dt: Duration::ZERO,
         input: &input,
+        render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,
         audio: &mut audio,
@@ -667,6 +669,54 @@ fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
     assert!(renderer.render_sprites().is_empty());
     renderer.prepare()?;
     assert_eq!(renderer.render_sprites().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(image.clone()), SpriteInit::new(layer))?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads.len(), 2);
+    let RenderTexture::Image { snapshot: a, .. } = &quads[0].texture else {
+        panic!("sprite should render from an image snapshot");
+    };
+    let RenderTexture::Image { snapshot: b, .. } = &quads[1].texture else {
+        panic!("sprite should render from an image snapshot");
+    };
+    assert_eq!(a.id, b.id);
+    assert!(Arc::ptr_eq(&a.pixels, &b.pixels));
+    Ok(())
+}
+
+#[test]
+fn text_glyphs_share_final_page_snapshot_across_items() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new("AB", font.clone(), 24, layer))?;
+    renderer.create_text(TextInit::new("CD", font, 24, layer))?;
+
+    let quads = renderer.render_quads();
+    assert!(quads.len() >= 4);
+    let mut page = None;
+    for quad in &quads {
+        let RenderTexture::GlyphAtlas {
+            page: glyph_page, ..
+        } = &quad.texture
+        else {
+            panic!("text should render from glyph atlas pages");
+        };
+        if let Some((id, version)) = page {
+            assert_eq!((glyph_page.id, glyph_page.version), (id, version));
+        } else {
+            page = Some((glyph_page.id, glyph_page.version));
+        }
+    }
     Ok(())
 }
 

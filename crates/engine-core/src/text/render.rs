@@ -9,8 +9,7 @@ use std::collections::HashMap;
 
 use crate::renderer::{AtlasRegionRect, ItemId, RenderQuad, RenderTexture};
 use crate::text::{
-    layout_text, CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextItem, TextSnap,
-    GLYPH_ATLAS_SIZE,
+    CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextItem, TextSnap, GLYPH_ATLAS_SIZE,
 };
 use crate::TtfFontData;
 
@@ -24,7 +23,7 @@ pub(crate) fn render_text_quads(
     let Some(font_data) = text.font.ready_data() else {
         return Vec::new();
     };
-    let lines = layout_text(&font_data, &text.text, text.font_size, text.options);
+    let lines = text.layout_lines(&font_data);
     let line_metrics = font_data
         .font()
         .horizontal_line_metrics(text.font_size as f32);
@@ -86,6 +85,31 @@ pub(crate) fn render_text_quads(
         }
     }
     quads
+}
+
+pub(crate) fn prepare_text_glyphs(
+    text: &TextItem,
+    glyph_cache: &mut HashMap<GlyphKey, CachedGlyph>,
+    glyph_pages: &mut Vec<GlyphAtlasPage>,
+    next_glyph_page_id: &mut u64,
+) {
+    let Some(font_data) = text.font.ready_data() else {
+        return;
+    };
+    let lines = text.layout_lines(&font_data);
+    for line in &lines {
+        for ch in line.text.chars() {
+            cached_glyph(
+                glyph_cache,
+                glyph_pages,
+                next_glyph_page_id,
+                &font_data,
+                text.font.id(),
+                text.font_size,
+                ch,
+            );
+        }
+    }
 }
 
 fn snap_position(snap: TextSnap, position: (f32, f32)) -> (f32, f32) {

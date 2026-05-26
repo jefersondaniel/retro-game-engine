@@ -4,9 +4,12 @@
 //! draws. It owns shader setup, texture caching, and sprite source-rect UV math;
 //! framework renderer state remains in `engine-core`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use engine_core::{RenderQuad, RenderTexture, Renderer, TextureFilter};
+use engine_core::{RenderStats, Renderer, TextureFilter};
+use engine_gl::{
+    build_quad_batches, BatchTexture, GlCapabilities, RenderPathStats, FLOATS_PER_VERTEX,
+};
 use js_sys::Float32Array;
 use wasm_bindgen::JsCast;
 use web_sys::{
@@ -20,17 +23,17 @@ pub(crate) struct BrowserGl {
     gl: WebGlRenderingContext,
     program: WebGlProgram,
     vertex_buffer: WebGlBuffer,
+    vertex_buffer_capacity_bytes: usize,
     position_location: u32,
     tex_coord_location: u32,
+    color_location: u32,
     resolution_uniform: WebGlUniformLocation,
-    color_uniform: WebGlUniformLocation,
-    image_textures: HashMap<u64, WebGlTexture>,
-    glyph_textures: HashMap<u64, GlyphTexture>,
+    image_textures: HashMap<(u64, TextureFilter), WebGlTexture>,
+    glyph_textures: HashMap<(u64, TextureFilter), GlyphTexture>,
 }
 
 struct GlyphTexture {
     version: u64,
-    filter: TextureFilter,
     texture: WebGlTexture,
 }
 
@@ -56,14 +59,17 @@ impl BrowserGl {
             r#"
             attribute vec2 a_position;
             attribute vec2 a_tex_coord;
+            attribute vec4 a_color;
             uniform vec2 u_resolution;
             varying vec2 v_tex_coord;
+            varying vec4 v_color;
 
             void main() {
                 vec2 zero_to_one = a_position / u_resolution;
                 vec2 clip = zero_to_one * 2.0 - 1.0;
                 gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
                 v_tex_coord = a_tex_coord;
+                v_color = a_color;
             }
             "#,
         )?;
@@ -74,11 +80,11 @@ impl BrowserGl {
             precision mediump float;
 
             uniform sampler2D u_texture;
-            uniform vec4 u_color;
             varying vec2 v_tex_coord;
+            varying vec4 v_color;
 
             void main() {
-                gl_FragColor = texture2D(u_texture, v_tex_coord) * u_color;
+                gl_FragColor = texture2D(u_texture, v_tex_coord) * v_color;
             }
             "#,
         )?;
@@ -88,8 +94,8 @@ impl BrowserGl {
             .ok_or_else(|| anyhow::anyhow!("failed to create sprite vertex buffer"))?;
         let position_location = attrib_location(&gl, &program, "a_position")?;
         let tex_coord_location = attrib_location(&gl, &program, "a_tex_coord")?;
+        let color_location = attrib_location(&gl, &program, "a_color")?;
         let resolution_uniform = uniform_location(&gl, &program, "u_resolution")?;
-        let color_uniform = uniform_location(&gl, &program, "u_color")?;
 
         gl.use_program(Some(&program));
         gl.enable(WebGlRenderingContext::BLEND);
@@ -102,21 +108,24 @@ impl BrowserGl {
             gl,
             program,
             vertex_buffer,
+            vertex_buffer_capacity_bytes: 0,
             position_location,
             tex_coord_location,
+            color_location,
             resolution_uniform,
-            color_uniform,
             image_textures: HashMap::new(),
             glyph_textures: HashMap::new(),
         })
     }
 
-    pub(crate) fn render(&mut self, renderer: &mut Renderer) -> anyhow::Result<()> {
+    pub(crate) fn render(&mut self, renderer: &mut Renderer) -> anyhow::Result<RenderStats> {
         self.clear(renderer.clear_color());
         let quads = renderer.render_quads();
         if quads.is_empty() {
-            return Ok(());
+            self.prune_textures(&HashSet::new(), &HashSet::new());
+            return Ok(RenderStats::default());
         }
+        let frame = build_quad_batches(&quads, GlCapabilities::fallback());
 
         self.gl.use_program(Some(&self.program));
         self.gl.bind_buffer(
@@ -125,7 +134,8 @@ impl BrowserGl {
         );
         self.gl.enable_vertex_attrib_array(self.position_location);
         self.gl.enable_vertex_attrib_array(self.tex_coord_location);
-        let stride = 4 * std::mem::size_of::<f32>() as i32;
+        self.gl.enable_vertex_attrib_array(self.color_location);
+        let stride = (FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
         self.gl.vertex_attrib_pointer_with_i32(
             self.position_location,
             2,
@@ -142,16 +152,59 @@ impl BrowserGl {
             stride,
             2 * std::mem::size_of::<f32>() as i32,
         );
+        self.gl.vertex_attrib_pointer_with_i32(
+            self.color_location,
+            4,
+            WebGlRenderingContext::FLOAT,
+            false,
+            stride,
+            4 * std::mem::size_of::<f32>() as i32,
+        );
         self.gl.uniform2f(
             Some(&self.resolution_uniform),
             self.gl.drawing_buffer_width() as f32,
             self.gl.drawing_buffer_height() as f32,
         );
 
-        for quad in &quads {
-            self.draw_quad(quad)?;
+        self.upload_vertices(&frame.vertices);
+        let mut texture_uploads = 0;
+        let mut live_images = HashSet::new();
+        let mut live_glyphs = HashSet::new();
+        for batch in &frame.batches {
+            match &batch.texture {
+                BatchTexture::Image(snapshot) => {
+                    live_images.insert((snapshot.id, batch.key.filter));
+                }
+                BatchTexture::GlyphAtlas(page) => {
+                    live_glyphs.insert((page.id, batch.key.filter));
+                }
+            }
+            let (texture, uploaded) =
+                self.ensure_batch_texture(&batch.texture, batch.key.filter)?;
+            if uploaded {
+                texture_uploads += 1;
+            }
+            self.gl
+                .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
+            self.gl.draw_arrays(
+                WebGlRenderingContext::TRIANGLES,
+                batch.start_vertex as i32,
+                batch.vertex_count as i32,
+            );
         }
-        Ok(())
+        self.prune_textures(&live_images, &live_glyphs);
+        Ok(RenderStats {
+            extracted_quads: frame.stats.extracted_quads,
+            batches: frame.stats.batches,
+            draw_calls: frame.stats.draw_calls,
+            texture_uploads,
+            buffer_uploads: frame.stats.buffer_uploads,
+            uploaded_vertex_bytes: frame.stats.uploaded_vertex_bytes,
+            path: match frame.stats.path {
+                RenderPathStats::DynamicVertex => engine_core::RenderPath::DynamicVertex,
+                RenderPathStats::Advanced => engine_core::RenderPath::Advanced,
+            },
+        })
     }
 
     fn clear(&self, color: engine_core::Color) {
@@ -165,96 +218,64 @@ impl BrowserGl {
         self.gl.clear(WebGlRenderingContext::COLOR_BUFFER_BIT);
     }
 
-    fn draw_quad(&mut self, quad: &RenderQuad) -> anyhow::Result<()> {
-        let texture = self.ensure_texture(quad)?;
-        let (width, height) = texture_dimensions(&quad.texture);
-        let x = quad.position.0;
-        let y = quad.position.1;
-        let w = quad.size.0;
-        let h = quad.size.1;
-        let u0 = quad.source_rect.x as f32 / width as f32;
-        let v0 = quad.source_rect.y as f32 / height as f32;
-        let u1 = (quad.source_rect.x + quad.source_rect.width) as f32 / width as f32;
-        let v1 = (quad.source_rect.y + quad.source_rect.height) as f32 / height as f32;
-        let vertices: [f32; 24] = [
-            x,
-            y,
-            u0,
-            v0,
-            x + w,
-            y,
-            u1,
-            v0,
-            x,
-            y + h,
-            u0,
-            v1,
-            x,
-            y + h,
-            u0,
-            v1,
-            x + w,
-            y,
-            u1,
-            v0,
-            x + w,
-            y + h,
-            u1,
-            v1,
-        ];
-
-        self.gl
-            .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
-        self.gl.uniform4f(
-            Some(&self.color_uniform),
-            quad.color_mod.r,
-            quad.color_mod.g,
-            quad.color_mod.b,
-            quad.color_mod.a,
-        );
-
-        let vertex_array = unsafe { Float32Array::view(&vertices) };
-        self.gl.buffer_data_with_array_buffer_view(
+    fn upload_vertices(&mut self, vertices: &[f32]) {
+        let used_bytes = std::mem::size_of_val(vertices);
+        if used_bytes > self.vertex_buffer_capacity_bytes {
+            self.gl.buffer_data_with_i32(
+                WebGlRenderingContext::ARRAY_BUFFER,
+                used_bytes as i32,
+                WebGlRenderingContext::STREAM_DRAW,
+            );
+            self.vertex_buffer_capacity_bytes = used_bytes;
+        }
+        let vertex_array = unsafe { Float32Array::view(vertices) };
+        self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
             WebGlRenderingContext::ARRAY_BUFFER,
+            0,
             &vertex_array,
-            WebGlRenderingContext::STREAM_DRAW,
         );
-        self.gl.draw_arrays(WebGlRenderingContext::TRIANGLES, 0, 6);
-        Ok(())
     }
 
-    fn ensure_texture(&mut self, quad: &RenderQuad) -> anyhow::Result<WebGlTexture> {
-        match &quad.texture {
-            RenderTexture::Image {
-                image,
-                data,
-                filter,
-            } => {
-                let id = image.id();
-                if !self.image_textures.contains_key(&id) {
-                    let texture = self.create_texture(*filter)?;
-                    let (width, height) = data.dimensions();
-                    self.upload_texture(&texture, width, height, data.pixels(), "sprite texture")?;
-                    self.image_textures.insert(id, texture);
+    fn ensure_batch_texture(
+        &mut self,
+        texture: &BatchTexture,
+        filter: TextureFilter,
+    ) -> anyhow::Result<(WebGlTexture, bool)> {
+        match texture {
+            BatchTexture::Image(snapshot) => {
+                let key = (snapshot.id, filter);
+                let mut uploaded = false;
+                if !self.image_textures.contains_key(&key) {
+                    let texture = self.create_texture(filter)?;
+                    self.upload_texture(
+                        &texture,
+                        snapshot.width,
+                        snapshot.height,
+                        snapshot.pixels.as_ref(),
+                        "sprite texture",
+                    )?;
+                    self.image_textures.insert(key, texture);
+                    uploaded = true;
                 }
                 self.image_textures
-                    .get(&id)
+                    .get(&key)
                     .cloned()
+                    .map(|texture| (texture, uploaded))
                     .ok_or_else(|| anyhow::anyhow!("image texture cache insert failed"))
             }
-            RenderTexture::GlyphAtlas { page, filter } => {
+            BatchTexture::GlyphAtlas(page) => {
+                let key = (page.id, filter);
                 let needs_upload = self
                     .glyph_textures
-                    .get(&page.id)
-                    .map(|cached| cached.version != page.version || cached.filter != *filter)
+                    .get(&key)
+                    .map(|cached| cached.version != page.version)
                     .unwrap_or(true);
                 if needs_upload {
                     let texture = self
                         .glyph_textures
-                        .get(&page.id)
-                        .filter(|cached| cached.filter == *filter)
+                        .get(&key)
                         .map(|cached| cached.texture.clone())
-                        .unwrap_or(self.create_texture(*filter)?);
+                        .unwrap_or(self.create_texture(filter)?);
                     self.upload_texture(
                         &texture,
                         page.width,
@@ -263,20 +284,44 @@ impl BrowserGl {
                         "glyph atlas texture",
                     )?;
                     self.glyph_textures.insert(
-                        page.id,
+                        key,
                         GlyphTexture {
                             version: page.version,
-                            filter: *filter,
                             texture,
                         },
                     );
                 }
                 self.glyph_textures
-                    .get(&page.id)
+                    .get(&key)
                     .map(|cached| cached.texture.clone())
+                    .map(|texture| (texture, needs_upload))
                     .ok_or_else(|| anyhow::anyhow!("glyph texture cache insert failed"))
             }
         }
+    }
+
+    fn prune_textures(
+        &mut self,
+        live_images: &HashSet<(u64, TextureFilter)>,
+        live_glyphs: &HashSet<(u64, TextureFilter)>,
+    ) {
+        let gl = &self.gl;
+        self.image_textures.retain(|key, texture| {
+            if live_images.contains(key) {
+                true
+            } else {
+                gl.delete_texture(Some(texture));
+                false
+            }
+        });
+        self.glyph_textures.retain(|key, cached| {
+            if live_glyphs.contains(key) {
+                true
+            } else {
+                gl.delete_texture(Some(&cached.texture));
+                false
+            }
+        });
     }
 
     fn create_texture(&self, filter: TextureFilter) -> anyhow::Result<WebGlTexture> {
@@ -339,13 +384,6 @@ impl BrowserGl {
             )
             .map_err(|error| js_error(&format!("failed to upload {label}"), error))?;
         Ok(())
-    }
-}
-
-fn texture_dimensions(texture: &RenderTexture) -> (u32, u32) {
-    match texture {
-        RenderTexture::Image { data, .. } => data.dimensions(),
-        RenderTexture::GlyphAtlas { page, .. } => (page.width, page.height),
     }
 }
 

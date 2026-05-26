@@ -15,21 +15,22 @@ static NEXT_IMAGE_ID: AtomicU64 = AtomicU64::new(1);
 #[derive(Clone)]
 pub struct Image {
     id: u64,
-    state: Arc<Mutex<AssetState<ImageData>>>,
+    state: Arc<Mutex<ImageState>>,
 }
 
 impl Image {
     pub(crate) fn loading() -> Self {
         Self {
             id: NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
-            state: Arc::new(Mutex::new(AssetState::Loading)),
+            state: Arc::new(Mutex::new(ImageState::Loading)),
         }
     }
 
     pub(crate) fn ready(data: ImageData) -> Self {
+        let id = NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed);
         Self {
-            id: NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
-            state: Arc::new(Mutex::new(AssetState::Ready(data))),
+            id,
+            state: Arc::new(Mutex::new(ImageState::Ready(ImagePayload::new(id, data)))),
         }
     }
 
@@ -40,45 +41,54 @@ impl Image {
     pub fn is_ready(&self) -> bool {
         matches!(
             *self.state.lock().expect("image state lock poisoned"),
-            AssetState::Ready(_)
+            ImageState::Ready(_)
         )
     }
 
     pub fn dimensions(&self) -> Option<(u32, u32)> {
         match &*self.state.lock().expect("image state lock poisoned") {
-            AssetState::Installing(data) | AssetState::Ready(data) => Some(data.dimensions()),
-            AssetState::Loading | AssetState::Failed(_) => None,
+            ImageState::Installing(data) => Some(data.dimensions()),
+            ImageState::Ready(payload) => Some(payload.data.dimensions()),
+            ImageState::Loading | ImageState::Failed(_) => None,
         }
     }
 
     pub(crate) fn ready_data(&self) -> Option<ImageData> {
         match &*self.state.lock().expect("image state lock poisoned") {
-            AssetState::Ready(data) => Some(data.clone()),
-            AssetState::Loading | AssetState::Installing(_) | AssetState::Failed(_) => None,
+            ImageState::Ready(payload) => Some(payload.data.clone()),
+            ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_) => None,
+        }
+    }
+
+    pub fn ready_snapshot(&self) -> Option<ImageSnapshot> {
+        match &*self.state.lock().expect("image state lock poisoned") {
+            ImageState::Ready(payload) => Some(payload.snapshot.clone()),
+            ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_) => None,
         }
     }
 
     pub fn error(&self) -> Option<String> {
         match &*self.state.lock().expect("image state lock poisoned") {
-            AssetState::Failed(error) => Some(error.clone()),
-            AssetState::Loading | AssetState::Installing(_) | AssetState::Ready(_) => None,
+            ImageState::Failed(error) => Some(error.clone()),
+            ImageState::Loading | ImageState::Installing(_) | ImageState::Ready(_) => None,
         }
     }
 
     pub(crate) fn set_installing(&self, data: ImageData) {
-        *self.state.lock().expect("image state lock poisoned") = AssetState::Installing(data);
+        *self.state.lock().expect("image state lock poisoned") = ImageState::Installing(data);
     }
 
     pub(crate) fn finish_installing(&self) {
         let mut state = self.state.lock().expect("image state lock poisoned");
-        let AssetState::Installing(data) = &*state else {
-            return;
+        let previous = std::mem::replace(&mut *state, ImageState::Loading);
+        *state = match previous {
+            ImageState::Installing(data) => ImageState::Ready(ImagePayload::new(self.id, data)),
+            other => other,
         };
-        *state = AssetState::Ready(data.clone());
     }
 
     pub(crate) fn set_failed(&self, error: String) {
-        *self.state.lock().expect("image state lock poisoned") = AssetState::Failed(error);
+        *self.state.lock().expect("image state lock poisoned") = ImageState::Failed(error);
     }
 }
 
@@ -91,11 +101,41 @@ impl fmt::Debug for Image {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum AssetState<T> {
+enum ImageState {
     Loading,
-    Installing(T),
-    Ready(T),
+    Installing(ImageData),
+    Ready(ImagePayload),
     Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ImagePayload {
+    data: ImageData,
+    snapshot: ImageSnapshot,
+}
+
+impl ImagePayload {
+    fn new(id: u64, data: ImageData) -> Self {
+        let (width, height) = data.dimensions();
+        let pixels = Arc::from(data.pixels().to_vec().into_boxed_slice());
+        Self {
+            data,
+            snapshot: ImageSnapshot {
+                id,
+                width,
+                height,
+                pixels,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImageSnapshot {
+    pub id: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Arc<[u8]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

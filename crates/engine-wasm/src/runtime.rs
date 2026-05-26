@@ -12,7 +12,7 @@ use std::time::Duration;
 use engine_core::host::{GameAdapter, HostAdapter};
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver, LoadRequestRx,
-    Renderer, RendererConfig, SampledInputs, ViewportConfig,
+    RenderStats, Renderer, RendererConfig, SampledInputs, ViewportConfig,
 };
 use wasm_bindgen::prelude::Closure;
 
@@ -52,6 +52,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         frame: 0,
         dt: Duration::ZERO,
         input: &input,
+        render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,
         audio: &mut audio,
@@ -70,6 +71,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         input_resolver,
         input,
         host_effects,
+        render_stats: RenderStats::default(),
         gl,
         frame: 0,
         last_timestamp_ms: None,
@@ -91,6 +93,7 @@ struct WasmRuntime<G: Game> {
     input_resolver: InputResolver,
     input: SampledInputs,
     host_effects: Vec<HostEffect>,
+    render_stats: RenderStats,
     gl: BrowserGl,
     frame: u64,
     last_timestamp_ms: Option<f64>,
@@ -124,6 +127,7 @@ impl<G: Game> WasmRuntime<G> {
             frame: self.frame,
             dt,
             input: &self.input,
+            render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
@@ -132,7 +136,7 @@ impl<G: Game> WasmRuntime<G> {
         self.adapter.frame(&mut ctx)?;
         drop(ctx);
 
-        self.gl.render(&mut self.renderer)?;
+        self.render_stats = self.gl.render(&mut self.renderer)?;
 
         if self
             .host_effects

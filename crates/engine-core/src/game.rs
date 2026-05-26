@@ -6,7 +6,9 @@
 
 use std::time::Duration;
 
-use crate::{Assets, Audio, AudioConfig, HostEffect, InputConfig, Renderer, SampledInputs};
+use crate::{
+    Assets, Audio, AudioConfig, HostEffect, InputConfig, RenderStats, Renderer, SampledInputs,
+};
 
 pub type Result<T> = anyhow::Result<T>;
 
@@ -52,6 +54,7 @@ pub struct FrameContext<'a> {
     pub frame: u64,
     pub dt: Duration,
     pub input: &'a SampledInputs,
+    pub render_stats: RenderStats,
     pub assets: &'a mut Assets,
     pub renderer: &'a mut Renderer,
     pub audio: &'a mut Audio,

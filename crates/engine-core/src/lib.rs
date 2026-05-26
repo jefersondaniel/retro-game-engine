@@ -25,7 +25,7 @@ pub use audio::{
 pub use effects::HostEffect;
 pub use font::{Font, FontData, TtfFontData};
 pub use game::{FrameContext, Game, GameConfig, Result};
-pub use image::{Image, ImageData};
+pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
     ActionInputSnapshot, ButtonState, InputBinding, InputConfig, InputResolver, PlayerButton,
     PlayerInputSet, PlayerInputSnapshot, PointerButton, PointerInputSnapshot, PortableControl,
@@ -38,8 +38,9 @@ pub use loading::{
 };
 pub use renderer::{
     Atlas, AtlasRegion, AtlasRegionRect, Color, GlyphAtlasTexture, HandleKind, ItemId, LayerConfig,
-    LayerId, RenderQuad, RenderSprite, RenderTexture, Renderer, RendererConfig, SpriteInit,
-    SpriteMutation, SpriteSource, StaleHandle, TextureFilter, ViewportConfig,
+    LayerId, RenderPath, RenderQuad, RenderSprite, RenderStats, RenderTexture, Renderer,
+    RendererConfig, SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter,
+    ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 

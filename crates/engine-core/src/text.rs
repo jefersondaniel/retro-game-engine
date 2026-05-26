@@ -5,11 +5,12 @@
 //! page data independent from TTF so future bitmap fonts can feed the same
 //! render-quad extraction path.
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 mod render;
 
-pub(crate) use render::render_text_quads;
+pub(crate) use render::{prepare_text_glyphs, render_text_quads};
 
 use crate::renderer::{AtlasRegionRect, Color, GlyphAtlasTexture, LayerId, TextureFilter};
 use crate::{Font, TtfFontData};
@@ -146,6 +147,7 @@ pub(crate) struct TextItem {
     pub(crate) color: Color,
     pub(crate) options: TextOptions,
     pub(crate) insertion_order: u64,
+    pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
 }
 
 impl TextItem {
@@ -160,7 +162,45 @@ impl TextItem {
             color: init.color,
             options: init.options,
             insertion_order,
+            layout_cache: RefCell::new(None),
         }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct TextLayoutCache {
+    key: TextLayoutKey,
+    lines: Vec<GlyphLine>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct TextLayoutKey {
+    text: String,
+    font_id: u64,
+    font_size: u32,
+    max_width: Option<f32>,
+}
+
+impl TextItem {
+    pub(crate) fn layout_lines(&self, font_data: &TtfFontData) -> Vec<GlyphLine> {
+        let key = TextLayoutKey {
+            text: self.text.clone(),
+            font_id: self.font.id(),
+            font_size: self.font_size,
+            max_width: self.options.max_width,
+        };
+        if let Some(cache) = self.layout_cache.borrow().as_ref() {
+            if cache.key == key {
+                return cache.lines.clone();
+            }
+        }
+
+        let lines = layout_text(font_data, &self.text, self.font_size, self.options);
+        *self.layout_cache.borrow_mut() = Some(TextLayoutCache {
+            key,
+            lines: lines.clone(),
+        });
+        lines
     }
 }
 
@@ -197,6 +237,7 @@ pub(crate) struct GlyphAtlasPage {
     cursor_y: u32,
     row_height: u32,
     version: u64,
+    dirty: bool,
     pixels: Vec<u8>,
     snapshot: Arc<[u8]>,
 }
@@ -218,6 +259,7 @@ impl GlyphAtlasPage {
             cursor_y: GLYPH_PADDING,
             row_height: 0,
             version: 0,
+            dirty: false,
             pixels,
             snapshot,
         }
@@ -263,8 +305,16 @@ impl GlyphAtlasPage {
                 self.pixels[dst + 3] = coverage;
             }
         }
+        self.dirty = true;
+    }
+
+    pub(crate) fn finish_snapshot(&mut self) {
+        if !self.dirty {
+            return;
+        }
         self.version += 1;
         self.snapshot = Arc::from(self.pixels.clone().into_boxed_slice());
+        self.dirty = false;
     }
 
     pub(crate) fn texture(&self) -> GlyphAtlasTexture {

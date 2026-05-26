@@ -104,6 +104,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-gl"
+version = "0.1.0"
+dependencies = [
+ "engine-core",
+]
+
+[[package]]
 name = "engine-libretro"
 version = "0.1.0"
 dependencies = [
@@ -133,6 +140,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "engine-core",
+ "engine-gl",
  "js-sys",
  "wasm-bindgen",
  "wasm-bindgen-futures",
