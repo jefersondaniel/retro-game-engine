@@ -84,7 +84,7 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Status: Open
 - Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md)
 - Deferred because: The first input slice focused on wasm keyboard and primary pointer while preserving a compatible player-control shape.
-- Revisit when: Browser Gamepad API, native gamepad, or libretro controller support becomes a runtime goal.
+- Revisit when: Browser host basics are solid and Browser Gamepad API, native gamepad, or libretro controller support becomes a runtime goal.
 - Notes: Resolve host device data into portable controls before game action lookup.
 
 ### Advanced Pointer, Touch, and Cursor Input
