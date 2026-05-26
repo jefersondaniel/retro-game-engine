@@ -5,7 +5,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 pub mod host;
@@ -1125,6 +1125,175 @@ pub enum BackendPlay {
     Suppressed,
 }
 
+#[derive(Clone)]
+pub struct Atlas {
+    image: Image,
+}
+
+impl Atlas {
+    pub fn image(&self) -> &Image {
+        &self.image
+    }
+}
+
+impl fmt::Debug for Atlas {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Atlas").field("image", &self.image).finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtlasRegionRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl AtlasRegionRect {
+    pub fn new(x: u32, y: u32, width: u32, height: u32) -> Result<Self> {
+        if width == 0 || height == 0 {
+            anyhow::bail!("atlas region width and height must be non-zero");
+        }
+        Ok(Self {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+}
+
+#[derive(Clone)]
+pub struct AtlasRegion {
+    inner: Arc<AtlasRegionInner>,
+}
+
+impl AtlasRegion {
+    fn new(atlas: Atlas, rect: AtlasRegionRect) -> Self {
+        let state = if let Some(error) = atlas.image.error() {
+            AtlasRegionState::Failed(format!("atlas source image failed: {error}"))
+        } else if atlas.image.is_ready() {
+            match validate_atlas_rect(rect, atlas.image.dimensions()) {
+                Ok(()) => AtlasRegionState::Ready,
+                Err(error) => AtlasRegionState::Failed(error.to_string()),
+            }
+        } else {
+            AtlasRegionState::Pending
+        };
+
+        Self {
+            inner: Arc::new(AtlasRegionInner {
+                atlas,
+                rect,
+                state: Mutex::new(state),
+            }),
+        }
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(
+            *self.inner.state.lock().expect("atlas region lock poisoned"),
+            AtlasRegionState::Ready
+        )
+    }
+
+    pub fn is_failed(&self) -> bool {
+        matches!(
+            *self.inner.state.lock().expect("atlas region lock poisoned"),
+            AtlasRegionState::Failed(_)
+        )
+    }
+
+    pub fn error(&self) -> Option<String> {
+        match &*self.inner.state.lock().expect("atlas region lock poisoned") {
+            AtlasRegionState::Failed(error) => Some(error.clone()),
+            AtlasRegionState::Pending | AtlasRegionState::Ready => None,
+        }
+    }
+
+    pub fn rect(&self) -> AtlasRegionRect {
+        self.inner.rect
+    }
+
+    fn atlas(&self) -> &Atlas {
+        &self.inner.atlas
+    }
+
+    fn source_image(&self) -> &Image {
+        self.atlas().image()
+    }
+
+    fn validate_if_possible(&self) {
+        let mut state = self.inner.state.lock().expect("atlas region lock poisoned");
+        if !matches!(*state, AtlasRegionState::Pending) {
+            return;
+        }
+
+        if let Some(error) = self.source_image().error() {
+            *state = AtlasRegionState::Failed(format!("atlas source image failed: {error}"));
+            return;
+        }
+
+        if self.source_image().is_ready() {
+            *state = match validate_atlas_rect(self.rect(), self.source_image().dimensions()) {
+                Ok(()) => AtlasRegionState::Ready,
+                Err(error) => AtlasRegionState::Failed(error.to_string()),
+            };
+        }
+    }
+}
+
+impl fmt::Debug for AtlasRegion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AtlasRegion")
+            .field("rect", &self.rect())
+            .field("is_ready", &self.is_ready())
+            .field("is_failed", &self.is_failed())
+            .finish()
+    }
+}
+
+#[derive(Debug)]
+struct AtlasRegionInner {
+    atlas: Atlas,
+    rect: AtlasRegionRect,
+    state: Mutex<AtlasRegionState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum AtlasRegionState {
+    Pending,
+    Ready,
+    Failed(String),
+}
+
+fn validate_atlas_rect(rect: AtlasRegionRect, dimensions: Option<(u32, u32)>) -> Result<()> {
+    let Some((image_width, image_height)) = dimensions else {
+        anyhow::bail!("atlas source image dimensions are unavailable");
+    };
+    let right = rect
+        .x
+        .checked_add(rect.width)
+        .ok_or_else(|| anyhow::anyhow!("atlas region x + width overflows"))?;
+    let bottom = rect
+        .y
+        .checked_add(rect.height)
+        .ok_or_else(|| anyhow::anyhow!("atlas region y + height overflows"))?;
+    if right > image_width || bottom > image_height {
+        anyhow::bail!(
+            "atlas region ({}, {}, {}, {}) exceeds source image bounds {}x{}",
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height,
+            image_width,
+            image_height
+        );
+    }
+    Ok(())
+}
+
 pub trait AudioBackend: 'static {
     fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall>;
 
@@ -1177,6 +1346,7 @@ impl Default for LayerConfig {
 #[derive(Debug, Clone)]
 pub enum SpriteSource {
     Image(Image),
+    AtlasRegion(AtlasRegion),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1240,8 +1410,9 @@ pub struct RenderSprite {
     pub item: ItemId,
     pub image: Image,
     pub image_data: ImageData,
+    pub source_rect: AtlasRegionRect,
     pub position: (f32, f32),
-    pub scale: f32,
+    pub size: (f32, f32),
     pub color_mod: Color,
 }
 
@@ -1267,6 +1438,7 @@ pub struct Renderer {
     next_insertion_order: u64,
     layers: HashMap<LayerId, Layer>,
     sprites: HashMap<ItemId, Sprite>,
+    atlas_regions: Vec<Weak<AtlasRegionInner>>,
     _not_send_sync: PhantomData<Rc<()>>,
 }
 
@@ -1279,6 +1451,7 @@ impl Renderer {
             next_insertion_order: 1,
             layers: HashMap::new(),
             sprites: HashMap::new(),
+            atlas_regions: Vec::new(),
             _not_send_sync: PhantomData,
         })
     }
@@ -1293,6 +1466,23 @@ impl Renderer {
 
     pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
         Ok(Image::ready(data))
+    }
+
+    pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
+        Ok(Atlas { image })
+    }
+
+    pub fn atlas_region(&mut self, atlas: &Atlas, rect: AtlasRegionRect) -> Result<AtlasRegion> {
+        if rect.width == 0 || rect.height == 0 {
+            anyhow::bail!("atlas region width and height must be non-zero");
+        }
+        if atlas.image().is_ready() {
+            validate_atlas_rect(rect, atlas.image().dimensions())?;
+        }
+
+        let region = AtlasRegion::new(atlas.clone(), rect);
+        self.atlas_regions.push(Arc::downgrade(&region.inner));
+        Ok(region)
     }
 
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
@@ -1370,8 +1560,18 @@ impl Renderer {
         for sprite in self.sprites.values() {
             match &sprite.source {
                 SpriteSource::Image(image) => image.finish_installing(),
+                SpriteSource::AtlasRegion(region) => region.source_image().finish_installing(),
             }
         }
+        self.atlas_regions.retain(|region| {
+            let Some(inner) = region.upgrade() else {
+                return false;
+            };
+            let region = AtlasRegion { inner };
+            region.source_image().finish_installing();
+            region.validate_if_possible();
+            true
+        });
         Ok(())
     }
 
@@ -1390,18 +1590,21 @@ impl Renderer {
             .iter()
             .filter_map(|(item, sprite)| {
                 let layer = self.layers.get(&sprite.layer)?;
-                let SpriteSource::Image(image) = &sprite.source;
-                let image_data = image.ready_data()?;
+                let (image, image_data, source_rect) = render_source(&sprite.source)?;
                 Some((
                     layer.config.priority,
                     sprite.z,
                     sprite.insertion_order,
                     RenderSprite {
                         item: *item,
-                        image: image.clone(),
+                        image,
                         image_data,
+                        source_rect,
                         position: sprite.position,
-                        scale: sprite.scale,
+                        size: (
+                            source_rect.width as f32 * sprite.scale,
+                            source_rect.height as f32 * sprite.scale,
+                        ),
                         color_mod: sprite.color_mod,
                     },
                 ))
@@ -1413,6 +1616,26 @@ impl Renderer {
             .into_iter()
             .map(|(_, _, _, sprite)| sprite)
             .collect()
+    }
+}
+
+fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegionRect)> {
+    match source {
+        SpriteSource::Image(image) => {
+            let image_data = image.ready_data()?;
+            let (width, height) = image_data.dimensions();
+            let source_rect = AtlasRegionRect::new(0, 0, width, height).ok()?;
+            Some((image.clone(), image_data, source_rect))
+        }
+        SpriteSource::AtlasRegion(region) => {
+            region.validate_if_possible();
+            if !region.is_ready() {
+                return None;
+            }
+            let image = region.source_image().clone();
+            let image_data = image.ready_data()?;
+            Some((image, image_data, region.rect()))
+        }
     }
 }
 
@@ -2048,6 +2271,143 @@ mod tests {
         assert!(renderer.render_sprites().is_empty());
         renderer.prepare()?;
         assert_eq!(renderer.render_sprites().len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn atlas_region_rect_rejects_zero_dimensions() {
+        assert!(AtlasRegionRect::new(0, 0, 0, 16).is_err());
+        assert!(AtlasRegionRect::new(0, 0, 16, 0).is_err());
+    }
+
+    #[test]
+    fn ready_image_atlas_region_bounds_are_validated_synchronously() -> Result<()> {
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let image = renderer.create_image(ImageData::rgba8(16, 16, vec![255; 16 * 16 * 4])?)?;
+        let atlas = renderer.create_atlas(image)?;
+        let error = renderer
+            .atlas_region(&atlas, AtlasRegionRect::new(12, 0, 8, 8)?)
+            .expect_err("out-of-bounds ready region should fail synchronously");
+        assert!(error.to_string().contains("exceeds source image bounds"));
+        Ok(())
+    }
+
+    #[test]
+    fn atlas_region_from_loading_image_validates_after_prepare() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let image = assets.load_image("sheet.png");
+        let request = channels.requests.recv().expect("request");
+
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        let atlas = renderer.create_atlas(image.clone())?;
+        let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
+        renderer.create_sprite(
+            SpriteSource::AtlasRegion(region.clone()),
+            SpriteInit::new(layer),
+        )?;
+
+        assert!(!region.is_ready());
+        assert!(renderer.render_sprites().is_empty());
+        channels.completions.send(CompletedLoad {
+            id: request.id,
+            result: Ok(LoadedAsset::Image(ImageData::rgba8(
+                32,
+                16,
+                vec![255; 32 * 16 * 4],
+            )?)),
+        })?;
+        assets.prepare()?;
+        renderer.prepare()?;
+
+        assert!(region.is_ready());
+        let sprites = renderer.render_sprites();
+        assert_eq!(sprites.len(), 1);
+        assert_eq!(sprites[0].source_rect, AtlasRegionRect::new(16, 0, 16, 16)?);
+        assert_eq!(sprites[0].size, (16.0, 16.0));
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_pending_atlas_region_becomes_stable_failed_region() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let image = assets.load_image("sheet.png");
+        let request = channels.requests.recv().expect("request");
+
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        let atlas = renderer.create_atlas(image.clone())?;
+        let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(24, 0, 16, 16)?)?;
+        renderer.create_sprite(
+            SpriteSource::AtlasRegion(region.clone()),
+            SpriteInit::new(layer),
+        )?;
+
+        channels.completions.send(CompletedLoad {
+            id: request.id,
+            result: Ok(LoadedAsset::Image(ImageData::rgba8(
+                32,
+                16,
+                vec![255; 32 * 16 * 4],
+            )?)),
+        })?;
+        assets.prepare()?;
+        renderer.prepare()?;
+        renderer.prepare()?;
+
+        assert!(region.is_failed());
+        assert!(region
+            .error()
+            .unwrap()
+            .contains("exceeds source image bounds"));
+        assert!(renderer.render_sprites().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_source_image_fails_pending_atlas_region() -> Result<()> {
+        let mut assets = Assets::new();
+        let channels = assets.load_channels().expect("channels");
+        let image = assets.load_image("missing.png");
+        let request = channels.requests.recv().expect("request");
+
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let atlas = renderer.create_atlas(image.clone())?;
+        let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+        channels
+            .completions
+            .send(CompletedLoad::failed(&request, "missing"))?;
+        assets.prepare()?;
+        renderer.prepare()?;
+
+        assert!(region.is_failed());
+        assert_eq!(
+            region.error().as_deref(),
+            Some("atlas source image failed: missing")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sprite_source_mutates_between_atlas_regions() -> Result<()> {
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        let image = renderer.create_image(ImageData::rgba8(32, 16, vec![255; 32 * 16 * 4])?)?;
+        let atlas = renderer.create_atlas(image)?;
+        let first = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+        let second = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
+        let item =
+            renderer.create_sprite(SpriteSource::AtlasRegion(first), SpriteInit::new(layer))?;
+
+        let mut mutation = SpriteMutation::new();
+        mutation.set_source(SpriteSource::AtlasRegion(second));
+        renderer.update_sprite(item, mutation)?;
+
+        let sprites = renderer.render_sprites();
+        assert_eq!(sprites.len(), 1);
+        assert_eq!(sprites[0].source_rect, AtlasRegionRect::new(16, 0, 16, 16)?);
         Ok(())
     }
 

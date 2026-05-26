@@ -800,26 +800,24 @@ renderer.set_layer_transform(layer_id, transform)?;
 ### 3.3 Atlases
 
 ```rust
-// Assume bg_image / char_image are Image handles loaded or created earlier,
+// Assume sheet_image is an Image handle loaded or created earlier,
 // and world_layer is a LayerId created for world-space content.
-let atlas: Atlas = renderer.create_atlas(AtlasConfig {
-    size:   (1024, 1024),
-    format: AtlasFormat::Rgba8,
-})?;
+let atlas: Atlas = renderer.create_atlas(sheet_image.clone())?;
 
-renderer.add_image_to_atlas(&atlas, &bg_image,   Padding::one())?;
-renderer.add_image_to_atlas(&atlas, &char_image, Padding::one())?;
-renderer.upload_atlas(&atlas)?;
-
-let bg_region: AtlasRegion = renderer.atlas_region(&atlas, &bg_image)?;
+let walk_a: AtlasRegion = renderer.atlas_region(
+    &atlas,
+    AtlasRegionRect::new(129, 774, 128, 128)?,
+)?;
 
 let bg_sprite = renderer.create_sprite(
-    SpriteSource::AtlasRegion(bg_region),
+    SpriteSource::AtlasRegion(walk_a),
     SpriteInit { layer: world_layer, ..Default::default() },
 )?;
 ```
 
-Both `Atlas` and `AtlasRegion` are refcounted handles. An `AtlasRegion` keeps a clone of its parent `Atlas`, so destroying the last `Atlas` clone while regions are still in use is impossible — the atlas survives until every region clone (and every sprite using one) is dropped.
+Both `Atlas` and `AtlasRegion` are refcounted handles. An `Atlas` is a spritesheet view over one `Image`; an `AtlasRegion` keeps a clone of its parent `Atlas`, so destroying the last `Atlas` clone while regions are still in use is impossible — the atlas survives until every region clone (and every sprite using one) is dropped.
+
+`AtlasRegionRect { x, y, width, height }` uses source-image pixels. `AtlasRegionRect::new(x, y, width, height)` rejects zero-sized rectangles. `Renderer::atlas_region(&atlas, rect)` validates bounds immediately when the source image is already ready. If the image is still loading, the region is pending; `Renderer::prepare()` validates it once the source image becomes ready or failed. Pending or failed regions draw nothing. A late invalid rectangle becomes a stable failed region instead of a repeated host-runner error; games can inspect it with `region.is_ready()`, `region.is_failed()`, `region.error()`, and `region.rect()`.
 
 ### 3.4 Creating Sprites
 
@@ -857,7 +855,7 @@ let item = renderer.create_sprite(
 )?;
 ```
 
-`SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose source is still `Loading` produces nothing for that frame; once the bytes arrive the sprite draws normally with no further action by the game.
+`SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose atlas region is pending or failed, produces nothing for that frame. Once the bytes arrive and any atlas region validates, the sprite draws normally with no further action by the game.
 
 ### 3.5 Viewport & Coordinate Handling
 
@@ -1044,14 +1042,14 @@ let mut desc = BitmapFontDesc::new(BitmapFontMetrics {
     ascent: 20.0,
 });
 
-let region_a = renderer.atlas_region(&my_atlas, &image_a)?;
+let region_a = renderer.atlas_region(&my_atlas, AtlasRegionRect::new(0, 0, 12, 24)?)?;
 desc.add_glyph('A', GlyphInfo {
     atlas_region: Some(region_a),
     advance:      13.0,
     align:        0.0,
 });
 
-let region_b = renderer.atlas_region(&my_atlas, &image_b)?;
+let region_b = renderer.atlas_region(&my_atlas, AtlasRegionRect::new(12, 0, 13, 24)?)?;
 desc.add_glyph('B', GlyphInfo {
     atlas_region: Some(region_b),
     advance:      14.0,
@@ -1668,11 +1666,12 @@ impl BinaryAsset {
 /// produces them); produced by `Renderer::create_*` or by helper crates
 /// that parse archives. They carry the same refcounted `Clone` shape as
 /// loadable handles but don't go through the load pipeline, so there's no
-/// `is_loading` state to report — they're constructed directly in `Ready`.
+/// host-runner load request for these handles. Atlas regions may be pending
+/// while their source image loads, then become ready or stable failed.
 #[derive(Clone)] pub struct IndexedImage   { /* Arc<…> */ }
 #[derive(Clone)] pub struct PaletteVariant { /* Arc<…> */ }
 #[derive(Clone)] pub struct Atlas          { /* Arc<…> */ }
-#[derive(Clone)] pub struct AtlasRegion    { /* Arc<Atlas-clone + region index> */ }
+#[derive(Clone)] pub struct AtlasRegion    { /* Arc<Atlas-clone + rect + status> */ }
 
 /// ID-based, retained graphics / runtime state (not assets).
 pub type LayerId      = u64;
@@ -1685,7 +1684,7 @@ pub type PlaybackHandle = u64;
 
 **The split mirrors Bevy's vocabulary** (data type is marked as `Asset`; handles are separate refcounted references) **but skips Bevy's typed central store** (`Assets<T>` resource). We don't have ECS to make `Res<Assets<T>>` ergonomic, and hot-reload / weak handles aren't in scope, so `Handle<T>` wraps `Arc<RwLock<AssetState<T>>>` directly. Game code calls `handle.get()` to borrow the value; the underlying lock is uncontended in practice (game thread only).
 
-`IndexedImage`, `PaletteVariant`, `Atlas`, and `AtlasRegion` are not `Handle<…>` because they're never produced by file-format loaders — `Assets::load::<T>` never returns one. They're refcounted on their own (`Arc`-wrapped) and constructed in `Ready` state by `Renderer` methods.
+`IndexedImage`, `PaletteVariant`, `Atlas`, and `AtlasRegion` are not `Handle<…>` because they're never produced by file-format loaders — `Assets::load::<T>` never returns one. They're refcounted on their own (`Arc`-wrapped). `AtlasRegion` is the exception to the direct-ready rule: a region backed by a still-loading image can be pending until `Renderer::prepare()` validates its source rectangle, then becomes ready or stable failed/non-drawable.
 
 ### Assets
 
@@ -2181,15 +2180,12 @@ impl Renderer {
     ) -> anyhow::Result<()>;
 
     // --- Atlases ---
-    pub fn create_atlas(&mut self, config: AtlasConfig) -> anyhow::Result<Atlas>;
-    pub fn add_image_to_atlas(
+    pub fn create_atlas(&mut self, image: Image) -> anyhow::Result<Atlas>;
+    pub fn atlas_region(
         &mut self,
-        atlas:   &Atlas,
-        image:   &Image,
-        padding: Padding,
-    ) -> anyhow::Result<()>;
-    pub fn upload_atlas(&mut self, atlas: &Atlas) -> anyhow::Result<()>;
-    pub fn atlas_region(&self, atlas: &Atlas, image: &Image) -> anyhow::Result<AtlasRegion>;
+        atlas: &Atlas,
+        rect: AtlasRegionRect,
+    ) -> anyhow::Result<AtlasRegion>;
     // (No `destroy_atlas` — drop the last `Atlas` clone and it frees automatically.)
 
     // --- Layers (viewport is singleton, configured at construction) ---

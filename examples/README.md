@@ -10,6 +10,7 @@ Example | Description | Web
 --- | --- | ---
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
+[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet. | Yes
 
 ## Web Smoke Test
 
@@ -23,7 +24,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 Open `http://localhost:3000/examples/wasm/`.
 
-For `bouncing-sprite`, replace the package and wasm path in the first two commands with `bouncing-sprite` and `target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm`.
+For `bouncing-sprite` or `sprite-animation`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/sprite_animation.wasm`.
 
 In the `bouncing-sprite` wasm build, click/focus the canvas to unlock input and audio, then use arrows/WASD to steer, Space/Z to toggle speed, and pointer press/drag to target the sprite. The jump SFX plays when the sprite bounces off an edge after audio is unlocked.
 

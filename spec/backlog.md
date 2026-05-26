@@ -41,10 +41,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Advanced 2D Renderer Features
 
-- Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md)
-- Deferred because: The sprite slice implemented retained images, layers, and sprites only.
-- Revisit when: A demo or helper requires atlases, indexed images, palette variants, meshes, text, clipping, cameras, or batching beyond simple textured quads.
+- Status: Planned in 0005
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md)
+- Deferred because: The sprite slice implemented retained images, layers, and sprites only; plan `0005` takes the first atlas-region and manual-animation slice.
+- Revisit when: A demo or helper requires indexed images, palette variants, meshes, text, clipping, cameras, runtime atlas packing, or batching beyond shared spritesheet texture reuse.
 - Notes: Keep browser/WebGL backend details out of `engine-core` and preserve CPU mirrors for reset safety.
 
 ### Audio Runtime and Playback API

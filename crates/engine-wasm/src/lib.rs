@@ -859,33 +859,37 @@ impl BrowserGl {
         let (width, height) = sprite.image_data.dimensions();
         let x = sprite.position.0;
         let y = sprite.position.1;
-        let w = width as f32 * sprite.scale;
-        let h = height as f32 * sprite.scale;
+        let w = sprite.size.0;
+        let h = sprite.size.1;
+        let u0 = sprite.source_rect.x as f32 / width as f32;
+        let v0 = sprite.source_rect.y as f32 / height as f32;
+        let u1 = (sprite.source_rect.x + sprite.source_rect.width) as f32 / width as f32;
+        let v1 = (sprite.source_rect.y + sprite.source_rect.height) as f32 / height as f32;
         let vertices: [f32; 24] = [
             x,
             y,
-            0.0,
-            0.0,
+            u0,
+            v0,
             x + w,
             y,
-            1.0,
-            0.0,
+            u1,
+            v0,
             x,
             y + h,
-            0.0,
-            1.0,
+            u0,
+            v1,
             x,
             y + h,
-            0.0,
-            1.0,
+            u0,
+            v1,
             x + w,
             y,
-            1.0,
-            0.0,
+            u1,
+            v0,
             x + w,
             y + h,
-            1.0,
-            1.0,
+            u1,
+            v1,
         ];
 
         self.gl
