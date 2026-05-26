@@ -32,6 +32,7 @@ Review for:
 - Scope gaps between parent and children.
 - Public API, dependency, format, or invariant choices hidden in prose instead of gated.
 - Proposed approach that conflicts with the constitution or guide.
+- Missing decomposition for large or mixed-responsibility Rust source, including missed application of `spec/patterns/split-large-source-files.md`.
 - Verification that is vague, incomplete, or not runnable.
 
 Return findings first, ordered by severity, with file and line references when possible. If no blocking findings exist, say so clearly and list residual risks.

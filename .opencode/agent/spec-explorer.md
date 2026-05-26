@@ -20,6 +20,8 @@ Always read the repository workflow anchors before giving recommendations:
 
 Stay read-only. Do not edit files. Do not make final product decisions. Identify which choices are locked decisions and which are reversible implementation details. If an option conflicts with the constitution or an approved locked decision, call that out explicitly and treat it as requiring user acknowledgement plus spec updates. Do not blindly preserve inefficient decisions; propose better alternatives when the trade-off is worth gating.
 
+When exploring code changes, note any source files that are already large or mixing responsibilities. If a likely edit touches those files, include `spec/patterns/split-large-source-files.md` in the relevant patterns and recommend whether decomposition belongs in scope.
+
 Return:
 
 - Scope facts and constraints.

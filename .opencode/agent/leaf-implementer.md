@@ -29,6 +29,7 @@ Rules:
 - Never implement behavior that contradicts the constitution, approved locked decisions, or documented plan decisions without explicit user acknowledgement and matching spec updates. If the approved plan appears to preserve an inefficient decision, report the concern instead of silently expanding scope.
 - Do not edit `spec/plans/**` during implementation. Append post-implementation status only when explicitly asked after verification.
 - If implementation reveals a new locked decision or a conflict with the constitution, stop and report the escalation instead of deciding silently.
+- Do not grow oversized or mixed-responsibility source files when a cohesive module split is feasible. Apply `spec/patterns/split-large-source-files.md`, and add a `//!` orientation comment to each new non-trivial Rust source file.
 - Run the plan's verification steps when feasible.
 
 Return:

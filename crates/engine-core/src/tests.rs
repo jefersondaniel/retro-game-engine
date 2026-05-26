@@ -1,0 +1,549 @@
+//! Crate-level behavior checks for public framework contracts.
+//!
+//! Tests here exercise cross-subsystem behavior through the crate-root API so
+//! the private module split cannot accidentally break existing public paths.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use super::*;
+use crate::host::{GameAdapter, HostAdapter};
+
+struct TestGame {
+    frames: u64,
+}
+
+impl Game for TestGame {
+    fn new(ctx: &mut FrameContext<'_>) -> Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.2, 0.3));
+        Ok(Self { frames: 0 })
+    }
+
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> Result<()> {
+        self.frames += 1;
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct SpyAudioState {
+    play_params: Vec<PlayParams>,
+}
+
+#[derive(Clone, Default)]
+struct SpyAudioBackend {
+    state: Rc<RefCell<SpyAudioState>>,
+    next_playback_id: u64,
+}
+
+impl SpyAudioBackend {
+    fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl AudioBackend for SpyAudioBackend {
+    fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
+        Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
+    }
+
+    fn play(&mut self, _sound: BackendSoundId, params: &PlayParams) -> Result<BackendPlay> {
+        self.state.borrow_mut().play_params.push(*params);
+        self.next_playback_id += 1;
+        Ok(BackendPlay::Started(BackendPlaybackId::new(
+            self.next_playback_id,
+        )))
+    }
+}
+
+#[test]
+fn adapter_constructs_and_frames_game() -> Result<()> {
+    let input = SampledInputs::default();
+    let mut assets = Assets::new();
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut audio = Audio::new(AudioConfig::default())?;
+    let mut effects = Vec::new();
+    let mut ctx = FrameContext {
+        frame: 0,
+        dt: Duration::ZERO,
+        input: &input,
+        assets: &mut assets,
+        renderer: &mut renderer,
+        audio: &mut audio,
+        host_effects: &mut effects,
+    };
+    let mut adapter = GameAdapter::<TestGame>::new(&mut ctx)?;
+    adapter.frame(&mut ctx)?;
+    assert_eq!(ctx.renderer.clear_color(), Color::rgb(0.1, 0.2, 0.3));
+    Ok(())
+}
+
+#[test]
+fn button_state_tracks_down_pressed_released_edges() {
+    let pressed = ButtonState::from_down_transition(false, true);
+    assert!(pressed.is_down());
+    assert!(pressed.pressed());
+    assert!(!pressed.released());
+
+    let held = ButtonState::from_down_transition(true, true);
+    assert!(held.is_down());
+    assert!(!held.pressed());
+    assert!(!held.released());
+
+    let released = ButtonState::from_down_transition(true, false);
+    assert!(!released.is_down());
+    assert!(!released.pressed());
+    assert!(released.released());
+}
+
+#[test]
+fn default_input_snapshots_are_empty() {
+    let input = SampledInputs::default();
+    assert!(!input.system().start().is_down());
+    assert!(!input.players().player0().up().is_down());
+    assert!(!input.pointer().is_inside());
+    assert_eq!(input.pointer().position(), None);
+    assert!(input.text().is_empty());
+    assert!(!input.action("missing").is_down());
+}
+
+#[test]
+fn player_slots_are_bounded() {
+    let players = PlayerInputSet::default();
+    assert!(players.player(0).is_some());
+    assert!(players.player(PLAYER_SLOTS - 1).is_some());
+    assert!(players.player(PLAYER_SLOTS).is_none());
+}
+
+#[test]
+fn pointer_snapshot_clears_outside_position_and_delta() {
+    let pointer = PointerInputSnapshot::new(
+        false,
+        Some((10.0, 20.0)),
+        (3.0, 4.0),
+        ButtonState::from_down_transition(true, false),
+    );
+    assert!(!pointer.is_inside());
+    assert_eq!(pointer.position(), None);
+    assert_eq!(pointer.delta(), (0.0, 0.0));
+    assert!(pointer.primary().released());
+}
+
+#[test]
+fn action_resolver_aggregates_controls_and_edges() {
+    const BINDINGS: &[InputBinding] = &[
+        InputBinding::player("jump", 0, PlayerButton::ActionSouth),
+        InputBinding::system("jump", SystemButton::Start),
+        InputBinding::player("never", PLAYER_SLOTS, PlayerButton::ActionSouth),
+    ];
+
+    let mut resolver = InputResolver::new(InputConfig::new(BINDINGS));
+    let mut player0 = PlayerInputSnapshot::default();
+    player0.set_button(
+        PlayerButton::ActionSouth,
+        ButtonState::from_down_transition(false, true),
+    );
+    let mut players = [PlayerInputSnapshot::default(); PLAYER_SLOTS];
+    players[0] = player0;
+
+    let first = resolver.resolve(SampledInputs::from_snapshots(
+        SystemInputSnapshot::default(),
+        PlayerInputSet::new(players),
+        PointerInputSnapshot::default(),
+        TextInputSnapshot,
+    ));
+    assert!(first.action("jump").is_down());
+    assert!(first.action("jump").pressed());
+    assert!(!first.action("never").is_down());
+    assert!(!first.action("missing").is_down());
+
+    let second = resolver.resolve(SampledInputs::from_snapshots(
+        SystemInputSnapshot::default(),
+        PlayerInputSet::new(players),
+        PointerInputSnapshot::default(),
+        TextInputSnapshot,
+    ));
+    assert!(second.action("jump").is_down());
+    assert!(!second.action("jump").pressed());
+
+    let released = resolver.resolve(SampledInputs::default());
+    assert!(!released.action("jump").is_down());
+    assert!(released.action("jump").released());
+}
+
+#[test]
+fn load_channels_are_one_shot() {
+    let mut assets = Assets::new();
+    assert!(assets.load_channels().is_some());
+    assert!(assets.load_channels().is_none());
+}
+
+#[test]
+fn image_loads_are_deduplicated_by_path() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let first = assets.load_image("sprite.png");
+    let second = assets.load_image("sprite.png");
+    assert_eq!(first.id(), second.id());
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, "sprite.png");
+    assert_eq!(requests[0].kind, AssetKind::Image);
+}
+
+#[test]
+fn sound_loads_are_deduplicated_by_path_and_type() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let first = assets.load_audio("jump.ogg");
+    let second = assets.load_audio("jump.ogg");
+    assert_eq!(first.id(), second.id());
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, "jump.ogg");
+    assert_eq!(requests[0].kind, AssetKind::Sound);
+}
+
+#[test]
+fn image_and_sound_loads_with_same_path_are_distinct() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let _image = assets.load_image("shared.ogg");
+    let _sound = assets.load_audio("shared.ogg");
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0].kind, AssetKind::Image);
+    assert_eq!(requests[1].kind, AssetKind::Sound);
+}
+
+#[test]
+fn play_on_loading_sound_starts_after_install() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("jump.ogg");
+    let request = channels.requests.recv().expect("request");
+    let backend = SpyAudioBackend::new();
+    let spy = Rc::clone(&backend.state);
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    audio.play(&sound, PlayParams::default())?;
+    assert!(spy.borrow().play_params.is_empty());
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::encoded(
+            vec![1, 2, 3],
+            "audio/ogg",
+        )?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+    audio.prepare()?;
+    assert!(sound.is_ready());
+    assert_eq!(spy.borrow().play_params.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn failed_sound_play_is_silent_no_op() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("missing.ogg");
+    let request = channels.requests.recv().expect("request");
+    let backend = SpyAudioBackend::new();
+    let spy = Rc::clone(&backend.state);
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    audio.play(&sound, PlayParams::default())?;
+
+    channels
+        .completions
+        .send(CompletedLoad::failed(&request, "missing"))?;
+    assets.prepare()?;
+    audio.prepare()?;
+    assert_eq!(sound.error().as_deref(), Some("missing"));
+    assert!(spy.borrow().play_params.is_empty());
+    Ok(())
+}
+
+#[test]
+fn stale_audio_group_rejects_play() -> Result<()> {
+    let mut audio = Audio::new(AudioConfig::default())?;
+    let sound = audio.create_sound(SoundPayload::Encoded {
+        bytes: vec![1, 2, 3],
+        mime: "audio/ogg",
+    })?;
+    let group = audio.create_group()?;
+    audio.destroy_group(group)?;
+
+    let error = audio
+        .play(
+            &sound,
+            PlayParams {
+                group: Some(group),
+                ..PlayParams::default()
+            },
+        )
+        .expect_err("destroyed group should be stale");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
+    Ok(())
+}
+
+#[test]
+fn looping_play_params_are_retained() -> Result<()> {
+    let backend = SpyAudioBackend::new();
+    let spy = Rc::clone(&backend.state);
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Encoded {
+        bytes: vec![1, 2, 3],
+        mime: "audio/ogg",
+    })?;
+    audio.play(
+        &sound,
+        PlayParams {
+            looping: true,
+            ..PlayParams::default()
+        },
+    )?;
+    assert!(spy.borrow().play_params[0].looping);
+    Ok(())
+}
+
+#[test]
+fn failed_load_marks_image_failed() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("missing.png");
+    let request = channels.requests.recv().expect("request");
+    channels
+        .completions
+        .send(CompletedLoad::failed(&request, "missing"))?;
+    assets.prepare()?;
+    assert_eq!(image.error().as_deref(), Some("missing"));
+    Ok(())
+}
+
+#[test]
+fn invalid_png_completion_marks_image_failed() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("bad.png");
+    let request = channels.requests.recv().expect("request");
+    channels
+        .completions
+        .send(decode_load_request(&request, b"not a png".to_vec()))?;
+    assets.prepare()?;
+    assert!(image
+        .error()
+        .expect("image should be failed")
+        .contains("failed to decode PNG"));
+    Ok(())
+}
+
+#[test]
+fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("sprite.png");
+    let request = channels.requests.recv().expect("request");
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(image.clone()), SpriteInit::new(layer))?;
+    assert!(renderer.render_sprites().is_empty());
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Image(ImageData::rgba8(
+            1,
+            1,
+            vec![255, 255, 255, 255],
+        )?)),
+    })?;
+    assets.prepare()?;
+    assert!(renderer.render_sprites().is_empty());
+    renderer.prepare()?;
+    assert_eq!(renderer.render_sprites().len(), 1);
+    Ok(())
+}
+
+#[test]
+fn atlas_region_rect_rejects_zero_dimensions() {
+    assert!(AtlasRegionRect::new(0, 0, 0, 16).is_err());
+    assert!(AtlasRegionRect::new(0, 0, 16, 0).is_err());
+}
+
+#[test]
+fn ready_image_atlas_region_bounds_are_validated_synchronously() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(16, 16, vec![255; 16 * 16 * 4])?)?;
+    let atlas = renderer.create_atlas(image)?;
+    let error = renderer
+        .atlas_region(&atlas, AtlasRegionRect::new(12, 0, 8, 8)?)
+        .expect_err("out-of-bounds ready region should fail synchronously");
+    assert!(error.to_string().contains("exceeds source image bounds"));
+    Ok(())
+}
+
+#[test]
+fn atlas_region_from_loading_image_validates_after_prepare() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("sheet.png");
+    let request = channels.requests.recv().expect("request");
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let atlas = renderer.create_atlas(image.clone())?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
+    renderer.create_sprite(
+        SpriteSource::AtlasRegion(region.clone()),
+        SpriteInit::new(layer),
+    )?;
+
+    assert!(!region.is_ready());
+    assert!(renderer.render_sprites().is_empty());
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Image(ImageData::rgba8(
+            32,
+            16,
+            vec![255; 32 * 16 * 4],
+        )?)),
+    })?;
+    assets.prepare()?;
+    renderer.prepare()?;
+
+    assert!(region.is_ready());
+    let sprites = renderer.render_sprites();
+    assert_eq!(sprites.len(), 1);
+    assert_eq!(sprites[0].source_rect, AtlasRegionRect::new(16, 0, 16, 16)?);
+    assert_eq!(sprites[0].size, (16.0, 16.0));
+    Ok(())
+}
+
+#[test]
+fn invalid_pending_atlas_region_becomes_stable_failed_region() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("sheet.png");
+    let request = channels.requests.recv().expect("request");
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let atlas = renderer.create_atlas(image.clone())?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(24, 0, 16, 16)?)?;
+    renderer.create_sprite(
+        SpriteSource::AtlasRegion(region.clone()),
+        SpriteInit::new(layer),
+    )?;
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Image(ImageData::rgba8(
+            32,
+            16,
+            vec![255; 32 * 16 * 4],
+        )?)),
+    })?;
+    assets.prepare()?;
+    renderer.prepare()?;
+    renderer.prepare()?;
+
+    assert!(region.is_failed());
+    assert!(region
+        .error()
+        .unwrap()
+        .contains("exceeds source image bounds"));
+    assert!(renderer.render_sprites().is_empty());
+    Ok(())
+}
+
+#[test]
+fn failed_source_image_fails_pending_atlas_region() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("missing.png");
+    let request = channels.requests.recv().expect("request");
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let atlas = renderer.create_atlas(image.clone())?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+    channels
+        .completions
+        .send(CompletedLoad::failed(&request, "missing"))?;
+    assets.prepare()?;
+    renderer.prepare()?;
+
+    assert!(region.is_failed());
+    assert_eq!(
+        region.error().as_deref(),
+        Some("atlas source image failed: missing")
+    );
+    Ok(())
+}
+
+#[test]
+fn sprite_source_mutates_between_atlas_regions() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(32, 16, vec![255; 32 * 16 * 4])?)?;
+    let atlas = renderer.create_atlas(image)?;
+    let first = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+    let second = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
+    let item = renderer.create_sprite(SpriteSource::AtlasRegion(first), SpriteInit::new(layer))?;
+
+    let mut mutation = SpriteMutation::new();
+    mutation.set_source(SpriteSource::AtlasRegion(second));
+    renderer.update_sprite(item, mutation)?;
+
+    let sprites = renderer.render_sprites();
+    assert_eq!(sprites.len(), 1);
+    assert_eq!(sprites[0].source_rect, AtlasRegionRect::new(16, 0, 16, 16)?);
+    Ok(())
+}
+
+#[test]
+fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let back = renderer.create_layer(LayerConfig { priority: 0 })?;
+    let front = renderer.create_layer(LayerConfig { priority: 10 })?;
+    let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
+
+    let mut front_init = SpriteInit::new(front);
+    front_init.z = -100;
+    let front_item = renderer.create_sprite(SpriteSource::Image(image.clone()), front_init)?;
+
+    let mut back_second = SpriteInit::new(back);
+    back_second.z = 5;
+    let back_second_item =
+        renderer.create_sprite(SpriteSource::Image(image.clone()), back_second)?;
+
+    let mut back_first = SpriteInit::new(back);
+    back_first.z = 5;
+    let back_first_item = renderer.create_sprite(SpriteSource::Image(image), back_first)?;
+
+    let ordered = renderer.render_sprites();
+    assert_eq!(ordered[0].item, back_second_item);
+    assert_eq!(ordered[1].item, back_first_item);
+    assert_eq!(ordered[2].item, front_item);
+    Ok(())
+}
+
+#[test]
+fn destroy_layer_cascades_and_destroy_is_idempotent() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
+    let item = renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    renderer.destroy_layer(layer)?;
+    renderer.destroy_layer(layer)?;
+    renderer.destroy_item(item)?;
+    let error = renderer
+        .update_sprite(item, SpriteMutation::new())
+        .expect_err("update should fail after cascade");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
+    Ok(())
+}

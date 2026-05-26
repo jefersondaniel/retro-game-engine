@@ -1,0 +1,62 @@
+//! DOM and browser utility functions shared by wasm host subsystems.
+//!
+//! This module owns canvas lookup/creation, frame scheduling helpers, size
+//! normalization, and JavaScript error conversion. It should not own engine
+//! frame sequencing or WebGL/WebAudio state.
+
+use wasm_bindgen::prelude::Closure;
+use wasm_bindgen::JsCast;
+use web_sys::HtmlCanvasElement;
+
+pub(crate) fn request_animation_frame(callback: &Closure<dyn FnMut(f64)>) -> anyhow::Result<i32> {
+    let window = web_sys::window().ok_or_else(|| anyhow::anyhow!("window is unavailable"))?;
+    window
+        .request_animation_frame(callback.as_ref().unchecked_ref())
+        .map_err(|error| js_error("requestAnimationFrame failed", error))
+}
+
+pub(crate) fn canvas(title: &str, size: (u32, u32)) -> anyhow::Result<HtmlCanvasElement> {
+    let window = web_sys::window().ok_or_else(|| anyhow::anyhow!("window is unavailable"))?;
+    let document = window
+        .document()
+        .ok_or_else(|| anyhow::anyhow!("document is unavailable"))?;
+
+    document.set_title(title);
+
+    let canvas = match document.get_element_by_id("engine-canvas") {
+        Some(element) => element
+            .dyn_into::<HtmlCanvasElement>()
+            .map_err(|_| anyhow::anyhow!("#engine-canvas is not a canvas element"))?,
+        None => {
+            let canvas = document
+                .create_element("canvas")
+                .map_err(|error| js_error("failed to create canvas", error))?
+                .dyn_into::<HtmlCanvasElement>()
+                .map_err(|_| anyhow::anyhow!("created canvas had an unexpected type"))?;
+            canvas.set_id("engine-canvas");
+            let body = document
+                .body()
+                .ok_or_else(|| anyhow::anyhow!("document body is unavailable"))?;
+            body.append_child(&canvas)
+                .map_err(|error| js_error("failed to append canvas", error))?;
+            canvas
+        }
+    };
+
+    canvas.set_width(size.0);
+    canvas.set_height(size.1);
+    Ok(canvas)
+}
+
+pub(crate) fn normalize_size(size: (u32, u32)) -> (u32, u32) {
+    match size {
+        (0, 0) => (640, 480),
+        (0, height) => (640, height),
+        (width, 0) => (width, 480),
+        size => size,
+    }
+}
+
+pub(crate) fn js_error(context: &str, error: wasm_bindgen::JsValue) -> anyhow::Error {
+    anyhow::anyhow!("{context}: {error:?}")
+}

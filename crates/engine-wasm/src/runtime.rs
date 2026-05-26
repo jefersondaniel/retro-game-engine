@@ -1,0 +1,195 @@
+//! Browser runtime orchestration for the wasm host runner.
+//!
+//! The runtime wires the framework subsystems to browser input, loading,
+//! WebAudio, and WebGL. Preserve the frame order here when adding host behavior:
+//! sample input, drain loads, prepare subsystems, call `Game::frame`, then draw.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::mpsc::TryRecvError;
+use std::time::Duration;
+
+use engine_core::host::{GameAdapter, HostAdapter};
+use engine_core::{
+    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver, LoadRequestRx,
+    Renderer, RendererConfig, SampledInputs, ViewportConfig,
+};
+use wasm_bindgen::prelude::Closure;
+
+use crate::audio::WebAudioBackend;
+use crate::browser::{canvas, normalize_size, request_animation_frame};
+use crate::input::BrowserInput;
+use crate::loader::spawn_load;
+use crate::log_error;
+use crate::webgl::BrowserGl;
+
+pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
+    let config = G::config();
+    let size = normalize_size(config.internal_resolution);
+    let canvas = canvas(config.title, size)?;
+    let gl = BrowserGl::new(&canvas)?;
+
+    let mut assets = Assets::new();
+    for loader in G::loaders() {
+        assets.register_boxed(loader);
+    }
+    let load_channels = assets
+        .load_channels()
+        .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
+    let mut renderer = Renderer::new(RendererConfig {
+        viewport: ViewportConfig { size },
+        ..RendererConfig::default()
+    })?;
+    let web_audio = WebAudioBackend::new()?;
+    let audio_unlock = web_audio.unlock_handle();
+    let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
+    let input_collector = BrowserInput::new(&canvas, size, audio_unlock)?;
+    let input_resolver = InputResolver::new(config.input);
+    let input = SampledInputs::default();
+    let mut host_effects = Vec::new();
+
+    let mut first_ctx = FrameContext {
+        frame: 0,
+        dt: Duration::ZERO,
+        input: &input,
+        assets: &mut assets,
+        renderer: &mut renderer,
+        audio: &mut audio,
+        host_effects: &mut host_effects,
+    };
+    let adapter = GameAdapter::<G>::new(&mut first_ctx)?;
+
+    let runtime = Rc::new(RefCell::new(WasmRuntime {
+        adapter,
+        assets,
+        asset_requests: load_channels.requests,
+        asset_completions: load_channels.completions,
+        renderer,
+        audio,
+        input_collector,
+        input_resolver,
+        input,
+        host_effects,
+        gl,
+        frame: 0,
+        last_timestamp_ms: None,
+        stopped: false,
+    }));
+
+    start_animation_loop(runtime)?;
+    Ok(())
+}
+
+struct WasmRuntime<G: Game> {
+    adapter: GameAdapter<G>,
+    assets: Assets,
+    asset_requests: LoadRequestRx,
+    asset_completions: CompletedLoadTx,
+    renderer: Renderer,
+    audio: Audio,
+    input_collector: BrowserInput,
+    input_resolver: InputResolver,
+    input: SampledInputs,
+    host_effects: Vec<HostEffect>,
+    gl: BrowserGl,
+    frame: u64,
+    last_timestamp_ms: Option<f64>,
+    stopped: bool,
+}
+
+impl<G: Game> WasmRuntime<G> {
+    fn tick(&mut self, timestamp_ms: f64) -> anyhow::Result<()> {
+        if self.stopped {
+            return Ok(());
+        }
+
+        let dt = self
+            .last_timestamp_ms
+            .map(|last| Duration::from_secs_f64(((timestamp_ms - last) / 1000.0).max(0.0)))
+            .unwrap_or(Duration::ZERO);
+        self.last_timestamp_ms = Some(timestamp_ms);
+        self.host_effects.clear();
+        self.input = self
+            .input_resolver
+            .resolve(self.input_collector.sample_inputs());
+
+        self.drain_load_requests();
+        self.assets.prepare()?;
+        self.assets.prepare_audio(&mut self.audio)?;
+        self.renderer.prepare()?;
+        self.audio.prepare()?;
+
+        let mut ctx = FrameContext {
+            frame: self.frame,
+            dt,
+            input: &self.input,
+            assets: &mut self.assets,
+            renderer: &mut self.renderer,
+            audio: &mut self.audio,
+            host_effects: &mut self.host_effects,
+        };
+        self.adapter.frame(&mut ctx)?;
+        drop(ctx);
+
+        self.gl.render(&self.renderer)?;
+
+        if self
+            .host_effects
+            .iter()
+            .any(|effect| matches!(effect, HostEffect::RequestQuit))
+        {
+            self.stopped = true;
+        }
+        self.frame += 1;
+        Ok(())
+    }
+
+    fn drain_load_requests(&mut self) {
+        loop {
+            match self.asset_requests.try_recv() {
+                Ok(request) => spawn_load(request, self.asset_completions.clone()),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => return,
+            }
+        }
+    }
+}
+
+fn start_animation_loop<G: Game>(runtime: Rc<RefCell<WasmRuntime<G>>>) -> anyhow::Result<()> {
+    let callback_cell: Rc<RefCell<Option<Closure<dyn FnMut(f64)>>>> = Rc::new(RefCell::new(None));
+    let callback_cell_for_closure = Rc::clone(&callback_cell);
+
+    *callback_cell.borrow_mut() = Some(Closure::wrap(Box::new(move |timestamp_ms: f64| {
+        let should_continue = {
+            let mut runtime = runtime.borrow_mut();
+            match runtime.tick(timestamp_ms) {
+                Ok(()) => !runtime.stopped,
+                Err(error) => {
+                    log_error(&format!("engine wasm frame failed: {error:#}"));
+                    runtime.stopped = true;
+                    false
+                }
+            }
+        };
+
+        if should_continue {
+            if let Some(callback) = callback_cell_for_closure.borrow().as_ref() {
+                if let Err(error) = request_animation_frame(callback) {
+                    log_error(&format!("requestAnimationFrame failed: {error:#}"));
+                }
+            }
+        }
+    }) as Box<dyn FnMut(f64)>));
+
+    {
+        let callback_ref = callback_cell.borrow();
+        let callback = callback_ref
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("animation callback was not installed"))?;
+        request_animation_frame(callback)?;
+    }
+
+    // The browser owns the frame loop after `run` returns. Keep the closure alive.
+    let _ = Rc::into_raw(callback_cell);
+    Ok(())
+}

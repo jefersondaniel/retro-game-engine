@@ -1,0 +1,570 @@
+//! Retained 2D renderer state and render extraction types.
+//!
+//! The framework renderer stores CPU-side mirrors for layers, sprites, atlases,
+//! and future retained items. Host renderers consume extracted `RenderSprite`
+//! data and keep backend-specific GPU state outside the core crate.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex, Weak};
+
+use crate::{Image, ImageData, Result};
+
+#[derive(Clone)]
+pub struct Atlas {
+    image: Image,
+}
+
+impl Atlas {
+    pub fn image(&self) -> &Image {
+        &self.image
+    }
+}
+
+impl fmt::Debug for Atlas {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Atlas").field("image", &self.image).finish()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AtlasRegionRect {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl AtlasRegionRect {
+    pub fn new(x: u32, y: u32, width: u32, height: u32) -> Result<Self> {
+        if width == 0 || height == 0 {
+            anyhow::bail!("atlas region width and height must be non-zero");
+        }
+        Ok(Self {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+}
+
+#[derive(Clone)]
+pub struct AtlasRegion {
+    inner: Arc<AtlasRegionInner>,
+}
+
+impl AtlasRegion {
+    fn new(atlas: Atlas, rect: AtlasRegionRect) -> Self {
+        let state = if let Some(error) = atlas.image.error() {
+            AtlasRegionState::Failed(format!("atlas source image failed: {error}"))
+        } else if atlas.image.is_ready() {
+            match validate_atlas_rect(rect, atlas.image.dimensions()) {
+                Ok(()) => AtlasRegionState::Ready,
+                Err(error) => AtlasRegionState::Failed(error.to_string()),
+            }
+        } else {
+            AtlasRegionState::Pending
+        };
+
+        Self {
+            inner: Arc::new(AtlasRegionInner {
+                atlas,
+                rect,
+                state: Mutex::new(state),
+            }),
+        }
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(
+            *self.inner.state.lock().expect("atlas region lock poisoned"),
+            AtlasRegionState::Ready
+        )
+    }
+
+    pub fn is_failed(&self) -> bool {
+        matches!(
+            *self.inner.state.lock().expect("atlas region lock poisoned"),
+            AtlasRegionState::Failed(_)
+        )
+    }
+
+    pub fn error(&self) -> Option<String> {
+        match &*self.inner.state.lock().expect("atlas region lock poisoned") {
+            AtlasRegionState::Failed(error) => Some(error.clone()),
+            AtlasRegionState::Pending | AtlasRegionState::Ready => None,
+        }
+    }
+
+    pub fn rect(&self) -> AtlasRegionRect {
+        self.inner.rect
+    }
+
+    fn atlas(&self) -> &Atlas {
+        &self.inner.atlas
+    }
+
+    fn source_image(&self) -> &Image {
+        self.atlas().image()
+    }
+
+    fn validate_if_possible(&self) {
+        let mut state = self.inner.state.lock().expect("atlas region lock poisoned");
+        if !matches!(*state, AtlasRegionState::Pending) {
+            return;
+        }
+
+        if let Some(error) = self.source_image().error() {
+            *state = AtlasRegionState::Failed(format!("atlas source image failed: {error}"));
+            return;
+        }
+
+        if self.source_image().is_ready() {
+            *state = match validate_atlas_rect(self.rect(), self.source_image().dimensions()) {
+                Ok(()) => AtlasRegionState::Ready,
+                Err(error) => AtlasRegionState::Failed(error.to_string()),
+            };
+        }
+    }
+}
+
+impl fmt::Debug for AtlasRegion {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AtlasRegion")
+            .field("rect", &self.rect())
+            .field("is_ready", &self.is_ready())
+            .field("is_failed", &self.is_failed())
+            .finish()
+    }
+}
+
+#[derive(Debug)]
+struct AtlasRegionInner {
+    atlas: Atlas,
+    rect: AtlasRegionRect,
+    state: Mutex<AtlasRegionState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum AtlasRegionState {
+    Pending,
+    Ready,
+    Failed(String),
+}
+
+fn validate_atlas_rect(rect: AtlasRegionRect, dimensions: Option<(u32, u32)>) -> Result<()> {
+    let Some((image_width, image_height)) = dimensions else {
+        anyhow::bail!("atlas source image dimensions are unavailable");
+    };
+    let right = rect
+        .x
+        .checked_add(rect.width)
+        .ok_or_else(|| anyhow::anyhow!("atlas region x + width overflows"))?;
+    let bottom = rect
+        .y
+        .checked_add(rect.height)
+        .ok_or_else(|| anyhow::anyhow!("atlas region y + height overflows"))?;
+    if right > image_width || bottom > image_height {
+        anyhow::bail!(
+            "atlas region ({}, {}, {}, {}) exceeds source image bounds {}x{}",
+            rect.x,
+            rect.y,
+            rect.width,
+            rect.height,
+            image_width,
+            image_height
+        );
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LayerId(u64);
+
+impl LayerId {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ItemId(u64);
+
+impl ItemId {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LayerConfig {
+    pub priority: i32,
+}
+
+impl Default for LayerConfig {
+    fn default() -> Self {
+        Self { priority: 0 }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum SpriteSource {
+    Image(Image),
+    AtlasRegion(AtlasRegion),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteInit {
+    pub layer: LayerId,
+    pub z: i32,
+    pub position: (f32, f32),
+    pub scale: f32,
+    pub color_mod: Color,
+}
+
+impl SpriteInit {
+    pub fn new(layer: LayerId) -> Self {
+        Self {
+            layer,
+            z: 0,
+            position: (0.0, 0.0),
+            scale: 1.0,
+            color_mod: Color::WHITE,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct SpriteMutation {
+    source: Option<SpriteSource>,
+    z: Option<i32>,
+    position: Option<(f32, f32)>,
+    scale: Option<f32>,
+    color_mod: Option<Color>,
+}
+
+impl SpriteMutation {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn set_source(&mut self, source: SpriteSource) {
+        self.source = Some(source);
+    }
+
+    pub fn set_z(&mut self, z: i32) {
+        self.z = Some(z);
+    }
+
+    pub fn set_position(&mut self, x: f32, y: f32) {
+        self.position = Some((x, y));
+    }
+
+    pub fn set_scale(&mut self, scale: f32) {
+        self.scale = Some(scale);
+    }
+
+    pub fn set_color_mod(&mut self, color: Color) {
+        self.color_mod = Some(color);
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RenderSprite {
+    pub item: ItemId,
+    pub image: Image,
+    pub image_data: ImageData,
+    pub source_rect: AtlasRegionRect,
+    pub position: (f32, f32),
+    pub size: (f32, f32),
+    pub color_mod: Color,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[error("stale handle: {kind:?} #{id}")]
+pub struct StaleHandle {
+    pub kind: HandleKind,
+    pub id: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HandleKind {
+    Layer,
+    Item,
+    AudioGroup,
+}
+
+#[derive(Debug)]
+pub struct Renderer {
+    clear_color: Color,
+    next_layer_id: u64,
+    next_item_id: u64,
+    next_insertion_order: u64,
+    layers: HashMap<LayerId, Layer>,
+    sprites: HashMap<ItemId, Sprite>,
+    atlas_regions: Vec<Weak<AtlasRegionInner>>,
+    _not_send_sync: PhantomData<Rc<()>>,
+}
+
+impl Renderer {
+    pub fn new(config: RendererConfig) -> Result<Self> {
+        Ok(Self {
+            clear_color: config.clear_color,
+            next_layer_id: 1,
+            next_item_id: 1,
+            next_insertion_order: 1,
+            layers: HashMap::new(),
+            sprites: HashMap::new(),
+            atlas_regions: Vec::new(),
+            _not_send_sync: PhantomData,
+        })
+    }
+
+    pub fn clear_color(&self) -> Color {
+        self.clear_color
+    }
+
+    pub fn set_clear_color(&mut self, color: Color) {
+        self.clear_color = color;
+    }
+
+    pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
+        Ok(Image::ready(data))
+    }
+
+    pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
+        Ok(Atlas { image })
+    }
+
+    pub fn atlas_region(&mut self, atlas: &Atlas, rect: AtlasRegionRect) -> Result<AtlasRegion> {
+        if rect.width == 0 || rect.height == 0 {
+            anyhow::bail!("atlas region width and height must be non-zero");
+        }
+        if atlas.image().is_ready() {
+            validate_atlas_rect(rect, atlas.image().dimensions())?;
+        }
+
+        let region = AtlasRegion::new(atlas.clone(), rect);
+        self.atlas_regions.push(Arc::downgrade(&region.inner));
+        Ok(region)
+    }
+
+    pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
+        let id = LayerId(self.next_layer_id);
+        self.next_layer_id += 1;
+        self.layers.insert(id, Layer { config });
+        Ok(id)
+    }
+
+    pub fn destroy_layer(&mut self, layer: LayerId) -> Result<()> {
+        if self.layers.remove(&layer).is_some() {
+            self.sprites.retain(|_, sprite| sprite.layer != layer);
+        }
+        Ok(())
+    }
+
+    pub fn create_sprite(&mut self, source: SpriteSource, init: SpriteInit) -> Result<ItemId> {
+        if !self.layers.contains_key(&init.layer) {
+            return Err(StaleHandle {
+                kind: HandleKind::Layer,
+                id: init.layer.raw(),
+            }
+            .into());
+        }
+
+        let id = ItemId(self.next_item_id);
+        self.next_item_id += 1;
+        let insertion_order = self.next_insertion_order;
+        self.next_insertion_order += 1;
+        self.sprites.insert(
+            id,
+            Sprite {
+                source,
+                layer: init.layer,
+                z: init.z,
+                position: init.position,
+                scale: init.scale,
+                color_mod: init.color_mod,
+                insertion_order,
+            },
+        );
+        Ok(id)
+    }
+
+    pub fn update_sprite(&mut self, item: ItemId, mutation: SpriteMutation) -> Result<()> {
+        let sprite = self.sprites.get_mut(&item).ok_or(StaleHandle {
+            kind: HandleKind::Item,
+            id: item.raw(),
+        })?;
+
+        if let Some(source) = mutation.source {
+            sprite.source = source;
+        }
+        if let Some(z) = mutation.z {
+            sprite.z = z;
+        }
+        if let Some(position) = mutation.position {
+            sprite.position = position;
+        }
+        if let Some(scale) = mutation.scale {
+            sprite.scale = scale;
+        }
+        if let Some(color_mod) = mutation.color_mod {
+            sprite.color_mod = color_mod;
+        }
+        Ok(())
+    }
+
+    pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
+        self.sprites.remove(&item);
+        Ok(())
+    }
+
+    pub fn prepare(&mut self) -> Result<()> {
+        for sprite in self.sprites.values() {
+            match &sprite.source {
+                SpriteSource::Image(image) => image.finish_installing(),
+                SpriteSource::AtlasRegion(region) => region.source_image().finish_installing(),
+            }
+        }
+        self.atlas_regions.retain(|region| {
+            let Some(inner) = region.upgrade() else {
+                return false;
+            };
+            let region = AtlasRegion { inner };
+            region.source_image().finish_installing();
+            region.validate_if_possible();
+            true
+        });
+        Ok(())
+    }
+
+    pub fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn render(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    pub fn render_sprites(&self) -> Vec<RenderSprite> {
+        let mut sprites = self
+            .sprites
+            .iter()
+            .filter_map(|(item, sprite)| {
+                let layer = self.layers.get(&sprite.layer)?;
+                let (image, image_data, source_rect) = render_source(&sprite.source)?;
+                Some((
+                    layer.config.priority,
+                    sprite.z,
+                    sprite.insertion_order,
+                    RenderSprite {
+                        item: *item,
+                        image,
+                        image_data,
+                        source_rect,
+                        position: sprite.position,
+                        size: (
+                            source_rect.width as f32 * sprite.scale,
+                            source_rect.height as f32 * sprite.scale,
+                        ),
+                        color_mod: sprite.color_mod,
+                    },
+                ))
+            })
+            .collect::<Vec<_>>();
+
+        sprites.sort_by_key(|(priority, z, insertion_order, _)| (*priority, *z, *insertion_order));
+        sprites
+            .into_iter()
+            .map(|(_, _, _, sprite)| sprite)
+            .collect()
+    }
+}
+
+fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegionRect)> {
+    match source {
+        SpriteSource::Image(image) => {
+            let image_data = image.ready_data()?;
+            let (width, height) = image_data.dimensions();
+            let source_rect = AtlasRegionRect::new(0, 0, width, height).ok()?;
+            Some((image.clone(), image_data, source_rect))
+        }
+        SpriteSource::AtlasRegion(region) => {
+            region.validate_if_possible();
+            if !region.is_ready() {
+                return None;
+            }
+            let image = region.source_image().clone();
+            let image_data = image.ready_data()?;
+            Some((image, image_data, region.rect()))
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Layer {
+    config: LayerConfig,
+}
+
+#[derive(Debug, Clone)]
+struct Sprite {
+    source: SpriteSource,
+    layer: LayerId,
+    z: i32,
+    position: (f32, f32),
+    scale: f32,
+    color_mod: Color,
+    insertion_order: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RendererConfig {
+    pub viewport: ViewportConfig,
+    pub clear_color: Color,
+}
+
+impl Default for RendererConfig {
+    fn default() -> Self {
+        Self {
+            viewport: ViewportConfig::default(),
+            clear_color: Color::rgb(0.05, 0.06, 0.08),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ViewportConfig {
+    pub size: (u32, u32),
+}
+
+impl Default for ViewportConfig {
+    fn default() -> Self {
+        Self { size: (640, 480) }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl Color {
+    pub const BLACK: Self = Self::rgba(0.0, 0.0, 0.0, 1.0);
+    pub const WHITE: Self = Self::rgba(1.0, 1.0, 1.0, 1.0);
+
+    pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
+        Self { r, g, b, a }
+    }
+
+    pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
+        Self::rgba(r, g, b, 1.0)
+    }
+}

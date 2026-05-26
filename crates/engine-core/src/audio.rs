@@ -1,0 +1,502 @@
+//! Direct-call audio API and host-runner backend seam.
+//!
+//! Game code owns high-level playback through `Audio`, `Sound`, and params.
+//! Host runners provide an `AudioBackend`; backend-native handles stay private
+//! to the backend and are represented here only by opaque IDs.
+
+use std::collections::HashMap;
+use std::fmt;
+use std::marker::PhantomData;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use crate::{HandleKind, Result, StaleHandle};
+
+static NEXT_SOUND_ID: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AudioConfig {
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+
+impl Default for AudioConfig {
+    fn default() -> Self {
+        Self {
+            sample_rate: 48_000,
+            channels: 2,
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct Sound {
+    id: u64,
+    state: Arc<Mutex<SoundState>>,
+}
+
+impl Sound {
+    pub(crate) fn loading() -> Self {
+        Self {
+            id: NEXT_SOUND_ID.fetch_add(1, Ordering::Relaxed),
+            state: Arc::new(Mutex::new(SoundState::Loading)),
+        }
+    }
+
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn is_ready(&self) -> bool {
+        matches!(
+            *self.state.lock().expect("sound state lock poisoned"),
+            SoundState::Ready(_)
+        )
+    }
+
+    pub fn is_loading(&self) -> bool {
+        matches!(
+            *self.state.lock().expect("sound state lock poisoned"),
+            SoundState::Loading | SoundState::Installing(_)
+        )
+    }
+
+    pub fn error(&self) -> Option<String> {
+        match &*self.state.lock().expect("sound state lock poisoned") {
+            SoundState::Failed(error) => Some(error.clone()),
+            SoundState::Loading | SoundState::Installing(_) | SoundState::Ready(_) => None,
+        }
+    }
+
+    fn backend_id(&self) -> Option<BackendSoundId> {
+        match &*self.state.lock().expect("sound state lock poisoned") {
+            SoundState::Ready(installed) => Some(installed.backend_id),
+            SoundState::Loading | SoundState::Installing(_) | SoundState::Failed(_) => None,
+        }
+    }
+
+    pub(crate) fn set_installing(&self, data: SoundData) {
+        *self.state.lock().expect("sound state lock poisoned") = SoundState::Installing(data);
+    }
+
+    pub(crate) fn take_installing(&self) -> Option<SoundData> {
+        let mut state = self.state.lock().expect("sound state lock poisoned");
+        let SoundState::Installing(data) = &*state else {
+            return None;
+        };
+        let data = data.clone();
+        *state = SoundState::Loading;
+        Some(data)
+    }
+
+    fn set_ready(&self, data: SoundData, backend_id: BackendSoundId) {
+        *self.state.lock().expect("sound state lock poisoned") =
+            SoundState::Ready(InstalledSound { data, backend_id });
+    }
+
+    pub(crate) fn set_failed(&self, error: String) {
+        *self.state.lock().expect("sound state lock poisoned") = SoundState::Failed(error);
+    }
+}
+
+impl fmt::Debug for Sound {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Sound")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SoundState {
+    Loading,
+    Installing(SoundData),
+    Ready(InstalledSound),
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct InstalledSound {
+    data: SoundData,
+    backend_id: BackendSoundId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoundData {
+    pub payload: SoundPayload,
+}
+
+impl SoundData {
+    pub fn encoded(bytes: Vec<u8>, mime: &'static str) -> Result<Self> {
+        if bytes.is_empty() {
+            anyhow::bail!("encoded sound payload is empty");
+        }
+        Ok(Self {
+            payload: SoundPayload::Encoded { bytes, mime },
+        })
+    }
+
+    pub fn pcm(pcm: DecodedPcm) -> Self {
+        Self {
+            payload: SoundPayload::Pcm(pcm),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SoundPayload {
+    Pcm(DecodedPcm),
+    Encoded { bytes: Vec<u8>, mime: &'static str },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedPcm {
+    pub sample_rate: u32,
+    pub channels: u16,
+    pub samples: Vec<i16>,
+}
+
+impl DecodedPcm {
+    pub fn new(sample_rate: u32, channels: u16, samples: Vec<i16>) -> Result<Self> {
+        if sample_rate == 0 {
+            anyhow::bail!("PCM sample rate must be non-zero");
+        }
+        if channels == 0 {
+            anyhow::bail!("PCM channel count must be non-zero");
+        }
+        if samples.len() % channels as usize != 0 {
+            anyhow::bail!(
+                "PCM sample count {} is not divisible by channel count {channels}",
+                samples.len()
+            );
+        }
+        Ok(Self {
+            sample_rate,
+            channels,
+            samples,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PlaybackHandle(u64);
+
+impl PlaybackHandle {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AudioGroupId(u64);
+
+impl AudioGroupId {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlayParams {
+    pub volume: f32,
+    pub pan: f32,
+    pub pitch: f32,
+    pub looping: bool,
+    pub group: Option<AudioGroupId>,
+}
+
+impl Default for PlayParams {
+    fn default() -> Self {
+        Self {
+            volume: 1.0,
+            pan: 0.0,
+            pitch: 1.0,
+            looping: false,
+            group: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BackendSoundId(u64);
+
+impl BackendSoundId {
+    pub fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BackendPlaybackId(u64);
+
+impl BackendPlaybackId {
+    pub fn new(id: u64) -> Self {
+        Self(id)
+    }
+
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+pub enum BackendInstall {
+    Ready(BackendSoundId),
+    Pending,
+}
+
+pub enum BackendPlay {
+    Started(BackendPlaybackId),
+    Suppressed,
+}
+
+pub trait AudioBackend: 'static {
+    fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall>;
+
+    fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {
+        Vec::new()
+    }
+
+    fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> Result<BackendPlay>;
+
+    fn stop(&mut self, _playback: BackendPlaybackId) {}
+
+    fn set_params(&mut self, _playback: BackendPlaybackId, _params: &PlayParams) -> Result<()> {
+        Ok(())
+    }
+
+    fn fill(&mut self, buffer: &mut [i16]) {
+        buffer.fill(0);
+    }
+}
+
+pub struct Audio {
+    config: AudioConfig,
+    backend: Box<dyn AudioBackend>,
+    next_group_id: u64,
+    next_playback_id: u64,
+    groups: HashMap<AudioGroupId, AudioGroup>,
+    playback_instances: HashMap<PlaybackHandle, PlaybackInstance>,
+    pending_installs: HashMap<u64, (Sound, SoundData)>,
+    _not_send_sync: PhantomData<Rc<()>>,
+}
+
+impl Audio {
+    pub fn new(config: AudioConfig) -> Result<Self> {
+        Self::with_backend(config, Box::new(SilentAudioBackend::default()))
+    }
+
+    pub fn with_backend(config: AudioConfig, backend: Box<dyn AudioBackend>) -> Result<Self> {
+        Ok(Self {
+            config,
+            backend,
+            next_group_id: 1,
+            next_playback_id: 1,
+            groups: HashMap::new(),
+            playback_instances: HashMap::new(),
+            pending_installs: HashMap::new(),
+            _not_send_sync: PhantomData,
+        })
+    }
+
+    pub fn config(&self) -> AudioConfig {
+        self.config
+    }
+
+    pub fn prepare(&mut self) -> Result<()> {
+        for (sound_id, result) in self.backend.poll_installs() {
+            if let Some((sound, data)) = self.pending_installs.remove(&sound_id) {
+                match result {
+                    Ok(backend_id) => sound.set_ready(data, backend_id),
+                    Err(error) => sound.set_failed(error),
+                }
+            }
+        }
+
+        let handles = self.playback_instances.keys().copied().collect::<Vec<_>>();
+        for handle in handles {
+            self.start_playback_if_ready(handle)?;
+        }
+        Ok(())
+    }
+
+    pub fn fill(&mut self, buffer: &mut [i16]) {
+        self.backend.fill(buffer);
+    }
+
+    #[doc(hidden)]
+    pub fn install_sound(&mut self, sound: &Sound, data: SoundData) -> Result<()> {
+        match self.backend.install_sound(sound.id(), &data.payload)? {
+            BackendInstall::Ready(backend_id) => sound.set_ready(data, backend_id),
+            BackendInstall::Pending => {
+                self.pending_installs
+                    .insert(sound.id(), (sound.clone(), data));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn create_sound(&mut self, payload: SoundPayload) -> Result<Sound> {
+        let sound = Sound::loading();
+        self.install_sound(&sound, SoundData { payload })?;
+        Ok(sound)
+    }
+
+    pub fn create_group(&mut self) -> Result<AudioGroupId> {
+        let id = AudioGroupId(self.next_group_id);
+        self.next_group_id += 1;
+        self.groups.insert(id, AudioGroup);
+        Ok(id)
+    }
+
+    pub fn destroy_group(&mut self, group: AudioGroupId) -> Result<()> {
+        if self.groups.remove(&group).is_some() {
+            let handles = self
+                .playback_instances
+                .iter()
+                .filter_map(|(handle, playback)| {
+                    (playback.params.group == Some(group)).then_some(*handle)
+                })
+                .collect::<Vec<_>>();
+            for handle in handles {
+                self.stop(handle);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn stop_group(&mut self, group: AudioGroupId) -> Result<()> {
+        if !self.groups.contains_key(&group) {
+            return Err(StaleHandle {
+                kind: HandleKind::AudioGroup,
+                id: group.raw(),
+            }
+            .into());
+        }
+
+        let handles = self
+            .playback_instances
+            .iter()
+            .filter_map(|(handle, playback)| {
+                (playback.params.group == Some(group)).then_some(*handle)
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            self.stop(handle);
+        }
+        Ok(())
+    }
+
+    pub fn play(&mut self, sound: &Sound, params: PlayParams) -> Result<PlaybackHandle> {
+        if let Some(group) = params.group {
+            if !self.groups.contains_key(&group) {
+                return Err(StaleHandle {
+                    kind: HandleKind::AudioGroup,
+                    id: group.raw(),
+                }
+                .into());
+            }
+        }
+
+        let handle = PlaybackHandle(self.next_playback_id);
+        self.next_playback_id += 1;
+        self.playback_instances.insert(
+            handle,
+            PlaybackInstance {
+                sound: sound.clone(),
+                params,
+                backend_playback: None,
+                finished: false,
+            },
+        );
+        self.start_playback_if_ready(handle)?;
+        Ok(handle)
+    }
+
+    pub fn stop(&mut self, handle: PlaybackHandle) {
+        if let Some(playback) = self.playback_instances.remove(&handle) {
+            if let Some(backend_playback) = playback.backend_playback {
+                self.backend.stop(backend_playback);
+            }
+        }
+    }
+
+    pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {
+        let Some(playback) = self.playback_instances.get_mut(&handle) else {
+            return Ok(());
+        };
+        playback.params = params;
+        if let Some(backend_playback) = playback.backend_playback {
+            self.backend
+                .set_params(backend_playback, &playback.params)?;
+        }
+        Ok(())
+    }
+
+    fn start_playback_if_ready(&mut self, handle: PlaybackHandle) -> Result<()> {
+        let Some(playback) = self.playback_instances.get_mut(&handle) else {
+            return Ok(());
+        };
+        if playback.backend_playback.is_some() || playback.finished {
+            return Ok(());
+        }
+
+        if let Some(backend_id) = playback.sound.backend_id() {
+            match self.backend.play(backend_id, &playback.params)? {
+                BackendPlay::Started(backend_playback) => {
+                    playback.backend_playback = Some(backend_playback)
+                }
+                BackendPlay::Suppressed => playback.finished = true,
+            }
+            return Ok(());
+        }
+
+        if playback.sound.error().is_some() {
+            playback.finished = true;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for Audio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Audio")
+            .field("config", &self.config)
+            .field("groups", &self.groups.len())
+            .field("playback_instances", &self.playback_instances.len())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone)]
+struct AudioGroup;
+
+#[derive(Debug, Clone)]
+struct PlaybackInstance {
+    sound: Sound,
+    params: PlayParams,
+    backend_playback: Option<BackendPlaybackId>,
+    finished: bool,
+}
+
+#[derive(Debug, Default)]
+struct SilentAudioBackend {
+    next_playback_id: u64,
+}
+
+impl AudioBackend for SilentAudioBackend {
+    fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
+        Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
+    }
+
+    fn play(&mut self, _sound: BackendSoundId, _params: &PlayParams) -> Result<BackendPlay> {
+        self.next_playback_id += 1;
+        Ok(BackendPlay::Started(BackendPlaybackId::new(
+            self.next_playback_id,
+        )))
+    }
+}

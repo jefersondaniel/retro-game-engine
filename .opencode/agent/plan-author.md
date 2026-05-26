@@ -28,6 +28,7 @@ Rules:
 - Do not silently change or bypass constitution rules, approved locked decisions, or parent-plan decisions. If the plan proposes a better direction that changes one, document the conflict, explain the trade-off, and make it a gated decision.
 - Cite guide sections where they support the plan.
 - Keep reversible implementation details in `Proposed Approach`.
+- If the plan touches large or mixed-responsibility Rust source, include decomposition steps and cite `spec/patterns/split-large-source-files.md`.
 - Include concrete verification steps.
 
 Return:

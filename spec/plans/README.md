@@ -22,6 +22,7 @@ Read `AGENTS.md` before creating, reviewing, gating, or implementing a plan. Thi
 - Read `spec/references/README.md` and then the relevant reference files.
 - Read `spec/patterns/README.md` and applicable pattern files.
 - For example or docs work, apply `spec/references/bevy-examples.md` and `spec/patterns/platform-neutral-examples.md` when relevant.
+- For code work that touches large or mixed-responsibility Rust source, apply `spec/patterns/split-large-source-files.md` and make decomposition explicit in the plan.
 
 ## Status
 

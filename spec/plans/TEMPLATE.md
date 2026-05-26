@@ -27,7 +27,7 @@ For amendments to `spec/constitution.md`, prefix the Decision text with `[amendm
 
 ## Proposed Approach
 
-The recommended path. Name the files to touch, the functions to add or modify, and the existing utilities being reused (with paths). Keep it concrete — a reader should be able to predict the diff. Reversible design choices live here, not in the locked-decisions table.
+The recommended path. Name the files to touch, the functions to add or modify, and the existing utilities being reused (with paths). Keep it concrete — a reader should be able to predict the diff. Reversible design choices live here, not in the locked-decisions table. If the work touches large or mixed-responsibility Rust source, cite `spec/patterns/split-large-source-files.md` and state whether the plan splits the file or keeps the edit narrow with decomposition out of scope.
 
 ## Child Plans
 

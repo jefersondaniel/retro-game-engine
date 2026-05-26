@@ -60,8 +60,17 @@ When multiple valid options exist, prefer:
 - Explicit user-gated decisions over hidden assumptions.
 - Designs that keep one `Game` implementation working across native, mobile, wasm, and libretro.
 - Platform-neutral examples over host-specific examples: example game code should compile through the shared `Game` API on every host; host-specific HTML, native launchers, mobile manifests, or libretro packaging live as thin wrappers around the same example.
+- Cohesive source modules over oversized files: prefer splitting by responsibility before files become difficult to scan, and apply `spec/patterns/split-large-source-files.md` when touching large or mixed-responsibility Rust source.
 - Plans that can be verified with concrete commands or observable behavior.
 - Plans that either consume, preserve, or deliberately update relevant backlog entries rather than rediscovering deferred work implicitly.
+
+## Source file organization
+
+Code should be split by responsibility before any source file becomes difficult to scan. A file near ~800 lines, or any file that mixes multiple concepts, is a design smell; adding substantially to files over ~1,000 lines should include a plan or implementation step to extract cohesive modules instead of appending more code.
+
+- Prefer more small, named files over monoliths, but do not split so finely that readers must chase one tiny type or helper per file.
+- Start every non-trivial Rust source file with a module-level `//!` orientation comment. Use it to explain the file's purpose, main entry points or types, what belongs here, what should live elsewhere, and important target-specific constraints.
+- When implementing or reviewing code, apply `spec/patterns/split-large-source-files.md`. If a change must touch an already large file without splitting it, keep the edit narrow and explain why decomposition is out of scope.
 
 ## Deferred work backlog
 
