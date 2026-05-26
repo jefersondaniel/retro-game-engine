@@ -1041,7 +1041,7 @@ let text_item = renderer.create_text(TextInit {
     text:      "Score: 999".to_string(),
     font:      hud.clone(),
     font_size: 24,
-    options:   TextOptions { align: TextAlign::Left, max_width: None },
+    options:   TextOptions { align: TextAlign::Left, ..Default::default() },
     layer:     hud_layer,
     z:         0,
     position:  (24.0, 24.0),
@@ -1054,7 +1054,11 @@ m.set_text("K.O.");
 renderer.update_text(text_item, m)?;
 ```
 
-Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. `TextOptions` currently supports left/center/right alignment and simple max-width whitespace wrapping. Complex shaping, fallback fonts, bitmap-font descriptors, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are future work.
+Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. Atlas padding uses transparent texels with white RGB so filtered glyph edges do not sample black or neighboring glyph coverage.
+
+`TextOptions` supports left/center/right alignment, simple max-width whitespace wrapping, `TextSnap`, and text glyph `TextureFilter`. Defaults are HUD-friendly: `TextSnap::Auto` floors extracted glyph origins in logical renderer coordinates for the current 1:1 text path, and `TextureFilter::Nearest` samples glyph atlas texels without adding backend linear blur. Set `TextSnap::Never` to preserve fractional glyph origins, `TextSnap::Always` to request explicit logical flooring, or `TextureFilter::Linear` when softer glyph sampling is preferred. Simple horizontal kerning from the TTF font is applied consistently to measurement and glyph placement for the current one-codepoint-to-one-glyph layout model.
+
+TTF text is not oversampled in this slice: glyphs rasterize at the requested logical font size and render at the glyph bitmap's logical size. Viewport/backing-store oversampling, physical-pixel snapping, complex shaping, fallback fonts, bitmap-font descriptors, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are future work.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 

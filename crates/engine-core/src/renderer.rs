@@ -11,8 +11,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, Weak};
 
 use crate::text::{
-    layout_text, CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextInit, TextItem,
-    TextMutation, GLYPH_ATLAS_SIZE,
+    render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit, TextItem, TextMutation,
 };
 use crate::{Font, Image, ImageData, Result, TtfFontData};
 
@@ -664,105 +663,13 @@ impl Renderer {
     }
 
     fn render_text_quads(&mut self, item: ItemId, text: &TextItem) -> Vec<RenderQuad> {
-        let Some(font_data) = text.font.ready_data() else {
-            return Vec::new();
-        };
-        let lines = layout_text(&font_data, &text.text, text.font_size, text.options);
-        let line_metrics = font_data
-            .font()
-            .horizontal_line_metrics(text.font_size as f32);
-        let (ascent, line_height) = line_metrics
-            .map(|metrics| (metrics.ascent, metrics.new_line_size))
-            .unwrap_or((text.font_size as f32, text.font_size as f32));
-
-        let mut quads = Vec::new();
-        for (line_index, line) in lines.iter().enumerate() {
-            let x_offset = match text.options.align {
-                TextAlign::Left => 0.0,
-                TextAlign::Center => -line.width * 0.5,
-                TextAlign::Right => -line.width,
-            };
-            let mut pen_x = text.position.0 + x_offset;
-            let baseline_y = text.position.1 + line_index as f32 * line_height + ascent;
-            for ch in line.text.chars() {
-                let glyph = self.cached_glyph(&font_data, text.font.id(), text.font_size, ch);
-                if let Some(rect) = glyph.rect {
-                    let page = self.glyph_pages[glyph.page_index].texture();
-                    quads.push(RenderQuad {
-                        item,
-                        texture: RenderTexture::GlyphAtlas {
-                            page,
-                            filter: TextureFilter::Linear,
-                        },
-                        source_rect: rect,
-                        position: (
-                            pen_x + glyph.xmin as f32,
-                            baseline_y - glyph.ymin as f32 - glyph.height as f32,
-                        ),
-                        size: (glyph.width as f32, glyph.height as f32),
-                        color_mod: text.color,
-                    });
-                }
-                pen_x += glyph.advance_width;
-            }
-        }
-        quads
-    }
-
-    fn cached_glyph(
-        &mut self,
-        font_data: &TtfFontData,
-        font_id: u64,
-        font_size: u32,
-        ch: char,
-    ) -> CachedGlyph {
-        let key = GlyphKey {
-            font_id,
-            font_size,
-            ch,
-        };
-        if let Some(glyph) = self.glyph_cache.get(&key) {
-            return glyph.clone();
-        }
-
-        let (metrics, bitmap) = font_data.font().rasterize(ch, font_size as f32);
-        let mut glyph = CachedGlyph {
-            advance_width: metrics.advance_width,
-            xmin: metrics.xmin,
-            ymin: metrics.ymin,
-            width: metrics.width as u32,
-            height: metrics.height as u32,
-            page_index: 0,
-            rect: None,
-        };
-
-        if metrics.width > 0 && metrics.height > 0 && !bitmap.is_empty() {
-            let (page_index, rect) =
-                self.allocate_glyph(metrics.width as u32, metrics.height as u32);
-            self.glyph_pages[page_index].write_alpha_rect(rect, &bitmap);
-            glyph.page_index = page_index;
-            glyph.rect = Some(rect);
-        }
-
-        self.glyph_cache.insert(key, glyph.clone());
-        glyph
-    }
-
-    fn allocate_glyph(&mut self, width: u32, height: u32) -> (usize, AtlasRegionRect) {
-        for (index, page) in self.glyph_pages.iter_mut().enumerate() {
-            if let Some(rect) = page.allocate(width, height) {
-                return (index, rect);
-            }
-        }
-
-        let id = self.next_glyph_page_id;
-        self.next_glyph_page_id += 1;
-        let mut page = GlyphAtlasPage::new(id, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE);
-        let rect = page
-            .allocate(width, height)
-            .expect("fresh glyph atlas page should fit first glyph");
-        self.glyph_pages.push(page);
-        (self.glyph_pages.len() - 1, rect)
+        render_text_quads(
+            item,
+            text,
+            &mut self.glyph_cache,
+            &mut self.glyph_pages,
+            &mut self.next_glyph_page_id,
+        )
     }
 }
 

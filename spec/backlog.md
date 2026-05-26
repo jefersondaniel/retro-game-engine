@@ -42,10 +42,26 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Advanced 2D Renderer Features
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md)
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md)
 - Deferred because: Plans `0005` and `0006` consume atlas-region animation and TTF HUD text, but other renderer primitives remain intentionally unplanned.
 - Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, cameras, runtime atlas packing, or batching beyond shared spritesheet/glyph texture reuse.
 - Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, and reuse the shared render-quad path for future bitmap fonts where possible.
+
+### Viewport and Backing-Store Oversampling
+
+- Status: Open
+- Source: [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md)
+- Deferred because: TTF quality controls kept glyphs at requested logical size; host output scale, wasm canvas backing-store size, CSS scaling, input mapping, and cache invalidation need a broader viewport plan.
+- Revisit when: Wasm examples need crisp text or sprites under CSS/high-DPI scaling, or when native/mobile/libretro runners need a shared logical-vs-physical framebuffer contract.
+- Notes: Keep game coordinates logical. Any Godot-like font oversampling should be driven by an explicit renderer/host output-scale policy, not hidden per-text resizing.
+
+### Advanced Text Rendering
+
+- Status: Open
+- Source: [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md)
+- Deferred because: The current TTF path intentionally supports simple one-codepoint-to-one-glyph layout with horizontal kerning, but not a full shaping or typography stack.
+- Revisit when: A game or helper needs subpixel phase caching, LCD antialiasing, MSDF text, HarfBuzz/complex shaping, fallback fonts, locale-aware wrapping, rich text, UI widgets, or a committed font fixture with a reliable non-zero kerning pair.
+- Notes: Preserve the shared glyph atlas/render-quad seam so bitmap fonts and richer TTF layout can reuse backend-neutral extraction. The Kenney TTF fixtures checked during plan `0007` did not expose a non-zero `fontdue::horizontal_kern` pair, so stronger kerning-effect tests need a future committed fixture.
 
 ### Audio Runtime and Playback API
 

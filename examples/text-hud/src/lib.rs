@@ -49,6 +49,8 @@ impl Game for TextHud {
         prompt_init.options = TextOptions {
             align: TextAlign::Center,
             max_width: Some(420.0),
+            filter: TextureFilter::Nearest,
+            ..Default::default()
         };
         let prompt_text = ctx.renderer.create_text(prompt_init)?;
 

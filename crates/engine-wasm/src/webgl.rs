@@ -30,6 +30,7 @@ pub(crate) struct BrowserGl {
 
 struct GlyphTexture {
     version: u64,
+    filter: TextureFilter,
     texture: WebGlTexture,
 }
 
@@ -245,12 +246,13 @@ impl BrowserGl {
                 let needs_upload = self
                     .glyph_textures
                     .get(&page.id)
-                    .map(|cached| cached.version != page.version)
+                    .map(|cached| cached.version != page.version || cached.filter != *filter)
                     .unwrap_or(true);
                 if needs_upload {
                     let texture = self
                         .glyph_textures
                         .get(&page.id)
+                        .filter(|cached| cached.filter == *filter)
                         .map(|cached| cached.texture.clone())
                         .unwrap_or(self.create_texture(*filter)?);
                     self.upload_texture(
@@ -264,6 +266,7 @@ impl BrowserGl {
                         page.id,
                         GlyphTexture {
                             version: page.version,
+                            filter: *filter,
                             texture,
                         },
                     );

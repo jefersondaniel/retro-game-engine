@@ -21,6 +21,67 @@ fn kenney_ttf() -> TtfFontData {
     .expect("Kenney test font should parse")
 }
 
+fn kenney_ttf_fonts() -> &'static [(&'static str, &'static [u8])] {
+    &[
+        (
+            "Kenney Pixel",
+            include_bytes!("../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf")
+                as &[u8],
+        ),
+        (
+            "Kenney Future",
+            include_bytes!("../../../examples/assets/kenney-fonts/Fonts/Kenney Future.ttf")
+                as &[u8],
+        ),
+        (
+            "Kenney Rocket",
+            include_bytes!("../../../examples/assets/kenney-fonts/Fonts/Kenney Rocket.ttf")
+                as &[u8],
+        ),
+        (
+            "Kenney High",
+            include_bytes!("../../../examples/assets/kenney-fonts/Fonts/Kenney High.ttf")
+                as &[u8],
+        ),
+    ]
+}
+
+fn kerning_fixture(font_size: f32) -> Option<(TtfFontData, char, char, f32)> {
+    const CANDIDATES: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz.,:;!?0123456789";
+
+    for (_name, bytes) in kenney_ttf_fonts() {
+        let data = TtfFontData::from_bytes(*bytes).expect("Kenney test font should parse");
+        for left in CANDIDATES.chars() {
+            let left_metrics = data.font().metrics(left, font_size);
+            if left_metrics.width == 0 || left_metrics.height == 0 {
+                continue;
+            }
+            for right in CANDIDATES.chars() {
+                let right_metrics = data.font().metrics(right, font_size);
+                if right_metrics.width == 0 || right_metrics.height == 0 {
+                    continue;
+                }
+                let kerning = data
+                    .font()
+                    .horizontal_kern(left, right, font_size)
+                    .unwrap_or(0.0);
+                if kerning.abs() > 0.01 {
+                    return Some((data, left, right, kerning));
+                }
+            }
+        }
+    }
+
+    None
+}
+
+fn assert_approx_eq(actual: f32, expected: f32) {
+    assert!(
+        (actual - expected).abs() < 0.001,
+        "expected {actual} to approximately equal {expected}"
+    );
+}
+
 impl Game for TestGame {
     fn new(ctx: &mut FrameContext<'_>) -> Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.1, 0.2, 0.3));
@@ -458,6 +519,127 @@ fn text_max_width_wraps_at_whitespace() -> Result<()> {
     let quads = renderer.render_quads();
     let first_y = quads[0].position.1;
     assert!(quads.iter().any(|quad| quad.position.1 > first_y));
+    Ok(())
+}
+
+#[test]
+fn text_options_default_to_snapped_nearest_ttf_text() {
+    let options = TextOptions::default();
+    assert_eq!(options.snap, TextSnap::Auto);
+    assert_eq!(options.filter, TextureFilter::Nearest);
+}
+
+#[test]
+fn text_filter_option_flows_to_glyph_quads_and_mutates() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let item = renderer.create_text(TextInit::new("A", font, 24, layer))?;
+
+    let quads = renderer.render_quads();
+    let RenderTexture::GlyphAtlas { filter, .. } = quads[0].texture else {
+        panic!("text should render from a glyph atlas");
+    };
+    assert_eq!(filter, TextureFilter::Nearest);
+
+    let mut mutation = TextMutation::new();
+    mutation.set_options(TextOptions {
+        filter: TextureFilter::Linear,
+        ..Default::default()
+    });
+    renderer.update_text(item, mutation)?;
+
+    let quads = renderer.render_quads();
+    let RenderTexture::GlyphAtlas { filter, .. } = quads[0].texture else {
+        panic!("text should render from a glyph atlas");
+    };
+    assert_eq!(filter, TextureFilter::Linear);
+    Ok(())
+}
+
+#[test]
+fn text_snap_auto_floors_extracted_glyph_origins() -> Result<()> {
+    fn first_quad_position(snap: TextSnap) -> Result<(f32, f32)> {
+        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let font = renderer.create_ttf_font(kenney_ttf())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        let mut init = TextInit::new("A", font, 24, layer);
+        init.position = (12.75, 19.25);
+        init.options.snap = snap;
+        renderer.create_text(init)?;
+        Ok(renderer.render_quads()[0].position)
+    }
+
+    let unsnapped = first_quad_position(TextSnap::Never)?;
+    let snapped = first_quad_position(TextSnap::Auto)?;
+
+    assert_approx_eq(snapped.0, unsnapped.0.floor());
+    assert_approx_eq(snapped.1, unsnapped.1.floor());
+    Ok(())
+}
+
+#[test]
+fn text_kerning_uses_available_font_pairs_in_measurement_and_placement() -> Result<()> {
+    let font_size = 32;
+    let Some((font_data, left, right, kerning)) = kerning_fixture(font_size as f32) else {
+        return Ok(());
+    };
+    let left_metrics = font_data.font().metrics(left, font_size as f32);
+    let right_metrics = font_data.font().metrics(right, font_size as f32);
+    let expected_width = left_metrics.advance_width + kerning + right_metrics.advance_width;
+    let expected_delta =
+        left_metrics.advance_width + kerning + right_metrics.xmin as f32 - left_metrics.xmin as f32;
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(font_data)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mut init = TextInit::new(format!("{left}{right}"), font, font_size, layer);
+    init.position = (100.0, 20.0);
+    init.options.align = TextAlign::Center;
+    init.options.snap = TextSnap::Never;
+    renderer.create_text(init)?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads.len(), 2);
+    assert_approx_eq(
+        quads[0].position.0,
+        100.0 - expected_width * 0.5 + left_metrics.xmin as f32,
+    );
+    assert_approx_eq(quads[1].position.0 - quads[0].position.0, expected_delta);
+    Ok(())
+}
+
+#[test]
+fn glyph_atlas_leaves_padding_around_glyphs() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new("A", font, 24, layer))?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads.len(), 1);
+    assert_eq!(quads[0].source_rect.x, 2);
+    assert_eq!(quads[0].source_rect.y, 2);
+    Ok(())
+}
+
+#[test]
+fn glyph_atlas_padding_is_transparent_white() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new("A", font, 24, layer))?;
+
+    let quads = renderer.render_quads();
+    let RenderTexture::GlyphAtlas { page, .. } = &quads[0].texture else {
+        panic!("text should render from a glyph atlas");
+    };
+    let padding_pixel =
+        ((quads[0].source_rect.y - 1) * page.width + quads[0].source_rect.x - 1) as usize * 4;
+    assert_eq!(
+        &page.pixels[padding_pixel..padding_pixel + 4],
+        &[255, 255, 255, 0]
+    );
     Ok(())
 }
 

@@ -41,7 +41,7 @@ pub use renderer::{
     LayerId, RenderQuad, RenderSprite, RenderTexture, Renderer, RendererConfig, SpriteInit,
     SpriteMutation, SpriteSource, StaleHandle, TextureFilter, ViewportConfig,
 };
-pub use text::{TextAlign, TextInit, TextMutation, TextOptions};
+pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 
 #[cfg(test)]
 mod tests;

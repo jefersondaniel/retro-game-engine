@@ -7,11 +7,16 @@
 
 use std::sync::Arc;
 
-use crate::renderer::{AtlasRegionRect, Color, GlyphAtlasTexture, LayerId};
+mod render;
+
+pub(crate) use render::render_text_quads;
+
+use crate::renderer::{AtlasRegionRect, Color, GlyphAtlasTexture, LayerId, TextureFilter};
 use crate::{Font, TtfFontData};
 
 pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
-const GLYPH_PADDING: u32 = 1;
+// Leave transparent texels around glyph bitmaps so linear filtering cannot sample neighboring glyph coverage.
+pub(super) const GLYPH_PADDING: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextAlign {
@@ -26,10 +31,25 @@ impl Default for TextAlign {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextSnap {
+    Auto,
+    Always,
+    Never,
+}
+
+impl Default for TextSnap {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TextOptions {
     pub align: TextAlign,
     pub max_width: Option<f32>,
+    pub snap: TextSnap,
+    pub filter: TextureFilter,
 }
 
 impl Default for TextOptions {
@@ -37,6 +57,8 @@ impl Default for TextOptions {
         Self {
             align: TextAlign::Left,
             max_width: None,
+            snap: TextSnap::Auto,
+            filter: TextureFilter::Nearest,
         }
     }
 }
@@ -181,7 +203,12 @@ pub(crate) struct GlyphAtlasPage {
 
 impl GlyphAtlasPage {
     pub(crate) fn new(id: u64, width: u32, height: u32) -> Self {
-        let pixels = vec![0; width as usize * height as usize * 4];
+        let mut pixels = vec![0; width as usize * height as usize * 4];
+        for pixel in pixels.chunks_exact_mut(4) {
+            pixel[0] = 255;
+            pixel[1] = 255;
+            pixel[2] = 255;
+        }
         let snapshot = Arc::from(pixels.clone().into_boxed_slice());
         Self {
             id,
@@ -312,7 +339,15 @@ fn wrap_paragraph(
 }
 
 fn measure_text(font_data: &TtfFontData, text: &str, font_size: u32) -> f32 {
-    text.chars()
-        .map(|ch| font_data.font().metrics(ch, font_size as f32).advance_width)
-        .sum()
+    let font_size = font_size as f32;
+    let mut last = None;
+    let mut width = 0.0;
+    for ch in text.chars() {
+        let kerning = last
+            .and_then(|left| font_data.font().horizontal_kern(left, ch, font_size))
+            .unwrap_or(0.0);
+        width += kerning + font_data.font().metrics(ch, font_size).advance_width;
+        last = Some(ch);
+    }
+    width
 }
