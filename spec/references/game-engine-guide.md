@@ -220,7 +220,7 @@ pub enum HostEffect {
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host/window/backbuffer resize request with the renderer-graph preservation described in §3.5. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; host runners decide whether that changes only presentation state or also a platform backbuffer, but game code never recreates the renderer graph. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
 
 The host runner owns the outer loop, input sampling, filesystem, audio output, and graphics context. The game owns progression and emits effects/requests through `ctx`.
 
@@ -760,7 +760,7 @@ ctx.renderer.update_palette_variant(&team_red, new_red_palette)?;
 
 Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is RGBA, atlas-backed, or palette-backed; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer and host runner.
 
-The renderer extracts an ordered stream of textured `RenderQuad`s for simple 2D work. OpenGL-family hosts may coalesce adjacent compatible quads into one draw submission, but they do not reorder non-contiguous quads by texture or state. The retained draw order remains `(layer.priority, item.z, insertion_order, glyph_order)` for extraction; batching is a submission optimization over that order.
+The renderer extracts an ordered stream of textured `RenderQuad`s for simple 2D work. Each quad carries four transformed positions plus UV source rectangle, color, item id, and texture identity/filter. OpenGL-family hosts may coalesce adjacent compatible quads into one draw submission, but they do not reorder non-contiguous quads by texture or state. Retained item draw order remains `(layer.priority, item.z, insertion_order)`; text extraction emits glyph quads in internal glyph order within a text item's retained slot. Batching is a submission optimization over that order. Layer and sprite-local transforms are baked into vertices, so adjacent sprites can still batch when only their transforms differ.
 
 Read-only render statistics are observational diagnostics. They can report aggregate counts such as extracted quads, batches, draw calls, texture uploads, buffer uploads, uploaded vertex bytes, and selected path class for the most recently completed host render. They are not batching controls, are not stable performance guarantees, and games should not use them to steer backend policy.
 
@@ -769,6 +769,9 @@ Read-only render statistics are observational diagnostics. They can report aggre
 let mut m = SpriteMutation::new();
 m.set_position(100.0, 200.0);
 m.set_scale(1.5);
+m.set_non_uniform_scale(1.5, 1.0);
+m.set_rotation(0.25);
+m.set_origin(16.0, 16.0);
 m.set_color_mod(Color::rgba(255, 200, 200, 255));
 m.set_z(10);                                // within-layer ordering
 renderer.update_sprite(item_id, m)?;
@@ -841,8 +844,9 @@ pub struct SpriteInit {
     pub layer:     LayerId,
     pub z:         i32,                 // within-layer order; default 0
     pub position:  (f32, f32),
-    pub scale:     f32,
+    pub scale:     (f32, f32),
     pub rotation:  f32,
+    pub origin:    (f32, f32),          // source-pixel pivot/origin
     pub color_mod: Color,
     pub blend:     BlendMode,
     pub clip:      Option<ItemClip>,
@@ -862,6 +866,8 @@ let item = renderer.create_sprite(
 
 `SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose atlas region is pending or failed, produces nothing for that frame. Once the bytes arrive and any atlas region validates, the sprite draws normally with no further action by the game.
 
+Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` (negative values flip around the origin), apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through `set_position`, `set_scale`/`set_non_uniform_scale`, `set_rotation`, `set_origin`, `set_color_mod`, and `set_source`.
+
 ### 3.5 Viewport & Coordinate Handling
 
 **The renderer owns one singleton output `Viewport` configured at construction time. Coordinate math is NOT part of the renderer.**
@@ -873,7 +879,7 @@ let item = renderer.create_sprite(
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-The viewport is fixed at renderer construction (host-side) — game code never resizes or recreates it. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes the window/backbuffer around the existing renderer graph. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid; if the platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+The viewport is fixed at renderer construction (host-side) and can be read with `Renderer::viewport()` — game code never resizes or recreates it. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph. On wasm today that means CSS presentation size only, not WebGL backing-store or renderer viewport mutation. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
@@ -2129,6 +2135,7 @@ impl Renderer {
     // pub fn new(config: RendererConfig) -> anyhow::Result<Self>;
     // RendererConfig carries `viewport: ViewportConfig` plus backend fields.
     // Game code never sees RendererConfig.
+    pub fn viewport(&self) -> ViewportConfig;
 
     // --- Images: synchronous in-memory constructors ---
     //

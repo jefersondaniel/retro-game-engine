@@ -33,7 +33,14 @@ macro_rules! export_start {
 }
 
 pub fn run<G: Game>() -> anyhow::Result<()> {
+    install_panic_hook();
     runtime::run::<G>()
+}
+
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        log_error(&format!("engine wasm panic: {info}"));
+    }));
 }
 
 pub fn log_error(message: &str) {

@@ -150,6 +150,23 @@ impl BrowserInput {
             })?);
         }
 
+        listeners.push(add_event_listener(&target, "blur", {
+            let state = Rc::clone(&state);
+            move |_| state.borrow_mut().invalidate_held_inputs()
+        })?);
+
+        if let Some(document) = web_sys::window().and_then(|window| window.document()) {
+            let document_target: EventTarget = document.clone().unchecked_into();
+            listeners.push(add_event_listener(&document_target, "visibilitychange", {
+                let state = Rc::clone(&state);
+                move |_| {
+                    if document.hidden() {
+                        state.borrow_mut().invalidate_held_inputs();
+                    }
+                }
+            })?);
+        }
+
         listeners.push(add_event_listener(&target, "contextmenu", |event| {
             event.prevent_default();
         })?);
@@ -241,6 +258,14 @@ impl BrowserInputState {
             self.previous_controls_down.contains(&control),
             self.controls_down.contains(&control),
         )
+    }
+
+    fn invalidate_held_inputs(&mut self) {
+        self.controls_down.clear();
+        self.pointer_down = false;
+        self.pointer_inside = false;
+        self.pointer_position = None;
+        self.active_pointer_id = None;
     }
 }
 
@@ -361,5 +386,27 @@ mod tests {
             Some(PortableControl::System(SystemButton::Start))
         );
         assert_eq!(key_control("KeyQ"), None);
+    }
+
+    #[test]
+    fn invalidated_held_inputs_emit_one_release_edge() {
+        let mut state = BrowserInputState::default();
+        let control = key_control("Space").expect("space mapping");
+        state.controls_down.insert(control);
+        state.pointer_down = true;
+        state.pointer_inside = true;
+        state.pointer_position = Some((10.0, 20.0));
+        let pressed = state.sample();
+        assert!(pressed.players().player0().action_south().pressed());
+        assert!(pressed.pointer().primary().pressed());
+
+        state.invalidate_held_inputs();
+        let released = state.sample();
+        assert!(released.players().player0().action_south().released());
+        assert!(released.pointer().primary().released());
+
+        let idle = state.sample();
+        assert!(!idle.players().player0().action_south().released());
+        assert!(!idle.pointer().primary().released());
     }
 }

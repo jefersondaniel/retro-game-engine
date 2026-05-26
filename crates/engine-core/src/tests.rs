@@ -504,8 +504,8 @@ fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
     renderer.create_text(right)?;
 
     let quads = renderer.render_quads();
-    assert!(quads[0].position.0 > quads[4].position.0);
-    assert!(quads[4].position.0 > quads[8].position.0);
+    assert!(quads[0].positions[0].0 > quads[4].positions[0].0);
+    assert!(quads[4].positions[0].0 > quads[8].positions[0].0);
     Ok(())
 }
 
@@ -519,8 +519,8 @@ fn text_max_width_wraps_at_whitespace() -> Result<()> {
     renderer.create_text(init)?;
 
     let quads = renderer.render_quads();
-    let first_y = quads[0].position.1;
-    assert!(quads.iter().any(|quad| quad.position.1 > first_y));
+    let first_y = quads[0].positions[0].1;
+    assert!(quads.iter().any(|quad| quad.positions[0].1 > first_y));
     Ok(())
 }
 
@@ -569,7 +569,7 @@ fn text_snap_auto_floors_extracted_glyph_origins() -> Result<()> {
         init.position = (12.75, 19.25);
         init.options.snap = snap;
         renderer.create_text(init)?;
-        Ok(renderer.render_quads()[0].position)
+        Ok(renderer.render_quads()[0].positions[0])
     }
 
     let unsnapped = first_quad_position(TextSnap::Never)?;
@@ -604,10 +604,13 @@ fn text_kerning_uses_available_font_pairs_in_measurement_and_placement() -> Resu
     let quads = renderer.render_quads();
     assert_eq!(quads.len(), 2);
     assert_approx_eq(
-        quads[0].position.0,
+        quads[0].positions[0].0,
         100.0 - expected_width * 0.5 + left_metrics.xmin as f32,
     );
-    assert_approx_eq(quads[1].position.0 - quads[0].position.0, expected_delta);
+    assert_approx_eq(
+        quads[1].positions[0].0 - quads[0].positions[0].0,
+        expected_delta,
+    );
     Ok(())
 }
 
@@ -880,6 +883,43 @@ fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
     assert_eq!(ordered[0].item, back_second_item);
     assert_eq!(ordered[1].item, back_first_item);
     assert_eq!(ordered[2].item, front_item);
+    Ok(())
+}
+
+#[test]
+fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig {
+        viewport: ViewportConfig { size: (320, 240) },
+        ..RendererConfig::default()
+    })?;
+    assert_eq!(renderer.viewport().size, (320, 240));
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(10, 20, vec![255; 10 * 20 * 4])?)?;
+    let mut init = SpriteInit::new(layer);
+    init.position = (100.0, 50.0);
+    init.scale = (-2.0, 3.0);
+    init.origin = (5.0, 10.0);
+    let item = renderer.create_sprite(SpriteSource::Image(image), init)?;
+    renderer.set_layer_transform(layer, Transform2D::translation(10.0, 1.0))?;
+
+    let quads = renderer.render_quads();
+
+    assert_eq!(quads[0].item, item);
+    assert_eq!(quads[0].positions[0], (120.0, 21.0));
+    assert_eq!(quads[0].positions[1], (100.0, 21.0));
+    assert_eq!(quads[0].positions[2], (120.0, 81.0));
+    Ok(())
+}
+
+#[test]
+fn stale_layer_transform_returns_stale_handle() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.destroy_layer(layer)?;
+    let error = renderer
+        .set_layer_transform(layer, Transform2D::identity())
+        .expect_err("destroyed layer should be stale");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
     Ok(())
 }
 

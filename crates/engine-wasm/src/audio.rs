@@ -92,7 +92,13 @@ impl AudioBackend for WebAudioBackend {
                         Ok(BackendSoundId::new(completion.sound_id)),
                     )
                 }
-                Err(error) => (completion.sound_id, Err(error)),
+                Err(error) => {
+                    log_error(&format!(
+                        "failed to decode Web Audio sound #{}: {error}",
+                        completion.sound_id
+                    ));
+                    (completion.sound_id, Err(error))
+                }
             })
             .collect()
     }

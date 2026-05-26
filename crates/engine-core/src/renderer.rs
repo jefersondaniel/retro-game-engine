@@ -14,7 +14,7 @@ use crate::text::{
     prepare_text_glyphs, render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
     TextItem, TextMutation,
 };
-use crate::{Font, Image, ImageData, ImageSnapshot, Result, TtfFontData};
+use crate::{Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontData};
 
 #[derive(Clone)]
 pub struct Atlas {
@@ -230,7 +230,9 @@ pub struct SpriteInit {
     pub layer: LayerId,
     pub z: i32,
     pub position: (f32, f32),
-    pub scale: f32,
+    pub scale: (f32, f32),
+    pub rotation: f32,
+    pub origin: (f32, f32),
     pub color_mod: Color,
 }
 
@@ -240,7 +242,9 @@ impl SpriteInit {
             layer,
             z: 0,
             position: (0.0, 0.0),
-            scale: 1.0,
+            scale: (1.0, 1.0),
+            rotation: 0.0,
+            origin: (0.0, 0.0),
             color_mod: Color::WHITE,
         }
     }
@@ -251,7 +255,9 @@ pub struct SpriteMutation {
     source: Option<SpriteSource>,
     z: Option<i32>,
     position: Option<(f32, f32)>,
-    scale: Option<f32>,
+    scale: Option<(f32, f32)>,
+    rotation: Option<f32>,
+    origin: Option<(f32, f32)>,
     color_mod: Option<Color>,
 }
 
@@ -273,7 +279,19 @@ impl SpriteMutation {
     }
 
     pub fn set_scale(&mut self, scale: f32) {
-        self.scale = Some(scale);
+        self.scale = Some((scale, scale));
+    }
+
+    pub fn set_non_uniform_scale(&mut self, x: f32, y: f32) {
+        self.scale = Some((x, y));
+    }
+
+    pub fn set_rotation(&mut self, radians: f32) {
+        self.rotation = Some(radians);
+    }
+
+    pub fn set_origin(&mut self, x: f32, y: f32) {
+        self.origin = Some((x, y));
     }
 
     pub fn set_color_mod(&mut self, color: Color) {
@@ -297,8 +315,7 @@ pub struct RenderQuad {
     pub item: ItemId,
     pub texture: RenderTexture,
     pub source_rect: AtlasRegionRect,
-    pub position: (f32, f32),
-    pub size: (f32, f32),
+    pub positions: [(f32, f32); 4],
     pub color_mod: Color,
 }
 
@@ -363,6 +380,7 @@ pub enum HandleKind {
 
 #[derive(Debug)]
 pub struct Renderer {
+    viewport: ViewportConfig,
     clear_color: Color,
     next_layer_id: u64,
     next_item_id: u64,
@@ -382,6 +400,7 @@ pub struct Renderer {
 impl Renderer {
     pub fn new(config: RendererConfig) -> Result<Self> {
         Ok(Self {
+            viewport: config.viewport,
             clear_color: config.clear_color,
             next_layer_id: 1,
             next_item_id: 1,
@@ -401,6 +420,10 @@ impl Renderer {
 
     pub fn clear_color(&self) -> Color {
         self.clear_color
+    }
+
+    pub fn viewport(&self) -> ViewportConfig {
+        self.viewport
     }
 
     pub fn set_clear_color(&mut self, color: Color) {
@@ -441,9 +464,24 @@ impl Renderer {
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
         let id = LayerId(self.next_layer_id);
         self.next_layer_id += 1;
-        self.layers.insert(id, Layer { config });
+        self.layers.insert(
+            id,
+            Layer {
+                config,
+                transform: Transform2D::identity(),
+            },
+        );
         self.render_order_dirty = true;
         Ok(id)
+    }
+
+    pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> Result<()> {
+        let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
+            kind: HandleKind::Layer,
+            id: layer.raw(),
+        })?;
+        layer_state.transform = transform;
+        Ok(())
     }
 
     pub fn destroy_layer(&mut self, layer: LayerId) -> Result<()> {
@@ -476,6 +514,8 @@ impl Renderer {
                 z: init.z,
                 position: init.position,
                 scale: init.scale,
+                rotation: init.rotation,
+                origin: init.origin,
                 color_mod: init.color_mod,
                 insertion_order,
             },
@@ -502,6 +542,12 @@ impl Renderer {
         }
         if let Some(scale) = mutation.scale {
             sprite.scale = scale;
+        }
+        if let Some(rotation) = mutation.rotation {
+            sprite.rotation = rotation;
+        }
+        if let Some(origin) = mutation.origin {
+            sprite.origin = origin;
         }
         if let Some(color_mod) = mutation.color_mod {
             sprite.color_mod = color_mod;
@@ -624,8 +670,8 @@ impl Renderer {
                         source_rect,
                         position: sprite.position,
                         size: (
-                            source_rect.width as f32 * sprite.scale,
-                            source_rect.height as f32 * sprite.scale,
+                            source_rect.width as f32 * sprite.scale.0,
+                            source_rect.height as f32 * sprite.scale.1,
                         ),
                         color_mod: sprite.color_mod,
                     },
@@ -652,8 +698,7 @@ impl Renderer {
         quads.clear();
         self.rebuild_render_order_if_dirty();
 
-        let render_order = self.render_order.clone();
-        for ordered in &render_order {
+        for ordered in &self.render_order {
             let OrderedItemKind::Text(item) = ordered.kind else {
                 continue;
             };
@@ -674,7 +719,8 @@ impl Renderer {
             page.finish_snapshot();
         }
 
-        for ordered in render_order {
+        for index in 0..self.render_order.len() {
+            let ordered = self.render_order[index];
             match ordered.kind {
                 OrderedItemKind::Sprite(item) => {
                     let Some(sprite) = self.sprites.get(&item) else {
@@ -687,6 +733,11 @@ impl Renderer {
                     else {
                         continue;
                     };
+                    let layer_transform = self
+                        .layers
+                        .get(&sprite.layer)
+                        .map(|layer| layer.transform)
+                        .unwrap_or_default();
                     quads.push(RenderQuad {
                         item,
                         texture: RenderTexture::Image {
@@ -694,11 +745,7 @@ impl Renderer {
                             filter: TextureFilter::Nearest,
                         },
                         source_rect,
-                        position: sprite.position,
-                        size: (
-                            source_rect.width as f32 * sprite.scale,
-                            source_rect.height as f32 * sprite.scale,
-                        ),
+                        positions: sprite_quad_positions(sprite, source_rect, layer_transform),
                         color_mod: sprite.color_mod,
                     });
                 }
@@ -706,22 +753,30 @@ impl Renderer {
                     let Some(text) = self.texts.get(&item).cloned() else {
                         continue;
                     };
-                    if !self.layers.contains_key(&text.layer) {
+                    let Some(layer) = self.layers.get(&text.layer) else {
                         continue;
-                    }
-                    quads.extend(self.render_text_quads(item, &text));
+                    };
+                    self.render_text_quads_into(item, &text, layer.transform, quads);
                 }
             }
         }
     }
 
-    fn render_text_quads(&mut self, item: ItemId, text: &TextItem) -> Vec<RenderQuad> {
+    fn render_text_quads_into(
+        &mut self,
+        item: ItemId,
+        text: &TextItem,
+        transform: Transform2D,
+        quads: &mut Vec<RenderQuad>,
+    ) {
         render_text_quads(
             item,
             text,
             &mut self.glyph_cache,
             &mut self.glyph_pages,
             &mut self.next_glyph_page_id,
+            transform,
+            quads,
         )
     }
 
@@ -811,6 +866,7 @@ fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, Atlas
 #[derive(Debug, Clone)]
 struct Layer {
     config: LayerConfig,
+    transform: Transform2D,
 }
 
 #[derive(Debug, Clone)]
@@ -819,9 +875,31 @@ struct Sprite {
     layer: LayerId,
     z: i32,
     position: (f32, f32),
-    scale: f32,
+    scale: (f32, f32),
+    rotation: f32,
+    origin: (f32, f32),
     color_mod: Color,
     insertion_order: u64,
+}
+
+fn sprite_quad_positions(
+    sprite: &Sprite,
+    source_rect: AtlasRegionRect,
+    layer_transform: Transform2D,
+) -> [(f32, f32); 4] {
+    let local = Transform2D::translation(sprite.position.0, sprite.position.1)
+        * Transform2D::rotation(sprite.rotation)
+        * Transform2D::scale(sprite.scale.0, sprite.scale.1)
+        * Transform2D::translation(-sprite.origin.0, -sprite.origin.1);
+    let transform = layer_transform * local;
+    let w = source_rect.width as f32;
+    let h = source_rect.height as f32;
+    [
+        transform.transform_point((0.0, 0.0)),
+        transform.transform_point((w, 0.0)),
+        transform.transform_point((0.0, h)),
+        transform.transform_point((w, h)),
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

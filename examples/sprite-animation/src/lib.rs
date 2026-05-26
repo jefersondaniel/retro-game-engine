@@ -52,7 +52,7 @@ impl Game for SpriteAnimation {
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let mut init = SpriteInit::new(layer);
         init.position = (256.0, 116.0);
-        init.scale = 1.0;
+        init.scale = (1.0, 1.0);
         let sprite = ctx
             .renderer
             .create_sprite(SpriteSource::AtlasRegion(frames[0].clone()), init)?;

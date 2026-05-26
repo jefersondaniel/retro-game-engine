@@ -53,7 +53,7 @@ impl Game for BouncingSprite {
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let mut init = SpriteInit::new(layer);
         init.position = (48.0, 48.0);
-        init.scale = 1.0;
+        init.scale = (1.0, 1.0);
         let sprite = ctx
             .renderer
             .create_sprite(SpriteSource::Image(image.clone()), init)?;

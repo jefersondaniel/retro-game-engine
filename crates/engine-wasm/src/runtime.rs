@@ -17,7 +17,10 @@ use engine_core::{
 use wasm_bindgen::prelude::Closure;
 
 use crate::audio::WebAudioBackend;
-use crate::browser::{canvas, normalize_size, request_animation_frame};
+use crate::browser::{
+    canvas, normalize_size, request_animation_frame, set_canvas_presentation_size,
+    set_document_title,
+};
 use crate::input::BrowserInput;
 use crate::loader::spawn_load;
 use crate::log_error;
@@ -73,6 +76,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         host_effects,
         render_stats: RenderStats::default(),
         gl,
+        canvas,
+        presentation_size: size,
         frame: 0,
         last_timestamp_ms: None,
         stopped: false,
@@ -95,6 +100,8 @@ struct WasmRuntime<G: Game> {
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
     gl: BrowserGl,
+    canvas: web_sys::HtmlCanvasElement,
+    presentation_size: (u32, u32),
     frame: u64,
     last_timestamp_ms: Option<f64>,
     stopped: bool,
@@ -137,6 +144,7 @@ impl<G: Game> WasmRuntime<G> {
         drop(ctx);
 
         self.render_stats = self.gl.render(&mut self.renderer)?;
+        self.apply_host_effects();
 
         if self
             .host_effects
@@ -155,6 +163,39 @@ impl<G: Game> WasmRuntime<G> {
                 Ok(request) => spawn_load(request, self.asset_completions.clone()),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => return,
+            }
+        }
+    }
+
+    fn apply_host_effects(&mut self) {
+        let mut requested_size = None;
+        for effect in &self.host_effects {
+            match effect {
+                HostEffect::RequestOutputSize { width, height } => {
+                    requested_size = Some(normalize_size((*width, *height)));
+                }
+                HostEffect::SetWindowTitle(title) => {
+                    if let Err(error) = set_document_title(title) {
+                        log_error(&format!("failed to set window title: {error:#}"));
+                    }
+                }
+                HostEffect::ReportError(message) => log_error(message),
+                HostEffect::RequestGraphicsReset => {
+                    log_error("RequestGraphicsReset is not simulated by the wasm host yet");
+                }
+                HostEffect::RequestQuit => {}
+            }
+        }
+
+        if let Some(size) = requested_size {
+            if size != self.presentation_size {
+                if let Err(error) = set_canvas_presentation_size(&self.canvas, size) {
+                    log_error(&format!(
+                        "failed to set canvas presentation size: {error:#}"
+                    ));
+                } else {
+                    self.presentation_size = size;
+                }
             }
         }
     }

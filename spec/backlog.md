@@ -43,8 +43,8 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 - Status: Open
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0008-renderer-quad-batching.md`](plans/0008-renderer-quad-batching.md)
-- Deferred because: Plan `0008` consumes basic contiguous textured-quad batching for sprites, atlas regions, and glyphs, but other renderer primitives and advanced batching strategies remain intentionally unplanned.
-- Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, cameras, runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, or deeper native/mobile/libretro renderer integration.
+- Deferred because: Plans `0008` and `0009` consume basic contiguous textured-quad batching plus layer and sprite-local transform foundations, but other renderer primitives and advanced batching strategies remain intentionally unplanned.
+- Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, or deeper native/mobile/libretro renderer integration.
 - Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, and reuse the shared render-quad path for future bitmap fonts where possible.
 
 ### Viewport and Backing-Store Oversampling
@@ -54,6 +54,14 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Deferred because: TTF quality controls kept glyphs at requested logical size; host output scale, wasm canvas backing-store size, CSS scaling, input mapping, and cache invalidation need a broader viewport plan.
 - Revisit when: Wasm examples need crisp text or sprites under CSS/high-DPI scaling, or when native/mobile/libretro runners need a shared logical-vs-physical framebuffer contract.
 - Notes: Keep game coordinates logical. Any Godot-like font oversampling should be driven by an explicit renderer/host output-scale policy, not hidden per-text resizing.
+
+### Gameplay and World Helpers
+
+- Status: Open
+- Source: [`0009-wasm-runtime-transform-foundations.md`](plans/0009-wasm-runtime-transform-foundations.md)
+- Deferred because: The platform-scene example demonstrates game-owned movement and camera-like layer transforms without adding framework gameplay systems.
+- Revisit when: Examples or helper crates need reusable physics, collision, tilemap simulation, parallax DSLs, level formats, scene loading, fixed-tick movement, or camera helper policies.
+- Notes: Keep helpers layered above the single `Game` source and public renderer API; do not add a framework-owned camera object without a gated plan.
 
 ### Advanced Text Rendering
 

@@ -45,7 +45,30 @@ pub(crate) fn canvas(title: &str, size: (u32, u32)) -> anyhow::Result<HtmlCanvas
 
     canvas.set_width(size.0);
     canvas.set_height(size.1);
+    set_canvas_presentation_size(&canvas, size)?;
     Ok(canvas)
+}
+
+pub(crate) fn set_document_title(title: &str) -> anyhow::Result<()> {
+    let document = web_sys::window()
+        .and_then(|window| window.document())
+        .ok_or_else(|| anyhow::anyhow!("document is unavailable"))?;
+    document.set_title(title);
+    Ok(())
+}
+
+pub(crate) fn set_canvas_presentation_size(
+    canvas: &HtmlCanvasElement,
+    size: (u32, u32),
+) -> anyhow::Result<()> {
+    let style = canvas.style();
+    style
+        .set_property("width", &format!("{}px", size.0))
+        .map_err(|error| js_error("failed to set canvas CSS width", error))?;
+    style
+        .set_property("height", &format!("{}px", size.1))
+        .map_err(|error| js_error("failed to set canvas CSS height", error))?;
+    Ok(())
 }
 
 pub(crate) fn normalize_size(size: (u32, u32)) -> (u32, u32) {

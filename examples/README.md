@@ -10,6 +10,7 @@ Example | Description | Web
 --- | --- | ---
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
+[`platform-scene`](./platform-scene) | Shows layer transforms, sprite-local transforms, and a fixed HUD in a scrolling scene. | Yes
 [`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet. | Yes
 [`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font. | Yes
 
@@ -27,6 +28,16 @@ Open `http://localhost:3000/examples/wasm/`.
 
 For `bouncing-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/text_hud.wasm`.
 
+For `platform-scene`, use:
+
+```bash
+cargo build --target wasm32-unknown-unknown -p platform-scene
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/platform_scene.wasm
+python3 -m http.server 3000 --bind 0.0.0.0 --directory .
+```
+
 In the `bouncing-sprite` wasm build, click/focus the canvas to unlock input and audio, then use arrows/WASD to steer, Space/Z to toggle speed, and pointer press/drag to target the sprite. The jump SFX plays when the sprite bounces off an edge after audio is unlocked.
+
+In the `platform-scene` wasm build, click/focus the canvas and use arrows/WASD to move the character. The world layer scrolls with a game-owned `Transform2D`; the HUD stays fixed. Browser runtime diagnostics are reported to the developer console.
 
 Shared example assets live under [`assets/`](./assets/). They are committed directly so native and wasm examples can load the same logical paths without symlinks or build-time copy steps.

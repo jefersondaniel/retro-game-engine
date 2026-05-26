@@ -16,6 +16,7 @@ mod input;
 mod loading;
 mod renderer;
 mod text;
+mod transform;
 
 pub use assets::Assets;
 pub use audio::{
@@ -43,6 +44,7 @@ pub use renderer::{
     ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
+pub use transform::Transform2D;
 
 #[cfg(test)]
 mod tests;

@@ -11,7 +11,7 @@ use crate::renderer::{AtlasRegionRect, ItemId, RenderQuad, RenderTexture};
 use crate::text::{
     CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextItem, TextSnap, GLYPH_ATLAS_SIZE,
 };
-use crate::TtfFontData;
+use crate::{Transform2D, TtfFontData};
 
 pub(crate) fn render_text_quads(
     item: ItemId,
@@ -19,9 +19,11 @@ pub(crate) fn render_text_quads(
     glyph_cache: &mut HashMap<GlyphKey, CachedGlyph>,
     glyph_pages: &mut Vec<GlyphAtlasPage>,
     next_glyph_page_id: &mut u64,
-) -> Vec<RenderQuad> {
+    transform: Transform2D,
+    quads: &mut Vec<RenderQuad>,
+) {
     let Some(font_data) = text.font.ready_data() else {
-        return Vec::new();
+        return;
     };
     let lines = text.layout_lines(&font_data);
     let line_metrics = font_data
@@ -31,7 +33,6 @@ pub(crate) fn render_text_quads(
         .map(|metrics| (metrics.ascent, metrics.new_line_size))
         .unwrap_or((text.font_size as f32, text.font_size as f32));
 
-    let mut quads = Vec::new();
     for (line_index, line) in lines.iter().enumerate() {
         let x_offset = match text.options.align {
             TextAlign::Left => 0.0,
@@ -68,6 +69,7 @@ pub(crate) fn render_text_quads(
                         baseline_y - glyph.ymin as f32 - glyph.height as f32,
                     ),
                 );
+                let size = (glyph.width as f32, glyph.height as f32);
                 quads.push(RenderQuad {
                     item,
                     texture: RenderTexture::GlyphAtlas {
@@ -75,8 +77,7 @@ pub(crate) fn render_text_quads(
                         filter: text.options.filter,
                     },
                     source_rect: rect,
-                    position,
-                    size: (glyph.width as f32, glyph.height as f32),
+                    positions: quad_positions(position, size, transform),
                     color_mod: text.color,
                 });
             }
@@ -84,7 +85,21 @@ pub(crate) fn render_text_quads(
             last = Some(ch);
         }
     }
-    quads
+}
+
+fn quad_positions(
+    position: (f32, f32),
+    size: (f32, f32),
+    transform: Transform2D,
+) -> [(f32, f32); 4] {
+    let (x, y) = position;
+    let (w, h) = size;
+    [
+        transform.transform_point((x, y)),
+        transform.transform_point((x + w, y)),
+        transform.transform_point((x, y + h)),
+        transform.transform_point((x + w, y + h)),
+    ]
 }
 
 pub(crate) fn prepare_text_glyphs(

@@ -184,22 +184,19 @@ fn texture_filter(texture: &RenderTexture) -> TextureFilter {
 
 fn push_quad_vertices(vertices: &mut Vec<f32>, quad: &RenderQuad, texture: &BatchTexture) {
     let (width, height) = texture.dimensions();
-    let x = quad.position.0;
-    let y = quad.position.1;
-    let w = quad.size.0;
-    let h = quad.size.1;
     let u0 = quad.source_rect.x as f32 / width as f32;
     let v0 = quad.source_rect.y as f32 / height as f32;
     let u1 = (quad.source_rect.x + quad.source_rect.width) as f32 / width as f32;
     let v1 = (quad.source_rect.y + quad.source_rect.height) as f32 / height as f32;
     let c = quad.color_mod;
+    let [top_left, top_right, bottom_left, bottom_right] = quad.positions;
 
-    push_vertex(vertices, x, y, u0, v0, c);
-    push_vertex(vertices, x + w, y, u1, v0, c);
-    push_vertex(vertices, x, y + h, u0, v1, c);
-    push_vertex(vertices, x, y + h, u0, v1, c);
-    push_vertex(vertices, x + w, y, u1, v0, c);
-    push_vertex(vertices, x + w, y + h, u1, v1, c);
+    push_vertex(vertices, top_left.0, top_left.1, u0, v0, c);
+    push_vertex(vertices, top_right.0, top_right.1, u1, v0, c);
+    push_vertex(vertices, bottom_left.0, bottom_left.1, u0, v1, c);
+    push_vertex(vertices, bottom_left.0, bottom_left.1, u0, v1, c);
+    push_vertex(vertices, top_right.0, top_right.1, u1, v0, c);
+    push_vertex(vertices, bottom_right.0, bottom_right.1, u1, v1, c);
 }
 
 fn push_vertex(vertices: &mut Vec<f32>, x: f32, y: f32, u: f32, v: f32, color: Color) {
@@ -230,8 +227,7 @@ mod tests {
                 filter,
             },
             source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
-            position: (x, 0.0),
-            size: (2.0, 2.0),
+            positions: [(x, 0.0), (x + 2.0, 0.0), (x, 2.0), (x + 2.0, 2.0)],
             color_mod: color,
         }
     }
@@ -290,6 +286,28 @@ mod tests {
         assert_eq!(
             &frame.vertices[second_quad_first_vertex + 4..second_quad_first_vertex + 8],
             &[blue.r, blue.g, blue.b, blue.a]
+        );
+    }
+
+    #[test]
+    fn transformed_positions_are_emitted_as_vertex_data_not_batch_keys() {
+        let mut first = image_quad(1, 0.0);
+        first.positions = [(0.0, 0.0), (2.0, 1.0), (-1.0, 2.0), (1.0, 3.0)];
+        let mut second = image_quad(1, 4.0);
+        second.positions = [(4.0, 0.0), (6.0, -1.0), (5.0, 2.0), (7.0, 1.0)];
+
+        let frame = build_quad_batches(&[first, second], GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 1);
+        assert_eq!(&frame.vertices[0..2], &[0.0, 0.0]);
+        assert_eq!(
+            &frame.vertices[FLOATS_PER_VERTEX..FLOATS_PER_VERTEX + 2],
+            &[2.0, 1.0]
+        );
+        let second_quad_first_vertex = VERTICES_PER_QUAD * FLOATS_PER_VERTEX;
+        assert_eq!(
+            &frame.vertices[second_quad_first_vertex..second_quad_first_vertex + 2],
+            &[4.0, 0.0]
         );
     }
 

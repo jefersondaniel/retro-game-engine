@@ -60,6 +60,6 @@ pub mod prelude {
         ImageData, InputBinding, InputConfig, ItemId, LayerConfig, LayerId, PlayParams,
         PlaybackHandle, PlayerButton, PointerButton, PortableControl, Sound, SoundPayload,
         SpriteInit, SpriteMutation, SpriteSource, SystemButton, TextAlign, TextInit, TextMutation,
-        TextOptions, TextSnap, TextureFilter, TtfFontData,
+        TextOptions, TextSnap, TextureFilter, Transform2D, TtfFontData,
     };
 }

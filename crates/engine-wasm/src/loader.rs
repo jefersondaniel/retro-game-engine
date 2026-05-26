@@ -17,7 +17,13 @@ pub(crate) fn spawn_load(request: LoadRequest, completions: CompletedLoadTx) {
     spawn_local(async move {
         let completed = match fetch_asset_bytes(&request.path).await {
             Ok(bytes) => decode_load_request(&request, bytes),
-            Err(error) => CompletedLoad::failed(&request, error.to_string()),
+            Err(error) => {
+                log_error(&format!(
+                    "failed to fetch asset {:?} for request #{}: {error:#}",
+                    request.path, request.id
+                ));
+                CompletedLoad::failed(&request, error.to_string())
+            }
         };
 
         if let Err(error) = completions.send(completed) {
