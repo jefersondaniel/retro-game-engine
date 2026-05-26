@@ -63,6 +63,7 @@ When multiple valid options exist, prefer:
 - Cohesive source modules over oversized files: prefer splitting by responsibility before files become difficult to scan, and apply `spec/patterns/split-large-source-files.md` when touching large or mixed-responsibility Rust source.
 - Plans that can be verified with concrete commands or observable behavior.
 - Plans that either consume, preserve, or deliberately update relevant backlog entries rather than rediscovering deferred work implicitly.
+- Existing engine implementations as consulted references, not authorities: use Godot, macroquad, miniquad, Bevy, libretro, and similar sources to improve plan inputs, but translate every lesson through this project's constitution, guide, locked decisions, and four-host `Game` contract.
 
 ## Source file organization
 
@@ -125,8 +126,8 @@ locked_decisions:                 # ordered list, each entry is gated with the u
 
 `layer` declares which slice of the engine the plan touches. It governs which review passes run and how strict the constitution check is.
 
-- `framework` — the game-agnostic core (`Assets`, `Renderer`, `Audio`, `Loader` trait, `Game` trait). Every change must respect the constitution and compile on all four host targets. Always include a platform-portability review pass.
-- `host-runner` — one of the reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`). Changes are platform-scoped but must keep the `HostAdapter` seam and the public `Game` contract intact. Include a platform-portability review pass to confirm sibling host runners are not silently broken.
+- `framework` — the game-agnostic core (`Assets`, `Renderer`, `Audio`, `Loader` trait, `Game` trait). Every change must respect the constitution and compile on all four host targets. Always include platform-portability and performance review passes.
+- `host-runner` — one of the reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`). Changes are platform-scoped but must keep the `HostAdapter` seam and the public `Game` contract intact. Include platform-portability and performance review passes to confirm sibling host runners are not silently broken or burdened by hidden hot-path costs.
 - `helper` — game-agnostic helpers built on top of the framework (asset format helpers, coordinate-system helpers, HUD primitives). Lower-stakes than `framework`; the constitution still applies because these compile against the four targets.
 
 ### Locked decisions
@@ -149,9 +150,9 @@ Execute these in order for the full planning path. The main assistant owns the w
 
    Output: a short brief held in the main assistant's context (not a separate file). For child plans, Phase 0 is lighter — most context comes from the parent; only fill the unknowns.
 
-1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/roadmap.md`, `spec/backlog.md`, `spec/patterns/`, `spec/references/README.md`, and `spec/references/game-engine-guide.md` before going to the web.
-2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files. If the plan consumes or supersedes a backlog item, cite it in the context or proposed approach. If the plan intentionally defers meaningful work, name the expected backlog entry in `Out of scope` or the proposed approach so review can validate it.
-3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, the backlog, and applicable patterns. If `layer` is `framework` or `host-runner`, also run a platform-portability review for native, mobile, wasm, and libretro impact. The review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant. The review must validate backlog handling: relevant existing entries are cited, implemented/superseded entries are planned for update, and newly deferred meaningful work has a proposed backlog entry.
+1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/roadmap.md`, `spec/backlog.md`, `spec/patterns/`, `spec/references/README.md`, and `spec/references/game-engine-guide.md` before going to the web. When the plan touches engine architecture, public API, host-runner behavior, renderer/audio/loading internals, examples infrastructure, or another area where existing engines can provide useful precedent, run an external engine reference research pass before drafting. That pass consults existing `spec/references/` first, then may clone or reuse upstream repositories such as Godot, macroquad, miniquad, quad-snd, or Bevy under `/tmp/opencode/retro-game-engine-references/`; its output must cite upstream commits and concrete source paths, and remains advisory rather than authoritative.
+2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results, including external engine reference research when it was run. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files. If the plan consumes or supersedes a backlog item, cite it in the context or proposed approach. If the plan intentionally defers meaningful work, name the expected backlog entry in `Out of scope` or the proposed approach so review can validate it.
+3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, the backlog, and applicable patterns. If `layer` is `framework` or `host-runner`, also run platform-portability and performance review passes: portability checks native, mobile, wasm, and libretro impact; performance checks frame-time, memory, batching, loading, audio, and GPU risks. Run the performance review for `helper` plans too when the helper is on a hot path or affects retained resources, asset processing, rendering, audio, or examples intended for performance-sensitive teaching. Review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant. The review must validate backlog handling: relevant existing entries are cited, implemented/superseded entries are planned for update, and newly deferred meaningful work has a proposed backlog entry.
 4. **Gate** — for each entry in `locked_decisions`, ask the user with concrete options drawn from the exploration and review. Update the plan's decision table with the user's pick + one-line rationale.
 5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-5) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge. Before final verification, update `spec/backlog.md` for any backlog item this implementation completes, narrows, supersedes, or creates through intentional deferral.
 
@@ -192,20 +193,23 @@ This repository does not require Claude-specific agent files. Prefer the capabil
 
 - Use fast repository discovery before making design claims.
 - Use parallel read-only work for broad exploration and independent review.
+- Use external engine reference research as an advisory input before drafting plans where mature engine implementations can clarify trade-offs. Clone or reuse upstream repositories only under `/tmp/opencode/retro-game-engine-references/`, pin observations to commit SHAs, and prefer existing `spec/references/` summaries when they are sufficient.
 - Use a separate task or subagent when a role benefits from an isolated context.
 - Use the available user-question capability for Phase 0 shaping when needed and for every Phase 4 locked decision.
 - Use safe, reviewable edits for documentation and code changes.
 
-Role names such as explorer, author, reviewer, portability reviewer, and implementer are workflow responsibilities, not required tool identities. The main assistant may perform them inline when that is the most reliable path, but must still preserve the read-only boundary for exploration/review and the user gate for locked decisions.
+Role names such as explorer, external engine reference researcher, author, reviewer, portability reviewer, performance reviewer, and implementer are workflow responsibilities, not required tool identities. The main assistant may perform them inline when that is the most reliable path, but must still preserve the read-only boundary for exploration/review and the user gate for locked decisions.
 
 ## Optional project agents
 
 Project-local OpenCode agents may live under `.opencode/agent/`. They are accelerators for the workflow roles above, not a second source of truth. If they are unavailable, stale, or too narrow for the task, the main assistant performs the role inline while following this file.
 
 - `spec-explorer` — read-only exploration for alternatives, constraints, and likely locked decisions.
+- `engine-reference-researcher` — read-only upstream engine research before plan drafting, with cited implementation insights from existing references or temporary clones under `/tmp/opencode/retro-game-engine-references/`.
 - `plan-author` — drafts or revises plan files under `spec/plans/` from a shaped brief.
 - `plan-reviewer` — read-only review for workflow, constitution, backlog, locked-decision, and verification issues.
 - `portability-reviewer` — read-only review for native, mobile, wasm, and libretro impact.
+- `performance-reviewer` — read-only review for frame-time, memory, batching, loading, audio, and GPU performance risks.
 - `leaf-implementer` — implements one approved leaf plan and reports verification and follow-ups.
 - `pattern-curator` — reviews completed work for recurring lessons that should become patterns.
 
