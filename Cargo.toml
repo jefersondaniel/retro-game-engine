@@ -8,6 +8,7 @@ members = [
     "crates/engine-mobile",
     "crates/engine-libretro",
     "examples/bouncing-sprite",
+    "examples/blend-clip",
     "examples/clear-color",
     "examples/mesh-basics",
     "examples/palette-sprite",

@@ -7,8 +7,8 @@
 //! WebGL/OpenGL calls.
 
 use engine_core::{
-    Color, GlyphAtlasTexture, ImageSnapshot, RenderMesh, RenderPrimitive, RenderQuad,
-    RenderTexture, RenderVertex, TextureFilter, TextureWrap,
+    Color, GlyphAtlasTexture, ImageSnapshot, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    RenderQuad, RenderTexture, RenderVertex, TextureFilter, TextureWrap,
 };
 
 pub const FLOATS_PER_VERTEX: usize = 8;
@@ -97,6 +97,7 @@ pub struct BatchKey {
     pub filter: TextureFilter,
     pub wrap: TextureWrap,
     pub path: GlPath,
+    pub state: RenderPrimitiveState,
 }
 
 #[derive(Debug, Clone)]
@@ -166,6 +167,7 @@ pub fn build_render_batches(
             filter: texture_filter(render_texture),
             wrap: primitive_wrap(primitive),
             path,
+            state: primitive_state(primitive),
         };
         let needed_vertices = primitive_vertex_count(primitive);
         let needed_indices = primitive_index_count(primitive);
@@ -264,6 +266,13 @@ fn primitive_wrap(primitive: &RenderPrimitive) -> TextureWrap {
     }
 }
 
+fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {
+    match primitive {
+        RenderPrimitive::Quad(quad) => quad.state,
+        RenderPrimitive::Mesh(mesh) => mesh.state,
+    }
+}
+
 fn primitive_vertex_count(primitive: &RenderPrimitive) -> usize {
     match primitive {
         RenderPrimitive::Quad(_) => VERTICES_PER_QUAD,
@@ -349,8 +358,8 @@ mod tests {
     use std::sync::Arc;
 
     use engine_core::{
-        vec2, AtlasRegionRect, ImageSnapshot, ItemId, RenderMesh, RenderPrimitive, RenderTexture,
-        RenderVertex, TextureWrap,
+        vec2, AtlasRegionRect, BlendMode, ImageSnapshot, ItemId, RenderClipRect, RenderMesh,
+        RenderPrimitive, RenderPrimitiveState, RenderTexture, RenderVertex, TextureWrap,
     };
 
     fn image_quad(id_offset: u64, x: f32) -> RenderQuad {
@@ -377,6 +386,7 @@ mod tests {
                 vec2(x + 2.0, 2.0),
             ],
             color_mod: color,
+            state: RenderPrimitiveState::default(),
         }
     }
 
@@ -506,6 +516,7 @@ mod tests {
             wrap: TextureWrap::ClampToEdge,
             vertices,
             indices: vec![0, (vertex_count / 2) as u32, (vertex_count - 1) as u32],
+            state: RenderPrimitiveState::default(),
         })
     }
 
@@ -536,5 +547,38 @@ mod tests {
         let frame = build_render_batches(&[first, second], GlCapabilities::fallback());
 
         assert_eq!(frame.batches.len(), 2);
+    }
+
+    #[test]
+    fn blend_and_clip_state_split_batches() {
+        let first = image_quad(1, 0.0);
+        let mut second = image_quad(1, 2.0);
+        second.state.blend = BlendMode::Add;
+        let mut third = image_quad(1, 4.0);
+        third.state.clip = Some(RenderClipRect {
+            x: 0,
+            y: 0,
+            width: 8,
+            height: 8,
+        });
+
+        let frame = build_quad_batches(&[first, second, third], GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 3);
+    }
+
+    #[test]
+    fn interleaved_render_state_preserves_order() {
+        let a1 = image_quad(1, 0.0);
+        let mut b = image_quad(1, 2.0);
+        b.state.blend = BlendMode::Multiply;
+        let a2 = image_quad(1, 4.0);
+
+        let frame = build_quad_batches(&[a1, b, a2], GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 3);
+        assert_eq!(frame.batches[0].key.state.blend, BlendMode::Alpha);
+        assert_eq!(frame.batches[1].key.state.blend, BlendMode::Multiply);
+        assert_eq!(frame.batches[2].key.state.blend, BlendMode::Alpha);
     }
 }

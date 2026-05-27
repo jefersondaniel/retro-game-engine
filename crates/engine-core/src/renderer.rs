@@ -25,10 +25,15 @@ use crate::{Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontD
 use indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
 use mesh::{mesh_transform, uv_in_unit_range, Mesh};
 
+mod draw_state;
+mod extract;
 pub mod indexed;
 mod mesh;
 mod sprite;
 
+pub use draw_state::{
+    BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
+};
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 use sprite::{sprite_quad_positions, Sprite};
@@ -380,6 +385,7 @@ pub struct RenderQuad {
     pub source_rect: AtlasRegionRect,
     pub positions: [Vec2; 4],
     pub color_mod: Color,
+    pub state: RenderPrimitiveState,
 }
 
 #[derive(Debug, Clone)]
@@ -389,6 +395,7 @@ pub struct RenderMesh {
     pub wrap: TextureWrap,
     pub vertices: Vec<RenderVertex>,
     pub indices: Vec<u32>,
+    pub state: RenderPrimitiveState,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -822,6 +829,7 @@ impl Renderer {
             Layer {
                 config,
                 transform: Transform2D::identity(),
+                clip: None,
             },
         );
         self.render_order_dirty = true;
@@ -834,6 +842,24 @@ impl Renderer {
             id: layer.raw(),
         })?;
         layer_state.transform = transform;
+        Ok(())
+    }
+
+    pub fn set_layer_clip(&mut self, layer: LayerId, clip: LayerClip) -> Result<()> {
+        let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
+            kind: HandleKind::Layer,
+            id: layer.raw(),
+        })?;
+        layer_state.clip = Some(clip);
+        Ok(())
+    }
+
+    pub fn clear_layer_clip(&mut self, layer: LayerId) -> Result<()> {
+        let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
+            kind: HandleKind::Layer,
+            id: layer.raw(),
+        })?;
+        layer_state.clip = None;
         Ok(())
     }
 
@@ -902,6 +928,12 @@ impl Renderer {
         if let Some(color_mod) = mutation.color_mod {
             sprite.color_mod = color_mod;
         }
+        if let Some(blend) = mutation.blend {
+            sprite.blend = blend;
+        }
+        if let Some(clip) = mutation.clip {
+            sprite.clip = clip;
+        }
         Ok(())
     }
 
@@ -963,6 +995,12 @@ impl Renderer {
         }
         if let Some(color_mod) = mutation.color_mod {
             mesh.color_mod = color_mod;
+        }
+        if let Some(blend) = mutation.blend {
+            mesh.blend = blend;
+        }
+        if let Some(clip) = mutation.clip {
+            mesh.clip = clip;
         }
         Ok(())
     }
@@ -1033,6 +1071,12 @@ impl Renderer {
         }
         if let Some(options) = mutation.options {
             text.options = options;
+        }
+        if let Some(blend) = mutation.blend {
+            text.blend = blend;
+        }
+        if let Some(clip) = mutation.clip {
+            text.clip = clip;
         }
         Ok(())
     }
@@ -1198,7 +1242,13 @@ impl Renderer {
             let Some(text) = self.texts.get(&item) else {
                 continue;
             };
-            if !self.layers.contains_key(&text.layer) {
+            let Some(layer) = self.layers.get(&text.layer) else {
+                continue;
+            };
+            if extract::text_state(self, text, layer)
+                .map(|state| state.clip)
+                .is_none()
+            {
                 continue;
             }
             prepare_text_glyphs(
@@ -1215,27 +1265,25 @@ impl Renderer {
 
     fn extract_sprite_quad(&self, item: ItemId) -> Option<RenderQuad> {
         let sprite = self.sprites.get(&item)?;
-        if !self.layers.contains_key(&sprite.layer) {
-            return None;
-        }
+        let layer = self.layers.get(&sprite.layer)?;
         let (snapshot, source_rect) = render_source_snapshot(&sprite.source)?;
-        let layer_transform = self
-            .layers
-            .get(&sprite.layer)
-            .map(|layer| layer.transform)
-            .unwrap_or_default();
+        let layer_transform = layer.transform;
+        let state = extract::sprite_state(self, sprite, layer)?;
         Some(RenderQuad {
             item,
             texture: render_texture(&sprite.source, snapshot),
             source_rect,
             positions: sprite_quad_positions(sprite, source_rect, layer_transform),
             color_mod: sprite.color_mod,
+            state,
         })
     }
 
     fn extract_mesh(&self, item: ItemId) -> Option<RenderMesh> {
         let mesh = self.meshes.get(&item)?;
-        let layer_transform = self.layers.get(&mesh.layer)?.transform;
+        let layer = self.layers.get(&mesh.layer)?;
+        let layer_transform = layer.transform;
+        let state = extract::mesh_state(self, mesh, layer)?;
         let (texture, uv_rect) = mesh_source_texture(mesh.source)?;
         let transform = mesh_transform(mesh, layer_transform);
         let mut vertices = Vec::new();
@@ -1257,6 +1305,7 @@ impl Renderer {
             wrap: mesh.wrap,
             vertices,
             indices: mesh.geometry.indices().to_vec(),
+            state,
         })
     }
 
@@ -1267,6 +1316,12 @@ impl Renderer {
         transform: Transform2D,
         quads: &mut Vec<RenderQuad>,
     ) {
+        let Some(layer) = self.layers.get(&text.layer) else {
+            return;
+        };
+        let Some(state) = extract::text_state(self, text, layer) else {
+            return;
+        };
         render_text_quads(
             item,
             text,
@@ -1274,6 +1329,7 @@ impl Renderer {
             &mut self.glyph_pages,
             &mut self.next_glyph_page_id,
             transform,
+            state,
             quads,
         )
     }
@@ -1500,6 +1556,7 @@ fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRec
 struct Layer {
     config: LayerConfig,
     transform: Transform2D,
+    clip: Option<LayerClip>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -14,7 +14,9 @@ mod render;
 
 pub(crate) use render::{prepare_text_glyphs, render_text_quads};
 
-use crate::renderer::{AtlasRegionRect, Color, GlyphAtlasTexture, LayerId, TextureFilter};
+use crate::renderer::{
+    AtlasRegionRect, BlendMode, Color, GlyphAtlasTexture, ItemClip, LayerId, TextureFilter,
+};
 use crate::{Font, TtfFontData};
 
 pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
@@ -103,6 +105,8 @@ pub struct TextInit {
     pub position: Vec2,
     pub color: Color,
     pub options: TextOptions,
+    pub blend: BlendMode,
+    pub clip: Option<ItemClip>,
 }
 
 impl TextInit {
@@ -116,6 +120,8 @@ impl TextInit {
             position: Vec2::ZERO,
             color: Color::WHITE,
             options: TextOptions::default(),
+            blend: BlendMode::Alpha,
+            clip: None,
         }
     }
 
@@ -148,6 +154,21 @@ impl TextInit {
         self.options = options;
         self
     }
+
+    pub fn blend(mut self, blend: BlendMode) -> Self {
+        self.blend = blend;
+        self
+    }
+
+    pub fn clip(mut self, clip: ItemClip) -> Self {
+        self.clip = Some(clip);
+        self
+    }
+
+    pub fn clear_clip(mut self) -> Self {
+        self.clip = None;
+        self
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -159,6 +180,8 @@ pub struct TextMutation {
     pub(crate) position: Option<Vec2>,
     pub(crate) color: Option<Color>,
     pub(crate) options: Option<TextOptions>,
+    pub(crate) blend: Option<BlendMode>,
+    pub(crate) clip: Option<Option<ItemClip>>,
 }
 
 impl TextMutation {
@@ -200,6 +223,21 @@ impl TextMutation {
         self.options = Some(options);
         self
     }
+
+    pub fn blend(mut self, blend: BlendMode) -> Self {
+        self.blend = Some(blend);
+        self
+    }
+
+    pub fn clip(mut self, clip: ItemClip) -> Self {
+        self.clip = Some(Some(clip));
+        self
+    }
+
+    pub fn clear_clip(mut self) -> Self {
+        self.clip = Some(None);
+        self
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -212,6 +250,8 @@ pub(crate) struct TextItem {
     pub(crate) position: Vec2,
     pub(crate) color: Color,
     pub(crate) options: TextOptions,
+    pub(crate) blend: BlendMode,
+    pub(crate) clip: Option<ItemClip>,
     pub(crate) insertion_order: u64,
     pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
 }
@@ -227,6 +267,8 @@ impl TextItem {
             position: init.position,
             color: init.color,
             options: init.options,
+            blend: init.blend,
+            clip: init.clip,
             insertion_order,
             layout_cache: RefCell::new(None),
         }

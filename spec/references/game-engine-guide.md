@@ -786,7 +786,7 @@ Copied palette-variant handles alias the same store entry. Updating one alias up
 
 Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is RGBA, atlas-backed, or palette-backed; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer and host runner.
 
-The renderer extracts an ordered stream of textured `RenderQuad`s for simple 2D work. Each quad carries four transformed positions plus UV source rectangle, color, item id, and texture identity/filter. OpenGL-family hosts may coalesce adjacent compatible quads into one draw submission, but they do not reorder non-contiguous quads by texture or state. Retained item draw order remains `(layer.priority, item.z, insertion_order)`; text extraction emits glyph quads in internal glyph order within a text item's retained slot. Batching is a submission optimization over that order. Layer and sprite-local transforms are baked into vertices, so adjacent sprites can still batch when only their transforms differ.
+The renderer extracts an ordered stream of textured primitives for simple 2D work. Each primitive carries transformed positions, UV/source data, color, item id, texture identity/filter, and resolved draw state (`BlendMode` plus optional conservative scissor clip). OpenGL-family hosts may coalesce adjacent compatible primitives into one draw submission, but they do not reorder non-contiguous primitives by texture or state. Retained item draw order remains `(layer.priority, item.z, insertion_order)`; text extraction emits glyph quads in internal glyph order within a text item's retained slot. Batching is a submission optimization over that order. Layer and item-local transforms are baked into vertices, so adjacent items can still batch when only their transforms differ.
 
 Read-only render statistics are observational diagnostics. They can report aggregate counts such as extracted quads, batches, draw calls, texture uploads, buffer uploads, uploaded vertex bytes, and selected path class for the most recently completed host render. They are not batching controls, are not stable performance guarantees, and games should not use them to steer backend policy.
 
@@ -801,9 +801,13 @@ renderer.update_sprite(
         .rotation(0.25)
         .origin(vec2(16.0, 16.0))
         .flip_h(true)
+        .blend(BlendMode::AddAlpha)
+        .clip(ItemClip::local_xywh(0.0, 0.0, 120.0, 16.0)?)
         .color_mod(Color::rgba(255, 200, 200, 255))
         .z(10),                              // within-layer ordering
 )?;
+
+renderer.update_sprite(item_id, SpriteMutation::new().clear_clip())?;
 
 // Sprite source swap (e.g. switch to a different palette variant)
 renderer.update_sprite(
@@ -812,9 +816,13 @@ renderer.update_sprite(
 )?;
 
 // Mesh
-let mut m = MeshMutation::new();
-m.set_vertices(new_vertices);
-renderer.update_mesh(item_id, m)?;
+renderer.update_mesh(
+    item_id,
+    MeshMutation::new()
+        .geometry(new_geometry)
+        .blend(BlendMode::Multiply)
+        .clip(ItemClip::screen_xywh(32.0, 32.0, 256.0, 128.0)?),
+)?;
 
 // Text
 renderer.update_text(
@@ -822,11 +830,15 @@ renderer.update_text(
     TextMutation::new()
         .text("New text")
         .font_size_px(28)
-        .color(Color::RED),
+        .color(Color::WHITE)
+        .blend(BlendMode::alpha_src_dst_u8(128, 128))
+        .clear_clip(),
 )?;
 
 // Layer transform (camera, parallax, etc.)
 renderer.set_layer_transform(layer_id, transform)?;
+renderer.set_layer_clip(layer_id, LayerClip::screen_xywh(40.0, 24.0, 560.0, 312.0)?)?;
+renderer.clear_layer_clip(layer_id)?;
 ```
 
 **Key points:**
@@ -922,7 +934,7 @@ let item = renderer.create_sprite(
 
 `SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose atlas region is pending or failed, produces nothing for that frame. Once the bytes arrive and any atlas region validates, the sprite draws normally with no further action by the game.
 
-Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` plus explicit `flip_h` / `flip_v` state around the origin, apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. Negative scale remains valid transform math, but examples use `flip_h` / `flip_v` for facing because that spelling carries intent. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through builder-style methods such as `position`, `scale`, `scale_uniform`, `rotation`, `origin`, `flip_h`, `flip_v`, `color_mod`, `z`, and `source`.
+Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` plus explicit `flip_h` / `flip_v` state around the origin, apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. Negative scale remains valid transform math, but examples use `flip_h` / `flip_v` for facing because that spelling carries intent. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through builder-style methods such as `position`, `scale`, `scale_uniform`, `rotation`, `origin`, `flip_h`, `flip_v`, `color_mod`, `blend`, `clip`, `clear_clip`, `z`, and `source`.
 
 ### 3.5 Viewport & Coordinate Handling
 
@@ -970,44 +982,40 @@ BlendMode::Add1           // additive with full alpha (legacy)
 BlendMode::AddAlpha       // additive with premultiplied RGB (correct AddAlpha)
 BlendMode::Multiply       // multiply
 
-// Custom source/destination weights
-BlendMode::AlphaSrcDst { src: 128, dst: 128 }
-BlendMode::AddSrcDst   { src: 200, dst:  55 }
+// Custom source/destination weights in 0..=255 units
+BlendMode::alpha_src_dst_u8(128, 128)
+BlendMode::add_src_dst_u8(200, 55)
 ```
 
 Usage:
 
 ```rust
-let mut m = SpriteMutation::new();
-m.set_blend(BlendMode::AddAlpha);
-renderer.update_sprite(item_id, m)?;
-
-let mut m = SpriteMutation::new();
-m.set_blend(BlendMode::AlphaSrcDst { src: 128, dst: 128 });
-renderer.update_sprite(item_id, m)?;
+renderer.update_sprite(item_id, SpriteMutation::new().blend(BlendMode::AddAlpha))?;
+renderer.update_mesh(item_id, MeshMutation::new().blend(BlendMode::Multiply))?;
+renderer.update_text(
+    item_id,
+    TextMutation::new().blend(BlendMode::alpha_src_dst_u8(128, 128)),
+)?;
 ```
 
-All modes are implemented correctly for both GLES2 and modern GL backends, including the critical `AddAlpha` premultiplication rule (source RGB must be multiplied by final alpha).
+`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling and modulation, `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. Results clamp to `0.0..=1.0`: `None` writes `S`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)` and `Sa + D.a * (1 - Sa)`; `Add` and `AddAlpha` add `S.rgb * Sa` to `D.rgb`; `Subtract` computes `D.rgb - S.rgb * Sa`; `Add1` adds full `S.rgb`; `Multiply` computes `D.rgb * S.rgb`; `AlphaSrcDst` uses `S.rgb * Sa * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`; `AddSrcDst` uses `S.rgb * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`.
 
 ### 3.7 Clipping
 
 Per-item clip lives on the item's mutation; per-layer clip is its own setter (one is a property of an item, the other of a layer):
 
 ```rust
-// Per-item
-let mut m = SpriteMutation::new();
-m.set_clip(Some(ItemClip {
-    rect:  Rect::new(0, 0, 120, 12),
-    space: ClipSpace::Layer, // or ClipSpace::Screen
-}));
-renderer.update_sprite(item_id, m)?;
+let rect = ClipRect::xywh(0.0, 0.0, 120.0, 12.0)?;
+renderer.update_sprite(item_id, SpriteMutation::new().clip(ItemClip::local(rect)))?;
+renderer.update_mesh(item_id, MeshMutation::new().clip(ItemClip::screen_xywh(24.0, 24.0, 80.0, 80.0)?))?;
+renderer.update_text(item_id, TextMutation::new().clear_clip())?;
 
 // Per-layer
-renderer.set_layer_clip(hud_layer, ClipRect {
-    x: 50, y: 30, w: 540, h: 420,
-    space: ClipSpace::Screen,
-})?;
+renderer.set_layer_clip(hud_layer, LayerClip::screen_xywh(50.0, 30.0, 540.0, 420.0)?)?;
+renderer.clear_layer_clip(hud_layer)?;
 ```
+
+`ClipRect::xywh` validates finite coordinates and strictly positive size. Item clips are either item-local (`ItemClip::local` / `local_xywh`) or screen-space (`ItemClip::screen` / `screen_xywh`); layer clips are either layer-space (`LayerClip::layer` / `layer_xywh`) or screen-space (`LayerClip::screen` / `screen_xywh`). The renderer resolves clips during extraction to conservative axis-aligned screen-space scissor rectangles, intersects item and layer clips, clamps to the viewport, and culls empty results before drawing. Edges are half-open; float bounds round outward (`floor` min, `ceil` max). Rotated clips may overdraw within the conservative AABB rather than exactly clipping rotated geometry.
 
 ### 3.8 Layers, Z-order, Camera & Parallax
 
@@ -2235,7 +2243,8 @@ impl Renderer {
     // --- Layers (viewport is singleton, configured at construction) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;
     pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> anyhow::Result<()>;
-    pub fn set_layer_clip(&mut self, layer: LayerId, clip: ClipRect) -> anyhow::Result<()>;
+    pub fn set_layer_clip(&mut self, layer: LayerId, clip: LayerClip) -> anyhow::Result<()>;
+    pub fn clear_layer_clip(&mut self, layer: LayerId) -> anyhow::Result<()>;
     pub fn destroy_layer(&mut self, layer: LayerId) -> anyhow::Result<()>; // idempotent; cascades to items
 
     // --- Items: typed create + typed update + destroy ---
@@ -2274,6 +2283,32 @@ impl Renderer {
     // --- Frame ---
     pub fn render(&mut self) -> anyhow::Result<()>;
 }
+```
+
+Selected draw-state data:
+
+```rust
+pub enum BlendMode {
+    None,
+    Alpha,
+    Add,
+    Subtract,
+    Add1,
+    AddAlpha,
+    Multiply,
+    AlphaSrcDst { src: u8, dst: u8 },
+    AddSrcDst { src: u8, dst: u8 },
+}
+impl BlendMode {
+    pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self;
+    pub const fn add_src_dst_u8(src: u8, dst: u8) -> Self;
+}
+
+pub struct ClipRect { pub x: f32, pub y: f32, pub width: f32, pub height: f32 }
+impl ClipRect { pub fn xywh(x: f32, y: f32, width: f32, height: f32) -> anyhow::Result<Self>; }
+
+pub enum ItemClip { Local(ClipRect), Screen(ClipRect) }
+pub enum LayerClip { Layer(ClipRect), Screen(ClipRect) }
 ```
 
 ### Errors
@@ -2382,14 +2417,13 @@ Skewed elements (e.g. floor planes) use `create_mesh` with vertices computed by 
 
 ### A.4 Stage `window` / `maskwindow`
 
-Both are clipping rects authored by M.U.G.E.N in screen or stage coordinates; the helper maps them to `ClipSpace::Screen` or target-layer `ClipSpace::Layer` clips before submission:
+Both are clipping rects authored by M.U.G.E.N in screen or stage coordinates; the helper maps them to screen-space or target-layer typed clips before submission:
 
 ```rust
-renderer.set_layer_clip(stage_layer, ClipRect {
-    x: stage.window.x, y: stage.window.y,
-    w: stage.window.w, h: stage.window.h,
-    space: ClipSpace::Screen,
-})?;
+renderer.set_layer_clip(
+    stage_layer,
+    LayerClip::screen_xywh(stage.window.x, stage.window.y, stage.window.w, stage.window.h)?,
+)?;
 ```
 
 ### A.5 Fighting-game HUD (life bars, power bars)
@@ -2398,13 +2432,11 @@ Crop-from-edge for bar fill via per-item clip:
 
 ```rust
 // Life bar — crop from the right (65% remaining)
-let visible_w = (full_width as f32 * 0.65) as i32;
-let mut m = SpriteMutation::new();
-m.set_clip(Some(ItemClip {
-    rect:  Rect::new(0, 0, visible_w, full_height),
-    space: ClipSpace::Layer,
-}));
-renderer.update_sprite(life_bar, m)?;
+let visible_w = full_width as f32 * 0.65;
+renderer.update_sprite(
+    life_bar,
+    SpriteMutation::new().clip(ItemClip::local_xywh(0.0, 0.0, visible_w, full_height as f32)?),
+)?;
 ```
 
 For HUD elements that need to scale a visible region (M.U.G.E.N's `.window` plus stretch behavior), use a mesh whose UVs cover only the visible portion of the source.
@@ -2418,7 +2450,7 @@ Maps directly onto the generic blend primitives:
 | `(none)`         | `BlendMode::None`                            |
 | `A`              | `BlendMode::Alpha`                           |
 | `A1`             | `BlendMode::Add1`                            |
-| `AS<src>D<dst>`  | `BlendMode::AlphaSrcDst { src, dst }`        |
+| `AS<src>D<dst>`  | `BlendMode::alpha_src_dst_u8(src, dst)`      |
 | `S`              | `BlendMode::Subtract`                        |
 
 ### A.7 Audio (.snd archives, character voice channels)

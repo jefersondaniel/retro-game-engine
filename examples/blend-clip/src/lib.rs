@@ -1,0 +1,145 @@
+//! Demonstrates blend modes and conservative rectangular clipping.
+
+#![allow(dead_code)]
+
+use engine::prelude::*;
+
+const WIDTH: u32 = 640;
+const HEIGHT: u32 = 360;
+const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
+
+struct BlendClip {
+    clipped_bar: ItemId,
+    layer: LayerId,
+}
+
+impl Game for BlendClip {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Blend and Clip",
+            internal_resolution: uvec2(WIDTH, HEIGHT),
+            audio: AudioConfig::default(),
+            input: InputConfig::default(),
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.03, 0.03, 0.06));
+        let pixel = ctx
+            .renderer
+            .create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
+        let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        let group_layer = ctx.renderer.create_layer(LayerConfig { priority: 10 })?;
+        ctx.renderer.set_layer_clip(
+            group_layer,
+            LayerClip::screen_xywh(380.0, 40.0, 180.0, 116.0)?,
+        )?;
+
+        for (index, (label_x, mode, color)) in [
+            (40.0, BlendMode::Alpha, Color::rgba(0.3, 0.75, 1.0, 0.62)),
+            (140.0, BlendMode::Add, Color::rgba(0.2, 0.9, 0.4, 0.58)),
+            (240.0, BlendMode::Subtract, Color::rgba(0.9, 0.2, 0.2, 0.55)),
+            (
+                340.0,
+                BlendMode::Multiply,
+                Color::rgba(1.0, 0.75, 0.2, 0.85),
+            ),
+            (
+                440.0,
+                BlendMode::alpha_src_dst_u8(128, 128),
+                Color::rgba(1.0, 0.2, 0.9, 0.9),
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            ctx.renderer.create_sprite(
+                SpriteSource::Image(pixel),
+                SpriteInit::new(layer)
+                    .position(vec2(label_x, 58.0))
+                    .scale(vec2(110.0, 72.0))
+                    .color_mod(Color::rgba(0.1, 0.1, 0.18, 1.0)),
+            )?;
+            ctx.renderer.create_sprite(
+                SpriteSource::Image(pixel),
+                SpriteInit::new(layer)
+                    .position(vec2(label_x + 28.0, 74.0 + index as f32 * 3.0))
+                    .scale(vec2(95.0, 62.0))
+                    .rotation(0.25)
+                    .color_mod(color)
+                    .blend(mode),
+            )?;
+        }
+
+        let clipped_bar = ctx.renderer.create_sprite(
+            SpriteSource::Image(pixel),
+            SpriteInit::new(layer)
+                .position(vec2(60.0, 210.0))
+                .scale(vec2(220.0, 34.0))
+                .color_mod(Color::rgb(0.95, 0.72, 0.2))
+                .clip(ItemClip::local_xywh(0.0, 0.0, 132.0, 34.0)?),
+        )?;
+
+        ctx.renderer.create_sprite(
+            SpriteSource::Image(pixel),
+            SpriteInit::new(group_layer)
+                .position(vec2(352.0, 56.0))
+                .scale(vec2(110.0, 80.0))
+                .color_mod(Color::rgba(0.2, 0.8, 1.0, 0.7)),
+        )?;
+        ctx.renderer.create_mesh(
+            MeshInit::new(
+                group_layer,
+                MeshSource::Image(pixel),
+                MeshGeometry::indexed_triangles(
+                    vec![
+                        MeshVertex {
+                            position: vec2(476.0, 52.0),
+                            uv: Vec2::ZERO,
+                            color: Color::rgba(1.0, 0.4, 0.2, 0.85),
+                        },
+                        MeshVertex {
+                            position: vec2(606.0, 78.0),
+                            uv: Vec2::ZERO,
+                            color: Color::rgba(1.0, 0.4, 0.2, 0.85),
+                        },
+                        MeshVertex {
+                            position: vec2(508.0, 174.0),
+                            uv: Vec2::ZERO,
+                            color: Color::rgba(1.0, 0.4, 0.2, 0.85),
+                        },
+                    ],
+                    vec![0, 1, 2],
+                )?,
+            )
+            .blend(BlendMode::AddAlpha),
+        )?;
+
+        let font = ctx.assets.load_ttf(FONT_PATH);
+        ctx.renderer.create_text(
+            TextInit::new(font, layer)
+                .text("Item clip crops the gold bar; layer clip crops the right group.")
+                .font_size_px(20)
+                .position(vec2(54.0, 286.0))
+                .color(Color::rgb(0.82, 0.9, 1.0))
+                .blend(BlendMode::add_src_dst_u8(180, 180))
+                .clip(ItemClip::screen_xywh(48.0, 278.0, 544.0, 28.0)?),
+        )?;
+
+        Ok(Self {
+            clipped_bar,
+            layer: group_layer,
+        })
+    }
+
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        if ctx.frame == 180 {
+            ctx.renderer
+                .update_sprite(self.clipped_bar, SpriteMutation::new().clear_clip())?;
+            ctx.renderer.clear_layer_clip(self.layer)?;
+        }
+        Ok(())
+    }
+}
+
+engine::run!(BlendClip);

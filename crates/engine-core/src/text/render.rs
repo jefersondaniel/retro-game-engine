@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 use glam::{vec2, Vec2};
 
-use crate::renderer::{AtlasRegionRect, ItemId, RenderQuad, RenderTexture};
+use crate::renderer::{AtlasRegionRect, ItemId, RenderPrimitiveState, RenderQuad, RenderTexture};
 use crate::text::{
     CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextItem, TextSnap, GLYPH_ATLAS_SIZE,
 };
@@ -22,6 +22,7 @@ pub(crate) fn render_text_quads(
     glyph_pages: &mut Vec<GlyphAtlasPage>,
     next_glyph_page_id: &mut u64,
     transform: Transform2D,
+    state: RenderPrimitiveState,
     quads: &mut Vec<RenderQuad>,
 ) {
     let Some(font_data) = text.font.ready_data() else {
@@ -81,6 +82,7 @@ pub(crate) fn render_text_quads(
                     source_rect: rect,
                     positions: quad_positions(position, size, transform),
                     color_mod: text.color,
+                    state,
                 });
             }
             pen_x += glyph.advance_width;

@@ -1,0 +1,25 @@
+[package]
+name = "blend-clip"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+
+[package.metadata.example]
+name = "Blend and Clip"
+description = "Demonstrates blend modes and conservative rectangular clipping."
+category = "Basics"
+wasm = true
+native = false   # The native host runner is compile-only in the current roadmap.
+mobile = false   # The mobile host runner is compile-only in the current roadmap.
+libretro = false # The libretro host runner is compile-only in the current roadmap.

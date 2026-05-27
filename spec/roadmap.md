@@ -51,7 +51,7 @@ Use `spec/backlog.md` to track deferred work; use this roadmap to decide orderin
 
 Known backlog links:
 
-- `Advanced 2D Renderer Features` — partly consumed by plans `0005` and `0006`; bitmap fonts, cameras, clipping, meshes, palette variants, and advanced batching remain deferred.
+- `Advanced 2D Renderer Features` — partly consumed by plans `0005`, `0006`, `0013`, and `0014`; guide blend modes, rectangular clipping, meshes, and palette variants have first-slice implementations, while bitmap fonts, public materials/custom shaders, render targets, cameras/helpers, native/mobile/libretro runtime polish, and advanced batching remain deferred.
 - `Text Input and IME`, `Gamepad and Libretro Controller Mapping`, and `Advanced Pointer, Touch, and Cursor Input` — keep these deferred until wasm host basics are solid enough that peripheral input behavior is easy to test.
 - `Docs Gallery and Example Metadata Generator` — revisit after enough examples exist that manual wasm runner use becomes friction.
 - `Native, Mobile, and Libretro Runtime Host Implementations` — intentionally deferred until the wasm MVP proves the framework surface.

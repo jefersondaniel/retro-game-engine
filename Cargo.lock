@@ -39,6 +39,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "614aa3f2bac03707e62a84d18a48dd3d9ea6171313fd5e6a53b5054d8ae74601"
 
 [[package]]
+name = "blend-clip"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "engine",
+]
+
+[[package]]
 name = "bouncing-sprite"
 version = "0.1.0"
 dependencies = [

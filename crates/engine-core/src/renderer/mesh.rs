@@ -10,7 +10,7 @@ use glam::Vec2;
 
 use crate::{AtlasRegion, Color, Image, PaletteVariant, Transform2D};
 
-use super::LayerId;
+use super::{BlendMode, ItemClip, LayerId};
 
 pub const MAX_MESH_VERTICES: usize = 16_384;
 pub const MAX_MESH_INDICES: usize = 65_532;
@@ -102,6 +102,8 @@ pub struct MeshInit {
     pub rotation: f32,
     pub origin: Vec2,
     pub color_mod: Color,
+    pub blend: BlendMode,
+    pub clip: Option<ItemClip>,
 }
 
 impl MeshInit {
@@ -117,6 +119,8 @@ impl MeshInit {
             rotation: 0.0,
             origin: Vec2::ZERO,
             color_mod: Color::WHITE,
+            blend: BlendMode::Alpha,
+            clip: None,
         }
     }
 
@@ -159,6 +163,21 @@ impl MeshInit {
         self.color_mod = color;
         self
     }
+
+    pub fn blend(mut self, blend: BlendMode) -> Self {
+        self.blend = blend;
+        self
+    }
+
+    pub fn clip(mut self, clip: ItemClip) -> Self {
+        self.clip = Some(clip);
+        self
+    }
+
+    pub fn clear_clip(mut self) -> Self {
+        self.clip = None;
+        self
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -172,6 +191,8 @@ pub struct MeshMutation {
     pub(super) rotation: Option<f32>,
     pub(super) origin: Option<Vec2>,
     pub(super) color_mod: Option<Color>,
+    pub(super) blend: Option<BlendMode>,
+    pub(super) clip: Option<Option<ItemClip>>,
 }
 
 impl MeshMutation {
@@ -228,6 +249,21 @@ impl MeshMutation {
         self.color_mod = Some(color);
         self
     }
+
+    pub fn blend(mut self, blend: BlendMode) -> Self {
+        self.blend = Some(blend);
+        self
+    }
+
+    pub fn clip(mut self, clip: ItemClip) -> Self {
+        self.clip = Some(Some(clip));
+        self
+    }
+
+    pub fn clear_clip(mut self) -> Self {
+        self.clip = Some(None);
+        self
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -242,6 +278,8 @@ pub(super) struct Mesh {
     pub(super) rotation: f32,
     pub(super) origin: Vec2,
     pub(super) color_mod: Color,
+    pub(super) blend: BlendMode,
+    pub(super) clip: Option<ItemClip>,
     pub(super) insertion_order: u64,
 }
 
@@ -258,17 +296,22 @@ impl Mesh {
             rotation: init.rotation,
             origin: init.origin,
             color_mod: init.color_mod,
+            blend: init.blend,
+            clip: init.clip,
             insertion_order,
         }
     }
 }
 
-pub(super) fn mesh_transform(mesh: &Mesh, layer_transform: Transform2D) -> Transform2D {
-    let local = Transform2D::translation(mesh.position)
+pub(super) fn mesh_local_transform(mesh: &Mesh) -> Transform2D {
+    Transform2D::translation(mesh.position)
         * Transform2D::rotation(mesh.rotation)
         * Transform2D::scale(mesh.scale)
-        * Transform2D::translation(-mesh.origin);
-    layer_transform * local
+        * Transform2D::translation(-mesh.origin)
+}
+
+pub(super) fn mesh_transform(mesh: &Mesh, layer_transform: Transform2D) -> Transform2D {
+    layer_transform * mesh_local_transform(mesh)
 }
 
 pub(super) fn uv_in_unit_range(uv: Vec2) -> bool {

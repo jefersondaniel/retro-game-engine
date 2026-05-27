@@ -19,6 +19,10 @@ use web_sys::{
 
 use crate::browser::js_error;
 
+mod render_state;
+
+use render_state::{apply_batch_render_state, BlendStateCache, ScissorStateCache, SourceScale};
+
 pub(crate) struct BrowserGl {
     gl: WebGlRenderingContext,
     program: WebGlProgram,
@@ -31,6 +35,9 @@ pub(crate) struct BrowserGl {
     color_location: u32,
     resolution_uniform: WebGlUniformLocation,
     repeat_uniform: WebGlUniformLocation,
+    source_scale_uniform: WebGlUniformLocation,
+    blend_cache: BlendStateCache,
+    scissor_cache: ScissorStateCache,
     image_textures: HashMap<(BatchTextureKey, TextureFilter), VersionedTexture>,
     glyph_textures: HashMap<(u64, TextureFilter), GlyphTexture>,
 }
@@ -89,12 +96,14 @@ impl BrowserGl {
 
             uniform sampler2D u_texture;
             uniform bool u_repeat;
+            uniform vec2 u_source_scale;
             varying vec2 v_tex_coord;
             varying vec4 v_color;
 
             void main() {
                 vec2 uv = u_repeat ? fract(v_tex_coord) : v_tex_coord;
-                gl_FragColor = texture2D(u_texture, uv) * v_color;
+                vec4 source = texture2D(u_texture, uv) * v_color;
+                gl_FragColor = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
             }
             "#,
         )?;
@@ -110,13 +119,10 @@ impl BrowserGl {
         let color_location = attrib_location(&gl, &program, "a_color")?;
         let resolution_uniform = uniform_location(&gl, &program, "u_resolution")?;
         let repeat_uniform = uniform_location(&gl, &program, "u_repeat")?;
+        let source_scale_uniform = uniform_location(&gl, &program, "u_source_scale")?;
 
         gl.use_program(Some(&program));
-        gl.enable(WebGlRenderingContext::BLEND);
-        gl.blend_func(
-            WebGlRenderingContext::SRC_ALPHA,
-            WebGlRenderingContext::ONE_MINUS_SRC_ALPHA,
-        );
+        gl.disable(WebGlRenderingContext::SCISSOR_TEST);
 
         Ok(Self {
             gl,
@@ -130,6 +136,9 @@ impl BrowserGl {
             color_location,
             resolution_uniform,
             repeat_uniform,
+            source_scale_uniform,
+            blend_cache: BlendStateCache::default(),
+            scissor_cache: ScissorStateCache::default(),
             image_textures: HashMap::new(),
             glyph_textures: HashMap::new(),
         })
@@ -149,6 +158,7 @@ impl BrowserGl {
     }
 
     pub(crate) fn render(&mut self, renderer: &mut Renderer) -> anyhow::Result<RenderStats> {
+        self.begin_frame();
         self.clear(renderer.clear_color());
         let primitives = renderer.render_primitives();
         if primitives.is_empty() {
@@ -204,6 +214,13 @@ impl BrowserGl {
                 Some(&self.repeat_uniform),
                 i32::from(batch.key.wrap == engine_core::TextureWrap::Repeat),
             );
+            let source_scale = apply_batch_render_state(
+                &self.gl,
+                &mut self.blend_cache,
+                &mut self.scissor_cache,
+                batch.key.state,
+            );
+            self.apply_source_scale(source_scale);
             let vertex_offset =
                 (batch.start_vertex * FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
             self.gl.vertex_attrib_pointer_with_i32(
@@ -253,14 +270,25 @@ impl BrowserGl {
     }
 
     fn clear(&self, color: engine_core::Color) {
+        self.gl.clear_color(color.r, color.g, color.b, color.a);
+        self.gl.clear(WebGlRenderingContext::COLOR_BUFFER_BIT);
+    }
+
+    fn begin_frame(&mut self) {
         self.gl.viewport(
             0,
             0,
             self.gl.drawing_buffer_width(),
             self.gl.drawing_buffer_height(),
         );
-        self.gl.clear_color(color.r, color.g, color.b, color.a);
-        self.gl.clear(WebGlRenderingContext::COLOR_BUFFER_BIT);
+        self.scissor_cache.disable(&self.gl);
+        self.scissor_cache.invalidate();
+        self.blend_cache.invalidate();
+    }
+
+    fn apply_source_scale(&self, scale: SourceScale) {
+        self.gl
+            .uniform2f(Some(&self.source_scale_uniform), scale.rgb, scale.alpha);
     }
 
     fn upload_vertices(&mut self, vertices: &[f32]) {
