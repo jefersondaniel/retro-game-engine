@@ -725,9 +725,9 @@ In order:
 let bg: Image = ctx.assets.load_image("bg.png");
 ```
 
-Returns a refcounted handle immediately. The host runner fulfills the underlying load asynchronously; sprites built from the handle render nothing until the bytes arrive, then draw normally. Drop the handle and the asset frees itself once nothing else holds it.
+Returns a store-backed handle immediately. The host runner fulfills the underlying load asynchronously; sprites built from the handle render nothing until the bytes arrive, then draw normally. Use the owner subsystem's explicit unload/destroy APIs to release built-in resources.
 
-Indexed images (palette-indexed pixel data) have no universal file format, so they go through the low-level `renderer.create_indexed_image` path below — typically materialized by helper code from a registered archive loader. `ctx.assets.load_binary` is reserved for one-off preload/tooling paths where `BinaryAsset::take()`'s one-shot byte drain is acceptable.
+Indexed images (palette-indexed pixel data) have no universal file format, so they go through the low-level `renderer.create_indexed_image` path below. In this slice, custom/archive loaders parse bytes into pure Rust data such as `IndexedImageData` or a game/helper-owned archive type; loaders do not receive `Renderer`. Game code or helper code called from `Game::new`/`frame` creates renderer resources from that parsed data. `ctx.assets.load_binary` is reserved for one-off preload/tooling paths where `BinaryAsset::take()`'s one-shot byte drain is acceptable.
 
 #### Low-level create (in-memory bytes)
 
@@ -750,35 +750,35 @@ pub enum ImageData {
 }
 ```
 
-`create_image` returns a `Ready` handle directly (the data is already decoded). Same shape applies to `create_indexed_image(indices, w, h) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves.
+`create_image` returns a `Ready` handle directly (the data is already decoded). Same shape applies to `create_indexed_image(IndexedImageData::new(width, height, indices)?) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves.
 
 #### Indexed images and palette variants
 
 Indexed pixel data is **not drawable on its own** — it's just indices into a palette that doesn't exist yet. To draw it, you pair it with a palette → `PaletteVariant`. (Assume `hero: IndexedImage` was produced by a helper from `create_indexed_image`.)
 
 ```rust
-let team_red: PaletteVariant = ctx.renderer.get_or_create_palette_variant(
-    &hero,
-    red_palette,
+let team_red: PaletteVariant = ctx.renderer.palette_variant(
+    hero,
+    Palette::from_colors(red_colors)?,
     MaskPolicy::Index0Transparent,
 )?;
 
-let team_blue: PaletteVariant = ctx.renderer.get_or_create_palette_variant(
-    &hero,
-    blue_palette,
+let team_blue: PaletteVariant = ctx.renderer.palette_variant(
+    hero,
+    Palette::from_colors(blue_colors)?,
     MaskPolicy::Index0Transparent,
 )?;
 ```
 
-`get_or_create_palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns clones of the same handle (and shares the same converted RGBA texture on the GPU). The `IndexedImage` source stays alive as long as any derived `PaletteVariant` does.
+`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle and shares the converted RGBA texture on the GPU. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette.
 
-To re-tint a variant later (only that variant; other variants sharing the source are untouched), mutate that handle in place:
+To re-tint a shared variant later, mutate that handle in place:
 
 ```rust
-ctx.renderer.update_palette_variant(&team_red, new_red_palette)?;
+ctx.renderer.update_palette_variant(team_red, Palette::from_colors(new_red_colors)?)?;
 ```
 
-`update_palette_variant` does not rekey or merge with the dedupe cache; it updates the existing handle's converted texture in place and marks its cache entry as unique to that handle from then on. A later `get_or_create_palette_variant` with the old `(source, palette, mask_policy)` can create or return a separate handle. If you want cache sharing for a new palette, call `get_or_create_palette_variant` and swap sprite sources instead of mutating an existing handle.
+Copied palette-variant handles alias the same store entry. Updating one alias updates all aliases that refer to that entry, then removes the entry from future cache sharing. If you want independent team colors, call `palette_variant` for each palette and swap sprite sources instead of mutating an existing shared handle.
 
 **Why this shape?** The CPU index→RGBA conversion is non-trivial; it's chosen specifically to avoid shader texture lookups on tiled mobile GPUs. Caching the result per `(source, palette, mask_policy)` tuple lets many sprites share one converted texture, and lets you re-tint one team without touching the other.
 
@@ -870,6 +870,30 @@ pub enum SpriteSource {
     Image(Image),
     AtlasRegion(AtlasRegion),
     PaletteVariant(PaletteVariant),
+}
+
+pub enum MeshSource {
+    Image(Image),
+    AtlasRegion(AtlasRegion),
+    PaletteVariant(PaletteVariant),
+}
+
+pub enum TextureWrap {
+    ClampToEdge,
+    Repeat,
+}
+
+pub struct MeshVertex {
+    pub position: Vec2,
+    pub uv: Vec2,
+    pub color: Color,
+}
+
+impl MeshGeometry {
+    pub fn indexed_triangles(
+        vertices: Vec<MeshVertex>,
+        indices: Vec<u32>,
+    ) -> anyhow::Result<MeshGeometry>;
 }
 
 pub struct SpriteInit {
@@ -2182,24 +2206,21 @@ impl Renderer {
 
     pub fn create_image(&mut self, data: ImageData) -> anyhow::Result<Image>;   // sync; handle returns Ready
 
-    pub fn create_indexed_image(
-        &mut self,
-        indices: Vec<u8>,
-        width:   u32,
-        height:  u32,
-    ) -> anyhow::Result<IndexedImage>;
+    pub fn create_indexed_image(&mut self, data: IndexedImageData) -> anyhow::Result<IndexedImage>;
 
-    pub fn get_or_create_palette_variant(
+    pub fn palette_variant(
         &mut self,
-        source:  &IndexedImage,
+        source:  IndexedImage,
         palette: Palette,
         policy:  MaskPolicy,
     ) -> anyhow::Result<PaletteVariant>;
     pub fn update_palette_variant(
         &mut self,
-        variant: &PaletteVariant,
+        variant: PaletteVariant,
         palette: Palette,
     ) -> anyhow::Result<()>;
+    pub fn unload_indexed_image(&mut self, indexed: IndexedImage) -> anyhow::Result<()>;
+    pub fn destroy_palette_variant(&mut self, variant: PaletteVariant) -> anyhow::Result<()>;
 
     // --- Atlases ---
     pub fn create_atlas(&mut self, image: Image) -> anyhow::Result<Atlas>;
@@ -2208,7 +2229,8 @@ impl Renderer {
         atlas: &Atlas,
         rect: AtlasRegionRect,
     ) -> anyhow::Result<AtlasRegion>;
-    // (No `destroy_atlas` — drop the last `Atlas` clone and it frees automatically.)
+    pub fn destroy_atlas(&mut self, atlas: Atlas) -> anyhow::Result<()>;
+    pub fn destroy_atlas_region(&mut self, region: AtlasRegion) -> anyhow::Result<()>;
 
     // --- Layers (viewport is singleton, configured at construction) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;

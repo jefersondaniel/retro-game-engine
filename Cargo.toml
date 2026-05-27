@@ -9,6 +9,8 @@ members = [
     "crates/engine-libretro",
     "examples/bouncing-sprite",
     "examples/clear-color",
+    "examples/mesh-basics",
+    "examples/palette-sprite",
     "examples/platform-scene",
     "examples/sprite-animation",
     "examples/text-hud",

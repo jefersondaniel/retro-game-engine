@@ -257,6 +257,8 @@ fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
     assert_handle::<Font>();
     assert_handle::<Atlas>();
     assert_handle::<AtlasRegion>();
+    assert_handle::<IndexedImage>();
+    assert_handle::<PaletteVariant>();
 
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
@@ -768,6 +770,433 @@ fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
     };
     assert_eq!(a.id, b.id);
     assert!(Arc::ptr_eq(&a.pixels, &b.pixels));
+    Ok(())
+}
+
+#[test]
+fn palette_variant_converts_indexed_pixels_for_sprite_quads() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 1, vec![0, 1])?)?;
+    let palette = Palette::from_colors(vec![Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0)])?;
+    let variant = renderer.palette_variant(indexed, palette, MaskPolicy::Index0Transparent)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(
+        SpriteSource::PaletteVariant(variant),
+        SpriteInit::new(layer),
+    )?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads.len(), 1);
+    let RenderTexture::PaletteVariant {
+        snapshot, revision, ..
+    } = &quads[0].texture
+    else {
+        panic!("sprite should render from a palette variant texture");
+    };
+    assert_eq!(*revision, 1);
+    assert_eq!((snapshot.width, snapshot.height), (2, 1));
+    assert_eq!(snapshot.pixels.as_ref(), &[0, 0, 0, 0, 0, 0, 255, 255]);
+    Ok(())
+}
+
+#[test]
+fn palette_variant_dedupes_and_update_mutates_aliases() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    let red = Palette::from_colors(vec![Color::rgb(1.0, 0.0, 0.0)])?;
+    let blue = Palette::from_colors(vec![Color::rgb(0.0, 0.0, 1.0)])?;
+
+    let first = renderer.palette_variant(indexed, red.clone(), MaskPolicy::Opaque)?;
+    let second = renderer.palette_variant(indexed, red, MaskPolicy::Opaque)?;
+    assert_eq!(first, second);
+
+    renderer.update_palette_variant(first, blue.clone())?;
+    let (snapshot, revision) = second.ready_snapshot().expect("updated variant snapshot");
+    assert_eq!(revision, 2);
+    assert_eq!(snapshot.pixels.as_ref(), &[0, 0, 255, 255]);
+
+    let third = renderer.palette_variant(indexed, blue, MaskPolicy::Opaque)?;
+    assert_ne!(first, third);
+    Ok(())
+}
+
+#[test]
+fn palette_variant_rejects_invalid_source_indices_and_backend_caps() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![2])?)?;
+    let palette = Palette::from_colors(vec![Color::WHITE])?;
+    assert!(renderer
+        .palette_variant(indexed, palette, MaskPolicy::Opaque)
+        .is_err());
+
+    let mut capped = Renderer::new(RendererConfig {
+        backend_caps: RendererBackendCaps {
+            max_texture_size: uvec2(1, 1),
+        },
+        ..RendererConfig::default()
+    })?;
+    assert!(capped
+        .create_indexed_image(IndexedImageData::new(2, 1, vec![0, 0])?)
+        .is_err());
+    Ok(())
+}
+
+#[test]
+fn indexed_unload_cascades_palette_variants_and_sprites() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    let palette = Palette::from_colors(vec![Color::WHITE])?;
+    let variant = renderer.palette_variant(indexed, palette, MaskPolicy::Opaque)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(
+        SpriteSource::PaletteVariant(variant),
+        SpriteInit::new(layer),
+    )?;
+    assert_eq!(renderer.render_quads().len(), 1);
+
+    renderer.unload_indexed_image(indexed)?;
+    assert!(renderer.render_quads().is_empty());
+    assert!(renderer
+        .create_sprite(
+            SpriteSource::PaletteVariant(variant),
+            SpriteInit::new(layer)
+        )
+        .is_err());
+    Ok(())
+}
+
+fn unit_quad_geometry() -> Result<MeshGeometry> {
+    MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex {
+                position: vec2(0.0, 0.0),
+                uv: vec2(0.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(1.0, 0.0),
+                uv: vec2(1.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(0.0, 1.0),
+                uv: vec2(0.0, 1.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(1.0, 1.0),
+                uv: vec2(1.0, 1.0),
+                color: Color::WHITE,
+            },
+        ],
+        vec![0, 1, 2, 2, 1, 3],
+    )
+}
+
+fn quad_geometry_with_uvs(uvs: [Vec2; 4]) -> Result<MeshGeometry> {
+    MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex {
+                position: vec2(0.0, 0.0),
+                uv: uvs[0],
+                color: Color::rgb(0.5, 1.0, 1.0),
+            },
+            MeshVertex {
+                position: vec2(1.0, 0.0),
+                uv: uvs[1],
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(0.0, 1.0),
+                uv: uvs[2],
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(1.0, 1.0),
+                uv: uvs[3],
+                color: Color::WHITE,
+            },
+        ],
+        vec![0, 1, 2, 2, 1, 3],
+    )
+}
+
+fn test_palette_variant(renderer: &mut Renderer) -> Result<PaletteVariant> {
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    renderer.palette_variant(
+        indexed,
+        Palette::from_colors(vec![Color::WHITE])?,
+        MaskPolicy::Opaque,
+    )
+}
+
+#[test]
+fn mesh_geometry_validates_shape_and_indices() -> Result<()> {
+    assert!(MeshGeometry::indexed_triangles(Vec::new(), vec![0, 1, 2]).is_err());
+    assert!(MeshGeometry::indexed_triangles(
+        vec![MeshVertex {
+            position: Vec2::ZERO,
+            uv: Vec2::ZERO,
+            color: Color::WHITE,
+        }],
+        vec![0, 1]
+    )
+    .is_err());
+    assert!(MeshGeometry::indexed_triangles(
+        vec![MeshVertex {
+            position: Vec2::ZERO,
+            uv: Vec2::ZERO,
+            color: Color::WHITE,
+        }],
+        vec![0, 1, 2]
+    )
+    .is_err());
+    assert!(unit_quad_geometry().is_ok());
+    Ok(())
+}
+
+#[test]
+fn mesh_extracts_textured_triangles_with_transform() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let item = renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
+            .position(vec2(10.0, 20.0))
+            .scale_uniform(4.0),
+    )?;
+
+    let primitives = renderer.render_primitives();
+    assert_eq!(primitives.len(), 1);
+    let RenderPrimitive::Mesh(mesh) = &primitives[0] else {
+        panic!("expected a mesh primitive");
+    };
+    assert_eq!(mesh.item, item);
+    assert_eq!(mesh.indices, vec![0, 1, 2, 2, 1, 3]);
+    assert_eq!(mesh.vertices[0].position, vec2(10.0, 20.0));
+    assert_eq!(mesh.vertices[3].position, vec2(14.0, 24.0));
+    Ok(())
+}
+
+#[test]
+fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let atlas = renderer.create_atlas(image)?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+
+    assert!(renderer
+        .create_mesh(
+            MeshInit::new(
+                layer,
+                MeshSource::AtlasRegion(region),
+                unit_quad_geometry()?
+            )
+            .wrap(TextureWrap::Repeat),
+        )
+        .is_err());
+
+    let bad_uv = MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex {
+                position: Vec2::ZERO,
+                uv: vec2(2.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(1.0, 0.0),
+                uv: vec2(1.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(0.0, 1.0),
+                uv: vec2(0.0, 1.0),
+                color: Color::WHITE,
+            },
+        ],
+        vec![0, 1, 2],
+    )?;
+    assert!(renderer
+        .create_mesh(MeshInit::new(
+            layer,
+            MeshSource::AtlasRegion(region),
+            bad_uv
+        ))
+        .is_err());
+    Ok(())
+}
+
+#[test]
+fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(4, 4, vec![255; 64])?)?;
+    let atlas = renderer.create_atlas(image)?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(1, 2, 2, 1)?)?;
+    let variant = test_palette_variant(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let repeated = quad_geometry_with_uvs([
+        vec2(-1.0, -0.5),
+        vec2(2.0, -0.5),
+        vec2(-1.0, 1.5),
+        vec2(2.0, 1.5),
+    ])?;
+
+    renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), repeated.clone()).wrap(TextureWrap::Repeat),
+    )?;
+    renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::PaletteVariant(variant),
+        repeated,
+    ))?;
+    renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::AtlasRegion(region),
+        unit_quad_geometry()?,
+    ))?;
+
+    let primitives = renderer.render_primitives();
+    assert_eq!(primitives.len(), 3);
+    let RenderPrimitive::Mesh(image_mesh) = &primitives[0] else {
+        panic!("expected image mesh");
+    };
+    assert_eq!(image_mesh.wrap, TextureWrap::Repeat);
+    assert_eq!(image_mesh.vertices[0].uv, vec2(-1.0, -0.5));
+    let RenderPrimitive::Mesh(variant_mesh) = &primitives[1] else {
+        panic!("expected palette-variant mesh");
+    };
+    assert_eq!(variant_mesh.vertices[3].uv, vec2(2.0, 1.5));
+    let RenderTexture::PaletteVariant { .. } = variant_mesh.texture else {
+        panic!("expected palette-variant mesh texture");
+    };
+    let RenderPrimitive::Mesh(atlas_mesh) = &primitives[2] else {
+        panic!("expected atlas mesh");
+    };
+    assert_eq!(atlas_mesh.vertices[0].uv, vec2(0.25, 0.5));
+    assert_eq!(atlas_mesh.vertices[3].uv, vec2(0.75, 0.75));
+    Ok(())
+}
+
+#[test]
+fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let variant = test_palette_variant(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let item = renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::Image(image),
+        unit_quad_geometry()?,
+    ))?;
+
+    let triangle = MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex {
+                position: vec2(0.0, 0.0),
+                uv: vec2(0.0, 0.0),
+                color: Color::rgb(0.5, 1.0, 1.0),
+            },
+            MeshVertex {
+                position: vec2(2.0, 0.0),
+                uv: vec2(1.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(0.0, 2.0),
+                uv: vec2(0.0, 1.0),
+                color: Color::WHITE,
+            },
+        ],
+        vec![0, 1, 2],
+    )?;
+    renderer.update_mesh(
+        item,
+        MeshMutation::new()
+            .source(MeshSource::PaletteVariant(variant))
+            .geometry(triangle)
+            .wrap(TextureWrap::Repeat)
+            .z(-2)
+            .position(vec2(3.0, 4.0))
+            .scale_uniform(2.0)
+            .color_mod(Color::rgba(0.5, 0.25, 1.0, 0.5)),
+    )?;
+
+    let primitives = renderer.render_primitives();
+    let RenderPrimitive::Mesh(mesh) = &primitives[0] else {
+        panic!("expected mesh primitive");
+    };
+    assert_eq!(mesh.item, item);
+    assert_eq!(mesh.wrap, TextureWrap::Repeat);
+    assert_eq!(mesh.indices, vec![0, 1, 2]);
+    assert_eq!(mesh.vertices[0].position, vec2(3.0, 4.0));
+    assert_eq!(mesh.vertices[1].position, vec2(7.0, 4.0));
+    assert_eq!(mesh.vertices[0].color, Color::rgba(0.25, 0.25, 1.0, 0.5));
+    let RenderTexture::PaletteVariant { .. } = mesh.texture else {
+        panic!("expected palette-variant mesh texture");
+    };
+    Ok(())
+}
+
+#[test]
+fn meshes_render_in_layer_z_insertion_order_with_sprites_and_text() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let sprite = renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer).z(0))?;
+    let mesh = renderer
+        .create_mesh(MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?).z(-1))?;
+    let text = renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24).z(1))?;
+
+    let primitives = renderer.render_primitives();
+    assert!(matches!(&primitives[0], RenderPrimitive::Mesh(rendered) if rendered.item == mesh));
+    assert!(matches!(&primitives[1], RenderPrimitive::Quad(rendered) if rendered.item == sprite));
+    assert!(primitives.iter().skip(2).all(
+        |primitive| matches!(primitive, RenderPrimitive::Quad(rendered) if rendered.item == text)
+    ));
+    Ok(())
+}
+
+#[test]
+fn mesh_cleanup_tracks_image_atlas_palette_and_indexed_lifetimes() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let atlas = renderer.create_atlas(image)?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    let variant = renderer.palette_variant(
+        indexed,
+        Palette::from_colors(vec![Color::WHITE])?,
+        MaskPolicy::Opaque,
+    )?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::Image(image),
+        unit_quad_geometry()?,
+    ))?;
+    renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::AtlasRegion(region),
+        unit_quad_geometry()?,
+    ))?;
+    renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::PaletteVariant(variant),
+        unit_quad_geometry()?,
+    ))?;
+    assert_eq!(renderer.render_primitives().len(), 3);
+
+    renderer.unload_image(image)?;
+    let primitives = renderer.render_primitives();
+    assert_eq!(primitives.len(), 1);
+    assert!(
+        matches!(&primitives[0], RenderPrimitive::Mesh(mesh) if matches!(mesh.texture, RenderTexture::PaletteVariant { .. }))
+    );
+
+    renderer.unload_indexed_image(indexed)?;
+    assert!(renderer.render_primitives().is_empty());
     Ok(())
 }
 

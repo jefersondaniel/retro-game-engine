@@ -1,0 +1,276 @@
+//! Mesh-facing renderer API and retained mesh state.
+//!
+//! Meshes are retained 2D triangle items for custom positions and UVs. They use
+//! the same layer ordering and transform vocabulary as sprites, while keeping
+//! geometry explicit through validated indexed triangles.
+
+use std::sync::Arc;
+
+use glam::Vec2;
+
+use crate::{AtlasRegion, Color, Image, PaletteVariant, Transform2D};
+
+use super::LayerId;
+
+pub const MAX_MESH_VERTICES: usize = 16_384;
+pub const MAX_MESH_INDICES: usize = 65_532;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeshVertex {
+    pub position: Vec2,
+    pub uv: Vec2,
+    pub color: Color,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshGeometry {
+    vertices: Arc<[MeshVertex]>,
+    indices: Arc<[u32]>,
+}
+
+impl MeshGeometry {
+    pub fn indexed_triangles(vertices: Vec<MeshVertex>, indices: Vec<u32>) -> crate::Result<Self> {
+        if vertices.is_empty() {
+            anyhow::bail!("mesh must contain at least one vertex");
+        }
+        if vertices.len() > MAX_MESH_VERTICES {
+            anyhow::bail!(
+                "mesh has {} vertices, maximum is {MAX_MESH_VERTICES}",
+                vertices.len()
+            );
+        }
+        if indices.is_empty() || indices.len() % 3 != 0 {
+            anyhow::bail!("mesh indices must contain one or more triangles");
+        }
+        if indices.len() > MAX_MESH_INDICES {
+            anyhow::bail!(
+                "mesh has {} indices, maximum is {MAX_MESH_INDICES}",
+                indices.len()
+            );
+        }
+        for vertex in &vertices {
+            if !vertex.position.is_finite() || !vertex.uv.is_finite() {
+                anyhow::bail!("mesh vertex positions and UVs must be finite");
+            }
+        }
+        for &index in &indices {
+            let index_usize = index as usize;
+            if index_usize >= vertices.len() {
+                anyhow::bail!("mesh index {index} references {} vertices", vertices.len());
+            }
+            if index > u16::MAX as u32 {
+                anyhow::bail!("mesh index {index} exceeds portable u16 backend index limit");
+            }
+        }
+        Ok(Self {
+            vertices: Arc::from(vertices.into_boxed_slice()),
+            indices: Arc::from(indices.into_boxed_slice()),
+        })
+    }
+
+    pub fn vertices(&self) -> &[MeshVertex] {
+        &self.vertices
+    }
+
+    pub fn indices(&self) -> &[u32] {
+        &self.indices
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextureWrap {
+    ClampToEdge,
+    Repeat,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MeshSource {
+    Image(Image),
+    AtlasRegion(AtlasRegion),
+    PaletteVariant(PaletteVariant),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeshInit {
+    pub layer: LayerId,
+    pub source: MeshSource,
+    pub geometry: MeshGeometry,
+    pub wrap: TextureWrap,
+    pub z: i32,
+    pub position: Vec2,
+    pub scale: Vec2,
+    pub rotation: f32,
+    pub origin: Vec2,
+    pub color_mod: Color,
+}
+
+impl MeshInit {
+    pub fn new(layer: LayerId, source: MeshSource, geometry: MeshGeometry) -> Self {
+        Self {
+            layer,
+            source,
+            geometry,
+            wrap: TextureWrap::ClampToEdge,
+            z: 0,
+            position: Vec2::ZERO,
+            scale: Vec2::ONE,
+            rotation: 0.0,
+            origin: Vec2::ZERO,
+            color_mod: Color::WHITE,
+        }
+    }
+
+    pub fn wrap(mut self, wrap: TextureWrap) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    pub fn z(mut self, z: i32) -> Self {
+        self.z = z;
+        self
+    }
+
+    pub fn position(mut self, position: Vec2) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub fn scale(mut self, scale: Vec2) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    pub fn scale_uniform(mut self, scale: f32) -> Self {
+        self.scale = Vec2::splat(scale);
+        self
+    }
+
+    pub fn rotation(mut self, radians: f32) -> Self {
+        self.rotation = radians;
+        self
+    }
+
+    pub fn origin(mut self, origin: Vec2) -> Self {
+        self.origin = origin;
+        self
+    }
+
+    pub fn color_mod(mut self, color: Color) -> Self {
+        self.color_mod = color;
+        self
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct MeshMutation {
+    pub(super) source: Option<MeshSource>,
+    pub(super) geometry: Option<MeshGeometry>,
+    pub(super) wrap: Option<TextureWrap>,
+    pub(super) z: Option<i32>,
+    pub(super) position: Option<Vec2>,
+    pub(super) scale: Option<Vec2>,
+    pub(super) rotation: Option<f32>,
+    pub(super) origin: Option<Vec2>,
+    pub(super) color_mod: Option<Color>,
+}
+
+impl MeshMutation {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn source(mut self, source: MeshSource) -> Self {
+        self.source = Some(source);
+        self
+    }
+
+    pub fn geometry(mut self, geometry: MeshGeometry) -> Self {
+        self.geometry = Some(geometry);
+        self
+    }
+
+    pub fn wrap(mut self, wrap: TextureWrap) -> Self {
+        self.wrap = Some(wrap);
+        self
+    }
+
+    pub fn z(mut self, z: i32) -> Self {
+        self.z = Some(z);
+        self
+    }
+
+    pub fn position(mut self, position: Vec2) -> Self {
+        self.position = Some(position);
+        self
+    }
+
+    pub fn scale(mut self, scale: Vec2) -> Self {
+        self.scale = Some(scale);
+        self
+    }
+
+    pub fn scale_uniform(mut self, scale: f32) -> Self {
+        self.scale = Some(Vec2::splat(scale));
+        self
+    }
+
+    pub fn rotation(mut self, radians: f32) -> Self {
+        self.rotation = Some(radians);
+        self
+    }
+
+    pub fn origin(mut self, origin: Vec2) -> Self {
+        self.origin = Some(origin);
+        self
+    }
+
+    pub fn color_mod(mut self, color: Color) -> Self {
+        self.color_mod = Some(color);
+        self
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Mesh {
+    pub(super) source: MeshSource,
+    pub(super) geometry: MeshGeometry,
+    pub(super) wrap: TextureWrap,
+    pub(super) layer: LayerId,
+    pub(super) z: i32,
+    pub(super) position: Vec2,
+    pub(super) scale: Vec2,
+    pub(super) rotation: f32,
+    pub(super) origin: Vec2,
+    pub(super) color_mod: Color,
+    pub(super) insertion_order: u64,
+}
+
+impl Mesh {
+    pub(super) fn from_init(init: MeshInit, insertion_order: u64) -> Self {
+        Self {
+            source: init.source,
+            geometry: init.geometry,
+            wrap: init.wrap,
+            layer: init.layer,
+            z: init.z,
+            position: init.position,
+            scale: init.scale,
+            rotation: init.rotation,
+            origin: init.origin,
+            color_mod: init.color_mod,
+            insertion_order,
+        }
+    }
+}
+
+pub(super) fn mesh_transform(mesh: &Mesh, layer_transform: Transform2D) -> Transform2D {
+    let local = Transform2D::translation(mesh.position)
+        * Transform2D::rotation(mesh.rotation)
+        * Transform2D::scale(mesh.scale)
+        * Transform2D::translation(-mesh.origin);
+    layer_transform * local
+}
+
+pub(super) fn uv_in_unit_range(uv: Vec2) -> bool {
+    (0.0..=1.0).contains(&uv.x) && (0.0..=1.0).contains(&uv.y)
+}

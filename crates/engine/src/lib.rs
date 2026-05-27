@@ -57,9 +57,11 @@ pub mod prelude {
     pub use crate::{
         run, uvec2, vec2, Assets, Atlas, AtlasRegion, AtlasRegionRect, Audio, AudioConfig,
         AudioGroupId, ButtonState, Color, DecodedPcm, Font, FontData, FrameContext, Game,
-        GameConfig, Image, ImageData, InputBinding, InputConfig, ItemId, LayerConfig, LayerId,
-        PlayParams, PlaybackHandle, PlayerButton, PointerButton, PortableControl, Sound,
-        SoundPayload, SpriteInit, SpriteMutation, SpriteSource, SystemButton, TextAlign, TextInit,
-        TextMutation, TextOptions, TextSnap, TextureFilter, Transform2D, TtfFontData, UVec2, Vec2,
+        GameConfig, Image, ImageData, IndexedImage, IndexedImageData, InputBinding, InputConfig,
+        ItemId, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource,
+        MeshVertex, Palette, PaletteVariant, PlayParams, PlaybackHandle, PlayerButton,
+        PointerButton, PortableControl, RendererBackendCaps, Sound, SoundPayload, SpriteInit,
+        SpriteMutation, SpriteSource, SystemButton, TextAlign, TextInit, TextMutation, TextOptions,
+        TextSnap, TextureFilter, TextureWrap, Transform2D, TtfFontData, UVec2, Vec2,
     };
 }

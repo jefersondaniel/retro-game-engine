@@ -27,17 +27,17 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 - Status: Open
 - Source: [`0011-centralized-resource-stores.md`](plans/0011-centralized-resource-stores.md)
-- Deferred because: Plan `0011` converts the built-in asset/resource handles that exist in code first, while generic `Handle<T>`, `BinaryAsset`, `IndexedImage`, and `PaletteVariant` need their own API and loader coverage.
-- Revisit when: Custom loader outputs, binary assets, indexed images, or palette variants are implemented or exposed in examples.
-- Notes: Follow the store-backed `Copy` handle direction, explicit unload/stale semantics, and hidden store plumbing approved in plan `0011`.
+- Deferred because: Plan `0011` converts the built-in asset/resource handles that existed in code first, while generic `Handle<T>` and `BinaryAsset` still need their own API and loader coverage after plan `0013.01` adds `IndexedImage` and `PaletteVariant` resources.
+- Revisit when: Custom loader outputs, binary assets, or generic typed asset handles are implemented or exposed in examples.
+- Notes: Follow the store-backed `Copy` handle direction, explicit unload/stale semantics, and hidden store plumbing approved in plan `0011`. Plan `0013.01` consumes the indexed-image and palette-variant portion.
 
 ### Native, Mobile, and Libretro Runtime Host Implementations
 
 - Status: Open
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md)
-- Deferred because: Early bootstrap plans prioritized wasm-visible proof while keeping sibling host crates as compile seams.
+- Deferred because: Early bootstrap plans prioritized wasm-visible proof while keeping sibling host crates as compile seams; plan `0013.02` follows that pattern for the first retained-mesh runtime slice.
 - Revisit when: A feature needs runtime behavior beyond wasm, or before treating examples as cross-host runnable.
-- Notes: Preserve the single `Game` contract and host-owned seams for loading, rendering, audio, and input. Plan `0012` keeps the streamed `Sound` contract honest at the framework seam, but does not make native/mobile/libretro host runners product-ready.
+- Notes: Preserve the single `Game` contract and host-owned seams for loading, rendering, audio, and input. Plan `0012` keeps the streamed `Sound` contract honest at the framework seam, and plan `0013.02` keeps retained meshes compile-visible across sibling hosts, but neither makes native/mobile/libretro host runners product-ready.
 
 ### Full Default Loader Coverage
 
@@ -50,10 +50,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Advanced 2D Renderer Features
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0008-renderer-quad-batching.md`](plans/0008-renderer-quad-batching.md)
-- Deferred because: Plans `0008` and `0009` consume basic contiguous textured-quad batching plus layer and sprite-local transform foundations, but other renderer primitives and advanced batching strategies remain intentionally unplanned.
-- Revisit when: A demo or helper requires indexed images, palette variants, meshes, bitmap fonts, clipping, runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, or deeper native/mobile/libretro renderer integration.
-- Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, and reuse the shared render-quad path for future bitmap fonts where possible.
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0008-renderer-quad-batching.md`](plans/0008-renderer-quad-batching.md), [`0013.02-retained-textured-meshes.md`](plans/0013.02-retained-textured-meshes.md)
+- Deferred because: Plans `0008` and `0009` consume basic contiguous textured-quad batching plus layer and sprite-local transform foundations, plan `0013.01` consumes indexed-image/palette-variant sprites, and plan `0013.02` consumes first-slice retained textured meshes. Other renderer primitives and advanced batching strategies remain intentionally unplanned.
+- Revisit when: A demo or helper requires bitmap fonts, clipping, runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, mesh materials/samplers beyond first-slice repeat, untextured geometry, mesh subdivision helpers, or deeper native/mobile/libretro renderer integration.
+- Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, use indexed draw submissions where portable, and reuse the shared primitive extraction path for future bitmap fonts where possible.
 
 ### Viewport and Backing-Store Oversampling
 

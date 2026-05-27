@@ -10,6 +10,8 @@ Example | Description | Web
 --- | --- | ---
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
+[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources. | Yes
+[`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes. | Yes
 [`platform-scene`](./platform-scene) | Shows layer transforms, WAV/OGG SFX, streamed MP3 music, and a fixed HUD in a scrolling scene. | Yes
 [`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet. | Yes
 [`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font. | Yes
@@ -26,7 +28,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 Open `http://localhost:3000/examples/wasm/`.
 
-For `bouncing-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/text_hud.wasm`.
+For `bouncing-sprite`, `mesh-basics`, `palette-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/text_hud.wasm`.
 
 For `platform-scene`, use:
 

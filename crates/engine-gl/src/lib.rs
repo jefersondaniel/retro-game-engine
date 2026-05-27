@@ -7,12 +7,15 @@
 //! WebGL/OpenGL calls.
 
 use engine_core::{
-    Color, GlyphAtlasTexture, ImageSnapshot, RenderQuad, RenderTexture, TextureFilter,
+    Color, GlyphAtlasTexture, ImageSnapshot, RenderMesh, RenderPrimitive, RenderQuad,
+    RenderTexture, RenderVertex, TextureFilter, TextureWrap,
 };
 
 pub const FLOATS_PER_VERTEX: usize = 8;
-pub const VERTICES_PER_QUAD: usize = 6;
+pub const VERTICES_PER_QUAD: usize = 4;
+pub const INDICES_PER_QUAD: usize = 6;
 pub const DEFAULT_MAX_QUADS_PER_BATCH: usize = 4096;
+pub const DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH: usize = 786_432;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlPath {
@@ -47,15 +50,20 @@ impl GlCapabilities {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BatchTextureKey {
     Image { id: u64 },
+    PaletteVariant { id: u64 },
     GlyphAtlas { id: u64, version: u64 },
 }
 
 #[derive(Debug, Clone)]
 pub enum BatchTexture {
     Image(ImageSnapshot),
+    PaletteVariant {
+        snapshot: ImageSnapshot,
+        version: u64,
+    },
     GlyphAtlas(GlyphAtlasTexture),
 }
 
@@ -63,6 +71,9 @@ impl BatchTexture {
     pub fn key(&self) -> BatchTextureKey {
         match self {
             Self::Image(snapshot) => BatchTextureKey::Image { id: snapshot.id },
+            Self::PaletteVariant { snapshot, .. } => {
+                BatchTextureKey::PaletteVariant { id: snapshot.id }
+            }
             Self::GlyphAtlas(page) => BatchTextureKey::GlyphAtlas {
                 id: page.id,
                 version: page.version,
@@ -72,7 +83,9 @@ impl BatchTexture {
 
     pub fn dimensions(&self) -> (u32, u32) {
         match self {
-            Self::Image(snapshot) => (snapshot.width, snapshot.height),
+            Self::Image(snapshot) | Self::PaletteVariant { snapshot, .. } => {
+                (snapshot.width, snapshot.height)
+            }
             Self::GlyphAtlas(page) => (page.width, page.height),
         }
     }
@@ -82,6 +95,7 @@ impl BatchTexture {
 pub struct BatchKey {
     pub texture: BatchTextureKey,
     pub filter: TextureFilter,
+    pub wrap: TextureWrap,
     pub path: GlPath,
 }
 
@@ -91,6 +105,8 @@ pub struct Batch {
     pub texture: BatchTexture,
     pub start_vertex: usize,
     pub vertex_count: usize,
+    pub start_index: usize,
+    pub index_count: usize,
     pub quad_count: usize,
 }
 
@@ -115,74 +131,181 @@ pub enum RenderPathStats {
 #[derive(Debug, Clone, Default)]
 pub struct BatchFrame {
     pub vertices: Vec<f32>,
+    pub indices: Vec<u16>,
     pub batches: Vec<Batch>,
     pub stats: BatchStats,
 }
 
 pub fn build_quad_batches(quads: &[RenderQuad], capabilities: GlCapabilities) -> BatchFrame {
+    let primitives = quads
+        .iter()
+        .cloned()
+        .map(RenderPrimitive::Quad)
+        .collect::<Vec<_>>();
+    build_render_batches(&primitives, capabilities)
+}
+
+pub fn build_render_batches(
+    primitives: &[RenderPrimitive],
+    capabilities: GlCapabilities,
+) -> BatchFrame {
     let path = capabilities.selected_path();
     let mut frame = BatchFrame::default();
-    frame.stats.extracted_quads = quads.len() as u32;
+    frame.stats.extracted_quads = primitives.len() as u32;
     frame.stats.path = match path {
         GlPath::DynamicVertex => RenderPathStats::DynamicVertex,
         GlPath::Advanced => RenderPathStats::Advanced,
     };
 
     let limit = capabilities.chunk_limit();
-    for quad in quads {
-        let texture = batch_texture(&quad.texture);
+    for primitive in primitives {
+        let render_texture = primitive_texture(primitive);
+        let texture = batch_texture(render_texture);
         let key = BatchKey {
             texture: texture.key(),
-            filter: texture_filter(&quad.texture),
+            filter: texture_filter(render_texture),
+            wrap: primitive_wrap(primitive),
             path,
         };
-        let needs_new_batch = frame
-            .batches
-            .last()
-            .map(|batch| batch.key != key || batch.quad_count >= limit)
-            .unwrap_or(true);
+        let needed_vertices = primitive_vertex_count(primitive);
+        let needed_indices = primitive_index_count(primitive);
+        let needs_new_batch = needs_new_batch(&frame, &key, needed_vertices, needed_indices, limit);
         if needs_new_batch {
             frame.batches.push(Batch {
                 key,
                 texture: texture.clone(),
                 start_vertex: frame.vertices.len() / FLOATS_PER_VERTEX,
                 vertex_count: 0,
+                start_index: frame.indices.len(),
+                index_count: 0,
                 quad_count: 0,
             });
         }
 
-        push_quad_vertices(&mut frame.vertices, quad, &texture);
+        let local_base_vertex = frame
+            .batches
+            .last()
+            .map(|batch| batch.vertex_count)
+            .unwrap_or_default();
+        match primitive {
+            RenderPrimitive::Quad(quad) => push_quad(
+                &mut frame.vertices,
+                &mut frame.indices,
+                quad,
+                &texture,
+                local_base_vertex as u16,
+            ),
+            RenderPrimitive::Mesh(mesh) => push_mesh(
+                &mut frame.vertices,
+                &mut frame.indices,
+                mesh,
+                local_base_vertex as u16,
+            ),
+        }
         let batch = frame
             .batches
             .last_mut()
             .expect("batch should exist after insertion");
-        batch.vertex_count += VERTICES_PER_QUAD;
-        batch.quad_count += 1;
+        batch.vertex_count += needed_vertices;
+        batch.index_count += needed_indices;
+        batch.quad_count += match primitive {
+            RenderPrimitive::Quad(_) => 1,
+            RenderPrimitive::Mesh(_) => 0,
+        };
+        debug_assert_eq!(
+            batch.start_vertex + batch.vertex_count,
+            frame.vertices.len() / FLOATS_PER_VERTEX
+        );
+        debug_assert!(local_base_vertex <= u16::MAX as usize);
     }
 
     frame.stats.batches = frame.batches.len() as u32;
     frame.stats.draw_calls = frame.stats.batches;
     frame.stats.uploaded_vertex_bytes = (frame.vertices.len() * std::mem::size_of::<f32>()) as u32;
-    if !frame.vertices.is_empty() {
+    if !frame.vertices.is_empty() || !frame.indices.is_empty() {
         frame.stats.buffer_uploads = 1;
     }
     frame
 }
 
+fn needs_new_batch(
+    frame: &BatchFrame,
+    key: &BatchKey,
+    needed_vertices: usize,
+    needed_indices: usize,
+    quad_limit: usize,
+) -> bool {
+    let Some(batch) = frame.batches.last() else {
+        return true;
+    };
+    if &batch.key != key || batch.quad_count >= quad_limit {
+        return true;
+    }
+    if batch.vertex_count + needed_vertices > u16::MAX as usize + 1 {
+        return true;
+    }
+    let upload_bytes =
+        (batch.vertex_count + needed_vertices) * FLOATS_PER_VERTEX * std::mem::size_of::<f32>()
+            + (batch.index_count + needed_indices) * std::mem::size_of::<u16>();
+    upload_bytes > DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH
+}
+
+fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
+    match primitive {
+        RenderPrimitive::Quad(quad) => &quad.texture,
+        RenderPrimitive::Mesh(mesh) => &mesh.texture,
+    }
+}
+
+fn primitive_wrap(primitive: &RenderPrimitive) -> TextureWrap {
+    match primitive {
+        RenderPrimitive::Quad(_) => TextureWrap::ClampToEdge,
+        RenderPrimitive::Mesh(mesh) => mesh.wrap,
+    }
+}
+
+fn primitive_vertex_count(primitive: &RenderPrimitive) -> usize {
+    match primitive {
+        RenderPrimitive::Quad(_) => VERTICES_PER_QUAD,
+        RenderPrimitive::Mesh(mesh) => mesh.vertices.len(),
+    }
+}
+
+fn primitive_index_count(primitive: &RenderPrimitive) -> usize {
+    match primitive {
+        RenderPrimitive::Quad(_) => INDICES_PER_QUAD,
+        RenderPrimitive::Mesh(mesh) => mesh.indices.len(),
+    }
+}
+
 fn batch_texture(texture: &RenderTexture) -> BatchTexture {
     match texture {
         RenderTexture::Image { snapshot, .. } => BatchTexture::Image(snapshot.clone()),
+        RenderTexture::PaletteVariant {
+            snapshot, revision, ..
+        } => BatchTexture::PaletteVariant {
+            snapshot: snapshot.clone(),
+            version: *revision,
+        },
         RenderTexture::GlyphAtlas { page, .. } => BatchTexture::GlyphAtlas(page.clone()),
     }
 }
 
 fn texture_filter(texture: &RenderTexture) -> TextureFilter {
     match texture {
-        RenderTexture::Image { filter, .. } | RenderTexture::GlyphAtlas { filter, .. } => *filter,
+        RenderTexture::Image { filter, .. }
+        | RenderTexture::PaletteVariant { filter, .. }
+        | RenderTexture::GlyphAtlas { filter, .. } => *filter,
     }
 }
 
-fn push_quad_vertices(vertices: &mut Vec<f32>, quad: &RenderQuad, texture: &BatchTexture) {
+fn push_quad(
+    vertices: &mut Vec<f32>,
+    indices: &mut Vec<u16>,
+    quad: &RenderQuad,
+    texture: &BatchTexture,
+    base: u16,
+) {
     let (width, height) = texture.dimensions();
     let u0 = quad.source_rect.x as f32 / width as f32;
     let v0 = quad.source_rect.y as f32 / height as f32;
@@ -194,9 +317,26 @@ fn push_quad_vertices(vertices: &mut Vec<f32>, quad: &RenderQuad, texture: &Batc
     push_vertex(vertices, top_left.x, top_left.y, u0, v0, c);
     push_vertex(vertices, top_right.x, top_right.y, u1, v0, c);
     push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c);
-    push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c);
-    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c);
     push_vertex(vertices, bottom_right.x, bottom_right.y, u1, v1, c);
+    indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
+}
+
+fn push_mesh(vertices: &mut Vec<f32>, indices: &mut Vec<u16>, mesh: &RenderMesh, base: u16) {
+    for vertex in &mesh.vertices {
+        push_render_vertex(vertices, *vertex);
+    }
+    indices.extend(mesh.indices.iter().map(|index| base + *index as u16));
+}
+
+fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex) {
+    push_vertex(
+        vertices,
+        vertex.position.x,
+        vertex.position.y,
+        vertex.uv.x,
+        vertex.uv.y,
+        vertex.color,
+    );
 }
 
 fn push_vertex(vertices: &mut Vec<f32>, x: f32, y: f32, u: f32, v: f32, color: Color) {
@@ -208,7 +348,10 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use engine_core::{vec2, AtlasRegionRect, ImageSnapshot, ItemId, RenderTexture};
+    use engine_core::{
+        vec2, AtlasRegionRect, ImageSnapshot, ItemId, RenderMesh, RenderPrimitive, RenderTexture,
+        RenderVertex, TextureWrap,
+    };
 
     fn image_quad(id_offset: u64, x: f32) -> RenderQuad {
         image_quad_with(id_offset, x, TextureFilter::Nearest, Color::WHITE)
@@ -339,5 +482,59 @@ mod tests {
         );
         assert_eq!(fallback.batches.len(), advanced.batches.len());
         assert_eq!(fallback.vertices, advanced.vertices);
+    }
+
+    fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
+        let vertices = (0..vertex_count)
+            .map(|index| RenderVertex {
+                position: vec2(index as f32, 0.0),
+                uv: vec2(0.0, 0.0),
+                color: Color::WHITE,
+            })
+            .collect::<Vec<_>>();
+        RenderPrimitive::Mesh(RenderMesh {
+            item: ItemId::from_raw_for_tests(id),
+            texture: RenderTexture::Image {
+                snapshot: ImageSnapshot {
+                    id: 99,
+                    width: 2,
+                    height: 2,
+                    pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+                },
+                filter: TextureFilter::Nearest,
+            },
+            wrap: TextureWrap::ClampToEdge,
+            vertices,
+            indices: vec![0, (vertex_count / 2) as u32, (vertex_count - 1) as u32],
+        })
+    }
+
+    #[test]
+    fn mesh_indices_are_rebased_and_split_before_u16_overflow() {
+        let first = render_mesh(1, 40_000);
+        let second = render_mesh(2, 40_000);
+
+        let frame = build_render_batches(&[first, second], GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 2);
+        assert_eq!(frame.batches[0].index_count, 3);
+        assert_eq!(frame.batches[1].index_count, 3);
+        assert_eq!(frame.indices[0], 0);
+        assert_eq!(frame.indices[2], 39_999);
+        assert_eq!(frame.indices[3], 0);
+        assert_eq!(frame.indices[5], 39_999);
+    }
+
+    #[test]
+    fn wrap_state_splits_batches() {
+        let first = render_mesh(1, 4);
+        let mut second = render_mesh(2, 4);
+        if let RenderPrimitive::Mesh(mesh) = &mut second {
+            mesh.wrap = TextureWrap::Repeat;
+        }
+
+        let frame = build_render_batches(&[first, second], GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 2);
     }
 }

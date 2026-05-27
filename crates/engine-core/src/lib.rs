@@ -42,10 +42,12 @@ pub use loading::{
     LoadRequestRx, LoadedAsset, Loader, ReadSeek, StreamPayload,
 };
 pub use renderer::{
-    Atlas, AtlasRegion, AtlasRegionRect, Color, GlyphAtlasTexture, HandleKind, ItemId, LayerConfig,
-    LayerId, RenderPath, RenderQuad, RenderSprite, RenderStats, RenderTexture, Renderer,
-    RendererConfig, ResourceStatus, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
-    TextureFilter, ViewportConfig,
+    Atlas, AtlasRegion, AtlasRegionRect, Color, GlyphAtlasTexture, HandleKind, IndexedImage,
+    IndexedImageData, ItemId, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit,
+    MeshMutation, MeshSource, MeshVertex, Palette, PaletteVariant, RenderMesh, RenderPath,
+    RenderPrimitive, RenderQuad, RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer,
+    RendererBackendCaps, RendererConfig, ResourceStatus, SpriteInit, SpriteMutation, SpriteSource,
+    StaleHandle, TextureFilter, TextureWrap, ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;

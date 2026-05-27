@@ -22,9 +22,15 @@ use crate::text::{
     TextItem, TextMutation,
 };
 use crate::{Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontData};
+use indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
+use mesh::{mesh_transform, uv_in_unit_range, Mesh};
 
+pub mod indexed;
+mod mesh;
 mod sprite;
 
+pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
+pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 use sprite::{sprite_quad_positions, Sprite};
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 
@@ -269,7 +275,56 @@ fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
             }
             .into())
         }
-        SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) => Ok(()),
+        SpriteSource::PaletteVariant(variant) if !variant.is_alive() => Err(StaleHandle {
+            kind: HandleKind::PaletteVariant,
+            id: variant.debug_id(),
+        }
+        .into()),
+        SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) | SpriteSource::PaletteVariant(_) => {
+            Ok(())
+        }
+    }
+}
+
+fn validate_mesh_source(
+    source: MeshSource,
+    geometry: &MeshGeometry,
+    wrap: TextureWrap,
+) -> Result<()> {
+    match source {
+        MeshSource::Image(image) if !image.is_alive() => Err(StaleHandle {
+            kind: HandleKind::Image,
+            id: image.debug_id(),
+        }
+        .into()),
+        MeshSource::AtlasRegion(region)
+            if with_resources(|stores| stores.atlas_region(region).is_none()) =>
+        {
+            Err(StaleHandle {
+                kind: HandleKind::AtlasRegion,
+                id: region.debug_id(),
+            }
+            .into())
+        }
+        MeshSource::PaletteVariant(variant) if !variant.is_alive() => Err(StaleHandle {
+            kind: HandleKind::PaletteVariant,
+            id: variant.debug_id(),
+        }
+        .into()),
+        MeshSource::AtlasRegion(_) => {
+            if wrap == TextureWrap::Repeat {
+                anyhow::bail!("atlas-region mesh sources do not support repeat wrap");
+            }
+            if geometry
+                .vertices()
+                .iter()
+                .any(|vertex| !uv_in_unit_range(vertex.uv))
+            {
+                anyhow::bail!("atlas-region mesh UVs must be within 0.0..=1.0");
+            }
+            Ok(())
+        }
+        MeshSource::Image(_) | MeshSource::PaletteVariant(_) => Ok(()),
     }
 }
 
@@ -328,9 +383,36 @@ pub struct RenderQuad {
 }
 
 #[derive(Debug, Clone)]
+pub struct RenderMesh {
+    pub item: ItemId,
+    pub texture: RenderTexture,
+    pub wrap: TextureWrap,
+    pub vertices: Vec<RenderVertex>,
+    pub indices: Vec<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RenderVertex {
+    pub position: Vec2,
+    pub uv: Vec2,
+    pub color: Color,
+}
+
+#[derive(Debug, Clone)]
+pub enum RenderPrimitive {
+    Quad(RenderQuad),
+    Mesh(RenderMesh),
+}
+
+#[derive(Debug, Clone)]
 pub enum RenderTexture {
     Image {
         snapshot: ImageSnapshot,
+        filter: TextureFilter,
+    },
+    PaletteVariant {
+        snapshot: ImageSnapshot,
+        revision: u64,
         filter: TextureFilter,
     },
     GlyphAtlas {
@@ -395,6 +477,8 @@ pub enum HandleKind {
     Font,
     Atlas,
     AtlasRegion,
+    IndexedImage,
+    PaletteVariant,
     Layer,
     Item,
     AudioGroup,
@@ -403,6 +487,7 @@ pub enum HandleKind {
 #[derive(Debug)]
 pub struct Renderer {
     viewport: ViewportConfig,
+    backend_caps: RendererBackendCaps,
     clear_color: Color,
     next_layer_id: u64,
     next_item_id: u64,
@@ -410,6 +495,7 @@ pub struct Renderer {
     layers: HashMap<LayerId, Layer>,
     sprites: HashMap<ItemId, Sprite>,
     texts: HashMap<ItemId, TextItem>,
+    meshes: HashMap<ItemId, Mesh>,
     glyph_cache: HashMap<GlyphKey, CachedGlyph>,
     glyph_pages: Vec<GlyphAtlasPage>,
     next_glyph_page_id: u64,
@@ -422,6 +508,7 @@ impl Renderer {
     pub fn new(config: RendererConfig) -> Result<Self> {
         Ok(Self {
             viewport: config.viewport,
+            backend_caps: config.backend_caps,
             clear_color: config.clear_color,
             next_layer_id: 1,
             next_item_id: 1,
@@ -429,6 +516,7 @@ impl Renderer {
             layers: HashMap::new(),
             sprites: HashMap::new(),
             texts: HashMap::new(),
+            meshes: HashMap::new(),
             glyph_cache: HashMap::new(),
             glyph_pages: Vec::new(),
             next_glyph_page_id: 1,
@@ -452,6 +540,106 @@ impl Renderer {
 
     pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
         Ok(Image::ready(data))
+    }
+
+    pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
+        if data.width() > self.backend_caps.max_texture_size.x
+            || data.height() > self.backend_caps.max_texture_size.y
+        {
+            anyhow::bail!(
+                "indexed image dimensions {}x{} exceed backend max texture size {}x{}",
+                data.width(),
+                data.height(),
+                self.backend_caps.max_texture_size.x,
+                self.backend_caps.max_texture_size.y
+            );
+        }
+        Ok(with_resources_mut(|stores| {
+            stores.insert_indexed_image(data)
+        }))
+    }
+
+    pub fn palette_variant(
+        &mut self,
+        source: IndexedImage,
+        palette: Palette,
+        policy: MaskPolicy,
+    ) -> Result<PaletteVariant> {
+        if !source.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::IndexedImage,
+                id: source.debug_id(),
+            }
+            .into());
+        }
+        let key = PaletteVariantKey::new(source, palette, policy);
+        if let Some(variant) = with_resources(|stores| stores.cached_palette_variant(&key)) {
+            return Ok(variant);
+        }
+        let payload = with_resources(|stores| {
+            let indexed = stores
+                .indexed_image(source)
+                .ok_or_else(|| anyhow::anyhow!("indexed image handle is stale"))?;
+            convert_palette_variant(indexed, key.palette(), key.policy(), 1)
+        })?;
+        let variant = with_resources_mut(|stores| {
+            let state = PaletteVariantState {
+                source,
+                palette: key.palette().clone(),
+                policy: key.policy(),
+                cache_key: Some(key.clone()),
+                payload: Some(payload),
+            };
+            let variant = stores.insert_palette_variant(state);
+            stores.cache_palette_variant(key, variant);
+            variant
+        });
+        Ok(variant)
+    }
+
+    pub fn update_palette_variant(
+        &mut self,
+        variant: PaletteVariant,
+        palette: Palette,
+    ) -> Result<()> {
+        if !variant.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::PaletteVariant,
+                id: variant.debug_id(),
+            }
+            .into());
+        }
+        let (source, policy, revision) = with_resources(|stores| {
+            let state = stores
+                .palette_variant(variant)
+                .ok_or_else(|| anyhow::anyhow!("palette variant handle is stale"))?;
+            let revision = state
+                .payload
+                .as_ref()
+                .map(|payload| payload.revision + 1)
+                .unwrap_or(1);
+            Ok::<_, anyhow::Error>((state.source, state.policy, revision))
+        })?;
+        let payload = with_resources(|stores| {
+            let indexed = stores
+                .indexed_image(source)
+                .ok_or_else(|| anyhow::anyhow!("indexed image handle is stale"))?;
+            convert_palette_variant(indexed, &palette, policy, revision)
+        })?;
+        with_resources_mut(|stores| {
+            let old_key = stores
+                .palette_variant(variant)
+                .and_then(|state| state.cache_key.clone());
+            if let Some(key) = old_key {
+                stores.uncache_palette_variant(&key);
+            }
+            if let Some(state) = stores.palette_variant_mut(variant) {
+                state.palette = palette;
+                state.cache_key = None;
+                state.payload = Some(payload);
+            }
+        });
+        Ok(())
     }
 
     pub fn create_ttf_font(&mut self, data: TtfFontData) -> Result<Font> {
@@ -550,6 +738,39 @@ impl Renderer {
         Ok(())
     }
 
+    pub fn unload_indexed_image(&mut self, image: IndexedImage) -> Result<()> {
+        if with_resources_mut(|stores| stores.remove_indexed_image(image)).is_some() {
+            let variants =
+                with_resources(|stores| stores.palette_variants_for_indexed_image(image));
+            for variant in variants {
+                self.destroy_palette_variant(variant)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn destroy_palette_variant(&mut self, variant: PaletteVariant) -> Result<()> {
+        if with_resources_mut(|stores| stores.remove_palette_variant(variant)).is_some() {
+            let before = self.sprites.len();
+            self.sprites.retain(|_, sprite| match sprite.source {
+                SpriteSource::PaletteVariant(source) => source != variant,
+                SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) => true,
+            });
+            if self.sprites.len() != before {
+                self.render_order_dirty = true;
+            }
+            let before = self.meshes.len();
+            self.meshes.retain(|_, mesh| match mesh.source {
+                MeshSource::PaletteVariant(source) => source != variant,
+                MeshSource::Image(_) | MeshSource::AtlasRegion(_) => true,
+            });
+            if self.meshes.len() != before {
+                self.render_order_dirty = true;
+            }
+        }
+        Ok(())
+    }
+
     pub fn unload_font(&mut self, font: Font) -> Result<()> {
         if with_resources_mut(|stores| stores.remove_font(font)).is_some() {
             let before = self.texts.len();
@@ -576,9 +797,17 @@ impl Renderer {
             let before = self.sprites.len();
             self.sprites.retain(|_, sprite| match sprite.source {
                 SpriteSource::AtlasRegion(source) => source != region,
-                SpriteSource::Image(_) => true,
+                SpriteSource::Image(_) | SpriteSource::PaletteVariant(_) => true,
             });
             if self.sprites.len() != before {
+                self.render_order_dirty = true;
+            }
+            let before = self.meshes.len();
+            self.meshes.retain(|_, mesh| match mesh.source {
+                MeshSource::AtlasRegion(source) => source != region,
+                MeshSource::Image(_) | MeshSource::PaletteVariant(_) => true,
+            });
+            if self.meshes.len() != before {
                 self.render_order_dirty = true;
             }
         }
@@ -612,6 +841,7 @@ impl Renderer {
         if self.layers.remove(&layer).is_some() {
             self.sprites.retain(|_, sprite| sprite.layer != layer);
             self.texts.retain(|_, text| text.layer != layer);
+            self.meshes.retain(|_, mesh| mesh.layer != layer);
             self.render_order_dirty = true;
         }
         Ok(())
@@ -671,6 +901,68 @@ impl Renderer {
         }
         if let Some(color_mod) = mutation.color_mod {
             sprite.color_mod = color_mod;
+        }
+        Ok(())
+    }
+
+    pub fn create_mesh(&mut self, init: MeshInit) -> Result<ItemId> {
+        if !self.layers.contains_key(&init.layer) {
+            return Err(StaleHandle {
+                kind: HandleKind::Layer,
+                id: init.layer.raw(),
+            }
+            .into());
+        }
+        validate_mesh_source(init.source, &init.geometry, init.wrap)?;
+
+        let id = ItemId(self.next_item_id);
+        self.next_item_id += 1;
+        let insertion_order = self.next_insertion_order;
+        self.next_insertion_order += 1;
+        self.meshes
+            .insert(id, Mesh::from_init(init, insertion_order));
+        self.render_order_dirty = true;
+        Ok(id)
+    }
+
+    pub fn update_mesh(&mut self, item: ItemId, mutation: MeshMutation) -> Result<()> {
+        let mesh = self.meshes.get_mut(&item).ok_or(StaleHandle {
+            kind: HandleKind::Item,
+            id: item.raw(),
+        })?;
+
+        let next_source = mutation.source.unwrap_or(mesh.source);
+        let next_wrap = mutation.wrap.unwrap_or(mesh.wrap);
+        let next_geometry = mutation.geometry.as_ref().unwrap_or(&mesh.geometry);
+        validate_mesh_source(next_source, next_geometry, next_wrap)?;
+
+        if let Some(source) = mutation.source {
+            mesh.source = source;
+        }
+        if let Some(geometry) = mutation.geometry {
+            mesh.geometry = geometry;
+        }
+        if let Some(wrap) = mutation.wrap {
+            mesh.wrap = wrap;
+        }
+        if let Some(z) = mutation.z {
+            mesh.z = z;
+            self.render_order_dirty = true;
+        }
+        if let Some(position) = mutation.position {
+            mesh.position = position;
+        }
+        if let Some(scale) = mutation.scale {
+            mesh.scale = scale;
+        }
+        if let Some(rotation) = mutation.rotation {
+            mesh.rotation = rotation;
+        }
+        if let Some(origin) = mutation.origin {
+            mesh.origin = origin;
+        }
+        if let Some(color_mod) = mutation.color_mod {
+            mesh.color_mod = color_mod;
         }
         Ok(())
     }
@@ -746,7 +1038,9 @@ impl Renderer {
     }
 
     pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
-        let removed = self.sprites.remove(&item).is_some() || self.texts.remove(&item).is_some();
+        let removed = self.sprites.remove(&item).is_some()
+            || self.texts.remove(&item).is_some()
+            || self.meshes.remove(&item).is_some();
         if removed {
             self.render_order_dirty = true;
         }
@@ -763,6 +1057,19 @@ impl Renderer {
                         region.validate_if_possible();
                     }
                 }
+                SpriteSource::PaletteVariant(_) => {}
+            }
+        }
+        for mesh in self.meshes.values() {
+            match mesh.source {
+                MeshSource::Image(image) => image.finish_installing(),
+                MeshSource::AtlasRegion(region) => {
+                    if let Some(image) = region.source_image() {
+                        image.finish_installing();
+                        region.validate_if_possible();
+                    }
+                }
+                MeshSource::PaletteVariant(_) => {}
             }
         }
         for text in self.texts.values() {
@@ -829,9 +1136,61 @@ impl Renderer {
 
     #[doc(hidden)]
     pub fn render_quads_into(&mut self, quads: &mut Vec<RenderQuad>) {
+        let mut primitives = Vec::new();
+        self.render_primitives_into(&mut primitives);
         quads.clear();
-        self.rebuild_render_order_if_dirty();
+        quads.extend(
+            primitives
+                .into_iter()
+                .filter_map(|primitive| match primitive {
+                    RenderPrimitive::Quad(quad) => Some(quad),
+                    RenderPrimitive::Mesh(_) => None,
+                }),
+        );
+    }
 
+    #[doc(hidden)]
+    pub fn render_primitives(&mut self) -> Vec<RenderPrimitive> {
+        let mut primitives = Vec::new();
+        self.render_primitives_into(&mut primitives);
+        primitives
+    }
+
+    #[doc(hidden)]
+    pub fn render_primitives_into(&mut self, primitives: &mut Vec<RenderPrimitive>) {
+        primitives.clear();
+        self.rebuild_render_order_if_dirty();
+        self.prepare_text_for_rendering();
+
+        for index in 0..self.render_order.len() {
+            let ordered = self.render_order[index];
+            match ordered.kind {
+                OrderedItemKind::Sprite(item) => {
+                    if let Some(quad) = self.extract_sprite_quad(item) {
+                        primitives.push(RenderPrimitive::Quad(quad));
+                    }
+                }
+                OrderedItemKind::Text(item) => {
+                    let Some(text) = self.texts.get(&item).cloned() else {
+                        continue;
+                    };
+                    let Some(layer) = self.layers.get(&text.layer) else {
+                        continue;
+                    };
+                    let mut quads = Vec::new();
+                    self.render_text_quads_into(item, &text, layer.transform, &mut quads);
+                    primitives.extend(quads.into_iter().map(RenderPrimitive::Quad));
+                }
+                OrderedItemKind::Mesh(item) => {
+                    if let Some(mesh) = self.extract_mesh(item) {
+                        primitives.push(RenderPrimitive::Mesh(mesh));
+                    }
+                }
+            }
+        }
+    }
+
+    fn prepare_text_for_rendering(&mut self) {
         for ordered in &self.render_order {
             let OrderedItemKind::Text(item) = ordered.kind else {
                 continue;
@@ -852,48 +1211,53 @@ impl Renderer {
         for page in &mut self.glyph_pages {
             page.finish_snapshot();
         }
+    }
 
-        for index in 0..self.render_order.len() {
-            let ordered = self.render_order[index];
-            match ordered.kind {
-                OrderedItemKind::Sprite(item) => {
-                    let Some(sprite) = self.sprites.get(&item) else {
-                        continue;
-                    };
-                    if !self.layers.contains_key(&sprite.layer) {
-                        continue;
-                    }
-                    let Some((snapshot, source_rect)) = render_source_snapshot(&sprite.source)
-                    else {
-                        continue;
-                    };
-                    let layer_transform = self
-                        .layers
-                        .get(&sprite.layer)
-                        .map(|layer| layer.transform)
-                        .unwrap_or_default();
-                    quads.push(RenderQuad {
-                        item,
-                        texture: RenderTexture::Image {
-                            snapshot,
-                            filter: TextureFilter::Nearest,
-                        },
-                        source_rect,
-                        positions: sprite_quad_positions(sprite, source_rect, layer_transform),
-                        color_mod: sprite.color_mod,
-                    });
-                }
-                OrderedItemKind::Text(item) => {
-                    let Some(text) = self.texts.get(&item).cloned() else {
-                        continue;
-                    };
-                    let Some(layer) = self.layers.get(&text.layer) else {
-                        continue;
-                    };
-                    self.render_text_quads_into(item, &text, layer.transform, quads);
-                }
-            }
+    fn extract_sprite_quad(&self, item: ItemId) -> Option<RenderQuad> {
+        let sprite = self.sprites.get(&item)?;
+        if !self.layers.contains_key(&sprite.layer) {
+            return None;
         }
+        let (snapshot, source_rect) = render_source_snapshot(&sprite.source)?;
+        let layer_transform = self
+            .layers
+            .get(&sprite.layer)
+            .map(|layer| layer.transform)
+            .unwrap_or_default();
+        Some(RenderQuad {
+            item,
+            texture: render_texture(&sprite.source, snapshot),
+            source_rect,
+            positions: sprite_quad_positions(sprite, source_rect, layer_transform),
+            color_mod: sprite.color_mod,
+        })
+    }
+
+    fn extract_mesh(&self, item: ItemId) -> Option<RenderMesh> {
+        let mesh = self.meshes.get(&item)?;
+        let layer_transform = self.layers.get(&mesh.layer)?.transform;
+        let (texture, uv_rect) = mesh_source_texture(mesh.source)?;
+        let transform = mesh_transform(mesh, layer_transform);
+        let mut vertices = Vec::new();
+        vertices.try_reserve(mesh.geometry.vertices().len()).ok()?;
+        for vertex in mesh.geometry.vertices() {
+            let uv = vec2(
+                uv_rect.x + vertex.uv.x * uv_rect.width,
+                uv_rect.y + vertex.uv.y * uv_rect.height,
+            );
+            vertices.push(RenderVertex {
+                position: transform.transform_point(vertex.position),
+                uv,
+                color: vertex.color.modulate(mesh.color_mod),
+            });
+        }
+        Some(RenderMesh {
+            item,
+            texture,
+            wrap: mesh.wrap,
+            vertices,
+            indices: mesh.geometry.indices().to_vec(),
+        })
     }
 
     fn render_text_quads_into(
@@ -940,6 +1304,16 @@ impl Renderer {
                 })
             }));
         self.render_order
+            .extend(self.meshes.iter().filter_map(|(item, mesh)| {
+                let layer = self.layers.get(&mesh.layer)?;
+                Some(OrderedItem {
+                    priority: layer.config.priority,
+                    z: mesh.z,
+                    insertion_order: mesh.insertion_order,
+                    kind: OrderedItemKind::Mesh(*item),
+                })
+            }));
+        self.render_order
             .sort_by_key(|item| (item.priority, item.z, item.insertion_order));
         self.render_order_dirty = false;
     }
@@ -949,8 +1323,15 @@ impl Renderer {
         self.sprites.retain(|_, sprite| match sprite.source {
             SpriteSource::Image(source) => source != image,
             SpriteSource::AtlasRegion(region) => region.source_image() != Some(image),
+            SpriteSource::PaletteVariant(_) => true,
         });
-        if self.sprites.len() != before {
+        let before_meshes = self.meshes.len();
+        self.meshes.retain(|_, mesh| match mesh.source {
+            MeshSource::Image(source) => source != image,
+            MeshSource::AtlasRegion(region) => region.source_image() != Some(image),
+            MeshSource::PaletteVariant(_) => true,
+        });
+        if self.sprites.len() != before || self.meshes.len() != before_meshes {
             self.render_order_dirty = true;
         }
     }
@@ -985,6 +1366,7 @@ struct OrderedItem {
 enum OrderedItemKind {
     Sprite(ItemId),
     Text(ItemId),
+    Mesh(ItemId),
 }
 
 fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegionRect)> {
@@ -1004,6 +1386,7 @@ fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegion
             let image_data = image.ready_data()?;
             Some((image, image_data, region.rect()))
         }
+        SpriteSource::PaletteVariant(_) => None,
     }
 }
 
@@ -1022,6 +1405,94 @@ fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, Atlas
             let snapshot = region.source_image()?.ready_snapshot()?;
             Some((snapshot, region.rect()))
         }
+        SpriteSource::PaletteVariant(variant) => {
+            let (snapshot, _revision) = variant.ready_snapshot()?;
+            let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
+            Some((snapshot, source_rect))
+        }
+    }
+}
+
+fn render_texture(source: &SpriteSource, snapshot: ImageSnapshot) -> RenderTexture {
+    match source {
+        SpriteSource::PaletteVariant(variant) => RenderTexture::PaletteVariant {
+            revision: variant
+                .ready_snapshot()
+                .map(|(_, revision)| revision)
+                .unwrap_or_default(),
+            snapshot,
+            filter: TextureFilter::Nearest,
+        },
+        SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) => RenderTexture::Image {
+            snapshot,
+            filter: TextureFilter::Nearest,
+        },
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SourceUvRect {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+}
+
+fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRect)> {
+    match source {
+        MeshSource::Image(image) => {
+            let snapshot = image.ready_snapshot()?;
+            Some((
+                RenderTexture::Image {
+                    snapshot,
+                    filter: TextureFilter::Nearest,
+                },
+                SourceUvRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                },
+            ))
+        }
+        MeshSource::AtlasRegion(region) => {
+            region.validate_if_possible();
+            if !region.is_ready() {
+                return None;
+            }
+            let snapshot = region.source_image()?.ready_snapshot()?;
+            let rect = region.rect();
+            let texture_width = snapshot.width as f32;
+            let texture_height = snapshot.height as f32;
+            Some((
+                RenderTexture::Image {
+                    snapshot,
+                    filter: TextureFilter::Nearest,
+                },
+                SourceUvRect {
+                    x: rect.x as f32 / texture_width,
+                    y: rect.y as f32 / texture_height,
+                    width: rect.width as f32 / texture_width,
+                    height: rect.height as f32 / texture_height,
+                },
+            ))
+        }
+        MeshSource::PaletteVariant(variant) => {
+            let (snapshot, revision) = variant.ready_snapshot()?;
+            Some((
+                RenderTexture::PaletteVariant {
+                    snapshot,
+                    revision,
+                    filter: TextureFilter::Nearest,
+                },
+                SourceUvRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 1.0,
+                    height: 1.0,
+                },
+            ))
+        }
     }
 }
 
@@ -1035,6 +1506,7 @@ struct Layer {
 pub struct RendererConfig {
     pub viewport: ViewportConfig,
     pub clear_color: Color,
+    pub backend_caps: RendererBackendCaps,
 }
 
 impl Default for RendererConfig {
@@ -1042,6 +1514,20 @@ impl Default for RendererConfig {
         Self {
             viewport: ViewportConfig::default(),
             clear_color: Color::rgb(0.05, 0.06, 0.08),
+            backend_caps: RendererBackendCaps::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RendererBackendCaps {
+    pub max_texture_size: UVec2,
+}
+
+impl Default for RendererBackendCaps {
+    fn default() -> Self {
+        Self {
+            max_texture_size: UVec2::splat(4096),
         }
     }
 }
@@ -1077,5 +1563,14 @@ impl Color {
 
     pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
         Self::rgba(r, g, b, 1.0)
+    }
+
+    pub fn modulate(self, other: Self) -> Self {
+        Self::rgba(
+            self.r * other.r,
+            self.g * other.g,
+            self.b * other.b,
+            self.a * other.a,
+        )
     }
 }

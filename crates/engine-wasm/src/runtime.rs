@@ -31,6 +31,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let size = normalize_size(config.internal_resolution);
     let canvas = canvas(config.title, size)?;
     let gl = BrowserGl::new(&canvas)?;
+    let backend_caps = gl.backend_caps();
 
     let mut assets = Assets::new();
     for loader in G::loaders() {
@@ -41,6 +42,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
     let mut renderer = Renderer::new(RendererConfig {
         viewport: ViewportConfig { size },
+        backend_caps,
         ..RendererConfig::default()
     })?;
     let web_audio = WebAudioBackend::new()?;

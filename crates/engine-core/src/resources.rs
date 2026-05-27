@@ -7,10 +7,15 @@
 //! in renderer/audio sidecars; this module stores only framework-owned data.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use thunderdome::{Arena, Index};
 
+use crate::renderer::indexed::{
+    IndexedImage, IndexedImageData, IndexedImageState, PaletteVariant, PaletteVariantKey,
+    PaletteVariantState,
+};
 use crate::{
     Atlas, AtlasRegion, AtlasRegionRect, BackendSoundId, Font, Image, ImageData, ImageSnapshot,
     Sound, SoundData, TtfFontData,
@@ -35,6 +40,9 @@ pub(crate) struct ResourceStores {
     fonts: Arena<FontState>,
     atlases: Arena<AtlasState>,
     atlas_regions: Arena<AtlasRegionState>,
+    indexed_images: Arena<IndexedImageState>,
+    palette_variants: Arena<PaletteVariantState>,
+    palette_variant_cache: HashMap<PaletteVariantKey, PaletteVariant>,
 }
 
 impl ResourceStores {
@@ -158,6 +166,82 @@ impl ResourceStores {
                 (region.atlas == atlas).then(|| AtlasRegion::from_index(index))
             })
             .collect()
+    }
+
+    pub(crate) fn insert_indexed_image(&mut self, data: IndexedImageData) -> IndexedImage {
+        let (width, height, indices) = data.into_parts();
+        IndexedImage::from_index(self.indexed_images.insert(IndexedImageState {
+            width,
+            height,
+            indices,
+        }))
+    }
+
+    pub(crate) fn indexed_image(&self, image: IndexedImage) -> Option<&IndexedImageState> {
+        self.indexed_images.get(image.index())
+    }
+
+    pub(crate) fn remove_indexed_image(
+        &mut self,
+        image: IndexedImage,
+    ) -> Option<IndexedImageState> {
+        self.indexed_images.remove(image.index())
+    }
+
+    pub(crate) fn insert_palette_variant(&mut self, state: PaletteVariantState) -> PaletteVariant {
+        PaletteVariant::from_index(self.palette_variants.insert(state))
+    }
+
+    pub(crate) fn palette_variant(&self, variant: PaletteVariant) -> Option<&PaletteVariantState> {
+        self.palette_variants.get(variant.index())
+    }
+
+    pub(crate) fn palette_variant_mut(
+        &mut self,
+        variant: PaletteVariant,
+    ) -> Option<&mut PaletteVariantState> {
+        self.palette_variants.get_mut(variant.index())
+    }
+
+    pub(crate) fn remove_palette_variant(
+        &mut self,
+        variant: PaletteVariant,
+    ) -> Option<PaletteVariantState> {
+        let removed = self.palette_variants.remove(variant.index());
+        if let Some(state) = &removed {
+            if let Some(key) = &state.cache_key {
+                self.palette_variant_cache.remove(key);
+            }
+        }
+        removed
+    }
+
+    pub(crate) fn palette_variants_for_indexed_image(
+        &self,
+        image: IndexedImage,
+    ) -> Vec<PaletteVariant> {
+        self.palette_variants
+            .iter()
+            .filter_map(|(index, variant)| {
+                (variant.source == image).then(|| PaletteVariant::from_index(index))
+            })
+            .collect()
+    }
+
+    pub(crate) fn cached_palette_variant(&self, key: &PaletteVariantKey) -> Option<PaletteVariant> {
+        self.palette_variant_cache.get(key).copied()
+    }
+
+    pub(crate) fn cache_palette_variant(
+        &mut self,
+        key: PaletteVariantKey,
+        variant: PaletteVariant,
+    ) {
+        self.palette_variant_cache.insert(key, variant);
+    }
+
+    pub(crate) fn uncache_palette_variant(&mut self, key: &PaletteVariantKey) {
+        self.palette_variant_cache.remove(key);
     }
 }
 

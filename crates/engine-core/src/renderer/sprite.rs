@@ -7,7 +7,7 @@
 
 use glam::{vec2, Vec2};
 
-use crate::{Image, Transform2D};
+use crate::{Image, PaletteVariant, Transform2D};
 
 use super::{AtlasRegion, AtlasRegionRect, Color, LayerId};
 
@@ -15,6 +15,7 @@ use super::{AtlasRegion, AtlasRegionRect, Color, LayerId};
 pub enum SpriteSource {
     Image(Image),
     AtlasRegion(AtlasRegion),
+    PaletteVariant(PaletteVariant),
 }
 
 #[derive(Debug, Clone, PartialEq)]
