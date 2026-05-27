@@ -42,7 +42,7 @@ If the work reveals a locked decision, unclear scope boundary, platform portabil
 
 Use this for non-trivial changes where being wrong would be expensive: engine architecture, public API, host-runner behavior, cross-platform contracts, asset formats, external dependencies, threading/lifecycle invariants, or constitutional amendments.
 
-The full planning path uses the six phases below and writes plan files under `spec/plans/`.
+The full planning path uses the seven phases below and writes plan files under `spec/plans/`.
 
 Before implementing an approved plan, re-check applicable directory READMEs for the files being changed. They may contain local conventions that are too specific for this top-level workflow.
 
@@ -137,7 +137,7 @@ locked_decisions:                 # ordered list, each entry is gated with the u
 
 See [`spec/plans/TEMPLATE.md`](spec/plans/TEMPLATE.md) for the full body schema.
 
-## The six phases
+## The seven phases
 
 Execute these in order for the full planning path. The main assistant owns the workflow end-to-end. It may use available subagents or parallel tasks to accelerate read-only exploration and review, but missing role-specific agents are not a blocker and are not required by this repository.
 
@@ -155,13 +155,20 @@ Execute these in order for the full planning path. The main assistant owns the w
 2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results, including external engine reference research when it was run. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files. If the plan consumes or supersedes a backlog item, cite it in the context or proposed approach. If the plan intentionally defers meaningful work, name the expected backlog entry in `Out of scope` or the proposed approach so review can validate it.
 3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, the backlog, and applicable patterns. Always run a clean-code review before gating: for code-neutral plans it may explicitly return no code impact after checking scope; for plans that add or materially change Rust source, it must inspect the affected files and nearby modules for organization, readability, testability, module boundaries, and cheap refactor opportunities that should be folded into the plan. If `layer` is `framework` or `host-runner`, also run platform-portability and performance review passes: portability checks native, mobile, wasm, and libretro impact; performance checks frame-time, memory, batching, loading, audio, and GPU risks. Run developer-ergonomics review for every plan that changes public APIs, game-facing types, examples, guide snippets, or common authoring patterns; this is expected for most `framework` and `helper` plans. Run the performance review for `helper` plans too when the helper is on a hot path or affects retained resources, asset processing, rendering, audio, or examples intended for performance-sensitive teaching. Review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant. The review must validate backlog handling: relevant existing entries are cited, implemented/superseded entries are planned for update, and newly deferred meaningful work has a proposed backlog entry.
 4. **Gate** — for each entry in `locked_decisions`, ask the user with concrete options drawn from the exploration and review. Update the plan's decision table with the user's pick + one-line rationale.
-5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-5) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge. Before final verification, update `spec/backlog.md` for any backlog item this implementation completes, narrows, supersedes, or creates through intentional deferral.
+5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-6) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge. Before final verification, update `spec/backlog.md` for any backlog item this implementation completes, narrows, supersedes, or creates through intentional deferral.
+
+6. **Post-implementation review** — before reporting completion for any non-trivial planned implementation, the main assistant audits the final diff against the approved plan and runs the role-specific final reviews that match the plan's layer and impact. This phase is mandatory even when implementation was delegated. It has three required outputs held in the main assistant's context and summarized to the user:
+   - **Diff review** — inspect the final `git diff` plus changed files for bugs, unintended scope, formatting, generated artifacts, stale docs, and accidental changes outside the plan. Run a final clean-code review for Rust/source changes; for `framework` and `host-runner` plans, also run final portability and performance reviews; run final developer-ergonomics review when public APIs, examples, guide snippets, or authoring patterns changed. These final reviews check the implementation, not only the plan.
+   - **Plan trace** — map approved locked decisions and material `Proposed Approach` / `Verification` bullets to the implementation. Mark each as implemented, preserved by existing code, intentionally deferred with a backlog/spec update, or not done. A missing or contradicted approved item is a blocker unless the user explicitly accepts a scope change and the plan/specs are updated.
+   - **Verification matrix** — report commands and observable checks by target or surface: `tested`, `checked`, `not available`, `deferred`, or `not run`. Cross-target work must distinguish visible runtime verification from compile/API seam checks. If a toolchain, browser, device, or external service is unavailable, record that limitation instead of implying the target was fully verified.
+
+   Phase 6 fixes are applied directly when they are mechanical or clearly required by the approved plan. If review finds a new locked decision, a constitution conflict, a public API change outside the approved table, or a substantial implementation strategy change, pause and return to Phase 4 or open a follow-up plan rather than deciding silently.
 
 The main assistant may run phases 1 and 2 in parallel for sibling child plans, but Phase 0 and Phase 4 (both user-facing) are strictly serial — the user sees one shaping or gating exchange at a time.
 
 ### After implementation: pattern capture
 
-When a plan merges, the main assistant reviews the implementation notes. If the work surfaced a candidate pattern (a non-obvious lesson worth recording), and the lesson has now shown up **at least twice** across plans (or is genuinely likely to recur), the main assistant writes a new file in `spec/patterns/` using `spec/patterns/TEMPLATE.md`. One-off surprises stay in the plan's `Status` section; recurring lessons get promoted. Patterns that become load-bearing across many plans should be promoted further into `spec/constitution.md` via a constitutional amendment.
+After Phase 6, and again when a plan merges, the main assistant reviews the implementation notes. If the work surfaced a candidate pattern (a non-obvious lesson worth recording), and the lesson has now shown up **at least twice** across plans (or is genuinely likely to recur), the main assistant writes a new file in `spec/patterns/` using `spec/patterns/TEMPLATE.md`. One-off surprises stay in the plan's `Status` section; recurring lessons get promoted. Patterns that become load-bearing across many plans should be promoted further into `spec/constitution.md` via a constitutional amendment.
 
 ## What counts as a "locked decision"
 
@@ -209,10 +216,10 @@ Project-local OpenCode agents may live under `.opencode/agent/`. They are accele
 - `engine-reference-researcher` — read-only upstream engine research before plan drafting, with cited implementation and API ergonomics insights from existing references or temporary clones under `/tmp/opencode/retro-game-engine-references/`.
 - `plan-author` — drafts or revises plan files under `spec/plans/` from a shaped brief.
 - `plan-reviewer` — read-only review for workflow, constitution, backlog, locked-decision, and verification issues.
-- `clean-code-reviewer` — read-only review of affected Rust code for organization, readability, testability, module boundaries, and refactor opportunities before user gating.
-- `portability-reviewer` — read-only review for native, mobile, wasm, and libretro impact.
-- `performance-reviewer` — read-only review for frame-time, memory, batching, loading, audio, and GPU performance risks.
-- `developer-ergonomics-reviewer` — read-only review for readable game-facing APIs, naming, examples, and initialization ergonomics.
+- `clean-code-reviewer` — read-only review of affected Rust code for organization, readability, testability, module boundaries, and refactor opportunities before user gating and after implementation when source changed.
+- `portability-reviewer` — read-only review for native, mobile, wasm, and libretro impact before gating and after implementation for `framework` / `host-runner` work.
+- `performance-reviewer` — read-only review for frame-time, memory, batching, loading, audio, and GPU performance risks before gating and after implementation when the change can affect hot paths or retained resources.
+- `developer-ergonomics-reviewer` — read-only review for readable game-facing APIs, naming, examples, and initialization ergonomics before gating and after implementation when public APIs, examples, or guide snippets changed.
 - `leaf-implementer` — implements one approved leaf plan and reports verification and follow-ups.
 - `pattern-curator` — reviews completed work for recurring lessons that should become patterns.
 
