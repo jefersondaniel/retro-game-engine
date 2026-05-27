@@ -42,7 +42,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 - **Completions arrive out of order.** Parent loaders store child handles via `LoadDeps::load`; game code gates on every required handle.
 - A `Loader` has one parsing method (`fn load(&self, stream, deps) -> anyhow::Result<Self::Output>`) plus `fn extensions(&self) -> &'static [&'static str]`. Loaders do **not** receive `&mut Renderer` / `&mut Audio`.
 - `Assets::prepare()` owns completion settling; subsystems own backend install via their own `prepare`. Reference host runners call these between frames; game code never calls them directly.
-- Loaders are extensible via `Assets::register_loader<L: Loader>(loader)`. Default coverage: WAV (`hound`), OGG (`lewton`), MP3 (`puremp3` off wasm and browser audio paths on wasm), PNG and JPEG (`image`), TTF (`fontdue` or `rusttype`), raw bytes. Anything else is opt-in via `Game::loaders()`.
+- Loaders are extensible via `Assets::register_loader<L: Loader>(loader)`. Default coverage: WAV (`hound`), OGG (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), MP3 (`puremp3` off wasm and browser audio paths on wasm), PNG and JPEG (`image`), TTF (`fontdue` or `rusttype`), raw bytes. Anything else is opt-in via `Game::loaders()`.
 - Content loading uses seekable streams: `Box<dyn ReadSeek + Send + 'static>`.
 
 ## 6. Renderer model
@@ -59,7 +59,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 
 - The game-facing API is **direct-call**: `audio.play(sound, params)?`, `audio.stop(handle)`, `audio.set_params(handle, ...)`. There is no event queue.
 - `AudioBackend` is a **host-runner seam**, not a game concern. Game code never imports a backend type.
-- Two reference backends ship: `CpuMixerBackend` (native + libretro + mobile, consumes resident `SoundPayload::Pcm` and streamed compressed music payloads, drives `Audio::fill`) and `WebAudioBackend` (wasm, consumes resident `Pcm`/`Encoded` and streamed browser-media payloads, `fill` is a no-op).
+- The wasm reference backend is `WebAudioBackend`, which consumes resident `Pcm`/`Encoded` and streamed browser-media payloads; `fill` is a no-op. Native, mobile, and libretro software-mixer backends are future host-runner work and must consume resident `SoundPayload::Pcm` at minimum before becoming audible runtimes.
 - Backend-native handles never cross into framework-owned types.
 - On software-mixer backends, the host runner drives `Audio::fill` per platform's audio model (callback shim on native/mobile; push from `retro_run` on libretro). Libretro submits silence when nothing is playing so the frontend's audio clock advances.
 - `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it.
@@ -80,6 +80,6 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 ## Amendment process
 
 1. Identify the rule being amended; quote it.
-2. Open a top-level plan (`spec/plans/NNNN-...md`) whose `Locked Decisions` table includes the amendment as a single entry, with the decision text prefixed by `[amendment]` (e.g. `"[amendment] Drop CpuMixerBackend in favor of cpal"`). The tag is what permits editing this file as implementation Step 0.
+2. Open a top-level plan (`spec/plans/NNNN-...md`) whose `Locked Decisions` table includes the amendment as a single entry, with the decision text prefixed by `[amendment]` (e.g. `"[amendment] Replace the default native audio backend"`). The tag is what permits editing this file as implementation Step 0.
 3. Run the normal Phase 4 gate with the user. If approved, implementation Step 0 is to update this file and any affected sections of `spec/references/game-engine-guide.md` to match, then proceed with the implementation.
 4. No code-level workaround is allowed for an unapproved amendment — review must block it.

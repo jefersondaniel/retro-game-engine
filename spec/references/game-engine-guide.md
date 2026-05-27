@@ -44,15 +44,15 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Channels, not method pairs, between framework and host runner.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair once at startup to whatever worker/load pump it owns (thread pool on native/mobile, async task on wasm, synchronous loop on libretro). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — parent loaders can store child handles returned by `LoadDeps::load`, and game code gates on every required handle instead of assuming completion order.
 - **`Loader` has one parsing method plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`; `fn extensions(&self) -> &'static [&'static str]` declares which file extensions it handles. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is handled after completion (see next bullet)
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed to `Renderer` pending uploads; sound payloads are routed to `Audio` pending installs. `Renderer::prepare()` drains pending GPU uploads; `Audio::prepare()` drains pending backend installs. Reference host runners call these `prepare` steps between frames; game code never calls them directly
-- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`), OGG Vorbis (`lewton`), and MP3 (`puremp3` off wasm plus browser audio paths on wasm) → `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `FontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). FLAC / WebP / KTX2 / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
+- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`), OGG Vorbis (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), and MP3 (`puremp3` off wasm plus browser audio paths on wasm) → `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `FontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). FLAC / WebP / KTX2 / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `PreparedPayload`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `PreparedPayload` or asset state cells. No `multi_thread_loaders` feature gate
-- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type and runs identically everywhere. Two reference backends ship: `CpuMixerBackend` (native + libretro + mobile; consumes resident `SoundPayload::Pcm` plus streamed compressed music payloads, drives `Audio::fill`) and `WebAudioBackend` (wasm; consumes resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, dispatches to browser audio, `fill` is a no-op). `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with `LoadFailed`; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` or media element) live entirely inside the backend implementation and never cross into framework-owned types
+- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backend today is `WebAudioBackend` (wasm; consumes resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, dispatches to browser audio, `fill` is a no-op). Native, mobile, and libretro software-mixer backends remain future host-runner work; when implemented, they must consume resident `SoundPayload::Pcm` at minimum and drive output through `Audio::fill`. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with `LoadFailed`; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` or media element) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
 - Direct-call audio playback API (`audio.play(sound, params)?`, `audio.stop(handle)`, `audio.set_params`, …) — no event queue
-- On software-mixer backends (`CpuMixerBackend`), the host runner drives `Audio::fill` according to the platform's audio model. On standalone and mobile, the host runner sets up a `Send`-able shim shared with the platform audio callback thread: the game thread advances the shim by calling `Audio::fill` between frames, and the platform callback drains it (`Audio` itself stays !Send). On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
+- On future software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. On standalone and mobile, the host runner sets up a `Send`-able shim shared with the platform audio callback thread: the game thread advances the shim by calling `Audio::fill` between frames, and the platform callback drains it (`Audio` itself stays !Send). On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
 - **Singleton output `Viewport`** configured on `Renderer` at construction; not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
 - **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateGame`, no `serialize_state`/`deserialize_state`, no restore protocol
@@ -246,7 +246,7 @@ let snd: SndArchive    = ctx.assets.load::<SndArchiveData>("chars/kfm/kfm.snd");
 let raw_sff: BinaryAsset = ctx.assets.load_binary("chars/kfm/kfm.sff");
 ```
 
-The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; short files install as resident sounds, while long compressed MP3/OGG music may install as streamed sounds. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
+The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; WAV installs as resident PCM, OGG installs as resident encoded audio for browser decode on wasm, and wasm path-backed MP3 installs as streamed browser media. Future software-mixer work owns Rust OGG PCM decode and non-wasm streamed compressed music. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
 
 Each built-in handle is a cheap `Copy` key into a centralized store holding the loaded value:
 
@@ -411,7 +411,7 @@ Game logic that wants a fixed-rate simulation can run its own accumulator inside
 
 ### Threading
 
-The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run through the host runner's load worker/pump — a thread pool on native/mobile, a `spawn_local` task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro. Audio output is host-runner-shaped: on standalone/mobile the host runner sets up a small `Send`-able mixer-state shim shared with the platform audio callback thread; the callback drains the shim, and `Audio::fill` (called from the game thread between frames on `CpuMixerBackend`) advances the shim. Libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread, no shim needed). Both arrangements are host-runner-internal; `Audio` itself stays single-threaded.
+The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run through the host runner's load worker/pump — a thread pool on native/mobile, a `spawn_local` task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro. Future software-mixer audio output is host-runner-shaped: on standalone/mobile the host runner sets up a small `Send`-able mixer-state shim shared with the platform audio callback thread; the callback drains the shim, and `Audio::fill` called from the game thread between frames advances the shim. Libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread, no shim needed). Both arrangements are host-runner-internal; `Audio` itself stays single-threaded.
 
 Host runner services communicate with the game only through `ctx` fields and the asset handles `Assets` returns. They never call into `Renderer`, `Audio`, or game state from another thread.
 
@@ -425,11 +425,11 @@ The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, 
 
 // Audio backend: the host runner picks the platform-appropriate AudioBackend
 // at startup and constructs Audio with it, e.g.
-//   let audio = Audio::new(Box::new(CpuMixerBackend::new(config)))?;     // native / libretro / mobile
+//   let audio = Audio::new(Box::new(SoftwareMixerBackend::new(config)))?; // future native / libretro / mobile
 //   let audio = Audio::new(Box::new(WebAudioBackend::new(audio_ctx)?))?;  // wasm
 // The game sees only `ctx.audio` with the same API regardless.
 
-// Audio output (CpuMixerBackend only): the host runner drives `Audio::fill`
+// Audio output (future software mixers only): the host runner drives `Audio::fill`
 // according to the platform model.
 //   - cpal on desktop and platform audio callbacks on mobile: pull. The
 //     host runner sets up a Send-able mixer-state shim shared with the
@@ -508,9 +508,9 @@ If a game wants a reusable screen stack, it can implement one **on top** of the 
 
 Audio uses a retained, direct-call model with store-backed `Sound` handles. The game loads sounds via `ctx.assets.load_audio(path)` (or builds them from an in-memory `SoundPayload` via `ctx.audio.create_sound(payload)`), plays them, and optionally stops them — all by calling methods on `ctx.audio` inside `frame`. Game code sees a single uniform API regardless of platform; the actual mixing / playback / decode is owned by an `AudioBackend` chosen by the host runner at startup.
 
-**Audio backend is host-runner-side.** `Audio` is constructed off-frame as `Audio::new(Box::new(SomeBackend::new(...)))`. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. Two reference backends ship:
+**Audio backend is host-runner-side.** `Audio` is constructed off-frame as `Audio::new(Box::new(SomeBackend::new(...)))`. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backend is wasm; the software-mixer backend described here is the contract for future native, mobile, and libretro runtime work:
 
-- **`CpuMixerBackend`** — software mixer in framework Rust code. Accepts resident `SoundPayload::Pcm` and streamed compressed music payloads. Output is host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`. Default for native / libretro / mobile.
+- **Future software mixer** — software mixer in framework Rust code for native / libretro / mobile. It must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; streamed compressed music refill is a deferred extension. Output will be host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`.
 - **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
 A third party can write an `AudioBackend` for a target the framework hasn't seen yet (FMOD, Wwise, AAudio direct, …) and game code doesn't change.
@@ -525,19 +525,19 @@ pub struct AudioConfig {
 }
 ```
 
-`AudioConfig` describes the software-mixer output format. `CpuMixerBackend::new(config)` consumes it; graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on `CpuMixerBackend` the host runner decides how often `Audio::fill` is called (each `retro_run` on libretro; once per game-thread frame to refill the platform audio shim on standalone/mobile) and how many samples are produced per call.
+`AudioConfig` describes the future software-mixer output format. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on a software-mixer backend the host runner decides how often `Audio::fill` is called (each `retro_run` on libretro; once per game-thread frame to refill the platform audio shim on standalone/mobile) and how many samples are produced per call.
 
 **`SoundPayload` and the loader/backend axis.** `Audio::create_sound` takes a `SoundPayload`:
 
 ```rust
 #[derive(Clone)]
 pub enum SoundPayload {
-    /// Pre-decoded interleaved PCM. Accepted by every backend; installs synchronously.
+    /// Pre-decoded interleaved PCM. Accepted by every audible backend; installs synchronously.
     Pcm(DecodedPcm),
     /// Encoded bytes; the active backend decodes on install.
     /// `mime` is a hint (e.g. "audio/wav", "audio/ogg") — backends may sniff bytes.
-    /// Some backends decode synchronously (CpuMixerBackend doesn't accept Encoded
-    /// at all and rejects it); some decode asynchronously (WebAudioBackend uses
+    /// Some future backends may decode synchronously; software mixers may reject Encoded
+    /// entirely; some decode asynchronously (WebAudioBackend uses
     /// `decodeAudioData`). See the readiness invariant below.
     Encoded { bytes: Vec<u8>, mime: &'static str },
     /// Streamed encoded audio. Produced by built-in long compressed music loads;
@@ -546,14 +546,17 @@ pub enum SoundPayload {
 }
 ```
 
-`SoundPayload::Pcm` is the universal resident variant — every backend installs it synchronously. Direct `Audio::create_sound(SoundPayload::Pcm(...))` returns a `Ready` `Sound`; loaded PCM payloads become `Ready` on the `Audio::prepare` tick that installs them. `SoundPayload::Encoded` exists so a registered loader can skip a redundant decode when the active backend can do better natively (e.g. on wasm, hand short encoded bytes straight to `decodeAudioData` instead of decoding to PCM in Rust). `SoundPayload::Streamed` is for long compressed MP3/OGG music that should avoid full PCM residency. Game code normally does not construct streamed payloads directly; it calls `ctx.assets.load_audio("level-theme.mp3")` and the loader/backend choose resident vs streamed storage. If the active backend rejects the variant, `create_sound` returns `Err` synchronously; if the variant is accepted but install is async, the `Sound` starts in `Loading` and flips to `Ready` once `Audio::prepare` drains the backend's `poll_installs`.
+`SoundPayload::Pcm` is the universal resident variant future backends must accept. Direct `Audio::create_sound(SoundPayload::Pcm(...))` returns a `Ready` `Sound` when the active backend supports synchronous PCM install; loaded PCM payloads become `Ready` on the `Audio::prepare` tick that installs them. `SoundPayload::Encoded` exists so a registered loader can skip a redundant decode when the active backend can do better natively (e.g. on wasm, hand OGG bytes straight to `decodeAudioData` instead of decoding to PCM in Rust). `SoundPayload::Streamed` is for compressed music that should avoid full PCM residency; this is implemented today for wasm path-backed MP3 through browser media playback. Game code normally does not construct streamed payloads directly; it calls `ctx.assets.load_audio("level-theme.mp3")` and the loader/backend choose resident vs streamed storage. If the active backend rejects the variant, `create_sound` returns `Err` synchronously; if the variant is accepted but install is async, the `Sound` starts in `Loading` and flips to `Ready` once `Audio::prepare` drains the backend's `poll_installs`.
 
 Built-in audio routing is predictable:
 
 | Asset | Installed form |
 |---|---|
-| Short WAV/OGG/MP3 under the resident cap | Resident `Sound` |
-| Long compressed MP3/OGG over the resident cap | Streamed `Sound` when the active backend supports streaming; otherwise `LoadFailed` with an action hint |
+| WAV under the resident cap | Resident PCM `Sound` |
+| OGG on wasm | Resident encoded `Sound` decoded by browser `decodeAudioData` |
+| Path-backed MP3 on wasm | Streamed `Sound` through browser media playback |
+| Future non-wasm short MP3 under the resident cap | Resident PCM `Sound` when `puremp3` can decode it |
+| Future long compressed MP3/OGG support | Streamed `Sound` when the active backend supports streaming; otherwise `LoadFailed` with an action hint |
 | Long uncompressed WAV over the resident cap | `LoadFailed`; use short WAV for SFX or compressed MP3/OGG for music |
 
 **No `SoundPayload::Backend` variant.** Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend's private state, indexed by `BackendSoundId`. They are never embedded in `SoundPayload`, never carried across `PreparedPayload`, and never appear in framework-owned asset cells. This keeps the load pipeline pure Rust end-to-end.
@@ -653,10 +656,10 @@ See *Appendix A.7* for the M.U.G.E.N enforcement of this rule.
 Game        (inside frame)    → ctx.assets.load_audio / ctx.audio.create_sound / play / stop / set_params / …
 Host worker/load pump         → fetch bytes; load(&self, stream: StreamPayload, deps: &LoadDeps) -> SoundData (wrapping SoundPayload) (off-thread where available)
 Host runner (between frames)  → assets.prepare() routes sound payloads; audio.prepare() advances pending installs (queued voices unblock as installs complete)
-Host runner (audio output)    → audio.fill(&mut [i16])          (CpuMixerBackend only; called from the game thread to advance a Send shim drained by the platform audio callback on standalone/mobile, called inside retro_run + pushed via audio_batch_cb on libretro; no-op on WebAudioBackend)
+Host runner (audio output)    → audio.fill(&mut [i16])          (future software-mixer backends only; called from the game thread to advance a Send shim drained by the platform audio callback on standalone/mobile, called inside retro_run + pushed via audio_batch_cb on libretro; no-op on WebAudioBackend)
 ```
 
-`Audio::fill` delegates to the active backend. Software-mixer backends (`CpuMixerBackend`) produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
+`Audio::fill` delegates to the active backend. Future software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
 
 **Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises loop, volume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls.
 
@@ -678,9 +681,9 @@ The primary public API for libretro targets is the same `engine::run!(MyGame)` m
 engine::run!(MyGame);   // expands to libretro `retro_*` exports under feature = "libretro"
 ```
 
-The reference libretro host runner:
+The future reference libretro host runner:
 - Converts libretro input into `SampledInputs`
-- Constructs `Audio::new(Box::new(CpuMixerBackend::new(audio_config)))` and registers default loaders (PNG/JPEG via `image` → `ImageData`, WAV/OGG/MP3 via `hound`/`lewton`/`puremp3` and streaming routing → `SoundData`, TTF via `fontdue`/`rusttype` → `FontData`, raw bytes → `BinaryAssetData`)
+- Constructs `Audio::new(Box::new(software_mixer_backend))` and registers default loaders (PNG/JPEG via `image` → `ImageData`, WAV/OGG/MP3 via `hound`/future `lewton`/`puremp3` and streaming routing → `SoundData`, TTF via `fontdue`/`rusttype` → `FontData`, raw bytes → `BinaryAssetData`)
 - Wires `Assets::load_channels()` to a per-tick worker that drains requests, fetches bytes via libretro VFS, runs `Loader::load`, and pushes typed completions back
 - Calls `Assets::prepare`, `Renderer::prepare`, and `Audio::prepare` between frames so completions and installs land before the next `frame(ctx)`
 - Calls `Audio::fill(&mut buf)` once per `retro_run` and submits the buffer via `audio_batch_cb(&buf, frames)`, even when nothing audible is queued (silence advances the frontend's audio clock — skipping submission causes pacing drift)
@@ -1133,7 +1136,7 @@ If you already have decoded PCM in memory (test fixtures, baked-in sound effects
 let beep: Sound = ctx.audio.create_sound(SoundPayload::Pcm(decoded_pcm))?;
 ```
 
-`SoundPayload` has one other variant (`Encoded { bytes, mime }`) accepted by some backends — but it's mostly produced inside `Loader::load`. Game code that uses the in-memory escape hatch typically passes `SoundPayload::Pcm`, which every backend accepts and installs synchronously, so direct `create_sound(Pcm)` returns `Ready` immediately.
+`SoundPayload` also has backend-routed variants (`Encoded { bytes, mime }` and internal streamed sources) accepted by some backends, but those are mostly produced inside `Loader::load`. Game code that uses the in-memory escape hatch typically passes `SoundPayload::Pcm`, which future audible backends must accept synchronously; wasm also accepts resident encoded bytes and streamed browser-media sources.
 
 Both `assets.load_audio` and `audio.create_sound` produce the same `Sound` type, so call sites downstream are identical.
 
@@ -1376,7 +1379,7 @@ engine::run!(MugenGame);
 | Game-specific loaders | `Game::loaders()` |
 | Resolution / window title / audio config | `Game::config()` |
 | Window creation, GL context, swap chain | `engine::native::run` (and platform peers) |
-| Audio backend selection (`CpuMixerBackend` / `WebAudioBackend` / …) | reference host runner |
+| Audio backend selection (`WebAudioBackend` / future software mixer / …) | reference host runner |
 | Thread pool, `LoadChannels` wiring, decoder registry, worker loop | reference host runner |
 | Per-frame `Assets::prepare` / `Renderer::prepare` / `Audio::prepare` calls | reference host runner |
 | Input mapping (gamepad → `SampledInputs`) | reference host runner |
@@ -1414,7 +1417,7 @@ The shared `MugenGame` module does not change between targets; only the thin cra
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
 - ✅ Singleton output viewport set at construction; layers/z handle compositing.
 - ✅ Direct-call audio API: `audio.play(sound, params)?` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed live `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend. `play()` fails for stale copied handles such as an unloaded `Sound` or destroyed `AudioGroupId`.
-- ✅ **Pluggable audio backend (host-runner-side).** `AudioBackend` trait + two reference impls: `CpuMixerBackend` (software mix, drives `Audio::fill`; native + libretro + mobile; consumes `SoundPayload::Pcm` only) and `WebAudioBackend` (Web Audio bridge, accepts `Pcm` synchronously and `Encoded` asynchronously via `decodeAudioData`; wasm). Game code never imports a backend type — write once, run everywhere is preserved by host-runner-side selection. `Audio::create_sound(SoundPayload)` accepts `Pcm` (universal; direct creation returns `Ready`) and `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`). Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
+- ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + implemented wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Native / libretro / mobile software-mixer runtimes are still compile seams and future work. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for future audible backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
 - ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading; on wasm they're trivially satisfied because the pipeline only carries pure Rust data — JS-side state lives inside backend implementations, never inside framework-owned types. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
 - ✅ Streamed compressed music shares the same `Sound` / `load_audio` API as resident SFX; payload kind depends on the loader's output and active backend.
 - ✅ `TaskRequest` (general async work) not in scope — only file loading via `LoadRequest` / `CompletedLoad` (host-runner-facing).
@@ -1924,24 +1927,27 @@ impl PlayParams {
 
 /// Sound payload variants. Audio loaders produce `SoundData` wrapping one of
 /// these variants; `Audio::create_sound` accepts a `SoundPayload` directly.
-/// Both variants are pure Rust data — backend-native handles never appear
+/// All variants are pure Rust data — backend-native handles never appear
 /// here. `Clone` so helpers can fan a composite-asset payload (e.g. an `.snd`
 /// archive entry) into multiple `Sound` handles via `Audio::create_sound`.
 #[derive(Clone)]
 pub enum SoundPayload {
-    /// Pre-decoded interleaved PCM. Accepted by every backend; installs
+    /// Pre-decoded interleaved PCM. Accepted by every audible backend; installs
     /// synchronously. `Audio::create_sound(Pcm)` returns a `Ready` `Sound`;
     /// loaded PCM sounds become `Ready` on the `Audio::prepare` tick that
     /// installs the routed payload.
     Pcm(DecodedPcm),
     /// Encoded bytes; the active backend decodes on install. May install
-    /// synchronously (some native backends) or asynchronously (e.g.
+    /// synchronously (some future native backends) or asynchronously (e.g.
     /// `WebAudioBackend` via `decodeAudioData`). Backends that don't
     /// support encoded payloads reject the variant synchronously
     /// (`Err`); accepted-but-async installs return a `Sound` that
     /// starts in `Loading`. `mime` is a hint (e.g. "audio/wav",
     /// "audio/ogg") — backends may sniff bytes.
     Encoded { bytes: Vec<u8>, mime: &'static str },
+    /// Streamed encoded audio. Produced by built-in long compressed music loads;
+    /// raw source mechanics are backend-facing and not normal game code.
+    Streamed { /* source + mime */ },
 }
 
 pub struct Audio { /* contains Box<dyn AudioBackend> */ }
@@ -1949,7 +1955,7 @@ pub struct Audio { /* contains Box<dyn AudioBackend> */ }
 impl Audio {
     /// Construction (host runner side; game code never sees it).
     /// The host runner picks the backend appropriate for the platform —
-    /// CpuMixerBackend on native / libretro / mobile, WebAudioBackend on wasm,
+    /// a future software mixer on native / libretro / mobile, WebAudioBackend on wasm,
     /// or a custom impl. Same `Audio` type everywhere.
     pub fn new(backend: Box<dyn AudioBackend>) -> anyhow::Result<Self>;
 
@@ -1963,7 +1969,7 @@ impl Audio {
     /// SFX, custom decoders, loader output). The active backend handles
     /// install according to the payload:
     ///
-    /// - `SoundPayload::Pcm` installs synchronously on every backend; the
+    /// - `SoundPayload::Pcm` installs synchronously on every audible backend; the
     ///   returned `Sound` is `Ready` on return.
     /// - Other payloads install according to the active backend:
     ///   unsupported payloads fail immediately (`Err`); synchronously
@@ -2005,7 +2011,7 @@ impl Audio {
     /// paths may decode asynchronously inside the backend; this method polls
     /// and completes those installs.
     ///
-    /// On backends with synchronous install (e.g. `CpuMixerBackend`),
+    /// On backends with synchronous install (e.g. future software mixers),
     /// every install completes during this call and affected pending
     /// `Sound` handles flip to `Ready` (or `Failed`).
     ///
@@ -2020,7 +2026,7 @@ impl Audio {
     // --- Mixer output bridge (host-runner-facing) ---
 
     /// Drain the next `buffer.len()` interleaved i16 samples into `buffer`.
-    /// Delegates to the active backend: software-mixer backends (CpuMixerBackend)
+    /// Delegates to the active backend: software-mixer backends
     /// produce real PCM; graph-based backends (WebAudioBackend) leave it
     /// untouched and rely on the platform's own audio output. Always called from the
     /// game thread (`Audio` is !Send) — the host runner is responsible for
@@ -2086,25 +2092,27 @@ pub trait AudioBackend: 'static {
 }
 ```
 
-**Reference backends (ship with the framework):**
+**Backend shapes:**
 
 ```rust
-/// Software mixer in framework Rust code. Default for native / libretro / mobile.
-/// Accepts `SoundPayload::Pcm` only; rejects `Encoded` payloads synchronously
-/// (a host runner that wants encoded support on these targets registers a
-/// loader that decodes to PCM before producing the payload).
-pub struct CpuMixerBackend { /* … */ }
-impl CpuMixerBackend {
+/// Future software mixer in framework Rust code for native / libretro / mobile.
+/// Must accept `SoundPayload::Pcm`; streamed compressed music refill is deferred.
+/// A host runner that wants encoded resident support on these targets registers a
+/// loader that decodes to PCM before producing the payload.
+pub struct SoftwareMixerBackend { /* … */ }
+impl SoftwareMixerBackend {
     pub fn new(config: AudioConfig) -> Self;
 }
-impl AudioBackend for CpuMixerBackend { /* … */ }
+impl AudioBackend for SoftwareMixerBackend { /* … */ }
 
-/// Web Audio bridge for wasm host runners. Accepts both `SoundPayload` variants:
+/// Web Audio bridge for wasm host runners. Accepts all current `SoundPayload` variants:
 /// - `Pcm`     → uploaded to an `AudioBuffer` via `copyToChannel` (synchronous).
 /// - `Encoded` → decoded via `AudioContext.decodeAudioData` (asynchronous;
 ///               the backend returns `BackendInstall::Pending(id)`, stores
 ///               the resulting `AudioBuffer` keyed by that id, and reports
 ///               completion through `poll_installs`).
+/// - `Streamed` → played through browser media elements, using Blob URLs for
+///                buffer-backed sources.
 /// `fill` is a no-op — output is driven by the browser's audio graph.
 pub struct WebAudioBackend { /* … */ }
 impl WebAudioBackend {
