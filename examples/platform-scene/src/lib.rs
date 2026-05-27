@@ -6,32 +6,65 @@ use engine::prelude::*;
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
-const PLAYER_PATH: &str =
-    "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_yellow_front.png";
-const TILE_PATH: &str =
-    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/terrain_grass_block.png";
+const PLAYER_IDLE_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_idle.png";
+const PLAYER_WALK_A_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_walk_a.png";
+const PLAYER_WALK_B_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_walk_b.png";
+const PLAYER_JUMP_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_jump.png";
+const PLAYER_SPRITE_WIDTH: f32 = 128.0;
+const PLAYER_SPRITE_HEIGHT: f32 = 128.0;
+const GROUND_TILE_SIZE: f32 = 64.0;
+const GROUND_TILE_COUNT: usize = 14;
+const GROUND_START_X: f32 = -120.0;
+const GROUND_END_X: f32 = GROUND_START_X + GROUND_TILE_COUNT as f32 * GROUND_TILE_SIZE;
+const GROUND_TOP_Y: f32 = 270.0;
+const PLAYER_SPEED: f32 = 180.0;
+const PLAYER_JUMP_SPEED: f32 = -360.0;
+const PLAYER_GRAVITY: f32 = 900.0;
+const WALK_FRAME_SECONDS: f32 = 0.16;
+const GROUND_LEFT_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/terrain_grass_cloud_left.png";
+const GROUND_MIDDLE_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/terrain_grass_cloud_middle.png";
+const GROUND_RIGHT_PATH: &str =
+    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/terrain_grass_cloud_right.png";
 const GEM_PATH: &str =
     "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/gem_red.png";
+const GEM_SPRITE_SIZE: f32 = 64.0;
+const JUMP_SOUND_PATH: &str = "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg";
 const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
 
 const MOVE_LEFT: &str = "move_left";
 const MOVE_RIGHT: &str = "move_right";
-const MOVE_UP: &str = "move_up";
-const MOVE_DOWN: &str = "move_down";
+const JUMP: &str = "jump";
 
 const INPUT_BINDINGS: &[InputBinding] = &[
     InputBinding::player(MOVE_LEFT, 0, PlayerButton::Left),
     InputBinding::player(MOVE_RIGHT, 0, PlayerButton::Right),
-    InputBinding::player(MOVE_UP, 0, PlayerButton::Up),
-    InputBinding::player(MOVE_DOWN, 0, PlayerButton::Down),
+    InputBinding::player(JUMP, 0, PlayerButton::Up),
 ];
+
+struct PlayerSprites {
+    idle: Image,
+    walk_a: Image,
+    walk_b: Image,
+    jump: Image,
+}
 
 struct PlatformScene {
     world_layer: LayerId,
     _hud_layer: LayerId,
     player: ItemId,
+    player_sprites: PlayerSprites,
+    jump_sound: Sound,
     gem: ItemId,
     position: Vec2,
+    velocity: Vec2,
+    facing_left: bool,
+    on_ground: bool,
     time: f32,
 }
 
@@ -49,40 +82,58 @@ impl Game for PlatformScene {
         ctx.renderer.set_clear_color(Color::rgb(0.10, 0.16, 0.24));
         let viewport = ctx.renderer.viewport();
 
-        let tile = ctx.assets.load_image(TILE_PATH);
-        let player_image = ctx.assets.load_image(PLAYER_PATH);
+        let ground_left = ctx.assets.load_image(GROUND_LEFT_PATH);
+        let ground_middle = ctx.assets.load_image(GROUND_MIDDLE_PATH);
+        let ground_right = ctx.assets.load_image(GROUND_RIGHT_PATH);
+        let player_sprites = PlayerSprites {
+            idle: ctx.assets.load_image(PLAYER_IDLE_PATH),
+            walk_a: ctx.assets.load_image(PLAYER_WALK_A_PATH),
+            walk_b: ctx.assets.load_image(PLAYER_WALK_B_PATH),
+            jump: ctx.assets.load_image(PLAYER_JUMP_PATH),
+        };
         let gem_image = ctx.assets.load_image(GEM_PATH);
+        let jump_sound = ctx.assets.load_audio(JUMP_SOUND_PATH);
         let font = ctx.assets.load_ttf(FONT_PATH);
 
         let world_layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let hud_layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
 
-        for index in 0..14 {
+        for index in 0..GROUND_TILE_COUNT {
+            let tile = if index == 0 {
+                ground_left.clone()
+            } else if index == GROUND_TILE_COUNT - 1 {
+                ground_right.clone()
+            } else {
+                ground_middle.clone()
+            };
             ctx.renderer.create_sprite(
-                SpriteSource::Image(tile.clone()),
-                SpriteInit::new(world_layer).position(vec2(index as f32 * 70.0 - 120.0, 270.0)),
+                SpriteSource::Image(tile),
+                SpriteInit::new(world_layer).position(vec2(
+                    GROUND_START_X + index as f32 * GROUND_TILE_SIZE,
+                    GROUND_TOP_Y,
+                )),
             )?;
         }
 
         let player = ctx.renderer.create_sprite(
-            SpriteSource::Image(player_image),
+            SpriteSource::Image(player_sprites.idle.clone()),
             SpriteInit::new(world_layer)
-                .position(vec2(160.0, 210.0))
-                .origin(vec2(16.0, 32.0)),
+                .position(vec2(160.0, GROUND_TOP_Y))
+                .origin(vec2(PLAYER_SPRITE_WIDTH / 2.0, PLAYER_SPRITE_HEIGHT)),
         )?;
 
         let gem = ctx.renderer.create_sprite(
             SpriteSource::Image(gem_image),
             SpriteInit::new(world_layer)
-                .position(vec2(420.0, 185.0))
-                .origin(vec2(9.0, 9.0))
+                .position(vec2(455.0, 202.0))
+                .origin(vec2(GEM_SPRITE_SIZE / 2.0, GEM_SPRITE_SIZE / 2.0))
                 .scale(vec2(1.5, 0.75)),
         )?;
 
         ctx.renderer.create_text(
             TextInit::new(font, hud_layer)
-                .text("HUD: arrows move world camera")
-                .font_size_px(18)
+                .text("HUD: arrows/WASD move, Up jumps")
+                .font_size_px(36)
                 .position(vec2(16.0, viewport.size.y as f32 - 32.0)),
         )?;
 
@@ -90,8 +141,13 @@ impl Game for PlatformScene {
             world_layer,
             _hud_layer: hud_layer,
             player,
+            player_sprites,
+            jump_sound,
             gem,
-            position: vec2(160.0, 210.0),
+            position: vec2(160.0, GROUND_TOP_Y),
+            velocity: Vec2::ZERO,
+            facing_left: false,
+            on_ground: true,
             time: 0.0,
         })
     }
@@ -100,13 +156,22 @@ impl Game for PlatformScene {
         let dt = ctx.dt.as_secs_f32().min(0.05);
         self.time += dt;
 
-        let velocity = vec2(
-            axis(ctx, MOVE_LEFT, MOVE_RIGHT) * 160.0,
-            axis(ctx, MOVE_UP, MOVE_DOWN) * 120.0,
-        );
-        self.position += velocity * dt;
-        self.position.x = self.position.x.clamp(60.0, 720.0);
-        self.position.y = self.position.y.clamp(160.0, 240.0);
+        let horizontal = axis(ctx, MOVE_LEFT, MOVE_RIGHT);
+        self.velocity.x = horizontal * PLAYER_SPEED;
+        if ctx.input.action(JUMP).pressed() && self.on_ground {
+            self.velocity.y = PLAYER_JUMP_SPEED;
+            self.on_ground = false;
+            ctx.audio.play(&self.jump_sound, PlayParams::default())?;
+        }
+
+        self.velocity.y += PLAYER_GRAVITY * dt;
+        self.position += self.velocity * dt;
+        self.position.x = self.position.x.clamp(GROUND_START_X, GROUND_END_X);
+        if self.position.y >= GROUND_TOP_Y {
+            self.position.y = GROUND_TOP_Y;
+            self.velocity.y = 0.0;
+            self.on_ground = true;
+        }
 
         let viewport = ctx.renderer.viewport();
         let camera = Transform2D::translation(vec2(
@@ -115,12 +180,28 @@ impl Game for PlatformScene {
         ));
         ctx.renderer.set_layer_transform(self.world_layer, camera)?;
 
-        let mut player = SpriteMutation::new().position(self.position);
-        if velocity.x < 0.0 {
-            player = player.flip_h(true);
-        } else if velocity.x > 0.0 {
-            player = player.flip_h(false);
+        if self.velocity.x < 0.0 {
+            self.facing_left = true;
+        } else if self.velocity.x > 0.0 {
+            self.facing_left = false;
         }
+        let player_image = if !self.on_ground {
+            self.player_sprites.jump.clone()
+        } else if horizontal != 0.0 {
+            let frame = (self.time / WALK_FRAME_SECONDS) as u32;
+            if frame % 2 == 0 {
+                self.player_sprites.walk_a.clone()
+            } else {
+                self.player_sprites.walk_b.clone()
+            }
+        } else {
+            self.player_sprites.idle.clone()
+        };
+
+        let player = SpriteMutation::new()
+            .source(SpriteSource::Image(player_image))
+            .position(self.position)
+            .flip_h(self.facing_left);
         ctx.renderer.update_sprite(self.player, player)?;
 
         ctx.renderer
