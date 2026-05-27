@@ -8,10 +8,15 @@ use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::Arc;
+
+use thunderdome::Index;
 
 use glam::{vec2, UVec2, Vec2};
 
+use crate::resources::{
+    with_resources, with_resources_mut, AtlasRegionReadiness, FontState, ImageState, StoreHandle,
+};
 use crate::text::{
     prepare_text_glyphs, render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
     TextItem, TextMutation,
@@ -23,20 +28,36 @@ mod sprite;
 use sprite::{sprite_quad_positions, Sprite};
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 
-#[derive(Clone)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Atlas {
-    image: Image,
+    index: Index,
 }
 
 impl Atlas {
-    pub fn image(&self) -> &Image {
-        &self.image
+    pub fn image(&self) -> Option<Image> {
+        with_resources(|stores| stores.atlas(*self).map(|atlas| atlas.image))
+    }
+
+    pub fn debug_id(self) -> u64 {
+        self.index.to_bits()
     }
 }
 
 impl fmt::Debug for Atlas {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Atlas").field("image", &self.image).finish()
+        f.debug_struct("Atlas")
+            .field("debug_id", &self.debug_id())
+            .finish_non_exhaustive()
+    }
+}
+
+impl StoreHandle for Atlas {
+    fn from_index(index: Index) -> Self {
+        Self { index }
+    }
+
+    fn index(self) -> Index {
+        self.index
     }
 }
 
@@ -62,83 +83,73 @@ impl AtlasRegionRect {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AtlasRegion {
-    inner: Arc<AtlasRegionInner>,
+    index: Index,
 }
 
 impl AtlasRegion {
     fn new(atlas: Atlas, rect: AtlasRegionRect) -> Self {
-        let state = if let Some(error) = atlas.image.error() {
-            AtlasRegionState::Failed(format!("atlas source image failed: {error}"))
-        } else if atlas.image.is_ready() {
-            match validate_atlas_rect(rect, atlas.image.dimensions()) {
-                Ok(()) => AtlasRegionState::Ready,
-                Err(error) => AtlasRegionState::Failed(error.to_string()),
-            }
-        } else {
-            AtlasRegionState::Pending
-        };
-
-        Self {
-            inner: Arc::new(AtlasRegionInner {
-                atlas,
-                rect,
-                state: Mutex::new(state),
-            }),
-        }
+        let readiness = atlas_region_initial_readiness(atlas, rect);
+        with_resources_mut(|stores| stores.insert_atlas_region(atlas, rect, readiness))
     }
 
     pub fn is_ready(&self) -> bool {
-        matches!(
-            *self.inner.state.lock().expect("atlas region lock poisoned"),
-            AtlasRegionState::Ready
-        )
+        with_resources(|stores| {
+            matches!(
+                stores.atlas_region(*self).map(|region| &region.readiness),
+                Some(AtlasRegionReadiness::Ready)
+            )
+        })
     }
 
     pub fn is_failed(&self) -> bool {
-        matches!(
-            *self.inner.state.lock().expect("atlas region lock poisoned"),
-            AtlasRegionState::Failed(_)
-        )
+        with_resources(|stores| {
+            matches!(
+                stores.atlas_region(*self).map(|region| &region.readiness),
+                Some(AtlasRegionReadiness::Failed(_))
+            )
+        })
     }
 
     pub fn error(&self) -> Option<String> {
-        match &*self.inner.state.lock().expect("atlas region lock poisoned") {
-            AtlasRegionState::Failed(error) => Some(error.clone()),
-            AtlasRegionState::Pending | AtlasRegionState::Ready => None,
-        }
+        with_resources(|stores| match stores.atlas_region(*self) {
+            Some(region) => match &region.readiness {
+                AtlasRegionReadiness::Failed(error) => Some(error.clone()),
+                AtlasRegionReadiness::Pending | AtlasRegionReadiness::Ready => None,
+            },
+            None => None,
+        })
     }
 
     pub fn rect(&self) -> AtlasRegionRect {
-        self.inner.rect
+        with_resources(|stores| {
+            stores
+                .atlas_region(*self)
+                .map(|region| region.rect)
+                .unwrap_or(AtlasRegionRect {
+                    x: 0,
+                    y: 0,
+                    width: 1,
+                    height: 1,
+                })
+        })
     }
 
-    fn atlas(&self) -> &Atlas {
-        &self.inner.atlas
+    fn atlas(&self) -> Option<Atlas> {
+        with_resources(|stores| stores.atlas_region(*self).map(|region| region.atlas))
     }
 
-    fn source_image(&self) -> &Image {
-        self.atlas().image()
+    fn source_image(&self) -> Option<Image> {
+        self.atlas().and_then(|atlas| atlas.image())
     }
 
     fn validate_if_possible(&self) {
-        let mut state = self.inner.state.lock().expect("atlas region lock poisoned");
-        if !matches!(*state, AtlasRegionState::Pending) {
-            return;
-        }
+        validate_atlas_region_if_possible(*self);
+    }
 
-        if let Some(error) = self.source_image().error() {
-            *state = AtlasRegionState::Failed(format!("atlas source image failed: {error}"));
-            return;
-        }
-
-        if self.source_image().is_ready() {
-            *state = match validate_atlas_rect(self.rect(), self.source_image().dimensions()) {
-                Ok(()) => AtlasRegionState::Ready,
-                Err(error) => AtlasRegionState::Failed(error.to_string()),
-            };
-        }
+    pub fn debug_id(self) -> u64 {
+        self.index.to_bits()
     }
 }
 
@@ -152,18 +163,14 @@ impl fmt::Debug for AtlasRegion {
     }
 }
 
-#[derive(Debug)]
-struct AtlasRegionInner {
-    atlas: Atlas,
-    rect: AtlasRegionRect,
-    state: Mutex<AtlasRegionState>,
-}
+impl StoreHandle for AtlasRegion {
+    fn from_index(index: Index) -> Self {
+        Self { index }
+    }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum AtlasRegionState {
-    Pending,
-    Ready,
-    Failed(String),
+    fn index(self) -> Index {
+        self.index
+    }
 }
 
 fn validate_atlas_rect(rect: AtlasRegionRect, dimensions: Option<(u32, u32)>) -> Result<()> {
@@ -190,6 +197,80 @@ fn validate_atlas_rect(rect: AtlasRegionRect, dimensions: Option<(u32, u32)>) ->
         );
     }
     Ok(())
+}
+
+fn atlas_region_initial_readiness(atlas: Atlas, rect: AtlasRegionRect) -> AtlasRegionReadiness {
+    let Some(image) = atlas.image() else {
+        return AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
+    };
+    if let Some(error) = image.error() {
+        AtlasRegionReadiness::Failed(format!("atlas source image failed: {error}"))
+    } else if image.is_ready() {
+        match validate_atlas_rect(rect, image.dimensions()) {
+            Ok(()) => AtlasRegionReadiness::Ready,
+            Err(error) => AtlasRegionReadiness::Failed(error.to_string()),
+        }
+    } else {
+        AtlasRegionReadiness::Pending
+    }
+}
+
+fn validate_atlas_region_if_possible(region: AtlasRegion) {
+    with_resources_mut(|stores| {
+        let Some(state) = stores.atlas_region(region) else {
+            return;
+        };
+        if !matches!(state.readiness, AtlasRegionReadiness::Pending) {
+            return;
+        }
+        let rect = state.rect;
+        let Some(image) = stores.atlas(state.atlas).map(|atlas| atlas.image) else {
+            if let Some(state) = stores.atlas_region_mut(region) {
+                state.readiness = AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
+            }
+            return;
+        };
+
+        let next = match stores.image(image) {
+            Some(ImageState::Failed(error)) => Some(AtlasRegionReadiness::Failed(format!(
+                "atlas source image failed: {error}"
+            ))),
+            Some(ImageState::Ready(payload)) => Some(
+                validate_atlas_rect(rect, Some(payload.data.dimensions()))
+                    .map(|()| AtlasRegionReadiness::Ready)
+                    .unwrap_or_else(|error| AtlasRegionReadiness::Failed(error.to_string())),
+            ),
+            Some(ImageState::Loading | ImageState::Installing(_)) => None,
+            None => Some(AtlasRegionReadiness::Failed(
+                "atlas source image handle is stale".to_string(),
+            )),
+        };
+        if let Some(next) = next {
+            if let Some(state) = stores.atlas_region_mut(region) {
+                state.readiness = next;
+            }
+        }
+    });
+}
+
+fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
+    match source {
+        SpriteSource::Image(image) if !image.is_alive() => Err(StaleHandle {
+            kind: HandleKind::Image,
+            id: image.debug_id(),
+        }
+        .into()),
+        SpriteSource::AtlasRegion(region)
+            if with_resources(|stores| stores.atlas_region(*region).is_none()) =>
+        {
+            Err(StaleHandle {
+                kind: HandleKind::AtlasRegion,
+                id: region.debug_id(),
+            }
+            .into())
+        }
+        SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) => Ok(()),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -291,6 +372,15 @@ pub enum RenderPath {
     Advanced,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResourceStatus {
+    Loading,
+    Installing,
+    Ready,
+    Failed,
+    Stale,
+}
+
 #[derive(Debug, thiserror::Error)]
 #[error("stale handle: {kind:?} #{id}")]
 pub struct StaleHandle {
@@ -300,6 +390,11 @@ pub struct StaleHandle {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleKind {
+    Image,
+    Sound,
+    Font,
+    Atlas,
+    AtlasRegion,
     Layer,
     Item,
     AudioGroup,
@@ -315,7 +410,6 @@ pub struct Renderer {
     layers: HashMap<LayerId, Layer>,
     sprites: HashMap<ItemId, Sprite>,
     texts: HashMap<ItemId, TextItem>,
-    atlas_regions: Vec<Weak<AtlasRegionInner>>,
     glyph_cache: HashMap<GlyphKey, CachedGlyph>,
     glyph_pages: Vec<GlyphAtlasPage>,
     next_glyph_page_id: u64,
@@ -335,7 +429,6 @@ impl Renderer {
             layers: HashMap::new(),
             sprites: HashMap::new(),
             texts: HashMap::new(),
-            atlas_regions: Vec::new(),
             glyph_cache: HashMap::new(),
             glyph_pages: Vec::new(),
             next_glyph_page_id: 1,
@@ -367,25 +460,129 @@ impl Renderer {
 
     #[doc(hidden)]
     pub fn install_font(&mut self, font: &Font, data: TtfFontData) -> Result<()> {
+        if !font.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::Font,
+                id: font.debug_id(),
+            }
+            .into());
+        }
         font.set_ready(data);
         Ok(())
     }
 
     pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
-        Ok(Atlas { image })
+        if !image.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::Image,
+                id: image.debug_id(),
+            }
+            .into());
+        }
+        Ok(with_resources_mut(|stores| stores.insert_atlas(image)))
     }
 
     pub fn atlas_region(&mut self, atlas: &Atlas, rect: AtlasRegionRect) -> Result<AtlasRegion> {
+        if with_resources(|stores| stores.atlas(*atlas).is_none()) {
+            return Err(StaleHandle {
+                kind: HandleKind::Atlas,
+                id: atlas.debug_id(),
+            }
+            .into());
+        }
         if rect.width == 0 || rect.height == 0 {
             anyhow::bail!("atlas region width and height must be non-zero");
         }
-        if atlas.image().is_ready() {
-            validate_atlas_rect(rect, atlas.image().dimensions())?;
+        if let Some(image) = atlas.image() {
+            if image.is_ready() {
+                validate_atlas_rect(rect, image.dimensions())?;
+            }
         }
 
         let region = AtlasRegion::new(atlas.clone(), rect);
-        self.atlas_regions.push(Arc::downgrade(&region.inner));
         Ok(region)
+    }
+
+    pub fn image_status(&self, image: Image) -> Result<ResourceStatus> {
+        with_resources(|stores| match stores.image(image) {
+            Some(ImageState::Loading) => Ok(ResourceStatus::Loading),
+            Some(ImageState::Installing(_)) => Ok(ResourceStatus::Installing),
+            Some(ImageState::Ready(_)) => Ok(ResourceStatus::Ready),
+            Some(ImageState::Failed(_)) => Ok(ResourceStatus::Failed),
+            None => Err(StaleHandle {
+                kind: HandleKind::Image,
+                id: image.debug_id(),
+            }
+            .into()),
+        })
+    }
+
+    pub fn font_status(&self, font: Font) -> Result<ResourceStatus> {
+        with_resources(|stores| match stores.font(font) {
+            Some(FontState::Loading) => Ok(ResourceStatus::Loading),
+            Some(FontState::Installing(_)) => Ok(ResourceStatus::Installing),
+            Some(FontState::Ready(_)) => Ok(ResourceStatus::Ready),
+            Some(FontState::Failed(_)) => Ok(ResourceStatus::Failed),
+            None => Err(StaleHandle {
+                kind: HandleKind::Font,
+                id: font.debug_id(),
+            }
+            .into()),
+        })
+    }
+
+    pub fn image_dimensions(&self, image: Image) -> Result<Option<(u32, u32)>> {
+        if !image.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::Image,
+                id: image.debug_id(),
+            }
+            .into());
+        }
+        Ok(image.dimensions())
+    }
+
+    pub fn unload_image(&mut self, image: Image) -> Result<()> {
+        if with_resources_mut(|stores| stores.remove_image(image)).is_some() {
+            self.remove_items_using_image(image);
+            self.remove_atlases_using_image(image);
+        }
+        Ok(())
+    }
+
+    pub fn unload_font(&mut self, font: Font) -> Result<()> {
+        if with_resources_mut(|stores| stores.remove_font(font)).is_some() {
+            let before = self.texts.len();
+            self.texts.retain(|_, text| text.font != font);
+            if self.texts.len() != before {
+                self.render_order_dirty = true;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn destroy_atlas(&mut self, atlas: Atlas) -> Result<()> {
+        if with_resources_mut(|stores| stores.remove_atlas(atlas)).is_some() {
+            let regions = self.regions_for_atlas(atlas);
+            for region in regions {
+                self.destroy_atlas_region(region)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn destroy_atlas_region(&mut self, region: AtlasRegion) -> Result<()> {
+        if with_resources_mut(|stores| stores.remove_atlas_region(region)).is_some() {
+            let before = self.sprites.len();
+            self.sprites.retain(|_, sprite| match sprite.source {
+                SpriteSource::AtlasRegion(source) => source != region,
+                SpriteSource::Image(_) => true,
+            });
+            if self.sprites.len() != before {
+                self.render_order_dirty = true;
+            }
+        }
+        Ok(())
     }
 
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
@@ -428,6 +625,7 @@ impl Renderer {
             }
             .into());
         }
+        validate_sprite_source(&source)?;
 
         let id = ItemId(self.next_item_id);
         self.next_item_id += 1;
@@ -446,6 +644,7 @@ impl Renderer {
         })?;
 
         if let Some(source) = mutation.source {
+            validate_sprite_source(&source)?;
             sprite.source = source;
         }
         if let Some(z) = mutation.z {
@@ -487,6 +686,13 @@ impl Renderer {
             }
             .into());
         }
+        if !init.font.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::Font,
+                id: init.font.debug_id(),
+            }
+            .into());
+        }
 
         let id = ItemId(self.next_item_id);
         self.next_item_id += 1;
@@ -508,6 +714,13 @@ impl Renderer {
             text.text = value;
         }
         if let Some(font) = mutation.font {
+            if !font.is_alive() {
+                return Err(StaleHandle {
+                    kind: HandleKind::Font,
+                    id: font.debug_id(),
+                }
+                .into());
+            }
             text.font = font;
         }
         if let Some(font_size) = mutation.font_size {
@@ -544,7 +757,12 @@ impl Renderer {
         for sprite in self.sprites.values() {
             match &sprite.source {
                 SpriteSource::Image(image) => image.finish_installing(),
-                SpriteSource::AtlasRegion(region) => region.source_image().finish_installing(),
+                SpriteSource::AtlasRegion(region) => {
+                    if let Some(image) = region.source_image() {
+                        image.finish_installing();
+                        region.validate_if_possible();
+                    }
+                }
             }
         }
         for text in self.texts.values() {
@@ -552,15 +770,12 @@ impl Renderer {
                 text.font.set_ready(data);
             }
         }
-        self.atlas_regions.retain(|region| {
-            let Some(inner) = region.upgrade() else {
-                return false;
-            };
-            let region = AtlasRegion { inner };
-            region.source_image().finish_installing();
+        for region in with_resources(|stores| stores.atlas_region_handles()) {
+            if let Some(image) = region.source_image() {
+                image.finish_installing();
+            }
             region.validate_if_possible();
-            true
-        });
+        }
         Ok(())
     }
 
@@ -728,6 +943,34 @@ impl Renderer {
             .sort_by_key(|item| (item.priority, item.z, item.insertion_order));
         self.render_order_dirty = false;
     }
+
+    fn remove_items_using_image(&mut self, image: Image) {
+        let before = self.sprites.len();
+        self.sprites.retain(|_, sprite| match sprite.source {
+            SpriteSource::Image(source) => source != image,
+            SpriteSource::AtlasRegion(region) => region.source_image() != Some(image),
+        });
+        if self.sprites.len() != before {
+            self.render_order_dirty = true;
+        }
+    }
+
+    fn remove_atlases_using_image(&mut self, image: Image) {
+        let atlases = with_resources(|stores| {
+            stores
+                .atlas_handles()
+                .into_iter()
+                .filter(|atlas| stores.atlas(*atlas).map(|state| state.image) == Some(image))
+                .collect::<Vec<_>>()
+        });
+        for atlas in atlases {
+            let _ = self.destroy_atlas(atlas);
+        }
+    }
+
+    fn regions_for_atlas(&self, atlas: Atlas) -> Vec<AtlasRegion> {
+        with_resources(|stores| stores.atlas_regions_for_atlas(atlas))
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -757,7 +1000,7 @@ fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegion
             if !region.is_ready() {
                 return None;
             }
-            let image = region.source_image().clone();
+            let image = region.source_image()?;
             let image_data = image.ready_data()?;
             Some((image, image_data, region.rect()))
         }
@@ -776,7 +1019,7 @@ fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, Atlas
             if !region.is_ready() {
                 return None;
             }
-            let snapshot = region.source_image().ready_snapshot()?;
+            let snapshot = region.source_image()?.ready_snapshot()?;
             Some((snapshot, region.rect()))
         }
     }

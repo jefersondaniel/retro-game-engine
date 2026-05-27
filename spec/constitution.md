@@ -28,10 +28,10 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 
 ## 4. Asset model
 
-- Asset resources (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are **refcounted handles**. `Clone` is cheap. The underlying asset is freed automatically when the last clone is dropped and nothing inside the framework still references it.
-- There are no `destroy_*` calls for asset-like resources.
+- Asset resources (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are **store-backed handles**. Built-in asset handles are slim `Copy` keys into centralized stores; generic/custom handles follow the same direction when implemented.
+- Built-in asset resources have explicit owner-side unload/destroy calls. Unload/destroy is idempotent; non-idempotent operations on stale asset handles return `Err(StaleHandle)` and never panic.
 - Runtime items (`Sprite`, `Mesh`, `Text`, `Layer`, `AudioGroup`) remain **ID-based** with explicit `destroy_*`. Destroy is **cascading + idempotent**; non-idempotent operations on stale IDs return `Err(StaleHandle)` and never panic.
-- Asset handles never go stale — they live as long as anyone holds a clone.
+- Asset handles can go stale after explicit unload/destroy. Generation checks must prevent stale handles from resolving to reused entries.
 
 ## 5. Loading model
 
@@ -57,7 +57,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 
 ## 7. Audio model
 
-- The game-facing API is **direct-call**: `audio.play(&sound, params)?`, `audio.stop(handle)`, `audio.set_params(handle, ...)`. There is no event queue.
+- The game-facing API is **direct-call**: `audio.play(sound, params)?`, `audio.stop(handle)`, `audio.set_params(handle, ...)`. There is no event queue.
 - `AudioBackend` is a **host-runner seam**, not a game concern. Game code never imports a backend type.
 - Two reference backends ship: `CpuMixerBackend` (native + libretro + mobile, consumes `SoundPayload::Pcm`, drives `Audio::fill`) and `WebAudioBackend` (wasm, consumes `Pcm` and `Encoded`, `fill` is a no-op).
 - Backend-native handles never cross into framework-owned types.

@@ -34,7 +34,7 @@ impl Game for TextHud {
         let hud_layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
 
         let score_text = ctx.renderer.create_text(
-            TextInit::new(font.clone(), hud_layer)
+            TextInit::new(font, hud_layer)
                 .text("Score: 0000")
                 .font_size_px(32)
                 .position(vec2(24.0, 24.0))

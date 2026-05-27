@@ -57,15 +57,18 @@ impl Assets {
 
     pub fn load_image(&mut self, path: &str) -> Image {
         if let Some(image) = self.images_by_path.get(path) {
-            return image.clone();
+            if image.is_alive() {
+                return *image;
+            }
+            self.images_by_path.remove(path);
         }
 
         let id = self.next_request_id;
         self.next_request_id += 1;
 
         let image = Image::loading();
-        self.images_by_path.insert(path.to_string(), image.clone());
-        self.images_by_request.insert(id, image.clone());
+        self.images_by_path.insert(path.to_string(), image);
+        self.images_by_request.insert(id, image);
 
         let request = LoadRequest {
             id,
@@ -81,15 +84,18 @@ impl Assets {
 
     pub fn load_audio(&mut self, path: &str) -> Sound {
         if let Some(sound) = self.sounds_by_path.get(path) {
-            return sound.clone();
+            if sound.is_alive() {
+                return *sound;
+            }
+            self.sounds_by_path.remove(path);
         }
 
         let id = self.next_request_id;
         self.next_request_id += 1;
 
         let sound = Sound::loading();
-        self.sounds_by_path.insert(path.to_string(), sound.clone());
-        self.sounds_by_request.insert(id, sound.clone());
+        self.sounds_by_path.insert(path.to_string(), sound);
+        self.sounds_by_request.insert(id, sound);
 
         let request = LoadRequest {
             id,
@@ -105,15 +111,18 @@ impl Assets {
 
     pub fn load_ttf(&mut self, path: &str) -> Font {
         if let Some(font) = self.fonts_by_path.get(path) {
-            return font.clone();
+            if font.is_alive() {
+                return *font;
+            }
+            self.fonts_by_path.remove(path);
         }
 
         let id = self.next_request_id;
         self.next_request_id += 1;
 
         let font = Font::loading();
-        self.fonts_by_path.insert(path.to_string(), font.clone());
-        self.fonts_by_request.insert(id, font.clone());
+        self.fonts_by_path.insert(path.to_string(), font);
+        self.fonts_by_request.insert(id, font);
 
         let request = LoadRequest {
             id,
@@ -172,7 +181,7 @@ impl Assets {
     pub fn prepare_audio(&mut self, audio: &mut Audio) -> Result<()> {
         for sound in self.sounds_by_request.values() {
             if let Some(data) = sound.take_installing() {
-                if let Err(error) = audio.install_sound(sound, data) {
+                if let Err(error) = audio.install_sound(*sound, data) {
                     sound.set_failed(error.to_string());
                 }
             }

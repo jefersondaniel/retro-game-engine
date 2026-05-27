@@ -23,6 +23,14 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ## Open Items
 
+### Generic Store-Backed Asset Handles
+
+- Status: Open
+- Source: [`0011-centralized-resource-stores.md`](plans/0011-centralized-resource-stores.md)
+- Deferred because: Plan `0011` converts the built-in asset/resource handles that exist in code first, while generic `Handle<T>`, `BinaryAsset`, `IndexedImage`, and `PaletteVariant` need their own API and loader coverage.
+- Revisit when: Custom loader outputs, binary assets, indexed images, or palette variants are implemented or exposed in examples.
+- Notes: Follow the store-backed `Copy` handle direction, explicit unload/stale semantics, and hidden store plumbing approved in plan `0011`.
+
 ### Native, Mobile, and Libretro Runtime Host Implementations
 
 - Status: Open

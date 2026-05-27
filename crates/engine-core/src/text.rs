@@ -251,7 +251,7 @@ impl TextItem {
     pub(crate) fn layout_lines(&self, font_data: &TtfFontData) -> Vec<GlyphLine> {
         let key = TextLayoutKey {
             text: self.text.clone(),
-            font_id: self.font.id(),
+            font_id: self.font.debug_id(),
             font_size: self.font_size,
             max_width: self.options.max_width,
         };

@@ -100,11 +100,11 @@ impl Game for PlatformScene {
 
         for index in 0..GROUND_TILE_COUNT {
             let tile = if index == 0 {
-                ground_left.clone()
+                ground_left
             } else if index == GROUND_TILE_COUNT - 1 {
-                ground_right.clone()
+                ground_right
             } else {
-                ground_middle.clone()
+                ground_middle
             };
             ctx.renderer.create_sprite(
                 SpriteSource::Image(tile),
@@ -116,7 +116,7 @@ impl Game for PlatformScene {
         }
 
         let player = ctx.renderer.create_sprite(
-            SpriteSource::Image(player_sprites.idle.clone()),
+            SpriteSource::Image(player_sprites.idle),
             SpriteInit::new(world_layer)
                 .position(vec2(160.0, GROUND_TOP_Y))
                 .origin(vec2(PLAYER_SPRITE_WIDTH / 2.0, PLAYER_SPRITE_HEIGHT)),
@@ -161,7 +161,7 @@ impl Game for PlatformScene {
         if ctx.input.action(JUMP).pressed() && self.on_ground {
             self.velocity.y = PLAYER_JUMP_SPEED;
             self.on_ground = false;
-            ctx.audio.play(&self.jump_sound, PlayParams::default())?;
+            ctx.audio.play(self.jump_sound, PlayParams::default())?;
         }
 
         self.velocity.y += PLAYER_GRAVITY * dt;
@@ -186,16 +186,16 @@ impl Game for PlatformScene {
             self.facing_left = false;
         }
         let player_image = if !self.on_ground {
-            self.player_sprites.jump.clone()
+            self.player_sprites.jump
         } else if horizontal != 0.0 {
             let frame = (self.time / WALK_FRAME_SECONDS) as u32;
             if frame % 2 == 0 {
-                self.player_sprites.walk_a.clone()
+                self.player_sprites.walk_a
             } else {
-                self.player_sprites.walk_b.clone()
+                self.player_sprites.walk_b
             }
         } else {
-            self.player_sprites.idle.clone()
+            self.player_sprites.idle
         };
 
         let player = SpriteMutation::new()

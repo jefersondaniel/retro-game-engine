@@ -52,7 +52,7 @@ impl Game for BouncingSprite {
         let jump_sound = ctx.assets.load_audio(JUMP_SOUND_PATH);
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let sprite = ctx.renderer.create_sprite(
-            SpriteSource::Image(image.clone()),
+            SpriteSource::Image(image),
             SpriteInit::new(layer).position(vec2(48.0, 48.0)),
         )?;
 
@@ -110,7 +110,7 @@ impl Game for BouncingSprite {
                 bounced = true;
             }
             if bounced {
-                ctx.audio.play(&self.jump_sound, PlayParams::default())?;
+                ctx.audio.play(self.jump_sound, PlayParams::default())?;
             }
         }
 

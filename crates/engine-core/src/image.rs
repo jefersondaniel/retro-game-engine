@@ -1,132 +1,129 @@
-//! Refcounted image handles and CPU image payloads.
+//! Copy image handles and CPU image payloads.
 //!
-//! Images are asset handles: cloning is cheap and readiness changes are shared
-//! through internal state. Renderer internals may create or finish images, but
-//! game code only observes readiness, dimensions, pixels, and errors.
+//! Images are asset handles: copying an `Image` only copies a generational key.
+//! Loading/ready/failed state is centralized in the resource store so renderer
+//! internals can create, finish, unload, and query images without passing shared
+//! per-handle state through game code.
 
 use std::fmt;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
+use thunderdome::Index;
+
+use crate::resources::{with_resources, with_resources_mut, ImagePayload, ImageState, StoreHandle};
 use crate::Result;
 
-static NEXT_IMAGE_ID: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Clone)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Image {
-    id: u64,
-    state: Arc<Mutex<ImageState>>,
+    index: Index,
 }
 
 impl Image {
     pub(crate) fn loading() -> Self {
-        Self {
-            id: NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed),
-            state: Arc::new(Mutex::new(ImageState::Loading)),
-        }
+        with_resources_mut(|stores| stores.insert_loading_image())
     }
 
     pub(crate) fn ready(data: ImageData) -> Self {
-        let id = NEXT_IMAGE_ID.fetch_add(1, Ordering::Relaxed);
-        Self {
-            id,
-            state: Arc::new(Mutex::new(ImageState::Ready(ImagePayload::new(id, data)))),
-        }
+        with_resources_mut(|stores| stores.insert_ready_image(data))
     }
 
+    #[deprecated(note = "use debug_id(); image identifiers are not stable or persistable")]
     pub fn id(&self) -> u64 {
-        self.id
+        self.debug_id()
+    }
+
+    pub fn debug_id(self) -> u64 {
+        self.index.to_bits()
     }
 
     pub fn is_ready(&self) -> bool {
-        matches!(
-            *self.state.lock().expect("image state lock poisoned"),
-            ImageState::Ready(_)
-        )
+        with_resources(|stores| matches!(stores.image(*self), Some(ImageState::Ready(_))))
     }
 
     pub fn dimensions(&self) -> Option<(u32, u32)> {
-        match &*self.state.lock().expect("image state lock poisoned") {
-            ImageState::Installing(data) => Some(data.dimensions()),
-            ImageState::Ready(payload) => Some(payload.data.dimensions()),
-            ImageState::Loading | ImageState::Failed(_) => None,
-        }
+        with_resources(|stores| match stores.image(*self) {
+            Some(ImageState::Installing(data)) => Some(data.dimensions()),
+            Some(ImageState::Ready(payload)) => Some(payload.data.dimensions()),
+            Some(ImageState::Loading | ImageState::Failed(_)) | None => None,
+        })
     }
 
     pub(crate) fn ready_data(&self) -> Option<ImageData> {
-        match &*self.state.lock().expect("image state lock poisoned") {
-            ImageState::Ready(payload) => Some(payload.data.clone()),
-            ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_) => None,
-        }
+        with_resources(|stores| match stores.image(*self) {
+            Some(ImageState::Ready(payload)) => Some(payload.data.clone()),
+            Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_))
+            | None => None,
+        })
     }
 
     pub fn ready_snapshot(&self) -> Option<ImageSnapshot> {
-        match &*self.state.lock().expect("image state lock poisoned") {
-            ImageState::Ready(payload) => Some(payload.snapshot.clone()),
-            ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_) => None,
-        }
+        with_resources(|stores| match stores.image(*self) {
+            Some(ImageState::Ready(payload)) => Some(payload.snapshot.clone()),
+            Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_))
+            | None => None,
+        })
     }
 
     pub fn error(&self) -> Option<String> {
-        match &*self.state.lock().expect("image state lock poisoned") {
-            ImageState::Failed(error) => Some(error.clone()),
-            ImageState::Loading | ImageState::Installing(_) | ImageState::Ready(_) => None,
-        }
+        with_resources(|stores| match stores.image(*self) {
+            Some(ImageState::Failed(error)) => Some(error.clone()),
+            Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Ready(_)) | None => {
+                None
+            }
+        })
     }
 
     pub(crate) fn set_installing(&self, data: ImageData) {
-        *self.state.lock().expect("image state lock poisoned") = ImageState::Installing(data);
+        with_resources_mut(|stores| {
+            if let Some(state) = stores.image_mut(*self) {
+                *state = ImageState::Installing(data);
+            }
+        });
     }
 
     pub(crate) fn finish_installing(&self) {
-        let mut state = self.state.lock().expect("image state lock poisoned");
-        let previous = std::mem::replace(&mut *state, ImageState::Loading);
-        *state = match previous {
-            ImageState::Installing(data) => ImageState::Ready(ImagePayload::new(self.id, data)),
-            other => other,
-        };
+        with_resources_mut(|stores| {
+            let Some(state) = stores.image_mut(*self) else {
+                return;
+            };
+            let previous = std::mem::replace(state, ImageState::Loading);
+            *state = match previous {
+                ImageState::Installing(data) => {
+                    ImageState::Ready(ImagePayload::new(self.debug_id(), data))
+                }
+                other => other,
+            };
+        });
     }
 
     pub(crate) fn set_failed(&self, error: String) {
-        *self.state.lock().expect("image state lock poisoned") = ImageState::Failed(error);
+        with_resources_mut(|stores| {
+            if let Some(state) = stores.image_mut(*self) {
+                *state = ImageState::Failed(error);
+            }
+        });
+    }
+
+    pub(crate) fn is_alive(self) -> bool {
+        with_resources(|stores| stores.image(self).is_some())
     }
 }
 
 impl fmt::Debug for Image {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Image")
-            .field("id", &self.id)
+            .field("debug_id", &self.debug_id())
             .finish_non_exhaustive()
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum ImageState {
-    Loading,
-    Installing(ImageData),
-    Ready(ImagePayload),
-    Failed(String),
-}
+impl StoreHandle for Image {
+    fn from_index(index: Index) -> Self {
+        Self { index }
+    }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct ImagePayload {
-    data: ImageData,
-    snapshot: ImageSnapshot,
-}
-
-impl ImagePayload {
-    fn new(id: u64, data: ImageData) -> Self {
-        let (width, height) = data.dimensions();
-        let pixels = Arc::from(data.pixels().to_vec().into_boxed_slice());
-        Self {
-            data,
-            snapshot: ImageSnapshot {
-                id,
-                width,
-                height,
-                pixels,
-            },
-        }
+    fn index(self) -> Index {
+        self.index
     }
 }
 

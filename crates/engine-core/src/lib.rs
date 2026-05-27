@@ -15,6 +15,7 @@ mod image;
 mod input;
 mod loading;
 mod renderer;
+mod resources;
 mod text;
 mod transform;
 
@@ -41,8 +42,8 @@ pub use loading::{
 pub use renderer::{
     Atlas, AtlasRegion, AtlasRegionRect, Color, GlyphAtlasTexture, HandleKind, ItemId, LayerConfig,
     LayerId, RenderPath, RenderQuad, RenderSprite, RenderStats, RenderTexture, Renderer,
-    RendererConfig, SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter,
-    ViewportConfig,
+    RendererConfig, ResourceStatus, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
+    TextureFilter, ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;

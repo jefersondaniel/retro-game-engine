@@ -58,7 +58,7 @@ pub(crate) fn render_text_quads(
                 glyph_pages,
                 next_glyph_page_id,
                 &font_data,
-                text.font.id(),
+                text.font.debug_id(),
                 text.font_size,
                 ch,
             );
@@ -119,7 +119,7 @@ pub(crate) fn prepare_text_glyphs(
                 glyph_pages,
                 next_glyph_page_id,
                 &font_data,
-                text.font.id(),
+                text.font.debug_id(),
                 text.font_size,
                 ch,
             );

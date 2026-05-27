@@ -51,7 +51,7 @@ impl Game for SpriteAnimation {
 
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let sprite = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(frames[0].clone()),
+            SpriteSource::AtlasRegion(frames[0]),
             SpriteInit::new(layer).position(vec2(256.0, 116.0)),
         )?;
 
@@ -72,9 +72,8 @@ impl Game for SpriteAnimation {
 
             ctx.renderer.update_sprite(
                 self.sprite,
-                SpriteMutation::new().source(SpriteSource::AtlasRegion(
-                    self.frames[self.frame_index].clone(),
-                )),
+                SpriteMutation::new()
+                    .source(SpriteSource::AtlasRegion(self.frames[self.frame_index])),
             )?;
         }
 

@@ -250,12 +250,30 @@ fn load_channels_are_one_shot() {
 }
 
 #[test]
+fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
+    fn assert_handle<T: Copy + Send + Sync + 'static>() {}
+    assert_handle::<Image>();
+    assert_handle::<Sound>();
+    assert_handle::<Font>();
+    assert_handle::<Atlas>();
+    assert_handle::<AtlasRegion>();
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
+    let atlas = renderer.create_atlas(image)?;
+    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let copied = region;
+    assert_eq!(region.debug_id(), copied.debug_id());
+    Ok(())
+}
+
+#[test]
 fn image_loads_are_deduplicated_by_path() {
     let mut assets = Assets::new();
     let channels = assets.load_channels().expect("channels");
     let first = assets.load_image("sprite.png");
     let second = assets.load_image("sprite.png");
-    assert_eq!(first.id(), second.id());
+    assert_eq!(first.debug_id(), second.debug_id());
 
     let requests = channels.requests.try_iter().collect::<Vec<_>>();
     assert_eq!(requests.len(), 1);
@@ -269,7 +287,7 @@ fn sound_loads_are_deduplicated_by_path_and_type() {
     let channels = assets.load_channels().expect("channels");
     let first = assets.load_audio("jump.ogg");
     let second = assets.load_audio("jump.ogg");
-    assert_eq!(first.id(), second.id());
+    assert_eq!(first.debug_id(), second.debug_id());
 
     let requests = channels.requests.try_iter().collect::<Vec<_>>();
     assert_eq!(requests.len(), 1);
@@ -283,12 +301,30 @@ fn font_loads_are_deduplicated_by_path_and_type() {
     let channels = assets.load_channels().expect("channels");
     let first = assets.load_ttf("hud.ttf");
     let second = assets.load_ttf("hud.ttf");
-    assert_eq!(first.id(), second.id());
+    assert_eq!(first.debug_id(), second.debug_id());
 
     let requests = channels.requests.try_iter().collect::<Vec<_>>();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].path, "hud.ttf");
     assert_eq!(requests[0].kind, AssetKind::Font);
+}
+
+#[test]
+fn unloaded_path_backed_image_reloads_with_fresh_generation() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("sprite.png");
+    let first_request = channels.requests.recv().expect("first request");
+
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    renderer.unload_image(image)?;
+    let reloaded = assets.load_image("sprite.png");
+    let second_request = channels.requests.recv().expect("second request");
+
+    assert_ne!(image.debug_id(), reloaded.debug_id());
+    assert_eq!(first_request.path, second_request.path);
+    assert_eq!(second_request.kind, AssetKind::Image);
+    Ok(())
 }
 
 #[test]
@@ -328,7 +364,7 @@ fn play_on_loading_sound_starts_after_install() -> Result<()> {
     let backend = SpyAudioBackend::new();
     let spy = Rc::clone(&backend.state);
     let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
-    audio.play(&sound, PlayParams::default())?;
+    audio.play(sound, PlayParams::default())?;
     assert!(spy.borrow().play_params.is_empty());
 
     channels.completions.send(CompletedLoad {
@@ -355,7 +391,7 @@ fn failed_sound_play_is_silent_no_op() -> Result<()> {
     let backend = SpyAudioBackend::new();
     let spy = Rc::clone(&backend.state);
     let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
-    audio.play(&sound, PlayParams::default())?;
+    audio.play(sound, PlayParams::default())?;
 
     channels
         .completions
@@ -379,7 +415,7 @@ fn stale_audio_group_rejects_play() -> Result<()> {
 
     let error = audio
         .play(
-            &sound,
+            sound,
             PlayParams {
                 group: Some(group),
                 ..PlayParams::default()
@@ -400,7 +436,7 @@ fn looping_play_params_are_retained() -> Result<()> {
         mime: "audio/ogg",
     })?;
     audio.play(
-        &sound,
+        sound,
         PlayParams {
             looping: true,
             ..PlayParams::default()
@@ -488,11 +524,7 @@ fn retained_text_from_loading_font_appears_after_renderer_install() -> Result<()
 
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_text(
-        TextInit::new(font.clone(), layer)
-            .text("Score")
-            .font_size_px(24),
-    )?;
+    renderer.create_text(TextInit::new(font, layer).text("Score").font_size_px(24))?;
     assert!(renderer.render_quads().is_empty());
 
     channels.completions.send(CompletedLoad {
@@ -514,7 +546,7 @@ fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
     let layer = renderer.create_layer(LayerConfig::default())?;
 
     renderer.create_text(
-        TextInit::new(font.clone(), layer)
+        TextInit::new(font, layer)
             .text("AAAA")
             .font_size_px(24)
             .position(vec2(100.0, 20.0))
@@ -522,7 +554,7 @@ fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
     )?;
 
     renderer.create_text(
-        TextInit::new(font.clone(), layer)
+        TextInit::new(font, layer)
             .text("AAAA")
             .font_size_px(24)
             .position(vec2(100.0, 60.0))
@@ -700,7 +732,7 @@ fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
 
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_sprite(SpriteSource::Image(image.clone()), SpriteInit::new(layer))?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
     assert!(renderer.render_sprites().is_empty());
 
     channels.completions.send(CompletedLoad {
@@ -723,7 +755,7 @@ fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_sprite(SpriteSource::Image(image.clone()), SpriteInit::new(layer))?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
     renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
 
     let quads = renderer.render_quads();
@@ -744,11 +776,7 @@ fn text_glyphs_share_final_page_snapshot_across_items() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_text(
-        TextInit::new(font.clone(), layer)
-            .text("AB")
-            .font_size_px(24),
-    )?;
+    renderer.create_text(TextInit::new(font, layer).text("AB").font_size_px(24))?;
     renderer.create_text(TextInit::new(font, layer).text("CD").font_size_px(24))?;
 
     let quads = renderer.render_quads();
@@ -799,10 +827,7 @@ fn atlas_region_from_loading_image_validates_after_prepare() -> Result<()> {
     let layer = renderer.create_layer(LayerConfig::default())?;
     let atlas = renderer.create_atlas(image.clone())?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
-    renderer.create_sprite(
-        SpriteSource::AtlasRegion(region.clone()),
-        SpriteInit::new(layer),
-    )?;
+    renderer.create_sprite(SpriteSource::AtlasRegion(region), SpriteInit::new(layer))?;
 
     assert!(!region.is_ready());
     assert!(renderer.render_sprites().is_empty());
@@ -836,10 +861,7 @@ fn invalid_pending_atlas_region_becomes_stable_failed_region() -> Result<()> {
     let layer = renderer.create_layer(LayerConfig::default())?;
     let atlas = renderer.create_atlas(image.clone())?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(24, 0, 16, 16)?)?;
-    renderer.create_sprite(
-        SpriteSource::AtlasRegion(region.clone()),
-        SpriteInit::new(layer),
-    )?;
+    renderer.create_sprite(SpriteSource::AtlasRegion(region), SpriteInit::new(layer))?;
 
     channels.completions.send(CompletedLoad {
         id: request.id,
@@ -916,12 +938,11 @@ fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
 
     let mut front_init = SpriteInit::new(front);
     front_init.z = -100;
-    let front_item = renderer.create_sprite(SpriteSource::Image(image.clone()), front_init)?;
+    let front_item = renderer.create_sprite(SpriteSource::Image(image), front_init)?;
 
     let mut back_second = SpriteInit::new(back);
     back_second.z = 5;
-    let back_second_item =
-        renderer.create_sprite(SpriteSource::Image(image.clone()), back_second)?;
+    let back_second_item = renderer.create_sprite(SpriteSource::Image(image), back_second)?;
 
     let mut back_first = SpriteInit::new(back);
     back_first.z = 5;
@@ -1005,6 +1026,37 @@ fn stale_layer_transform_returns_stale_handle() -> Result<()> {
         .set_layer_transform(layer, Transform2D::identity())
         .expect_err("destroyed layer should be stale");
     assert!(error.downcast_ref::<StaleHandle>().is_some());
+    Ok(())
+}
+
+#[test]
+fn unloaded_image_rejects_new_sprite_sources() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
+
+    renderer.unload_image(image)?;
+    renderer.unload_image(image)?;
+    let error = renderer
+        .create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))
+        .expect_err("unloaded image should be stale");
+    let stale = error.downcast_ref::<StaleHandle>().expect("stale handle");
+    assert_eq!(stale.kind, HandleKind::Image);
+    Ok(())
+}
+
+#[test]
+fn unloaded_sound_rejects_play() -> Result<()> {
+    let mut audio = Audio::new(AudioConfig::default())?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+
+    audio.unload_sound(sound)?;
+    audio.unload_sound(sound)?;
+    let error = audio
+        .play(sound, PlayParams::default())
+        .expect_err("unloaded sound should be stale");
+    let stale = error.downcast_ref::<StaleHandle>().expect("stale handle");
+    assert_eq!(stale.kind, HandleKind::Sound);
     Ok(())
 }
 
