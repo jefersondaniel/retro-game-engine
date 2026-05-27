@@ -87,13 +87,13 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Revisit when: Adding a full software mixer backend, productizing native/mobile/libretro audio output, expanding streamed music controls beyond loop/volume/stop, or adding custom audio source APIs.
 - Notes: Follow the direct-call audio model in the constitution and guide. Plan `0010` improves `PlayParams` builder ergonomics; plan `0012` adds WAV/MP3 loaders and the shared `Sound` resident/streamed contract, but native/mobile/libretro runtime polish remains tracked separately.
 
-### Browser Audio Resource Bounds and Diagnostics
+### Browser Audio Automation Coverage
 
 - Status: Open
 - Source: [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md)
-- Deferred because: Plan `0012` proves wasm MP3 media-element streaming and Blob URL cleanup, but does not add browser automation for decode/media resource caps or media-element load failure diagnostics.
-- Revisit when: Wasm examples load multiple audio assets concurrently, browser memory pressure becomes visible, or streamed media failures need to settle `Sound` handles with richer `LoadFailed` context.
-- Notes: Cover concurrent `decodeAudioData` limits, aggregate pending encoded bytes, accepted decoded resident bytes, active media element/blob URL caps, per-frame `poll_installs` work, rejected buffer cleanup, and media codec error reporting.
+- Deferred because: Plan `0012` adds wasm audio resource caps, pending media install diagnostics, and Blob URL cleanup, but does not add a browser automation harness that exercises those paths in a real browser.
+- Revisit when: Wasm examples load multiple audio assets concurrently, browser memory pressure becomes visible, or streamed media failures need cross-browser regression coverage.
+- Notes: Exercise concurrent `decodeAudioData` limits, aggregate pending encoded bytes, accepted decoded resident bytes, active media element/blob URL caps, per-frame `poll_installs` work, rejected buffer cleanup, and media codec error reporting under `wasm-bindgen-test` or an equivalent browser test runner.
 
 ### Text Input and IME
 

@@ -513,6 +513,8 @@ Audio uses a retained, direct-call model with store-backed `Sound` handles. The 
 - **Future software mixer** — software mixer in framework Rust code for native / libretro / mobile. It must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; streamed compressed music refill is a deferred extension. Output will be host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`.
 - **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
+`WebAudioBackend` uses backend-internal caps for pending `decodeAudioData` jobs, pending encoded bytes, accepted decoded resident bytes, pending media installs, streamed sounds, Blob-backed stream size, and per-frame install completions. These protect browser memory and frame time without adding game-facing configuration knobs.
+
 A third party can write an `AudioBackend` for a target the framework hasn't seen yet (FMOD, Wwise, AAudio direct, …) and game code doesn't change.
 
 **`AudioConfig` is game-supplied and host-runner-consumed:**
