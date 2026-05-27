@@ -8,6 +8,8 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
+use glam::Vec2;
+
 mod render;
 
 pub(crate) use render::{prepare_text_glyphs, render_text_quads};
@@ -53,6 +55,33 @@ pub struct TextOptions {
     pub filter: TextureFilter,
 }
 
+impl TextOptions {
+    pub fn align(mut self, align: TextAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    pub fn max_width(mut self, max_width: f32) -> Self {
+        self.max_width = Some(max_width);
+        self
+    }
+
+    pub fn no_max_width(mut self) -> Self {
+        self.max_width = None;
+        self
+    }
+
+    pub fn snap(mut self, snap: TextSnap) -> Self {
+        self.snap = snap;
+        self
+    }
+
+    pub fn filter(mut self, filter: TextureFilter) -> Self {
+        self.filter = filter;
+        self
+    }
+}
+
 impl Default for TextOptions {
     fn default() -> Self {
         Self {
@@ -71,23 +100,53 @@ pub struct TextInit {
     pub font_size: u32,
     pub layer: LayerId,
     pub z: i32,
-    pub position: (f32, f32),
+    pub position: Vec2,
     pub color: Color,
     pub options: TextOptions,
 }
 
 impl TextInit {
-    pub fn new(text: impl Into<String>, font: Font, font_size: u32, layer: LayerId) -> Self {
+    pub fn new(font: Font, layer: LayerId) -> Self {
         Self {
-            text: text.into(),
+            text: String::new(),
             font,
-            font_size,
+            font_size: 16,
             layer,
             z: 0,
-            position: (0.0, 0.0),
+            position: Vec2::ZERO,
             color: Color::WHITE,
             options: TextOptions::default(),
         }
+    }
+
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = text.into();
+        self
+    }
+
+    pub fn font_size_px(mut self, font_size: u32) -> Self {
+        self.font_size = font_size;
+        self
+    }
+
+    pub fn z(mut self, z: i32) -> Self {
+        self.z = z;
+        self
+    }
+
+    pub fn position(mut self, position: Vec2) -> Self {
+        self.position = position;
+        self
+    }
+
+    pub fn color(mut self, color: Color) -> Self {
+        self.color = color;
+        self
+    }
+
+    pub fn options(mut self, options: TextOptions) -> Self {
+        self.options = options;
+        self
     }
 }
 
@@ -97,7 +156,7 @@ pub struct TextMutation {
     pub(crate) font: Option<Font>,
     pub(crate) font_size: Option<u32>,
     pub(crate) z: Option<i32>,
-    pub(crate) position: Option<(f32, f32)>,
+    pub(crate) position: Option<Vec2>,
     pub(crate) color: Option<Color>,
     pub(crate) options: Option<TextOptions>,
 }
@@ -107,32 +166,39 @@ impl TextMutation {
         Self::default()
     }
 
-    pub fn set_text(&mut self, text: impl Into<String>) {
+    pub fn text(mut self, text: impl Into<String>) -> Self {
         self.text = Some(text.into());
+        self
     }
 
-    pub fn set_font(&mut self, font: Font) {
+    pub fn font(mut self, font: Font) -> Self {
         self.font = Some(font);
+        self
     }
 
-    pub fn set_font_size(&mut self, font_size: u32) {
+    pub fn font_size_px(mut self, font_size: u32) -> Self {
         self.font_size = Some(font_size);
+        self
     }
 
-    pub fn set_z(&mut self, z: i32) {
+    pub fn z(mut self, z: i32) -> Self {
         self.z = Some(z);
+        self
     }
 
-    pub fn set_position(&mut self, x: f32, y: f32) {
-        self.position = Some((x, y));
+    pub fn position(mut self, position: Vec2) -> Self {
+        self.position = Some(position);
+        self
     }
 
-    pub fn set_color(&mut self, color: Color) {
+    pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self
     }
 
-    pub fn set_options(&mut self, options: TextOptions) {
+    pub fn options(mut self, options: TextOptions) -> Self {
         self.options = Some(options);
+        self
     }
 }
 
@@ -143,7 +209,7 @@ pub(crate) struct TextItem {
     pub(crate) font_size: u32,
     pub(crate) layer: LayerId,
     pub(crate) z: i32,
-    pub(crate) position: (f32, f32),
+    pub(crate) position: Vec2,
     pub(crate) color: Color,
     pub(crate) options: TextOptions,
     pub(crate) insertion_order: u64,

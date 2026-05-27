@@ -25,6 +25,7 @@ anyhow = "1.0"
 engine-core = { path = "crates/engine-core" }
 engine-gl = { path = "crates/engine-gl" }
 fontdue = "0.9"
+glam = { version = "0.30", default-features = false, features = ["std", "scalar-math"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 thiserror = "1.0"
 js-sys = "0.3"

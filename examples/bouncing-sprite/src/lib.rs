@@ -29,8 +29,8 @@ struct BouncingSprite {
     image: Image,
     jump_sound: Sound,
     sprite: ItemId,
-    position: (f32, f32),
-    velocity: (f32, f32),
+    position: Vec2,
+    velocity: Vec2,
     scale: f32,
     speed: f32,
 }
@@ -39,7 +39,7 @@ impl Game for BouncingSprite {
     fn config() -> GameConfig {
         GameConfig {
             title: "Bouncing Sprite",
-            internal_resolution: (WIDTH, HEIGHT),
+            internal_resolution: uvec2(WIDTH, HEIGHT),
             audio: AudioConfig::default(),
             input: InputConfig::new(INPUT_BINDINGS),
         }
@@ -51,19 +51,17 @@ impl Game for BouncingSprite {
         let image = ctx.assets.load_image(SPRITE_PATH);
         let jump_sound = ctx.assets.load_audio(JUMP_SOUND_PATH);
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let mut init = SpriteInit::new(layer);
-        init.position = (48.0, 48.0);
-        init.scale = (1.0, 1.0);
-        let sprite = ctx
-            .renderer
-            .create_sprite(SpriteSource::Image(image.clone()), init)?;
+        let sprite = ctx.renderer.create_sprite(
+            SpriteSource::Image(image.clone()),
+            SpriteInit::new(layer).position(vec2(48.0, 48.0)),
+        )?;
 
         Ok(Self {
             image,
             jump_sound,
             sprite,
-            position: (48.0, 48.0),
-            velocity: (110.0, 82.0),
+            position: vec2(48.0, 48.0),
+            velocity: vec2(110.0, 82.0),
             scale: 1.0,
             speed: 140.0,
         })
@@ -76,44 +74,39 @@ impl Game for BouncingSprite {
             self.speed = if self.speed < 200.0 { 260.0 } else { 140.0 };
         }
 
-        let direction = (
+        let direction = vec2(
             input_axis(ctx, MOVE_LEFT, MOVE_RIGHT),
             input_axis(ctx, MOVE_UP, MOVE_DOWN),
         );
-        if direction != (0.0, 0.0) {
-            let length = (direction.0 * direction.0 + direction.1 * direction.1).sqrt();
-            self.velocity = (
-                direction.0 / length * self.speed,
-                direction.1 / length * self.speed,
-            );
+        if direction != Vec2::ZERO {
+            self.velocity = direction.normalize() * self.speed;
         }
 
         if ctx.input.action(POINTER_TARGET).is_down() {
-            if let Some((x, y)) = ctx.input.pointer().position() {
+            if let Some(position) = ctx.input.pointer().position() {
                 let (sprite_width, sprite_height) = self.image.dimensions().unwrap_or((16, 16));
-                self.position = (
-                    x - sprite_width as f32 * self.scale * 0.5,
-                    y - sprite_height as f32 * self.scale * 0.5,
-                );
+                let sprite_size = vec2(sprite_width as f32, sprite_height as f32);
+                self.position = position - sprite_size * self.scale * 0.5;
             }
         }
 
-        self.position.0 += self.velocity.0 * dt;
-        self.position.1 += self.velocity.1 * dt;
+        self.position += self.velocity * dt;
 
         if let Some((sprite_width, sprite_height)) = self.image.dimensions() {
-            let max_x = WIDTH as f32 - sprite_width as f32 * self.scale;
-            let max_y = HEIGHT as f32 - sprite_height as f32 * self.scale;
+            let max = vec2(
+                WIDTH as f32 - sprite_width as f32 * self.scale,
+                HEIGHT as f32 - sprite_height as f32 * self.scale,
+            );
             let mut bounced = false;
 
-            if self.position.0 <= 0.0 || self.position.0 >= max_x {
-                self.position.0 = self.position.0.clamp(0.0, max_x.max(0.0));
-                self.velocity.0 = -self.velocity.0;
+            if self.position.x <= 0.0 || self.position.x >= max.x {
+                self.position.x = self.position.x.clamp(0.0, max.x.max(0.0));
+                self.velocity.x = -self.velocity.x;
                 bounced = true;
             }
-            if self.position.1 <= 0.0 || self.position.1 >= max_y {
-                self.position.1 = self.position.1.clamp(0.0, max_y.max(0.0));
-                self.velocity.1 = -self.velocity.1;
+            if self.position.y <= 0.0 || self.position.y >= max.y {
+                self.position.y = self.position.y.clamp(0.0, max.y.max(0.0));
+                self.velocity.y = -self.velocity.y;
                 bounced = true;
             }
             if bounced {
@@ -121,10 +114,12 @@ impl Game for BouncingSprite {
             }
         }
 
-        let mut mutation = SpriteMutation::new();
-        mutation.set_position(self.position.0, self.position.1);
-        mutation.set_scale(self.scale);
-        ctx.renderer.update_sprite(self.sprite, mutation)
+        ctx.renderer.update_sprite(
+            self.sprite,
+            SpriteMutation::new()
+                .position(self.position)
+                .scale_uniform(self.scale),
+        )
     }
 }
 

@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 
+use glam::Vec2;
+
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct SampledInputs {
     system: SystemInputSnapshot,
@@ -60,7 +62,7 @@ pub struct ButtonState {
 }
 
 impl ButtonState {
-    pub const fn new(is_down: bool, pressed: bool, released: bool) -> Self {
+    const fn new(is_down: bool, pressed: bool, released: bool) -> Self {
         Self {
             is_down,
             pressed,
@@ -324,22 +326,17 @@ impl Default for InputConfig {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct PointerInputSnapshot {
     is_inside: bool,
-    position: Option<(f32, f32)>,
-    delta: (f32, f32),
+    position: Option<Vec2>,
+    delta: Vec2,
     primary: ButtonState,
 }
 
 impl PointerInputSnapshot {
-    pub fn new(
-        is_inside: bool,
-        position: Option<(f32, f32)>,
-        delta: (f32, f32),
-        primary: ButtonState,
-    ) -> Self {
+    pub fn new(is_inside: bool, position: Option<Vec2>, delta: Vec2, primary: ButtonState) -> Self {
         Self {
             is_inside,
             position: position.filter(|_| is_inside),
-            delta: if is_inside { delta } else { (0.0, 0.0) },
+            delta: if is_inside { delta } else { Vec2::ZERO },
             primary,
         }
     }
@@ -348,11 +345,11 @@ impl PointerInputSnapshot {
         self.is_inside
     }
 
-    pub fn position(&self) -> Option<(f32, f32)> {
+    pub fn position(&self) -> Option<Vec2> {
         self.position
     }
 
-    pub fn delta(&self) -> (f32, f32) {
+    pub fn delta(&self) -> Vec2 {
         self.delta
     }
 

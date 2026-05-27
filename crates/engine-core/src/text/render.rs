@@ -7,6 +7,8 @@
 
 use std::collections::HashMap;
 
+use glam::{vec2, Vec2};
+
 use crate::renderer::{AtlasRegionRect, ItemId, RenderQuad, RenderTexture};
 use crate::text::{
     CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextItem, TextSnap, GLYPH_ATLAS_SIZE,
@@ -39,8 +41,8 @@ pub(crate) fn render_text_quads(
             TextAlign::Center => -line.width * 0.5,
             TextAlign::Right => -line.width,
         };
-        let mut pen_x = text.position.0 + x_offset;
-        let baseline_y = text.position.1 + line_index as f32 * line_height + ascent;
+        let mut pen_x = text.position.x + x_offset;
+        let baseline_y = text.position.y + line_index as f32 * line_height + ascent;
         let mut last = None;
         for ch in line.text.chars() {
             let kerning = last
@@ -64,12 +66,12 @@ pub(crate) fn render_text_quads(
                 let page = glyph_pages[glyph.page_index].texture();
                 let position = snap_position(
                     text.options.snap,
-                    (
+                    vec2(
                         pen_x + glyph.xmin as f32,
                         baseline_y - glyph.ymin as f32 - glyph.height as f32,
                     ),
                 );
-                let size = (glyph.width as f32, glyph.height as f32);
+                let size = vec2(glyph.width as f32, glyph.height as f32);
                 quads.push(RenderQuad {
                     item,
                     texture: RenderTexture::GlyphAtlas {
@@ -87,18 +89,16 @@ pub(crate) fn render_text_quads(
     }
 }
 
-fn quad_positions(
-    position: (f32, f32),
-    size: (f32, f32),
-    transform: Transform2D,
-) -> [(f32, f32); 4] {
-    let (x, y) = position;
-    let (w, h) = size;
+fn quad_positions(position: Vec2, size: Vec2, transform: Transform2D) -> [Vec2; 4] {
+    let x = position.x;
+    let y = position.y;
+    let w = size.x;
+    let h = size.y;
     [
-        transform.transform_point((x, y)),
-        transform.transform_point((x + w, y)),
-        transform.transform_point((x, y + h)),
-        transform.transform_point((x + w, y + h)),
+        transform.transform_point(vec2(x, y)),
+        transform.transform_point(vec2(x + w, y)),
+        transform.transform_point(vec2(x, y + h)),
+        transform.transform_point(vec2(x + w, y + h)),
     ]
 }
 
@@ -127,9 +127,9 @@ pub(crate) fn prepare_text_glyphs(
     }
 }
 
-fn snap_position(snap: TextSnap, position: (f32, f32)) -> (f32, f32) {
+fn snap_position(snap: TextSnap, position: Vec2) -> Vec2 {
     match snap {
-        TextSnap::Auto | TextSnap::Always => (position.0.floor(), position.1.floor()),
+        TextSnap::Auto | TextSnap::Always => position.floor(),
         TextSnap::Never => position,
     }
 }

@@ -31,7 +31,7 @@ struct PlatformScene {
     _hud_layer: LayerId,
     player: ItemId,
     gem: ItemId,
-    position: (f32, f32),
+    position: Vec2,
     time: f32,
 }
 
@@ -39,7 +39,7 @@ impl Game for PlatformScene {
     fn config() -> GameConfig {
         GameConfig {
             title: "Platform Scene",
-            internal_resolution: (WIDTH, HEIGHT),
+            internal_resolution: uvec2(WIDTH, HEIGHT),
             audio: AudioConfig::default(),
             input: InputConfig::new(INPUT_BINDINGS),
         }
@@ -58,37 +58,40 @@ impl Game for PlatformScene {
         let hud_layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
 
         for index in 0..14 {
-            let mut init = SpriteInit::new(world_layer);
-            init.position = (index as f32 * 70.0 - 120.0, 270.0);
-            ctx.renderer
-                .create_sprite(SpriteSource::Image(tile.clone()), init)?;
+            ctx.renderer.create_sprite(
+                SpriteSource::Image(tile.clone()),
+                SpriteInit::new(world_layer).position(vec2(index as f32 * 70.0 - 120.0, 270.0)),
+            )?;
         }
 
-        let mut player_init = SpriteInit::new(world_layer);
-        player_init.position = (160.0, 210.0);
-        player_init.origin = (16.0, 32.0);
-        let player = ctx
-            .renderer
-            .create_sprite(SpriteSource::Image(player_image), player_init)?;
+        let player = ctx.renderer.create_sprite(
+            SpriteSource::Image(player_image),
+            SpriteInit::new(world_layer)
+                .position(vec2(160.0, 210.0))
+                .origin(vec2(16.0, 32.0)),
+        )?;
 
-        let mut gem_init = SpriteInit::new(world_layer);
-        gem_init.position = (420.0, 185.0);
-        gem_init.origin = (9.0, 9.0);
-        gem_init.scale = (1.5, 0.75);
-        let gem = ctx
-            .renderer
-            .create_sprite(SpriteSource::Image(gem_image), gem_init)?;
+        let gem = ctx.renderer.create_sprite(
+            SpriteSource::Image(gem_image),
+            SpriteInit::new(world_layer)
+                .position(vec2(420.0, 185.0))
+                .origin(vec2(9.0, 9.0))
+                .scale(vec2(1.5, 0.75)),
+        )?;
 
-        let mut title = TextInit::new("HUD: arrows move world camera", font, 18, hud_layer);
-        title.position = (16.0, viewport.size.1 as f32 - 32.0);
-        ctx.renderer.create_text(title)?;
+        ctx.renderer.create_text(
+            TextInit::new(font, hud_layer)
+                .text("HUD: arrows move world camera")
+                .font_size_px(18)
+                .position(vec2(16.0, viewport.size.y as f32 - 32.0)),
+        )?;
 
         Ok(Self {
             world_layer,
             _hud_layer: hud_layer,
             player,
             gem,
-            position: (160.0, 210.0),
+            position: vec2(160.0, 210.0),
             time: 0.0,
         })
     }
@@ -97,32 +100,31 @@ impl Game for PlatformScene {
         let dt = ctx.dt.as_secs_f32().min(0.05);
         self.time += dt;
 
-        let velocity = (
+        let velocity = vec2(
             axis(ctx, MOVE_LEFT, MOVE_RIGHT) * 160.0,
             axis(ctx, MOVE_UP, MOVE_DOWN) * 120.0,
         );
-        self.position.0 = (self.position.0 + velocity.0 * dt).clamp(60.0, 720.0);
-        self.position.1 = (self.position.1 + velocity.1 * dt).clamp(160.0, 240.0);
+        self.position += velocity * dt;
+        self.position.x = self.position.x.clamp(60.0, 720.0);
+        self.position.y = self.position.y.clamp(160.0, 240.0);
 
         let viewport = ctx.renderer.viewport();
-        let camera = Transform2D::translation(
-            viewport.size.0 as f32 * 0.5 - self.position.0,
-            viewport.size.1 as f32 * 0.65 - self.position.1,
-        );
+        let camera = Transform2D::translation(vec2(
+            viewport.size.x as f32 * 0.5 - self.position.x,
+            viewport.size.y as f32 * 0.65 - self.position.y,
+        ));
         ctx.renderer.set_layer_transform(self.world_layer, camera)?;
 
-        let mut player = SpriteMutation::new();
-        player.set_position(self.position.0, self.position.1);
-        if velocity.0 < 0.0 {
-            player.set_non_uniform_scale(-1.0, 1.0);
-        } else if velocity.0 > 0.0 {
-            player.set_non_uniform_scale(1.0, 1.0);
+        let mut player = SpriteMutation::new().position(self.position);
+        if velocity.x < 0.0 {
+            player = player.flip_h(true);
+        } else if velocity.x > 0.0 {
+            player = player.flip_h(false);
         }
         ctx.renderer.update_sprite(self.player, player)?;
 
-        let mut gem = SpriteMutation::new();
-        gem.set_rotation(self.time * 1.5);
-        ctx.renderer.update_sprite(self.gem, gem)
+        ctx.renderer
+            .update_sprite(self.gem, SpriteMutation::new().rotation(self.time * 1.5))
     }
 }
 

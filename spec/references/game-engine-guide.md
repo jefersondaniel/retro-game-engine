@@ -92,7 +92,7 @@ pub trait Game: Sized + 'static {
 #[derive(Default)]
 pub struct GameConfig {
     pub title:               &'static str,
-    pub internal_resolution: (u32, u32),
+    pub internal_resolution: UVec2,
     pub audio:               AudioConfig,
     pub input:               InputConfig,
 }
@@ -188,8 +188,8 @@ pub enum PlayerButton { Up, Down, Left, Right, ActionSouth, ActionEast, ActionWe
 pub struct PointerInputSnapshot { /* inside-only logical position + primary button */ }
 impl PointerInputSnapshot {
     pub fn is_inside(&self) -> bool;
-    pub fn position(&self) -> Option<(f32, f32)>;
-    pub fn delta(&self) -> (f32, f32);
+    pub fn position(&self) -> Option<Vec2>;
+    pub fn delta(&self) -> Vec2;
     pub fn primary(&self) -> ButtonState;
 }
 pub enum PointerButton { Primary }
@@ -557,6 +557,14 @@ pub struct PlayParams {
 }
 
 impl Default for PlayParams { /* volume = 1.0, pan = 0.0, pitch = 1.0, looping = false, group = None */ }
+impl PlayParams {
+    pub fn volume(self, volume: f32) -> Self;
+    pub fn pan(self, pan: f32) -> Self;
+    pub fn pitch(self, pitch: f32) -> Self;
+    pub fn group(self, group: AudioGroupId) -> Self;
+    pub fn looped(self) -> Self;
+    pub fn one_shot(self) -> Self;
+}
 ```
 
 Audio handles and APIs:
@@ -573,9 +581,10 @@ let beep: Sound = ctx.audio.create_sound(SoundPayload::Pcm(decoded_pcm))?;
 let p1_voice: AudioGroupId = ctx.audio.create_group()?;
 
 // Play. Works on any handle state — see "Play-on-loading" below.
-let handle: PlaybackHandle = ctx.audio.play(&punch, PlayParams {
-    volume: 1.0, group: Some(p1_voice), ..Default::default()
-})?;
+let handle: PlaybackHandle = ctx.audio.play(
+    &punch,
+    PlayParams::default().volume(1.0).group(p1_voice),
+)?;
 
 // Adjust / stop a single voice.
 ctx.audio.set_params(handle, new_params)?;
@@ -681,7 +690,8 @@ In order:
 4. **Singleton output `Viewport`** — set on `Renderer` at construction. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
 5. **Deterministic ordering** — `(layer.priority, item.z, insertion_order)` triples define draw order. No implicit reordering.
 6. **Single-threaded + libretro friendly** — no thread surprises.
-7. **Clean extension points** — Game-specific features (parallax DSLs, tiled backgrounds, mesh skew, dynamic palettes, .snd archives) are easy to add on top without polluting the core. New file formats are game/helper-facing startup extensions via `Game::loaders()` (or `Assets::register_loader<L>` for custom host runners). New audio targets are host-runner-facing extensions via custom `AudioBackend` impls, leaving game code untouched.
+7. **Readable game-facing APIs** — examples and public constructors prefer named math/domain types (`Vec2`, `UVec2`, `Color`, `AtlasRegionRect`), direct intent methods, clear defaults, and builder-style initialization over anonymous tuples, repeated mutable field assignment, or generic transform calls for common concepts.
+8. **Clean extension points** — Game-specific features (parallax DSLs, tiled backgrounds, mesh skew, dynamic palettes, .snd archives) are easy to add on top without polluting the core. New file formats are game/helper-facing startup extensions via `Game::loaders()` (or `Assets::register_loader<L>` for custom host runners). New audio targets are host-runner-facing extensions via custom `AudioBackend` impls, leaving game code untouched.
 
 ---
 
@@ -766,20 +776,24 @@ Read-only render statistics are observational diagnostics. They can report aggre
 
 ```rust
 // Sprite
-let mut m = SpriteMutation::new();
-m.set_position(100.0, 200.0);
-m.set_scale(1.5);
-m.set_non_uniform_scale(1.5, 1.0);
-m.set_rotation(0.25);
-m.set_origin(16.0, 16.0);
-m.set_color_mod(Color::rgba(255, 200, 200, 255));
-m.set_z(10);                                // within-layer ordering
-renderer.update_sprite(item_id, m)?;
+renderer.update_sprite(
+    item_id,
+    SpriteMutation::new()
+        .position(vec2(100.0, 200.0))
+        .scale_uniform(1.5)
+        .scale(vec2(1.5, 1.0))
+        .rotation(0.25)
+        .origin(vec2(16.0, 16.0))
+        .flip_h(true)
+        .color_mod(Color::rgba(255, 200, 200, 255))
+        .z(10),                              // within-layer ordering
+)?;
 
 // Sprite source swap (e.g. switch to a different palette variant)
-let mut m = SpriteMutation::new();
-m.set_source(SpriteSource::PaletteVariant(team_blue.clone()));
-renderer.update_sprite(item_id, m)?;
+renderer.update_sprite(
+    item_id,
+    SpriteMutation::new().source(SpriteSource::PaletteVariant(team_blue.clone())),
+)?;
 
 // Mesh
 let mut m = MeshMutation::new();
@@ -787,11 +801,13 @@ m.set_vertices(new_vertices);
 renderer.update_mesh(item_id, m)?;
 
 // Text
-let mut m = TextMutation::new();
-m.set_text("New text");
-m.set_font_size(28);
-m.set_color(Color::RED);
-renderer.update_text(item_id, m)?;
+renderer.update_text(
+    item_id,
+    TextMutation::new()
+        .text("New text")
+        .font_size_px(28)
+        .color(Color::RED),
+)?;
 
 // Layer transform (camera, parallax, etc.)
 renderer.set_layer_transform(layer_id, transform)?;
@@ -819,7 +835,7 @@ let walk_a: AtlasRegion = renderer.atlas_region(
 
 let bg_sprite = renderer.create_sprite(
     SpriteSource::AtlasRegion(walk_a),
-    SpriteInit { layer: world_layer, ..Default::default() },
+    SpriteInit::new(world_layer),
 )?;
 ```
 
@@ -843,10 +859,12 @@ pub enum SpriteSource {
 pub struct SpriteInit {
     pub layer:     LayerId,
     pub z:         i32,                 // within-layer order; default 0
-    pub position:  (f32, f32),
-    pub scale:     (f32, f32),
+    pub position:  Vec2,
+    pub scale:     Vec2,
     pub rotation:  f32,
-    pub origin:    (f32, f32),          // source-pixel pivot/origin
+    pub origin:    Vec2,                // source-pixel pivot/origin
+    pub flip_h:    bool,
+    pub flip_v:    bool,
     pub color_mod: Color,
     pub blend:     BlendMode,
     pub clip:      Option<ItemClip>,
@@ -855,18 +873,16 @@ pub struct SpriteInit {
 
 let item = renderer.create_sprite(
     SpriteSource::PaletteVariant(team_red.clone()),
-    SpriteInit {
-        layer:    world_layer,
-        z:        0,
-        position: (200.0, 300.0),
-        ..Default::default()
-    },
+    SpriteInit::new(world_layer)
+        .position(vec2(200.0, 300.0))
+        .origin(vec2(16.0, 16.0))
+        .flip_h(true),
 )?;
 ```
 
 `SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose atlas region is pending or failed, produces nothing for that frame. Once the bytes arrive and any atlas region validates, the sprite draws normally with no further action by the game.
 
-Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` (negative values flip around the origin), apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through `set_position`, `set_scale`/`set_non_uniform_scale`, `set_rotation`, `set_origin`, `set_color_mod`, and `set_source`.
+Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` plus explicit `flip_h` / `flip_v` state around the origin, apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. Negative scale remains valid transform math, but examples use `flip_h` / `flip_v` for facing because that spelling carries intent. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through builder-style methods such as `position`, `scale`, `scale_uniform`, `rotation`, `origin`, `flip_h`, `flip_v`, `color_mod`, `z`, and `source`.
 
 ### 3.5 Viewport & Coordinate Handling
 
@@ -973,23 +989,20 @@ renderer.set_layer_transform(hud_layer,   Transform2D::identity())?;
 // Within world: characters at z=0, sparks/explods at z=100
 let char_item  = renderer.create_sprite(
     SpriteSource::PaletteVariant(char_variant.clone()),
-    SpriteInit { layer: world_layer, z: 0, ..Default::default() },
+    SpriteInit::new(world_layer).z(0),
 )?;
 let spark_item = renderer.create_sprite(
     SpriteSource::Image(spark_image.clone()),
-    SpriteInit { layer: world_layer, z: 100, ..Default::default() },
+    SpriteInit::new(world_layer).z(100),
 )?;
 
 // HUD elements (fixed on screen, drawn above world by layer priority)
-let score_text = renderer.create_text(TextInit {
-    string:    "Score: 999".to_string(),
-    font:      font.clone(),
-    font_size: 24,
-    options:   TextOptions::default(),
-    layer:     hud_layer,
-    z:         0,
-    ..Default::default()
-})?;
+let score_text = renderer.create_text(
+    TextInit::new(font.clone(), hud_layer)
+        .text("Score: 999")
+        .font_size_px(24)
+        .z(0),
+)?;
 ```
 
 **Key points (matching Godot's `RenderingServer`):**
@@ -1048,21 +1061,17 @@ Bitmap fonts are intentionally deferred after the first TTF slice. The TTF imple
 #### Drawing text
 
 ```rust
-let text_item = renderer.create_text(TextInit {
-    text:      "Score: 999".to_string(),
-    font:      hud.clone(),
-    font_size: 24,
-    options:   TextOptions { align: TextAlign::Left, ..Default::default() },
-    layer:     hud_layer,
-    z:         0,
-    position:  (24.0, 24.0),
-    color:     Color::WHITE,
-})?;
+let text_item = renderer.create_text(
+    TextInit::new(hud.clone(), hud_layer)
+        .text("Score: 999")
+        .font_size_px(24)
+        .position(vec2(24.0, 24.0))
+        .color(Color::WHITE)
+        .options(TextOptions::default().align(TextAlign::Left)),
+)?;
 
 // Cheap update — reuses the glyph cache
-let mut m = TextMutation::new();
-m.set_text("K.O.");
-renderer.update_text(text_item, m)?;
+renderer.update_text(text_item, TextMutation::new().text("K.O."))?;
 ```
 
 Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. Atlas padding uses transparent texels with white RGB so filtered glyph edges do not sample black or neighboring glyph coverage.
@@ -1087,12 +1096,11 @@ if self.p1_voice.is_none() {
 
 ```rust
 // Anywhere later (same frame or any later frame): play it.
-let handle: PlaybackHandle = ctx.audio.play(&self.punch, PlayParams {
-    volume: 1.0,
-    pan:    -0.2,
-    group:  self.p1_voice,
-    ..Default::default()
-})?;
+let mut params = PlayParams::default().volume(1.0).pan(-0.2);
+if let Some(group) = self.p1_voice {
+    params = params.group(group);
+}
+let handle: PlaybackHandle = ctx.audio.play(&self.punch, params)?;
 self.active_punches.push(handle);
 ```
 
@@ -1256,7 +1264,7 @@ impl Game for MugenGame {
     fn config() -> GameConfig {
         GameConfig {
             title: "MUGEN-rs",
-            internal_resolution: (320, 240),
+            internal_resolution: uvec2(320, 240),
             audio: AudioConfig { sample_rate: 48_000, channels: 2 },
             input: InputConfig::default(),
         }
@@ -1432,7 +1440,7 @@ pub trait Game: Sized + 'static {
 #[derive(Default)]
 pub struct GameConfig {
     pub title:               &'static str,
-    pub internal_resolution: (u32, u32),
+    pub internal_resolution: UVec2,
     pub audio:               AudioConfig,
     pub input:               InputConfig,
 }
@@ -1540,8 +1548,8 @@ pub enum PlayerButton { Up, Down, Left, Right, ActionSouth, ActionEast, ActionWe
 pub struct PointerInputSnapshot { /* inside-only logical position + primary button */ }
 impl PointerInputSnapshot {
     pub fn is_inside(&self) -> bool;
-    pub fn position(&self) -> Option<(f32, f32)>;
-    pub fn delta(&self) -> (f32, f32);
+    pub fn position(&self) -> Option<Vec2>;
+    pub fn delta(&self) -> Vec2;
     pub fn primary(&self) -> ButtonState;
 }
 pub enum PointerButton { Primary }
@@ -1894,6 +1902,14 @@ pub struct PlayParams {
     pub group:   Option<AudioGroupId>, // default None
 }
 impl Default for PlayParams { /* … */ }
+impl PlayParams {
+    pub fn volume(self, volume: f32) -> Self;
+    pub fn pan(self, pan: f32) -> Self;
+    pub fn pitch(self, pitch: f32) -> Self;
+    pub fn group(self, group: AudioGroupId) -> Self;
+    pub fn looped(self) -> Self;
+    pub fn one_shot(self) -> Self;
+}
 
 /// Sound payload variants. Audio loaders produce `SoundData` wrapping one of
 /// these variants; `Audio::create_sound` accepts a `SoundPayload` directly.
@@ -2296,19 +2312,15 @@ let p2 = renderer.get_or_create_palette_variant(&img, p2_palette, MaskPolicy::In
 
 let p1_item = renderer.create_sprite(
     SpriteSource::PaletteVariant(p1.clone()),
-    SpriteInit {
-        layer: world_layer, z: 0,
-        position: (200.0, 300.0),
-        ..Default::default()
-    },
+    SpriteInit::new(world_layer)
+        .z(0)
+        .position(vec2(200.0, 300.0)),
 )?;
 let p2_item = renderer.create_sprite(
     SpriteSource::PaletteVariant(p2.clone()),
-    SpriteInit {
-        layer: world_layer, z: 0,
-        position: (600.0, 300.0),
-        ..Default::default()
-    },
+    SpriteInit::new(world_layer)
+        .z(0)
+        .position(vec2(600.0, 300.0)),
 )?;
 ```
 
@@ -2487,10 +2499,7 @@ A simpler shape works when each `.snd` entry has been pre-extracted to disk: jus
 ```rust
 // PlaySnd 5000,0 with channel = p1's voice
 if let (Some(punch), Some(group)) = (self.bank.get(&(5000, 0)), self.p1_voice) {
-    let handle = ctx.audio.play(punch, PlayParams {
-        group: Some(group),
-        ..Default::default()
-    })?;
+    let handle = ctx.audio.play(punch, PlayParams::default().group(group))?;
     self.channel_table[ChannelId::P1Voice].active = Some(handle);
 }
 

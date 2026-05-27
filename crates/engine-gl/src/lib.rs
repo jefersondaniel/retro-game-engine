@@ -191,12 +191,12 @@ fn push_quad_vertices(vertices: &mut Vec<f32>, quad: &RenderQuad, texture: &Batc
     let c = quad.color_mod;
     let [top_left, top_right, bottom_left, bottom_right] = quad.positions;
 
-    push_vertex(vertices, top_left.0, top_left.1, u0, v0, c);
-    push_vertex(vertices, top_right.0, top_right.1, u1, v0, c);
-    push_vertex(vertices, bottom_left.0, bottom_left.1, u0, v1, c);
-    push_vertex(vertices, bottom_left.0, bottom_left.1, u0, v1, c);
-    push_vertex(vertices, top_right.0, top_right.1, u1, v0, c);
-    push_vertex(vertices, bottom_right.0, bottom_right.1, u1, v1, c);
+    push_vertex(vertices, top_left.x, top_left.y, u0, v0, c);
+    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c);
+    push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c);
+    push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c);
+    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c);
+    push_vertex(vertices, bottom_right.x, bottom_right.y, u1, v1, c);
 }
 
 fn push_vertex(vertices: &mut Vec<f32>, x: f32, y: f32, u: f32, v: f32, color: Color) {
@@ -208,7 +208,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
-    use engine_core::{AtlasRegionRect, ImageSnapshot, ItemId, RenderTexture};
+    use engine_core::{vec2, AtlasRegionRect, ImageSnapshot, ItemId, RenderTexture};
 
     fn image_quad(id_offset: u64, x: f32) -> RenderQuad {
         image_quad_with(id_offset, x, TextureFilter::Nearest, Color::WHITE)
@@ -227,7 +227,12 @@ mod tests {
                 filter,
             },
             source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
-            positions: [(x, 0.0), (x + 2.0, 0.0), (x, 2.0), (x + 2.0, 2.0)],
+            positions: [
+                vec2(x, 0.0),
+                vec2(x + 2.0, 0.0),
+                vec2(x, 2.0),
+                vec2(x + 2.0, 2.0),
+            ],
             color_mod: color,
         }
     }
@@ -292,9 +297,19 @@ mod tests {
     #[test]
     fn transformed_positions_are_emitted_as_vertex_data_not_batch_keys() {
         let mut first = image_quad(1, 0.0);
-        first.positions = [(0.0, 0.0), (2.0, 1.0), (-1.0, 2.0), (1.0, 3.0)];
+        first.positions = [
+            vec2(0.0, 0.0),
+            vec2(2.0, 1.0),
+            vec2(-1.0, 2.0),
+            vec2(1.0, 3.0),
+        ];
         let mut second = image_quad(1, 4.0);
-        second.positions = [(4.0, 0.0), (6.0, -1.0), (5.0, 2.0), (7.0, 1.0)];
+        second.positions = [
+            vec2(4.0, 0.0),
+            vec2(6.0, -1.0),
+            vec2(5.0, 2.0),
+            vec2(7.0, 1.0),
+        ];
 
         let frame = build_quad_batches(&[first, second], GlCapabilities::fallback());
 

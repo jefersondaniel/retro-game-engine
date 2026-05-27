@@ -218,6 +218,38 @@ impl Default for PlayParams {
     }
 }
 
+impl PlayParams {
+    pub fn volume(mut self, volume: f32) -> Self {
+        self.volume = volume;
+        self
+    }
+
+    pub fn pan(mut self, pan: f32) -> Self {
+        self.pan = pan;
+        self
+    }
+
+    pub fn pitch(mut self, pitch: f32) -> Self {
+        self.pitch = pitch;
+        self
+    }
+
+    pub fn group(mut self, group: AudioGroupId) -> Self {
+        self.group = Some(group);
+        self
+    }
+
+    pub fn looped(mut self) -> Self {
+        self.looping = true;
+        self
+    }
+
+    pub fn one_shot(mut self) -> Self {
+        self.looping = false;
+        self
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BackendSoundId(u64);
 

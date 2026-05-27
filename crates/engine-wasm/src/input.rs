@@ -9,9 +9,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use engine_core::{
-    ButtonState, PlayerButton, PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot,
-    PortableControl, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot,
-    PLAYER_SLOTS,
+    vec2, ButtonState, PlayerButton, PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot,
+    PortableControl, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, UVec2,
+    Vec2, PLAYER_SLOTS,
 };
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
@@ -29,7 +29,7 @@ pub(crate) struct BrowserInput {
 impl BrowserInput {
     pub(crate) fn new(
         canvas: &HtmlCanvasElement,
-        size: (u32, u32),
+        size: UVec2,
         audio_unlock: WebAudioUnlock,
     ) -> anyhow::Result<Self> {
         let html: &HtmlElement = canvas.unchecked_ref();
@@ -191,8 +191,8 @@ struct BrowserInputState {
     pointer_down: bool,
     previous_pointer_down: bool,
     pointer_inside: bool,
-    pointer_position: Option<(f32, f32)>,
-    previous_pointer_position: Option<(f32, f32)>,
+    pointer_position: Option<Vec2>,
+    previous_pointer_position: Option<Vec2>,
 }
 
 impl BrowserInputState {
@@ -231,8 +231,8 @@ impl BrowserInputState {
             None
         };
         let pointer_delta = match (pointer_position, self.previous_pointer_position) {
-            (Some((x, y)), Some((previous_x, previous_y))) => (x - previous_x, y - previous_y),
-            _ => (0.0, 0.0),
+            (Some(position), Some(previous)) => position - previous,
+            _ => Vec2::ZERO,
         };
         let pointer = PointerInputSnapshot::new(
             self.pointer_inside,
@@ -304,8 +304,8 @@ fn key_control(code: &str) -> Option<PortableControl> {
 fn logical_pointer_position(
     event: &PointerEvent,
     canvas: &HtmlCanvasElement,
-    size: (u32, u32),
-) -> Option<(f32, f32)> {
+    size: UVec2,
+) -> Option<Vec2> {
     let rect = canvas.get_bounding_client_rect();
     let width = rect.width();
     let height = rect.height();
@@ -319,9 +319,9 @@ fn logical_pointer_position(
         return None;
     }
 
-    Some((
-        (x / width * size.0 as f64) as f32,
-        (y / height * size.1 as f64) as f32,
+    Some(vec2(
+        (x / width * size.x as f64) as f32,
+        (y / height * size.y as f64) as f32,
     ))
 }
 
@@ -355,12 +355,12 @@ mod tests {
             active_pointer_id: Some(7),
             pointer_down: true,
             pointer_inside: true,
-            pointer_position: Some((32.0, 48.0)),
+            pointer_position: Some(vec2(32.0, 48.0)),
             ..BrowserInputState::default()
         };
 
         let pressed = state.sample();
-        assert_eq!(pressed.pointer().position(), Some((32.0, 48.0)));
+        assert_eq!(pressed.pointer().position(), Some(vec2(32.0, 48.0)));
         assert!(pressed.pointer().primary().pressed());
 
         state.active_pointer_id = None;
@@ -395,7 +395,7 @@ mod tests {
         state.controls_down.insert(control);
         state.pointer_down = true;
         state.pointer_inside = true;
-        state.pointer_position = Some((10.0, 20.0));
+        state.pointer_position = Some(vec2(10.0, 20.0));
         let pressed = state.sample();
         assert!(pressed.players().player0().action_south().pressed());
         assert!(pressed.pointer().primary().pressed());

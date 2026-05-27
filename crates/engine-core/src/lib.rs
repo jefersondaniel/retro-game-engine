@@ -26,6 +26,7 @@ pub use audio::{
 pub use effects::HostEffect;
 pub use font::{Font, FontData, TtfFontData};
 pub use game::{FrameContext, Game, GameConfig, Result};
+pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
     ActionInputSnapshot, ButtonState, InputBinding, InputConfig, InputResolver, PlayerButton,

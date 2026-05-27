@@ -6,6 +6,8 @@
 
 use std::time::Duration;
 
+use glam::UVec2;
+
 use crate::{
     Assets, Audio, AudioConfig, HostEffect, InputConfig, RenderStats, Renderer, SampledInputs,
 };
@@ -33,7 +35,7 @@ pub trait Game: Sized + 'static {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameConfig {
     pub title: &'static str,
-    pub internal_resolution: (u32, u32),
+    pub internal_resolution: UVec2,
     pub audio: AudioConfig,
     pub input: InputConfig,
 }
@@ -42,7 +44,7 @@ impl Default for GameConfig {
     fn default() -> Self {
         Self {
             title: "retro-game-engine",
-            internal_resolution: (640, 480),
+            internal_resolution: UVec2::new(640, 480),
             audio: AudioConfig::default(),
             input: InputConfig::default(),
         }

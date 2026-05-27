@@ -10,11 +10,18 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, Weak};
 
+use glam::{vec2, UVec2, Vec2};
+
 use crate::text::{
     prepare_text_glyphs, render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
     TextItem, TextMutation,
 };
 use crate::{Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontData};
+
+mod sprite;
+
+use sprite::{sprite_quad_positions, Sprite};
+pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 
 #[derive(Clone)]
 pub struct Atlas {
@@ -220,93 +227,13 @@ impl Default for LayerConfig {
 }
 
 #[derive(Debug, Clone)]
-pub enum SpriteSource {
-    Image(Image),
-    AtlasRegion(AtlasRegion),
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SpriteInit {
-    pub layer: LayerId,
-    pub z: i32,
-    pub position: (f32, f32),
-    pub scale: (f32, f32),
-    pub rotation: f32,
-    pub origin: (f32, f32),
-    pub color_mod: Color,
-}
-
-impl SpriteInit {
-    pub fn new(layer: LayerId) -> Self {
-        Self {
-            layer,
-            z: 0,
-            position: (0.0, 0.0),
-            scale: (1.0, 1.0),
-            rotation: 0.0,
-            origin: (0.0, 0.0),
-            color_mod: Color::WHITE,
-        }
-    }
-}
-
-#[derive(Debug, Default, Clone)]
-pub struct SpriteMutation {
-    source: Option<SpriteSource>,
-    z: Option<i32>,
-    position: Option<(f32, f32)>,
-    scale: Option<(f32, f32)>,
-    rotation: Option<f32>,
-    origin: Option<(f32, f32)>,
-    color_mod: Option<Color>,
-}
-
-impl SpriteMutation {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn set_source(&mut self, source: SpriteSource) {
-        self.source = Some(source);
-    }
-
-    pub fn set_z(&mut self, z: i32) {
-        self.z = Some(z);
-    }
-
-    pub fn set_position(&mut self, x: f32, y: f32) {
-        self.position = Some((x, y));
-    }
-
-    pub fn set_scale(&mut self, scale: f32) {
-        self.scale = Some((scale, scale));
-    }
-
-    pub fn set_non_uniform_scale(&mut self, x: f32, y: f32) {
-        self.scale = Some((x, y));
-    }
-
-    pub fn set_rotation(&mut self, radians: f32) {
-        self.rotation = Some(radians);
-    }
-
-    pub fn set_origin(&mut self, x: f32, y: f32) {
-        self.origin = Some((x, y));
-    }
-
-    pub fn set_color_mod(&mut self, color: Color) {
-        self.color_mod = Some(color);
-    }
-}
-
-#[derive(Debug, Clone)]
 pub struct RenderSprite {
     pub item: ItemId,
     pub image: Image,
     pub image_data: ImageData,
     pub source_rect: AtlasRegionRect,
-    pub position: (f32, f32),
-    pub size: (f32, f32),
+    pub position: Vec2,
+    pub size: Vec2,
     pub color_mod: Color,
 }
 
@@ -315,7 +242,7 @@ pub struct RenderQuad {
     pub item: ItemId,
     pub texture: RenderTexture,
     pub source_rect: AtlasRegionRect,
-    pub positions: [(f32, f32); 4],
+    pub positions: [Vec2; 4],
     pub color_mod: Color,
 }
 
@@ -506,20 +433,8 @@ impl Renderer {
         self.next_item_id += 1;
         let insertion_order = self.next_insertion_order;
         self.next_insertion_order += 1;
-        self.sprites.insert(
-            id,
-            Sprite {
-                source,
-                layer: init.layer,
-                z: init.z,
-                position: init.position,
-                scale: init.scale,
-                rotation: init.rotation,
-                origin: init.origin,
-                color_mod: init.color_mod,
-                insertion_order,
-            },
-        );
+        self.sprites
+            .insert(id, Sprite::from_init(source, init, insertion_order));
         self.render_order_dirty = true;
         Ok(id)
     }
@@ -548,6 +463,12 @@ impl Renderer {
         }
         if let Some(origin) = mutation.origin {
             sprite.origin = origin;
+        }
+        if let Some(flip_h) = mutation.flip_h {
+            sprite.flip_h = flip_h;
+        }
+        if let Some(flip_v) = mutation.flip_v {
+            sprite.flip_v = flip_v;
         }
         if let Some(color_mod) = mutation.color_mod {
             sprite.color_mod = color_mod;
@@ -669,10 +590,8 @@ impl Renderer {
                         image_data,
                         source_rect,
                         position: sprite.position,
-                        size: (
-                            source_rect.width as f32 * sprite.scale.0,
-                            source_rect.height as f32 * sprite.scale.1,
-                        ),
+                        size: vec2(source_rect.width as f32, source_rect.height as f32)
+                            * sprite.effective_scale(),
                         color_mod: sprite.color_mod,
                     },
                 ))
@@ -869,39 +788,6 @@ struct Layer {
     transform: Transform2D,
 }
 
-#[derive(Debug, Clone)]
-struct Sprite {
-    source: SpriteSource,
-    layer: LayerId,
-    z: i32,
-    position: (f32, f32),
-    scale: (f32, f32),
-    rotation: f32,
-    origin: (f32, f32),
-    color_mod: Color,
-    insertion_order: u64,
-}
-
-fn sprite_quad_positions(
-    sprite: &Sprite,
-    source_rect: AtlasRegionRect,
-    layer_transform: Transform2D,
-) -> [(f32, f32); 4] {
-    let local = Transform2D::translation(sprite.position.0, sprite.position.1)
-        * Transform2D::rotation(sprite.rotation)
-        * Transform2D::scale(sprite.scale.0, sprite.scale.1)
-        * Transform2D::translation(-sprite.origin.0, -sprite.origin.1);
-    let transform = layer_transform * local;
-    let w = source_rect.width as f32;
-    let h = source_rect.height as f32;
-    [
-        transform.transform_point((0.0, 0.0)),
-        transform.transform_point((w, 0.0)),
-        transform.transform_point((0.0, h)),
-        transform.transform_point((w, h)),
-    ]
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RendererConfig {
     pub viewport: ViewportConfig,
@@ -919,12 +805,14 @@ impl Default for RendererConfig {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewportConfig {
-    pub size: (u32, u32),
+    pub size: UVec2,
 }
 
 impl Default for ViewportConfig {
     fn default() -> Self {
-        Self { size: (640, 480) }
+        Self {
+            size: UVec2::new(640, 480),
+        }
     }
 }
 

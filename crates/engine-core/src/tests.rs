@@ -190,13 +190,13 @@ fn player_slots_are_bounded() {
 fn pointer_snapshot_clears_outside_position_and_delta() {
     let pointer = PointerInputSnapshot::new(
         false,
-        Some((10.0, 20.0)),
-        (3.0, 4.0),
+        Some(vec2(10.0, 20.0)),
+        vec2(3.0, 4.0),
         ButtonState::from_down_transition(true, false),
     );
     assert!(!pointer.is_inside());
     assert_eq!(pointer.position(), None);
-    assert_eq!(pointer.delta(), (0.0, 0.0));
+    assert_eq!(pointer.delta(), Vec2::ZERO);
     assert!(pointer.primary().released());
 }
 
@@ -411,6 +411,27 @@ fn looping_play_params_are_retained() -> Result<()> {
 }
 
 #[test]
+fn play_params_builders_set_intent_without_allocations() -> Result<()> {
+    let mut audio = Audio::new(AudioConfig::default())?;
+    let group = audio.create_group()?;
+    let params = PlayParams::default()
+        .volume(0.5)
+        .pan(-0.25)
+        .pitch(1.25)
+        .group(group)
+        .looped()
+        .one_shot();
+
+    assert_eq!(params.volume, 0.5);
+    assert_eq!(params.pan, -0.25);
+    assert_eq!(params.pitch, 1.25);
+    assert_eq!(params.group, Some(group));
+    assert!(!params.looping);
+    assert!(!std::mem::needs_drop::<PlayParams>());
+    Ok(())
+}
+
+#[test]
 fn failed_load_marks_image_failed() -> Result<()> {
     let mut assets = Assets::new();
     let channels = assets.load_channels().expect("channels");
@@ -467,7 +488,11 @@ fn retained_text_from_loading_font_appears_after_renderer_install() -> Result<()
 
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_text(TextInit::new("Score", font.clone(), 24, layer))?;
+    renderer.create_text(
+        TextInit::new(font.clone(), layer)
+            .text("Score")
+            .font_size_px(24),
+    )?;
     assert!(renderer.render_quads().is_empty());
 
     channels.completions.send(CompletedLoad {
@@ -488,24 +513,33 @@ fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
 
-    let mut left = TextInit::new("AAAA", font.clone(), 24, layer);
-    left.position = (100.0, 20.0);
-    left.options.align = TextAlign::Left;
-    renderer.create_text(left)?;
+    renderer.create_text(
+        TextInit::new(font.clone(), layer)
+            .text("AAAA")
+            .font_size_px(24)
+            .position(vec2(100.0, 20.0))
+            .options(TextOptions::default().align(TextAlign::Left)),
+    )?;
 
-    let mut center = TextInit::new("AAAA", font.clone(), 24, layer);
-    center.position = (100.0, 60.0);
-    center.options.align = TextAlign::Center;
-    renderer.create_text(center)?;
+    renderer.create_text(
+        TextInit::new(font.clone(), layer)
+            .text("AAAA")
+            .font_size_px(24)
+            .position(vec2(100.0, 60.0))
+            .options(TextOptions::default().align(TextAlign::Center)),
+    )?;
 
-    let mut right = TextInit::new("AAAA", font, 24, layer);
-    right.position = (100.0, 100.0);
-    right.options.align = TextAlign::Right;
-    renderer.create_text(right)?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text("AAAA")
+            .font_size_px(24)
+            .position(vec2(100.0, 100.0))
+            .options(TextOptions::default().align(TextAlign::Right)),
+    )?;
 
     let quads = renderer.render_quads();
-    assert!(quads[0].positions[0].0 > quads[4].positions[0].0);
-    assert!(quads[4].positions[0].0 > quads[8].positions[0].0);
+    assert!(quads[0].positions[0].x > quads[4].positions[0].x);
+    assert!(quads[4].positions[0].x > quads[8].positions[0].x);
     Ok(())
 }
 
@@ -514,13 +548,16 @@ fn text_max_width_wraps_at_whitespace() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    let mut init = TextInit::new("AAAA AAAA", font, 24, layer);
-    init.options.max_width = Some(1.0);
-    renderer.create_text(init)?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text("AAAA AAAA")
+            .font_size_px(24)
+            .options(TextOptions::default().max_width(1.0)),
+    )?;
 
     let quads = renderer.render_quads();
-    let first_y = quads[0].positions[0].1;
-    assert!(quads.iter().any(|quad| quad.positions[0].1 > first_y));
+    let first_y = quads[0].positions[0].y;
+    assert!(quads.iter().any(|quad| quad.positions[0].y > first_y));
     Ok(())
 }
 
@@ -536,7 +573,7 @@ fn text_filter_option_flows_to_glyph_quads_and_mutates() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    let item = renderer.create_text(TextInit::new("A", font, 24, layer))?;
+    let item = renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
 
     let quads = renderer.render_quads();
     let RenderTexture::GlyphAtlas { filter, .. } = quads[0].texture else {
@@ -544,11 +581,8 @@ fn text_filter_option_flows_to_glyph_quads_and_mutates() -> Result<()> {
     };
     assert_eq!(filter, TextureFilter::Nearest);
 
-    let mut mutation = TextMutation::new();
-    mutation.set_options(TextOptions {
-        filter: TextureFilter::Linear,
-        ..Default::default()
-    });
+    let mutation =
+        TextMutation::new().options(TextOptions::default().filter(TextureFilter::Linear));
     renderer.update_text(item, mutation)?;
 
     let quads = renderer.render_quads();
@@ -561,22 +595,25 @@ fn text_filter_option_flows_to_glyph_quads_and_mutates() -> Result<()> {
 
 #[test]
 fn text_snap_auto_floors_extracted_glyph_origins() -> Result<()> {
-    fn first_quad_position(snap: TextSnap) -> Result<(f32, f32)> {
+    fn first_quad_position(snap: TextSnap) -> Result<Vec2> {
         let mut renderer = Renderer::new(RendererConfig::default())?;
         let font = renderer.create_ttf_font(kenney_ttf())?;
         let layer = renderer.create_layer(LayerConfig::default())?;
-        let mut init = TextInit::new("A", font, 24, layer);
-        init.position = (12.75, 19.25);
-        init.options.snap = snap;
-        renderer.create_text(init)?;
+        renderer.create_text(
+            TextInit::new(font, layer)
+                .text("A")
+                .font_size_px(24)
+                .position(vec2(12.75, 19.25))
+                .options(TextOptions::default().snap(snap)),
+        )?;
         Ok(renderer.render_quads()[0].positions[0])
     }
 
     let unsnapped = first_quad_position(TextSnap::Never)?;
     let snapped = first_quad_position(TextSnap::Auto)?;
 
-    assert_approx_eq(snapped.0, unsnapped.0.floor());
-    assert_approx_eq(snapped.1, unsnapped.1.floor());
+    assert_approx_eq(snapped.x, unsnapped.x.floor());
+    assert_approx_eq(snapped.y, unsnapped.y.floor());
     Ok(())
 }
 
@@ -595,20 +632,26 @@ fn text_kerning_uses_available_font_pairs_in_measurement_and_placement() -> Resu
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(font_data)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    let mut init = TextInit::new(format!("{left}{right}"), font, font_size, layer);
-    init.position = (100.0, 20.0);
-    init.options.align = TextAlign::Center;
-    init.options.snap = TextSnap::Never;
-    renderer.create_text(init)?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text(format!("{left}{right}"))
+            .font_size_px(font_size)
+            .position(vec2(100.0, 20.0))
+            .options(
+                TextOptions::default()
+                    .align(TextAlign::Center)
+                    .snap(TextSnap::Never),
+            ),
+    )?;
 
     let quads = renderer.render_quads();
     assert_eq!(quads.len(), 2);
     assert_approx_eq(
-        quads[0].positions[0].0,
+        quads[0].positions[0].x,
         100.0 - expected_width * 0.5 + left_metrics.xmin as f32,
     );
     assert_approx_eq(
-        quads[1].positions[0].0 - quads[0].positions[0].0,
+        quads[1].positions[0].x - quads[0].positions[0].x,
         expected_delta,
     );
     Ok(())
@@ -619,7 +662,7 @@ fn glyph_atlas_leaves_padding_around_glyphs() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_text(TextInit::new("A", font, 24, layer))?;
+    renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
 
     let quads = renderer.render_quads();
     assert_eq!(quads.len(), 1);
@@ -633,7 +676,7 @@ fn glyph_atlas_padding_is_transparent_white() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_text(TextInit::new("A", font, 24, layer))?;
+    renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
 
     let quads = renderer.render_quads();
     let RenderTexture::GlyphAtlas { page, .. } = &quads[0].texture else {
@@ -701,8 +744,12 @@ fn text_glyphs_share_final_page_snapshot_across_items() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_text(TextInit::new("AB", font.clone(), 24, layer))?;
-    renderer.create_text(TextInit::new("CD", font, 24, layer))?;
+    renderer.create_text(
+        TextInit::new(font.clone(), layer)
+            .text("AB")
+            .font_size_px(24),
+    )?;
+    renderer.create_text(TextInit::new(font, layer).text("CD").font_size_px(24))?;
 
     let quads = renderer.render_quads();
     assert!(quads.len() >= 4);
@@ -774,7 +821,7 @@ fn atlas_region_from_loading_image_validates_after_prepare() -> Result<()> {
     let sprites = renderer.render_sprites();
     assert_eq!(sprites.len(), 1);
     assert_eq!(sprites[0].source_rect, AtlasRegionRect::new(16, 0, 16, 16)?);
-    assert_eq!(sprites[0].size, (16.0, 16.0));
+    assert_eq!(sprites[0].size, vec2(16.0, 16.0));
     Ok(())
 }
 
@@ -849,9 +896,10 @@ fn sprite_source_mutates_between_atlas_regions() -> Result<()> {
     let second = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
     let item = renderer.create_sprite(SpriteSource::AtlasRegion(first), SpriteInit::new(layer))?;
 
-    let mut mutation = SpriteMutation::new();
-    mutation.set_source(SpriteSource::AtlasRegion(second));
-    renderer.update_sprite(item, mutation)?;
+    renderer.update_sprite(
+        item,
+        SpriteMutation::new().source(SpriteSource::AtlasRegion(second)),
+    )?;
 
     let sprites = renderer.render_sprites();
     assert_eq!(sprites.len(), 1);
@@ -889,25 +937,62 @@ fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
 #[test]
 fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig {
-        viewport: ViewportConfig { size: (320, 240) },
+        viewport: ViewportConfig {
+            size: uvec2(320, 240),
+        },
         ..RendererConfig::default()
     })?;
-    assert_eq!(renderer.viewport().size, (320, 240));
+    assert_eq!(renderer.viewport().size, uvec2(320, 240));
     let layer = renderer.create_layer(LayerConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(10, 20, vec![255; 10 * 20 * 4])?)?;
-    let mut init = SpriteInit::new(layer);
-    init.position = (100.0, 50.0);
-    init.scale = (-2.0, 3.0);
-    init.origin = (5.0, 10.0);
+    let init = SpriteInit::new(layer)
+        .position(vec2(100.0, 50.0))
+        .scale(vec2(-2.0, 3.0))
+        .origin(vec2(5.0, 10.0));
     let item = renderer.create_sprite(SpriteSource::Image(image), init)?;
-    renderer.set_layer_transform(layer, Transform2D::translation(10.0, 1.0))?;
+    renderer.set_layer_transform(layer, Transform2D::translation(vec2(10.0, 1.0)))?;
 
     let quads = renderer.render_quads();
 
     assert_eq!(quads[0].item, item);
-    assert_eq!(quads[0].positions[0], (120.0, 21.0));
-    assert_eq!(quads[0].positions[1], (100.0, 21.0));
-    assert_eq!(quads[0].positions[2], (120.0, 81.0));
+    assert_eq!(quads[0].positions[0], vec2(120.0, 21.0));
+    assert_eq!(quads[0].positions[1], vec2(100.0, 21.0));
+    assert_eq!(quads[0].positions[2], vec2(120.0, 81.0));
+    Ok(())
+}
+
+#[test]
+fn sprite_builders_and_flip_state_are_extracted() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(10, 20, vec![255; 10 * 20 * 4])?)?;
+
+    let item = renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .position(vec2(100.0, 50.0))
+            .scale_uniform(2.0)
+            .origin(vec2(5.0, 10.0))
+            .flip_h(true),
+    )?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads[0].item, item);
+    assert_eq!(quads[0].positions[0], vec2(110.0, 30.0));
+    assert_eq!(quads[0].positions[1], vec2(90.0, 30.0));
+
+    renderer.update_sprite(
+        item,
+        SpriteMutation::new()
+            .position(vec2(120.0, 60.0))
+            .scale(vec2(1.0, 1.0))
+            .flip_h(false)
+            .flip_v(true),
+    )?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads[0].positions[0], vec2(115.0, 70.0));
+    assert_eq!(quads[0].positions[2], vec2(115.0, 50.0));
     Ok(())
 }
 

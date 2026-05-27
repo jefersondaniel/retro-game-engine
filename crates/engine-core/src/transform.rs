@@ -8,6 +8,8 @@
 
 use std::ops::Mul;
 
+use glam::{vec2, Vec2};
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform2D {
     pub m11: f32,
@@ -30,20 +32,24 @@ impl Transform2D {
         }
     }
 
-    pub const fn translation(x: f32, y: f32) -> Self {
+    pub const fn translation(offset: Vec2) -> Self {
         Self {
-            tx: x,
-            ty: y,
+            tx: offset.x,
+            ty: offset.y,
             ..Self::identity()
         }
     }
 
-    pub const fn scale(x: f32, y: f32) -> Self {
+    pub const fn scale(scale: Vec2) -> Self {
         Self {
-            m11: x,
-            m22: y,
+            m11: scale.x,
+            m22: scale.y,
             ..Self::identity()
         }
+    }
+
+    pub const fn scale_uniform(scale: f32) -> Self {
+        Self::scale(Vec2::splat(scale))
     }
 
     pub fn rotation(radians: f32) -> Self {
@@ -58,10 +64,10 @@ impl Transform2D {
         }
     }
 
-    pub fn transform_point(self, point: (f32, f32)) -> (f32, f32) {
-        (
-            point.0 * self.m11 + point.1 * self.m21 + self.tx,
-            point.0 * self.m12 + point.1 * self.m22 + self.ty,
+    pub fn transform_point(self, point: Vec2) -> Vec2 {
+        vec2(
+            point.x * self.m11 + point.y * self.m21 + self.tx,
+            point.x * self.m12 + point.y * self.m22 + self.ty,
         )
     }
 }
@@ -91,13 +97,13 @@ impl Mul for Transform2D {
 mod tests {
     use super::*;
 
-    fn assert_point_close(actual: (f32, f32), expected: (f32, f32)) {
+    fn assert_point_close(actual: Vec2, expected: Vec2) {
         assert!(
-            (actual.0 - expected.0).abs() < 0.0001,
+            (actual.x - expected.x).abs() < 0.0001,
             "x: {actual:?} != {expected:?}"
         );
         assert!(
-            (actual.1 - expected.1).abs() < 0.0001,
+            (actual.y - expected.y).abs() < 0.0001,
             "y: {actual:?} != {expected:?}"
         );
     }
@@ -105,27 +111,34 @@ mod tests {
     #[test]
     fn identity_translation_scale_and_y_down_rotation() {
         assert_eq!(
-            Transform2D::identity().transform_point((2.0, 3.0)),
-            (2.0, 3.0)
+            Transform2D::identity().transform_point(vec2(2.0, 3.0)),
+            vec2(2.0, 3.0)
         );
         assert_eq!(
-            Transform2D::translation(5.0, -1.0).transform_point((2.0, 3.0)),
-            (7.0, 2.0)
+            Transform2D::translation(vec2(5.0, -1.0)).transform_point(vec2(2.0, 3.0)),
+            vec2(7.0, 2.0)
         );
         assert_eq!(
-            Transform2D::scale(2.0, 3.0).transform_point((2.0, 3.0)),
-            (4.0, 9.0)
+            Transform2D::scale(vec2(2.0, 3.0)).transform_point(vec2(2.0, 3.0)),
+            vec2(4.0, 9.0)
+        );
+        assert_eq!(
+            Transform2D::scale_uniform(2.0).transform_point(vec2(2.0, 3.0)),
+            vec2(4.0, 6.0)
         );
         assert_point_close(
-            Transform2D::rotation(std::f32::consts::FRAC_PI_2).transform_point((1.0, 0.0)),
-            (0.0, 1.0),
+            Transform2D::rotation(std::f32::consts::FRAC_PI_2).transform_point(vec2(1.0, 0.0)),
+            vec2(0.0, 1.0),
         );
     }
 
     #[test]
     fn parent_child_composition_applies_child_first() {
-        let parent = Transform2D::translation(10.0, 0.0);
-        let child = Transform2D::scale(2.0, 2.0);
-        assert_eq!((parent * child).transform_point((3.0, 4.0)), (16.0, 8.0));
+        let parent = Transform2D::translation(vec2(10.0, 0.0));
+        let child = Transform2D::scale_uniform(2.0);
+        assert_eq!(
+            (parent * child).transform_point(vec2(3.0, 4.0)),
+            vec2(16.0, 8.0)
+        );
     }
 }

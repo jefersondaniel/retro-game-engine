@@ -77,7 +77,7 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md)
 - Deferred because: The asset-backed sprite plan intentionally avoided audio while proving image loading and rendering.
 - Revisit when: Adding an audio playback example, software mixer backend, WebAudio backend, or asset-backed sound loading.
-- Notes: Follow the direct-call audio model in the constitution and guide.
+- Notes: Follow the direct-call audio model in the constitution and guide. Plan `0010` improves `PlayParams` builder ergonomics only; backend/runtime playback coverage remains tracked here.
 
 ### Text Input and IME
 

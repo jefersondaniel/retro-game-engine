@@ -21,7 +21,7 @@ impl Game for TextHud {
     fn config() -> GameConfig {
         GameConfig {
             title: "Text HUD",
-            internal_resolution: (WIDTH, HEIGHT),
+            internal_resolution: uvec2(WIDTH, HEIGHT),
             audio: AudioConfig::default(),
             input: InputConfig::default(),
         }
@@ -33,26 +33,27 @@ impl Game for TextHud {
         let font = ctx.assets.load_ttf(FONT_PATH);
         let hud_layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
 
-        let mut score_init = TextInit::new("Score: 0000", font.clone(), 32, hud_layer);
-        score_init.position = (24.0, 24.0);
-        score_init.color = Color::rgb(1.0, 0.92, 0.42);
-        let score_text = ctx.renderer.create_text(score_init)?;
+        let score_text = ctx.renderer.create_text(
+            TextInit::new(font.clone(), hud_layer)
+                .text("Score: 0000")
+                .font_size_px(32)
+                .position(vec2(24.0, 24.0))
+                .color(Color::rgb(1.0, 0.92, 0.42)),
+        )?;
 
-        let mut prompt_init = TextInit::new(
-            "TTF glyphs are cached into reusable atlas pages.",
-            font,
-            20,
-            hud_layer,
-        );
-        prompt_init.position = (WIDTH as f32 * 0.5, 92.0);
-        prompt_init.color = Color::rgb(0.72, 0.86, 1.0);
-        prompt_init.options = TextOptions {
-            align: TextAlign::Center,
-            max_width: Some(420.0),
-            filter: TextureFilter::Nearest,
-            ..Default::default()
-        };
-        let prompt_text = ctx.renderer.create_text(prompt_init)?;
+        let prompt_text = ctx.renderer.create_text(
+            TextInit::new(font, hud_layer)
+                .text("TTF glyphs are cached into reusable atlas pages.")
+                .font_size_px(20)
+                .position(vec2(WIDTH as f32 * 0.5, 92.0))
+                .color(Color::rgb(0.72, 0.86, 1.0))
+                .options(
+                    TextOptions::default()
+                        .align(TextAlign::Center)
+                        .max_width(420.0)
+                        .filter(TextureFilter::Nearest),
+                ),
+        )?;
 
         Ok(Self {
             score_text,
@@ -68,15 +69,18 @@ impl Game for TextHud {
             self.elapsed = Duration::ZERO;
             self.score = self.score.wrapping_add(25);
 
-            let mut score = TextMutation::new();
-            score.set_text(format!("Score: {:04}", self.score % 10_000));
-            ctx.renderer.update_text(self.score_text, score)?;
+            ctx.renderer.update_text(
+                self.score_text,
+                TextMutation::new().text(format!("Score: {:04}", self.score % 10_000)),
+            )?;
         }
 
         if ctx.frame == 180 {
-            let mut prompt = TextMutation::new();
-            prompt.set_text("The same retained text item updates without reloading the font.");
-            ctx.renderer.update_text(self.prompt_text, prompt)?;
+            ctx.renderer.update_text(
+                self.prompt_text,
+                TextMutation::new()
+                    .text("The same retained text item updates without reloading the font."),
+            )?;
         }
 
         Ok(())

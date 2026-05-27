@@ -30,7 +30,7 @@ impl Game for SpriteAnimation {
     fn config() -> GameConfig {
         GameConfig {
             title: "Sprite Animation",
-            internal_resolution: (WIDTH, HEIGHT),
+            internal_resolution: uvec2(WIDTH, HEIGHT),
             audio: AudioConfig::default(),
             input: InputConfig::default(),
         }
@@ -50,12 +50,10 @@ impl Game for SpriteAnimation {
             .collect::<anyhow::Result<Vec<_>>>()?;
 
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let mut init = SpriteInit::new(layer);
-        init.position = (256.0, 116.0);
-        init.scale = (1.0, 1.0);
-        let sprite = ctx
-            .renderer
-            .create_sprite(SpriteSource::AtlasRegion(frames[0].clone()), init)?;
+        let sprite = ctx.renderer.create_sprite(
+            SpriteSource::AtlasRegion(frames[0].clone()),
+            SpriteInit::new(layer).position(vec2(256.0, 116.0)),
+        )?;
 
         Ok(Self {
             _atlas: atlas,
@@ -72,11 +70,12 @@ impl Game for SpriteAnimation {
             self.frame_time = Duration::ZERO;
             self.frame_index = (self.frame_index + 1) % self.frames.len();
 
-            let mut mutation = SpriteMutation::new();
-            mutation.set_source(SpriteSource::AtlasRegion(
-                self.frames[self.frame_index].clone(),
-            ));
-            ctx.renderer.update_sprite(self.sprite, mutation)?;
+            ctx.renderer.update_sprite(
+                self.sprite,
+                SpriteMutation::new().source(SpriteSource::AtlasRegion(
+                    self.frames[self.frame_index].clone(),
+                )),
+            )?;
         }
 
         Ok(())

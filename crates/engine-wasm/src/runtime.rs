@@ -12,7 +12,7 @@ use std::time::Duration;
 use engine_core::host::{GameAdapter, HostAdapter};
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver, LoadRequestRx,
-    RenderStats, Renderer, RendererConfig, SampledInputs, ViewportConfig,
+    RenderStats, Renderer, RendererConfig, SampledInputs, UVec2, ViewportConfig,
 };
 use wasm_bindgen::prelude::Closure;
 
@@ -101,7 +101,7 @@ struct WasmRuntime<G: Game> {
     render_stats: RenderStats,
     gl: BrowserGl,
     canvas: web_sys::HtmlCanvasElement,
-    presentation_size: (u32, u32),
+    presentation_size: UVec2,
     frame: u64,
     last_timestamp_ms: Option<f64>,
     stopped: bool,
@@ -172,7 +172,7 @@ impl<G: Game> WasmRuntime<G> {
         for effect in &self.host_effects {
             match effect {
                 HostEffect::RequestOutputSize { width, height } => {
-                    requested_size = Some(normalize_size((*width, *height)));
+                    requested_size = Some(normalize_size(UVec2::new(*width, *height)));
                 }
                 HostEffect::SetWindowTitle(title) => {
                     if let Err(error) = set_document_title(title) {
