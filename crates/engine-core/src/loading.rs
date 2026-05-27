@@ -7,6 +7,7 @@
 use std::io::{Read, Seek};
 use std::sync::mpsc::{Receiver, Sender};
 
+use crate::audio_decode::{decode_or_stream_mp3, decode_wav};
 use crate::{ImageData, Result, SoundData, TtfFontData};
 
 pub trait ReadSeek: Read + Seek {}
@@ -127,8 +128,12 @@ pub fn decode_sound_data(path: &str, bytes: Vec<u8>) -> Result<SoundData> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match extension.as_str() {
+        "wav" | "wave" => decode_wav(path, &bytes),
         "ogg" => SoundData::encoded(bytes, "audio/ogg"),
-        _ => anyhow::bail!("unsupported audio format for {path:?}; only OGG is implemented"),
+        "mp3" => decode_or_stream_mp3(path, bytes),
+        _ => anyhow::bail!(
+            "unsupported audio format for {path:?}; built-in formats are WAV, OGG Vorbis, and MP3"
+        ),
     }
 }
 

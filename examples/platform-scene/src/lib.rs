@@ -34,7 +34,10 @@ const GROUND_RIGHT_PATH: &str =
 const GEM_PATH: &str =
     "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/gem_red.png";
 const GEM_SPRITE_SIZE: f32 = 64.0;
+const GEM_POSITION: Vec2 = vec2(455.0, 202.0);
 const JUMP_SOUND_PATH: &str = "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg";
+const COIN_SOUND_PATH: &str = "examples/assets/audio-formats/kenney-sfx-coin.wav";
+const MUSIC_PATH: &str = "examples/assets/komiku-poupi-adventures/adventure.mp3";
 const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
 
 const MOVE_LEFT: &str = "move_left";
@@ -60,7 +63,11 @@ struct PlatformScene {
     player: ItemId,
     player_sprites: PlayerSprites,
     jump_sound: Sound,
+    coin_sound: Sound,
+    music: Sound,
     gem: ItemId,
+    gem_collected: bool,
+    music_started: bool,
     position: Vec2,
     velocity: Vec2,
     facing_left: bool,
@@ -93,6 +100,8 @@ impl Game for PlatformScene {
         };
         let gem_image = ctx.assets.load_image(GEM_PATH);
         let jump_sound = ctx.assets.load_audio(JUMP_SOUND_PATH);
+        let coin_sound = ctx.assets.load_audio(COIN_SOUND_PATH);
+        let music = ctx.assets.load_audio(MUSIC_PATH);
         let font = ctx.assets.load_ttf(FONT_PATH);
 
         let world_layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
@@ -125,7 +134,7 @@ impl Game for PlatformScene {
         let gem = ctx.renderer.create_sprite(
             SpriteSource::Image(gem_image),
             SpriteInit::new(world_layer)
-                .position(vec2(455.0, 202.0))
+                .position(GEM_POSITION)
                 .origin(vec2(GEM_SPRITE_SIZE / 2.0, GEM_SPRITE_SIZE / 2.0))
                 .scale(vec2(1.5, 0.75)),
         )?;
@@ -143,7 +152,11 @@ impl Game for PlatformScene {
             player,
             player_sprites,
             jump_sound,
+            coin_sound,
+            music,
             gem,
+            gem_collected: false,
+            music_started: false,
             position: vec2(160.0, GROUND_TOP_Y),
             velocity: Vec2::ZERO,
             facing_left: false,
@@ -157,6 +170,11 @@ impl Game for PlatformScene {
         self.time += dt;
 
         let horizontal = axis(ctx, MOVE_LEFT, MOVE_RIGHT);
+        if !self.music_started && (horizontal != 0.0 || ctx.input.action(JUMP).pressed()) {
+            ctx.audio
+                .play(self.music, PlayParams::default().volume(0.35).looped())?;
+            self.music_started = true;
+        }
         self.velocity.x = horizontal * PLAYER_SPEED;
         if ctx.input.action(JUMP).pressed() && self.on_ground {
             self.velocity.y = PLAYER_JUMP_SPEED;
@@ -203,6 +221,11 @@ impl Game for PlatformScene {
             .position(self.position)
             .flip_h(self.facing_left);
         ctx.renderer.update_sprite(self.player, player)?;
+
+        if !self.gem_collected && self.position.distance(GEM_POSITION) < 56.0 {
+            self.gem_collected = true;
+            ctx.audio.play(self.coin_sound, PlayParams::default())?;
+        }
 
         ctx.renderer
             .update_sprite(self.gem, SpriteMutation::new().rotation(self.time * 1.5))

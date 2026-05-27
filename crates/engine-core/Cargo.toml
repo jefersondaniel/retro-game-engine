@@ -8,6 +8,10 @@ version.workspace = true
 anyhow.workspace = true
 fontdue.workspace = true
 glam.workspace = true
+hound.workspace = true
 image.workspace = true
 thiserror.workspace = true
 thunderdome.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+puremp3.workspace = true

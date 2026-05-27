@@ -159,12 +159,53 @@ impl SoundData {
             payload: SoundPayload::Pcm(pcm),
         }
     }
+
+    #[doc(hidden)]
+    pub fn streamed_bytes(bytes: Vec<u8>, mime: &'static str) -> Result<Self> {
+        if bytes.is_empty() {
+            anyhow::bail!("streamed sound byte source is empty");
+        }
+        Ok(Self {
+            payload: SoundPayload::Streamed {
+                source: StreamedAudioSource::Bytes(bytes),
+                mime,
+            },
+        })
+    }
+
+    #[doc(hidden)]
+    pub fn streamed_url(url: String, mime: &'static str) -> Result<Self> {
+        if url.is_empty() {
+            anyhow::bail!("streamed sound URL source is empty");
+        }
+        Ok(Self {
+            payload: SoundPayload::Streamed {
+                source: StreamedAudioSource::Url(url),
+                mime,
+            },
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SoundPayload {
     Pcm(DecodedPcm),
-    Encoded { bytes: Vec<u8>, mime: &'static str },
+    Encoded {
+        bytes: Vec<u8>,
+        mime: &'static str,
+    },
+    #[doc(hidden)]
+    Streamed {
+        source: StreamedAudioSource,
+        mime: &'static str,
+    },
+}
+
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamedAudioSource {
+    Url(String),
+    Bytes(Vec<u8>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,6 +358,8 @@ pub trait AudioBackend: 'static {
     fn set_params(&mut self, _playback: BackendPlaybackId, _params: &PlayParams) -> Result<()> {
         Ok(())
     }
+
+    fn drop_sound(&mut self, _sound: BackendSoundId) {}
 
     fn fill(&mut self, buffer: &mut [i16]) {
         buffer.fill(0);
@@ -498,7 +541,14 @@ impl Audio {
     }
 
     pub fn unload_sound(&mut self, sound: Sound) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_sound(sound)).is_some() {
+        if let Some(state) = with_resources_mut(|stores| stores.remove_sound(sound)) {
+            match state {
+                SoundState::Ready(installed) => self.backend.drop_sound(installed.backend_id),
+                SoundState::Installing(_) | SoundState::Loading | SoundState::Failed(_) => {
+                    self.backend
+                        .drop_sound(BackendSoundId::new(sound.debug_id()));
+                }
+            }
             let handles = self
                 .playback_instances
                 .iter()

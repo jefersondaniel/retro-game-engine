@@ -37,15 +37,15 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md)
 - Deferred because: Early bootstrap plans prioritized wasm-visible proof while keeping sibling host crates as compile seams.
 - Revisit when: A feature needs runtime behavior beyond wasm, or before treating examples as cross-host runnable.
-- Notes: Preserve the single `Game` contract and host-owned seams for loading, rendering, audio, and input.
+- Notes: Preserve the single `Game` contract and host-owned seams for loading, rendering, audio, and input. Plan `0012` keeps the streamed `Sound` contract honest at the framework seam, but does not make native/mobile/libretro host runners product-ready.
 
 ### Full Default Loader Coverage
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md)
-- Deferred because: Early asset slices exercised PNG, OGG, and TTF only without implementing every promised binary, JPEG, WAV, custom loader registration, or generic asset path.
-- Revisit when: Examples or tests need binary assets, JPEG, WAV, custom loader registration, generic typed loaders, or non-TTF font formats.
-- Notes: Plan `0006` consumes the TTF default-loader slice; keep remaining loader coverage explicit instead of assuming the broad constitution text is fully implemented.
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md)
+- Deferred because: Early asset slices exercised PNG, OGG, and TTF only; plan `0012` consumes WAV and MP3 audio coverage, but binary assets, JPEG, custom loader registration, generic typed loaders, and non-TTF font formats remain incomplete.
+- Revisit when: Examples or tests need binary assets, JPEG, custom loader registration, generic typed loaders, or non-TTF font formats.
+- Notes: Plan `0006` consumes the TTF default-loader slice; plan `0012` consumes the WAV and MP3 default-audio slice and adds streamed compressed music routing. Keep remaining loader coverage explicit instead of assuming the broad constitution text is fully implemented.
 
 ### Advanced 2D Renderer Features
 
@@ -81,11 +81,11 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Audio Runtime and Playback API
 
-- Status: Planned in 0004
+- Status: Planned in 0004 and 0012
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md)
 - Deferred because: The asset-backed sprite plan intentionally avoided audio while proving image loading and rendering.
-- Revisit when: Adding an audio playback example, software mixer backend, WebAudio backend, or asset-backed sound loading.
-- Notes: Follow the direct-call audio model in the constitution and guide. Plan `0010` improves `PlayParams` builder ergonomics only; backend/runtime playback coverage remains tracked here.
+- Revisit when: Adding a full software mixer backend, productizing native/mobile/libretro audio output, expanding streamed music controls beyond loop/volume/stop, or adding custom audio source APIs.
+- Notes: Follow the direct-call audio model in the constitution and guide. Plan `0010` improves `PlayParams` builder ergonomics; plan `0012` adds WAV/MP3 loaders and the shared `Sound` resident/streamed contract, but native/mobile/libretro runtime polish remains tracked separately.
 
 ### Text Input and IME
 

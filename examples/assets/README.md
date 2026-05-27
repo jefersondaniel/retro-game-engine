@@ -11,5 +11,7 @@ Rules:
 
 ## Packs
 
+- [`audio-formats`](./audio-formats/) - small CC0 audio fixtures for format-loading examples.
 - [`kenney-fonts`](./kenney-fonts/) - Kenney Fonts, CC0.
 - [`kenney-new-platformer-pack`](./kenney-new-platformer-pack/) - Kenney New Platformer Pack 1.1, CC0.
+- [`komiku-poupi-adventures`](./komiku-poupi-adventures/) - Komiku / Monplaisir Poupi's Incredible Adventures, CC0.

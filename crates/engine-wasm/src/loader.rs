@@ -4,7 +4,10 @@
 //! workspace-relative asset bytes through browser APIs, then returns decoded
 //! completions to `Assets` without blocking the game frame.
 
-use engine_core::{decode_load_request, CompletedLoad, CompletedLoadTx, LoadRequest};
+use engine_core::{
+    decode_load_request, AssetKind, CompletedLoad, CompletedLoadTx, LoadRequest, LoadedAsset,
+    SoundData,
+};
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
@@ -15,14 +18,21 @@ use crate::log_error;
 
 pub(crate) fn spawn_load(request: LoadRequest, completions: CompletedLoadTx) {
     spawn_local(async move {
-        let completed = match fetch_asset_bytes(&request.path).await {
-            Ok(bytes) => decode_load_request(&request, bytes),
-            Err(error) => {
-                log_error(&format!(
-                    "failed to fetch asset {:?} for request #{}: {error:#}",
-                    request.path, request.id
-                ));
-                CompletedLoad::failed(&request, error.to_string())
+        let completed = if should_stream_from_url(&request) {
+            match streamed_sound_completion(&request) {
+                Ok(completed) => completed,
+                Err(error) => CompletedLoad::failed(&request, error.to_string()),
+            }
+        } else {
+            match fetch_asset_bytes(&request.path).await {
+                Ok(bytes) => decode_load_request(&request, bytes),
+                Err(error) => {
+                    log_error(&format!(
+                        "failed to fetch asset {:?} for request #{}: {error:#}",
+                        request.path, request.id
+                    ));
+                    CompletedLoad::failed(&request, error.to_string())
+                }
             }
         };
 
@@ -30,6 +40,25 @@ pub(crate) fn spawn_load(request: LoadRequest, completions: CompletedLoadTx) {
             log_error(&format!("failed to deliver asset load completion: {error}"));
         }
     });
+}
+
+fn should_stream_from_url(request: &LoadRequest) -> bool {
+    request.kind == AssetKind::Sound
+        && request
+            .path
+            .rsplit('.')
+            .next()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
+}
+
+fn streamed_sound_completion(request: &LoadRequest) -> anyhow::Result<CompletedLoad> {
+    Ok(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::streamed_url(
+            asset_url(&request.path)?,
+            "audio/mpeg",
+        )?)),
+    })
 }
 
 async fn fetch_asset_bytes(path: &str) -> anyhow::Result<Vec<u8>> {

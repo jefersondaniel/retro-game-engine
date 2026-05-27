@@ -8,6 +8,7 @@ pub mod host;
 
 mod assets;
 mod audio;
+mod audio_decode;
 mod effects;
 mod font;
 mod game;
@@ -23,6 +24,7 @@ pub use assets::Assets;
 pub use audio::{
     Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay, BackendPlaybackId,
     BackendSoundId, DecodedPcm, PlayParams, PlaybackHandle, Sound, SoundData, SoundPayload,
+    StreamedAudioSource,
 };
 pub use effects::HostEffect;
 pub use font::{Font, FontData, TtfFontData};
@@ -48,5 +50,7 @@ pub use renderer::{
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;
 
+#[cfg(test)]
+mod audio_decode_tests;
 #[cfg(test)]
 mod tests;
