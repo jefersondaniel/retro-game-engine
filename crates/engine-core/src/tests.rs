@@ -11,6 +11,8 @@ use std::time::Duration;
 use super::*;
 use crate::host::{GameAdapter, HostAdapter};
 
+mod bitmap_font_rendering;
+
 struct TestGame {
     frames: u64,
 }

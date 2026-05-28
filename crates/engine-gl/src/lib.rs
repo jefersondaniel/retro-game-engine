@@ -7,8 +7,8 @@
 //! WebGL/OpenGL calls.
 
 use engine_core::{
-    Color, GlyphAtlasTexture, ImageSnapshot, RenderMesh, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, RenderVertex, TextureFilter, TextureWrap,
+    BitmapFontPageTexture, Color, GlyphAtlasTexture, ImageSnapshot, RenderMesh, RenderPrimitive,
+    RenderPrimitiveState, RenderQuad, RenderTexture, RenderVertex, TextureFilter, TextureWrap,
 };
 
 pub const FLOATS_PER_VERTEX: usize = 8;
@@ -52,9 +52,21 @@ impl GlCapabilities {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum BatchTextureKey {
-    Image { id: u64 },
-    PaletteVariant { id: u64 },
-    GlyphAtlas { id: u64, version: u64 },
+    Image {
+        id: u64,
+    },
+    PaletteVariant {
+        id: u64,
+    },
+    GlyphAtlas {
+        id: u64,
+        version: u64,
+    },
+    BitmapFontPage {
+        font_id: u64,
+        page_id: u32,
+        revision: u64,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -65,6 +77,7 @@ pub enum BatchTexture {
         version: u64,
     },
     GlyphAtlas(GlyphAtlasTexture),
+    BitmapFontPage(BitmapFontPageTexture),
 }
 
 impl BatchTexture {
@@ -78,6 +91,11 @@ impl BatchTexture {
                 id: page.id,
                 version: page.version,
             },
+            Self::BitmapFontPage(page) => BatchTextureKey::BitmapFontPage {
+                font_id: page.font_id,
+                page_id: page.page_id,
+                revision: page.revision,
+            },
         }
     }
 
@@ -87,6 +105,7 @@ impl BatchTexture {
                 (snapshot.width, snapshot.height)
             }
             Self::GlyphAtlas(page) => (page.width, page.height),
+            Self::BitmapFontPage(page) => (page.width, page.height),
         }
     }
 }
@@ -297,6 +316,7 @@ fn batch_texture(texture: &RenderTexture) -> BatchTexture {
             version: *revision,
         },
         RenderTexture::GlyphAtlas { page, .. } => BatchTexture::GlyphAtlas(page.clone()),
+        RenderTexture::BitmapFontPage { page, .. } => BatchTexture::BitmapFontPage(page.clone()),
     }
 }
 
@@ -304,7 +324,8 @@ fn texture_filter(texture: &RenderTexture) -> TextureFilter {
     match texture {
         RenderTexture::Image { filter, .. }
         | RenderTexture::PaletteVariant { filter, .. }
-        | RenderTexture::GlyphAtlas { filter, .. } => *filter,
+        | RenderTexture::GlyphAtlas { filter, .. }
+        | RenderTexture::BitmapFontPage { filter, .. } => *filter,
     }
 }
 
@@ -358,8 +379,9 @@ mod tests {
     use std::sync::Arc;
 
     use engine_core::{
-        vec2, AtlasRegionRect, BlendMode, ImageSnapshot, ItemId, RenderClipRect, RenderMesh,
-        RenderPrimitive, RenderPrimitiveState, RenderTexture, RenderVertex, TextureWrap,
+        vec2, AtlasRegionRect, BitmapFontPageTexture, BlendMode, ImageSnapshot, ItemId,
+        RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderTexture,
+        RenderVertex, TextureWrap,
     };
 
     fn image_quad(id_offset: u64, x: f32) -> RenderQuad {
@@ -379,6 +401,39 @@ mod tests {
                 filter,
             },
             source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+            positions: [
+                vec2(x, 0.0),
+                vec2(x + 2.0, 0.0),
+                vec2(x, 2.0),
+                vec2(x + 2.0, 2.0),
+            ],
+            color_mod: color,
+            state: RenderPrimitiveState::default(),
+        }
+    }
+
+    fn bitmap_font_quad(
+        font_id: u64,
+        page_id: u32,
+        revision: u64,
+        x: f32,
+        source_x: u32,
+        color: Color,
+    ) -> RenderQuad {
+        RenderQuad {
+            item: ItemId::from_raw_for_tests(font_id + page_id as u64),
+            texture: RenderTexture::BitmapFontPage {
+                page: BitmapFontPageTexture {
+                    font_id,
+                    page_id,
+                    revision,
+                    width: 8,
+                    height: 4,
+                    pixels: Arc::from(vec![255; 8 * 4 * 4].into_boxed_slice()),
+                },
+                filter: TextureFilter::Nearest,
+            },
+            source_rect: AtlasRegionRect::new(source_x, 0, 2, 2).expect("rect"),
             positions: [
                 vec2(x, 0.0),
                 vec2(x + 2.0, 0.0),
@@ -445,6 +500,32 @@ mod tests {
             &frame.vertices[second_quad_first_vertex + 4..second_quad_first_vertex + 8],
             &[blue.r, blue.g, blue.b, blue.a]
         );
+    }
+
+    #[test]
+    fn bitmap_font_source_rect_and_color_do_not_split_batches() {
+        let quads = vec![
+            bitmap_font_quad(7, 0, 1, 0.0, 0, Color::WHITE),
+            bitmap_font_quad(7, 0, 1, 2.0, 2, Color::rgba(1.0, 0.0, 0.0, 0.5)),
+        ];
+
+        let frame = build_quad_batches(&quads, GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 1);
+        assert_eq!(frame.batches[0].quad_count, 2);
+    }
+
+    #[test]
+    fn bitmap_font_page_identity_and_revision_split_batches() {
+        let quads = vec![
+            bitmap_font_quad(7, 0, 1, 0.0, 0, Color::WHITE),
+            bitmap_font_quad(7, 1, 1, 2.0, 0, Color::WHITE),
+            bitmap_font_quad(7, 1, 2, 4.0, 0, Color::WHITE),
+        ];
+
+        let frame = build_quad_batches(&quads, GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 3);
     }
 
     #[test]

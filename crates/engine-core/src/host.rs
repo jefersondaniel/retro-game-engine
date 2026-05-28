@@ -1,4 +1,9 @@
-use crate::{FrameContext, Game, Result, SampledInputs};
+use crate::{FrameContext, Game, Renderer, RendererBackendCaps, Result, SampledInputs};
+
+#[doc(hidden)]
+pub fn refresh_renderer_backend_caps_for_reset(renderer: &mut Renderer, caps: RendererBackendCaps) {
+    renderer.refresh_backend_caps_for_reset(caps);
+}
 
 #[doc(hidden)]
 pub trait InputSource {

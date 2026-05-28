@@ -5,10 +5,12 @@
 //! atlas-region validation that follows image readiness changes. Backend-native
 //! texture objects still belong to host renderers, not engine-core.
 
-use crate::resources::{with_resources, with_resources_mut, AtlasRegionReadiness, ImageState};
+use crate::resources::{
+    with_resources, with_resources_mut, AtlasRegionReadiness, FontState, ImageState,
+};
 use crate::{
-    Atlas, AtlasRegion, AtlasRegionRect, Font, HandleKind, Image, ImageData, Result, StaleHandle,
-    TtfFontData,
+    Atlas, AtlasRegion, AtlasRegionRect, BitmapFontData, Font, FontPayload, HandleKind, Image,
+    ImageData, RendererBackendCaps, Result, StaleHandle,
 };
 
 use super::{ImageInstallStats, Renderer};
@@ -39,6 +41,68 @@ impl Renderer {
         Ok(())
     }
 
+    pub(crate) fn validate_bitmap_font_data(&self, data: &crate::BitmapFontData) -> Result<()> {
+        Self::validate_bitmap_font_data_against_caps(data, self.backend_caps)
+    }
+
+    pub(crate) fn refresh_backend_caps_for_reset(&mut self, caps: RendererBackendCaps) {
+        self.backend_caps = caps;
+        let failures = with_resources(|stores| {
+            stores
+                .font_handles()
+                .into_iter()
+                .filter_map(|font| {
+                    let payload = match stores.font(font) {
+                        Some(FontState::Ready(FontPayload::Bitmap(data)))
+                        | Some(FontState::Installing(FontPayload::Bitmap(data))) => data,
+                        Some(
+                            FontState::Ready(FontPayload::Ttf(_))
+                            | FontState::Installing(FontPayload::Ttf(_))
+                            | FontState::Loading
+                            | FontState::Failed(_),
+                        )
+                        | None => return None,
+                    };
+                    Self::validate_bitmap_font_data_against_caps(payload, caps)
+                        .err()
+                        .map(|error| (font, error.to_string()))
+                })
+                .collect::<Vec<_>>()
+        });
+        if failures.is_empty() {
+            return;
+        }
+        with_resources_mut(|stores| {
+            for (font, error) in failures {
+                if let Some(state) = stores.font_mut(font) {
+                    *state = FontState::Failed(format!(
+                        "bitmap font is not drawable after graphics reset: {error}"
+                    ));
+                }
+            }
+        });
+    }
+
+    fn validate_bitmap_font_data_against_caps(
+        data: &BitmapFontData,
+        caps: RendererBackendCaps,
+    ) -> Result<()> {
+        for page in data.pages() {
+            let dimensions = page.dimensions();
+            if dimensions.x > caps.max_texture_size.x || dimensions.y > caps.max_texture_size.y {
+                anyhow::bail!(
+                    "bitmap font page {} dimensions {}x{} exceed backend max texture size {}x{}",
+                    page.id().raw(),
+                    dimensions.x,
+                    dimensions.y,
+                    caps.max_texture_size.x,
+                    caps.max_texture_size.y
+                );
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn install_image(&mut self, image: Image, data: ImageData) -> Result<()> {
         if !image.is_alive() {
             return Err(StaleHandle {
@@ -54,7 +118,7 @@ impl Renderer {
         Ok(())
     }
 
-    pub(crate) fn install_font(&mut self, font: &Font, data: TtfFontData) -> Result<()> {
+    pub(crate) fn install_font(&mut self, font: &Font, payload: FontPayload) -> Result<()> {
         if !font.is_alive() {
             return Err(StaleHandle {
                 kind: HandleKind::Font,
@@ -62,7 +126,10 @@ impl Renderer {
             }
             .into());
         }
-        font.set_ready(data);
+        if let FontPayload::Bitmap(data) = &payload {
+            self.validate_bitmap_font_data(data)?;
+        }
+        font.set_ready(payload);
         Ok(())
     }
 

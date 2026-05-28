@@ -10,7 +10,7 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine_core::host::{GameAdapter, HostAdapter};
+use engine_core::host::{refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter};
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
     LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
@@ -151,7 +151,7 @@ impl<G: Game> WasmRuntime<G> {
         drop(ctx);
 
         self.render_stats = self.gl.render(&mut self.renderer)?;
-        self.apply_host_effects();
+        self.apply_host_effects()?;
 
         if self
             .host_effects
@@ -178,8 +178,9 @@ impl<G: Game> WasmRuntime<G> {
         }
     }
 
-    fn apply_host_effects(&mut self) {
+    fn apply_host_effects(&mut self) -> anyhow::Result<()> {
         let mut requested_size = None;
+        let mut requested_graphics_reset = false;
         for effect in &self.host_effects {
             match effect {
                 HostEffect::RequestOutputSize { width, height } => {
@@ -192,7 +193,7 @@ impl<G: Game> WasmRuntime<G> {
                 }
                 HostEffect::ReportError(message) => log_error(message),
                 HostEffect::RequestGraphicsReset => {
-                    log_error("RequestGraphicsReset is not simulated by the wasm host yet");
+                    requested_graphics_reset = true;
                 }
                 HostEffect::RequestQuit => {}
             }
@@ -209,6 +210,22 @@ impl<G: Game> WasmRuntime<G> {
                 }
             }
         }
+        if requested_graphics_reset {
+            self.gl.reset_cached_gpu_state();
+            refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps());
+            let mut ctx = FrameContext {
+                frame: self.frame,
+                dt: Duration::ZERO,
+                input: &self.input,
+                render_stats: self.render_stats,
+                assets: &mut self.assets,
+                renderer: &mut self.renderer,
+                audio: &mut self.audio,
+                host_effects: &mut self.host_effects,
+            };
+            self.adapter.on_graphics_reset(&mut ctx)?;
+        }
+        Ok(())
     }
 }
 

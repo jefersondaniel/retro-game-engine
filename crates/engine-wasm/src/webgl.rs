@@ -4,24 +4,22 @@
 //! draws. It owns shader setup, texture caching, and sprite source-rect UV math;
 //! framework renderer state remains in `engine-core`.
 
-use std::collections::{HashMap, HashSet};
-
-use engine_core::{RenderStats, Renderer, RendererBackendCaps, TextureFilter};
-use engine_gl::{
-    BatchTexture, BatchTextureKey, GlCapabilities, RenderPathStats, FLOATS_PER_VERTEX,
-};
+use engine_core::{RenderStats, Renderer, RendererBackendCaps};
+use engine_gl::{GlCapabilities, RenderPathStats, FLOATS_PER_VERTEX};
 use js_sys::{Float32Array, Uint16Array};
 use wasm_bindgen::JsCast;
 use web_sys::{
-    HtmlCanvasElement, WebGlBuffer, WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlTexture,
+    HtmlCanvasElement, WebGlBuffer, WebGlProgram, WebGlRenderingContext, WebGlShader,
     WebGlUniformLocation,
 };
 
 use crate::browser::js_error;
 
 mod render_state;
+mod texture_cache;
 
 use render_state::{apply_batch_render_state, BlendStateCache, ScissorStateCache, SourceScale};
+use texture_cache::{LiveTextures, TextureCache};
 
 pub(crate) struct BrowserGl {
     gl: WebGlRenderingContext,
@@ -38,18 +36,7 @@ pub(crate) struct BrowserGl {
     source_scale_uniform: WebGlUniformLocation,
     blend_cache: BlendStateCache,
     scissor_cache: ScissorStateCache,
-    image_textures: HashMap<(BatchTextureKey, TextureFilter), VersionedTexture>,
-    glyph_textures: HashMap<(u64, TextureFilter), GlyphTexture>,
-}
-
-struct GlyphTexture {
-    version: u64,
-    texture: WebGlTexture,
-}
-
-struct VersionedTexture {
-    version: Option<u64>,
-    texture: WebGlTexture,
+    texture_cache: TextureCache,
 }
 
 impl BrowserGl {
@@ -139,8 +126,7 @@ impl BrowserGl {
             source_scale_uniform,
             blend_cache: BlendStateCache::default(),
             scissor_cache: ScissorStateCache::default(),
-            image_textures: HashMap::new(),
-            glyph_textures: HashMap::new(),
+            texture_cache: TextureCache::default(),
         })
     }
 
@@ -162,7 +148,7 @@ impl BrowserGl {
         self.clear(renderer.clear_color());
         let primitives = renderer.render_primitives();
         if primitives.is_empty() {
-            self.prune_textures(&HashSet::new(), &HashSet::new());
+            self.texture_cache.prune(&self.gl, &LiveTextures::default());
             return Ok(RenderStats::default());
         }
         let frame = engine_gl::build_render_batches(&primitives, GlCapabilities::fallback());
@@ -189,22 +175,14 @@ impl BrowserGl {
         self.upload_vertices(&frame.vertices);
         self.upload_indices(&frame.indices);
         let mut texture_uploads = 0;
-        let mut live_images = HashSet::new();
-        let mut live_glyphs = HashSet::new();
+        let mut live_textures = LiveTextures::default();
         for batch in &frame.batches {
-            match &batch.texture {
-                BatchTexture::Image(_) => {
-                    live_images.insert((batch.texture.key(), batch.key.filter));
-                }
-                BatchTexture::PaletteVariant { .. } => {
-                    live_images.insert((batch.texture.key(), batch.key.filter));
-                }
-                BatchTexture::GlyphAtlas(page) => {
-                    live_glyphs.insert((page.id, batch.key.filter));
-                }
-            }
-            let (texture, uploaded) =
-                self.ensure_batch_texture(&batch.texture, batch.key.filter)?;
+            live_textures.mark(&batch.texture, batch.key.filter);
+            let (texture, uploaded) = self.texture_cache.ensure_batch_texture(
+                &self.gl,
+                &batch.texture,
+                batch.key.filter,
+            )?;
             if uploaded {
                 texture_uploads += 1;
             }
@@ -254,7 +232,7 @@ impl BrowserGl {
                 (batch.start_index * std::mem::size_of::<u16>()) as i32,
             );
         }
-        self.prune_textures(&live_images, &live_glyphs);
+        self.texture_cache.prune(&self.gl, &live_textures);
         Ok(RenderStats {
             extracted_quads: frame.stats.extracted_quads,
             batches: frame.stats.batches,
@@ -327,194 +305,10 @@ impl BrowserGl {
         );
     }
 
-    fn ensure_batch_texture(
-        &mut self,
-        texture: &BatchTexture,
-        filter: TextureFilter,
-    ) -> anyhow::Result<(WebGlTexture, bool)> {
-        match texture {
-            BatchTexture::Image(snapshot) => {
-                let key = (texture.key(), filter);
-                let mut uploaded = false;
-                if !self.image_textures.contains_key(&key) {
-                    let texture = self.create_texture(filter)?;
-                    self.upload_texture(
-                        &texture,
-                        snapshot.width,
-                        snapshot.height,
-                        snapshot.pixels.as_ref(),
-                        "sprite texture",
-                    )?;
-                    self.image_textures.insert(
-                        key.clone(),
-                        VersionedTexture {
-                            version: None,
-                            texture,
-                        },
-                    );
-                    uploaded = true;
-                }
-                self.image_textures
-                    .get(&key)
-                    .map(|entry| entry.texture.clone())
-                    .map(|texture| (texture, uploaded))
-                    .ok_or_else(|| anyhow::anyhow!("image texture cache insert failed"))
-            }
-            BatchTexture::PaletteVariant { snapshot, version } => {
-                let key = (texture.key(), filter);
-                let needs_upload = self
-                    .image_textures
-                    .get(&key)
-                    .map(|entry| entry.version != Some(*version))
-                    .unwrap_or(true);
-                if needs_upload {
-                    let web_texture = self
-                        .image_textures
-                        .get(&key)
-                        .map(|entry| entry.texture.clone())
-                        .unwrap_or(self.create_texture(filter)?);
-                    self.upload_texture(
-                        &web_texture,
-                        snapshot.width,
-                        snapshot.height,
-                        snapshot.pixels.as_ref(),
-                        "palette variant texture",
-                    )?;
-                    self.image_textures.insert(
-                        key.clone(),
-                        VersionedTexture {
-                            version: Some(*version),
-                            texture: web_texture,
-                        },
-                    );
-                }
-                self.image_textures
-                    .get(&key)
-                    .map(|entry| entry.texture.clone())
-                    .map(|texture| (texture, needs_upload))
-                    .ok_or_else(|| anyhow::anyhow!("palette texture cache insert failed"))
-            }
-            BatchTexture::GlyphAtlas(page) => {
-                let key = (page.id, filter);
-                let needs_upload = self
-                    .glyph_textures
-                    .get(&key)
-                    .map(|cached| cached.version != page.version)
-                    .unwrap_or(true);
-                if needs_upload {
-                    let texture = self
-                        .glyph_textures
-                        .get(&key)
-                        .map(|cached| cached.texture.clone())
-                        .unwrap_or(self.create_texture(filter)?);
-                    self.upload_texture(
-                        &texture,
-                        page.width,
-                        page.height,
-                        page.pixels.as_ref(),
-                        "glyph atlas texture",
-                    )?;
-                    self.glyph_textures.insert(
-                        key,
-                        GlyphTexture {
-                            version: page.version,
-                            texture,
-                        },
-                    );
-                }
-                self.glyph_textures
-                    .get(&key)
-                    .map(|cached| cached.texture.clone())
-                    .map(|texture| (texture, needs_upload))
-                    .ok_or_else(|| anyhow::anyhow!("glyph texture cache insert failed"))
-            }
-        }
-    }
-
-    fn prune_textures(
-        &mut self,
-        live_images: &HashSet<(BatchTextureKey, TextureFilter)>,
-        live_glyphs: &HashSet<(u64, TextureFilter)>,
-    ) {
-        let gl = &self.gl;
-        self.image_textures.retain(|key, cached| {
-            if live_images.contains(key) {
-                true
-            } else {
-                gl.delete_texture(Some(&cached.texture));
-                false
-            }
-        });
-        self.glyph_textures.retain(|key, cached| {
-            if live_glyphs.contains(key) {
-                true
-            } else {
-                gl.delete_texture(Some(&cached.texture));
-                false
-            }
-        });
-    }
-
-    fn create_texture(&self, filter: TextureFilter) -> anyhow::Result<WebGlTexture> {
-        let texture = self
-            .gl
-            .create_texture()
-            .ok_or_else(|| anyhow::anyhow!("failed to create WebGL texture"))?;
-        self.gl
-            .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
-        self.gl
-            .pixel_storei(WebGlRenderingContext::UNPACK_ALIGNMENT, 1);
-        self.gl.tex_parameteri(
-            WebGlRenderingContext::TEXTURE_2D,
-            WebGlRenderingContext::TEXTURE_WRAP_S,
-            WebGlRenderingContext::CLAMP_TO_EDGE as i32,
-        );
-        self.gl.tex_parameteri(
-            WebGlRenderingContext::TEXTURE_2D,
-            WebGlRenderingContext::TEXTURE_WRAP_T,
-            WebGlRenderingContext::CLAMP_TO_EDGE as i32,
-        );
-        let filter = match filter {
-            TextureFilter::Nearest => WebGlRenderingContext::NEAREST,
-            TextureFilter::Linear => WebGlRenderingContext::LINEAR,
-        } as i32;
-        self.gl.tex_parameteri(
-            WebGlRenderingContext::TEXTURE_2D,
-            WebGlRenderingContext::TEXTURE_MIN_FILTER,
-            filter,
-        );
-        self.gl.tex_parameteri(
-            WebGlRenderingContext::TEXTURE_2D,
-            WebGlRenderingContext::TEXTURE_MAG_FILTER,
-            filter,
-        );
-        Ok(texture)
-    }
-
-    fn upload_texture(
-        &self,
-        texture: &WebGlTexture,
-        width: u32,
-        height: u32,
-        pixels: &[u8],
-        label: &str,
-    ) -> anyhow::Result<()> {
-        self.gl
-            .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
-        self.gl
-            .tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
-                WebGlRenderingContext::TEXTURE_2D,
-                0,
-                WebGlRenderingContext::RGBA as i32,
-                width as i32,
-                height as i32,
-                0,
-                WebGlRenderingContext::RGBA,
-                WebGlRenderingContext::UNSIGNED_BYTE,
-                Some(pixels),
-            )
-            .map_err(|error| js_error(&format!("failed to upload {label}"), error))?;
-        Ok(())
+    pub(crate) fn reset_cached_gpu_state(&mut self) {
+        self.texture_cache.clear(&self.gl);
+        self.vertex_buffer_capacity_bytes = 0;
+        self.index_buffer_capacity_bytes = 0;
     }
 }
 

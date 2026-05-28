@@ -9,6 +9,7 @@ members = [
     "crates/engine-libretro",
     "examples/bouncing-sprite",
     "examples/blend-clip",
+    "examples/bitmap-font-mugen",
     "examples/clear-color",
     "examples/custom-loader-atlas",
     "examples/mesh-basics",

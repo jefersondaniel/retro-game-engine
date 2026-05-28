@@ -1,16 +1,29 @@
-//! Copy font handles and parsed TTF payloads.
+//! Copy font handles and parsed font payload facades.
 //!
 //! Fonts are loadable asset handles like images and sounds. The public `Font`
-//! is a small generational key; parsed TTF payloads and readiness state live in
-//! the central resource store.
+//! is a small generational key; parsed TTF and bitmap payloads live behind a
+//! private enum so game code keeps one retained `Text` path.
 
 use std::fmt;
-use std::sync::Arc;
 
 use thunderdome::Index;
 
 use crate::resources::{with_resources, with_resources_mut, FontState, StoreHandle};
-use crate::Result;
+mod bitmap;
+mod ttf;
+
+pub use bitmap::{
+    BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
+    BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, DuplicateGlyphPolicy,
+    PaletteTextModulation,
+};
+pub use ttf::TtfFontData;
+
+#[derive(Debug, Clone)]
+pub(crate) enum FontPayload {
+    Ttf(TtfFontData),
+    Bitmap(BitmapFontData),
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Font {
@@ -22,8 +35,12 @@ impl Font {
         with_resources_mut(|stores| stores.insert_loading_font())
     }
 
-    pub(crate) fn ready(data: TtfFontData) -> Self {
-        with_resources_mut(|stores| stores.insert_ready_font(data))
+    pub(crate) fn ready_ttf(data: TtfFontData) -> Self {
+        with_resources_mut(|stores| stores.insert_ready_font(FontPayload::Ttf(data)))
+    }
+
+    pub(crate) fn ready_bitmap(data: BitmapFontData) -> Self {
+        with_resources_mut(|stores| stores.insert_ready_font(FontPayload::Bitmap(data)))
     }
 
     #[deprecated(note = "use debug_id(); font identifiers are not stable or persistable")]
@@ -57,9 +74,9 @@ impl Font {
         })
     }
 
-    pub(crate) fn ready_data(&self) -> Option<TtfFontData> {
+    pub(crate) fn with_ready_payload<R>(&self, f: impl FnOnce(&FontPayload) -> R) -> Option<R> {
         with_resources(|stores| match stores.font(*self) {
-            Some(FontState::Ready(data)) => Some(data.clone()),
+            Some(FontState::Ready(payload)) => Some(f(payload)),
             Some(FontState::Loading | FontState::Installing(_) | FontState::Failed(_)) | None => {
                 None
             }
@@ -67,29 +84,33 @@ impl Font {
     }
 
     pub(crate) fn set_installing(&self, data: TtfFontData) {
+        self.set_installing_payload(FontPayload::Ttf(data));
+    }
+
+    pub(crate) fn set_installing_payload(&self, payload: FontPayload) {
         with_resources_mut(|stores| {
             if let Some(state) = stores.font_mut(*self) {
-                *state = FontState::Installing(data);
+                *state = FontState::Installing(payload);
             }
         });
     }
 
-    pub(crate) fn take_installing(&self) -> Option<TtfFontData> {
+    pub(crate) fn take_installing(&self) -> Option<FontPayload> {
         with_resources_mut(|stores| {
             let state = stores.font_mut(*self)?;
-            let FontState::Installing(data) = &*state else {
+            let FontState::Installing(payload) = &*state else {
                 return None;
             };
-            let data = data.clone();
+            let payload = payload.clone();
             *state = FontState::Loading;
-            Some(data)
+            Some(payload)
         })
     }
 
-    pub(crate) fn set_ready(&self, data: TtfFontData) {
+    pub(crate) fn set_ready(&self, payload: FontPayload) {
         with_resources_mut(|stores| {
             if let Some(state) = stores.font_mut(*self) {
-                *state = FontState::Ready(data);
+                *state = FontState::Ready(payload);
             }
         });
     }
@@ -122,32 +143,5 @@ impl StoreHandle for Font {
 
     fn index(self) -> Index {
         self.index
-    }
-}
-
-#[derive(Clone)]
-pub struct TtfFontData {
-    font: Arc<fontdue::Font>,
-}
-
-pub type FontData = TtfFontData;
-
-impl TtfFontData {
-    pub fn from_bytes(bytes: impl AsRef<[u8]>) -> Result<Self> {
-        let font = fontdue::Font::from_bytes(bytes.as_ref(), fontdue::FontSettings::default())
-            .map_err(|error| anyhow::anyhow!("failed to parse TTF font: {error}"))?;
-        Ok(Self {
-            font: Arc::new(font),
-        })
-    }
-
-    pub(crate) fn font(&self) -> &fontdue::Font {
-        &self.font
-    }
-}
-
-impl fmt::Debug for TtfFontData {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TtfFontData").finish_non_exhaustive()
     }
 }

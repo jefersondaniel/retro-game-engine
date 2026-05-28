@@ -18,10 +18,12 @@ use crate::resources::{
     with_resources, with_resources_mut, AtlasRegionReadiness, FontState, ImageState, StoreHandle,
 };
 use crate::text::{
-    prepare_text_glyphs, render_text_quads, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
+    prepare_text_glyphs, render_text_primitives, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
     TextItem, TextMutation,
 };
-use crate::{Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontData};
+use crate::{
+    BitmapFontData, Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontData,
+};
 use indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
 use mesh::{mesh_transform, uv_in_unit_range, Mesh};
 
@@ -347,6 +349,10 @@ pub enum RenderTexture {
         page: GlyphAtlasTexture,
         filter: TextureFilter,
     },
+    BitmapFontPage {
+        page: BitmapFontPageTexture,
+        filter: TextureFilter,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -359,6 +365,16 @@ pub enum TextureFilter {
 pub struct GlyphAtlasTexture {
     pub id: u64,
     pub version: u64,
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Arc<[u8]>,
+}
+
+#[derive(Debug, Clone)]
+pub struct BitmapFontPageTexture {
+    pub font_id: u64,
+    pub page_id: u32,
+    pub revision: u64,
     pub width: u32,
     pub height: u32,
     pub pixels: Arc<[u8]>,
@@ -583,7 +599,12 @@ impl Renderer {
     }
 
     pub fn create_ttf_font(&mut self, data: TtfFontData) -> Result<Font> {
-        Ok(Font::ready(data))
+        Ok(Font::ready_ttf(data))
+    }
+
+    pub fn create_bitmap_font(&mut self, data: BitmapFontData) -> Result<Font> {
+        self.validate_bitmap_font_data(&data)?;
+        Ok(Font::ready_bitmap(data))
     }
 
     pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
@@ -973,6 +994,7 @@ impl Renderer {
 
         if let Some(value) = mutation.text {
             text.text = value;
+            text.mark_layout_dirty();
         }
         if let Some(font) = mutation.font {
             if !font.is_alive() {
@@ -983,12 +1005,14 @@ impl Renderer {
                 .into());
             }
             text.font = font;
+            text.mark_layout_dirty();
         }
         if let Some(font_size) = mutation.font_size {
             if font_size == 0 {
                 anyhow::bail!("text font size must be non-zero");
             }
             text.font_size = font_size;
+            text.mark_layout_dirty();
         }
         if let Some(z) = mutation.z {
             text.z = z;
@@ -1002,6 +1026,7 @@ impl Renderer {
         }
         if let Some(options) = mutation.options {
             text.options = options;
+            text.mark_layout_dirty();
         }
         if let Some(blend) = mutation.blend {
             text.blend = blend;
@@ -1111,15 +1136,33 @@ impl Renderer {
                     }
                 }
                 OrderedItemKind::Text(item) => {
-                    let Some(text) = self.texts.get(&item).cloned() else {
+                    let Some((transform, state)) = self.texts.get(&item).and_then(|text| {
+                        let layer = self.layers.get(&text.layer)?;
+                        let state = extract::text_state(self, text, layer)?;
+                        Some((layer.transform, state))
+                    }) else {
                         continue;
                     };
-                    let Some(layer) = self.layers.get(&text.layer) else {
+                    let Renderer {
+                        texts,
+                        glyph_cache,
+                        glyph_pages,
+                        next_glyph_page_id,
+                        ..
+                    } = self;
+                    let Some(text) = texts.get(&item) else {
                         continue;
                     };
-                    let mut quads = Vec::new();
-                    self.render_text_quads_into(item, &text, layer.transform, &mut quads);
-                    primitives.extend(quads.into_iter().map(RenderPrimitive::Quad));
+                    render_text_primitives(
+                        item,
+                        text,
+                        glyph_cache,
+                        glyph_pages,
+                        next_glyph_page_id,
+                        transform,
+                        state,
+                        primitives,
+                    );
                 }
                 OrderedItemKind::Mesh(item) => {
                     if let Some(mesh) = self.extract_mesh(item) {
@@ -1141,10 +1184,7 @@ impl Renderer {
             let Some(layer) = self.layers.get(&text.layer) else {
                 continue;
             };
-            if extract::text_state(self, text, layer)
-                .map(|state| state.clip)
-                .is_none()
-            {
+            if extract::text_state(self, text, layer).is_none() {
                 continue;
             }
             prepare_text_glyphs(
@@ -1203,31 +1243,6 @@ impl Renderer {
             indices: mesh.geometry.indices().to_vec(),
             state,
         })
-    }
-
-    fn render_text_quads_into(
-        &mut self,
-        item: ItemId,
-        text: &TextItem,
-        transform: Transform2D,
-        quads: &mut Vec<RenderQuad>,
-    ) {
-        let Some(layer) = self.layers.get(&text.layer) else {
-            return;
-        };
-        let Some(state) = extract::text_state(self, text, layer) else {
-            return;
-        };
-        render_text_quads(
-            item,
-            text,
-            &mut self.glyph_cache,
-            &mut self.glyph_pages,
-            &mut self.next_glyph_page_id,
-            transform,
-            state,
-            quads,
-        )
     }
 
     fn rebuild_render_order_if_dirty(&mut self) {

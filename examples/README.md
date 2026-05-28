@@ -9,6 +9,7 @@ This README is maintained manually until a future docs generator reads `package.
 Example | Description | Web
 --- | --- | ---
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes
+[`bitmap-font-mugen`](./bitmap-font-mugen) | Loads a M.U.G.E.N FNT v1 bitmap font through an example-owned custom loader. | Yes
 [`blend-clip`](./blend-clip) | Demonstrates blend modes and conservative rectangular clipping. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
 [`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader. | Yes
@@ -30,7 +31,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 Open `http://localhost:3000/examples/wasm/`.
 
-For `blend-clip`, `bouncing-sprite`, `custom-loader-atlas`, `mesh-basics`, `palette-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/blend_clip.wasm`.
+For `bitmap-font-mugen`, `blend-clip`, `bouncing-sprite`, `custom-loader-atlas`, `mesh-basics`, `palette-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/bitmap_font_mugen.wasm`.
 
 For `platform-scene`, use:
 

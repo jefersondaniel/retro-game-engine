@@ -14,7 +14,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 Open `http://localhost:3000/examples/wasm/`.
 
-For another example, replace `clear-color` and `clear_color.wasm` with that package and output name, such as `custom-loader-atlas` and `custom_loader_atlas.wasm`.
+For another example, replace `clear-color` and `clear_color.wasm` with that package and output name, such as `bitmap-font-mugen` and `bitmap_font_mugen.wasm`.
 
 Platform-scene smoke target:
 

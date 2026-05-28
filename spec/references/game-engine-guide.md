@@ -44,7 +44,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Channels, not method pairs, between framework and host runner.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair once at startup to whatever worker/load pump it owns (thread pool on native/mobile, async task on wasm, synchronous loop on libretro). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — parent loaders can store child handles returned by `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs, while renderer-backed image dependencies are normally materialized into pending renderer resources instead of being waited on first.
 - **`Loader` has one parsing method plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`; `fn extensions(&self) -> &'static [&'static str]` declares which file extensions it handles. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is handled after completion (see next bullet)
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed through `Assets::prepare_renderer(&mut Renderer)` for renderer-owned CPU/resource install; sound payloads are routed through `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` for backend install. `Image` readiness means the decoded payload has been accepted by renderer-owned CPU/resource state and is safe for sprites/atlases/regions to resolve; backend texture upload may still be lazy. Reference host runners call these hidden `prepare` steps between frames; game code never calls them directly
-- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`), OGG Vorbis (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), and MP3 (`puremp3` off wasm plus browser audio paths on wasm) → `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `FontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). FLAC / WebP / KTX2 / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
+- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`), OGG Vorbis (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), and MP3 (`puremp3` off wasm plus browser audio paths on wasm) → `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `LoadedAsset`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `LoadedAsset` or asset state cells. No `multi_thread_loaders` feature gate
 - **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backend today is `WebAudioBackend` (wasm; consumes resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, dispatches to browser audio, `fill` is a no-op). Native, mobile, and libretro software-mixer backends remain future host-runner work; when implemented, they must consume resident `SoundPayload::Pcm` at minimum and drive output through `Audio::fill`. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
@@ -684,7 +684,7 @@ engine::run!(MyGame);   // expands to libretro `retro_*` exports under feature =
 
 The future reference libretro host runner:
 - Converts libretro input into `SampledInputs`
-- Constructs `Audio::new(Box::new(software_mixer_backend))` and registers default loaders (PNG/JPEG via `image` → `ImageData`, WAV/OGG/MP3 via `hound`/future `lewton`/`puremp3` and streaming routing → `SoundData`, TTF via `fontdue`/`rusttype` → `FontData`, raw bytes → `BinaryAssetData`)
+- Constructs `Audio::new(Box::new(software_mixer_backend))` and registers default loaders (PNG/JPEG via `image` → `ImageData`, WAV/OGG/MP3 via `hound`/future `lewton`/`puremp3` and streaming routing → `SoundData`, TTF via `fontdue`/`rusttype` → `TtfFontData`, raw bytes → `BinaryAssetData`)
 - Wires `Assets::load_channels()` to a per-tick worker that drains requests, fetches bytes via libretro VFS, runs `Loader::load`, and pushes typed completions back
 - Calls `Assets::prepare`, `Assets::prepare_renderer`, `Assets::prepare_audio`, `Renderer::prepare`, and `Audio::prepare` between frames so completions and installs land before the next `frame(ctx)`
 - Calls `Audio::fill(&mut buf)` once per `retro_run` and submits the buffer via `audio_batch_cb(&buf, frames)`, even when nothing audible is queued (silence advances the frontend's audio clock — skipping submission causes pacing drift)
@@ -1099,15 +1099,48 @@ let data = TtfFontData::from_bytes(include_bytes!("hud.ttf"))?;
 let font: Font = ctx.renderer.create_ttf_font(data)?;
 ```
 
-#### Bitmap fonts (future work)
+#### Bitmap fonts — low-level create (helper-owned parsing)
 
-Bitmap fonts are intentionally deferred after the first TTF slice. The TTF implementation already uses shared glyph metrics, atlas pages, and render-quad extraction so a later bitmap-font plan can feed pre-authored atlas regions into the same retained text draw path instead of creating a second text renderer.
+Bitmap fonts use the same store-backed `Font` handle and retained `Text` item path as TTF. The framework accepts generic `BitmapFontData`: immutable RGBA pages plus named glyph metrics/source rectangles. File-format parsing remains helper/example-owned, so M.U.G.E.N FNT, BMFont, SFF-backed fonts, XML/JSON descriptors, and similar formats parse into `BitmapFontData` outside the engine and then call `Renderer::create_bitmap_font`.
+
+Bitmap font page dimensions are validated against the active renderer backend caps at creation and after host-triggered graphics resets. If reset caps become too small for an existing bitmap font page, the font is marked failed and retained text using it skips drawing cleanly until the font is recreated.
+
+Most games should get `BitmapFontData` from a helper or loader; this example shows the low-level materialization contract for helper authors.
+
+```rust
+let page = BitmapFontPageData::indexed(
+    BitmapFontPageId::new(0),
+    uvec2(width, height),
+    indices,
+    Palette::from_colors(colors)?,
+    BitmapFontColorMode::preserve_palette(MaskPolicy::Index0Transparent),
+)?;
+
+let metrics = BitmapFontMetrics::native_glyph_height_px(8).line_gap_px(1.0);
+let font_data = BitmapFontData::builder(metrics)
+    .default_advance_px(6.0)
+    .space_advance_px(6.0)
+    .page(page)
+    .glyph(
+        BitmapGlyph::new('A')
+            .page(BitmapFontPageId::new(0))
+            .source_rect(BitmapGlyphRect::xywh(x, y, width, height)?)
+            .offset_px(vec2(0.0, 0.0))
+            .advance_px(6.0),
+    )
+    .duplicate_glyphs(DuplicateGlyphPolicy::Reject)
+    .build()?;
+let native_size = font_data.native_glyph_height_px();
+let font = ctx.renderer.create_bitmap_font(font_data)?;
+```
+
+Indexed bitmap font pages convert to CPU RGBA during construction. With `BitmapFontColorMode::PreservePalette`, `TextInit::color(Color::WHITE)` preserves authored palette colors; non-white text colors multiply through the normal glyph quad color path. `TextInit::font_size_px(native_size)` renders at 1:1 bitmap scale; other sizes scale deterministically from `BitmapFontMetrics::native_glyph_height_px(...)`.
 
 #### Drawing text
 
 ```rust
 let text_item = renderer.create_text(
-    TextInit::new(hud.clone(), hud_layer)
+    TextInit::new(font, hud_layer)
         .text("Score: 999")
         .font_size_px(24)
         .position(vec2(24.0, 24.0))
@@ -1119,11 +1152,11 @@ let text_item = renderer.create_text(
 renderer.update_text(text_item, TextMutation::new().text("K.O."))?;
 ```
 
-Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. Atlas padding uses transparent texels with white RGB so filtered glyph edges do not sample black or neighboring glyph coverage.
+Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. For bitmap fonts, no rasterization happens: glyph source rectangles reference immutable CPU page snapshots and scale from the font's native glyph height. Atlas padding uses transparent texels with white RGB so filtered TTF glyph edges do not sample black or neighboring glyph coverage.
 
 `TextOptions` supports left/center/right alignment, simple max-width whitespace wrapping, `TextSnap`, and text glyph `TextureFilter`. Defaults are HUD-friendly: `TextSnap::Auto` floors extracted glyph origins in logical renderer coordinates for the current 1:1 text path, and `TextureFilter::Nearest` samples glyph atlas texels without adding backend linear blur. Set `TextSnap::Never` to preserve fractional glyph origins, `TextSnap::Always` to request explicit logical flooring, or `TextureFilter::Linear` when softer glyph sampling is preferred. Simple horizontal kerning from the TTF font is applied consistently to measurement and glyph placement for the current one-codepoint-to-one-glyph layout model.
 
-TTF text is not oversampled in this slice: glyphs rasterize at the requested logical font size and render at the glyph bitmap's logical size. Viewport/backing-store oversampling, physical-pixel snapping, complex shaping, fallback fonts, bitmap-font descriptors, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are future work.
+TTF text is not oversampled in this slice: glyphs rasterize at the requested logical font size and render at the glyph bitmap's logical size. Viewport/backing-store oversampling, physical-pixel snapping, complex shaping, fallback fonts, framework-default bitmap-font file loaders, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are future work.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 
@@ -1670,7 +1703,8 @@ pub struct SoundData { /* wraps the decoded or encoded SoundPayload */ }
                                  impl Asset for SoundData       {}
 pub enum   ImageData { /* Rgba8, A8 — see §3.1 for variants */ }
                                  impl Asset for ImageData       {}
-pub struct FontData;             impl Asset for FontData        {}
+pub struct TtfFontData;          impl Asset for TtfFontData     {}
+pub struct BitmapFontData;       /* renderer-created payload, not a default loader output */
 /// Raw bytes are stored in a Sync container; `Assets::take_binary` creates a
 /// seekable `Cursor<Vec<u8>>` from the drained bytes.
 pub struct BinaryAssetData {
@@ -1682,7 +1716,7 @@ impl Asset for BinaryAssetData {}
 /// over `Handle<…Data>` (or thin newtypes when extra methods are needed).
 pub type Sound       = Handle<SoundData>;
 pub type Image       = Handle<ImageData>;
-pub type Font        = Handle<FontData>;
+pub struct Font; // store-backed handle over an internal TTF-or-bitmap payload
 
 /// `BinaryAsset` is a thin newtype so raw-byte loads remain distinct from
 /// arbitrary `Handle<BinaryAssetData>` values. Access remains owner-side on
@@ -1732,7 +1766,7 @@ impl Assets {
     //
     // Default loaders shipped by the framework:
     //   • PNG, JPEG          → ImageData       (game-facing handle: Image)
-    //   • TTF                → FontData        (game-facing handle: Font)
+    //   • TTF                → TtfFontData     (game-facing handle: Font)
     //   • WAV, OGG Vorbis, MP3 → SoundData     (game-facing handle: Sound)
     //   • <any extension>    → BinaryAssetData (game-facing handle: BinaryAsset)
     //
@@ -2308,8 +2342,7 @@ impl Renderer {
 
     // --- Fonts (synchronous in-memory constructors only; path-based load is on Assets) ---
     pub fn create_ttf_font(&mut self, data: TtfFontData) -> anyhow::Result<Font>;
-    // Bitmap font creation is future work; it should reuse the same glyph
-    // metrics / atlas page / render-quad path as TTF text.
+    pub fn create_bitmap_font(&mut self, data: BitmapFontData) -> anyhow::Result<Font>;
 
     // --- Retained graph/backend prepare (host-runner-facing) ---
 
@@ -2321,7 +2354,10 @@ impl Renderer {
     pub fn prepare(&mut self) -> anyhow::Result<()>;
 
     /// Rebuild GPU resources from CPU mirrors after context loss. Called by
-    /// the host runner before forwarding `on_graphics_reset`.
+    /// the host runner before forwarding `on_graphics_reset`. Host runners
+    /// also refresh backend caps through their hidden reset bridge before this
+    /// step so oversized retained resources, such as bitmap font pages, can be
+    /// marked failed with handle diagnostics instead of retrying uploads.
     pub fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> anyhow::Result<()>;
 
     // --- Frame ---
@@ -2634,7 +2670,41 @@ if let Some(group) = self.p1_voice {
 
 `bank.get` returns a `&Sound`; `play` takes `&Sound`. Inside the running fight there is no per-call readiness check — the *bank-level* gate at fight start (see *Audio readiness is mandatory for M.U.G.E.N* above) guarantees every `Sound` is already `Ready`. Framework-level play-on-loading still works as a safety net for not-yet-ready sounds (they queue and start late), and failed sounds become silent no-ops, but production fight logic must not depend on either behavior.
 
-### A.8 Z-order conventions for a fight scene
+### A.8 Bitmap font loading
+
+M.U.G.E.N FNT files are helper-owned font formats, not framework font defaults. A helper registers an FNT loader through `Game::loaders()`, parses the binary FNT header and embedded page data into pure asset data, and materializes the result once into generic `BitmapFontData` before calling `renderer.create_bitmap_font(...)`.
+
+For legacy FNT v1, the helper reads `[Def]` metrics, `[Map]` glyph records, and the embedded PCX page. Preserve-palette fonts should produce `BitmapFontData` with `BitmapFontColorMode::preserve_palette(MaskPolicy::Index0Transparent)`, then draw through the normal retained `Text` API. `TextInit::color(Color::WHITE)` preserves the authored PCX palette; non-white colors intentionally multiply the retained text quads.
+
+```rust
+fn loaders() -> Vec<BoxedLoader> {
+    vec![BoxedLoader::new(MugenFntV1Loader)]
+}
+
+// At boot:
+self.fnt = ctx.assets.load::<MugenFntV1Data>("font/f-6x9f.fnt");
+
+// During loading, once only:
+if self.font.is_none() {
+    if let Some(err) = ctx.assets.error(self.fnt)? { /* surface to UI, abort */ }
+    let Some(data) = ctx.assets.get(self.fnt)? else { return Ok(()); };
+    let bitmap = mugen_helper::materialize_fnt_v1(&data)?;
+    let native_height_px = bitmap.native_glyph_height_px();
+    let font = ctx.renderer.create_bitmap_font(bitmap)?;
+    self.font = Some(font);
+
+    ctx.renderer.create_text(
+        TextInit::new(font, hud_layer)
+            .text("ROUND 1")
+            .font_size_px(native_height_px) // 1:1 bitmap scale
+            .color(Color::WHITE),
+    )?;
+}
+```
+
+SFF-backed FNT v2, complete PCX feature coverage, BMFont/AngelCode parsing, and framework default bitmap-font loaders are separate helper/default-loader plans. They should still land on the same generic `BitmapFontData` boundary.
+
+### A.9 Z-order conventions for a fight scene
 
 A typical layout:
 

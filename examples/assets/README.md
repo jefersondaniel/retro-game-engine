@@ -15,3 +15,4 @@ Rules:
 - [`kenney-fonts`](./kenney-fonts/) - Kenney Fonts, CC0.
 - [`kenney-new-platformer-pack`](./kenney-new-platformer-pack/) - Kenney New Platformer Pack 1.1, CC0.
 - [`komiku-poupi-adventures`](./komiku-poupi-adventures/) - Komiku / Monplaisir Poupi's Incredible Adventures, CC0.
+- [`mugen-fonts/f-6x9f`](./mugen-fonts/f-6x9f/) - M.U.G.E.N KFM `f-6x9f.fnt`, Creative Commons Noncommercial; non-commercial use only.

@@ -1,0 +1,152 @@
+//! Bitmap font retained-text rendering and reset behavior tests.
+//!
+//! These tests keep bitmap-specific fixtures out of the broad crate-level test
+//! module while still exercising the public renderer/text API through the crate
+//! root surface.
+
+use std::sync::Arc;
+
+use super::*;
+
+fn tiny_bitmap_font() -> BitmapFontData {
+    let page = BitmapFontPageData::indexed(
+        BitmapFontPageId::new(0),
+        uvec2(4, 2),
+        vec![1, 1, 0, 0, 0, 2, 2, 0],
+        Palette::from_colors([
+            Color::rgba(0.0, 0.0, 0.0, 1.0),
+            Color::rgb(1.0, 0.0, 0.0),
+            Color::rgb(0.0, 1.0, 0.0),
+        ])
+        .unwrap(),
+        BitmapFontColorMode::preserve_palette(MaskPolicy::Index0Transparent),
+    )
+    .unwrap();
+    BitmapFontData::builder(BitmapFontMetrics::native_glyph_height_px(2).line_gap_px(1.0))
+        .default_advance_px(3.0)
+        .space_advance_px(2.0)
+        .page(page)
+        .glyph(
+            BitmapGlyph::new('A')
+                .page(BitmapFontPageId::new(0))
+                .source_rect(BitmapGlyphRect::xywh(0, 0, 2, 1).unwrap())
+                .offset_px(vec2(0.0, 0.0))
+                .advance_px(3.0),
+        )
+        .glyph(
+            BitmapGlyph::new('B')
+                .page(BitmapFontPageId::new(0))
+                .source_rect(BitmapGlyphRect::xywh(1, 1, 2, 1).unwrap())
+                .offset_px(vec2(0.0, 0.0))
+                .advance_px(4.0),
+        )
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn bitmap_text_uses_native_height_scale_pages_filter_and_missing_advance() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font_data = tiny_bitmap_font();
+    let native_height = font_data.native_glyph_height_px();
+    let font = renderer.create_bitmap_font(font_data)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text("A B?")
+            .font_size_px(native_height * 2)
+            .position(vec2(10.0, 5.0))
+            .color(Color::WHITE)
+            .options(
+                TextOptions::default()
+                    .filter(TextureFilter::Linear)
+                    .snap(TextSnap::Never),
+            ),
+    )?;
+
+    let quads = renderer.render_quads();
+    assert_eq!(quads.len(), 2, "missing glyphs and spaces do not draw");
+    let RenderTexture::BitmapFontPage { page, filter } = &quads[0].texture else {
+        panic!("bitmap text should render from bitmap font page snapshots");
+    };
+    assert_eq!(*filter, TextureFilter::Linear);
+    assert_eq!(page.page_id, 0);
+    assert_eq!((page.width, page.height), (4, 2));
+    assert_eq!(&page.pixels[0..8], &[255, 0, 0, 255, 255, 0, 0, 255]);
+    assert_eq!(quads[0].color_mod, Color::WHITE);
+    assert_approx_eq(quads[0].positions[1].x - quads[0].positions[0].x, 4.0);
+    assert_approx_eq(quads[1].positions[0].x, 10.0 + (3.0 + 2.0) * 2.0);
+    Ok(())
+}
+
+#[test]
+fn oversized_bitmap_font_page_rejects_against_backend_caps() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig {
+        backend_caps: RendererBackendCaps {
+            max_texture_size: uvec2(3, 3),
+        },
+        ..RendererConfig::default()
+    })?;
+
+    let error = renderer
+        .create_bitmap_font(tiny_bitmap_font())
+        .expect_err("page wider than backend cap should fail");
+
+    assert!(error
+        .to_string()
+        .contains("exceed backend max texture size"));
+    Ok(())
+}
+
+#[test]
+fn bitmap_font_reset_to_lower_caps_marks_failed_and_skips_text() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(2))?;
+
+    assert_eq!(renderer.render_quads().len(), 1);
+
+    host::refresh_renderer_backend_caps_for_reset(
+        &mut renderer,
+        RendererBackendCaps {
+            max_texture_size: uvec2(1, 1),
+        },
+    );
+
+    assert_eq!(renderer.font_status(font)?, ResourceStatus::Failed);
+    assert!(font
+        .error()
+        .expect("font should carry reset failure")
+        .contains("not drawable after graphics reset"));
+    assert!(renderer.render_quads().is_empty());
+    assert!(renderer.render_quads().is_empty());
+    Ok(())
+}
+
+#[test]
+fn bitmap_font_page_revision_is_stable_across_frames() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(2))?;
+
+    let first = renderer.render_quads();
+    let second = renderer.render_quads();
+    let RenderTexture::BitmapFontPage {
+        page: first_page, ..
+    } = &first[0].texture
+    else {
+        panic!("expected bitmap page texture");
+    };
+    let RenderTexture::BitmapFontPage {
+        page: second_page, ..
+    } = &second[0].texture
+    else {
+        panic!("expected bitmap page texture");
+    };
+
+    assert_eq!(first_page.revision, second_page.revision);
+    assert!(Arc::ptr_eq(&first_page.pixels, &second_page.pixels));
+    Ok(())
+}

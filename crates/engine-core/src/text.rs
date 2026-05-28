@@ -12,12 +12,12 @@ use glam::Vec2;
 
 mod render;
 
-pub(crate) use render::{prepare_text_glyphs, render_text_quads};
+pub(crate) use render::{prepare_text_glyphs, render_text_primitives};
 
 use crate::renderer::{
     AtlasRegionRect, BlendMode, Color, GlyphAtlasTexture, ItemClip, LayerId, TextureFilter,
 };
-use crate::{Font, TtfFontData};
+use crate::{Font, FontPayload, TtfFontData};
 
 pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
 // Leave transparent texels around glyph bitmaps so linear filtering cannot sample neighboring glyph coverage.
@@ -253,6 +253,7 @@ pub(crate) struct TextItem {
     pub(crate) blend: BlendMode,
     pub(crate) clip: Option<ItemClip>,
     pub(crate) insertion_order: u64,
+    pub(crate) layout_revision: u64,
     pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
 }
 
@@ -270,8 +271,13 @@ impl TextItem {
             blend: init.blend,
             clip: init.clip,
             insertion_order,
+            layout_revision: 0,
             layout_cache: RefCell::new(None),
         }
+    }
+
+    pub(crate) fn mark_layout_dirty(&mut self) {
+        self.layout_revision = self.layout_revision.wrapping_add(1);
     }
 }
 
@@ -283,32 +289,40 @@ pub(crate) struct TextLayoutCache {
 
 #[derive(Debug, Clone, PartialEq)]
 struct TextLayoutKey {
-    text: String,
+    layout_revision: u64,
     font_id: u64,
     font_size: u32,
-    max_width: Option<f32>,
+    font_revision: u64,
 }
 
 impl TextItem {
-    pub(crate) fn layout_lines(&self, font_data: &TtfFontData) -> Vec<GlyphLine> {
+    pub(crate) fn with_layout_lines<R>(
+        &self,
+        payload: &FontPayload,
+        f: impl FnOnce(&[GlyphLine]) -> R,
+    ) -> R {
         let key = TextLayoutKey {
-            text: self.text.clone(),
+            layout_revision: self.layout_revision,
             font_id: self.font.debug_id(),
             font_size: self.font_size,
-            max_width: self.options.max_width,
+            font_revision: match payload {
+                FontPayload::Ttf(_) => 0,
+                FontPayload::Bitmap(data) => data.revision(),
+            },
         };
-        if let Some(cache) = self.layout_cache.borrow().as_ref() {
-            if cache.key == key {
-                return cache.lines.clone();
-            }
+        let mut cache = self.layout_cache.borrow_mut();
+        let cache_hit = cache.as_ref().is_some_and(|cache| cache.key == key);
+        if !cache_hit {
+            *cache = Some(TextLayoutCache {
+                key,
+                lines: layout_text(payload, &self.text, self.font_size, self.options),
+            });
         }
-
-        let lines = layout_text(font_data, &self.text, self.font_size, self.options);
-        *self.layout_cache.borrow_mut() = Some(TextLayoutCache {
-            key,
-            lines: lines.clone(),
-        });
-        lines
+        let lines = &cache
+            .as_ref()
+            .expect("text layout cache should be populated")
+            .lines;
+        f(lines)
     }
 }
 
@@ -437,7 +451,7 @@ impl GlyphAtlasPage {
 }
 
 pub(crate) fn layout_text(
-    font_data: &TtfFontData,
+    payload: &FontPayload,
     text: &str,
     font_size: u32,
     options: TextOptions,
@@ -446,11 +460,11 @@ pub(crate) fn layout_text(
     let mut lines = Vec::new();
     for paragraph in text.split('\n') {
         if let Some(max_width) = max_width {
-            wrap_paragraph(font_data, paragraph, font_size, max_width, &mut lines);
+            wrap_paragraph(payload, paragraph, font_size, max_width, &mut lines);
         } else {
             lines.push(GlyphLine {
                 text: paragraph.to_string(),
-                width: measure_text(font_data, paragraph, font_size),
+                width: measure_text(payload, paragraph, font_size),
             });
         }
     }
@@ -464,7 +478,7 @@ pub(crate) fn layout_text(
 }
 
 fn wrap_paragraph(
-    font_data: &TtfFontData,
+    payload: &FontPayload,
     paragraph: &str,
     font_size: u32,
     max_width: f32,
@@ -477,9 +491,9 @@ fn wrap_paragraph(
         } else {
             format!("{current} {word}")
         };
-        let candidate_width = measure_text(font_data, &candidate, font_size);
+        let candidate_width = measure_text(payload, &candidate, font_size);
         if !current.is_empty() && candidate_width > max_width {
-            let width = measure_text(font_data, &current, font_size);
+            let width = measure_text(payload, &current, font_size);
             lines.push(GlyphLine {
                 text: current,
                 width,
@@ -489,14 +503,35 @@ fn wrap_paragraph(
             current = candidate;
         }
     }
-    let width = measure_text(font_data, &current, font_size);
+    let width = measure_text(payload, &current, font_size);
     lines.push(GlyphLine {
         text: current,
         width,
     });
 }
 
-fn measure_text(font_data: &TtfFontData, text: &str, font_size: u32) -> f32 {
+fn measure_text(payload: &FontPayload, text: &str, font_size: u32) -> f32 {
+    match payload {
+        FontPayload::Ttf(font_data) => measure_ttf_text(font_data, text, font_size),
+        FontPayload::Bitmap(font_data) => {
+            let scale = font_size as f32 / font_data.native_glyph_height_px() as f32;
+            text.chars()
+                .map(|ch| {
+                    (if ch == ' ' {
+                        font_data.space_advance_px()
+                    } else {
+                        font_data
+                            .glyph(ch)
+                            .map(|glyph| glyph.advance())
+                            .unwrap_or_else(|| font_data.default_advance_px())
+                    }) * scale
+                })
+                .sum()
+        }
+    }
+}
+
+fn measure_ttf_text(font_data: &TtfFontData, text: &str, font_size: u32) -> f32 {
     let font_size = font_size as f32;
     let mut last = None;
     let mut width = 0.0;

@@ -61,15 +61,15 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md)
 - Deferred because: Early asset slices exercised PNG, OGG, and TTF only; plan `0012` consumes WAV and MP3 audio coverage, but binary assets, JPEG, custom loader registration, generic typed loaders, and non-TTF font formats remain incomplete.
 - Revisit when: Examples or tests need binary assets, JPEG, custom loader registration, generic typed loaders, or non-TTF font formats.
-- Notes: Plan `0006` consumes the TTF default-loader slice; plan `0012` consumes the WAV and MP3 default-audio slice and adds streamed compressed music routing; plan `0015` consumes binary assets, JPEG, custom loader registration, and generic typed loaders. Keep any remaining non-TTF font format coverage explicit instead of assuming the broad constitution text is fully implemented.
+- Notes: Plan `0006` consumes the TTF default-loader slice; plan `0012` consumes the WAV and MP3 default-audio slice and adds streamed compressed music routing; plan `0015` consumes binary assets, JPEG, custom loader registration, and generic typed loaders. Plan `0017.03` intentionally keeps FNT v1 parsing example-owned rather than adding a framework default loader. Keep any remaining non-TTF font format coverage explicit instead of assuming the broad constitution text is fully implemented.
 
 ### Advanced 2D Renderer Features
 
 - Status: Open
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0005-sprite-atlas-animation-wasm.md`](plans/0005-sprite-atlas-animation-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0008-renderer-quad-batching.md`](plans/0008-renderer-quad-batching.md), [`0013.02-retained-textured-meshes.md`](plans/0013.02-retained-textured-meshes.md), [`0014-blend-modes-and-clipping.md`](plans/0014-blend-modes-and-clipping.md)
 - Deferred because: Plans `0008` and `0009` consume basic contiguous textured-quad batching plus layer and sprite-local transform foundations, plan `0013.01` consumes indexed-image/palette-variant sprites, plan `0013.02` consumes first-slice retained textured meshes, and plan `0014` consumes guide blend modes plus rectangular item/layer clipping. Other renderer primitives and advanced batching strategies remain intentionally unplanned.
-- Revisit when: A demo or helper requires bitmap fonts, runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, public materials/custom shaders, render targets, advanced sampler policy, untextured geometry, mesh subdivision helpers, or deeper native/mobile/libretro renderer integration.
-- Notes: Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, use indexed draw submissions where portable, and reuse the shared primitive extraction path for future bitmap fonts where possible.
+- Revisit when: A demo or helper requires runtime atlas packing, dirty-rect glyph uploads, non-contiguous state reordering, texture arrays, public materials/custom shaders, render targets, advanced sampler policy, untextured geometry, mesh subdivision helpers, or deeper native/mobile/libretro renderer integration.
+- Notes: Plan `0017.01` consumes generic bitmap font data, creation, and retained text extraction in `engine-core`; plan `0017.02` consumes generic bitmap font page extraction/upload/reset/batching. Keep browser/WebGL backend details out of `engine-core`, preserve CPU mirrors for reset safety, and use indexed draw submissions where portable.
 
 ### Viewport and Backing-Store Oversampling
 
@@ -93,7 +93,15 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Source: [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md)
 - Deferred because: The current TTF path intentionally supports simple one-codepoint-to-one-glyph layout with horizontal kerning, but not a full shaping or typography stack.
 - Revisit when: A game or helper needs subpixel phase caching, LCD antialiasing, MSDF text, HarfBuzz/complex shaping, fallback fonts, locale-aware wrapping, rich text, UI widgets, or a committed font fixture with a reliable non-zero kerning pair.
-- Notes: Preserve the shared glyph atlas/render-quad seam so bitmap fonts and richer TTF layout can reuse backend-neutral extraction. The Kenney TTF fixtures checked during plan `0007` did not expose a non-zero `fontdue::horizontal_kern` pair, so stronger kerning-effect tests need a future committed fixture.
+- Notes: Plan `0017.01` consumes generic bitmap font integration for the shared retained `Text` path. Preserve the shared render-quad seam so richer TTF layout can reuse backend-neutral extraction. The Kenney TTF fixtures checked during plan `0007` did not expose a non-zero `fontdue::horizontal_kern` pair, so stronger kerning-effect tests need a future committed fixture.
+
+### Broad Bitmap Font Format Coverage
+
+- Status: Open
+- Source: [`0017-bitmap-fonts-mugen-example.md`](plans/0017-bitmap-fonts-mugen-example.md), [`0017.03-bitmap-font-mugen-example.md`](plans/0017.03-bitmap-font-mugen-example.md)
+- Deferred because: Plan `0017.03` imports one legacy M.U.G.E.N FNT v1 fixture and implements only the narrow FNT text metadata plus 8-bit RLE PCX shape needed by that fixture, without adopting SFF-backed FNT v2, full PCX compatibility, BMFont/AngelCode formats, or a framework default bitmap-font loader.
+- Revisit when: A helper needs SFF-backed fonts, alpha-mask bitmap text, BMFont/AngelCode assets, non-8-bit or multi-plane PCX variants, broader M.U.G.E.N font compatibility, or a public helper crate for font-format loading.
+- Notes: Keep parsers helper-owned unless a future gated plan deliberately promotes a format to framework default-loader coverage. Convert supported formats into generic `BitmapFontData` before creating a shared `Font` handle.
 
 ### Audio Runtime and Playback API
 

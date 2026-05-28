@@ -28,7 +28,12 @@ pub use audio::{
     StreamedAudioSource,
 };
 pub use effects::HostEffect;
-pub use font::{Font, FontData, TtfFontData};
+pub(crate) use font::FontPayload;
+pub use font::{
+    BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
+    BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, DuplicateGlyphPolicy, Font,
+    PaletteTextModulation, TtfFontData,
+};
 pub use game::{FrameContext, Game, GameConfig, Result};
 #[doc(hidden)]
 pub use generic_assets::GenericHandleKey;
@@ -50,13 +55,13 @@ pub use loading::{
     LoaderRoute, MissingLoader, ReadSeek, StreamPayload,
 };
 pub use renderer::{
-    Atlas, AtlasRegion, AtlasRegionRect, BlendMode, ClipRect, Color, GlyphAtlasTexture, HandleKind,
-    ImageInstallStats, IndexedImage, IndexedImageData, ItemClip, ItemId, LayerClip, LayerConfig,
-    LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
-    PaletteVariant, RenderClipRect, RenderMesh, RenderPath, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer,
-    RendererBackendCaps, RendererConfig, ResourceStatus, SpriteInit, SpriteMutation, SpriteSource,
-    StaleHandle, TextureFilter, TextureWrap, ViewportConfig,
+    Atlas, AtlasRegion, AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color,
+    GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexedImage, IndexedImageData, ItemClip,
+    ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation,
+    MeshSource, MeshVertex, Palette, PaletteVariant, RenderClipRect, RenderMesh, RenderPath,
+    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderSprite, RenderStats, RenderTexture,
+    RenderVertex, Renderer, RendererBackendCaps, RendererConfig, ResourceStatus, SpriteInit,
+    SpriteMutation, SpriteSource, StaleHandle, TextureFilter, TextureWrap, ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;

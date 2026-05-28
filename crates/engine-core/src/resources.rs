@@ -16,8 +16,8 @@ use crate::renderer::indexed::{
     PaletteVariantState,
 };
 use crate::{
-    Atlas, AtlasRegion, AtlasRegionRect, BackendSoundId, Font, Image, ImageData, ImageSnapshot,
-    Sound, SoundData, TtfFontData,
+    Atlas, AtlasRegion, AtlasRegionRect, BackendSoundId, Font, FontPayload, Image, ImageData,
+    ImageSnapshot, Sound, SoundData,
 };
 
 thread_local! {
@@ -89,12 +89,19 @@ impl ResourceStores {
         Font::from_index(self.fonts.insert(FontState::Loading))
     }
 
-    pub(crate) fn insert_ready_font(&mut self, data: TtfFontData) -> Font {
-        Font::from_index(self.fonts.insert(FontState::Ready(data)))
+    pub(crate) fn insert_ready_font(&mut self, payload: FontPayload) -> Font {
+        Font::from_index(self.fonts.insert(FontState::Ready(payload)))
     }
 
     pub(crate) fn font(&self, font: Font) -> Option<&FontState> {
         self.fonts.get(font.index())
+    }
+
+    pub(crate) fn font_handles(&self) -> Vec<Font> {
+        self.fonts
+            .iter()
+            .map(|(index, _)| Font::from_index(index))
+            .collect()
     }
 
     pub(crate) fn font_mut(&mut self, font: Font) -> Option<&mut FontState> {
@@ -312,8 +319,8 @@ pub(crate) struct InstalledSound {
 #[derive(Debug, Clone)]
 pub(crate) enum FontState {
     Loading,
-    Installing(TtfFontData),
-    Ready(TtfFontData),
+    Installing(FontPayload),
+    Ready(FontPayload),
     Failed(String),
 }
 
