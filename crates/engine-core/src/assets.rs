@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use crate::loading::{normalize_root_path, LoadDependencyRequester};
 use crate::{
-    Asset, AssetKind, AssetRead, Audio, BinaryAsset, BinaryAssetData, BoxedLoader, CompletedLoad,
-    CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels, LoadRequestRx, LoadedAsset,
-    Loader, LoaderRoute, Renderer, ResourceStatus, Result, Sound, SoundData, TtfFontData,
+    Asset, AssetKind, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BoxedLoader,
+    CompletedLoad, CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels, LoadRequestRx,
+    LoadedAsset, Loader, LoaderRoute, Renderer, ResourceStatus, Result, Sound, SoundData,
+    TtfFontData,
 };
 
 mod request;
@@ -137,6 +138,17 @@ impl Assets {
         handle: Handle<T>,
     ) -> Result<Option<std::sync::Arc<anyhow::Error>>> {
         self.shared.error(handle)
+    }
+
+    /// Return the current state of a custom asset handle with one store lookup.
+    ///
+    /// `AssetReadiness::Ready` carries an [`AssetRead`] guard. Keep that guard in
+    /// a short lexical scope, copy out owned data, and drop it before calling
+    /// `Assets` again or mutating `Renderer`/`Audio`. `AssetReadiness::Failed`
+    /// returns the original loader error behind an `Arc`, preserving downcasts
+    /// and identity across repeated polls.
+    pub fn readiness<T: Asset>(&self, handle: Handle<T>) -> Result<AssetReadiness<'_, T>> {
+        self.shared.readiness(handle)
     }
 
     pub fn binary_status(&self, binary: BinaryAsset) -> Result<ResourceStatus> {

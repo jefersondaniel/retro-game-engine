@@ -38,7 +38,7 @@ pub use game::{FrameContext, Game, GameConfig, Result};
 #[doc(hidden)]
 pub use generic_assets::GenericHandleKey;
 pub use generic_assets::{
-    Asset, AssetRead, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
+    Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
 };
 pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};

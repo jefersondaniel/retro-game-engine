@@ -8,21 +8,21 @@ use engine::prelude::*;
 use crate::fnt_v1::MugenFntV1Data;
 
 #[derive(Debug, Clone)]
-pub struct MaterializedMugenFont {
+pub struct MugenBitmapFontData {
     pub font_data: BitmapFontData,
     pub native_height_px: u32,
 }
 
-pub fn materialize_mugen_font(data: &MugenFntV1Data) -> anyhow::Result<MaterializedMugenFont> {
-    let font_data = materialize_bitmap_font(data)?;
+pub fn build_mugen_bitmap_font_data(data: &MugenFntV1Data) -> anyhow::Result<MugenBitmapFontData> {
+    let font_data = build_bitmap_font_data(data)?;
     let native_height_px = font_data.native_glyph_height_px();
-    Ok(MaterializedMugenFont {
+    Ok(MugenBitmapFontData {
         font_data,
         native_height_px,
     })
 }
 
-pub fn materialize_bitmap_font(data: &MugenFntV1Data) -> anyhow::Result<BitmapFontData> {
+pub fn build_bitmap_font_data(data: &MugenFntV1Data) -> anyhow::Result<BitmapFontData> {
     let size_x = u32::try_from(data.def.size.x)
         .map_err(|_| anyhow::anyhow!("FNT [Def] Size.x must be positive"))?;
     let size_y = u32::try_from(data.def.size.y)
@@ -40,7 +40,7 @@ pub fn materialize_bitmap_font(data: &MugenFntV1Data) -> anyhow::Result<BitmapFo
             .collect::<Vec<_>>(),
     )?;
     if palette.len() != 256 {
-        anyhow::bail!("M.U.G.E.N FNT v1 materialization requires a 256-color PCX palette");
+        anyhow::bail!("M.U.G.E.N FNT v1 bitmap font data requires a 256-color PCX palette");
     }
     let page = BitmapFontPageData::indexed(
         page_id,
@@ -85,10 +85,10 @@ mod tests {
     const FIXTURE: &[u8] = include_bytes!("../../assets/mugen-fonts/f-6x9f/f-6x9f.fnt");
 
     #[test]
-    fn materializes_fixture_metrics_and_rgba_page() {
+    fn builds_fixture_metrics_and_rgba_page() {
         let data = parse_fnt_v1(FIXTURE).expect("fixture parses");
-        let materialized = materialize_mugen_font(&data).expect("fixture materializes");
-        assert_eq!(materialized.native_height_px, 8);
-        assert_eq!(materialized.font_data.native_glyph_height_px(), 8);
+        let built = build_mugen_bitmap_font_data(&data).expect("fixture builds bitmap font data");
+        assert_eq!(built.native_height_px, 8);
+        assert_eq!(built.font_data.native_glyph_height_px(), 8);
     }
 }

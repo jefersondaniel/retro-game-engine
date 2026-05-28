@@ -525,6 +525,13 @@ impl AssetLoadShared {
         generic_assets::error(&self.generic_store, handle)
     }
 
+    pub(super) fn readiness<T: Asset>(
+        &self,
+        handle: Handle<T>,
+    ) -> Result<crate::AssetReadiness<'_, T>> {
+        generic_assets::readiness(&self.generic_store, handle)
+    }
+
     pub(super) fn unload<T: Asset>(&self, handle: Handle<T>) {
         generic_assets::unload(&self.generic_store, handle);
     }

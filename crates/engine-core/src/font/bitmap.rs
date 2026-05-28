@@ -2,8 +2,8 @@
 //!
 //! Bitmap fonts are pure CPU data: immutable RGBA pages plus named glyph
 //! metrics that retained `Text` can lay out without rasterization. File-format
-//! parsing (FNT/BMFont/etc.) belongs in helpers or examples that materialize
-//! this generic data and then call `Renderer::create_bitmap_font`.
+//! parsing (FNT/BMFont/etc.) belongs in helpers or examples that build this
+//! generic data and then call `Renderer::create_bitmap_font`.
 
 use std::collections::HashMap;
 use std::fmt;

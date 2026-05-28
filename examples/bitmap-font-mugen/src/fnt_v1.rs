@@ -269,7 +269,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::font_materialize::materialize_bitmap_font;
+    use crate::bitmap_font_data::build_bitmap_font_data;
 
     const FIXTURE: &[u8] = include_bytes!("../../assets/mugen-fonts/f-6x9f/f-6x9f.fnt");
 
@@ -311,7 +311,7 @@ mod tests {
         assert_eq!(data.def.spacing, FntVec2::new(1, 1));
         assert!(data.glyphs.iter().any(|glyph| glyph.ch == '['));
 
-        let font = materialize_bitmap_font(&data).expect("fixture materializes");
+        let font = build_bitmap_font_data(&data).expect("fixture builds bitmap font data");
         assert_eq!(font.native_glyph_height_px(), 8);
     }
 

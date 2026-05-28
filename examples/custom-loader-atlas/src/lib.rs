@@ -22,15 +22,16 @@ const FRAME_NAMES: &[&str] = &[
 
 struct CustomLoaderAtlas {
     atlas_data: Handle<KenneyAtlasData>,
-    materialized: Option<MaterializedAtlas>,
+    atlas_animation: Option<AtlasAnimationResources>,
 }
 
-struct MaterializedAtlas {
+struct AtlasAnimationResources {
     _atlas: Atlas,
     frames: Vec<AtlasRegion>,
     sprite: ItemId,
     frame_index: usize,
     frame_time: Duration,
+    regions_ready: bool,
 }
 
 impl Game for CustomLoaderAtlas {
@@ -51,26 +52,25 @@ impl Game for CustomLoaderAtlas {
         ctx.renderer.set_clear_color(Color::rgb(0.05, 0.07, 0.10));
         Ok(Self {
             atlas_data: ctx.assets.load::<KenneyAtlasData>(ATLAS_XML),
-            materialized: None,
+            atlas_animation: None,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if self.materialized.is_none() {
-            self.try_materialize(ctx)?;
+        if self.atlas_animation.is_none() {
+            self.try_create_atlas_animation(ctx)?;
         }
 
-        if let Some(materialized) = &mut self.materialized {
-            materialized.check_errors()?;
-            materialized.frame_time += ctx.dt.min(Duration::from_millis(100));
-            if materialized.frame_time >= Duration::from_millis(160) {
-                materialized.frame_time = Duration::ZERO;
-                materialized.frame_index =
-                    (materialized.frame_index + 1) % materialized.frames.len();
+        if let Some(animation) = &mut self.atlas_animation {
+            animation.check_regions()?;
+            animation.frame_time += ctx.dt.min(Duration::from_millis(100));
+            if animation.frame_time >= Duration::from_millis(160) {
+                animation.frame_time = Duration::ZERO;
+                animation.frame_index = (animation.frame_index + 1) % animation.frames.len();
                 ctx.renderer.update_sprite(
-                    materialized.sprite,
+                    animation.sprite,
                     SpriteMutation::new().source(SpriteSource::AtlasRegion(
-                        materialized.frames[materialized.frame_index],
+                        animation.frames[animation.frame_index],
                     )),
                 )?;
             }
@@ -81,56 +81,73 @@ impl Game for CustomLoaderAtlas {
 }
 
 impl CustomLoaderAtlas {
-    fn try_materialize(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if let Some(error) = ctx.assets.error(self.atlas_data)? {
-            anyhow::bail!("failed to load Kenney atlas XML: {error}");
-        }
-
-        let Some(data) = ctx.assets.get(self.atlas_data)? else {
+    fn try_create_atlas_animation(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let Some((image, rects)) = ({
+            match ctx.assets.readiness(self.atlas_data)? {
+                AssetReadiness::Loading => None,
+                AssetReadiness::Failed(error) => {
+                    anyhow::bail!("failed to load Kenney atlas XML: {error}");
+                }
+                AssetReadiness::Ready(data) => Some((
+                    data.image,
+                    FRAME_NAMES
+                        .iter()
+                        .map(|name| data.rect(name))
+                        .collect::<anyhow::Result<Vec<_>>>()?,
+                )),
+            }
+        }) else {
             return Ok(());
         };
-        if let Some(error) = ctx.renderer.image_error(data.image)? {
+        if let Some(error) = ctx.renderer.image_error(image)? {
             anyhow::bail!("failed to load Kenney atlas image: {error}");
         }
-        let image = data.image;
-        let rects = FRAME_NAMES
-            .iter()
-            .map(|name| data.rect(name))
-            .collect::<anyhow::Result<Vec<_>>>()?;
-        drop(data);
 
         // The XML/custom asset is ready. Do not wait for the sheet image to be
         // ready: renderer resources accept pending image handles and become
         // drawable after the host-owned prepare path installs the image.
-        let atlas = ctx.renderer.create_atlas(image)?;
-        let frames = rects
-            .into_iter()
-            .map(|rect| ctx.renderer.atlas_region(&atlas, rect))
-            .collect::<anyhow::Result<Vec<_>>>()?;
-        let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let sprite = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(frames[0]),
-            SpriteInit::new(layer).position(vec2(256.0, 116.0)),
-        )?;
-
-        self.materialized = Some(MaterializedAtlas {
-            _atlas: atlas,
-            frames,
-            sprite,
-            frame_index: 0,
-            frame_time: Duration::ZERO,
-        });
+        self.atlas_animation = Some(create_atlas_animation(ctx, image, rects)?);
         Ok(())
     }
 }
 
-impl MaterializedAtlas {
-    fn check_errors(&self) -> anyhow::Result<()> {
+fn create_atlas_animation(
+    ctx: &mut FrameContext<'_>,
+    image: Image,
+    rects: Vec<AtlasRegionRect>,
+) -> anyhow::Result<AtlasAnimationResources> {
+    let atlas = ctx.renderer.create_atlas(image)?;
+    let frames = ctx.renderer.atlas_regions(&atlas, rects)?;
+    let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+    let sprite = ctx.renderer.create_sprite(
+        SpriteSource::AtlasRegion(frames[0]),
+        SpriteInit::new(layer).position(vec2(256.0, 116.0)),
+    )?;
+
+    Ok(AtlasAnimationResources {
+        _atlas: atlas,
+        frames,
+        sprite,
+        frame_index: 0,
+        frame_time: Duration::ZERO,
+        regions_ready: false,
+    })
+}
+
+impl AtlasAnimationResources {
+    fn check_regions(&mut self) -> anyhow::Result<()> {
+        if self.regions_ready {
+            return Ok(());
+        }
+
+        let mut all_ready = true;
         for region in &self.frames {
             if let Some(error) = region.error() {
-                anyhow::bail!("failed to materialize Kenney atlas region: {error}");
+                anyhow::bail!("failed to create Kenney atlas region: {error}");
             }
+            all_ready &= region.is_ready();
         }
+        self.regions_ready = all_ready;
         Ok(())
     }
 }

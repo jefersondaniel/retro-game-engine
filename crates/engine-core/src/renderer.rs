@@ -5,18 +5,13 @@
 //! data and keep backend-specific GPU state outside the core crate.
 
 use std::collections::HashMap;
-use std::fmt;
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use thunderdome::Index;
-
 use glam::{vec2, UVec2, Vec2};
 
-use crate::resources::{
-    with_resources, with_resources_mut, AtlasRegionReadiness, FontState, ImageState, StoreHandle,
-};
+use crate::resources::{with_resources, with_resources_mut, FontState, ImageState};
 use crate::text::{
     prepare_text_glyphs, render_text_primitives, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
     TextItem, TextMutation,
@@ -27,6 +22,7 @@ use crate::{
 use indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
 use mesh::{mesh_transform, uv_in_unit_range, Mesh};
 
+mod atlas;
 mod draw_state;
 mod extract;
 pub mod indexed;
@@ -34,6 +30,7 @@ mod install;
 mod mesh;
 mod sprite;
 
+pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
 pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
@@ -41,151 +38,6 @@ pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVa
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 use sprite::{sprite_quad_positions, Sprite};
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Atlas {
-    index: Index,
-}
-
-impl Atlas {
-    pub fn image(&self) -> Option<Image> {
-        with_resources(|stores| stores.atlas(*self).map(|atlas| atlas.image))
-    }
-
-    pub fn debug_id(self) -> u64 {
-        self.index.to_bits()
-    }
-}
-
-impl fmt::Debug for Atlas {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Atlas")
-            .field("debug_id", &self.debug_id())
-            .finish_non_exhaustive()
-    }
-}
-
-impl StoreHandle for Atlas {
-    fn from_index(index: Index) -> Self {
-        Self { index }
-    }
-
-    fn index(self) -> Index {
-        self.index
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AtlasRegionRect {
-    pub x: u32,
-    pub y: u32,
-    pub width: u32,
-    pub height: u32,
-}
-
-impl AtlasRegionRect {
-    pub fn new(x: u32, y: u32, width: u32, height: u32) -> Result<Self> {
-        if width == 0 || height == 0 {
-            anyhow::bail!("atlas region width and height must be non-zero");
-        }
-        Ok(Self {
-            x,
-            y,
-            width,
-            height,
-        })
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AtlasRegion {
-    index: Index,
-}
-
-impl AtlasRegion {
-    fn new(atlas: Atlas, rect: AtlasRegionRect) -> Self {
-        let readiness = install::atlas_region_initial_readiness(atlas, rect);
-        with_resources_mut(|stores| stores.insert_atlas_region(atlas, rect, readiness))
-    }
-
-    pub fn is_ready(&self) -> bool {
-        with_resources(|stores| {
-            matches!(
-                stores.atlas_region(*self).map(|region| &region.readiness),
-                Some(AtlasRegionReadiness::Ready)
-            )
-        })
-    }
-
-    pub fn is_failed(&self) -> bool {
-        with_resources(|stores| {
-            matches!(
-                stores.atlas_region(*self).map(|region| &region.readiness),
-                Some(AtlasRegionReadiness::Failed(_))
-            )
-        })
-    }
-
-    pub fn error(&self) -> Option<String> {
-        with_resources(|stores| match stores.atlas_region(*self) {
-            Some(region) => match &region.readiness {
-                AtlasRegionReadiness::Failed(error) => Some(error.clone()),
-                AtlasRegionReadiness::Pending | AtlasRegionReadiness::Ready => None,
-            },
-            None => None,
-        })
-    }
-
-    pub fn rect(&self) -> AtlasRegionRect {
-        with_resources(|stores| {
-            stores
-                .atlas_region(*self)
-                .map(|region| region.rect)
-                .unwrap_or(AtlasRegionRect {
-                    x: 0,
-                    y: 0,
-                    width: 1,
-                    height: 1,
-                })
-        })
-    }
-
-    fn source_image(&self) -> Option<Image> {
-        with_resources(|stores| {
-            stores
-                .atlas_region(*self)
-                .and_then(|region| region.source_image)
-        })
-    }
-
-    fn validate_if_possible(&self) {
-        install::validate_atlas_region_if_possible(*self);
-    }
-
-    pub fn debug_id(self) -> u64 {
-        self.index.to_bits()
-    }
-}
-
-impl fmt::Debug for AtlasRegion {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AtlasRegion")
-            .field("rect", &self.rect())
-            .field("is_ready", &self.is_ready())
-            .field("is_failed", &self.is_failed())
-            .finish()
-    }
-}
-
-impl StoreHandle for AtlasRegion {
-    fn from_index(index: Index) -> Self {
-        Self { index }
-    }
-
-    fn index(self) -> Index {
-        self.index
-    }
-}
 
 fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
     match source {
@@ -607,38 +459,6 @@ impl Renderer {
         Ok(Font::ready_bitmap(data))
     }
 
-    pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
-        if !image.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::Image,
-                id: image.debug_id(),
-            }
-            .into());
-        }
-        Ok(with_resources_mut(|stores| stores.insert_atlas(image)))
-    }
-
-    pub fn atlas_region(&mut self, atlas: &Atlas, rect: AtlasRegionRect) -> Result<AtlasRegion> {
-        if with_resources(|stores| stores.atlas(*atlas).is_none()) {
-            return Err(StaleHandle {
-                kind: HandleKind::Atlas,
-                id: atlas.debug_id(),
-            }
-            .into());
-        }
-        if rect.width == 0 || rect.height == 0 {
-            anyhow::bail!("atlas region width and height must be non-zero");
-        }
-        if let Some(image) = atlas.image() {
-            if image.is_ready_for_render() {
-                install::validate_atlas_rect(rect, image.resource_dimensions())?;
-            }
-        }
-
-        let region = AtlasRegion::new(atlas.clone(), rect);
-        Ok(region)
-    }
-
     pub fn image_status(&self, image: Image) -> Result<ResourceStatus> {
         with_resources(|stores| match stores.image(image) {
             Some(ImageState::Loading) => Ok(ResourceStatus::Loading),
@@ -735,38 +555,6 @@ impl Renderer {
             let before = self.texts.len();
             self.texts.retain(|_, text| text.font != font);
             if self.texts.len() != before {
-                self.render_order_dirty = true;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn destroy_atlas(&mut self, atlas: Atlas) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_atlas(atlas)).is_some() {
-            let regions = self.regions_for_atlas(atlas);
-            for region in regions {
-                self.destroy_atlas_region(region)?;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn destroy_atlas_region(&mut self, region: AtlasRegion) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_atlas_region(region)).is_some() {
-            let before = self.sprites.len();
-            self.sprites.retain(|_, sprite| match sprite.source {
-                SpriteSource::AtlasRegion(source) => source != region,
-                SpriteSource::Image(_) | SpriteSource::PaletteVariant(_) => true,
-            });
-            if self.sprites.len() != before {
-                self.render_order_dirty = true;
-            }
-            let before = self.meshes.len();
-            self.meshes.retain(|_, mesh| match mesh.source {
-                MeshSource::AtlasRegion(source) => source != region,
-                MeshSource::Image(_) | MeshSource::PaletteVariant(_) => true,
-            });
-            if self.meshes.len() != before {
                 self.render_order_dirty = true;
             }
         }
@@ -1314,10 +1102,6 @@ impl Renderer {
         for atlas in atlases {
             let _ = self.destroy_atlas(atlas);
         }
-    }
-
-    fn regions_for_atlas(&self, atlas: Atlas) -> Vec<AtlasRegion> {
-        with_resources(|stores| stores.atlas_regions_for_atlas(atlas))
     }
 }
 

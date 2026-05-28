@@ -55,18 +55,18 @@ macro_rules! run {
 
 pub mod prelude {
     pub use crate::{
-        run, uvec2, vec2, Asset, AssetLoadFailed, AssetPath, Assets, Atlas, AtlasRegion,
-        AtlasRegionRect, Audio, AudioConfig, AudioGroupId, BinaryAsset, BinaryAssetData,
-        BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
-        BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, BlendMode, BoxedLoader,
-        ButtonState, ClipRect, Color, DecodedPcm, DuplicateGlyphPolicy, Font, FrameContext, Game,
-        GameConfig, Handle, Image, ImageData, IndexedImage, IndexedImageData, InputBinding,
-        InputConfig, ItemClip, ItemId, LayerClip, LayerConfig, LayerId, LoadDeps, Loader,
-        MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
-        PaletteTextModulation, PaletteVariant, PlayParams, PlaybackHandle, PlayerButton,
-        PointerButton, PortableControl, RendererBackendCaps, ResourceStatus, Sound, SoundPayload,
-        SpriteInit, SpriteMutation, SpriteSource, StreamPayload, SystemButton, TextAlign, TextInit,
-        TextMutation, TextOptions, TextSnap, TextureFilter, TextureWrap, Transform2D, TtfFontData,
-        UVec2, Vec2,
+        run, uvec2, vec2, Asset, AssetLoadFailed, AssetPath, AssetReadiness, Assets, Atlas,
+        AtlasRegion, AtlasRegionRect, Audio, AudioConfig, AudioGroupId, BinaryAsset,
+        BinaryAssetData, BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder,
+        BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect,
+        BlendMode, BoxedLoader, ButtonState, ClipRect, Color, DecodedPcm, DuplicateGlyphPolicy,
+        Font, FrameContext, Game, GameConfig, Handle, Image, ImageData, IndexedImage,
+        IndexedImageData, InputBinding, InputConfig, ItemClip, ItemId, LayerClip, LayerConfig,
+        LayerId, LoadDeps, Loader, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource,
+        MeshVertex, Palette, PaletteTextModulation, PaletteVariant, PlayParams, PlaybackHandle,
+        PlayerButton, PointerButton, PortableControl, RendererBackendCaps, ResourceStatus, Sound,
+        SoundPayload, SpriteInit, SpriteMutation, SpriteSource, StreamPayload, SystemButton,
+        TextAlign, TextInit, TextMutation, TextOptions, TextSnap, TextureFilter, TextureWrap,
+        Transform2D, TtfFontData, UVec2, Vec2,
     };
 }

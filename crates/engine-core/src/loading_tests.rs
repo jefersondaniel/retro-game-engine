@@ -3,8 +3,9 @@
 use std::{io::Read, thread};
 
 use crate::{
-    decode_load_request, decode_load_request_with_deps, Asset, AssetKind, AssetPath, Assets,
-    BinaryAssetTaken, BoxedLoader, LoadDeps, Loader, ResourceStatus, StaleHandle, StreamPayload,
+    decode_load_request, decode_load_request_with_deps, Asset, AssetKind, AssetPath,
+    AssetReadiness, Assets, BinaryAssetTaken, BoxedLoader, LoadDeps, Loader, ResourceStatus,
+    StaleHandle, StreamPayload,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -211,6 +212,56 @@ fn custom_loader_settles_generic_handle() {
         ResourceStatus::Ready
     );
     assert_eq!(assets.get(handle).unwrap().unwrap().text.as_str(), "hello");
+}
+
+#[test]
+fn generic_asset_readiness_reports_loading_ready_failed_and_stale() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("loader");
+    let channels = assets.load_channels().expect("channels");
+    let ready = assets.load::<TestAsset>("examples/assets/ready.txt");
+    let ready_request = channels.requests.try_recv().expect("ready request");
+
+    assert!(matches!(
+        assets.readiness(ready).expect("loading readiness"),
+        AssetReadiness::Loading
+    ));
+
+    channels
+        .completions
+        .send(decode_load_request_with_deps(
+            &ready_request,
+            b"hello".to_vec(),
+            LoadDeps::new(ready_request.path.clone(), assets.dependency_requester()),
+        ))
+        .expect("ready completion");
+    assets.prepare().expect("prepare ready");
+    match assets.readiness(ready).expect("ready readiness") {
+        AssetReadiness::Ready(data) => assert_eq!(data.text.as_str(), "hello"),
+        AssetReadiness::Loading | AssetReadiness::Failed(_) => panic!("asset should be ready"),
+    }
+
+    let failed = assets.load::<TestAsset>("examples/assets/failed.txt");
+    let failed_request = channels.requests.try_recv().expect("failed request");
+    channels
+        .completions
+        .send(crate::CompletedLoad::failed(&failed_request, "boom"))
+        .expect("failed completion");
+    assets.prepare().expect("prepare failed");
+    let first = match assets.readiness(failed).expect("failed readiness") {
+        AssetReadiness::Failed(error) => error,
+        AssetReadiness::Loading | AssetReadiness::Ready(_) => panic!("asset should be failed"),
+    };
+    let second = match assets.readiness(failed).expect("failed readiness again") {
+        AssetReadiness::Failed(error) => error,
+        AssetReadiness::Loading | AssetReadiness::Ready(_) => panic!("asset should be failed"),
+    };
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    assert!(first.downcast_ref::<crate::AssetLoadFailed>().is_some());
+
+    assets.unload(failed).expect("unload failed handle");
+    let error = assets.readiness(failed).expect_err("stale readiness");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
 }
 
 #[test]

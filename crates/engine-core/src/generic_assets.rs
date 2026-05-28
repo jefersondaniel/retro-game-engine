@@ -85,6 +85,42 @@ pub struct AssetRead<'a, T: Asset> {
     _marker: PhantomData<&'a T>,
 }
 
+/// Readiness state for a custom asset handle.
+///
+/// `Ready` carries an [`AssetRead`] guard into the generic asset store. Keep the
+/// guard in a short lexical scope, copy out the owned data you need, and drop it
+/// before calling `Assets` again or mutating `Renderer`/`Audio`.
+pub enum AssetReadiness<'a, T: Asset> {
+    /// The load has not completed or has not been installed into the generic
+    /// asset store yet.
+    Loading,
+    /// The custom asset is ready to read.
+    ///
+    /// The contained guard holds the generic asset-store mutex. Keep it in a
+    /// short lexical scope, copy out owned data, and drop it before nested
+    /// `Assets` calls or `Renderer`/`Audio` mutation.
+    Ready(AssetRead<'a, T>),
+    /// The load failed.
+    ///
+    /// The shared error preserves the original loader failure identity, so
+    /// repeated polls can clone the `Arc` cheaply and downcast the same
+    /// `anyhow::Error` value.
+    Failed(Arc<anyhow::Error>),
+}
+
+impl<T: Asset> fmt::Debug for AssetReadiness<'_, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Loading => f.write_str("AssetReadiness::Loading"),
+            Self::Ready(_) => f.write_str("AssetReadiness::Ready(..)"),
+            Self::Failed(error) => f
+                .debug_tuple("AssetReadiness::Failed")
+                .field(error)
+                .finish(),
+        }
+    }
+}
+
 impl<T: Asset> Deref for AssetRead<'_, T> {
     type Target = T;
 
@@ -291,6 +327,39 @@ pub(crate) fn error<T: Asset>(
     Ok(match &entry.state {
         GenericAssetState::Failed(error) => Some(error.clone()),
         GenericAssetState::Loading | GenericAssetState::Ready(_) => None,
+    })
+}
+
+pub(crate) fn readiness<'a, T: Asset>(
+    store: &'a Mutex<GenericAssetStore>,
+    handle: Handle<T>,
+) -> Result<AssetReadiness<'a, T>> {
+    enum State {
+        Loading,
+        Ready,
+        Failed(Arc<anyhow::Error>),
+    }
+
+    let guard = store.lock().expect("generic asset store poisoned");
+    let key = handle.key();
+    let entry = guard.entry(key).ok_or(StaleHandle {
+        kind: HandleKind::GenericAsset,
+        id: handle.debug_id(),
+    })?;
+    let state = match &entry.state {
+        GenericAssetState::Loading => State::Loading,
+        GenericAssetState::Ready(_) => State::Ready,
+        GenericAssetState::Failed(error) => State::Failed(error.clone()),
+    };
+
+    Ok(match state {
+        State::Loading => AssetReadiness::Loading,
+        State::Ready => AssetReadiness::Ready(AssetRead {
+            guard,
+            key,
+            _marker: PhantomData,
+        }),
+        State::Failed(error) => AssetReadiness::Failed(error),
     })
 }
 

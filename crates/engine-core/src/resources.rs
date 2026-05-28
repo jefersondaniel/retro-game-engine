@@ -138,6 +138,16 @@ impl ResourceStores {
         readiness: AtlasRegionReadiness,
     ) -> AtlasRegion {
         let source_image = self.atlas(atlas).map(|atlas| atlas.image);
+        self.insert_atlas_region_with_source(atlas, source_image, rect, readiness)
+    }
+
+    pub(crate) fn insert_atlas_region_with_source(
+        &mut self,
+        atlas: Atlas,
+        source_image: Option<Image>,
+        rect: AtlasRegionRect,
+        readiness: AtlasRegionReadiness,
+    ) -> AtlasRegion {
         let region = AtlasRegion::from_index(self.atlas_regions.insert(AtlasRegionState {
             atlas,
             rect,
