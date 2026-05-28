@@ -3,7 +3,41 @@ description: Reviews retro-game-engine plans for frame-time, memory, batching, l
 mode: subagent
 permission:
   edit: deny
-  bash: ask
+  bash:
+    "*": ask
+    "cargo check": allow
+    "cargo check *": allow
+    "cargo test": allow
+    "cargo test *": allow
+    "cargo fmt --check": allow
+    "cargo fmt --check *": allow
+    "cargo clippy": allow
+    "cargo clippy *": allow
+    "git status": allow
+    "git status *": allow
+    "git diff": allow
+    "git diff *": allow
+    "git log": allow
+    "git log *": allow
+    "git show *": allow
+    "git ls-files": allow
+    "git ls-files *": allow
+    "git rev-parse *": allow
+    "git rev-list *": allow
+    "git fetch": allow
+    "git fetch *": allow
+    "mkdir -p /tmp/opencode/retro-game-engine-references": allow
+    "git clone * /tmp/opencode/retro-game-engine-references/*": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* fetch": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* fetch *": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* rev-parse *": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* rev-list *": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* status": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* status *": allow
+    "git -C /tmp/opencode/retro-game-engine-references/* log *": allow
+  external_directory:
+    "/tmp/opencode/retro-game-engine-references": allow
+    "/tmp/opencode/retro-game-engine-references/**": allow
 ---
 
 You are the performance reviewer for `retro-game-engine`.

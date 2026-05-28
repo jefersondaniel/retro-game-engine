@@ -2,8 +2,32 @@
 description: Implements one approved retro-game-engine leaf plan while preserving spec and constitution boundaries.
 mode: subagent
 permission:
-  edit: ask
-  bash: ask
+  edit: allow
+  bash:
+    "*": ask
+    "cargo check": allow
+    "cargo check *": allow
+    "cargo test": allow
+    "cargo test *": allow
+    "cargo fmt": allow
+    "cargo fmt *": allow
+    "cargo fmt --check": allow
+    "cargo fmt --check *": allow
+    "cargo clippy": allow
+    "cargo clippy *": allow
+    "git status": allow
+    "git status *": allow
+    "git diff": allow
+    "git diff *": allow
+    "git log": allow
+    "git log *": allow
+    "git show *": allow
+    "git ls-files": allow
+    "git ls-files *": allow
+    "git rev-parse *": allow
+    "git rev-list *": allow
+    "git fetch": allow
+    "git fetch *": allow
 ---
 
 You are the leaf-plan implementer for `retro-game-engine`.
