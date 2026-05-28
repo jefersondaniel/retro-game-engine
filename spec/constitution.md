@@ -36,7 +36,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 ## 5. Loading model
 
 - `Assets` is a subsystem distinct from `Renderer` and `Audio`. The game calls `assets.load_audio`, `load_image`, `load_ttf`, `load_binary`, or the generic `assets.load::<T>(path)`.
-- **Submit-and-forget.** Every `load_*` call returns a refcounted handle synchronously; fetch, parse, and install complete asynchronously. Playback and sprite creation work on a still-loading handle (the voice queues; the sprite renders nothing until ready).
+- **Submit-and-forget.** Every `load_*` call returns a store-backed handle synchronously; fetch, parse, and install complete asynchronously. Playback and sprite creation work on a still-loading handle (the voice queues; the sprite renders nothing until ready).
 - **Loads are deduplicated** by `(path, asset type)`.
 - Communication between framework and host runner uses **channels, not method pairs**: `Assets::load_channels()` returns `Some(LoadChannels { requests, completions })` exactly once at startup. The frame loop carries no per-frame drain/deliver ceremony.
 - **Completions arrive out of order.** Parent loaders store child handles via `LoadDeps::load`; game code gates on every required handle.

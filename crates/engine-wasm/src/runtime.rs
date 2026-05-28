@@ -7,12 +7,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::TryRecvError;
+use std::sync::Arc;
 use std::time::Duration;
 
 use engine_core::host::{GameAdapter, HostAdapter};
 use engine_core::{
-    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver, LoadRequestRx,
-    RenderStats, Renderer, RendererConfig, SampledInputs, UVec2, ViewportConfig,
+    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
+    LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
+    UVec2, ViewportConfig,
 };
 use wasm_bindgen::prelude::Closure;
 
@@ -35,8 +37,9 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
 
     let mut assets = Assets::new();
     for loader in G::loaders() {
-        assets.register_boxed(loader);
+        assets.register_boxed(loader)?;
     }
+    let dependency_requester = assets.dependency_requester();
     let load_channels = assets
         .load_channels()
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
@@ -70,6 +73,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         assets,
         asset_requests: load_channels.requests,
         asset_completions: load_channels.completions,
+        dependency_requester,
         renderer,
         audio,
         input_collector,
@@ -94,6 +98,7 @@ struct WasmRuntime<G: Game> {
     assets: Assets,
     asset_requests: LoadRequestRx,
     asset_completions: CompletedLoadTx,
+    dependency_requester: Arc<dyn LoadDependencyRequester>,
     renderer: Renderer,
     audio: Audio,
     input_collector: BrowserInput,
@@ -162,7 +167,11 @@ impl<G: Game> WasmRuntime<G> {
     fn drain_load_requests(&mut self) {
         loop {
             match self.asset_requests.try_recv() {
-                Ok(request) => spawn_load(request, self.asset_completions.clone()),
+                Ok(request) => spawn_load(
+                    request,
+                    self.asset_completions.clone(),
+                    self.dependency_requester.clone(),
+                ),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => return,
             }

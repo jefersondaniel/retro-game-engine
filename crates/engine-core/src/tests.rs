@@ -243,13 +243,6 @@ fn action_resolver_aggregates_controls_and_edges() {
 }
 
 #[test]
-fn load_channels_are_one_shot() {
-    let mut assets = Assets::new();
-    assert!(assets.load_channels().is_some());
-    assert!(assets.load_channels().is_none());
-}
-
-#[test]
 fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
     fn assert_handle<T: Copy + Send + Sync + 'static>() {}
     assert_handle::<Image>();
@@ -270,48 +263,6 @@ fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
 }
 
 #[test]
-fn image_loads_are_deduplicated_by_path() {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let first = assets.load_image("sprite.png");
-    let second = assets.load_image("sprite.png");
-    assert_eq!(first.debug_id(), second.debug_id());
-
-    let requests = channels.requests.try_iter().collect::<Vec<_>>();
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].path, "sprite.png");
-    assert_eq!(requests[0].kind, AssetKind::Image);
-}
-
-#[test]
-fn sound_loads_are_deduplicated_by_path_and_type() {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let first = assets.load_audio("jump.ogg");
-    let second = assets.load_audio("jump.ogg");
-    assert_eq!(first.debug_id(), second.debug_id());
-
-    let requests = channels.requests.try_iter().collect::<Vec<_>>();
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].path, "jump.ogg");
-    assert_eq!(requests[0].kind, AssetKind::Sound);
-}
-
-#[test]
-fn font_loads_are_deduplicated_by_path_and_type() {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let first = assets.load_ttf("hud.ttf");
-    let second = assets.load_ttf("hud.ttf");
-    assert_eq!(first.debug_id(), second.debug_id());
-
-    let requests = channels.requests.try_iter().collect::<Vec<_>>();
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0].path, "hud.ttf");
-    assert_eq!(requests[0].kind, AssetKind::Font);
-}
-
-#[test]
 fn unloaded_path_backed_image_reloads_with_fresh_generation() -> Result<()> {
     let mut assets = Assets::new();
     let channels = assets.load_channels().expect("channels");
@@ -327,34 +278,6 @@ fn unloaded_path_backed_image_reloads_with_fresh_generation() -> Result<()> {
     assert_eq!(first_request.path, second_request.path);
     assert_eq!(second_request.kind, AssetKind::Image);
     Ok(())
-}
-
-#[test]
-fn image_and_sound_loads_with_same_path_are_distinct() {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let _image = assets.load_image("shared.ogg");
-    let _sound = assets.load_audio("shared.ogg");
-
-    let requests = channels.requests.try_iter().collect::<Vec<_>>();
-    assert_eq!(requests.len(), 2);
-    assert_eq!(requests[0].kind, AssetKind::Image);
-    assert_eq!(requests[1].kind, AssetKind::Sound);
-}
-
-#[test]
-fn image_sound_and_font_loads_with_same_path_are_distinct() {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let _image = assets.load_image("shared.ttf");
-    let _sound = assets.load_audio("shared.ttf");
-    let _font = assets.load_ttf("shared.ttf");
-
-    let requests = channels.requests.try_iter().collect::<Vec<_>>();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0].kind, AssetKind::Image);
-    assert_eq!(requests[1].kind, AssetKind::Sound);
-    assert_eq!(requests[2].kind, AssetKind::Font);
 }
 
 #[test]
@@ -400,7 +323,9 @@ fn failed_sound_play_is_silent_no_op() -> Result<()> {
         .send(CompletedLoad::failed(&request, "missing"))?;
     assets.prepare()?;
     audio.prepare()?;
-    assert_eq!(sound.error().as_deref(), Some("missing"));
+    let error = sound.error().expect("sound should be failed");
+    assert!(error.contains("missing.ogg"));
+    assert!(error.contains("missing"));
     assert!(spy.borrow().play_params.is_empty());
     Ok(())
 }
@@ -466,54 +391,6 @@ fn play_params_builders_set_intent_without_allocations() -> Result<()> {
     assert_eq!(params.group, Some(group));
     assert!(!params.looping);
     assert!(!std::mem::needs_drop::<PlayParams>());
-    Ok(())
-}
-
-#[test]
-fn failed_load_marks_image_failed() -> Result<()> {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let image = assets.load_image("missing.png");
-    let request = channels.requests.recv().expect("request");
-    channels
-        .completions
-        .send(CompletedLoad::failed(&request, "missing"))?;
-    assets.prepare()?;
-    assert_eq!(image.error().as_deref(), Some("missing"));
-    Ok(())
-}
-
-#[test]
-fn invalid_png_completion_marks_image_failed() -> Result<()> {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let image = assets.load_image("bad.png");
-    let request = channels.requests.recv().expect("request");
-    channels
-        .completions
-        .send(decode_load_request(&request, b"not a png".to_vec()))?;
-    assets.prepare()?;
-    assert!(image
-        .error()
-        .expect("image should be failed")
-        .contains("failed to decode PNG"));
-    Ok(())
-}
-
-#[test]
-fn unsupported_font_completion_marks_font_failed() -> Result<()> {
-    let mut assets = Assets::new();
-    let channels = assets.load_channels().expect("channels");
-    let font = assets.load_ttf("bad.otf");
-    let request = channels.requests.recv().expect("request");
-    channels
-        .completions
-        .send(decode_load_request(&request, b"not a ttf".to_vec()))?;
-    assets.prepare()?;
-    assert!(font
-        .error()
-        .expect("font should be failed")
-        .contains("unsupported font format"));
     Ok(())
 }
 
@@ -1330,10 +1207,10 @@ fn failed_source_image_fails_pending_atlas_region() -> Result<()> {
     renderer.prepare()?;
 
     assert!(region.is_failed());
-    assert_eq!(
-        region.error().as_deref(),
-        Some("atlas source image failed: missing")
-    );
+    let error = region.error().expect("region should be failed");
+    assert!(error.contains("atlas source image failed"));
+    assert!(error.contains("missing.png"));
+    assert!(error.contains("missing"));
     Ok(())
 }
 

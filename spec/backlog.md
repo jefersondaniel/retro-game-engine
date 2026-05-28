@@ -25,11 +25,19 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Generic Store-Backed Asset Handles
 
-- Status: Open
+- Status: Planned in 0015
 - Source: [`0011-centralized-resource-stores.md`](plans/0011-centralized-resource-stores.md)
 - Deferred because: Plan `0011` converts the built-in asset/resource handles that existed in code first, while generic `Handle<T>` and `BinaryAsset` still need their own API and loader coverage after plan `0013.01` adds `IndexedImage` and `PaletteVariant` resources.
 - Revisit when: Custom loader outputs, binary assets, or generic typed asset handles are implemented or exposed in examples.
-- Notes: Follow the store-backed `Copy` handle direction, explicit unload/stale semantics, and hidden store plumbing approved in plan `0011`. Plan `0013.01` consumes the indexed-image and palette-variant portion.
+- Notes: Follow the store-backed `Copy` handle direction, explicit unload/stale semantics, and hidden store plumbing approved in plan `0011`. Plan `0013.01` consumes the indexed-image and palette-variant portion; plan `0015` consumes the generic `Handle<T>`, `BinaryAsset`, and custom-loader output portion.
+
+### Advanced Asset Path and Processing Infrastructure
+
+- Status: Open
+- Source: [`0015-custom-loaders-and-kenney-atlas-example.md`](plans/0015-custom-loaders-and-kenney-atlas-example.md)
+- Deferred because: Plan `0015` implements root-relative game paths, parent-relative dependency paths, custom loaders, and a Kenney XML example without adopting Bevy-style asset sources or processing infrastructure.
+- Revisit when: A game/helper needs multi-source paths, subasset labels, hot reload, direct async nested value loading, asset processors/meta files, or remote/VFS source routing.
+- Notes: Keep path semantics virtual and host-owned; do not expose raw platform filesystem access to loaders.
 
 ### Native, Mobile, and Libretro Runtime Host Implementations
 
@@ -41,11 +49,11 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Full Default Loader Coverage
 
-- Status: Open
+- Status: Planned in 0015
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md)
 - Deferred because: Early asset slices exercised PNG, OGG, and TTF only; plan `0012` consumes WAV and MP3 audio coverage, but binary assets, JPEG, custom loader registration, generic typed loaders, and non-TTF font formats remain incomplete.
 - Revisit when: Examples or tests need binary assets, JPEG, custom loader registration, generic typed loaders, or non-TTF font formats.
-- Notes: Plan `0006` consumes the TTF default-loader slice; plan `0012` consumes the WAV and MP3 default-audio slice and adds streamed compressed music routing. Keep remaining loader coverage explicit instead of assuming the broad constitution text is fully implemented.
+- Notes: Plan `0006` consumes the TTF default-loader slice; plan `0012` consumes the WAV and MP3 default-audio slice and adds streamed compressed music routing; plan `0015` consumes binary assets, JPEG, custom loader registration, and generic typed loaders. Keep any remaining non-TTF font format coverage explicit instead of assuming the broad constitution text is fully implemented.
 
 ### Advanced 2D Renderer Features
 

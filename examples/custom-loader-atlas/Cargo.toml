@@ -1,0 +1,26 @@
+[package]
+name = "custom-loader-atlas"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+quick-xml.workspace = true
+
+[package.metadata.example]
+name = "Custom Loader Atlas"
+description = "Loads Kenney TextureAtlas XML through an example-owned custom loader."
+category = "Basics"
+wasm = true
+native = false   # The native host runner is compile-only for this loading slice.
+mobile = false   # The mobile host runner is compile-only for this loading slice.
+libretro = false # The libretro host runner is compile-only for this loading slice.

@@ -10,6 +10,7 @@ members = [
     "examples/bouncing-sprite",
     "examples/blend-clip",
     "examples/clear-color",
+    "examples/custom-loader-atlas",
     "examples/mesh-basics",
     "examples/palette-sprite",
     "examples/platform-scene",
@@ -30,8 +31,9 @@ engine-gl = { path = "crates/engine-gl" }
 fontdue = "0.9"
 glam = { version = "0.30", default-features = false, features = ["std", "scalar-math"] }
 hound = "3.5"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 puremp3 = "0.1"
+quick-xml = { version = "0.38", default-features = false }
 thiserror = "1.0"
 thunderdome = "0.6"
 js-sys = "0.3"

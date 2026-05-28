@@ -1,0 +1,441 @@
+//! Request coordination for the game-facing `Assets` facade.
+//!
+//! This module owns request-id allocation, path/type deduplication maps,
+//! worker-to-owner dependency reservations, and the `LoadDependencyRequester`
+//! implementation. It deliberately does not expose game-facing APIs; callers go
+//! through `Assets`, while host runners consume `LoadChannels`.
+
+use std::any::TypeId;
+use std::collections::HashMap;
+use std::sync::mpsc::{self, Sender};
+use std::sync::Mutex;
+use std::thread::ThreadId;
+
+use crate::generic_assets::{self, GenericHandleKey};
+use crate::loading::{resolve_asset_path, LoadDependencyRequester};
+use crate::{
+    Asset, AssetKind, AssetPath, BinaryAsset, BinaryAssetData, BoxedLoader, DecoderRegistry, Font,
+    Handle, Image, LoadRequest, LoaderRoute, Result, Sound,
+};
+
+pub(super) struct AssetLoadShared {
+    request_tx: Sender<LoadRequest>,
+    reservation_tx: Sender<BuiltInDependencyReservation>,
+    owner_thread_id: ThreadId,
+    registry: DecoderRegistry,
+    state: Mutex<AssetLoadState>,
+}
+
+pub(super) struct BuiltInDependencyReservation {
+    pub(super) parent_path: String,
+    pub(super) path: AssetPath,
+    pub(super) kind: BuiltInDependencyKind,
+    pub(super) response_tx: Sender<Result<BuiltInDependencyHandle>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum BuiltInDependencyKind {
+    Image,
+    Sound,
+    Font,
+    Binary,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum BuiltInDependencyHandle {
+    Image(Image),
+    Sound(Sound),
+    Font(Font),
+    Binary(BinaryAsset),
+}
+
+#[derive(Debug, Default)]
+struct AssetLoadState {
+    images_by_path: HashMap<String, Image>,
+    images_by_request: HashMap<u64, Image>,
+    sounds_by_path: HashMap<String, Sound>,
+    sounds_by_request: HashMap<u64, Sound>,
+    pending_sound_installs: Vec<Sound>,
+    fonts_by_path: HashMap<String, Font>,
+    fonts_by_request: HashMap<u64, Font>,
+    pending_font_installs: Vec<Font>,
+    generic_by_path: HashMap<(String, TypeId), GenericHandleKey>,
+    generic_by_request: HashMap<u64, GenericRequest>,
+    next_request_id: u64,
+}
+
+impl AssetLoadState {
+    fn new() -> Self {
+        Self {
+            next_request_id: 1,
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct GenericRequest {
+    pub(super) key: GenericHandleKey,
+    pub(super) type_id: TypeId,
+}
+
+impl AssetLoadShared {
+    pub(super) fn new(
+        request_tx: Sender<LoadRequest>,
+        reservation_tx: Sender<BuiltInDependencyReservation>,
+    ) -> Self {
+        Self {
+            request_tx,
+            reservation_tx,
+            owner_thread_id: std::thread::current().id(),
+            registry: DecoderRegistry::default(),
+            state: Mutex::new(AssetLoadState::new()),
+        }
+    }
+
+    pub(super) fn register_boxed(&self, loader: BoxedLoader) -> Result<()> {
+        self.registry.register_boxed(loader)
+    }
+
+    fn next_id(state: &mut AssetLoadState) -> u64 {
+        let id = state.next_request_id;
+        state.next_request_id += 1;
+        id
+    }
+
+    pub(super) fn load_image_root(&self, path: &str) -> Image {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        if let Some(image) = state.images_by_path.get(path) {
+            if image.is_alive() {
+                return *image;
+            }
+            state.images_by_path.remove(path);
+        }
+        let id = Self::next_id(&mut state);
+        let image = Image::loading();
+        state.images_by_path.insert(path.to_string(), image);
+        state.images_by_request.insert(id, image);
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind: AssetKind::Image,
+            asset_type: TypeId::of::<crate::ImageData>(),
+            asset_type_name: std::any::type_name::<crate::ImageData>(),
+            route: LoaderRoute::BuiltIn,
+            loader: None,
+        };
+        drop(state);
+        if let Err(error) = self.request_tx.send(request) {
+            image.set_failed(format!("failed to enqueue image load: {error}"));
+        }
+        image
+    }
+
+    pub(super) fn load_audio_root(&self, path: &str) -> Sound {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        if let Some(sound) = state.sounds_by_path.get(path) {
+            if sound.is_alive() {
+                return *sound;
+            }
+            state.sounds_by_path.remove(path);
+        }
+        let id = Self::next_id(&mut state);
+        let sound = Sound::loading();
+        state.sounds_by_path.insert(path.to_string(), sound);
+        state.sounds_by_request.insert(id, sound);
+        let route = if path
+            .rsplit('.')
+            .next()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
+        {
+            LoaderRoute::BuiltInWasmStreamedMp3
+        } else {
+            LoaderRoute::BuiltIn
+        };
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind: AssetKind::Sound,
+            asset_type: TypeId::of::<crate::SoundData>(),
+            asset_type_name: std::any::type_name::<crate::SoundData>(),
+            route,
+            loader: None,
+        };
+        drop(state);
+        if let Err(error) = self.request_tx.send(request) {
+            sound.set_failed(format!("failed to enqueue audio load: {error}"));
+        }
+        sound
+    }
+
+    pub(super) fn load_ttf_root(&self, path: &str) -> Font {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        if let Some(font) = state.fonts_by_path.get(path) {
+            if font.is_alive() {
+                return *font;
+            }
+            state.fonts_by_path.remove(path);
+        }
+        let id = Self::next_id(&mut state);
+        let font = Font::loading();
+        state.fonts_by_path.insert(path.to_string(), font);
+        state.fonts_by_request.insert(id, font);
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind: AssetKind::Font,
+            asset_type: TypeId::of::<crate::TtfFontData>(),
+            asset_type_name: std::any::type_name::<crate::TtfFontData>(),
+            route: LoaderRoute::BuiltIn,
+            loader: None,
+        };
+        drop(state);
+        if let Err(error) = self.request_tx.send(request) {
+            font.set_failed(format!("failed to enqueue font load: {error}"));
+        }
+        font
+    }
+
+    pub(super) fn load_custom_root<T: Asset>(&self, path: &str) -> Handle<T> {
+        let loader = match self.registry.loader_for::<T>(path) {
+            Ok(loader) => loader,
+            Err(error) => return generic_assets::failed_handle::<T>(error),
+        };
+        self.reserve_generic::<T>(path, AssetKind::Custom, LoaderRoute::Custom, Some(loader))
+    }
+
+    pub(super) fn load_binary_root(&self, path: &str) -> BinaryAsset {
+        BinaryAsset::from_handle(self.reserve_generic::<BinaryAssetData>(
+            path,
+            AssetKind::Binary,
+            LoaderRoute::Binary,
+            None,
+        ))
+    }
+
+    pub(super) fn reserve_generic<T: Asset>(
+        &self,
+        path: &str,
+        kind: AssetKind,
+        route: LoaderRoute,
+        loader: Option<BoxedLoader>,
+    ) -> Handle<T> {
+        let type_id = TypeId::of::<T>();
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        let path_key = (path.to_string(), type_id);
+        if let Some(key) = state.generic_by_path.get(&path_key) {
+            if generic_assets::contains_key(*key) {
+                return Handle::from_key(*key);
+            }
+            state.generic_by_path.remove(&path_key);
+        }
+        let id = Self::next_id(&mut state);
+        let handle = Handle::<T>::loading();
+        state.generic_by_path.insert(path_key, handle.key());
+        state.generic_by_request.insert(
+            id,
+            GenericRequest {
+                key: handle.key(),
+                type_id,
+            },
+        );
+        let request = LoadRequest {
+            id,
+            path: path.to_string(),
+            kind,
+            asset_type: type_id,
+            asset_type_name: std::any::type_name::<T>(),
+            route,
+            loader,
+        };
+        drop(state);
+        if let Err(error) = self.request_tx.send(request) {
+            generic_assets::set_failed(handle, std::sync::Arc::new(anyhow::anyhow!(error)));
+        }
+        handle
+    }
+
+    pub(super) fn resolve_builtin_dependency_on_owner(
+        &self,
+        parent_path: &str,
+        path: AssetPath,
+        kind: BuiltInDependencyKind,
+    ) -> Result<BuiltInDependencyHandle> {
+        let path = resolve_asset_path(parent_path, path)?;
+        Ok(match kind {
+            BuiltInDependencyKind::Image => {
+                BuiltInDependencyHandle::Image(self.load_image_root(&path))
+            }
+            BuiltInDependencyKind::Sound => {
+                BuiltInDependencyHandle::Sound(self.load_audio_root(&path))
+            }
+            BuiltInDependencyKind::Font => BuiltInDependencyHandle::Font(self.load_ttf_root(&path)),
+            BuiltInDependencyKind::Binary => {
+                BuiltInDependencyHandle::Binary(self.load_binary_root(&path))
+            }
+        })
+    }
+
+    fn reserve_builtin_dependency(
+        &self,
+        parent_path: &str,
+        path: AssetPath,
+        kind: BuiltInDependencyKind,
+    ) -> Result<BuiltInDependencyHandle> {
+        if std::thread::current().id() == self.owner_thread_id {
+            return self.resolve_builtin_dependency_on_owner(parent_path, path, kind);
+        }
+
+        let (response_tx, response_rx) = mpsc::channel();
+        self.reservation_tx.send(BuiltInDependencyReservation {
+            parent_path: parent_path.to_string(),
+            path,
+            kind,
+            response_tx,
+        })?;
+        response_rx.recv()?
+    }
+
+    pub(super) fn image_for_request(&self, id: u64) -> Option<Image> {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .images_by_request
+            .get(&id)
+            .copied()
+    }
+
+    pub(super) fn sound_for_request(&self, id: u64) -> Option<Sound> {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .sounds_by_request
+            .get(&id)
+            .copied()
+    }
+
+    pub(super) fn font_for_request(&self, id: u64) -> Option<Font> {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .fonts_by_request
+            .get(&id)
+            .copied()
+    }
+
+    pub(super) fn generic_for_request(&self, id: u64) -> Option<GenericRequest> {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .generic_by_request
+            .get(&id)
+            .copied()
+    }
+
+    pub(super) fn push_pending_sound_install(&self, sound: Sound) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .pending_sound_installs
+            .push(sound);
+    }
+
+    pub(super) fn push_pending_font_install(&self, font: Font) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .pending_font_installs
+            .push(font);
+    }
+
+    pub(super) fn take_pending_sound_installs(&self) -> Vec<Sound> {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        std::mem::take(&mut state.pending_sound_installs)
+    }
+
+    pub(super) fn take_pending_font_installs(&self) -> Vec<Font> {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        std::mem::take(&mut state.pending_font_installs)
+    }
+
+    pub(super) fn remove_generic_handle(&self, key: GenericHandleKey) {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        state.generic_by_path.retain(|_, existing| *existing != key);
+        state
+            .generic_by_request
+            .retain(|_, request| request.key != key);
+    }
+}
+
+impl LoadDependencyRequester for AssetLoadShared {
+    fn load_custom_dependency(
+        &self,
+        parent_path: &str,
+        path: AssetPath,
+        output_type: TypeId,
+        output_name: &'static str,
+    ) -> Result<GenericHandleKey> {
+        let path = resolve_asset_path(parent_path, path)?;
+        let loader = self
+            .registry
+            .loader_for_type(&path, output_type, output_name)?;
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        let path_key = (path.clone(), output_type);
+        if let Some(key) = state.generic_by_path.get(&path_key) {
+            if generic_assets::contains_key(*key) {
+                return Ok(*key);
+            }
+            state.generic_by_path.remove(&path_key);
+        }
+        let id = Self::next_id(&mut state);
+        let key = generic_assets::with_store_mut(|store| store.insert_loading(output_type));
+        state.generic_by_path.insert(path_key, key);
+        state.generic_by_request.insert(
+            id,
+            GenericRequest {
+                key,
+                type_id: output_type,
+            },
+        );
+        let request = LoadRequest {
+            id,
+            path,
+            kind: AssetKind::Custom,
+            asset_type: output_type,
+            asset_type_name: output_name,
+            route: LoaderRoute::Custom,
+            loader: Some(loader),
+        };
+        drop(state);
+        self.request_tx.send(request)?;
+        Ok(key)
+    }
+
+    fn load_image_dependency(&self, parent_path: &str, path: AssetPath) -> Result<Image> {
+        match self.reserve_builtin_dependency(parent_path, path, BuiltInDependencyKind::Image)? {
+            BuiltInDependencyHandle::Image(image) => Ok(image),
+            _ => unreachable!("dependency reservation returned the wrong handle kind"),
+        }
+    }
+
+    fn load_audio_dependency(&self, parent_path: &str, path: AssetPath) -> Result<Sound> {
+        match self.reserve_builtin_dependency(parent_path, path, BuiltInDependencyKind::Sound)? {
+            BuiltInDependencyHandle::Sound(sound) => Ok(sound),
+            _ => unreachable!("dependency reservation returned the wrong handle kind"),
+        }
+    }
+
+    fn load_ttf_dependency(&self, parent_path: &str, path: AssetPath) -> Result<Font> {
+        match self.reserve_builtin_dependency(parent_path, path, BuiltInDependencyKind::Font)? {
+            BuiltInDependencyHandle::Font(font) => Ok(font),
+            _ => unreachable!("dependency reservation returned the wrong handle kind"),
+        }
+    }
+
+    fn load_binary_dependency(&self, parent_path: &str, path: AssetPath) -> Result<BinaryAsset> {
+        match self.reserve_builtin_dependency(parent_path, path, BuiltInDependencyKind::Binary)? {
+            BuiltInDependencyHandle::Binary(binary) => Ok(binary),
+            _ => unreachable!("dependency reservation returned the wrong handle kind"),
+        }
+    }
+}

@@ -1,0 +1,356 @@
+//! Focused tests for generic assets and custom loader dispatch.
+
+use std::{io::Read, thread};
+
+use crate::{
+    decode_load_request, decode_load_request_with_deps, Asset, AssetKind, AssetPath, Assets,
+    BinaryAssetTaken, BoxedLoader, LoadDeps, Loader, ResourceStatus, StaleHandle, StreamPayload,
+};
+
+#[derive(Debug, PartialEq, Eq)]
+struct TestAsset {
+    text: String,
+}
+
+impl Asset for TestAsset {}
+
+#[derive(Clone, Copy)]
+struct TextLoader;
+
+impl Loader for TextLoader {
+    type Output = TestAsset;
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["txt"]
+    }
+
+    fn load(&self, mut stream: StreamPayload, _deps: &LoadDeps) -> anyhow::Result<TestAsset> {
+        let mut text = String::new();
+        stream.read_to_string(&mut text)?;
+        Ok(TestAsset { text })
+    }
+}
+
+#[derive(Clone, Copy)]
+struct MultiExtensionLoader;
+
+impl Loader for MultiExtensionLoader {
+    type Output = TestAsset;
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["multi", "txt"]
+    }
+
+    fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<TestAsset> {
+        TextLoader.load(stream, deps)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct DepLoader;
+
+impl Loader for DepLoader {
+    type Output = TestAsset;
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["dep"]
+    }
+
+    fn load(&self, mut stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<TestAsset> {
+        let _child = deps.load_image(AssetPath::relative("child.png"))?;
+        let mut text = String::new();
+        stream.read_to_string(&mut text)?;
+        Ok(TestAsset { text })
+    }
+}
+
+#[test]
+fn load_channels_are_one_shot() {
+    let mut assets = Assets::new();
+    assert!(assets.load_channels().is_some());
+    assert!(assets.load_channels().is_none());
+}
+
+#[test]
+fn built_in_loads_are_deduplicated_by_path_and_kind() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let first_image = assets.load_image("sprite.png");
+    let second_image = assets.load_image("sprite.png");
+    let first_sound = assets.load_audio("jump.ogg");
+    let second_sound = assets.load_audio("jump.ogg");
+    let first_font = assets.load_ttf("hud.ttf");
+    let second_font = assets.load_ttf("hud.ttf");
+
+    assert_eq!(first_image.debug_id(), second_image.debug_id());
+    assert_eq!(first_sound.debug_id(), second_sound.debug_id());
+    assert_eq!(first_font.debug_id(), second_font.debug_id());
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].path, "sprite.png");
+    assert_eq!(requests[0].kind, AssetKind::Image);
+    assert_eq!(requests[1].path, "jump.ogg");
+    assert_eq!(requests[1].kind, AssetKind::Sound);
+    assert_eq!(requests[2].path, "hud.ttf");
+    assert_eq!(requests[2].kind, AssetKind::Font);
+}
+
+#[test]
+fn built_in_loads_with_same_path_are_distinct_by_kind() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let _image = assets.load_image("shared.ttf");
+    let _sound = assets.load_audio("shared.ttf");
+    let _font = assets.load_ttf("shared.ttf");
+
+    let requests = channels.requests.try_iter().collect::<Vec<_>>();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].kind, AssetKind::Image);
+    assert_eq!(requests[1].kind, AssetKind::Sound);
+    assert_eq!(requests[2].kind, AssetKind::Font);
+}
+
+#[test]
+fn failed_load_marks_image_failed() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("missing.png");
+    let request = channels.requests.recv().expect("request");
+    channels
+        .completions
+        .send(crate::CompletedLoad::failed(&request, "missing"))
+        .expect("completion");
+    assets.prepare().expect("prepare");
+    let error = image.error().expect("image should be failed");
+    assert!(error.contains("missing.png"));
+    assert!(error.contains("missing"));
+}
+
+#[test]
+fn invalid_png_completion_marks_image_failed() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let image = assets.load_image("bad.png");
+    let request = channels.requests.recv().expect("request");
+    channels
+        .completions
+        .send(decode_load_request(&request, b"not a png".to_vec()))
+        .expect("completion");
+    assets.prepare().expect("prepare");
+    assert!(image
+        .error()
+        .expect("image should be failed")
+        .contains("failed to decode PNG"));
+}
+
+#[test]
+fn unsupported_font_completion_marks_font_failed() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let font = assets.load_ttf("bad.otf");
+    let request = channels.requests.recv().expect("request");
+    channels
+        .completions
+        .send(decode_load_request(&request, b"not a ttf".to_vec()))
+        .expect("completion");
+    assets.prepare().expect("prepare");
+    assert!(font
+        .error()
+        .expect("font should be failed")
+        .contains("unsupported font format"));
+}
+
+#[test]
+fn duplicate_loader_registration_is_rejected() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("first loader");
+    let error = assets
+        .register_loader(TextLoader)
+        .expect_err("duplicate should fail");
+    assert!(error.to_string().contains("loader already registered"));
+}
+
+#[test]
+fn duplicate_loader_registration_is_atomic() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("first loader");
+    assets
+        .register_loader(MultiExtensionLoader)
+        .expect_err("second extension collides");
+
+    let handle = assets.load::<TestAsset>("examples/assets/file.multi");
+    assert_eq!(
+        assets.status(handle).expect("status"),
+        ResourceStatus::Failed
+    );
+}
+
+#[test]
+fn custom_loader_settles_generic_handle() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("loader");
+    let channels = assets.load_channels().expect("channels");
+    let handle = assets.load::<TestAsset>("examples/assets/test.txt");
+    let request = channels.requests.try_recv().expect("request");
+    assert_eq!(request.kind, AssetKind::Custom);
+
+    let deps = LoadDeps::new(request.path.clone(), assets.dependency_requester());
+    channels
+        .completions
+        .send(decode_load_request_with_deps(
+            &request,
+            b"hello".to_vec(),
+            deps,
+        ))
+        .expect("completion");
+    assets.prepare().expect("prepare");
+
+    assert_eq!(
+        assets.status(handle).expect("status"),
+        ResourceStatus::Ready
+    );
+    assert_eq!(assets.get(handle).unwrap().unwrap().text.as_str(), "hello");
+}
+
+#[test]
+fn load_deps_resolve_parent_relative_child_requests() {
+    let mut assets = Assets::new();
+    assets.register_loader(DepLoader).expect("loader");
+    let channels = assets.load_channels().expect("channels");
+    let _handle = assets.load::<TestAsset>("examples/assets/parent/main.dep");
+    let request = channels.requests.try_recv().expect("parent request");
+    let deps = LoadDeps::new(request.path.clone(), assets.dependency_requester());
+    let completed = decode_load_request_with_deps(&request, b"parent".to_vec(), deps);
+    channels.completions.send(completed).expect("completion");
+
+    let child = channels.requests.try_recv().expect("child request");
+    assert_eq!(child.path, "examples/assets/parent/child.png");
+    assert_eq!(child.kind, AssetKind::Image);
+}
+
+#[test]
+fn worker_dependency_reservations_are_settled_on_assets_owner_thread() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let requester = assets.dependency_requester();
+    let worker = thread::spawn(move || {
+        requester.load_image_dependency(
+            "examples/assets/parent/main.dep",
+            AssetPath::relative("child.png"),
+        )
+    });
+
+    while !worker.is_finished() {
+        assets.prepare().expect("prepare reservations");
+        thread::yield_now();
+    }
+
+    let image = worker.join().expect("worker result").expect("image handle");
+    let child = channels.requests.try_recv().expect("child request");
+    assert_eq!(child.path, "examples/assets/parent/child.png");
+    assert_eq!(child.kind, AssetKind::Image);
+    assert!(!image.is_ready());
+}
+
+#[test]
+fn binary_asset_take_is_one_shot() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let binary = assets.load_binary("examples/assets/blob.bin");
+    let request = channels.requests.try_recv().expect("request");
+    channels
+        .completions
+        .send(decode_load_request_with_deps(
+            &request,
+            b"bytes".to_vec(),
+            LoadDeps::new(request.path.clone(), assets.dependency_requester()),
+        ))
+        .expect("completion");
+    assets.prepare().expect("prepare");
+
+    let mut stream = binary.take().expect("first take");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).expect("read");
+    assert_eq!(bytes, b"bytes");
+
+    let error = match binary.take() {
+        Ok(_) => panic!("second take should fail"),
+        Err(error) => error,
+    };
+    assert!(error.downcast_ref::<BinaryAssetTaken>().is_some());
+}
+
+#[test]
+fn unloaded_generic_handle_reports_stale() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("loader");
+    let handle = assets.load::<TestAsset>("examples/assets/test.txt");
+    assets.unload(handle).expect("unload");
+
+    let error = assets.status(handle).expect_err("stale");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
+}
+
+#[test]
+fn invalid_dependency_path_fails_parent_loader() {
+    let assets = Assets::new();
+    let deps = LoadDeps::new(
+        "examples/assets/parent/main.dep".to_string(),
+        assets.dependency_requester(),
+    );
+    let error = deps
+        .load_image(AssetPath::relative("../escape.png"))
+        .expect_err("invalid path");
+    assert!(error.to_string().contains("may not contain '..'"));
+}
+
+#[test]
+fn dependency_paths_reject_empty_components_and_backslashes() {
+    let assets = Assets::new();
+    let deps = LoadDeps::new(
+        "examples/assets/parent/main.dep".to_string(),
+        assets.dependency_requester(),
+    );
+    let slash_error = deps
+        .load_image(AssetPath::relative("bad//path.png"))
+        .expect_err("empty component");
+    assert!(slash_error.to_string().contains("empty components"));
+
+    let backslash_error = deps
+        .load_image(AssetPath::relative("bad\\path.png"))
+        .expect_err("host separator");
+    assert!(backslash_error.to_string().contains("'/' separators"));
+}
+
+#[test]
+fn unloaded_generic_path_reloads_with_fresh_request() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("loader");
+    let channels = assets.load_channels().expect("channels");
+    let first = assets.load::<TestAsset>("examples/assets/reload.txt");
+    let first_request = channels.requests.try_recv().expect("first request");
+    channels
+        .completions
+        .send(decode_load_request_with_deps(
+            &first_request,
+            b"first".to_vec(),
+            LoadDeps::new(first_request.path.clone(), assets.dependency_requester()),
+        ))
+        .expect("first completion");
+    assets.prepare().expect("prepare first");
+    assets.unload(first).expect("unload");
+
+    let second = assets.load::<TestAsset>("examples/assets/reload.txt");
+    assert_ne!(first.debug_id(), second.debug_id());
+    let second_request = channels.requests.try_recv().expect("second request");
+    assert_ne!(first_request.id, second_request.id);
+}
+
+#[test]
+fn boxed_loader_records_identity() {
+    let loader = BoxedLoader::new(TextLoader);
+    assert_eq!(loader.extensions(), &["txt"]);
+    assert!(loader.loader_name().contains("TextLoader"));
+    assert!(loader.output_name().contains("TestAsset"));
+}

@@ -482,6 +482,8 @@ pub enum HandleKind {
     Image,
     Sound,
     Font,
+    GenericAsset,
+    BinaryAsset,
     Atlas,
     AtlasRegion,
     IndexedImage,

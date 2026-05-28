@@ -11,6 +11,7 @@ Example | Description | Web
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes
 [`blend-clip`](./blend-clip) | Demonstrates blend modes and conservative rectangular clipping. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
+[`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader. | Yes
 [`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources. | Yes
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes. | Yes
 [`platform-scene`](./platform-scene) | Shows layer transforms, WAV/OGG SFX, streamed MP3 music, and a fixed HUD in a scrolling scene. | Yes
@@ -29,7 +30,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 Open `http://localhost:3000/examples/wasm/`.
 
-For `blend-clip`, `bouncing-sprite`, `mesh-basics`, `palette-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/blend_clip.wasm`.
+For `blend-clip`, `bouncing-sprite`, `custom-loader-atlas`, `mesh-basics`, `palette-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/blend_clip.wasm`.
 
 For `platform-scene`, use:
 

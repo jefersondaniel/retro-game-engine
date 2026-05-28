@@ -1,52 +1,60 @@
 //! Asset request tracking and completion settling.
 //!
-//! `Assets` owns submit-and-forget load handles, deduplicates requests by path
-//! and type, and settles host-runner completions. Backend installation stays in
-//! renderer/audio subsystems so backend-native handles do not cross asset APIs.
+//! `Assets` is the game-facing loading facade. It reserves store-backed handles,
+//! deduplicates typed requests, registers custom loaders, and settles completed
+//! loads without exposing host filesystem or worker details to game code.
 
-use std::collections::HashMap;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::any::TypeId;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::Arc;
 
+use crate::generic_assets;
+use crate::loading::{normalize_root_path, LoadDependencyRequester};
 use crate::{
-    AssetKind, Audio, BoxedLoader, CompletedLoad, CompletedLoadTx, Font, Image, LoadChannels,
-    LoadRequest, LoadRequestRx, LoadedAsset, Renderer, Result, Sound,
+    Asset, AssetKind, AssetRead, Audio, BinaryAsset, BinaryAssetData, BoxedLoader, CompletedLoad,
+    CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels, LoadRequestRx, LoadedAsset,
+    Loader, LoaderRoute, Renderer, ResourceStatus, Result, Sound, SoundData, TtfFontData,
 };
 
-#[derive(Debug)]
+mod request;
+
+use request::{AssetLoadShared, BuiltInDependencyReservation};
+
 pub struct Assets {
-    request_tx: Sender<LoadRequest>,
+    shared: Arc<AssetLoadShared>,
     request_rx: Option<LoadRequestRx>,
     completion_tx: CompletedLoadTx,
     completion_rx: Receiver<CompletedLoad>,
-    images_by_path: HashMap<String, Image>,
-    images_by_request: HashMap<u64, Image>,
-    sounds_by_path: HashMap<String, Sound>,
-    sounds_by_request: HashMap<u64, Sound>,
-    fonts_by_path: HashMap<String, Font>,
-    fonts_by_request: HashMap<u64, Font>,
-    next_request_id: u64,
+    reservation_rx: Receiver<BuiltInDependencyReservation>,
+}
+
+impl std::fmt::Debug for Assets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Assets").finish_non_exhaustive()
+    }
 }
 
 impl Assets {
     pub fn new() -> Self {
         let (request_tx, request_rx) = mpsc::channel();
         let (completion_tx, completion_rx) = mpsc::channel();
+        let (reservation_tx, reservation_rx) = mpsc::channel();
         Self {
-            request_tx,
+            shared: Arc::new(AssetLoadShared::new(request_tx, reservation_tx)),
             request_rx: Some(request_rx),
             completion_tx,
             completion_rx,
-            images_by_path: HashMap::new(),
-            images_by_request: HashMap::new(),
-            sounds_by_path: HashMap::new(),
-            sounds_by_request: HashMap::new(),
-            fonts_by_path: HashMap::new(),
-            fonts_by_request: HashMap::new(),
-            next_request_id: 1,
+            reservation_rx,
         }
     }
 
-    pub fn register_boxed(&mut self, _loader: BoxedLoader) {}
+    pub fn register_loader<L: Loader>(&mut self, loader: L) -> Result<()> {
+        self.register_boxed(BoxedLoader::new(loader))
+    }
+
+    pub fn register_boxed(&mut self, loader: BoxedLoader) -> Result<()> {
+        self.shared.register_boxed(loader)
+    }
 
     pub fn load_channels(&mut self) -> Option<LoadChannels> {
         self.request_rx.take().map(|requests| LoadChannels {
@@ -55,88 +63,91 @@ impl Assets {
         })
     }
 
-    pub fn load_image(&mut self, path: &str) -> Image {
-        if let Some(image) = self.images_by_path.get(path) {
-            if image.is_alive() {
-                return *image;
+    pub fn dependency_requester(&self) -> Arc<dyn LoadDependencyRequester> {
+        self.shared.clone()
+    }
+
+    pub fn load<T: Asset>(&mut self, path: &str) -> Handle<T> {
+        match normalize_root_path(path) {
+            Ok(path) if TypeId::of::<T>() == TypeId::of::<BinaryAssetData>() => {
+                let binary = self.shared.reserve_generic::<BinaryAssetData>(
+                    &path,
+                    AssetKind::Binary,
+                    LoaderRoute::Binary,
+                    None,
+                );
+                Handle::from_key(binary.key())
             }
-            self.images_by_path.remove(path);
+            Ok(path) => self.shared.load_custom_root::<T>(&path),
+            Err(error) => generic_assets::failed_handle::<T>(error),
         }
+    }
 
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-
-        let image = Image::loading();
-        self.images_by_path.insert(path.to_string(), image);
-        self.images_by_request.insert(id, image);
-
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Image,
-        };
-        if let Err(error) = self.request_tx.send(request) {
-            image.set_failed(format!("failed to enqueue image load: {error}"));
+    pub fn load_binary(&mut self, path: &str) -> BinaryAsset {
+        match normalize_root_path(path) {
+            Ok(path) => self.shared.load_binary_root(&path),
+            Err(error) => {
+                BinaryAsset::from_handle(generic_assets::failed_handle::<BinaryAssetData>(error))
+            }
         }
+    }
 
-        image
+    pub fn load_image(&mut self, path: &str) -> Image {
+        match normalize_root_path(path) {
+            Ok(path) => self.shared.load_image_root(&path),
+            Err(error) => {
+                let image = Image::loading();
+                image.set_failed(error.to_string());
+                image
+            }
+        }
     }
 
     pub fn load_audio(&mut self, path: &str) -> Sound {
-        if let Some(sound) = self.sounds_by_path.get(path) {
-            if sound.is_alive() {
-                return *sound;
+        match normalize_root_path(path) {
+            Ok(path) => self.shared.load_audio_root(&path),
+            Err(error) => {
+                let sound = Sound::loading();
+                sound.set_failed(error.to_string());
+                sound
             }
-            self.sounds_by_path.remove(path);
         }
-
-        let id = self.next_request_id;
-        self.next_request_id += 1;
-
-        let sound = Sound::loading();
-        self.sounds_by_path.insert(path.to_string(), sound);
-        self.sounds_by_request.insert(id, sound);
-
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Sound,
-        };
-        if let Err(error) = self.request_tx.send(request) {
-            sound.set_failed(format!("failed to enqueue audio load: {error}"));
-        }
-
-        sound
     }
 
     pub fn load_ttf(&mut self, path: &str) -> Font {
-        if let Some(font) = self.fonts_by_path.get(path) {
-            if font.is_alive() {
-                return *font;
+        match normalize_root_path(path) {
+            Ok(path) => self.shared.load_ttf_root(&path),
+            Err(error) => {
+                let font = Font::loading();
+                font.set_failed(error.to_string());
+                font
             }
-            self.fonts_by_path.remove(path);
         }
+    }
 
-        let id = self.next_request_id;
-        self.next_request_id += 1;
+    pub fn status<T: Asset>(&self, handle: Handle<T>) -> Result<ResourceStatus> {
+        generic_assets::status(handle)
+    }
 
-        let font = Font::loading();
-        self.fonts_by_path.insert(path.to_string(), font);
-        self.fonts_by_request.insert(id, font);
+    pub fn get<T: Asset>(&self, handle: Handle<T>) -> Result<Option<AssetRead<'_, T>>> {
+        generic_assets::get(handle)
+    }
 
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Font,
-        };
-        if let Err(error) = self.request_tx.send(request) {
-            font.set_failed(format!("failed to enqueue font load: {error}"));
-        }
+    pub fn error<T: Asset>(
+        &self,
+        handle: Handle<T>,
+    ) -> Result<Option<std::sync::Arc<anyhow::Error>>> {
+        generic_assets::error(handle)
+    }
 
-        font
+    pub fn unload<T: Asset>(&mut self, handle: Handle<T>) -> Result<()> {
+        self.shared.remove_generic_handle(handle.key());
+        generic_assets::unload(handle);
+        Ok(())
     }
 
     pub fn prepare(&mut self) -> Result<()> {
+        self.prepare_dependency_reservations();
         loop {
             match self.completion_rx.try_recv() {
                 Ok(completed) => self.apply_completion(completed),
@@ -146,42 +157,94 @@ impl Assets {
         }
     }
 
+    fn prepare_dependency_reservations(&mut self) {
+        loop {
+            match self.reservation_rx.try_recv() {
+                Ok(reservation) => {
+                    let result = self.shared.resolve_builtin_dependency_on_owner(
+                        &reservation.parent_path,
+                        reservation.path,
+                        reservation.kind,
+                    );
+                    let _ = reservation.response_tx.send(result);
+                }
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return,
+            }
+        }
+    }
+
     fn apply_completion(&mut self, completed: CompletedLoad) {
         match completed.result {
-            Ok(LoadedAsset::Image(data)) => {
-                if let Some(image) = self.images_by_request.get(&completed.id) {
-                    image.set_installing(data);
-                }
+            Ok(LoadedAsset::Image(data)) => self.settle_image(completed.id, data),
+            Ok(LoadedAsset::Sound(data)) => self.settle_sound(completed.id, data),
+            Ok(LoadedAsset::Font(data)) => self.settle_font(completed.id, data),
+            Ok(LoadedAsset::Binary(data)) => self.settle_binary(completed.id, data),
+            Ok(LoadedAsset::Custom { type_id, value }) => {
+                self.settle_custom(completed.id, type_id, value)
             }
-            Ok(LoadedAsset::Sound(data)) => {
-                if let Some(sound) = self.sounds_by_request.get(&completed.id) {
-                    sound.set_installing(data);
-                }
+            Err(error) => self.settle_failed(completed.id, error),
+        }
+    }
+
+    fn settle_image(&self, id: u64, data: ImageData) {
+        if let Some(image) = self.shared.image_for_request(id) {
+            image.set_installing(data);
+        }
+    }
+
+    fn settle_sound(&self, id: u64, data: SoundData) {
+        if let Some(sound) = self.shared.sound_for_request(id) {
+            sound.set_installing(data);
+            self.shared.push_pending_sound_install(sound);
+        }
+    }
+
+    fn settle_font(&self, id: u64, data: TtfFontData) {
+        if let Some(font) = self.shared.font_for_request(id) {
+            font.set_installing(data);
+            self.shared.push_pending_font_install(font);
+        }
+    }
+
+    fn settle_binary(&self, id: u64, data: BinaryAssetData) {
+        if let Some(request) = self.shared.generic_for_request(id) {
+            let handle = Handle::<BinaryAssetData>::from_key(request.key);
+            generic_assets::set_ready(handle, data);
+        }
+    }
+
+    fn settle_custom(&self, id: u64, type_id: TypeId, value: Box<dyn std::any::Any + Send + Sync>) {
+        if let Some(request) = self.shared.generic_for_request(id) {
+            if request.type_id == type_id {
+                generic_assets::with_store_mut(|store| {
+                    store.set_ready_erased(request.key, value);
+                });
             }
-            Ok(LoadedAsset::Font(data)) => {
-                if let Some(font) = self.fonts_by_request.get(&completed.id) {
-                    font.set_installing(data);
-                }
-            }
-            Err(error) => {
-                if let Some(image) = self.images_by_request.get(&completed.id) {
-                    image.set_failed(error.clone());
-                }
-                if let Some(sound) = self.sounds_by_request.get(&completed.id) {
-                    sound.set_failed(error.clone());
-                }
-                if let Some(font) = self.fonts_by_request.get(&completed.id) {
-                    font.set_failed(error);
-                }
-            }
+        }
+    }
+
+    fn settle_failed(&self, id: u64, error: std::sync::Arc<anyhow::Error>) {
+        if let Some(image) = self.shared.image_for_request(id) {
+            image.set_failed(error.to_string());
+        }
+        if let Some(sound) = self.shared.sound_for_request(id) {
+            sound.set_failed(error.to_string());
+        }
+        if let Some(font) = self.shared.font_for_request(id) {
+            font.set_failed(error.to_string());
+        }
+        if let Some(request) = self.shared.generic_for_request(id) {
+            generic_assets::with_store_mut(|store| {
+                store.set_failed_key(request.key, error);
+            });
         }
     }
 
     #[doc(hidden)]
     pub fn prepare_audio(&mut self, audio: &mut Audio) -> Result<()> {
-        for sound in self.sounds_by_request.values() {
+        for sound in self.shared.take_pending_sound_installs() {
             if let Some(data) = sound.take_installing() {
-                if let Err(error) = audio.install_sound(*sound, data) {
+                if let Err(error) = audio.install_sound(sound, data) {
                     sound.set_failed(error.to_string());
                 }
             }
@@ -191,9 +254,9 @@ impl Assets {
 
     #[doc(hidden)]
     pub fn prepare_renderer(&mut self, renderer: &mut Renderer) -> Result<()> {
-        for font in self.fonts_by_request.values() {
+        for font in self.shared.take_pending_font_installs() {
             if let Some(data) = font.take_installing() {
-                renderer.install_font(font, data)?;
+                renderer.install_font(&font, data)?;
             }
         }
         Ok(())

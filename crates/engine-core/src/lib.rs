@@ -12,6 +12,7 @@ mod audio_decode;
 mod effects;
 mod font;
 mod game;
+mod generic_assets;
 mod image;
 mod input;
 mod loading;
@@ -29,6 +30,11 @@ pub use audio::{
 pub use effects::HostEffect;
 pub use font::{Font, FontData, TtfFontData};
 pub use game::{FrameContext, Game, GameConfig, Result};
+#[doc(hidden)]
+pub use generic_assets::GenericHandleKey;
+pub use generic_assets::{
+    Asset, AssetRead, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
+};
 pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
@@ -37,9 +43,11 @@ pub use input::{
     SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, PLAYER_SLOTS,
 };
 pub use loading::{
-    decode_font_data, decode_image_data, decode_load_request, decode_sound_data, AssetKind,
-    BoxedLoader, CompletedLoad, CompletedLoadTx, LoadChannels, LoadDeps, LoadRequest,
-    LoadRequestRx, LoadedAsset, Loader, ReadSeek, StreamPayload,
+    decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
+    decode_sound_data, AssetKind, AssetLoadFailed, AssetPath, BoxedLoader, CompletedLoad,
+    CompletedLoadTx, DecoderRegistry, DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels,
+    LoadDependencyRequester, LoadDeps, LoadRequest, LoadRequestRx, LoadedAsset, Loader,
+    LoaderRoute, MissingLoader, ReadSeek, StreamPayload,
 };
 pub use renderer::{
     Atlas, AtlasRegion, AtlasRegionRect, BlendMode, ClipRect, Color, GlyphAtlasTexture, HandleKind,
@@ -55,5 +63,7 @@ pub use transform::Transform2D;
 
 #[cfg(test)]
 mod audio_decode_tests;
+#[cfg(test)]
+mod loading_tests;
 #[cfg(test)]
 mod tests;

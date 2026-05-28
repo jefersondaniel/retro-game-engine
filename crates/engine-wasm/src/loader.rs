@@ -5,8 +5,8 @@
 //! completions to `Assets` without blocking the game frame.
 
 use engine_core::{
-    decode_load_request, AssetKind, CompletedLoad, CompletedLoadTx, LoadRequest, LoadedAsset,
-    SoundData,
+    decode_load_request_with_deps, CompletedLoad, CompletedLoadTx, LoadDependencyRequester,
+    LoadDeps, LoadRequest, LoadedAsset, LoaderRoute, SoundData,
 };
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
@@ -16,22 +16,30 @@ use web_sys::Response;
 use crate::browser::js_error;
 use crate::log_error;
 
-pub(crate) fn spawn_load(request: LoadRequest, completions: CompletedLoadTx) {
+pub(crate) fn spawn_load(
+    request: LoadRequest,
+    completions: CompletedLoadTx,
+    dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
+) {
     spawn_local(async move {
         let completed = if should_stream_from_url(&request) {
             match streamed_sound_completion(&request) {
                 Ok(completed) => completed,
-                Err(error) => CompletedLoad::failed(&request, error.to_string()),
+                Err(error) => CompletedLoad::failed_error(&request, error),
             }
         } else {
             match fetch_asset_bytes(&request.path).await {
-                Ok(bytes) => decode_load_request(&request, bytes),
+                Ok(bytes) => decode_load_request_with_deps(
+                    &request,
+                    bytes,
+                    LoadDeps::new(request.path.clone(), dependency_requester),
+                ),
                 Err(error) => {
                     log_error(&format!(
                         "failed to fetch asset {:?} for request #{}: {error:#}",
                         request.path, request.id
                     ));
-                    CompletedLoad::failed(&request, error.to_string())
+                    CompletedLoad::failed_error(&request, error)
                 }
             }
         };
@@ -43,7 +51,7 @@ pub(crate) fn spawn_load(request: LoadRequest, completions: CompletedLoadTx) {
 }
 
 fn should_stream_from_url(request: &LoadRequest) -> bool {
-    request.kind == AssetKind::Sound
+    request.route == LoaderRoute::BuiltInWasmStreamedMp3
         && request
             .path
             .rsplit('.')
