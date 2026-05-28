@@ -10,6 +10,7 @@ const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
 
 struct BlendClip {
     clipped_bar: ItemId,
+    clipped_text: ItemId,
     layer: LayerId,
 }
 
@@ -77,7 +78,7 @@ impl Game for BlendClip {
                 .position(vec2(60.0, 210.0))
                 .scale(vec2(220.0, 34.0))
                 .color_mod(Color::rgb(0.95, 0.72, 0.2))
-                .clip(ItemClip::local_xywh(0.0, 0.0, 132.0, 34.0)?),
+                .clip(ItemClip::screen_xywh(60.0, 210.0, 132.0, 34.0)?),
         )?;
 
         ctx.renderer.create_sprite(
@@ -116,18 +117,33 @@ impl Game for BlendClip {
         )?;
 
         let font = ctx.assets.load_ttf(FONT_PATH);
-        ctx.renderer.create_text(
+        ctx.renderer.create_sprite(
+            SpriteSource::Image(pixel),
+            SpriteInit::new(layer)
+                .position(vec2(36.0, 264.0))
+                .scale(vec2(568.0, 46.0))
+                .color_mod(Color::rgb(0.42, 0.05, 0.12)),
+        )?;
+        ctx.renderer.create_sprite(
+            SpriteSource::Image(pixel),
+            SpriteInit::new(layer)
+                .position(vec2(36.0, 287.0))
+                .scale(vec2(568.0, 23.0))
+                .color_mod(Color::rgb(0.04, 0.14, 0.36)),
+        )?;
+        let clipped_text = ctx.renderer.create_text(
             TextInit::new(font, layer)
-                .text("Item clip crops the gold bar; layer clip crops the right group.")
-                .font_size_px(20)
-                .position(vec2(54.0, 286.0))
-                .color(Color::rgb(0.82, 0.9, 1.0))
-                .blend(BlendMode::add_src_dst_u8(180, 180))
-                .clip(ItemClip::screen_xywh(48.0, 278.0, 544.0, 28.0)?),
+                .text("ADD BLEND TEXT: clips clear after 3 seconds")
+                .font_size_px(28)
+                .position(vec2(44.0, 278.0))
+                .color(Color::rgba(0.45, 0.85, 1.0, 0.95))
+                .blend(BlendMode::Add)
+                .clip(ItemClip::screen_xywh(36.0, 264.0, 344.0, 46.0)?),
         )?;
 
         Ok(Self {
             clipped_bar,
+            clipped_text,
             layer: group_layer,
         })
     }
@@ -136,6 +152,8 @@ impl Game for BlendClip {
         if ctx.frame == 180 {
             ctx.renderer
                 .update_sprite(self.clipped_bar, SpriteMutation::new().clear_clip())?;
+            ctx.renderer
+                .update_text(self.clipped_text, TextMutation::new().clear_clip())?;
             ctx.renderer.clear_layer_clip(self.layer)?;
         }
         Ok(())
