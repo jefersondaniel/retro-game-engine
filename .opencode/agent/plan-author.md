@@ -5,6 +5,9 @@ permission:
   edit: ask
   bash:
     "*": ask
+    "ls /tmp/opencode": allow
+    "ls /tmp/opencode/retro-game-engine-references": allow
+    "ls /tmp/opencode/retro-game-engine-references/*": allow
     "cargo check": allow
     "cargo check *": allow
     "cargo test": allow
@@ -36,6 +39,7 @@ permission:
     "git -C /tmp/opencode/retro-game-engine-references/* status *": allow
     "git -C /tmp/opencode/retro-game-engine-references/* log *": allow
   external_directory:
+    "/tmp/opencode": allow
     "/tmp/opencode/retro-game-engine-references": allow
     "/tmp/opencode/retro-game-engine-references/**": allow
 ---
