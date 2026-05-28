@@ -28,6 +28,7 @@ use mesh::{mesh_transform, uv_in_unit_range, Mesh};
 mod draw_state;
 mod extract;
 pub mod indexed;
+mod install;
 mod mesh;
 mod sprite;
 
@@ -101,7 +102,7 @@ pub struct AtlasRegion {
 
 impl AtlasRegion {
     fn new(atlas: Atlas, rect: AtlasRegionRect) -> Self {
-        let readiness = atlas_region_initial_readiness(atlas, rect);
+        let readiness = install::atlas_region_initial_readiness(atlas, rect);
         with_resources_mut(|stores| stores.insert_atlas_region(atlas, rect, readiness))
     }
 
@@ -147,16 +148,16 @@ impl AtlasRegion {
         })
     }
 
-    fn atlas(&self) -> Option<Atlas> {
-        with_resources(|stores| stores.atlas_region(*self).map(|region| region.atlas))
-    }
-
     fn source_image(&self) -> Option<Image> {
-        self.atlas().and_then(|atlas| atlas.image())
+        with_resources(|stores| {
+            stores
+                .atlas_region(*self)
+                .and_then(|region| region.source_image)
+        })
     }
 
     fn validate_if_possible(&self) {
-        validate_atlas_region_if_possible(*self);
+        install::validate_atlas_region_if_possible(*self);
     }
 
     pub fn debug_id(self) -> u64 {
@@ -182,86 +183,6 @@ impl StoreHandle for AtlasRegion {
     fn index(self) -> Index {
         self.index
     }
-}
-
-fn validate_atlas_rect(rect: AtlasRegionRect, dimensions: Option<(u32, u32)>) -> Result<()> {
-    let Some((image_width, image_height)) = dimensions else {
-        anyhow::bail!("atlas source image dimensions are unavailable");
-    };
-    let right = rect
-        .x
-        .checked_add(rect.width)
-        .ok_or_else(|| anyhow::anyhow!("atlas region x + width overflows"))?;
-    let bottom = rect
-        .y
-        .checked_add(rect.height)
-        .ok_or_else(|| anyhow::anyhow!("atlas region y + height overflows"))?;
-    if right > image_width || bottom > image_height {
-        anyhow::bail!(
-            "atlas region ({}, {}, {}, {}) exceeds source image bounds {}x{}",
-            rect.x,
-            rect.y,
-            rect.width,
-            rect.height,
-            image_width,
-            image_height
-        );
-    }
-    Ok(())
-}
-
-fn atlas_region_initial_readiness(atlas: Atlas, rect: AtlasRegionRect) -> AtlasRegionReadiness {
-    let Some(image) = atlas.image() else {
-        return AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
-    };
-    if let Some(error) = image.error() {
-        AtlasRegionReadiness::Failed(format!("atlas source image failed: {error}"))
-    } else if image.is_ready() {
-        match validate_atlas_rect(rect, image.dimensions()) {
-            Ok(()) => AtlasRegionReadiness::Ready,
-            Err(error) => AtlasRegionReadiness::Failed(error.to_string()),
-        }
-    } else {
-        AtlasRegionReadiness::Pending
-    }
-}
-
-fn validate_atlas_region_if_possible(region: AtlasRegion) {
-    with_resources_mut(|stores| {
-        let Some(state) = stores.atlas_region(region) else {
-            return;
-        };
-        if !matches!(state.readiness, AtlasRegionReadiness::Pending) {
-            return;
-        }
-        let rect = state.rect;
-        let Some(image) = stores.atlas(state.atlas).map(|atlas| atlas.image) else {
-            if let Some(state) = stores.atlas_region_mut(region) {
-                state.readiness = AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
-            }
-            return;
-        };
-
-        let next = match stores.image(image) {
-            Some(ImageState::Failed(error)) => Some(AtlasRegionReadiness::Failed(format!(
-                "atlas source image failed: {error}"
-            ))),
-            Some(ImageState::Ready(payload)) => Some(
-                validate_atlas_rect(rect, Some(payload.data.dimensions()))
-                    .map(|()| AtlasRegionReadiness::Ready)
-                    .unwrap_or_else(|error| AtlasRegionReadiness::Failed(error.to_string())),
-            ),
-            Some(ImageState::Loading | ImageState::Installing(_)) => None,
-            None => Some(AtlasRegionReadiness::Failed(
-                "atlas source image handle is stale".to_string(),
-            )),
-        };
-        if let Some(next) = next {
-            if let Some(state) = stores.atlas_region_mut(region) {
-                state.readiness = next;
-            }
-        }
-    });
 }
 
 fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
@@ -455,6 +376,13 @@ pub struct RenderStats {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[doc(hidden)]
+pub struct ImageInstallStats {
+    pub installed_images: u32,
+    pub installed_bytes: u64,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum RenderPath {
     #[default]
     DynamicVertex,
@@ -508,6 +436,7 @@ pub struct Renderer {
     glyph_cache: HashMap<GlyphKey, CachedGlyph>,
     glyph_pages: Vec<GlyphAtlasPage>,
     next_glyph_page_id: u64,
+    image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
     _not_send_sync: PhantomData<Rc<()>>,
@@ -529,6 +458,7 @@ impl Renderer {
             glyph_cache: HashMap::new(),
             glyph_pages: Vec::new(),
             next_glyph_page_id: 1,
+            image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,
             _not_send_sync: PhantomData,
@@ -548,6 +478,7 @@ impl Renderer {
     }
 
     pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
+        self.validate_image_data(&data)?;
         Ok(Image::ready(data))
     }
 
@@ -655,19 +586,6 @@ impl Renderer {
         Ok(Font::ready(data))
     }
 
-    #[doc(hidden)]
-    pub fn install_font(&mut self, font: &Font, data: TtfFontData) -> Result<()> {
-        if !font.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::Font,
-                id: font.debug_id(),
-            }
-            .into());
-        }
-        font.set_ready(data);
-        Ok(())
-    }
-
     pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
         if !image.is_alive() {
             return Err(StaleHandle {
@@ -691,8 +609,8 @@ impl Renderer {
             anyhow::bail!("atlas region width and height must be non-zero");
         }
         if let Some(image) = atlas.image() {
-            if image.is_ready() {
-                validate_atlas_rect(rect, image.dimensions())?;
+            if image.is_ready_for_render() {
+                install::validate_atlas_rect(rect, image.resource_dimensions())?;
             }
         }
 
@@ -736,7 +654,18 @@ impl Renderer {
             }
             .into());
         }
-        Ok(image.dimensions())
+        Ok(image.resource_dimensions())
+    }
+
+    pub fn image_error(&self, image: Image) -> Result<Option<String>> {
+        if !image.is_alive() {
+            return Err(StaleHandle {
+                kind: HandleKind::Image,
+                id: image.debug_id(),
+            }
+            .into());
+        }
+        Ok(image.resource_error())
     }
 
     pub fn unload_image(&mut self, image: Image) -> Result<()> {
@@ -1094,41 +1023,6 @@ impl Renderer {
     }
 
     pub fn prepare(&mut self) -> Result<()> {
-        for sprite in self.sprites.values() {
-            match &sprite.source {
-                SpriteSource::Image(image) => image.finish_installing(),
-                SpriteSource::AtlasRegion(region) => {
-                    if let Some(image) = region.source_image() {
-                        image.finish_installing();
-                        region.validate_if_possible();
-                    }
-                }
-                SpriteSource::PaletteVariant(_) => {}
-            }
-        }
-        for mesh in self.meshes.values() {
-            match mesh.source {
-                MeshSource::Image(image) => image.finish_installing(),
-                MeshSource::AtlasRegion(region) => {
-                    if let Some(image) = region.source_image() {
-                        image.finish_installing();
-                        region.validate_if_possible();
-                    }
-                }
-                MeshSource::PaletteVariant(_) => {}
-            }
-        }
-        for text in self.texts.values() {
-            if let Some(data) = text.font.take_installing() {
-                text.font.set_ready(data);
-            }
-        }
-        for region in with_resources(|stores| stores.atlas_region_handles()) {
-            if let Some(image) = region.source_image() {
-                image.finish_installing();
-            }
-            region.validate_if_possible();
-        }
         Ok(())
     }
 
@@ -1451,7 +1345,7 @@ fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegion
 fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, AtlasRegionRect)> {
     match source {
         SpriteSource::Image(image) => {
-            let snapshot = image.ready_snapshot()?;
+            let snapshot = image.ready_snapshot_for_render()?;
             let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
             Some((snapshot, source_rect))
         }
@@ -1460,7 +1354,7 @@ fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, Atlas
             if !region.is_ready() {
                 return None;
             }
-            let snapshot = region.source_image()?.ready_snapshot()?;
+            let snapshot = region.source_image()?.ready_snapshot_for_render()?;
             Some((snapshot, region.rect()))
         }
         SpriteSource::PaletteVariant(variant) => {
@@ -1499,7 +1393,7 @@ struct SourceUvRect {
 fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRect)> {
     match source {
         MeshSource::Image(image) => {
-            let snapshot = image.ready_snapshot()?;
+            let snapshot = image.ready_snapshot_for_render()?;
             Some((
                 RenderTexture::Image {
                     snapshot,
@@ -1518,7 +1412,7 @@ fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRec
             if !region.is_ready() {
                 return None;
             }
-            let snapshot = region.source_image()?.ready_snapshot()?;
+            let snapshot = region.source_image()?.ready_snapshot_for_render()?;
             let rect = region.rect();
             let texture_width = snapshot.width as f32;
             let texture_height = snapshot.height as f32;

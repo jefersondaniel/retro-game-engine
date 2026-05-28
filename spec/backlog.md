@@ -23,6 +23,14 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ## Open Items
 
+### Image Install and GPU Upload Budgeting
+
+- Status: Open
+- Source: [`0016-image-readiness-install-semantics.md`](plans/0016-image-readiness-install-semantics.md)
+- Deferred because: Plan `0016` fixes image readiness semantics with a drain-all prototype install path and lazy backend texture upload, but does not add per-frame install/upload budgets or GPU residency tracking.
+- Revisit when: Examples or games preload many images in one frame, wasm/mobile frame spikes become visible, render stats need upload byte accounting, or context-reset rebuild pacing needs explicit limits.
+- Notes: Consider per-frame image install count/byte budgets, texture-upload count/byte budgets, residency tracking, stats/trace points, and context-reset rebuild pacing while keeping backend-native handles out of `Assets` and loader outputs.
+
 ### Generic Store-Backed Asset Handles
 
 - Status: Planned in 0015

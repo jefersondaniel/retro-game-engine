@@ -8,7 +8,6 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use thunderdome::{Arena, Index};
 
@@ -40,6 +39,7 @@ pub(crate) struct ResourceStores {
     fonts: Arena<FontState>,
     atlases: Arena<AtlasState>,
     atlas_regions: Arena<AtlasRegionState>,
+    atlas_regions_by_image: HashMap<Image, Vec<AtlasRegion>>,
     indexed_images: Arena<IndexedImageState>,
     palette_variants: Arena<PaletteVariantState>,
     palette_variant_cache: HashMap<PaletteVariantKey, PaletteVariant>,
@@ -130,11 +130,20 @@ impl ResourceStores {
         rect: AtlasRegionRect,
         readiness: AtlasRegionReadiness,
     ) -> AtlasRegion {
-        AtlasRegion::from_index(self.atlas_regions.insert(AtlasRegionState {
+        let source_image = self.atlas(atlas).map(|atlas| atlas.image);
+        let region = AtlasRegion::from_index(self.atlas_regions.insert(AtlasRegionState {
             atlas,
             rect,
+            source_image,
             readiness,
-        }))
+        }));
+        if let Some(image) = source_image {
+            self.atlas_regions_by_image
+                .entry(image)
+                .or_default()
+                .push(region);
+        }
+        region
     }
 
     pub(crate) fn atlas_region(&self, region: AtlasRegion) -> Option<&AtlasRegionState> {
@@ -149,14 +158,18 @@ impl ResourceStores {
     }
 
     pub(crate) fn remove_atlas_region(&mut self, region: AtlasRegion) -> Option<AtlasRegionState> {
-        self.atlas_regions.remove(region.index())
-    }
-
-    pub(crate) fn atlas_region_handles(&self) -> Vec<AtlasRegion> {
-        self.atlas_regions
-            .iter()
-            .map(|(index, _)| AtlasRegion::from_index(index))
-            .collect()
+        let removed = self.atlas_regions.remove(region.index());
+        if let Some(state) = &removed {
+            if let Some(image) = state.source_image {
+                if let Some(regions) = self.atlas_regions_by_image.get_mut(&image) {
+                    regions.retain(|existing| *existing != region);
+                    if regions.is_empty() {
+                        self.atlas_regions_by_image.remove(&image);
+                    }
+                }
+            }
+        }
+        removed
     }
 
     pub(crate) fn atlas_regions_for_atlas(&self, atlas: Atlas) -> Vec<AtlasRegion> {
@@ -166,6 +179,13 @@ impl ResourceStores {
                 (region.atlas == atlas).then(|| AtlasRegion::from_index(index))
             })
             .collect()
+    }
+
+    pub(crate) fn atlas_regions_for_image(&self, image: Image) -> Vec<AtlasRegion> {
+        self.atlas_regions_by_image
+            .get(&image)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(crate) fn insert_indexed_image(&mut self, data: IndexedImageData) -> IndexedImage {
@@ -262,7 +282,7 @@ pub(crate) struct ImagePayload {
 impl ImagePayload {
     pub(crate) fn new(id: u64, data: ImageData) -> Self {
         let (width, height) = data.dimensions();
-        let pixels = Arc::from(data.pixels().to_vec().into_boxed_slice());
+        let pixels = data.pixels_arc();
         Self {
             data,
             snapshot: ImageSnapshot {
@@ -306,6 +326,7 @@ pub(crate) struct AtlasState {
 pub(crate) struct AtlasRegionState {
     pub(crate) atlas: Atlas,
     pub(crate) rect: AtlasRegionRect,
+    pub(crate) source_image: Option<Image>,
     pub(crate) readiness: AtlasRegionReadiness,
 }
 

@@ -10,7 +10,8 @@ use std::fmt;
 use std::io::Cursor;
 use std::marker::PhantomData;
 use std::ops::Deref;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::{HandleKind, ResourceStatus, Result, StaleHandle, StreamPayload};
 
@@ -22,12 +23,6 @@ pub struct Handle<T: Asset> {
 }
 
 impl<T: Asset> Handle<T> {
-    pub(crate) fn loading() -> Self {
-        Self::from_key(with_store_mut(|store| {
-            store.insert_loading(TypeId::of::<T>())
-        }))
-    }
-
     pub(crate) fn from_key(key: GenericHandleKey) -> Self {
         Self {
             key,
@@ -78,6 +73,7 @@ impl<T: Asset> fmt::Debug for Handle<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[doc(hidden)]
 pub struct GenericHandleKey {
+    owner_id: u64,
     id: u64,
     generation: u32,
     type_id: TypeId,
@@ -134,37 +130,8 @@ impl BinaryAsset {
         self.0.debug_id()
     }
 
-    pub fn status(self) -> Result<ResourceStatus> {
-        status(self.0)
-    }
-
-    pub fn is_ready(self) -> bool {
-        matches!(self.status(), Ok(ResourceStatus::Ready))
-    }
-
-    pub fn error(self) -> Result<Option<Arc<anyhow::Error>>> {
-        error(self.0)
-    }
-
-    pub fn take(self) -> Result<StreamPayload> {
-        let bytes = {
-            let guard = STORE.lock().expect("generic asset store poisoned");
-            let data = guard
-                .ready_ref::<BinaryAssetData>(self.0.key())
-                .ok_or_else(|| {
-                    if guard.contains(self.0.key()) {
-                        anyhow::anyhow!("binary asset #{} is not ready", self.debug_id())
-                    } else {
-                        StaleHandle {
-                            kind: HandleKind::BinaryAsset,
-                            id: self.debug_id(),
-                        }
-                        .into()
-                    }
-                })?;
-            data.take()?
-        };
-        Ok(Box::new(Cursor::new(bytes)))
+    pub(crate) fn handle(self) -> Handle<BinaryAssetData> {
+        self.0
     }
 }
 
@@ -180,13 +147,22 @@ impl fmt::Debug for BinaryAsset {
 #[error("binary asset bytes were already taken")]
 pub struct BinaryAssetTaken;
 
-static STORE: LazyLock<Mutex<GenericAssetStore>> =
-    LazyLock::new(|| Mutex::new(GenericAssetStore::default()));
-
-#[derive(Default)]
 pub(crate) struct GenericAssetStore {
+    owner_id: u64,
     next_id: u64,
     entries: HashMap<u64, GenericAssetEntry>,
+}
+
+static NEXT_STORE_ID: AtomicU64 = AtomicU64::new(1);
+
+impl Default for GenericAssetStore {
+    fn default() -> Self {
+        Self {
+            owner_id: NEXT_STORE_ID.fetch_add(1, Ordering::Relaxed),
+            next_id: 0,
+            entries: HashMap::new(),
+        }
+    }
 }
 
 struct GenericAssetEntry {
@@ -206,6 +182,7 @@ impl GenericAssetStore {
         self.next_id += 1;
         let id = self.next_id;
         let key = GenericHandleKey {
+            owner_id: self.owner_id,
             id,
             generation: 1,
             type_id,
@@ -222,18 +199,22 @@ impl GenericAssetStore {
     }
 
     fn entry(&self, key: GenericHandleKey) -> Option<&GenericAssetEntry> {
-        self.entries
-            .get(&key.id)
-            .filter(|entry| entry.generation == key.generation && entry.type_id == key.type_id)
+        self.entries.get(&key.id).filter(|entry| {
+            key.owner_id == self.owner_id
+                && entry.generation == key.generation
+                && entry.type_id == key.type_id
+        })
     }
 
     fn entry_mut(&mut self, key: GenericHandleKey) -> Option<&mut GenericAssetEntry> {
-        self.entries
-            .get_mut(&key.id)
-            .filter(|entry| entry.generation == key.generation && entry.type_id == key.type_id)
+        self.entries.get_mut(&key.id).filter(|entry| {
+            key.owner_id == self.owner_id
+                && entry.generation == key.generation
+                && entry.type_id == key.type_id
+        })
     }
 
-    fn contains(&self, key: GenericHandleKey) -> bool {
+    pub(crate) fn contains(&self, key: GenericHandleKey) -> bool {
         self.entry(key).is_some()
     }
 
@@ -262,28 +243,31 @@ impl GenericAssetStore {
     }
 }
 
-pub(crate) fn with_store_mut<R>(f: impl FnOnce(&mut GenericAssetStore) -> R) -> R {
-    f(&mut STORE.lock().expect("generic asset store poisoned"))
-}
-
-pub(crate) fn set_ready<T: Asset>(handle: Handle<T>, value: T) {
-    with_store_mut(|store| {
+pub(crate) fn set_ready<T: Asset>(store: &Mutex<GenericAssetStore>, handle: Handle<T>, value: T) {
+    with_store_mut(store, |store| {
         if let Some(entry) = store.entry_mut(handle.key()) {
             entry.state = GenericAssetState::Ready(Box::new(value));
         }
     });
 }
 
-pub(crate) fn set_failed<T: Asset>(handle: Handle<T>, error: Arc<anyhow::Error>) {
-    with_store_mut(|store| {
+pub(crate) fn set_failed<T: Asset>(
+    store: &Mutex<GenericAssetStore>,
+    handle: Handle<T>,
+    error: Arc<anyhow::Error>,
+) {
+    with_store_mut(store, |store| {
         if let Some(entry) = store.entry_mut(handle.key()) {
             entry.state = GenericAssetState::Failed(error);
         }
     });
 }
 
-pub(crate) fn status<T: Asset>(handle: Handle<T>) -> Result<ResourceStatus> {
-    let guard = STORE.lock().expect("generic asset store poisoned");
+pub(crate) fn status<T: Asset>(
+    store: &Mutex<GenericAssetStore>,
+    handle: Handle<T>,
+) -> Result<ResourceStatus> {
+    let guard = store.lock().expect("generic asset store poisoned");
     let entry = guard.entry(handle.key()).ok_or(StaleHandle {
         kind: HandleKind::GenericAsset,
         id: handle.debug_id(),
@@ -295,8 +279,11 @@ pub(crate) fn status<T: Asset>(handle: Handle<T>) -> Result<ResourceStatus> {
     })
 }
 
-pub(crate) fn error<T: Asset>(handle: Handle<T>) -> Result<Option<Arc<anyhow::Error>>> {
-    let guard = STORE.lock().expect("generic asset store poisoned");
+pub(crate) fn error<T: Asset>(
+    store: &Mutex<GenericAssetStore>,
+    handle: Handle<T>,
+) -> Result<Option<Arc<anyhow::Error>>> {
+    let guard = store.lock().expect("generic asset store poisoned");
     let entry = guard.entry(handle.key()).ok_or(StaleHandle {
         kind: HandleKind::GenericAsset,
         id: handle.debug_id(),
@@ -307,8 +294,11 @@ pub(crate) fn error<T: Asset>(handle: Handle<T>) -> Result<Option<Arc<anyhow::Er
     })
 }
 
-pub(crate) fn get<'a, T: Asset>(handle: Handle<T>) -> Result<Option<AssetRead<'a, T>>> {
-    let guard = STORE.lock().expect("generic asset store poisoned");
+pub(crate) fn get<'a, T: Asset>(
+    store: &'a Mutex<GenericAssetStore>,
+    handle: Handle<T>,
+) -> Result<Option<AssetRead<'a, T>>> {
+    let guard = store.lock().expect("generic asset store poisoned");
     if guard.entry(handle.key()).is_none() {
         return Err(StaleHandle {
             kind: HandleKind::GenericAsset,
@@ -326,21 +316,59 @@ pub(crate) fn get<'a, T: Asset>(handle: Handle<T>) -> Result<Option<AssetRead<'a
     }))
 }
 
-pub(crate) fn unload<T: Asset>(handle: Handle<T>) {
-    with_store_mut(|store| {
-        store.entries.remove(&handle.key().id);
+pub(crate) fn unload<T: Asset>(store: &Mutex<GenericAssetStore>, handle: Handle<T>) {
+    with_store_mut(store, |store| {
+        if store.entry(handle.key()).is_some() {
+            store.entries.remove(&handle.key().id);
+        }
     });
 }
 
-pub(crate) fn contains_key(key: GenericHandleKey) -> bool {
-    STORE
+pub(crate) fn contains_key(store: &Mutex<GenericAssetStore>, key: GenericHandleKey) -> bool {
+    store
         .lock()
         .expect("generic asset store poisoned")
         .contains(key)
 }
 
-pub(crate) fn failed_handle<T: Asset>(error: impl Into<anyhow::Error>) -> Handle<T> {
-    let handle = Handle::<T>::loading();
-    set_failed(handle, Arc::new(error.into()));
+pub(crate) fn failed_handle<T: Asset>(
+    store: &Mutex<GenericAssetStore>,
+    error: impl Into<anyhow::Error>,
+) -> Handle<T> {
+    let handle = Handle::<T>::from_key(with_store_mut(store, |store| {
+        store.insert_loading(TypeId::of::<T>())
+    }));
+    set_failed(store, handle, Arc::new(error.into()));
     handle
+}
+
+pub(crate) fn with_store_mut<R>(
+    store: &Mutex<GenericAssetStore>,
+    f: impl FnOnce(&mut GenericAssetStore) -> R,
+) -> R {
+    f(&mut store.lock().expect("generic asset store poisoned"))
+}
+
+pub(crate) fn take_binary(
+    store: &Mutex<GenericAssetStore>,
+    binary: BinaryAsset,
+) -> Result<StreamPayload> {
+    let bytes = {
+        let guard = store.lock().expect("generic asset store poisoned");
+        let data = guard
+            .ready_ref::<BinaryAssetData>(binary.handle().key())
+            .ok_or_else(|| {
+                if guard.contains(binary.handle().key()) {
+                    anyhow::anyhow!("binary asset #{} is not ready", binary.debug_id())
+                } else {
+                    StaleHandle {
+                        kind: HandleKind::BinaryAsset,
+                        id: binary.debug_id(),
+                    }
+                    .into()
+                }
+            })?;
+        data.take()?
+    };
+    Ok(Box::new(Cursor::new(bytes)))
 }

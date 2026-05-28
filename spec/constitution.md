@@ -39,9 +39,9 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 - **Submit-and-forget.** Every `load_*` call returns a store-backed handle synchronously; fetch, parse, and install complete asynchronously. Playback and sprite creation work on a still-loading handle (the voice queues; the sprite renders nothing until ready).
 - **Loads are deduplicated** by `(path, asset type)`.
 - Communication between framework and host runner uses **channels, not method pairs**: `Assets::load_channels()` returns `Some(LoadChannels { requests, completions })` exactly once at startup. The frame loop carries no per-frame drain/deliver ceremony.
-- **Completions arrive out of order.** Parent loaders store child handles via `LoadDeps::load`; game code gates on every required handle.
+- **Completions arrive out of order.** Parent loaders store child handles via `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs, while renderer-backed image dependencies that support pending creation should be materialized into pending renderer resources instead of being waited on first.
 - A `Loader` has one parsing method (`fn load(&self, stream, deps) -> anyhow::Result<Self::Output>`) plus `fn extensions(&self) -> &'static [&'static str]`. Loaders do **not** receive `&mut Renderer` / `&mut Audio`.
-- `Assets::prepare()` owns completion settling; subsystems own backend install via their own `prepare`. Reference host runners call these between frames; game code never calls them directly.
+- `Assets::prepare()` owns completion settling; hidden host-runner prepare bridges hand parsed image/font/sound payloads to `Renderer` and `Audio` for subsystem-owned install. Reference host runners call these between frames; game code never calls them directly.
 - Loaders are extensible via `Assets::register_loader<L: Loader>(loader)`. Default coverage: WAV (`hound`), OGG (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), MP3 (`puremp3` off wasm and browser audio paths on wasm), PNG and JPEG (`image`), TTF (`fontdue` or `rusttype`), raw bytes. Anything else is opt-in via `Game::loaders()`.
 - Content loading uses seekable streams: `Box<dyn ReadSeek + Send + 'static>`.
 

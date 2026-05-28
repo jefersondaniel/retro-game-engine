@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;
 use std::thread::ThreadId;
 
-use crate::generic_assets::{self, GenericHandleKey};
+use crate::generic_assets::{self, GenericAssetStore, GenericHandleKey};
 use crate::loading::{resolve_asset_path, LoadDependencyRequester};
 use crate::{
     Asset, AssetKind, AssetPath, BinaryAsset, BinaryAssetData, BoxedLoader, DecoderRegistry, Font,
@@ -24,6 +24,7 @@ pub(super) struct AssetLoadShared {
     owner_thread_id: ThreadId,
     registry: DecoderRegistry,
     state: Mutex<AssetLoadState>,
+    generic_store: Mutex<GenericAssetStore>,
 }
 
 pub(super) struct BuiltInDependencyReservation {
@@ -49,10 +50,17 @@ pub(super) enum BuiltInDependencyHandle {
     Binary(BinaryAsset),
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(super) enum PendingImageReadiness {
+    Install(Image),
+    Failed(Image),
+}
+
 #[derive(Debug, Default)]
 struct AssetLoadState {
     images_by_path: HashMap<String, Image>,
     images_by_request: HashMap<u64, Image>,
+    pending_image_readiness: Vec<PendingImageReadiness>,
     sounds_by_path: HashMap<String, Sound>,
     sounds_by_request: HashMap<u64, Sound>,
     pending_sound_installs: Vec<Sound>,
@@ -90,6 +98,7 @@ impl AssetLoadShared {
             owner_thread_id: std::thread::current().id(),
             registry: DecoderRegistry::default(),
             state: Mutex::new(AssetLoadState::new()),
+            generic_store: Mutex::new(GenericAssetStore::default()),
         }
     }
 
@@ -199,7 +208,7 @@ impl AssetLoadShared {
     pub(super) fn load_custom_root<T: Asset>(&self, path: &str) -> Handle<T> {
         let loader = match self.registry.loader_for::<T>(path) {
             Ok(loader) => loader,
-            Err(error) => return generic_assets::failed_handle::<T>(error),
+            Err(error) => return self.failed_handle::<T>(error),
         };
         self.reserve_generic::<T>(path, AssetKind::Custom, LoaderRoute::Custom, Some(loader))
     }
@@ -224,13 +233,13 @@ impl AssetLoadShared {
         let mut state = self.state.lock().expect("asset load state poisoned");
         let path_key = (path.to_string(), type_id);
         if let Some(key) = state.generic_by_path.get(&path_key) {
-            if generic_assets::contains_key(*key) {
+            if self.contains_generic_key(*key) {
                 return Handle::from_key(*key);
             }
             state.generic_by_path.remove(&path_key);
         }
         let id = Self::next_id(&mut state);
-        let handle = Handle::<T>::loading();
+        let handle = Handle::<T>::from_key(self.insert_generic_loading(type_id));
         state.generic_by_path.insert(path_key, handle.key());
         state.generic_by_request.insert(
             id,
@@ -250,7 +259,7 @@ impl AssetLoadShared {
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
-            generic_assets::set_failed(handle, std::sync::Arc::new(anyhow::anyhow!(error)));
+            self.set_generic_failed(handle, std::sync::Arc::new(anyhow::anyhow!(error)));
         }
         handle
     }
@@ -340,6 +349,22 @@ impl AssetLoadShared {
             .push(sound);
     }
 
+    pub(super) fn push_pending_image_install(&self, image: Image) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .pending_image_readiness
+            .push(PendingImageReadiness::Install(image));
+    }
+
+    pub(super) fn push_pending_image_failure(&self, image: Image) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .pending_image_readiness
+            .push(PendingImageReadiness::Failed(image));
+    }
+
     pub(super) fn push_pending_font_install(&self, font: Font) {
         self.state
             .lock()
@@ -351,6 +376,11 @@ impl AssetLoadShared {
     pub(super) fn take_pending_sound_installs(&self) -> Vec<Sound> {
         let mut state = self.state.lock().expect("asset load state poisoned");
         std::mem::take(&mut state.pending_sound_installs)
+    }
+
+    pub(super) fn take_pending_image_readiness(&self) -> Vec<PendingImageReadiness> {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        std::mem::take(&mut state.pending_image_readiness)
     }
 
     pub(super) fn take_pending_font_installs(&self) -> Vec<Font> {
@@ -382,13 +412,13 @@ impl LoadDependencyRequester for AssetLoadShared {
         let mut state = self.state.lock().expect("asset load state poisoned");
         let path_key = (path.clone(), output_type);
         if let Some(key) = state.generic_by_path.get(&path_key) {
-            if generic_assets::contains_key(*key) {
+            if self.contains_generic_key(*key) {
                 return Ok(*key);
             }
             state.generic_by_path.remove(&path_key);
         }
         let id = Self::next_id(&mut state);
-        let key = generic_assets::with_store_mut(|store| store.insert_loading(output_type));
+        let key = self.insert_generic_loading(output_type);
         state.generic_by_path.insert(path_key, key);
         state.generic_by_request.insert(
             id,
@@ -437,5 +467,77 @@ impl LoadDependencyRequester for AssetLoadShared {
             BuiltInDependencyHandle::Binary(binary) => Ok(binary),
             _ => unreachable!("dependency reservation returned the wrong handle kind"),
         }
+    }
+}
+
+impl AssetLoadShared {
+    pub(super) fn failed_handle<T: Asset>(&self, error: impl Into<anyhow::Error>) -> Handle<T> {
+        generic_assets::failed_handle(&self.generic_store, error)
+    }
+
+    pub(super) fn set_generic_ready<T: Asset>(&self, handle: Handle<T>, value: T) {
+        generic_assets::set_ready(&self.generic_store, handle, value);
+    }
+
+    pub(super) fn set_generic_ready_erased(
+        &self,
+        key: GenericHandleKey,
+        value: Box<dyn std::any::Any + Send + Sync>,
+    ) {
+        generic_assets::with_store_mut(&self.generic_store, |store| {
+            store.set_ready_erased(key, value);
+        });
+    }
+
+    pub(super) fn set_generic_failed<T: Asset>(
+        &self,
+        handle: Handle<T>,
+        error: std::sync::Arc<anyhow::Error>,
+    ) {
+        generic_assets::set_failed(&self.generic_store, handle, error);
+    }
+
+    pub(super) fn set_generic_failed_key(
+        &self,
+        key: GenericHandleKey,
+        error: std::sync::Arc<anyhow::Error>,
+    ) {
+        generic_assets::with_store_mut(&self.generic_store, |store| {
+            store.set_failed_key(key, error);
+        });
+    }
+
+    pub(super) fn status<T: Asset>(&self, handle: Handle<T>) -> Result<crate::ResourceStatus> {
+        generic_assets::status(&self.generic_store, handle)
+    }
+
+    pub(super) fn get<T: Asset>(
+        &self,
+        handle: Handle<T>,
+    ) -> Result<Option<crate::AssetRead<'_, T>>> {
+        generic_assets::get(&self.generic_store, handle)
+    }
+
+    pub(super) fn error<T: Asset>(
+        &self,
+        handle: Handle<T>,
+    ) -> Result<Option<std::sync::Arc<anyhow::Error>>> {
+        generic_assets::error(&self.generic_store, handle)
+    }
+
+    pub(super) fn unload<T: Asset>(&self, handle: Handle<T>) {
+        generic_assets::unload(&self.generic_store, handle);
+    }
+
+    pub(super) fn take_binary(&self, binary: BinaryAsset) -> Result<crate::StreamPayload> {
+        generic_assets::take_binary(&self.generic_store, binary)
+    }
+
+    fn insert_generic_loading(&self, type_id: TypeId) -> GenericHandleKey {
+        generic_assets::with_store_mut(&self.generic_store, |store| store.insert_loading(type_id))
+    }
+
+    fn contains_generic_key(&self, key: GenericHandleKey) -> bool {
+        generic_assets::contains_key(&self.generic_store, key)
     }
 }

@@ -8,7 +8,6 @@ use std::any::TypeId;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
-use crate::generic_assets;
 use crate::loading::{normalize_root_path, LoadDependencyRequester};
 use crate::{
     Asset, AssetKind, AssetRead, Audio, BinaryAsset, BinaryAssetData, BoxedLoader, CompletedLoad,
@@ -18,7 +17,7 @@ use crate::{
 
 mod request;
 
-use request::{AssetLoadShared, BuiltInDependencyReservation};
+use request::{AssetLoadShared, BuiltInDependencyReservation, PendingImageReadiness};
 
 pub struct Assets {
     shared: Arc<AssetLoadShared>,
@@ -79,7 +78,7 @@ impl Assets {
                 Handle::from_key(binary.key())
             }
             Ok(path) => self.shared.load_custom_root::<T>(&path),
-            Err(error) => generic_assets::failed_handle::<T>(error),
+            Err(error) => self.shared.failed_handle::<T>(error),
         }
     }
 
@@ -87,7 +86,7 @@ impl Assets {
         match normalize_root_path(path) {
             Ok(path) => self.shared.load_binary_root(&path),
             Err(error) => {
-                BinaryAsset::from_handle(generic_assets::failed_handle::<BinaryAssetData>(error))
+                BinaryAsset::from_handle(self.shared.failed_handle::<BinaryAssetData>(error))
             }
         }
     }
@@ -126,23 +125,38 @@ impl Assets {
     }
 
     pub fn status<T: Asset>(&self, handle: Handle<T>) -> Result<ResourceStatus> {
-        generic_assets::status(handle)
+        self.shared.status(handle)
     }
 
     pub fn get<T: Asset>(&self, handle: Handle<T>) -> Result<Option<AssetRead<'_, T>>> {
-        generic_assets::get(handle)
+        self.shared.get(handle)
     }
 
     pub fn error<T: Asset>(
         &self,
         handle: Handle<T>,
     ) -> Result<Option<std::sync::Arc<anyhow::Error>>> {
-        generic_assets::error(handle)
+        self.shared.error(handle)
+    }
+
+    pub fn binary_status(&self, binary: BinaryAsset) -> Result<ResourceStatus> {
+        self.shared.status(binary.handle())
+    }
+
+    pub fn binary_error(
+        &self,
+        binary: BinaryAsset,
+    ) -> Result<Option<std::sync::Arc<anyhow::Error>>> {
+        self.shared.error(binary.handle())
+    }
+
+    pub fn take_binary(&self, binary: BinaryAsset) -> Result<crate::StreamPayload> {
+        self.shared.take_binary(binary)
     }
 
     pub fn unload<T: Asset>(&mut self, handle: Handle<T>) -> Result<()> {
         self.shared.remove_generic_handle(handle.key());
-        generic_assets::unload(handle);
+        self.shared.unload(handle);
         Ok(())
     }
 
@@ -189,6 +203,7 @@ impl Assets {
     fn settle_image(&self, id: u64, data: ImageData) {
         if let Some(image) = self.shared.image_for_request(id) {
             image.set_installing(data);
+            self.shared.push_pending_image_install(image);
         }
     }
 
@@ -209,16 +224,14 @@ impl Assets {
     fn settle_binary(&self, id: u64, data: BinaryAssetData) {
         if let Some(request) = self.shared.generic_for_request(id) {
             let handle = Handle::<BinaryAssetData>::from_key(request.key);
-            generic_assets::set_ready(handle, data);
+            self.shared.set_generic_ready(handle, data);
         }
     }
 
     fn settle_custom(&self, id: u64, type_id: TypeId, value: Box<dyn std::any::Any + Send + Sync>) {
         if let Some(request) = self.shared.generic_for_request(id) {
             if request.type_id == type_id {
-                generic_assets::with_store_mut(|store| {
-                    store.set_ready_erased(request.key, value);
-                });
+                self.shared.set_generic_ready_erased(request.key, value);
             }
         }
     }
@@ -226,6 +239,7 @@ impl Assets {
     fn settle_failed(&self, id: u64, error: std::sync::Arc<anyhow::Error>) {
         if let Some(image) = self.shared.image_for_request(id) {
             image.set_failed(error.to_string());
+            self.shared.push_pending_image_failure(image);
         }
         if let Some(sound) = self.shared.sound_for_request(id) {
             sound.set_failed(error.to_string());
@@ -234,9 +248,7 @@ impl Assets {
             font.set_failed(error.to_string());
         }
         if let Some(request) = self.shared.generic_for_request(id) {
-            generic_assets::with_store_mut(|store| {
-                store.set_failed_key(request.key, error);
-            });
+            self.shared.set_generic_failed_key(request.key, error);
         }
     }
 
@@ -254,6 +266,22 @@ impl Assets {
 
     #[doc(hidden)]
     pub fn prepare_renderer(&mut self, renderer: &mut Renderer) -> Result<()> {
+        renderer.begin_image_install_batch();
+        for readiness in self.shared.take_pending_image_readiness() {
+            match readiness {
+                PendingImageReadiness::Install(image) => {
+                    if let Some(data) = image.take_installing() {
+                        if let Err(error) = renderer.install_image(image, data) {
+                            image.set_failed(error.to_string());
+                        }
+                    }
+                    renderer.validate_atlas_regions_for_image(image);
+                }
+                PendingImageReadiness::Failed(image) => {
+                    renderer.validate_atlas_regions_for_image(image);
+                }
+            }
+        }
         for font in self.shared.take_pending_font_installs() {
             if let Some(data) = font.take_installing() {
                 renderer.install_font(&font, data)?;

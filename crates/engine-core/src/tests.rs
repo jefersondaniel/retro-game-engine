@@ -624,6 +624,7 @@ fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
     })?;
     assets.prepare()?;
     assert!(renderer.render_sprites().is_empty());
+    assets.prepare_renderer(&mut renderer)?;
     renderer.prepare()?;
     assert_eq!(renderer.render_sprites().len(), 1);
     Ok(())
@@ -1146,6 +1147,7 @@ fn atlas_region_from_loading_image_validates_after_prepare() -> Result<()> {
         )?)),
     })?;
     assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
     renderer.prepare()?;
 
     assert!(region.is_ready());
@@ -1178,6 +1180,7 @@ fn invalid_pending_atlas_region_becomes_stable_failed_region() -> Result<()> {
         )?)),
     })?;
     assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
     renderer.prepare()?;
     renderer.prepare()?;
 
@@ -1204,6 +1207,7 @@ fn failed_source_image_fails_pending_atlas_region() -> Result<()> {
         .completions
         .send(CompletedLoad::failed(&request, "missing"))?;
     assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
     renderer.prepare()?;
 
     assert!(region.is_failed());

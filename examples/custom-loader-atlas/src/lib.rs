@@ -61,6 +61,7 @@ impl Game for CustomLoaderAtlas {
         }
 
         if let Some(materialized) = &mut self.materialized {
+            materialized.check_errors()?;
             materialized.frame_time += ctx.dt.min(Duration::from_millis(100));
             if materialized.frame_time >= Duration::from_millis(160) {
                 materialized.frame_time = Duration::ZERO;
@@ -88,11 +89,8 @@ impl CustomLoaderAtlas {
         let Some(data) = ctx.assets.get(self.atlas_data)? else {
             return Ok(());
         };
-        if let Some(error) = data.image.error() {
+        if let Some(error) = ctx.renderer.image_error(data.image)? {
             anyhow::bail!("failed to load Kenney atlas image: {error}");
-        }
-        if !data.image.is_ready() {
-            return Ok(());
         }
         let image = data.image;
         let rects = FRAME_NAMES
@@ -101,6 +99,9 @@ impl CustomLoaderAtlas {
             .collect::<anyhow::Result<Vec<_>>>()?;
         drop(data);
 
+        // The XML/custom asset is ready. Do not wait for the sheet image to be
+        // ready: renderer resources accept pending image handles and become
+        // drawable after the host-owned prepare path installs the image.
         let atlas = ctx.renderer.create_atlas(image)?;
         let frames = rects
             .into_iter()
@@ -119,6 +120,17 @@ impl CustomLoaderAtlas {
             frame_index: 0,
             frame_time: Duration::ZERO,
         });
+        Ok(())
+    }
+}
+
+impl MaterializedAtlas {
+    fn check_errors(&self) -> anyhow::Result<()> {
+        for region in &self.frames {
+            if let Some(error) = region.error() {
+                anyhow::bail!("failed to materialize Kenney atlas region: {error}");
+            }
+        }
         Ok(())
     }
 }

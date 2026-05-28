@@ -122,7 +122,7 @@ fn failed_load_marks_image_failed() {
         .send(crate::CompletedLoad::failed(&request, "missing"))
         .expect("completion");
     assets.prepare().expect("prepare");
-    let error = image.error().expect("image should be failed");
+    let error = image.resource_error().expect("image should be failed");
     assert!(error.contains("missing.png"));
     assert!(error.contains("missing"));
 }
@@ -139,7 +139,7 @@ fn invalid_png_completion_marks_image_failed() {
         .expect("completion");
     assets.prepare().expect("prepare");
     assert!(image
-        .error()
+        .resource_error()
         .expect("image should be failed")
         .contains("failed to decode PNG"));
 }
@@ -250,7 +250,7 @@ fn worker_dependency_reservations_are_settled_on_assets_owner_thread() {
     let child = channels.requests.try_recv().expect("child request");
     assert_eq!(child.path, "examples/assets/parent/child.png");
     assert_eq!(child.kind, AssetKind::Image);
-    assert!(!image.is_ready());
+    assert!(!image.is_ready_for_render());
 }
 
 #[test]
@@ -269,16 +269,38 @@ fn binary_asset_take_is_one_shot() {
         .expect("completion");
     assets.prepare().expect("prepare");
 
-    let mut stream = binary.take().expect("first take");
+    assert_eq!(
+        assets.binary_status(binary).expect("binary status"),
+        ResourceStatus::Ready
+    );
+    assert!(assets.binary_error(binary).expect("binary error").is_none());
+
+    let mut stream = assets.take_binary(binary).expect("first take");
     let mut bytes = Vec::new();
     stream.read_to_end(&mut bytes).expect("read");
     assert_eq!(bytes, b"bytes");
 
-    let error = match binary.take() {
+    let error = match assets.take_binary(binary) {
         Ok(_) => panic!("second take should fail"),
         Err(error) => error,
     };
     assert!(error.downcast_ref::<BinaryAssetTaken>().is_some());
+}
+
+#[test]
+fn invalid_binary_path_reports_owner_side_error() {
+    let mut assets = Assets::new();
+    let binary = assets.load_binary("bad\\path.bin");
+    assert_eq!(
+        assets.binary_status(binary).expect("binary status"),
+        ResourceStatus::Failed
+    );
+    assert!(assets
+        .binary_error(binary)
+        .expect("binary error")
+        .expect("error")
+        .to_string()
+        .contains("'/' separators"));
 }
 
 #[test]
@@ -289,6 +311,61 @@ fn unloaded_generic_handle_reports_stale() {
     assets.unload(handle).expect("unload");
 
     let error = assets.status(handle).expect_err("stale");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
+}
+
+#[test]
+fn generic_handles_are_scoped_to_the_assets_owner() {
+    let mut owner = Assets::new();
+    owner.register_loader(TextLoader).expect("loader");
+    let handle = owner.load::<TestAsset>("examples/assets/test.txt");
+    let mut other_owner = Assets::new();
+    other_owner.register_loader(TextLoader).expect("loader");
+    let other_handle = other_owner.load::<TestAsset>("examples/assets/test.txt");
+    assert_eq!(handle.debug_id(), other_handle.debug_id());
+
+    let error = other_owner.status(handle).expect_err("foreign handle");
+    assert!(error.downcast_ref::<StaleHandle>().is_some());
+    assert_eq!(
+        other_owner.status(other_handle).expect("local handle"),
+        ResourceStatus::Loading
+    );
+}
+
+#[test]
+fn unloading_foreign_generic_handle_does_not_remove_local_alias() {
+    let mut owner = Assets::new();
+    owner.register_loader(TextLoader).expect("loader");
+    let handle = owner.load::<TestAsset>("examples/assets/test.txt");
+    let mut other_owner = Assets::new();
+    other_owner.register_loader(TextLoader).expect("loader");
+    let other_handle = other_owner.load::<TestAsset>("examples/assets/test.txt");
+    assert_eq!(handle.debug_id(), other_handle.debug_id());
+
+    other_owner
+        .unload(handle)
+        .expect("foreign unload is idempotent");
+
+    assert_eq!(
+        other_owner
+            .status(other_handle)
+            .expect("local handle survives"),
+        ResourceStatus::Loading
+    );
+}
+
+#[test]
+fn binary_handles_are_scoped_to_the_assets_owner() {
+    let mut owner = Assets::new();
+    let binary = owner.load_binary("examples/assets/blob.bin");
+    let mut other_owner = Assets::new();
+    let other_binary = other_owner.load_binary("examples/assets/blob.bin");
+    assert_eq!(binary.debug_id(), other_binary.debug_id());
+
+    let error = match other_owner.take_binary(binary) {
+        Ok(_) => panic!("foreign binary should be stale"),
+        Err(error) => error,
+    };
     assert!(error.downcast_ref::<StaleHandle>().is_some());
 }
 

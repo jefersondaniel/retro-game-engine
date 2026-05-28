@@ -36,11 +36,21 @@ impl Image {
         self.index.to_bits()
     }
 
+    #[deprecated(note = "use Renderer::image_status(image)? for owner-side readiness queries")]
     pub fn is_ready(&self) -> bool {
+        self.is_ready_for_render()
+    }
+
+    pub(crate) fn is_ready_for_render(&self) -> bool {
         with_resources(|stores| matches!(stores.image(*self), Some(ImageState::Ready(_))))
     }
 
+    #[deprecated(note = "use Renderer::image_dimensions(image)? for owner-side dimension queries")]
     pub fn dimensions(&self) -> Option<(u32, u32)> {
+        self.resource_dimensions()
+    }
+
+    pub(crate) fn resource_dimensions(&self) -> Option<(u32, u32)> {
         with_resources(|stores| match stores.image(*self) {
             Some(ImageState::Installing(data)) => Some(data.dimensions()),
             Some(ImageState::Ready(payload)) => Some(payload.data.dimensions()),
@@ -56,7 +66,12 @@ impl Image {
         })
     }
 
+    #[deprecated(note = "image snapshots are renderer internals; use Renderer APIs instead")]
     pub fn ready_snapshot(&self) -> Option<ImageSnapshot> {
+        self.ready_snapshot_for_render()
+    }
+
+    pub(crate) fn ready_snapshot_for_render(&self) -> Option<ImageSnapshot> {
         with_resources(|stores| match stores.image(*self) {
             Some(ImageState::Ready(payload)) => Some(payload.snapshot.clone()),
             Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_))
@@ -64,7 +79,12 @@ impl Image {
         })
     }
 
+    #[deprecated(note = "use Renderer::image_error(image)? for owner-side error queries")]
     pub fn error(&self) -> Option<String> {
+        self.resource_error()
+    }
+
+    pub(crate) fn resource_error(&self) -> Option<String> {
         with_resources(|stores| match stores.image(*self) {
             Some(ImageState::Failed(error)) => Some(error.clone()),
             Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Ready(_)) | None => {
@@ -81,18 +101,23 @@ impl Image {
         });
     }
 
-    pub(crate) fn finish_installing(&self) {
+    pub(crate) fn take_installing(&self) -> Option<ImageData> {
         with_resources_mut(|stores| {
-            let Some(state) = stores.image_mut(*self) else {
-                return;
+            let state = stores.image_mut(*self)?;
+            let ImageState::Installing(data) = &*state else {
+                return None;
             };
-            let previous = std::mem::replace(state, ImageState::Loading);
-            *state = match previous {
-                ImageState::Installing(data) => {
-                    ImageState::Ready(ImagePayload::new(self.debug_id(), data))
-                }
-                other => other,
-            };
+            let data = data.clone();
+            *state = ImageState::Loading;
+            Some(data)
+        })
+    }
+
+    pub(crate) fn set_ready(&self, data: ImageData) {
+        with_resources_mut(|stores| {
+            if let Some(state) = stores.image_mut(*self) {
+                *state = ImageState::Ready(ImagePayload::new(self.debug_id(), data));
+            }
         });
     }
 
@@ -140,7 +165,7 @@ pub enum ImageData {
     Rgba8 {
         width: u32,
         height: u32,
-        pixels: Vec<u8>,
+        pixels: Arc<[u8]>,
     },
 }
 
@@ -156,7 +181,7 @@ impl ImageData {
         Ok(Self::Rgba8 {
             width,
             height,
-            pixels,
+            pixels: Arc::from(pixels.into_boxed_slice()),
         })
     }
 
@@ -169,6 +194,12 @@ impl ImageData {
     pub fn pixels(&self) -> &[u8] {
         match self {
             Self::Rgba8 { pixels, .. } => pixels,
+        }
+    }
+
+    pub(crate) fn pixels_arc(&self) -> Arc<[u8]> {
+        match self {
+            Self::Rgba8 { pixels, .. } => pixels.clone(),
         }
     }
 }

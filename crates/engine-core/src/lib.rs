@@ -51,18 +51,20 @@ pub use loading::{
 };
 pub use renderer::{
     Atlas, AtlasRegion, AtlasRegionRect, BlendMode, ClipRect, Color, GlyphAtlasTexture, HandleKind,
-    IndexedImage, IndexedImageData, ItemClip, ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy,
-    MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette, PaletteVariant,
-    RenderClipRect, RenderMesh, RenderPath, RenderPrimitive, RenderPrimitiveState, RenderQuad,
-    RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps,
-    RendererConfig, ResourceStatus, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
-    TextureFilter, TextureWrap, ViewportConfig,
+    ImageInstallStats, IndexedImage, IndexedImageData, ItemClip, ItemId, LayerClip, LayerConfig,
+    LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
+    PaletteVariant, RenderClipRect, RenderMesh, RenderPath, RenderPrimitive, RenderPrimitiveState,
+    RenderQuad, RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer,
+    RendererBackendCaps, RendererConfig, ResourceStatus, SpriteInit, SpriteMutation, SpriteSource,
+    StaleHandle, TextureFilter, TextureWrap, ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;
 
 #[cfg(test)]
 mod audio_decode_tests;
+#[cfg(test)]
+mod image_readiness_tests;
 #[cfg(test)]
 mod loading_tests;
 #[cfg(test)]

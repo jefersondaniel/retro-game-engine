@@ -84,7 +84,10 @@ impl Game for BouncingSprite {
 
         if ctx.input.action(POINTER_TARGET).is_down() {
             if let Some(position) = ctx.input.pointer().position() {
-                let (sprite_width, sprite_height) = self.image.dimensions().unwrap_or((16, 16));
+                let (sprite_width, sprite_height) = ctx
+                    .renderer
+                    .image_dimensions(self.image)?
+                    .unwrap_or((16, 16));
                 let sprite_size = vec2(sprite_width as f32, sprite_height as f32);
                 self.position = position - sprite_size * self.scale * 0.5;
             }
@@ -92,7 +95,7 @@ impl Game for BouncingSprite {
 
         self.position += self.velocity * dt;
 
-        if let Some((sprite_width, sprite_height)) = self.image.dimensions() {
+        if let Some((sprite_width, sprite_height)) = ctx.renderer.image_dimensions(self.image)? {
             let max = vec2(
                 WIDTH as f32 - sprite_width as f32 * self.scale,
                 HEIGHT as f32 - sprite_height as f32 * self.scale,
