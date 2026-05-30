@@ -119,6 +119,30 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Revisit when: Wasm examples load multiple audio assets concurrently, browser memory pressure becomes visible, or streamed media failures need cross-browser regression coverage.
 - Notes: Exercise concurrent `decodeAudioData` limits, aggregate pending encoded bytes, accepted decoded resident bytes, active media element/blob URL caps, per-frame `poll_installs` work, rejected buffer cleanup, and media codec error reporting under `wasm-bindgen-test` or an equivalent browser test runner.
 
+### Wasm Audio Unlock and Playback Contract Truthing
+
+- Status: Open
+- Source: [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md)
+- Deferred because: Browser audio requires a user gesture before reliable playback; the wasm backend may suppress or delay playback before unlock even though the framework's general play-on-loading contract remains useful after audio is unlocked.
+- Revisit when: Wasm audio behavior is polished or guide snippets are updated around browser unlock, queued playback, suppressed playback diagnostics, `PlayParams` support such as pan, and playback-completion tracking.
+- Notes: Keep this as a host/runtime contract issue, not a game UI mandate. The engine may expose callbacks, results, diagnostics, or host effects, but applications decide how to present audio-unlock prompts or playback failures.
+
+### Wasm Host Diagnostics Contract
+
+- Status: Open
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0015-custom-loaders-and-kenney-atlas-example.md`](plans/0015-custom-loaders-and-kenney-atlas-example.md)
+- Deferred because: Current wasm diagnostics are mostly console-oriented, while guide-facing host behavior needs a clear contract for startup, frame, asset-load, and audio errors without prescribing application-owned screens.
+- Revisit when: Wasm runtime error reporting is planned, examples need structured failure assertions, or guide text implies user-visible presentation that the engine should not own.
+- Notes: Prefer host-facing hooks, callbacks, returned errors, `HostEffect::ReportError`, or structured diagnostics over built-in error screens. Do not make the engine decide how a game displays failures.
+
+### Wasm Loader Main-Thread Decode Budgeting
+
+- Status: Open
+- Source: [`0015-custom-loaders-and-kenney-atlas-example.md`](plans/0015-custom-loaders-and-kenney-atlas-example.md)
+- Deferred because: Wasm fetches are async, but decode and custom `Loader::load` work currently run synchronously in the browser task that receives fetched bytes; this keeps parsing out of `Game::frame` but can still stall visible frames for large assets.
+- Revisit when: Large wasm assets, custom loaders, or guide wording require worker-backed decoding, cooperative yielding, decode budgets, or clearer documentation of the browser-main-thread limitation.
+- Notes: Preserve the single `Game` contract and pure-loader model. Any worker plan must keep loader payloads pure Rust data and avoid JS/backend-native handles in `Assets`.
+
 ### Text Input and IME
 
 - Status: Open
