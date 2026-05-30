@@ -30,6 +30,7 @@ use crate::webgl::BrowserGl;
 
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let config = G::config();
+    let input_config = config.input.validate()?;
     let size = normalize_size(config.internal_resolution);
     let canvas = canvas(config.title, size)?;
     let gl = BrowserGl::new(&canvas)?;
@@ -51,9 +52,10 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let web_audio = WebAudioBackend::new()?;
     let audio_unlock = web_audio.unlock_handle();
     let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
-    let input_collector = BrowserInput::new(&canvas, size, audio_unlock)?;
-    let input_resolver = InputResolver::new(config.input);
-    let input = SampledInputs::default();
+    let input_collector = BrowserInput::new(&canvas, size, audio_unlock, &input_config)?;
+    let input_resolver = InputResolver::new(&input_config);
+    let raw_input = SampledInputs::empty_for_host_config(&input_config);
+    let input = SampledInputs::empty_for_host_config(&input_config);
     let mut host_effects = Vec::new();
 
     let mut first_ctx = FrameContext {
@@ -78,6 +80,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         audio,
         input_collector,
         input_resolver,
+        raw_input,
         input,
         host_effects,
         render_stats: RenderStats::default(),
@@ -103,6 +106,7 @@ struct WasmRuntime<G: Game> {
     audio: Audio,
     input_collector: BrowserInput,
     input_resolver: InputResolver,
+    raw_input: SampledInputs,
     input: SampledInputs,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
@@ -126,9 +130,9 @@ impl<G: Game> WasmRuntime<G> {
             .unwrap_or(Duration::ZERO);
         self.last_timestamp_ms = Some(timestamp_ms);
         self.host_effects.clear();
-        self.input = self
-            .input_resolver
-            .resolve(self.input_collector.sample_inputs());
+        self.input_collector.sample_into(&mut self.raw_input);
+        self.input_resolver
+            .resolve_into(&self.raw_input, &mut self.input);
 
         self.drain_load_requests();
         self.assets.prepare()?;

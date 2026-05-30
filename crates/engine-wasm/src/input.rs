@@ -5,13 +5,12 @@
 //! them would unregister browser callbacks.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
 use std::rc::Rc;
 
 use engine_core::{
-    vec2, ButtonState, PlayerButton, PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot,
+    vec2, ButtonState, KeyboardKey, PlayerId, PlayerInputSet, PointerInputSnapshot,
     PortableControl, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, UVec2,
-    Vec2, PLAYER_SLOTS,
+    ValidatedInputConfig, Vec2,
 };
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
@@ -19,6 +18,10 @@ use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent,
 
 use crate::audio::WebAudioUnlock;
 use crate::browser::js_error;
+
+mod keyboard;
+
+use keyboard::{keyboard_key_from_code, KeyboardInput, PLAYER_BUTTONS};
 
 pub(crate) struct BrowserInput {
     state: Rc<RefCell<BrowserInputState>>,
@@ -31,6 +34,7 @@ impl BrowserInput {
         canvas: &HtmlCanvasElement,
         size: UVec2,
         audio_unlock: WebAudioUnlock,
+        input_config: &ValidatedInputConfig,
     ) -> anyhow::Result<Self> {
         let html: &HtmlElement = canvas.unchecked_ref();
         html.set_tab_index(0);
@@ -42,7 +46,7 @@ impl BrowserInput {
             .map_err(|error| js_error("failed to configure canvas user-select", error))?;
         let _ = html.focus();
 
-        let state = Rc::new(RefCell::new(BrowserInputState::default()));
+        let state = Rc::new(RefCell::new(BrowserInputState::new(input_config)));
         let target: EventTarget = canvas.clone().unchecked_into();
         let mut listeners = Vec::new();
 
@@ -51,11 +55,10 @@ impl BrowserInput {
             let audio_unlock = audio_unlock.clone();
             move |event| {
                 let event = event.unchecked_into::<KeyboardEvent>();
-                if let Some(control) = key_control(&event.code()) {
-                    event.prevent_default();
-                    audio_unlock.resume();
-                    if !event.repeat() {
-                        state.borrow_mut().controls_down.insert(control);
+                if let Some(key) = keyboard_key_from_code(&event.code()) {
+                    if state.borrow_mut().handle_key_down(key, event.repeat()) {
+                        event.prevent_default();
+                        audio_unlock.resume();
                     }
                 }
             }
@@ -65,9 +68,11 @@ impl BrowserInput {
             let state = Rc::clone(&state);
             move |event| {
                 let event = event.unchecked_into::<KeyboardEvent>();
-                if let Some(control) = key_control(&event.code()) {
-                    event.prevent_default();
-                    state.borrow_mut().controls_down.remove(&control);
+                if let Some(key) = keyboard_key_from_code(&event.code()) {
+                    let consumed = state.borrow_mut().handle_key_up(key);
+                    if consumed {
+                        event.prevent_default();
+                    }
                 }
             }
         })?);
@@ -178,15 +183,16 @@ impl BrowserInput {
         })
     }
 
-    pub(crate) fn sample_inputs(&mut self) -> SampledInputs {
-        self.state.borrow_mut().sample()
+    pub(crate) fn sample_into(&mut self, out: &mut SampledInputs) {
+        self.state.borrow_mut().sample_into(out)
     }
 }
 
-#[derive(Default)]
 struct BrowserInputState {
-    controls_down: HashSet<PortableControl>,
-    previous_controls_down: HashSet<PortableControl>,
+    input_config: ValidatedInputConfig,
+    player_count: usize,
+    players: PlayerInputSet,
+    keyboard: KeyboardInput,
     active_pointer_id: Option<i32>,
     pointer_down: bool,
     previous_pointer_down: bool,
@@ -196,32 +202,50 @@ struct BrowserInputState {
 }
 
 impl BrowserInputState {
+    fn new(input_config: &ValidatedInputConfig) -> Self {
+        Self {
+            input_config: *input_config,
+            player_count: input_config.player_count(),
+            players: PlayerInputSet::empty_for_host_config(input_config),
+            keyboard: KeyboardInput::new(input_config),
+            active_pointer_id: None,
+            pointer_down: false,
+            previous_pointer_down: false,
+            pointer_inside: false,
+            pointer_position: None,
+            previous_pointer_position: None,
+        }
+    }
+
+    #[cfg(test)]
     fn sample(&mut self) -> SampledInputs {
-        let system = SystemInputSnapshot::new(
-            self.button(PortableControl::System(SystemButton::Start)),
+        let mut inputs = SampledInputs::empty_for_host_config(&self.input_config);
+        self.sample_into(&mut inputs);
+        inputs
+    }
+
+    fn sample_into(&mut self, out: &mut SampledInputs) {
+        let system = SystemInputSnapshot::from_buttons_for_host(
             self.button(PortableControl::System(SystemButton::Back)),
             self.button(PortableControl::System(SystemButton::Menu)),
         );
 
-        let mut players = [PlayerInputSnapshot::default(); PLAYER_SLOTS];
-        for (index, player) in players.iter_mut().enumerate() {
-            for button in [
-                PlayerButton::Up,
-                PlayerButton::Down,
-                PlayerButton::Left,
-                PlayerButton::Right,
-                PlayerButton::ActionSouth,
-                PlayerButton::ActionEast,
-                PlayerButton::ActionWest,
-                PlayerButton::ActionNorth,
-            ] {
-                player.set_button(
+        self.players.reset_to_empty_for_host(&self.input_config);
+        for player_index in 0..self.player_count {
+            let player_id = PlayerId::from_index(player_index);
+            let player_button_states = PLAYER_BUTTONS.map(|button| {
+                (
                     button,
                     self.button(PortableControl::Player {
-                        player: index,
+                        player: player_id,
                         button,
                     }),
-                );
+                )
+            });
+            if let Some(player) = self.players.player_mut_for_host(player_id) {
+                for (button, state) in player_button_states {
+                    player.set_button_for_host(button, state);
+                }
             }
         }
 
@@ -234,38 +258,49 @@ impl BrowserInputState {
             (Some(position), Some(previous)) => position - previous,
             _ => Vec2::ZERO,
         };
-        let pointer = PointerInputSnapshot::new(
+        let pointer = PointerInputSnapshot::from_state_for_host(
             self.pointer_inside,
             pointer_position,
             pointer_delta,
             ButtonState::from_down_transition(self.previous_pointer_down, self.pointer_down),
         );
 
-        self.previous_controls_down = self.controls_down.clone();
+        self.keyboard.advance_frame();
         self.previous_pointer_down = self.pointer_down;
         self.previous_pointer_position = pointer_position;
 
-        SampledInputs::from_snapshots(
+        out.set_raw_snapshots_for_host(
             system,
-            PlayerInputSet::new(players),
+            &self.players,
             pointer,
-            TextInputSnapshot,
-        )
+            TextInputSnapshot::empty_for_host(),
+        );
     }
 
     fn button(&self, control: PortableControl) -> ButtonState {
-        ButtonState::from_down_transition(
-            self.previous_controls_down.contains(&control),
-            self.controls_down.contains(&control),
-        )
+        self.keyboard.button(control)
+    }
+
+    fn handle_key_down(&mut self, key: KeyboardKey, repeat: bool) -> bool {
+        self.keyboard.handle_key_down(key, repeat)
+    }
+
+    fn handle_key_up(&mut self, key: KeyboardKey) -> bool {
+        self.keyboard.handle_key_up(key)
     }
 
     fn invalidate_held_inputs(&mut self) {
-        self.controls_down.clear();
+        self.keyboard.invalidate_held_keys();
         self.pointer_down = false;
         self.pointer_inside = false;
         self.pointer_position = None;
         self.active_pointer_id = None;
+    }
+}
+
+impl Default for BrowserInputState {
+    fn default() -> Self {
+        Self::new(&engine_core::InputConfig::default().validate().unwrap())
     }
 }
 
@@ -282,23 +317,6 @@ where
         .add_event_listener_with_callback(event_name, closure.as_ref().unchecked_ref())
         .map_err(|error| js_error("failed to register browser input listener", error))?;
     Ok(closure)
-}
-
-fn key_control(code: &str) -> Option<PortableControl> {
-    let player = |button| PortableControl::Player { player: 0, button };
-    Some(match code {
-        "ArrowUp" | "KeyW" => player(PlayerButton::Up),
-        "ArrowDown" | "KeyS" => player(PlayerButton::Down),
-        "ArrowLeft" | "KeyA" => player(PlayerButton::Left),
-        "ArrowRight" | "KeyD" => player(PlayerButton::Right),
-        "Space" | "KeyZ" => player(PlayerButton::ActionSouth),
-        "KeyX" => player(PlayerButton::ActionEast),
-        "KeyC" => player(PlayerButton::ActionWest),
-        "KeyV" => player(PlayerButton::ActionNorth),
-        "Enter" => PortableControl::System(SystemButton::Start),
-        "Escape" => PortableControl::System(SystemButton::Back),
-        _ => return None,
-    })
 }
 
 fn logical_pointer_position(
@@ -326,87 +344,4 @@ fn logical_pointer_position(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keyboard_control_edges_fire_once_for_held_key() {
-        let mut state = BrowserInputState::default();
-        let control = key_control("Space").expect("space mapping");
-        state.controls_down.insert(control);
-
-        let first = state.sample();
-        assert!(first.players().player0().action_south().is_down());
-        assert!(first.players().player0().action_south().pressed());
-
-        let held = state.sample();
-        assert!(held.players().player0().action_south().is_down());
-        assert!(!held.players().player0().action_south().pressed());
-
-        state.controls_down.remove(&control);
-        let released = state.sample();
-        assert!(!released.players().player0().action_south().is_down());
-        assert!(released.players().player0().action_south().released());
-    }
-
-    #[test]
-    fn primary_pointer_sample_clears_on_cancelled_state() {
-        let mut state = BrowserInputState {
-            active_pointer_id: Some(7),
-            pointer_down: true,
-            pointer_inside: true,
-            pointer_position: Some(vec2(32.0, 48.0)),
-            ..BrowserInputState::default()
-        };
-
-        let pressed = state.sample();
-        assert_eq!(pressed.pointer().position(), Some(vec2(32.0, 48.0)));
-        assert!(pressed.pointer().primary().pressed());
-
-        state.active_pointer_id = None;
-        state.pointer_down = false;
-        state.pointer_inside = false;
-        state.pointer_position = None;
-        let cancelled = state.sample();
-        assert_eq!(cancelled.pointer().position(), None);
-        assert!(cancelled.pointer().primary().released());
-    }
-
-    #[test]
-    fn key_mapping_targets_portable_controls() {
-        assert_eq!(
-            key_control("ArrowLeft"),
-            Some(PortableControl::Player {
-                player: 0,
-                button: PlayerButton::Left,
-            })
-        );
-        assert_eq!(
-            key_control("Enter"),
-            Some(PortableControl::System(SystemButton::Start))
-        );
-        assert_eq!(key_control("KeyQ"), None);
-    }
-
-    #[test]
-    fn invalidated_held_inputs_emit_one_release_edge() {
-        let mut state = BrowserInputState::default();
-        let control = key_control("Space").expect("space mapping");
-        state.controls_down.insert(control);
-        state.pointer_down = true;
-        state.pointer_inside = true;
-        state.pointer_position = Some(vec2(10.0, 20.0));
-        let pressed = state.sample();
-        assert!(pressed.players().player0().action_south().pressed());
-        assert!(pressed.pointer().primary().pressed());
-
-        state.invalidate_held_inputs();
-        let released = state.sample();
-        assert!(released.players().player0().action_south().released());
-        assert!(released.pointer().primary().released());
-
-        let idle = state.sample();
-        assert!(!idle.players().player0().action_south().released());
-        assert!(!idle.pointer().primary().released());
-    }
-}
+mod tests;

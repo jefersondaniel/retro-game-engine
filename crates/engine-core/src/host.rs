@@ -7,7 +7,7 @@ pub fn refresh_renderer_backend_caps_for_reset(renderer: &mut Renderer, caps: Re
 
 #[doc(hidden)]
 pub trait InputSource {
-    fn sample_inputs(&mut self) -> SampledInputs;
+    fn sample_into(&mut self, out: &mut SampledInputs);
 }
 
 #[doc(hidden)]

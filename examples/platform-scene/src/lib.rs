@@ -44,10 +44,16 @@ const MOVE_LEFT: &str = "move_left";
 const MOVE_RIGHT: &str = "move_right";
 const JUMP: &str = "jump";
 
-const INPUT_BINDINGS: &[InputBinding] = &[
-    InputBinding::player(MOVE_LEFT, 0, PlayerButton::Left),
-    InputBinding::player(MOVE_RIGHT, 0, PlayerButton::Right),
-    InputBinding::player(JUMP, 0, PlayerButton::Up),
+const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+];
+
+const ACTION_BINDINGS: &[ActionBinding] = &[
+    ActionBinding::player(MOVE_LEFT, PlayerId::P1, PlayerButton::Left),
+    ActionBinding::player(MOVE_RIGHT, PlayerId::P1, PlayerButton::Right),
+    ActionBinding::player(JUMP, PlayerId::P1, PlayerButton::A),
 ];
 
 struct PlayerSprites {
@@ -81,7 +87,9 @@ impl Game for PlatformScene {
             title: "Platform Scene",
             internal_resolution: uvec2(WIDTH, HEIGHT),
             audio: AudioConfig::default(),
-            input: InputConfig::new(INPUT_BINDINGS),
+            input: InputConfig::default()
+                .with_keyboard(KEYBOARD_BINDINGS)
+                .with_actions(ACTION_BINDINGS),
         }
     }
 
@@ -141,7 +149,7 @@ impl Game for PlatformScene {
 
         ctx.renderer.create_text(
             TextInit::new(font, hud_layer)
-                .text("HUD: arrows/WASD move, Up jumps")
+                .text("HUD: Left/Right move, Space jumps")
                 .font_size_px(36)
                 .position(vec2(16.0, viewport.size.y as f32 - 32.0)),
         )?;

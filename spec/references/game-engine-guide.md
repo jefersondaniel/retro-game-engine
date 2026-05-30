@@ -157,33 +157,52 @@ impl ButtonState {
     pub fn released(self) -> bool;
 }
 
-pub struct SystemInputSnapshot { /* start/back/menu buttons */ }
+pub struct SystemInputSnapshot { /* back/menu buttons */ }
 impl SystemInputSnapshot {
     pub fn button(&self, button: SystemButton) -> ButtonState;
-    pub fn start(&self) -> ButtonState;
     pub fn back(&self) -> ButtonState;
     pub fn menu(&self) -> ButtonState;
 }
-pub enum SystemButton { Start, Back, Menu }
+pub enum SystemButton { Back, Menu }
 
-pub struct PlayerInputSet { /* four player slots */ }
-impl PlayerInputSet {
-    pub fn player(&self, index: usize) -> Option<&PlayerInputSnapshot>;
-    pub fn player0(&self) -> &PlayerInputSnapshot;
+pub const MAX_PLAYERS: usize = 16;
+pub struct PlayerId(/* zero-based player index */);
+impl PlayerId {
+    pub const P1: Self;
+    pub const P2: Self;
+    pub const P3: Self;
+    pub const P4: Self;
+    pub const fn from_index(index: usize) -> Self;
+    pub const fn index(self) -> usize;
 }
-pub struct PlayerInputSnapshot { /* d-pad + four action buttons */ }
+
+pub struct PlayerInputSet { /* configured player slots */ }
+impl PlayerInputSet {
+    pub fn player(&self, player: PlayerId) -> Option<&PlayerInputSnapshot>;
+    pub fn p1(&self) -> &PlayerInputSnapshot;
+    pub fn p2(&self) -> Option<&PlayerInputSnapshot>;
+    pub fn p3(&self) -> Option<&PlayerInputSnapshot>;
+    pub fn p4(&self) -> Option<&PlayerInputSnapshot>;
+    pub fn len(&self) -> usize;
+    pub fn iter(&self) -> impl Iterator<Item = (PlayerId, &PlayerInputSnapshot)>;
+}
+pub struct PlayerInputSnapshot { /* d-pad + six fighter buttons + start/select */ }
 impl PlayerInputSnapshot {
     pub fn button(&self, button: PlayerButton) -> ButtonState;
     pub fn up(&self) -> ButtonState;
     pub fn down(&self) -> ButtonState;
     pub fn left(&self) -> ButtonState;
     pub fn right(&self) -> ButtonState;
-    pub fn action_south(&self) -> ButtonState;
-    pub fn action_east(&self) -> ButtonState;
-    pub fn action_west(&self) -> ButtonState;
-    pub fn action_north(&self) -> ButtonState;
+    pub fn a(&self) -> ButtonState;
+    pub fn b(&self) -> ButtonState;
+    pub fn c(&self) -> ButtonState;
+    pub fn x(&self) -> ButtonState;
+    pub fn y(&self) -> ButtonState;
+    pub fn z(&self) -> ButtonState;
+    pub fn start(&self) -> ButtonState;
+    pub fn select(&self) -> ButtonState;
 }
-pub enum PlayerButton { Up, Down, Left, Right, ActionSouth, ActionEast, ActionWest, ActionNorth }
+pub enum PlayerButton { Up, Down, Left, Right, A, B, C, X, Y, Z, Start, Select }
 
 pub struct PointerInputSnapshot { /* inside-only logical position + primary button */ }
 impl PointerInputSnapshot {
@@ -196,20 +215,38 @@ pub enum PointerButton { Primary }
 
 pub struct TextInputSnapshot { /* text input events for this frame */ }
 
-pub struct InputConfig { pub bindings: &'static [InputBinding] }
-impl InputConfig {
-    pub const fn new(bindings: &'static [InputBinding]) -> Self;
-}
-impl Default for InputConfig { /* empty bindings */ }
+pub const MAX_ACTIONS: usize = 64;
+pub const MAX_KEYBOARD_BINDINGS: usize = 256;
+pub const MAX_ACTION_BINDINGS: usize = 256;
 
-pub struct InputBinding { pub action: &'static str, pub control: PortableControl }
-impl InputBinding {
+pub struct InputConfig { /* keyboard/action bindings + player count */ }
+impl InputConfig {
+    pub const fn with_player_count(self, count: usize) -> Self;
+    pub const fn player_count(self) -> usize;
+    pub const fn with_keyboard(self, bindings: &'static [KeyboardBinding]) -> Self;
+    pub const fn keyboard_bindings(self) -> &'static [KeyboardBinding];
+    pub const fn with_actions(self, bindings: &'static [ActionBinding]) -> Self;
+    pub const fn action_bindings(self) -> &'static [ActionBinding];
+    pub fn validate(self) -> anyhow::Result<ValidatedInputConfig>;
+}
+impl Default for InputConfig { /* one player, no implicit keyboard/actions */ }
+
+pub enum KeyboardKey { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyA /* ... */, Digit0 /* ... */, Enter, Escape, Space, ShiftLeft, ShiftRight }
+pub struct KeyboardBinding { pub key: KeyboardKey, pub control: PortableControl }
+impl KeyboardBinding {
+    pub const fn new(key: KeyboardKey, control: PortableControl) -> Self;
+    pub const fn system(key: KeyboardKey, button: SystemButton) -> Self;
+    pub const fn player(key: KeyboardKey, player: PlayerId, button: PlayerButton) -> Self;
+}
+
+pub struct ActionBinding { pub action: &'static str, pub control: PortableControl }
+impl ActionBinding {
     pub const fn new(action: &'static str, control: PortableControl) -> Self;
     pub const fn system(action: &'static str, button: SystemButton) -> Self;
-    pub const fn player(action: &'static str, player: usize, button: PlayerButton) -> Self;
+    pub const fn player(action: &'static str, player: PlayerId, button: PlayerButton) -> Self;
     pub const fn pointer(action: &'static str, button: PointerButton) -> Self;
 }
-pub enum PortableControl { System(SystemButton), Player { player: usize, button: PlayerButton }, Pointer(PointerButton) }
+pub enum PortableControl { System(SystemButton), Player { player: PlayerId, button: PlayerButton }, Pointer(PointerButton) }
 
 pub enum HostEffect {
     RequestQuit,
@@ -462,7 +499,7 @@ The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, 
 // backend texture upload may remain lazy.
 ```
 
-A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone/mobile), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `HostAdapter::frame` → software-mixer audio-output pump if the backend needs one → `Renderer::render` → apply host effects. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, or any `AudioBackend` type directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
+A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone/mobile), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `HostAdapter::frame` → software-mixer audio-output pump if the backend needs one → `Renderer::render` → apply host effects. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, or any `AudioBackend` type directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
@@ -1390,7 +1427,14 @@ impl Game for MugenGame {
                     ctx.audio.play(theme, PlayParams::default())?;
                     *theme_started = true;
                 }
-                if ctx.input.system().start().pressed() {
+                if ctx
+                    .input
+                    .players()
+                    .player(PlayerId::P1)
+                    .expect("P1 is configured")
+                    .start()
+                    .pressed()
+                {
                     next_state = Some(GameState::Loading {
                         p1: load_char(ctx, "kfm"),
                         p2: load_char(ctx, "kfm"),
@@ -1613,33 +1657,52 @@ impl ButtonState {
     pub fn released(self) -> bool;
 }
 
-pub struct SystemInputSnapshot { /* start/back/menu buttons */ }
+pub struct SystemInputSnapshot { /* back/menu buttons */ }
 impl SystemInputSnapshot {
     pub fn button(&self, button: SystemButton) -> ButtonState;
-    pub fn start(&self) -> ButtonState;
     pub fn back(&self) -> ButtonState;
     pub fn menu(&self) -> ButtonState;
 }
-pub enum SystemButton { Start, Back, Menu }
+pub enum SystemButton { Back, Menu }
 
-pub struct PlayerInputSet { /* four player slots */ }
-impl PlayerInputSet {
-    pub fn player(&self, index: usize) -> Option<&PlayerInputSnapshot>;
-    pub fn player0(&self) -> &PlayerInputSnapshot;
+pub const MAX_PLAYERS: usize = 16;
+pub struct PlayerId(/* zero-based player index */);
+impl PlayerId {
+    pub const P1: Self;
+    pub const P2: Self;
+    pub const P3: Self;
+    pub const P4: Self;
+    pub const fn from_index(index: usize) -> Self;
+    pub const fn index(self) -> usize;
 }
-pub struct PlayerInputSnapshot { /* d-pad + four action buttons */ }
+
+pub struct PlayerInputSet { /* configured player slots */ }
+impl PlayerInputSet {
+    pub fn player(&self, player: PlayerId) -> Option<&PlayerInputSnapshot>;
+    pub fn p1(&self) -> &PlayerInputSnapshot;
+    pub fn p2(&self) -> Option<&PlayerInputSnapshot>;
+    pub fn p3(&self) -> Option<&PlayerInputSnapshot>;
+    pub fn p4(&self) -> Option<&PlayerInputSnapshot>;
+    pub fn len(&self) -> usize;
+    pub fn iter(&self) -> impl Iterator<Item = (PlayerId, &PlayerInputSnapshot)>;
+}
+pub struct PlayerInputSnapshot { /* d-pad + six fighter buttons + start/select */ }
 impl PlayerInputSnapshot {
     pub fn button(&self, button: PlayerButton) -> ButtonState;
     pub fn up(&self) -> ButtonState;
     pub fn down(&self) -> ButtonState;
     pub fn left(&self) -> ButtonState;
     pub fn right(&self) -> ButtonState;
-    pub fn action_south(&self) -> ButtonState;
-    pub fn action_east(&self) -> ButtonState;
-    pub fn action_west(&self) -> ButtonState;
-    pub fn action_north(&self) -> ButtonState;
+    pub fn a(&self) -> ButtonState;
+    pub fn b(&self) -> ButtonState;
+    pub fn c(&self) -> ButtonState;
+    pub fn x(&self) -> ButtonState;
+    pub fn y(&self) -> ButtonState;
+    pub fn z(&self) -> ButtonState;
+    pub fn start(&self) -> ButtonState;
+    pub fn select(&self) -> ButtonState;
 }
-pub enum PlayerButton { Up, Down, Left, Right, ActionSouth, ActionEast, ActionWest, ActionNorth }
+pub enum PlayerButton { Up, Down, Left, Right, A, B, C, X, Y, Z, Start, Select }
 
 pub struct PointerInputSnapshot { /* inside-only logical position + primary button */ }
 impl PointerInputSnapshot {
@@ -1652,20 +1715,38 @@ pub enum PointerButton { Primary }
 
 pub struct TextInputSnapshot { /* text input events for this frame */ }
 
-pub struct InputConfig { pub bindings: &'static [InputBinding] }
-impl InputConfig {
-    pub const fn new(bindings: &'static [InputBinding]) -> Self;
-}
-impl Default for InputConfig { /* empty bindings */ }
+pub const MAX_ACTIONS: usize = 64;
+pub const MAX_KEYBOARD_BINDINGS: usize = 256;
+pub const MAX_ACTION_BINDINGS: usize = 256;
 
-pub struct InputBinding { pub action: &'static str, pub control: PortableControl }
-impl InputBinding {
+pub struct InputConfig { /* keyboard/action bindings + player count */ }
+impl InputConfig {
+    pub const fn with_player_count(self, count: usize) -> Self;
+    pub const fn player_count(self) -> usize;
+    pub const fn with_keyboard(self, bindings: &'static [KeyboardBinding]) -> Self;
+    pub const fn keyboard_bindings(self) -> &'static [KeyboardBinding];
+    pub const fn with_actions(self, bindings: &'static [ActionBinding]) -> Self;
+    pub const fn action_bindings(self) -> &'static [ActionBinding];
+    pub fn validate(self) -> anyhow::Result<ValidatedInputConfig>;
+}
+impl Default for InputConfig { /* one player, no implicit keyboard/actions */ }
+
+pub enum KeyboardKey { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyA /* ... */, Digit0 /* ... */, Enter, Escape, Space, ShiftLeft, ShiftRight }
+pub struct KeyboardBinding { pub key: KeyboardKey, pub control: PortableControl }
+impl KeyboardBinding {
+    pub const fn new(key: KeyboardKey, control: PortableControl) -> Self;
+    pub const fn system(key: KeyboardKey, button: SystemButton) -> Self;
+    pub const fn player(key: KeyboardKey, player: PlayerId, button: PlayerButton) -> Self;
+}
+
+pub struct ActionBinding { pub action: &'static str, pub control: PortableControl }
+impl ActionBinding {
     pub const fn new(action: &'static str, control: PortableControl) -> Self;
     pub const fn system(action: &'static str, button: SystemButton) -> Self;
-    pub const fn player(action: &'static str, player: usize, button: PlayerButton) -> Self;
+    pub const fn player(action: &'static str, player: PlayerId, button: PlayerButton) -> Self;
     pub const fn pointer(action: &'static str, button: PointerButton) -> Self;
 }
-pub enum PortableControl { System(SystemButton), Player { player: usize, button: PlayerButton }, Pointer(PointerButton) }
+pub enum PortableControl { System(SystemButton), Player { player: PlayerId, button: PlayerButton }, Pointer(PointerButton) }
 
 pub enum HostEffect {
     RequestQuit,
@@ -2267,30 +2348,78 @@ A third party can implement `AudioBackend` for a target the framework hasn't see
 /// Implemented by the host runner; called once per frame to produce
 /// the `SampledInputs` value surfaced to the game as `ctx.input`.
 pub trait InputSource {
-    fn sample_inputs(&mut self) -> SampledInputs;
+    fn sample_into(&mut self, out: &mut SampledInputs);
 }
 ```
 
 Host runners sample platform devices into portable controls first. Browser keys,
 native keyboard scancodes, mobile touch events, and libretro controller state do
-not reach game code directly. The shared framework resolver then applies
-`GameConfig.input.bindings` so named actions have identical aggregate edge
-semantics on every host: an action is down when any bound portable control is
-down, `pressed()` fires only when that aggregate changes from up to down, and
-`released()` fires only when it changes from down to up.
+not reach game code directly. Games declare static keyboard defaults with
+`KeyboardBinding` and may optionally declare named actions with `ActionBinding`.
+The shared framework resolver applies `GameConfig.input.action_bindings` so named
+actions have identical aggregate edge semantics on every host: an action is down
+when any bound portable control is down, `pressed()` fires only when that
+aggregate changes from up to down, and `released()` fires only when it changes
+from down to up. Direct reads such as `ctx.input.players().p1().a().pressed()`
+are first-class and do not require an action name.
 
-The first binding surface is intentionally small and portable:
+The current binding surface is intentionally portable and fighter-friendly:
 
-- `SystemButton::{Start, Back, Menu}`.
-- Four player slots, each with `PlayerButton::{Up, Down, Left, Right,
-  ActionSouth, ActionEast, ActionWest, ActionNorth}`.
+- `SystemButton::{Back, Menu}` for global host/menu semantics. Start is a
+  player-owned control, not a global system button.
+- A configured `1..=MAX_PLAYERS` player set addressed by `PlayerId` (`P1` for
+  ordinary player-one examples, `PlayerId::from_index(i)` in loops). Each
+  player exposes `PlayerButton::{Up, Down, Left, Right, A, B, C, X, Y, Z,
+  Start, Select}`. The `A/B/C/X/Y/Z` labels are portable arcade/fighter action
+  labels, not physical gamepad-face labels.
 - A primary pointer button with inside-only internal-resolution coordinates.
 
-Bindings use action names as `&'static str` and `PortableControl` values inside
-`InputConfig`, which is returned from the existing `Game::config()` hook. Raw
-keyboard keys, DOM event data, rebinding UI, persisted binding files, text input,
-gamepad enumeration, and multi-touch gestures are layered on later APIs rather
-than this first action-map slice.
+`InputConfig::default()` declares one player and no implicit gameplay keys.
+Games add keyboard defaults with `.with_keyboard(&[KeyboardBinding::player(...)])`
+and add optional named actions with `.with_actions(&[ActionBinding::player(...)])`.
+The wasm reference runtime honors configured `KeyboardKey` bindings through
+browser `KeyboardEvent.code`, calls `preventDefault()` only for configured keys
+while the canvas owns focus, and leaves unconfigured represented keys inert.
+Native, mobile, and libretro currently compile portable game configs but remain
+runtime input seams until their host loops are implemented.
+
+```rust
+const KEYS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+];
+
+fn config() -> GameConfig {
+    GameConfig {
+        input: InputConfig::default().with_keyboard(KEYS),
+        ..GameConfig::default()
+    }
+}
+
+fn frame(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    if ctx.input.players().p1().a().pressed() {
+        // jump, confirm, attack, etc.
+    }
+    Ok(())
+}
+```
+
+Migration guide for the breaking prototype input replacement:
+
+| Old API | New API |
+|---|---|
+| `player0()` | `p1()` |
+| `player(index)` / bare player indexes | `player(PlayerId::from_index(index))`; examples use `PlayerId::P1` |
+| `InputBinding` | `ActionBinding` |
+| `InputConfig::new(bindings)` | `InputConfig::default().with_actions(bindings)` |
+| fixed wasm gameplay keys | explicit `KeyboardBinding` declarations |
+| `SystemButton::Start` | `PlayerButton::Start` |
+| `PlayerButton::{ActionSouth, ActionEast, ActionWest, ActionNorth}` | choose the appropriate `PlayerButton::{A, B, C, X, Y, Z}` label; no aliases are provided |
+
+Raw keyboard keys, DOM event data, runtime rebinding UI, persisted binding files,
+text input, browser gamepads, native/mobile input, libretro polling/descriptors,
+and multi-touch gestures are layered on later APIs rather than this slice.
 
 ### Renderer (selected — full surface to be expanded)
 
@@ -2787,6 +2916,7 @@ A custom host runner reads `Game::config()` and `Game::loaders()`, builds the ru
 pub fn run<G: Game>() -> anyhow::Result<()> {
     let cfg     = G::config();
     let loaders = G::loaders();
+    let input_config = cfg.input.validate()?;
 
     // Build subsystems.
     let mut renderer = Renderer::new(/* platform window + cfg.internal_resolution */)?;
@@ -2802,14 +2932,19 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let deps = assets.dependency_requester();
     spawn_loader_worker(requests, completions, deps);
 
-    // First-frame ctx, build the internal adapter that owns the game.
+    let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
+    let mut input = SampledInputs::empty_for_host_config(&input_config);
+    let mut input_resolver = InputResolver::new(&input_config);
+
+    // First-frame ctx uses the same configured player count that frames will see.
     let mut adapter = GameAdapter::<G>::new(
-        &mut first_frame_ctx(&mut assets, &mut renderer, &mut audio),
+        &mut first_frame_ctx(&input, &mut assets, &mut renderer, &mut audio),
     )?;
     let mut frame = 0u64;
 
     loop {
-        let input = sample_inputs();
+        input_source.sample_into(&mut raw_input);
+        input_resolver.resolve_into(&raw_input, &mut input);
         let dt    = pacing.tick();
 
         // Between-frame: settle completed loads, handle graphics reset if one

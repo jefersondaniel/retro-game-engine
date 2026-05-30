@@ -41,8 +41,8 @@ wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
-In the `bouncing-sprite` wasm build, click/focus the canvas to unlock input and audio, then use arrows/WASD to steer, Space/Z to toggle speed, and pointer press/drag to target the sprite. The jump SFX plays when the sprite bounces off an edge after audio is unlocked.
+In the `bouncing-sprite` wasm build, click/focus the canvas to unlock input and audio, then use arrows to steer, Space to toggle speed, and pointer press/drag to target the sprite. The jump SFX plays when the sprite bounces off an edge after audio is unlocked.
 
-In the `platform-scene` wasm build, click/focus the canvas and use arrows/WASD to move the character. The first movement starts streamed MP3 background music after audio unlock; jumping plays the OGG SFX, and touching the gem plays the WAV SFX once. The world layer scrolls with a game-owned `Transform2D`; the HUD stays fixed. Browser runtime diagnostics are reported to the developer console.
+In the `platform-scene` wasm build, click/focus the canvas and use Left/Right arrows to move the character and Space to jump. The first movement starts streamed MP3 background music after audio unlock; jumping plays the OGG SFX, and touching the gem plays the WAV SFX once. The world layer scrolls with a game-owned `Transform2D`; the HUD stays fixed. Browser runtime diagnostics are reported to the developer console.
 
 Shared example assets live under [`assets/`](./assets/). They are committed directly so native and wasm examples can load the same logical paths without symlinks or build-time copy steps.

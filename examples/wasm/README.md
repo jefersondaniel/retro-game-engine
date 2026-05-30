@@ -26,5 +26,5 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 The shell imports `./target/wasm_example.js`, matching Bevy's shared `examples/wasm/` pattern.
 Serving the workspace root lets examples fetch committed assets through origin-root-relative paths such as `/examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png`.
-Input and audio examples expect the canvas to own focus. Click, tap, or press a mapped key on the canvas before using keyboard controls or hearing WebAudio playback; pointer/touch input is scoped to the canvas surface.
+Input and audio examples expect the canvas to own focus. Click, tap, or press a key declared by that example's `KeyboardBinding` table before using keyboard controls or hearing WebAudio playback; the engine has no implicit gameplay keyboard layout. Pointer/touch input is scoped to the canvas surface.
 Diagnostics from startup failures, frame errors, unsupported reset requests, and explicit `HostEffect::ReportError` messages are written to the browser developer console.

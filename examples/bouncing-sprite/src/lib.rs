@@ -9,20 +9,12 @@ const HEIGHT: u32 = 360;
 const SPRITE_PATH: &str =
     "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png";
 const JUMP_SOUND_PATH: &str = "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg";
-const MOVE_LEFT: &str = "move_left";
-const MOVE_RIGHT: &str = "move_right";
-const MOVE_UP: &str = "move_up";
-const MOVE_DOWN: &str = "move_down";
-const TOGGLE_SPEED: &str = "toggle_speed";
-const POINTER_TARGET: &str = "pointer_target";
-
-const INPUT_BINDINGS: &[InputBinding] = &[
-    InputBinding::player(MOVE_LEFT, 0, PlayerButton::Left),
-    InputBinding::player(MOVE_RIGHT, 0, PlayerButton::Right),
-    InputBinding::player(MOVE_UP, 0, PlayerButton::Up),
-    InputBinding::player(MOVE_DOWN, 0, PlayerButton::Down),
-    InputBinding::player(TOGGLE_SPEED, 0, PlayerButton::ActionSouth),
-    InputBinding::pointer(POINTER_TARGET, PointerButton::Primary),
+const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
+    KeyboardBinding::player(KeyboardKey::ArrowUp, PlayerId::P1, PlayerButton::Up),
+    KeyboardBinding::player(KeyboardKey::ArrowDown, PlayerId::P1, PlayerButton::Down),
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
 ];
 
 struct BouncingSprite {
@@ -41,7 +33,7 @@ impl Game for BouncingSprite {
             title: "Bouncing Sprite",
             internal_resolution: uvec2(WIDTH, HEIGHT),
             audio: AudioConfig::default(),
-            input: InputConfig::new(INPUT_BINDINGS),
+            input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
         }
     }
 
@@ -70,19 +62,20 @@ impl Game for BouncingSprite {
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         let dt = ctx.dt.as_secs_f32().min(0.05);
 
-        if ctx.input.action(TOGGLE_SPEED).pressed() {
+        let p1 = ctx.input.players().p1();
+        if p1.a().pressed() {
             self.speed = if self.speed < 200.0 { 260.0 } else { 140.0 };
         }
 
         let direction = vec2(
-            input_axis(ctx, MOVE_LEFT, MOVE_RIGHT),
-            input_axis(ctx, MOVE_UP, MOVE_DOWN),
+            player_axis(p1.left(), p1.right()),
+            player_axis(p1.up(), p1.down()),
         );
         if direction != Vec2::ZERO {
             self.velocity = direction.normalize() * self.speed;
         }
 
-        if ctx.input.action(POINTER_TARGET).is_down() {
+        if ctx.input.pointer().primary().is_down() {
             if let Some(position) = ctx.input.pointer().position() {
                 let (sprite_width, sprite_height) = ctx
                     .renderer
@@ -126,12 +119,12 @@ impl Game for BouncingSprite {
     }
 }
 
-fn input_axis(ctx: &FrameContext<'_>, negative: &str, positive: &str) -> f32 {
+fn player_axis(negative: ButtonState, positive: ButtonState) -> f32 {
     let mut axis = 0.0;
-    if ctx.input.action(negative).is_down() {
+    if negative.is_down() {
         axis -= 1.0;
     }
-    if ctx.input.action(positive).is_down() {
+    if positive.is_down() {
         axis += 1.0;
     }
     axis

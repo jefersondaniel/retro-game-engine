@@ -130,10 +130,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Gamepad and Libretro Controller Mapping
 
 - Status: Open
-- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md)
-- Deferred because: The first input slice focused on wasm keyboard and primary pointer while preserving a compatible player-control shape.
+- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0019-six-button-fighter-input.md`](plans/0019-six-button-fighter-input.md)
+- Deferred because: The first input slice focused on wasm keyboard and primary pointer; plan `0019` establishes the six-button player vocabulary and dynamic player ids but still defers browser gamepad, native/mobile, and libretro runtime mappings.
 - Revisit when: Browser host basics are solid and Browser Gamepad API, native gamepad, or libretro controller support becomes a runtime goal.
-- Notes: Resolve host device data into portable controls before game action lookup.
+- Notes: Resolve host device data into effective declared `PlayerId` slots and `PlayerButton::{A,B,C,X,Y,Z,Start,Select}` before game action lookup through host-owned mapping tables or descriptors; do not assume browser gamepad, native controller, or RetroPad labels match the fighter labels by name. Future libretro controller work must generate descriptors and poll ports from the configured player count, reconcile that with frontend-available users, and leave unavailable declared players default-empty rather than panicking. Future libretro keyboard-callback support is a separate locked decision from RetroPad/controller mapping and may be semantic/best-effort if the frontend cannot provide physical-position information compatible with `KeyboardKey`.
 
 ### Advanced Pointer, Touch, and Cursor Input
 
@@ -146,10 +146,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### User-Rebindable Input Configuration
 
 - Status: Open
-- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md)
-- Deferred because: The first action-map slice used static `GameConfig.input` bindings and excluded raw-key bindings, profiles, persisted settings, and rebinding UI.
+- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0019-six-button-fighter-input.md`](plans/0019-six-button-fighter-input.md)
+- Deferred because: Plan `0019` covers static game-declared keyboard defaults through `KeyboardBinding`, but runtime rebinding UI, profiles, persisted settings, localized labels, and host-specific controller configuration still need their own locked plans.
 - Revisit when: A game or editor needs user-configurable controls.
-- Notes: Preserve portable-control actions as the host-neutral layer; persisted formats require locked decisions.
+- Notes: Preserve `KeyboardBinding` defaults and optional `ActionBinding` as host-neutral declaration layers; persisted formats require locked decisions.
 
 ### Fixed-Tick Input Buffering, Replay, and Netplay Semantics
 

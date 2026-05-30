@@ -7,12 +7,19 @@
 
 use engine_core::Game;
 
+#[cfg(test)]
+mod allocation_counter;
 mod audio;
 mod browser;
 mod input;
 mod loader;
 mod runtime;
 mod webgl;
+
+#[cfg(test)]
+#[global_allocator]
+static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
+    allocation_counter::CountingAllocator;
 
 pub use wasm_bindgen as __wasm_bindgen;
 

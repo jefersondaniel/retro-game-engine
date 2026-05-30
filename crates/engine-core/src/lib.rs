@@ -43,9 +43,11 @@ pub use generic_assets::{
 pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
-    ActionInputSnapshot, ButtonState, InputBinding, InputConfig, InputResolver, PlayerButton,
-    PlayerInputSet, PlayerInputSnapshot, PointerButton, PointerInputSnapshot, PortableControl,
-    SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, PLAYER_SLOTS,
+    ActionBinding, ActionInputSnapshot, ButtonState, InputConfig, InputResolver, KeyboardBinding,
+    KeyboardKey, PlayerButton, PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton,
+    PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
+    TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
+    MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
 };
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
@@ -67,9 +69,19 @@ pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;
 
 #[cfg(test)]
+mod allocation_counter;
+
+#[cfg(test)]
+#[global_allocator]
+static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
+    allocation_counter::CountingAllocator;
+
+#[cfg(test)]
 mod audio_decode_tests;
 #[cfg(test)]
 mod image_readiness_tests;
+#[cfg(test)]
+mod input_tests;
 #[cfg(test)]
 mod loading_tests;
 #[cfg(test)]
