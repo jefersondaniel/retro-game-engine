@@ -2,7 +2,8 @@
 
 use super::*;
 use engine_core::{
-    ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton, MAX_PLAYERS,
+    vec2, ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton, Vec2,
+    MAX_PLAYERS,
 };
 
 const FIGHTER_KEYS: &[KeyboardBinding] = &[
@@ -72,6 +73,59 @@ fn primary_pointer_sample_clears_on_cancelled_state() {
     let cancelled = state.sample();
     assert_eq!(cancelled.pointer().position(), None);
     assert!(cancelled.pointer().primary().released());
+}
+
+#[test]
+fn pointer_press_started_in_bar_is_suppressed_until_release() {
+    let mut state = BrowserInputState::default();
+    state.active_pointer_id = Some(7);
+    state.set_pointer_position(None);
+    state.pointer_down = state.pointer_inside;
+
+    let bar_press = state.sample();
+    assert!(!bar_press.pointer().is_inside());
+    assert!(!bar_press.pointer().primary().is_down());
+    assert!(!bar_press.pointer().primary().pressed());
+
+    state.set_pointer_position(Some(vec2(16.0, 24.0)));
+    let moved_into_content = state.sample();
+    assert!(moved_into_content.pointer().is_inside());
+    assert_eq!(
+        moved_into_content.pointer().position(),
+        Some(vec2(16.0, 24.0))
+    );
+    assert!(!moved_into_content.pointer().primary().is_down());
+    assert!(!moved_into_content.pointer().primary().pressed());
+
+    state.active_pointer_id = None;
+    state.pointer_down = false;
+    let released = state.sample();
+    assert!(!released.pointer().primary().released());
+}
+
+#[test]
+fn content_started_pointer_press_releases_after_dragging_into_bar() {
+    let mut state = BrowserInputState::default();
+    state.active_pointer_id = Some(7);
+    state.set_pointer_position(Some(vec2(32.0, 48.0)));
+    state.pointer_down = state.pointer_inside;
+
+    let pressed = state.sample();
+    assert!(pressed.pointer().is_inside());
+    assert!(pressed.pointer().primary().pressed());
+
+    state.set_pointer_position(None);
+    let dragged_to_bar = state.sample();
+    assert!(!dragged_to_bar.pointer().is_inside());
+    assert_eq!(dragged_to_bar.pointer().position(), None);
+    assert_eq!(dragged_to_bar.pointer().delta(), Vec2::ZERO);
+    assert!(dragged_to_bar.pointer().primary().is_down());
+
+    state.active_pointer_id = None;
+    state.pointer_down = false;
+    let released = state.sample();
+    assert!(!released.pointer().is_inside());
+    assert!(released.pointer().primary().released());
 }
 
 #[test]

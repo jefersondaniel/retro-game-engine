@@ -13,6 +13,7 @@ Example | Description | Web
 [`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
 [`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader. | Yes
+[`logical-viewport`](./logical-viewport) | Demonstrates a fixed logical viewport with letterbox projection and pointer mapping. | Yes
 [`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources. | Yes
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes. | Yes
 [`platform-scene`](./platform-scene) | Shows layer transforms, WAV/OGG SFX, streamed MP3 music, and a fixed HUD in a scrolling scene. | Yes
@@ -33,16 +34,26 @@ Open `http://localhost:3000/examples/wasm/`.
 
 For `bitmap-font-mugen`, `blend-clip`, `bouncing-sprite`, `custom-loader-atlas`, `mesh-basics`, `palette-sprite`, `sprite-animation`, or `text-hud`, replace the package and wasm path in the first two commands with the package name and matching snake-case wasm file, such as `target/wasm32-unknown-unknown/debug/bitmap_font_mugen.wasm`.
 
-For `platform-scene`, use:
+For a game-like regression smoke target, use `bouncing-sprite`:
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p platform-scene
-wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/platform_scene.wasm
+cargo build --target wasm32-unknown-unknown -p bouncing-sprite
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm
+python3 -m http.server 3000 --bind 0.0.0.0 --directory .
+```
+
+For `logical-viewport`, use:
+
+```bash
+cargo build --target wasm32-unknown-unknown -p logical-viewport
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/logical_viewport.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
 In the `bouncing-sprite` wasm build, click/focus the canvas to unlock input and audio, then use arrows to steer, Space to toggle speed, and pointer press/drag to target the sprite. The jump SFX plays when the sprite bounces off an edge after audio is unlocked.
 
 In the `platform-scene` wasm build, click/focus the canvas and use Left/Right arrows to move the character and Space to jump. The first movement starts streamed MP3 background music after audio unlock; jumping plays the OGG SFX, and touching the gem plays the WAV SFX once. The world layer scrolls with a game-owned `Transform2D`; the HUD stays fixed. Browser runtime diagnostics are reported to the developer console.
+
+In the `logical-viewport` wasm build, resize the browser window or containing page area and move the pointer across the content and bars. The colored edge markers should stay inside the logical viewport, while the HUD reports logical coordinates only over projected content and `outside logical viewport` over letterbox bars.
 
 Shared example assets live under [`assets/`](./assets/). They are committed directly so native and wasm examples can load the same logical paths without symlinks or build-time copy steps.

@@ -35,8 +35,7 @@ impl Game for BitmapFontMugen {
         GameConfig {
             title: "Bitmap Font MUGEN",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 

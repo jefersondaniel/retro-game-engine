@@ -1,7 +1,11 @@
-use engine_core::Game;
+use engine_core::{Game, ViewportConfig};
 
 pub fn run<G: Game>() -> anyhow::Result<()> {
-    let _ = std::any::type_name::<G>();
+    let config = G::config();
+    let _viewport = ViewportConfig {
+        size: config.internal_resolution,
+        projection: config.projection,
+    };
     anyhow::bail!("engine-mobile host runner is not implemented in plan 0001")
 }
 

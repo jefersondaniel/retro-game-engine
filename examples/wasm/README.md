@@ -16,11 +16,19 @@ Open `http://localhost:3000/examples/wasm/`.
 
 For another example, replace `clear-color` and `clear_color.wasm` with that package and output name, such as `bitmap-font-mugen` and `bitmap_font_mugen.wasm`.
 
-Platform-scene smoke target:
+Game-like regression smoke target:
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p platform-scene
-wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/platform_scene.wasm
+cargo build --target wasm32-unknown-unknown -p bouncing-sprite
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm
+python3 -m http.server 3000 --bind 0.0.0.0 --directory .
+```
+
+Logical-viewport smoke target:
+
+```bash
+cargo build --target wasm32-unknown-unknown -p logical-viewport
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/logical_viewport.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 

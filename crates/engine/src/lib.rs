@@ -65,8 +65,8 @@ pub mod prelude {
         KeyboardKey, LayerClip, LayerConfig, LayerId, LoadDeps, Loader, MaskPolicy, MeshGeometry,
         MeshInit, MeshMutation, MeshSource, MeshVertex, Palette, PaletteTextModulation,
         PaletteVariant, PlayParams, PlaybackHandle, PlayerButton, PlayerId, PointerButton,
-        PortableControl, RendererBackendCaps, ResourceStatus, Sound, SoundPayload, SpriteInit,
-        SpriteMutation, SpriteSource, StreamPayload, SystemButton, TextAlign, TextInit,
+        PortableControl, Projection, RendererBackendCaps, ResourceStatus, Sound, SoundPayload,
+        SpriteInit, SpriteMutation, SpriteSource, StreamPayload, SystemButton, TextAlign, TextInit,
         TextMutation, TextOptions, TextSnap, TextureFilter, TextureWrap, Transform2D, TtfFontData,
         UVec2, Vec2, MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
     };

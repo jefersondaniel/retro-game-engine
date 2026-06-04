@@ -20,7 +20,7 @@ The MVP should make `engine-wasm` feel like a real reference host runner while k
    Covered by plan `0006`: Kenney TTF loading, retained text items, basic alignment/wrapping helpers, shared glyph atlas pages, and a wasm-visible HUD example. Bitmap fonts, shaping, rich text, and UI widgets remain deferred.
 
 4. **Wasm Runtime Basics**
-   Keep browser-host fundamentals ahead of peripheral input: canvas scaling and resize policy, focus/unfocus behavior, visible panic/error reporting, asset-load diagnostics, WebAudio unlock messaging, and documented smoke commands.
+   Keep browser-host fundamentals ahead of peripheral input: focus/unfocus behavior, visible panic/error reporting, asset-load diagnostics, WebAudio unlock messaging, and documented smoke commands. Plan `0021` covers the first logical-viewport canvas scaling and resize-policy slice while leaving DPR/high-DPI oversampling deferred.
 
 5. **Wasm Example Gallery and Runner UX**
    Improve `examples/wasm/` so examples are easy to run and compare: example selector, metadata display, docs for build commands, and eventually a small generated index once manual README updates become noisy.
@@ -37,7 +37,7 @@ Reasons:
 
 Likely locked decisions:
 
-- Canvas/backing-store resize policy and whether output coordinates remain purely logical in this slice.
+- Remaining canvas/backing-store polish after plan `0021`, especially DPR/high-DPI oversampling and any output-scale-driven cache policy.
 - Focus/unfocus policy for input clearing, frame continuation, and audio behavior.
 - Error-reporting surface for startup, frame, asset-load, and audio-unlock failures.
 - Example/smoke documentation strategy: manual README commands vs a small helper script.

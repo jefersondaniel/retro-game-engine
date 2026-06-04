@@ -13,6 +13,7 @@ members = [
     "examples/clear-color",
     "examples/custom-loader-atlas",
     "examples/mesh-basics",
+    "examples/logical-viewport",
     "examples/palette-sprite",
     "examples/platform-scene",
     "examples/sprite-animation",

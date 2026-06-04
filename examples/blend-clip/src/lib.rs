@@ -19,8 +19,7 @@ impl Game for BlendClip {
         GameConfig {
             title: "Blend and Clip",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 

@@ -11,8 +11,7 @@ impl Game for ClearColor {
         GameConfig {
             title: "Clear Color",
             internal_resolution: uvec2(640, 360),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 

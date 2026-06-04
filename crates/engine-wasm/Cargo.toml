@@ -44,6 +44,8 @@ features = [
     "Node",
     "PointerEvent",
     "Response",
+    "ResizeObserver",
+    "ResizeObserverEntry",
     "Url",
     "WebGlBuffer",
     "WebGl2RenderingContext",

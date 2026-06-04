@@ -5,7 +5,7 @@
 //! conversion out of `BrowserGl::render`, and never exposes WebGL handles through
 //! framework render data.
 
-use engine_core::{BlendMode, RenderClipRect, RenderPrimitiveState};
+use engine_core::{BlendMode, PhysicalScissorRect, RenderPrimitiveState};
 use web_sys::WebGlRenderingContext;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -89,6 +89,7 @@ impl BlendStateCache {
 #[derive(Debug, Default)]
 pub(super) struct ScissorStateCache {
     current: Option<Option<(i32, i32, i32, i32)>>,
+    changes: u32,
 }
 
 impl ScissorStateCache {
@@ -111,6 +112,11 @@ impl ScissorStateCache {
             gl.disable(WebGlRenderingContext::SCISSOR_TEST);
         }
         self.current = Some(rect);
+        self.changes += 1;
+    }
+
+    pub(super) fn change_count(&self) -> u32 {
+        self.changes
     }
 }
 
@@ -217,33 +223,32 @@ fn weighted_add(src: u8, dst: u8) -> BlendLowering {
     }
 }
 
-pub(super) fn webgl_scissor_rect(
-    clip: RenderClipRect,
-    drawing_buffer_width: i32,
-    drawing_buffer_height: i32,
-) -> (i32, i32, i32, i32) {
-    let x = clip.x.clamp(0, drawing_buffer_width);
-    let top = clip.y.clamp(0, drawing_buffer_height);
-    let right = clip.right().clamp(0, drawing_buffer_width);
-    let bottom = clip.bottom().clamp(0, drawing_buffer_height);
-    let width = (right - x).max(0);
-    let height = (bottom - top).max(0);
-    (x, drawing_buffer_height - top - height, width, height)
-}
-
 pub(super) fn apply_batch_render_state(
     gl: &WebGlRenderingContext,
     blend_cache: &mut BlendStateCache,
     scissor_cache: &mut ScissorStateCache,
     state: RenderPrimitiveState,
+    scissor: Option<PhysicalScissorRect>,
 ) -> SourceScale {
     let lowering = lower_blend(state.blend);
     blend_cache.apply(gl, lowering);
-    let scissor = state.clip.map(|clip| {
-        webgl_scissor_rect(clip, gl.drawing_buffer_width(), gl.drawing_buffer_height())
-    });
-    scissor_cache.apply(gl, scissor);
+    scissor_cache.apply(
+        gl,
+        scissor.map(|rect| webgl_physical_scissor_rect(rect, gl.drawing_buffer_height())),
+    );
     lowering.source_scale
+}
+
+fn webgl_physical_scissor_rect(
+    rect: PhysicalScissorRect,
+    drawing_buffer_height: i32,
+) -> (i32, i32, i32, i32) {
+    (
+        rect.x,
+        drawing_buffer_height - rect.y - rect.height as i32,
+        rect.width as i32,
+        rect.height as i32,
+    )
 }
 
 #[cfg(test)]
@@ -274,14 +279,13 @@ mod tests {
     #[test]
     fn scissor_converts_y_down_to_webgl_bottom_left() {
         assert_eq!(
-            webgl_scissor_rect(
-                RenderClipRect {
+            webgl_physical_scissor_rect(
+                PhysicalScissorRect {
                     x: 10,
                     y: 20,
                     width: 30,
                     height: 40,
                 },
-                100,
                 200,
             ),
             (10, 140, 30, 40)

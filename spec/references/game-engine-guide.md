@@ -93,6 +93,7 @@ pub trait Game: Sized + 'static {
 pub struct GameConfig {
     pub title:               &'static str,
     pub internal_resolution: UVec2,
+    pub projection:          Projection,
     pub audio:               AudioConfig,
     pub input:               InputConfig,
 }
@@ -257,7 +258,16 @@ pub enum HostEffect {
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; host runners decide whether that changes only presentation state or also a platform backbuffer, but game code never recreates the renderer graph. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; game code never recreates the renderer graph or mutates its logical viewport. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+
+`RequestOutputSize` is interpreted per host:
+
+| Host | Interpretation |
+|---|---|
+| wasm | Updates the engine-owned desired CSS presentation size when the canvas is engine-created or unconstrained; authored page/container CSS may override it. The canvas drawing buffer follows observed presentation size changes, clamped to cached WebGL limits and an internal pixel budget. No DPR oversampling. |
+| native | Future host maps the request to a best-effort window client-size request; it never mutates the logical viewport. |
+| mobile | Best-effort/no-op presentation hint because OS lifecycle owns surface size; host may log unsupported requests once. |
+| libretro | Ignored; the frontend owns presentation size. Future host submits the logical framebuffer and reports logical geometry/aspect rather than baking host letterbox bars into video. |
 
 The host runner owns the outer loop, input sampling, filesystem, audio output, and graphics context. The game owns progression and emits effects/requests through `ctx`.
 
@@ -990,15 +1000,15 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-The viewport is fixed at renderer construction (host-side) and can be read with `Renderer::viewport()` — game code never resizes or recreates it. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph. On wasm today that means CSS presentation size only, not WebGL backing-store or renderer viewport mutation. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+The viewport is fixed at renderer construction (host-side) and can be read with `Renderer::viewport()` — game code never resizes or recreates it. `GameConfig::internal_resolution` sets the logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph. On wasm, the drawing buffer follows observed presentation size changes and the renderer projects the fixed logical viewport into that buffer. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
 //
 //     let renderer = Renderer::new(RendererConfig {
 //         viewport: ViewportConfig {
-//             size:       (1280, 720),
-//             projection: Projection::PixelPerfect, // or Letterbox, etc.
+//             size:       uvec2(320, 240),
+//             projection: Projection::Letterbox,
 //         },
 //         // ... backend-specific fields ...
 //     })?;
@@ -1010,6 +1020,8 @@ let hud_to_screen   = Transform2D::identity();
 renderer.set_layer_transform(world_layer, world_to_screen)?;
 renderer.set_layer_transform(hud_layer,   hud_to_screen)?;
 ```
+
+Host runners share pure projection helpers from `engine-core`: `ViewportConfig::fit_to_physical_output`, `project_presentation_pointer`, and `project_logical_clip_to_physical_scissor`. They use platform-neutral presentation and physical-output units so wasm DOM/CSS wrappers, native windows, mobile surfaces, and future libretro seams do not duplicate fit, pointer, or scissor math. Pointer input over letterbox bars is outside logical space: `PointerInputSnapshot::is_inside() == false`, `position() == None`, `delta() == Vec2::ZERO`, and a bar-started primary press does not fire a logical pointer action.
 
 ### 3.6 Blending Modes
 
@@ -1402,6 +1414,7 @@ impl Game for MugenGame {
         GameConfig {
             title: "MUGEN-rs",
             internal_resolution: uvec2(320, 240),
+            projection: Projection::Letterbox,
             audio: AudioConfig { sample_rate: 48_000, channels: 2 },
             input: InputConfig::default(),
         }
@@ -1590,6 +1603,7 @@ pub trait Game: Sized + 'static {
 pub struct GameConfig {
     pub title:               &'static str,
     pub internal_resolution: UVec2,
+    pub projection:          Projection,
     pub audio:               AudioConfig,
     pub input:               InputConfig,
 }

@@ -20,8 +20,7 @@ impl Game for PaletteSprite {
         GameConfig {
             title: "Palette Sprite",
             internal_resolution: uvec2(320, 180),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 

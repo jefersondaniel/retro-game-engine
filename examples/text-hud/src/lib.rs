@@ -22,8 +22,7 @@ impl Game for TextHud {
         GameConfig {
             title: "Text HUD",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 

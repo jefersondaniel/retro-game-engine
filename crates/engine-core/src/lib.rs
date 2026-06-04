@@ -57,13 +57,15 @@ pub use loading::{
     LoaderRoute, MissingLoader, ReadSeek, StreamPayload,
 };
 pub use renderer::{
-    Atlas, AtlasRegion, AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color,
-    ColorTransform, GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexedImage,
-    IndexedImageData, ItemClip, ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy, MeshGeometry,
-    MeshInit, MeshMutation, MeshSource, MeshVertex, Palette, PaletteVariant, RenderClipRect,
-    RenderMesh, RenderPath, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderSprite,
-    RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,
-    ResourceStatus, SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasRegion,
+    AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform,
+    GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexedImage, IndexedImageData, ItemClip,
+    ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation,
+    MeshSource, MeshVertex, Palette, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
+    PresentationRect, Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPath,
+    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderSprite, RenderStats, RenderTexture,
+    RenderVertex, Renderer, RendererBackendCaps, RendererConfig, ResourceStatus,
+    ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter,
     TextureWrap, ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};

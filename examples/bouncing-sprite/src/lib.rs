@@ -32,8 +32,8 @@ impl Game for BouncingSprite {
         GameConfig {
             title: "Bouncing Sprite",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
             input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
+            ..GameConfig::default()
         }
     }
 

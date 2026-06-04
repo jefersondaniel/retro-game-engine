@@ -39,8 +39,7 @@ impl Game for CustomLoaderAtlas {
         GameConfig {
             title: "Custom Loader Atlas",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 

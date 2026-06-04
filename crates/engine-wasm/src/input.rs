@@ -8,16 +8,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use engine_core::{
-    vec2, ButtonState, KeyboardKey, PlayerId, PlayerInputSet, PointerInputSnapshot,
-    PortableControl, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, UVec2,
-    ValidatedInputConfig, Vec2,
+    project_presentation_pointer, ButtonState, KeyboardKey, PlayerId, PlayerInputSet,
+    PointerInputSnapshot, PointerProjectionInput, PortableControl, SampledInputs, SystemButton,
+    SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, Vec2, ViewportConfig,
 };
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent};
 
 use crate::audio::WebAudioUnlock;
-use crate::browser::js_error;
+use crate::browser::{js_error, CanvasOutputState};
 
 mod keyboard;
 
@@ -32,7 +32,8 @@ pub(crate) struct BrowserInput {
 impl BrowserInput {
     pub(crate) fn new(
         canvas: &HtmlCanvasElement,
-        size: UVec2,
+        viewport: ViewportConfig,
+        output_state: Rc<RefCell<CanvasOutputState>>,
         audio_unlock: WebAudioUnlock,
         input_config: &ValidatedInputConfig,
     ) -> anyhow::Result<Self> {
@@ -80,6 +81,7 @@ impl BrowserInput {
         listeners.push(add_event_listener(&target, "pointerdown", {
             let state = Rc::clone(&state);
             let canvas = canvas.clone();
+            let output_state = Rc::clone(&output_state);
             let audio_unlock = audio_unlock.clone();
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
@@ -96,15 +98,16 @@ impl BrowserInput {
                 let _ = html.focus();
                 let _ = canvas.set_pointer_capture(event.pointer_id());
                 state.active_pointer_id = Some(event.pointer_id());
-                state.pointer_down = true;
-                state.pointer_position = logical_pointer_position(&event, &canvas, size);
-                state.pointer_inside = state.pointer_position.is_some();
+                let position = projected_pointer_position(&event, &canvas, &output_state, viewport);
+                state.set_pointer_position(position);
+                state.pointer_down = state.pointer_inside;
             }
         })?);
 
         listeners.push(add_event_listener(&target, "pointermove", {
             let state = Rc::clone(&state);
             let canvas = canvas.clone();
+            let output_state = Rc::clone(&output_state);
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
                 let mut state = state.borrow_mut();
@@ -112,14 +115,15 @@ impl BrowserInput {
                     return;
                 }
                 event.prevent_default();
-                state.pointer_position = logical_pointer_position(&event, &canvas, size);
-                state.pointer_inside = state.pointer_position.is_some();
+                let position = projected_pointer_position(&event, &canvas, &output_state, viewport);
+                state.set_pointer_position(position);
             }
         })?);
 
         listeners.push(add_event_listener(&target, "pointerup", {
             let state = Rc::clone(&state);
             let canvas = canvas.clone();
+            let output_state = Rc::clone(&output_state);
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
                 let mut state = state.borrow_mut();
@@ -129,8 +133,8 @@ impl BrowserInput {
                 event.prevent_default();
                 state.pointer_down = false;
                 state.active_pointer_id = None;
-                state.pointer_position = logical_pointer_position(&event, &canvas, size);
-                state.pointer_inside = state.pointer_position.is_some();
+                let position = projected_pointer_position(&event, &canvas, &output_state, viewport);
+                state.set_pointer_position(position);
                 let _ = canvas.release_pointer_capture(event.pointer_id());
             }
         })?);
@@ -296,6 +300,11 @@ impl BrowserInputState {
         self.pointer_position = None;
         self.active_pointer_id = None;
     }
+
+    fn set_pointer_position(&mut self, position: Option<Vec2>) {
+        self.pointer_position = position;
+        self.pointer_inside = position.is_some();
+    }
 }
 
 impl Default for BrowserInputState {
@@ -319,28 +328,20 @@ where
     Ok(closure)
 }
 
-fn logical_pointer_position(
+fn projected_pointer_position(
     event: &PointerEvent,
     canvas: &HtmlCanvasElement,
-    size: UVec2,
+    output_state: &Rc<RefCell<CanvasOutputState>>,
+    viewport: ViewportConfig,
 ) -> Option<Vec2> {
-    let rect = canvas.get_bounding_client_rect();
-    let width = rect.width();
-    let height = rect.height();
-    if width <= 0.0 || height <= 0.0 {
-        return None;
-    }
-
-    let x = event.client_x() as f64 - rect.left();
-    let y = event.client_y() as f64 - rect.top();
-    if x < 0.0 || y < 0.0 || x > width || y > height {
-        return None;
-    }
-
-    Some(vec2(
-        (x / width * size.x as f64) as f32,
-        (y / height * size.y as f64) as f32,
-    ))
+    let mut output = output_state.borrow_mut();
+    let presentation_rect = output.presentation_rect_for_pointer(canvas);
+    project_presentation_pointer(PointerProjectionInput {
+        presentation_position: engine_core::vec2(event.client_x() as f32, event.client_y() as f32),
+        presentation_rect,
+        physical_output_size: output.physical_output_size(),
+        viewport,
+    })
 }
 
 #[cfg(test)]

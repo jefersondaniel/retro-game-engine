@@ -4,7 +4,10 @@
 //! draws. It owns shader setup, texture caching, and sprite source-rect UV math;
 //! framework renderer state remains in `engine-core`.
 
-use engine_core::{RenderStats, Renderer, RendererBackendCaps};
+use engine_core::{
+    project_logical_clip_to_physical_scissor, PhysicalScissorRect, ProjectionFit, RenderStats,
+    Renderer, RendererBackendCaps, ScissorProjectionInput, UVec2,
+};
 use engine_gl::{GlCapabilities, RenderPathStats, FLOATS_PER_VERTEX};
 use js_sys::{Float32Array, Uint16Array};
 use wasm_bindgen::JsCast;
@@ -13,7 +16,7 @@ use web_sys::{
     WebGlUniformLocation,
 };
 
-use crate::browser::js_error;
+use crate::browser::{js_error, CanvasOutputLimits};
 
 mod render_state;
 mod texture_cache;
@@ -39,6 +42,16 @@ pub(crate) struct BrowserGl {
     blend_cache: BlendStateCache,
     scissor_cache: ScissorStateCache,
     texture_cache: TextureCache,
+    output_limits: CanvasOutputLimits,
+    diagnostics: BrowserGlDiagnostics,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) struct BrowserGlDiagnostics {
+    pub webgl_limit_queries: u32,
+    pub effective_scissor_changes: u32,
+    pub render_batches: u32,
 }
 
 impl BrowserGl {
@@ -129,6 +142,13 @@ impl BrowserGl {
         gl.use_program(Some(&program));
         gl.disable(WebGlRenderingContext::SCISSOR_TEST);
 
+        let max_texture_size = gl
+            .get_parameter(WebGlRenderingContext::MAX_TEXTURE_SIZE)
+            .ok()
+            .and_then(|value| value.as_f64())
+            .map(|value| value.max(1.0) as u32)
+            .unwrap_or(4096);
+
         Ok(Self {
             gl,
             program,
@@ -147,33 +167,54 @@ impl BrowserGl {
             blend_cache: BlendStateCache::default(),
             scissor_cache: ScissorStateCache::default(),
             texture_cache: TextureCache::default(),
+            output_limits: CanvasOutputLimits::new(max_texture_size),
+            diagnostics: BrowserGlDiagnostics {
+                webgl_limit_queries: 1,
+                ..BrowserGlDiagnostics::default()
+            },
         })
     }
 
     pub(crate) fn backend_caps(&self) -> RendererBackendCaps {
-        let size = self
-            .gl
-            .get_parameter(WebGlRenderingContext::MAX_TEXTURE_SIZE)
-            .ok()
-            .and_then(|value| value.as_f64())
-            .map(|value| value.max(1.0) as u32)
-            .unwrap_or(4096);
         RendererBackendCaps {
-            max_texture_size: engine_core::uvec2(size, size),
+            max_texture_size: engine_core::uvec2(
+                self.output_limits.max_side,
+                self.output_limits.max_side,
+            ),
         }
     }
 
-    pub(crate) fn render(&mut self, renderer: &mut Renderer) -> anyhow::Result<RenderStats> {
+    pub(crate) fn output_limits(&self) -> CanvasOutputLimits {
+        self.output_limits
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn diagnostics(&self) -> BrowserGlDiagnostics {
+        self.diagnostics
+    }
+
+    pub(crate) fn render(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        let frame_viewport = FrameViewport::new(
+            renderer
+                .viewport()
+                .fit_to_physical_output(physical_output_size),
+        );
         self.begin_frame();
         self.clear(renderer.clear_color());
         let primitives = renderer.render_primitives();
-        if primitives.is_empty() {
+        if primitives.is_empty() || frame_viewport.fit.is_empty() {
             self.texture_cache.prune(&self.gl, &LiveTextures::default());
             return Ok(RenderStats::default());
         }
         let frame = engine_gl::build_render_batches(&primitives, GlCapabilities::fallback());
+        self.diagnostics.render_batches = frame.stats.batches;
 
         self.gl.use_program(Some(&self.program));
+        frame_viewport.apply_viewport(&self.gl);
         self.gl.bind_buffer(
             WebGlRenderingContext::ARRAY_BUFFER,
             Some(&self.vertex_buffer),
@@ -190,8 +231,8 @@ impl BrowserGl {
         let stride = (FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
         self.gl.uniform2f(
             Some(&self.resolution_uniform),
-            self.gl.drawing_buffer_width() as f32,
-            self.gl.drawing_buffer_height() as f32,
+            renderer.viewport().size.x as f32,
+            renderer.viewport().size.y as f32,
         );
 
         self.upload_vertices(&frame.vertices);
@@ -214,12 +255,17 @@ impl BrowserGl {
                 Some(&self.repeat_uniform),
                 i32::from(batch.key.wrap == engine_core::TextureWrap::Repeat),
             );
+            let Some(scissor) = frame_viewport.batch_scissor(batch.key.state.clip) else {
+                continue;
+            };
             let source_scale = apply_batch_render_state(
                 &self.gl,
                 &mut self.blend_cache,
                 &mut self.scissor_cache,
                 batch.key.state,
+                scissor,
             );
+            self.diagnostics.effective_scissor_changes = self.scissor_cache.change_count();
             self.apply_source_scale(source_scale);
             let vertex_offset =
                 (batch.start_vertex * FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
@@ -347,6 +393,44 @@ impl BrowserGl {
         self.texture_cache.clear(&self.gl);
         self.vertex_buffer_capacity_bytes = 0;
         self.index_buffer_capacity_bytes = 0;
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct FrameViewport {
+    fit: ProjectionFit,
+}
+
+impl FrameViewport {
+    fn new(fit: ProjectionFit) -> Self {
+        Self { fit }
+    }
+
+    fn apply_viewport(self, gl: &WebGlRenderingContext) {
+        let rect = self.fit.content_rect_physical();
+        gl.viewport(
+            rect.x,
+            gl.drawing_buffer_height() - rect.y - rect.height as i32,
+            rect.width as i32,
+            rect.height as i32,
+        );
+    }
+
+    fn batch_scissor(
+        self,
+        logical_clip: Option<engine_core::RenderClipRect>,
+    ) -> Option<Option<PhysicalScissorRect>> {
+        match logical_clip {
+            Some(logical_clip) => {
+                project_logical_clip_to_physical_scissor(ScissorProjectionInput {
+                    logical_clip,
+                    fit: self.fit,
+                    physical_output_size: self.fit.physical_output_size,
+                })
+                .map(Some)
+            }
+            None => Some(Some(self.fit.content_rect_physical())),
+        }
     }
 }
 

@@ -86,10 +86,10 @@ impl Game for PlatformScene {
         GameConfig {
             title: "Platform Scene",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
             input: InputConfig::default()
                 .with_keyboard(KEYBOARD_BINDINGS)
                 .with_actions(ACTION_BINDINGS),
+            ..GameConfig::default()
         }
     }
 

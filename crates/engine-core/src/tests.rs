@@ -1201,6 +1201,7 @@ fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig {
         viewport: ViewportConfig {
             size: uvec2(320, 240),
+            ..ViewportConfig::default()
         },
         ..RendererConfig::default()
     })?;

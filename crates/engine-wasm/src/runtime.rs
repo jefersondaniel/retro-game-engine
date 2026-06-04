@@ -20,8 +20,8 @@ use wasm_bindgen::prelude::Closure;
 
 use crate::audio::WebAudioBackend;
 use crate::browser::{
-    canvas, normalize_size, request_animation_frame, set_canvas_presentation_size,
-    set_document_title,
+    canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
+    set_document_title, CanvasOutputListeners, CanvasOutputState,
 };
 use crate::input::BrowserInput;
 use crate::loader::spawn_load;
@@ -34,6 +34,11 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let size = normalize_size(config.internal_resolution);
     let canvas = canvas(config.title, size)?;
     let gl = BrowserGl::new(&canvas)?;
+    let output_state = Rc::new(RefCell::new(CanvasOutputState::new(
+        size,
+        gl.output_limits(),
+    )));
+    let output_listeners = install_canvas_output_listeners(&canvas, Rc::clone(&output_state))?;
     let backend_caps = gl.backend_caps();
 
     let mut assets = Assets::new();
@@ -45,14 +50,26 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         .load_channels()
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
     let mut renderer = Renderer::new(RendererConfig {
-        viewport: ViewportConfig { size },
+        viewport: ViewportConfig {
+            size,
+            projection: config.projection,
+        },
         backend_caps,
         ..RendererConfig::default()
     })?;
     let web_audio = WebAudioBackend::new()?;
     let audio_unlock = web_audio.unlock_handle();
     let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
-    let input_collector = BrowserInput::new(&canvas, size, audio_unlock, &input_config)?;
+    let input_collector = BrowserInput::new(
+        &canvas,
+        ViewportConfig {
+            size,
+            projection: config.projection,
+        },
+        Rc::clone(&output_state),
+        audio_unlock,
+        &input_config,
+    )?;
     let input_resolver = InputResolver::new(&input_config);
     let raw_input = SampledInputs::empty_for_host_config(&input_config);
     let input = SampledInputs::empty_for_host_config(&input_config);
@@ -86,6 +103,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         render_stats: RenderStats::default(),
         gl,
         canvas,
+        output_state,
+        _output_listeners: output_listeners,
         presentation_size: size,
         frame: 0,
         last_timestamp_ms: None,
@@ -112,6 +131,8 @@ struct WasmRuntime<G: Game> {
     render_stats: RenderStats,
     gl: BrowserGl,
     canvas: web_sys::HtmlCanvasElement,
+    output_state: Rc<RefCell<CanvasOutputState>>,
+    _output_listeners: CanvasOutputListeners,
     presentation_size: UVec2,
     frame: u64,
     last_timestamp_ms: Option<f64>,
@@ -130,6 +151,9 @@ impl<G: Game> WasmRuntime<G> {
             .unwrap_or(Duration::ZERO);
         self.last_timestamp_ms = Some(timestamp_ms);
         self.host_effects.clear();
+        self.output_state
+            .borrow_mut()
+            .prepare_for_frame(&self.canvas);
         self.input_collector.sample_into(&mut self.raw_input);
         self.input_resolver
             .resolve_into(&self.raw_input, &mut self.input);
@@ -154,7 +178,8 @@ impl<G: Game> WasmRuntime<G> {
         self.adapter.frame(&mut ctx)?;
         drop(ctx);
 
-        self.render_stats = self.gl.render(&mut self.renderer)?;
+        let physical_output_size = self.output_state.borrow().physical_output_size();
+        self.render_stats = self.gl.render(&mut self.renderer, physical_output_size)?;
         self.apply_host_effects()?;
 
         if self
@@ -205,7 +230,11 @@ impl<G: Game> WasmRuntime<G> {
 
         if let Some(size) = requested_size {
             if size != self.presentation_size {
-                if let Err(error) = set_canvas_presentation_size(&self.canvas, size) {
+                if let Err(error) = self
+                    .output_state
+                    .borrow_mut()
+                    .request_presentation_size(&self.canvas, size)
+                {
                     log_error(&format!(
                         "failed to set canvas presentation size: {error:#}"
                     ));

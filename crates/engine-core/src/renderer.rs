@@ -30,6 +30,7 @@ pub mod indexed;
 mod install;
 mod mesh;
 mod sprite;
+mod viewport;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
 pub use color::{Color, ColorTransform};
@@ -40,6 +41,11 @@ pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVa
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 use sprite::{sprite_quad_positions, Sprite};
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
+pub use viewport::{
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, PhysicalScissorRect,
+    PointerProjectionInput, PresentationRect, Projection, ProjectionFit, ScissorProjectionInput,
+    ViewportConfig,
+};
 
 fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
     match source {
@@ -1297,19 +1303,6 @@ impl Default for RendererBackendCaps {
     fn default() -> Self {
         Self {
             max_texture_size: UVec2::splat(4096),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ViewportConfig {
-    pub size: UVec2,
-}
-
-impl Default for ViewportConfig {
-    fn default() -> Self {
-        Self {
-            size: UVec2::new(640, 480),
         }
     }
 }

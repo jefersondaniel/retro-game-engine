@@ -31,8 +31,7 @@ impl Game for SpriteAnimation {
         GameConfig {
             title: "Sprite Animation",
             internal_resolution: uvec2(WIDTH, HEIGHT),
-            audio: AudioConfig::default(),
-            input: InputConfig::default(),
+            ..GameConfig::default()
         }
     }
 
