@@ -84,6 +84,7 @@ fn oversized_bitmap_font_page_rejects_against_backend_caps() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig {
         backend_caps: RendererBackendCaps {
             max_texture_size: uvec2(3, 3),
+            ..RendererBackendCaps::default()
         },
         ..RendererConfig::default()
     })?;
@@ -111,8 +112,9 @@ fn bitmap_font_reset_to_lower_caps_marks_failed_and_skips_text() -> Result<()> {
         &mut renderer,
         RendererBackendCaps {
             max_texture_size: uvec2(1, 1),
+            ..RendererBackendCaps::default()
         },
-    );
+    )?;
 
     assert_eq!(renderer.font_status(font)?, ResourceStatus::Failed);
     assert!(font

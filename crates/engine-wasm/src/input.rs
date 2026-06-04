@@ -9,8 +9,9 @@ use std::rc::Rc;
 
 use engine_core::{
     project_presentation_pointer, ButtonState, KeyboardKey, PlayerId, PlayerInputSet,
-    PointerInputSnapshot, PointerProjectionInput, PortableControl, SampledInputs, SystemButton,
-    SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, Vec2, ViewportConfig,
+    PointerInputSnapshot, PointerProjectionInput, PortableControl, PresentationRect, SampledInputs,
+    SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, Vec2,
+    ViewportConfig,
 };
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
@@ -47,7 +48,10 @@ impl BrowserInput {
             .map_err(|error| js_error("failed to configure canvas user-select", error))?;
         let _ = html.focus();
 
-        let state = Rc::new(RefCell::new(BrowserInputState::new(input_config)));
+        let state = Rc::new(RefCell::new(BrowserInputState::with_viewport(
+            input_config,
+            viewport,
+        )));
         let target: EventTarget = canvas.clone().unchecked_into();
         let mut listeners = Vec::new();
 
@@ -98,8 +102,8 @@ impl BrowserInput {
                 let _ = html.focus();
                 let _ = canvas.set_pointer_capture(event.pointer_id());
                 state.active_pointer_id = Some(event.pointer_id());
-                let position = projected_pointer_position(&event, &canvas, &output_state, viewport);
-                state.set_pointer_position(position);
+                let context = pointer_projection_context(&event, &canvas, &output_state);
+                state.set_pointer_context(context);
                 state.pointer_down = state.pointer_inside;
             }
         })?);
@@ -115,8 +119,8 @@ impl BrowserInput {
                     return;
                 }
                 event.prevent_default();
-                let position = projected_pointer_position(&event, &canvas, &output_state, viewport);
-                state.set_pointer_position(position);
+                let context = pointer_projection_context(&event, &canvas, &output_state);
+                state.set_pointer_context(context);
             }
         })?);
 
@@ -133,8 +137,8 @@ impl BrowserInput {
                 event.prevent_default();
                 state.pointer_down = false;
                 state.active_pointer_id = None;
-                let position = projected_pointer_position(&event, &canvas, &output_state, viewport);
-                state.set_pointer_position(position);
+                let context = pointer_projection_context(&event, &canvas, &output_state);
+                state.set_pointer_context(context);
                 let _ = canvas.release_pointer_capture(event.pointer_id());
             }
         })?);
@@ -153,6 +157,7 @@ impl BrowserInput {
                     state.pointer_down = false;
                     state.pointer_inside = false;
                     state.pointer_position = None;
+                    state.raw_pointer_position = None;
                     state.active_pointer_id = None;
                     let _ = canvas.release_pointer_capture(event.pointer_id());
                 }
@@ -190,6 +195,10 @@ impl BrowserInput {
     pub(crate) fn sample_into(&mut self, out: &mut SampledInputs) {
         self.state.borrow_mut().sample_into(out)
     }
+
+    pub(crate) fn set_viewport(&mut self, viewport: ViewportConfig) {
+        self.state.borrow_mut().set_viewport(viewport);
+    }
 }
 
 struct BrowserInputState {
@@ -201,12 +210,20 @@ struct BrowserInputState {
     pointer_down: bool,
     previous_pointer_down: bool,
     pointer_inside: bool,
+    viewport: ViewportConfig,
+    presentation_rect: PresentationRect,
+    physical_output_size: engine_core::UVec2,
+    raw_pointer_position: Option<Vec2>,
     pointer_position: Option<Vec2>,
     previous_pointer_position: Option<Vec2>,
 }
 
 impl BrowserInputState {
     fn new(input_config: &ValidatedInputConfig) -> Self {
+        Self::with_viewport(input_config, ViewportConfig::default())
+    }
+
+    fn with_viewport(input_config: &ValidatedInputConfig, viewport: ViewportConfig) -> Self {
         Self {
             input_config: *input_config,
             player_count: input_config.player_count(),
@@ -216,6 +233,13 @@ impl BrowserInputState {
             pointer_down: false,
             previous_pointer_down: false,
             pointer_inside: false,
+            viewport,
+            presentation_rect: PresentationRect {
+                origin_presentation: Vec2::ZERO,
+                size_presentation: Vec2::ZERO,
+            },
+            physical_output_size: engine_core::UVec2::ZERO,
+            raw_pointer_position: None,
             pointer_position: None,
             previous_pointer_position: None,
         }
@@ -297,13 +321,42 @@ impl BrowserInputState {
         self.keyboard.invalidate_held_keys();
         self.pointer_down = false;
         self.pointer_inside = false;
+        self.raw_pointer_position = None;
         self.pointer_position = None;
         self.active_pointer_id = None;
     }
 
+    fn set_viewport(&mut self, viewport: ViewportConfig) {
+        self.viewport = viewport;
+        self.reproject_pointer_position();
+    }
+
+    fn set_pointer_context(&mut self, context: PointerProjectionContext) {
+        self.raw_pointer_position = Some(context.presentation_position);
+        self.presentation_rect = context.presentation_rect;
+        self.physical_output_size = context.physical_output_size;
+        self.reproject_pointer_position();
+    }
+
+    #[cfg(test)]
     fn set_pointer_position(&mut self, position: Option<Vec2>) {
+        self.raw_pointer_position = position;
         self.pointer_position = position;
         self.pointer_inside = position.is_some();
+    }
+
+    fn reproject_pointer_position(&mut self) {
+        self.pointer_position = self.raw_pointer_position.and_then(|presentation_position| {
+            project_pointer_position(
+                PointerProjectionContext {
+                    presentation_position,
+                    presentation_rect: self.presentation_rect,
+                    physical_output_size: self.physical_output_size,
+                },
+                self.viewport,
+            )
+        });
+        self.pointer_inside = self.pointer_position.is_some();
     }
 }
 
@@ -311,6 +364,13 @@ impl Default for BrowserInputState {
     fn default() -> Self {
         Self::new(&engine_core::InputConfig::default().validate().unwrap())
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PointerProjectionContext {
+    presentation_position: Vec2,
+    presentation_rect: PresentationRect,
+    physical_output_size: engine_core::UVec2,
 }
 
 fn add_event_listener<F>(
@@ -328,18 +388,28 @@ where
     Ok(closure)
 }
 
-fn projected_pointer_position(
+fn pointer_projection_context(
     event: &PointerEvent,
     canvas: &HtmlCanvasElement,
     output_state: &Rc<RefCell<CanvasOutputState>>,
-    viewport: ViewportConfig,
-) -> Option<Vec2> {
+) -> PointerProjectionContext {
     let mut output = output_state.borrow_mut();
     let presentation_rect = output.presentation_rect_for_pointer(canvas);
-    project_presentation_pointer(PointerProjectionInput {
+    PointerProjectionContext {
         presentation_position: engine_core::vec2(event.client_x() as f32, event.client_y() as f32),
         presentation_rect,
         physical_output_size: output.physical_output_size(),
+    }
+}
+
+fn project_pointer_position(
+    context: PointerProjectionContext,
+    viewport: ViewportConfig,
+) -> Option<Vec2> {
+    project_presentation_pointer(PointerProjectionInput {
+        presentation_position: context.presentation_position,
+        presentation_rect: context.presentation_rect,
+        physical_output_size: context.physical_output_size,
         viewport,
     })
 }

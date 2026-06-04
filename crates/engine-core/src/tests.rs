@@ -13,6 +13,7 @@ use crate::host::{GameAdapter, HostAdapter};
 
 mod atlas;
 mod bitmap_font_rendering;
+mod viewport_mutation;
 
 struct TestGame {
     frames: u64,
@@ -620,6 +621,7 @@ fn palette_variant_rejects_invalid_source_indices_and_backend_caps() -> Result<(
     let mut capped = Renderer::new(RendererConfig {
         backend_caps: RendererBackendCaps {
             max_texture_size: uvec2(1, 1),
+            ..RendererBackendCaps::default()
         },
         ..RendererConfig::default()
     })?;

@@ -1,0 +1,110 @@
+---
+id: 0024
+title: Runtime logical viewport
+layer: framework
+locked_decisions:
+  - "[amendment] Replace the construction-fixed output Viewport rule with a singleton logical viewport that can be changed through an approved renderer API, while still forbidding runtime viewport resources in this slice"
+  - "Runtime logical viewport API shape: add Renderer::set_logical_viewport(ViewportConfig) -> anyhow::Result<()>, Renderer::max_logical_viewport_size() -> UVec2, and readable ViewportConfig constructors/builders vs a shorter Renderer::set_viewport raw-struct API"
+  - "Viewport mutation timing: apply renderer viewport changes to the current frame's render and the next input sample vs defer the whole change until the next frame boundary"
+  - "Runtime mutation scope: allow both logical size and projection changes atomically via ViewportConfig vs allow logical size only"
+  - "Logical viewport validation and bounds: reject zero-axis and host-declared over-limit sizes at Renderer construction and runtime with a downcastable error vs validate only runtime zero sizes"
+  - "Libretro runtime contract: future host uses startup-declared logical viewport bounds plus geometry/aspect updates without host-baked bars vs keep libretro logical geometry fixed after startup"
+---
+
+# Runtime logical viewport
+
+## Context
+
+Plan `0021` added fixed logical-resolution projection: `GameConfig::internal_resolution` and `GameConfig::projection` seed a singleton renderer `ViewportConfig`, wasm projects that logical scene into the observed physical drawing buffer, and input/scissor math uses shared projection helpers. That solved fixed-resolution games, but it deliberately left runtime-settable logical viewport size out of scope. Some games still need to change logical resolution at runtime for mode switches, debug/test surfaces, authored content with different local coordinates, or a deliberate projection-mode change without recreating the renderer graph.
+
+At drafting time, this conflicted with the constitution and guide. Constitution §6 said: "The output `Viewport` is a **singleton** configured on `Renderer` at construction; not a runtime resource." Guide §1 and §3.5 repeated that `RequestOutputSize` was presentation-only and game code never mutated the logical viewport. This plan proposes a narrow amendment: keep one singleton output viewport and keep multiple viewport resources/render targets out of scope, but allow validated runtime mutation of that singleton through the framework renderer API.
+
+Reference anchors: guide §1 host effects, guide §3.5 viewport handling, guide API appendix entries for `RendererConfig`/`ViewportConfig`/`Renderer::viewport`, constitution §6 renderer model, plan `0009` decision #6's read-only singleton viewport, plan `0021` projection helpers and per-host output semantics, backlog **Viewport and Backing-Store Oversampling**, backlog **Native, Mobile, and Libretro Runtime Host Implementations**, `spec/patterns/split-large-source-files.md`, `spec/patterns/readable-game-facing-api.md`, and `spec/patterns/batch-compatible-2d-quads.md`. Advisory external precedents: Macroquad separates host-observed window size requests from camera/viewport state and flushes batches when viewport changes (`macroquad` commit `44afa9d199b22d1dd58fc3a287977a695b61680e`, `src/window.rs:73-84`, `src/camera.rs:278-292`, `src/quad_gl.rs:898-910`); miniquad reports platform resize events instead of making requests authoritative (`miniquad` commit `5df0c6be6b1b8013c05490312d6ce411d4669e17`, `src/event.rs:163-175`); Godot supports mutable viewport size through a heavier viewport resource model (`godot` commit `c96e11965f1568343c65d783833250a6a9411cb2`, `servers/rendering/rendering_server.h:536-543`, `servers/rendering/renderer_viewport.cpp:1099-1118`); libretro exposes geometry updates while the frontend owns final presentation (`libretro-core-rs` commit `05b97cae83b2fa8fabbcb63381718d1e455e2de8`, `crates/libretro-core/src/av.rs:9-16`, `crates/libretro-core/src/lib.rs:1397-1403`).
+
+## Locked Decisions
+
+| # | Decision | Choice | Rationale |
+|---|---|---|---|
+| 1 | [amendment] Replace the construction-fixed output `Viewport` rule with a singleton logical viewport that can be changed through an approved renderer API, while still forbidding runtime viewport resources in this slice | Narrow amendment | Allows runtime logical viewport changes while preserving the singleton renderer model and avoiding a larger viewport-resource/render-target/camera system. |
+| 2 | Runtime logical viewport API shape: add `Renderer::set_logical_viewport(ViewportConfig) -> anyhow::Result<()>`, `Renderer::max_logical_viewport_size() -> UVec2`, and readable `ViewportConfig` constructors/builders vs a shorter `Renderer::set_viewport` raw-struct API | Logical API + helpers | Names the API by intent, separates logical viewport changes from output/window sizing, exposes bounds for fallback UI, and keeps examples readable. |
+| 3 | Viewport mutation timing: apply renderer viewport changes to the current frame's render and the next input sample vs defer the whole change until the next frame boundary | Render now, input next | Gives game code immediate render feedback while keeping `ctx.input` immutable and honest as the already-sampled previous viewport state. |
+| 4 | Runtime mutation scope: allow both logical size and projection changes atomically via `ViewportConfig` vs allow logical size only | Size + projection | Keeps one source of truth for render, input, and scissor projection and avoids transient mismatched size/projection state. |
+| 5 | Logical viewport validation and bounds: reject zero-axis and host-declared over-limit sizes at `Renderer` construction and runtime with a downcastable error vs validate only runtime zero sizes | Validate all entries | Preserves a consistent valid viewport invariant and lets hosts with fixed envelopes fail synchronously and portably. |
+| 6 | Libretro runtime contract: future host uses startup-declared logical viewport bounds plus geometry/aspect updates without host-baked bars vs keep libretro logical geometry fixed after startup | Bounds + geometry | Keeps final scaling frontend-owned while giving future libretro runtime a bounded, explicit geometry/aspect update contract. |
+
+Recommended choices for the gate:
+
+- Approve the amendment narrowly: the renderer still owns exactly one output viewport; there is no `create_viewport`, `destroy_viewport`, render target, split-screen/multi-viewport resource, camera object, or host-specific viewport branch in game code.
+- Add `Renderer::set_logical_viewport(ViewportConfig) -> anyhow::Result<()>`, `Renderer::max_logical_viewport_size() -> UVec2`, and readable constructors/builders such as `ViewportConfig::letterbox(size)`, `ViewportConfig::integer_scale(size)`, `ViewportConfig::stretch(size)`, `with_size`, and `with_projection`. The `logical` name keeps this separate from host presentation/window sizing, the max-size accessor lets games present fallback UI instead of trial-and-erroring over-limit sizes, and constructors keep examples from teaching raw field mutation.
+- Apply mutation immediately to the retained renderer state used for the current frame's render, while documenting that `ctx.input` was already sampled under the previously active viewport and the next input sample uses the new viewport. This avoids a hidden queue and gives game code a predictable result inside `Game::frame`.
+- Allow size and projection to change together through `ViewportConfig` so games do not pass through transient invalid projection/size combinations and so the wasm render/input/scissor helpers continue to use one source of truth.
+- Reject zero-axis logical sizes and sizes above the host-declared logical viewport maximum with a descriptive downcastable error; apply the same validation in `Renderer::new` and the runtime setter. Physical output can still be zero-sized and handled by the existing projection helpers; logical size should stay a valid game coordinate space.
+- For libretro, keep final bars/stretch frontend-owned. Future visible libretro runtime should submit logical video, update frontend geometry/aspect when the logical viewport changes within the startup-declared maximum envelope, map `Letterbox`/`IntegerScale` to logical aspect, and document `Stretch` as best-effort because frontends own final scaling. It should reject or diagnose unsupported over-limit sizes rather than silently distorting output.
+
+## Proposed Approach
+
+Constitution and guide updates:
+
+- Implementation Step 0, if decision #1 is approved, edits `spec/constitution.md` §6 to replace the construction-fixed sentence with a rule such as: "The output `Viewport` is a singleton logical viewport owned by `Renderer`; it may be changed only through the approved renderer viewport API and is not a runtime resource." Keep the retained-mode, CPU mirror, draw-order, and no-generic-update rules unchanged.
+- Update guide §1 so `HostEffect::RequestOutputSize` remains a host presentation/window sizing request and does not mutate logical viewport state.
+- Update guide §3.5 to document runtime singleton mutation, the chosen API, current-frame render vs input-sample timing, validation behavior, and per-host obligations. Keep helper-layer coordinate conversion/camera guidance intact: viewport mutation is for changing the output logical coordinate space, not for adding a framework camera.
+- Update all guide API listings and summaries that still imply construction-fixed viewport state, including the early summary bullet and the appendix entries around `RendererConfig`, `ViewportConfig`, and `Renderer::viewport()`. Add the chosen setter and document that `viewport()` returns the current logical viewport.
+- Update plan `0009` decision #6 and plan `0021`'s out-of-scope/runtime viewport text only after approval, marking those statements superseded by plan `0024` where appropriate instead of silently rewriting their original rationale.
+
+Framework API and validation:
+
+- In `crates/engine-core/src/renderer.rs`, add the selected mutation API near `Renderer::viewport()`. With the recommended choice, shape it as `pub fn set_logical_viewport(&mut self, viewport: ViewportConfig) -> Result<()>`, add `pub fn max_logical_viewport_size(&self) -> UVec2`, and keep `pub fn viewport(&self) -> ViewportConfig` unchanged. Guide docs should consistently say `viewport()` returns the current logical viewport.
+- Add readable `ViewportConfig` constructors/builders in `crates/engine-core/src/renderer/viewport.rs`. Recommended helpers: `letterbox(size)`, `integer_scale(size)`, `stretch(size)`, `with_size`, and `with_projection`. Keep public fields if they remain useful, but examples should use the intent-revealing helpers.
+- Add a shared viewport validation path in `renderer/viewport.rs` and call it from both `Renderer::new(RendererConfig { viewport, .. })` and the runtime setter. Reject zero-axis logical sizes and sizes above a host-declared maximum before mutating `self.viewport`. Leave the prior viewport unchanged on runtime errors.
+- Extend `RendererBackendCaps` with a platform-neutral logical viewport maximum, such as `max_logical_viewport_size`, so hosts with hard envelopes can make `set_logical_viewport` fail synchronously and portably. Defaults should be generous enough for current examples but finite enough for tests. Do not use `max_texture_size` as an implicit logical viewport limit.
+- Use a concrete exported `thiserror` error such as `InvalidLogicalViewport` for invalid logical viewport values. Re-export it through the renderer module and crate root, and test that `Renderer::new` / `set_logical_viewport` errors can be `downcast_ref::<InvalidLogicalViewport>()`, matching constitution §1.
+- Update the graphics-reset backend-cap refresh path so refreshed caps cannot leave the renderer holding a logical viewport above the active maximum. If a refreshed cap would invalidate the current viewport, the host-internal reset path must report/fail explicitly rather than silently accepting invalid renderer state.
+- Keep the edit in `renderer.rs` narrow because the file is already large. Use the existing `renderer/viewport.rs` module for viewport-specific types/tests; put renderer API integration tests in a dedicated viewport-mutation test module with a `//!` orientation comment rather than adding more bulk to the already-large core test file.
+- If projection changes alter behavior of derived fits only, no retained item needs to be dirtied: the wasm host recomputes `ViewportConfig::fit_to_physical_output` from `renderer.viewport()` before rendering. Viewport mutation must not mark text layout/glyph caches, render order, image/palette textures, mesh geometry, or asset sidecars dirty. If implementation discovers a cached fit elsewhere, invalidate only that fit when the viewport changes.
+- Do not add a viewport generation counter unless an implementation-visible host cache needs it. If needed, keep it private and unit-test that no-op equivalent viewport sets do not cause extra resize, layout, or projection work.
+
+Wasm render and input behavior:
+
+- Ensure `engine-wasm` reads one snapshot of `renderer.viewport()` after `Game::frame` and before rendering so a `set_logical_viewport` call affects the rendered frame that follows that call. `BrowserGl::render` should capture `let viewport = renderer.viewport();`, pass the full `ViewportConfig` into its frame viewport helper, compute fit from that snapshot, and set the shader resolution uniform from the same captured logical size rather than calling `renderer.viewport()` again.
+- Refactor wasm input so pointer event closures do not capture a construction-time `ViewportConfig` or store only already-projected logical coordinates. Store the latest raw presentation pointer position/active pointer metadata, then project during sampling or through a named host-owned projection state updated from `renderer.viewport()` after `Game::frame` and before control returns to browser events. The pure/DOM-free seam should accept raw presentation pointer state, `ViewportConfig`, `PresentationRect`, and physical output size so tests can cover reprojection without browser APIs.
+- Ensure pointer/input projection for the next browser input sample uses the latest renderer viewport even if no pointermove occurred after the viewport change. The current `ctx.input` inside a frame remains the immutable sample already produced before `Game::frame`; document that games should not expect a viewport change to retroactively remap that sample.
+- Reuse `ViewportConfig::fit_to_physical_output`, `project_presentation_pointer`, and `project_logical_clip_to_physical_scissor`. Do not duplicate runtime viewport math in wasm-specific DOM/WebGL code.
+- Keep `RequestOutputSize` semantics from plan `0021`: presentation/backing-store changes remain host-observed and best-effort. Runtime logical viewport mutation does not request a different canvas CSS size, does not set `canvas.width`/`height`, does not mark layout dirty, and does not refresh WebGL limits.
+- Confirm bars are still cleared with `Renderer::clear_color`, clips still intersect the projected content rect, and bar pointer behavior stays outside logical space after size/projection changes.
+- Keep projection work frame/batch scoped: compute fit once per render snapshot and project clips per batch, not per sprite/glyph. Viewport/projection changes must not become a per-item batch-fragmenting key beyond existing projection/scissor state.
+
+Native, mobile, and libretro seams:
+
+- Native and mobile remain compile/API seams in this slice. Their future visible renderers should read `renderer.viewport()` at render time or subscribe to the same private invalidation path rather than freezing startup config.
+- Libretro remains compile/API seam in this slice, but the guide and backlog should require future visible runtime to advertise a logical viewport maximum envelope at startup through `RendererBackendCaps`, reject over-limit runtime logical sizes synchronously, update frontend geometry/aspect for in-bounds logical size changes, and submit logical video without host-baked bars. `Letterbox` and `IntegerScale` report the logical aspect and leave final bars to the frontend; `Stretch` is best-effort on libretro because frontends may ignore or override aspect requests.
+- Do not add target-specific game APIs or `cfg` branches. The same game code calling the chosen viewport API must compile on native, mobile, wasm, and libretro.
+
+Examples and docs:
+
+- Keep `examples/logical-viewport` as the focused projection/pointer smoke example. Do not turn `examples/platform-scene` into a viewport test bed.
+- Extend `examples/logical-viewport` with a small platform-neutral action binding such as `toggle_viewport` that changes logical size/projection and updates the HUD. Keep one `Game` implementation and avoid host-specific code. The example should read current input before calling the setter, handle viewport-set errors by showing HUD status while preserving the previous viewport instead of treating every failure as fatal, and make clear that pointer coordinates shown on the toggle frame are from the previous sample until the next frame.
+- Update `examples/README.md` and `examples/wasm/README.md` only if the example behavior or smoke command changes. Rebuild wasm example artifacts during implementation as usual.
+
+Backlog and out of scope:
+
+- Update `spec/roadmap.md` only if current Wasm Runtime Basics wording still implies viewport runtime sizing remains unplanned after this plan; otherwise record that no roadmap update was needed in implementation notes.
+- Update `spec/backlog.md` to mark runtime logical viewport mutation as planned/consumed by `0024` if a new entry is added during implementation, while preserving **Viewport and Backing-Store Oversampling** for DPR/high-DPI, physical-pixel snapping, and output-scale-driven cache invalidation.
+- Preserve **Native, Mobile, and Libretro Runtime Host Implementations** as open; this plan narrows the logical viewport contract but does not make those hosts product-ready.
+- Out of scope: multiple viewports, render targets, cameras/helper-layer coordinate systems, fixed-tick/replay semantics, persisted user settings, high-DPI oversampling, font/glyph output-scale cache policy, native/mobile/libretro visible runtime implementation, focus/unfocus policy, diagnostics overlays, browser gamepad, and advanced pointer/touch/cursor input.
+
+## Verification
+
+- `cargo fmt --all --check`
+- `cargo test -p engine-core` with tests for valid viewport mutation, construction-time validation, zero-width/zero-height rejection, over-limit rejection through `RendererBackendCaps`, `max_logical_viewport_size`, `InvalidLogicalViewport` downcasting, graphics-reset cap refresh validation, previous viewport preservation on error, size-only changes, projection-only changes, constructor/builder helpers, repeated no-op sets, and projection helper behavior after mutation.
+- `cargo test --workspace` to catch retained renderer, text, mesh, clip, input, and wasm helper regressions.
+- `cargo check --workspace`
+- Cross-target seams: `cargo check --target wasm32-unknown-unknown -p engine`, `cargo check --target wasm32-unknown-unknown -p engine-core`, `cargo check --target wasm32-unknown-unknown -p engine-wasm`, `cargo check --target wasm32-unknown-unknown -p logical-viewport`, `cargo check -p engine-native`, `cargo check -p engine-mobile`, `cargo check -p engine-libretro`, and `cargo check --workspace --features libretro`. When Android/iOS Rust targets are installed, also run explicit target checks for `engine-core`, `engine`, `engine-mobile`, and `logical-viewport`; otherwise record those targets as unavailable rather than implied by package checks.
+- Wasm input tests or DOM-independent helper tests prove a stored raw pointer presentation position is reprojected after a runtime viewport size/projection change without recreating `BrowserInput`, with no required pointermove, and bar-started pointer suppression follows the new viewport on the next sample.
+- Private counters, diagnostics, or render stats confirm `set_logical_viewport` alone does not cause layout reads, canvas/backing-store writes, WebGL `getParameter` limit queries, texture uploads, glyph rerasterization, render-order rebuilds, or per-item scissor churn; repeated no-op sets do not increase invalidation/projection work; adjacent compatible sprites/glyphs keep stable batch and draw-call counts across viewport/projection changes.
+- Run `cargo check -p logical-viewport` and rebuild its wasm artifact with `cargo build --target wasm32-unknown-unknown -p logical-viewport` followed by `wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/logical_viewport.wasm`; then smoke the example by confirming the canvas keeps the same presentation size while logical content, bars, clips, and pointer coordinates update after the viewport toggle.
+- Manual wasm smoke should verify: current-frame render reflects a viewport mutation called during `frame`, the HUD/input sample behavior matches the documented timing, projection-only changes with unchanged logical size update render/scissor/pointer behavior, bar-started pointer presses remain suppressed, no drawing leaks into bars after alternating projection modes, and `RequestOutputSize` still changes presentation/backing-store state rather than logical viewport.
+- Spec sync checks: constitution §6, guide §1, guide §3.5, guide API listings/summaries, plan `0009`, plan `0021`, roadmap/backlog, and example READMEs all match the approved runtime viewport contract.
+
+## Gate Notes
+
+Gated 2026-06-04. User accepted all recommended choices: narrow constitutional amendment, `set_logical_viewport` plus max-size/readable helpers, current-frame render with next-sample input timing, atomic size+projection mutation, construction/runtime validation with exported error, and bounded libretro geometry/aspect semantics.

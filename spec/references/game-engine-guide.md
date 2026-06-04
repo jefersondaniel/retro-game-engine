@@ -53,7 +53,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
 - Direct-call audio playback API (`audio.play(sound, params)?`, `audio.stop(handle)`, `audio.set_params`, …) — no event queue
 - On future software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. On standalone and mobile, the host runner sets up a `Send`-able shim shared with the platform audio callback thread: the game thread advances the shim by calling `Audio::fill` between frames, and the platform callback drains it (`Audio` itself stays !Send). On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
-- **Singleton output `Viewport`** configured on `Renderer` at construction; not a runtime resource
+- **Singleton output `Viewport`** owned by `Renderer`; it can be changed through the logical-viewport API but is not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
 - **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateGame`, no `serialize_state`/`deserialize_state`, no restore protocol
 
@@ -258,7 +258,7 @@ pub enum HostEffect {
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; game code never recreates the renderer graph or mutates its logical viewport. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
 
 `RequestOutputSize` is interpreted per host:
 
@@ -749,7 +749,7 @@ In order:
 1. **Retained mode** — so existing games port with minimal changes.
 2. **Explicit asset handles** — `Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, and `BinaryAsset` give full control, no hidden magic, easy debugging.
 3. **CPU indexed → RGBA** — reliable performance on old tiled GPUs (no shader texture lookups).
-4. **Singleton output `Viewport`** — set on `Renderer` at construction. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
+4. **Singleton output `Viewport`** — owned by `Renderer` and mutable only through the logical-viewport API. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
 5. **Deterministic ordering** — `(layer.priority, item.z, insertion_order)` triples define draw order. No implicit reordering.
 6. **Single-threaded + libretro friendly** — no thread surprises.
 7. **Readable game-facing APIs** — examples and public constructors prefer named math/domain types (`Vec2`, `UVec2`, `Color`, `AtlasRegionRect`), direct intent methods, clear defaults, and builder-style initialization over anonymous tuples, repeated mutable field assignment, or generic transform calls for common concepts.
@@ -991,7 +991,7 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 ### 3.5 Viewport & Coordinate Handling
 
-**The renderer owns one singleton output `Viewport` configured at construction time. Coordinate math is NOT part of the renderer.**
+**The renderer owns one singleton output `Viewport` logical coordinate space. Coordinate math beyond output projection is NOT part of the renderer.**
 
 | Component              | Responsibility |
 |------------------------|----------------|
@@ -1000,7 +1000,7 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-The viewport is fixed at renderer construction (host-side) and can be read with `Renderer::viewport()` — game code never resizes or recreates it. `GameConfig::internal_resolution` sets the logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph. On wasm, the drawing buffer follows observed presentation size changes and the renderer projects the fixed logical viewport into that buffer. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the drawing buffer follows observed presentation size changes and the renderer projects the current logical viewport into that buffer. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
@@ -1013,15 +1013,25 @@ The viewport is fixed at renderer construction (host-side) and can be read with 
 //         // ... backend-specific fields ...
 //     })?;
 
-// Game side: layers + transforms only.
+// Game side: layers + transforms for camera/helper movement.
 let world_to_screen = game_helper.compute_world_transform(camera);
 let hud_to_screen   = Transform2D::identity();
 
 renderer.set_layer_transform(world_layer, world_to_screen)?;
 renderer.set_layer_transform(hud_layer,   hud_to_screen)?;
+
+// Runtime logical viewport changes are explicit and separate from output sizing.
+let next = ViewportConfig::integer_scale(uvec2(426, 240));
+if let Err(error) = renderer.set_logical_viewport(next) {
+    // The previous viewport is still active; show fallback/status in game UI.
+    let status = format!("Viewport change rejected: {error}");
+    if let Some(_invalid) = error.downcast_ref::<InvalidLogicalViewport>() {
+        // Optional: branch for fallback menus using renderer.max_logical_viewport_size().
+    }
+}
 ```
 
-Host runners share pure projection helpers from `engine-core`: `ViewportConfig::fit_to_physical_output`, `project_presentation_pointer`, and `project_logical_clip_to_physical_scissor`. They use platform-neutral presentation and physical-output units so wasm DOM/CSS wrappers, native windows, mobile surfaces, and future libretro seams do not duplicate fit, pointer, or scissor math. Pointer input over letterbox bars is outside logical space: `PointerInputSnapshot::is_inside() == false`, `position() == None`, `delta() == Vec2::ZERO`, and a bar-started primary press does not fire a logical pointer action.
+Viewport mutation during `Game::frame` affects the render produced after that frame. `ctx.input` is still the immutable input snapshot sampled before the frame began; the next input sample uses the new logical viewport. Host runners share pure projection helpers from `engine-core`: `ViewportConfig::fit_to_physical_output`, `project_presentation_pointer`, and `project_logical_clip_to_physical_scissor`. They use platform-neutral presentation and physical-output units so wasm DOM/CSS wrappers, native windows, mobile surfaces, and future libretro seams do not duplicate fit, pointer, or scissor math. Pointer input over letterbox bars is outside logical space: `PointerInputSnapshot::is_inside() == false`, `position() == None`, `delta() == Vec2::ZERO`, and a bar-started primary press does not fire a logical pointer action. Future libretro runtime reports logical geometry/aspect for in-bounds logical viewport changes and leaves final bars/stretch to the frontend; it does not bake host letterbox bars into submitted video.
 
 ### 3.6 Blending Modes
 
@@ -1563,7 +1573,7 @@ The shared `MugenGame` module does not change between targets; only the thin cra
 - ✅ Unified sprite item API: RGBA images, atlas regions, and palette variants all draw through `SpriteSource` (which carries an asset-handle clone).
 - ✅ Safe graphics reset handling (IDs / handles survive; GPU objects rebuilt from CPU mirrors on demand).
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
-- ✅ Singleton output viewport set at construction; layers/z handle compositing.
+- ✅ Singleton output logical viewport owned by `Renderer`; initialized at construction, mutable only through `Renderer::set_logical_viewport`, and not a runtime resource. Layers/z handle compositing.
 - ✅ Direct-call audio API: `audio.play(sound, params)?` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed live `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend. `play()` fails for stale copied handles such as an unloaded `Sound` or destroyed `AudioGroupId`.
 - ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + implemented wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Native / libretro / mobile software-mixer runtimes are still compile seams and future work. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for future audible backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
 - ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading; on wasm they're trivially satisfied because the pipeline only carries pure Rust data — JS-side state lives inside backend implementations, never inside framework-owned types. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
@@ -2453,14 +2463,51 @@ pub enum SpriteSource {
     PaletteVariant(PaletteVariant),
 }
 
+pub enum Projection {
+    Letterbox,
+    IntegerScale,
+    Stretch,
+}
+
+pub struct ViewportConfig {
+    pub size: UVec2,
+    pub projection: Projection,
+}
+
+impl ViewportConfig {
+    pub const fn letterbox(size: UVec2) -> Self;
+    pub const fn integer_scale(size: UVec2) -> Self;
+    pub const fn stretch(size: UVec2) -> Self;
+    pub const fn with_size(self, size: UVec2) -> Self;
+    pub const fn with_projection(self, projection: Projection) -> Self;
+    pub fn fit_to_physical_output(self, physical_output_size: UVec2) -> ProjectionFit;
+}
+
+pub enum InvalidLogicalViewport {
+    ZeroSize { width: u32, height: u32 },
+    ExceedsMaximum { width: u32, height: u32, max_width: u32, max_height: u32 },
+}
+
+pub struct RendererConfig {
+    pub viewport: ViewportConfig,
+    pub clear_color: Color,
+    pub backend_caps: RendererBackendCaps,
+}
+
+pub struct RendererBackendCaps {
+    pub max_texture_size: UVec2,
+    pub max_logical_viewport_size: UVec2,
+}
+
 pub struct Renderer { /* ... */ }
 
 impl Renderer {
     // --- Construction (host runner side; shown for completeness) ---
     // pub fn new(config: RendererConfig) -> anyhow::Result<Self>;
-    // RendererConfig carries `viewport: ViewportConfig` plus backend fields.
     // Game code never sees RendererConfig.
     pub fn viewport(&self) -> ViewportConfig;
+    pub fn max_logical_viewport_size(&self) -> UVec2;
+    pub fn set_logical_viewport(&mut self, viewport: ViewportConfig) -> anyhow::Result<()>;
 
     // --- Images: synchronous in-memory constructors ---
     //
@@ -2507,7 +2554,7 @@ impl Renderer {
     pub fn destroy_atlas(&mut self, atlas: Atlas) -> anyhow::Result<()>;
     pub fn destroy_atlas_region(&mut self, region: AtlasRegion) -> anyhow::Result<()>;
 
-    // --- Layers (viewport is singleton, configured at construction) ---
+    // --- Layers (viewport is singleton logical renderer state) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;
     pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> anyhow::Result<()>;
     pub fn set_layer_clip(&mut self, layer: LayerId, clip: LayerClip) -> anyhow::Result<()>;
@@ -2624,7 +2671,7 @@ pub enum HandleKind {
 pub struct BinaryAssetTaken;
 ```
 
-**Note:** Supporting data types (`RendererConfig`, `ViewportConfig`, `LayerConfig`, `Transform2D`, `ClipRect`, text options, mesh fields, etc.) plus full mutation/init field listings will be expanded in the next iteration alongside the implementation.
+**Note:** Some supporting data types (`LayerConfig`, `Transform2D`, `ClipRect`, text options, mesh fields, etc.) and full mutation/init field listings remain summarized here; use crate rustdoc/source for exact field sets when implementing against this prototype guide.
 
 ---
 

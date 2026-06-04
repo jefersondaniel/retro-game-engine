@@ -24,6 +24,8 @@ mod texture_cache;
 use render_state::{apply_batch_render_state, BlendStateCache, ScissorStateCache, SourceScale};
 use texture_cache::{LiveTextures, TextureCache};
 
+const MAX_LOGICAL_VIEWPORT_SIDE: u32 = 16_384;
+
 pub(crate) struct BrowserGl {
     gl: WebGlRenderingContext,
     program: WebGlProgram,
@@ -181,6 +183,10 @@ impl BrowserGl {
                 self.output_limits.max_side,
                 self.output_limits.max_side,
             ),
+            max_logical_viewport_size: engine_core::uvec2(
+                MAX_LOGICAL_VIEWPORT_SIDE,
+                MAX_LOGICAL_VIEWPORT_SIDE,
+            ),
         }
     }
 
@@ -198,11 +204,8 @@ impl BrowserGl {
         renderer: &mut Renderer,
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
-        let frame_viewport = FrameViewport::new(
-            renderer
-                .viewport()
-                .fit_to_physical_output(physical_output_size),
-        );
+        let viewport = renderer.viewport();
+        let frame_viewport = FrameViewport::new(viewport, physical_output_size);
         self.begin_frame();
         self.clear(renderer.clear_color());
         let primitives = renderer.render_primitives();
@@ -231,8 +234,8 @@ impl BrowserGl {
         let stride = (FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
         self.gl.uniform2f(
             Some(&self.resolution_uniform),
-            renderer.viewport().size.x as f32,
-            renderer.viewport().size.y as f32,
+            frame_viewport.logical_size().x as f32,
+            frame_viewport.logical_size().y as f32,
         );
 
         self.upload_vertices(&frame.vertices);
@@ -398,12 +401,20 @@ impl BrowserGl {
 
 #[derive(Debug, Clone, Copy)]
 struct FrameViewport {
+    viewport: engine_core::ViewportConfig,
     fit: ProjectionFit,
 }
 
 impl FrameViewport {
-    fn new(fit: ProjectionFit) -> Self {
-        Self { fit }
+    fn new(viewport: engine_core::ViewportConfig, physical_output_size: UVec2) -> Self {
+        Self {
+            viewport,
+            fit: viewport.fit_to_physical_output(physical_output_size),
+        }
+    }
+
+    fn logical_size(self) -> UVec2 {
+        self.viewport.size
     }
 
     fn apply_viewport(self, gl: &WebGlRenderingContext) {

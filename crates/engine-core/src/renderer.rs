@@ -42,9 +42,9 @@ pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Tex
 use sprite::{sprite_quad_positions, Sprite};
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use viewport::{
-    project_logical_clip_to_physical_scissor, project_presentation_pointer, PhysicalScissorRect,
-    PointerProjectionInput, PresentationRect, Projection, ProjectionFit, ScissorProjectionInput,
-    ViewportConfig,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
+    PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
+    ScissorProjectionInput, ViewportConfig,
 };
 
 fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
@@ -323,6 +323,10 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(config: RendererConfig) -> Result<Self> {
+        viewport::validate_logical_viewport(
+            config.viewport,
+            config.backend_caps.max_logical_viewport_size,
+        )?;
         Ok(Self {
             viewport: config.viewport,
             backend_caps: config.backend_caps,
@@ -350,6 +354,16 @@ impl Renderer {
 
     pub fn viewport(&self) -> ViewportConfig {
         self.viewport
+    }
+
+    pub fn max_logical_viewport_size(&self) -> UVec2 {
+        self.backend_caps.max_logical_viewport_size
+    }
+
+    pub fn set_logical_viewport(&mut self, viewport: ViewportConfig) -> Result<()> {
+        viewport::validate_logical_viewport(viewport, self.backend_caps.max_logical_viewport_size)?;
+        self.viewport = viewport;
+        Ok(())
     }
 
     pub fn set_clear_color(&mut self, color: Color) {
@@ -1297,12 +1311,14 @@ impl Default for RendererConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RendererBackendCaps {
     pub max_texture_size: UVec2,
+    pub max_logical_viewport_size: UVec2,
 }
 
 impl Default for RendererBackendCaps {
     fn default() -> Self {
         Self {
             max_texture_size: UVec2::splat(4096),
+            max_logical_viewport_size: UVec2::splat(16_384),
         }
     }
 }

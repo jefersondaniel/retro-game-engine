@@ -60,7 +60,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let web_audio = WebAudioBackend::new()?;
     let audio_unlock = web_audio.unlock_handle();
     let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
-    let input_collector = BrowserInput::new(
+    let mut input_collector = BrowserInput::new(
         &canvas,
         ViewportConfig {
             size,
@@ -86,6 +86,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         host_effects: &mut host_effects,
     };
     let adapter = GameAdapter::<G>::new(&mut first_ctx)?;
+    input_collector.set_viewport(renderer.viewport());
 
     let runtime = Rc::new(RefCell::new(WasmRuntime {
         adapter,
@@ -177,6 +178,7 @@ impl<G: Game> WasmRuntime<G> {
         };
         self.adapter.frame(&mut ctx)?;
         drop(ctx);
+        self.input_collector.set_viewport(self.renderer.viewport());
 
         let physical_output_size = self.output_state.borrow().physical_output_size();
         self.render_stats = self.gl.render(&mut self.renderer, physical_output_size)?;
@@ -245,7 +247,7 @@ impl<G: Game> WasmRuntime<G> {
         }
         if requested_graphics_reset {
             self.gl.reset_cached_gpu_state();
-            refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps());
+            refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())?;
             let mut ctx = FrameContext {
                 frame: self.frame,
                 dt: Duration::ZERO,
@@ -257,6 +259,8 @@ impl<G: Game> WasmRuntime<G> {
                 host_effects: &mut self.host_effects,
             };
             self.adapter.on_graphics_reset(&mut ctx)?;
+            drop(ctx);
+            self.input_collector.set_viewport(self.renderer.viewport());
         }
         Ok(())
     }

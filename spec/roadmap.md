@@ -20,7 +20,7 @@ The MVP should make `engine-wasm` feel like a real reference host runner while k
    Covered by plan `0006`: Kenney TTF loading, retained text items, basic alignment/wrapping helpers, shared glyph atlas pages, and a wasm-visible HUD example. Bitmap fonts, shaping, rich text, and UI widgets remain deferred.
 
 4. **Wasm Runtime Basics**
-   Keep browser-host fundamentals ahead of peripheral input: focus/unfocus behavior, visible panic/error reporting, asset-load diagnostics, WebAudio unlock messaging, and documented smoke commands. Plan `0021` covers the first logical-viewport canvas scaling and resize-policy slice while leaving DPR/high-DPI oversampling deferred.
+   Keep browser-host fundamentals ahead of peripheral input: focus/unfocus behavior, visible panic/error reporting, asset-load diagnostics, WebAudio unlock messaging, and documented smoke commands. Plan `0021` covers the first logical-viewport canvas scaling and resize-policy slice while leaving DPR/high-DPI oversampling deferred; plan `0024` adds runtime logical viewport mutation without changing the high-DPI deferral.
 
 5. **Wasm Example Gallery and Runner UX**
    Improve `examples/wasm/` so examples are easy to run and compare: example selector, metadata display, docs for build commands, and eventually a small generated index once manual README updates become noisy.

@@ -45,7 +45,11 @@ impl Renderer {
         Self::validate_bitmap_font_data_against_caps(data, self.backend_caps)
     }
 
-    pub(crate) fn refresh_backend_caps_for_reset(&mut self, caps: RendererBackendCaps) {
+    pub(crate) fn refresh_backend_caps_for_reset(
+        &mut self,
+        caps: RendererBackendCaps,
+    ) -> Result<()> {
+        super::viewport::validate_logical_viewport(self.viewport, caps.max_logical_viewport_size)?;
         self.backend_caps = caps;
         let failures = with_resources(|stores| {
             stores
@@ -70,7 +74,7 @@ impl Renderer {
                 .collect::<Vec<_>>()
         });
         if failures.is_empty() {
-            return;
+            return Ok(());
         }
         with_resources_mut(|stores| {
             for (font, error) in failures {
@@ -81,6 +85,7 @@ impl Renderer {
                 }
             }
         });
+        Ok(())
     }
 
     fn validate_bitmap_font_data_against_caps(

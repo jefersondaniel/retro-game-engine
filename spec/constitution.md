@@ -49,7 +49,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 
 - The renderer is **retained-mode**: cache-friendly, safe across graphics reset, cheap per-frame updates.
 - Indexed → RGBA conversion is **CPU-only**, no shader.
-- The output `Viewport` is a **singleton** configured on `Renderer` at construction; not a runtime resource.
+- The output `Viewport` is a **singleton** logical viewport owned by `Renderer`; it may be changed only through the approved renderer logical-viewport API and is not a runtime resource.
 - Sprite items use a unified `SpriteSource` accepting `Image`, `AtlasRegion`, or `PaletteVariant`. Indexed/palette behavior stays at the resource level, not as a separate item kind.
 - Per-item mutation is **typed**: `update_sprite`, `update_mesh`, `update_text`. There is no generic `update_item`.
 - Draw order within a layer is `(layer.priority, item.z: i32, insertion_order)`. Ties break by insertion order.

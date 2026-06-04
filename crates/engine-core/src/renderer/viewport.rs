@@ -1,9 +1,9 @@
 //! Singleton logical viewport configuration and projection math.
 //!
-//! The renderer owns one construction-time logical viewport. Host runners use
-//! this module to project that logical viewport into a physical output surface
-//! and to keep rendering, scissor, and pointer input math aligned without
-//! leaking browser, window-system, or backend-native concepts into `engine-core`.
+//! The renderer owns one singleton logical viewport. Host runners use this
+//! module to project that logical viewport into a physical output surface and
+//! to keep rendering, scissor, and pointer input math aligned without leaking
+//! browser, window-system, or backend-native concepts into `engine-core`.
 
 use glam::{ivec2, uvec2, vec2, IVec2, UVec2, Vec2};
 
@@ -20,7 +20,7 @@ pub enum Projection {
     Stretch,
 }
 
-/// Construction-time logical viewport and host projection intent.
+/// Singleton logical viewport and host projection intent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewportConfig {
     /// Logical game-space size in pixels/units.
@@ -39,6 +39,37 @@ impl Default for ViewportConfig {
 }
 
 impl ViewportConfig {
+    pub const fn letterbox(size: UVec2) -> Self {
+        Self {
+            size,
+            projection: Projection::Letterbox,
+        }
+    }
+
+    pub const fn integer_scale(size: UVec2) -> Self {
+        Self {
+            size,
+            projection: Projection::IntegerScale,
+        }
+    }
+
+    pub const fn stretch(size: UVec2) -> Self {
+        Self {
+            size,
+            projection: Projection::Stretch,
+        }
+    }
+
+    pub const fn with_size(mut self, size: UVec2) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub const fn with_projection(mut self, projection: Projection) -> Self {
+        self.projection = projection;
+        self
+    }
+
     pub fn fit_to_physical_output(self, physical_output_size: UVec2) -> ProjectionFit {
         if self.size.x == 0
             || self.size.y == 0
@@ -92,6 +123,44 @@ impl ViewportConfig {
         let content_size_physical = self.size * integer_scale;
         ProjectionFit::centered(self.size, physical_output_size, content_size_physical)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum InvalidLogicalViewport {
+    #[error("logical viewport size must have width and height > 0, got {width}x{height}")]
+    ZeroSize { width: u32, height: u32 },
+    #[error(
+        "logical viewport size {width}x{height} exceeds host maximum {max_width}x{max_height}"
+    )]
+    ExceedsMaximum {
+        width: u32,
+        height: u32,
+        max_width: u32,
+        max_height: u32,
+    },
+}
+
+pub(crate) fn validate_logical_viewport(
+    viewport: ViewportConfig,
+    max_logical_viewport_size: UVec2,
+) -> Result<(), InvalidLogicalViewport> {
+    if viewport.size.x == 0 || viewport.size.y == 0 {
+        return Err(InvalidLogicalViewport::ZeroSize {
+            width: viewport.size.x,
+            height: viewport.size.y,
+        });
+    }
+    if viewport.size.x > max_logical_viewport_size.x
+        || viewport.size.y > max_logical_viewport_size.y
+    {
+        return Err(InvalidLogicalViewport::ExceedsMaximum {
+            width: viewport.size.x,
+            height: viewport.size.y,
+            max_width: max_logical_viewport_size.x,
+            max_height: max_logical_viewport_size.y,
+        });
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -296,10 +365,49 @@ mod tests {
     use crate::{uvec2, vec2};
 
     fn viewport(projection: Projection) -> ViewportConfig {
-        ViewportConfig {
-            size: uvec2(320, 240),
-            projection,
-        }
+        ViewportConfig::letterbox(uvec2(320, 240)).with_projection(projection)
+    }
+
+    #[test]
+    fn constructors_and_builders_name_logical_intent() {
+        assert_eq!(
+            ViewportConfig::letterbox(uvec2(320, 240)),
+            ViewportConfig {
+                size: uvec2(320, 240),
+                projection: Projection::Letterbox,
+            }
+        );
+        assert_eq!(
+            ViewportConfig::integer_scale(uvec2(320, 240)).with_size(uvec2(400, 225)),
+            ViewportConfig {
+                size: uvec2(400, 225),
+                projection: Projection::IntegerScale,
+            }
+        );
+        assert_eq!(
+            ViewportConfig::stretch(uvec2(320, 240)).with_projection(Projection::Letterbox),
+            ViewportConfig::letterbox(uvec2(320, 240))
+        );
+    }
+
+    #[test]
+    fn validation_rejects_zero_axes_and_host_limit_overflow() {
+        assert_eq!(
+            validate_logical_viewport(ViewportConfig::letterbox(uvec2(0, 240)), uvec2(640, 480)),
+            Err(InvalidLogicalViewport::ZeroSize {
+                width: 0,
+                height: 240
+            })
+        );
+        assert_eq!(
+            validate_logical_viewport(ViewportConfig::letterbox(uvec2(800, 240)), uvec2(640, 480)),
+            Err(InvalidLogicalViewport::ExceedsMaximum {
+                width: 800,
+                height: 240,
+                max_width: 640,
+                max_height: 480,
+            })
+        );
     }
 
     #[test]

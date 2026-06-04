@@ -50,10 +50,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Native, Mobile, and Libretro Runtime Host Implementations
 
 - Status: Open
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0021-logical-resolution-letterbox-viewport.md`](plans/0021-logical-resolution-letterbox-viewport.md)
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0021-logical-resolution-letterbox-viewport.md`](plans/0021-logical-resolution-letterbox-viewport.md), [`0024-runtime-logical-viewport.md`](plans/0024-runtime-logical-viewport.md)
 - Deferred because: Early bootstrap plans prioritized wasm-visible proof while keeping sibling host crates as compile seams; plan `0013.02` follows that pattern for the first retained-mesh runtime slice.
 - Revisit when: A feature needs runtime behavior beyond wasm, or before treating examples as cross-host runnable.
-- Notes: Preserve the single `Game` contract and host-owned seams for loading, rendering, audio, input, and the `GameConfig::projection` viewport contract. Plan `0012` keeps the streamed `Sound` contract honest at the framework seam, plan `0013.02` keeps retained meshes compile-visible across sibling hosts, and plan `0021` keeps projection compile-visible across sibling hosts, but none makes native/mobile/libretro host runners product-ready.
+- Notes: Preserve the single `Game` contract and host-owned seams for loading, rendering, audio, input, `GameConfig::projection`, and plan `0024`'s runtime logical viewport bounds/geometry contract. Plan `0012` keeps the streamed `Sound` contract honest at the framework seam, plan `0013.02` keeps retained meshes compile-visible across sibling hosts, plan `0021` keeps projection compile-visible across sibling hosts, and plan `0024` keeps runtime logical viewport mutation compile-visible, but none makes native/mobile/libretro host runners product-ready.
 
 ### Full Default Loader Coverage
 
@@ -74,10 +74,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Viewport and Backing-Store Oversampling
 
 - Status: Open
-- Source: [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0021-logical-resolution-letterbox-viewport.md`](plans/0021-logical-resolution-letterbox-viewport.md)
-- Deferred because: TTF quality controls kept glyphs at requested logical size; plan `0021` adds logical viewport projection and wasm backing-store resize from observed presentation size, but still defers DPR/high-DPI oversampling, physical-pixel snapping, and output-scale-driven cache invalidation.
+- Source: [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0021-logical-resolution-letterbox-viewport.md`](plans/0021-logical-resolution-letterbox-viewport.md), [`0024-runtime-logical-viewport.md`](plans/0024-runtime-logical-viewport.md)
+- Deferred because: TTF quality controls kept glyphs at requested logical size; plan `0021` adds logical viewport projection and wasm backing-store resize from observed presentation size, and plan `0024` adds runtime logical viewport mutation, but both still defer DPR/high-DPI oversampling, physical-pixel snapping, and output-scale-driven cache invalidation.
 - Revisit when: Wasm examples need crisp text or sprites under CSS/high-DPI scaling, or when native/mobile/libretro runners need a shared logical-vs-physical framebuffer contract.
-- Notes: Keep game coordinates logical. Plan `0021` keeps bars/projection host-owned and does not add DPR oversampling. Any Godot-like font oversampling should be driven by an explicit renderer/host output-scale policy, not hidden per-text resizing.
+- Notes: Keep game coordinates logical. Plans `0021` and `0024` keep bars/projection host-owned and do not add DPR oversampling. Any Godot-like font oversampling should be driven by an explicit renderer/host output-scale policy, not hidden per-text resizing.
 
 ### Gameplay and World Helpers
 

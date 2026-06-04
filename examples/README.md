@@ -13,7 +13,7 @@ Example | Description | Web
 [`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
 [`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader. | Yes
-[`logical-viewport`](./logical-viewport) | Demonstrates a fixed logical viewport with letterbox projection and pointer mapping. | Yes
+[`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping. | Yes
 [`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources. | Yes
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes. | Yes
 [`platform-scene`](./platform-scene) | Shows layer transforms, WAV/OGG SFX, streamed MP3 music, and a fixed HUD in a scrolling scene. | Yes
@@ -54,6 +54,6 @@ In the `bouncing-sprite` wasm build, click/focus the canvas to unlock input and 
 
 In the `platform-scene` wasm build, click/focus the canvas and use Left/Right arrows to move the character and Space to jump. The first movement starts streamed MP3 background music after audio unlock; jumping plays the OGG SFX, and touching the gem plays the WAV SFX once. The world layer scrolls with a game-owned `Transform2D`; the HUD stays fixed. Browser runtime diagnostics are reported to the developer console.
 
-In the `logical-viewport` wasm build, resize the browser window or containing page area and move the pointer across the content and bars. The colored edge markers should stay inside the logical viewport, while the HUD reports logical coordinates only over projected content and `outside logical viewport` over letterbox bars.
+In the `logical-viewport` wasm build, resize the browser window or containing page area, press `V` to toggle the logical viewport mode, and move the pointer across the content and bars. The colored edge markers should stay inside the active logical viewport, while the HUD reports logical coordinates only over projected content and `outside logical viewport` over bars.
 
 Shared example assets live under [`assets/`](./assets/). They are committed directly so native and wasm examples can load the same logical paths without symlinks or build-time copy steps.

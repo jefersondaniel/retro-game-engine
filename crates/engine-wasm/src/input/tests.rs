@@ -2,7 +2,7 @@
 
 use super::*;
 use engine_core::{
-    vec2, ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton, Vec2,
+    uvec2, vec2, ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton, Vec2,
     MAX_PLAYERS,
 };
 
@@ -126,6 +126,31 @@ fn content_started_pointer_press_releases_after_dragging_into_bar() {
     let released = state.sample();
     assert!(!released.pointer().is_inside());
     assert!(released.pointer().primary().released());
+}
+
+#[test]
+fn raw_pointer_reprojects_after_viewport_change_without_pointermove() {
+    let mut state = BrowserInputState::with_viewport(
+        &engine_core::InputConfig::default().validate().unwrap(),
+        ViewportConfig::letterbox(uvec2(320, 240)),
+    );
+    state.set_pointer_context(PointerProjectionContext {
+        presentation_position: vec2(50.0, 300.0),
+        presentation_rect: PresentationRect {
+            origin_presentation: Vec2::ZERO,
+            size_presentation: vec2(1000.0, 600.0),
+        },
+        physical_output_size: uvec2(1000, 600),
+    });
+
+    let letterboxed = state.sample();
+    assert!(!letterboxed.pointer().is_inside());
+    assert_eq!(letterboxed.pointer().position(), None);
+
+    state.set_viewport(ViewportConfig::stretch(uvec2(320, 240)));
+    let stretched = state.sample();
+    assert!(stretched.pointer().is_inside());
+    assert_eq!(stretched.pointer().position(), Some(vec2(16.0, 120.0)));
 }
 
 #[test]

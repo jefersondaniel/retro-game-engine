@@ -21,7 +21,7 @@ Games that target a fixed internal resolution, such as 320x240 or 640x480, need 
 
 This plan adds a focused logical-resolution projection contract. It is motivated by fixed-resolution games, including M.U.G.E.N-style `localcoord`, but it is a generic engine capability. The visible runtime implementation remains wasm-first because the roadmap currently prioritizes the browser MVP; native, mobile, and libretro must still compile honestly and carry the same framework configuration so future host renderers cannot silently ignore the projection choice.
 
-Guide background: guide §3.5 says the renderer owns one construction-time singleton viewport and game code never creates runtime viewport resources. `Projection` does not exist in code yet: current `ViewportConfig` is only `{ size: UVec2 }`, while guide §3.5 already sketches `Projection::PixelPerfect`. This plan reconciles the guide with code, keeps the viewport construction-fixed, and does not introduce runtime-settable logical size.
+Guide background at drafting time: guide §3.5 said the renderer owned one construction-time singleton viewport and game code never created runtime viewport resources. `Projection` did not exist in code yet: current `ViewportConfig` was only `{ size: UVec2 }`, while guide §3.5 already sketched `Projection::PixelPerfect`. This plan reconciled the guide with code, kept the viewport construction-fixed, and did not introduce runtime-settable logical size. Plan `0024` later supersedes only that construction-fixed/runtime-size limitation while preserving the singleton non-resource viewport model.
 
 The previous plan `0009` locked wasm output as logical CSS scaling and `RequestOutputSize` as presentation/CSS-only. This plan reopens that approved behavior because letterboxing requires separating logical renderer size from physical drawing-buffer size. The implementation must update plan `0009`'s decision table and the guide in the same change after the user approves the new output semantics.
 
@@ -47,7 +47,7 @@ Recommended choices for the gate:
 - Use `Projection::{Letterbox, IntegerScale, Stretch}` with `Letterbox` as the default, deliberately renaming the guide's sketched `PixelPerfect` to `IntegerScale`. Document that `IntegerScale` means integer scaling when at least 1x fits and follows decision #7 below for smaller outputs.
 - Expose host-runner-facing projection helpers from `engine-core` with the concrete names in decision #4 and named input/output types, but do not add them to the prelude or make examples call them directly.
 - Treat bars as outside the logical pointer area: `is_inside == false`, `position == None`, `delta == Vec2::ZERO`, and logical pointer actions do not fire from bar-only presses. If raw host button state over bars is needed later, add a separate host/input diagnostic surface.
-- Override plan `0009`: logical viewport remains construction-fixed; host presentation and backing-store semantics are host-runner-owned and documented per target; wasm fills the container and changes backing store only from observed output-size changes.
+- Override plan `0009`: logical viewport remains construction-fixed in this plan; host presentation and backing-store semantics are host-runner-owned and documented per target; wasm fills the container and changes backing store only from observed output-size changes. Plan `0024` later supersedes the construction-fixed limitation with a separate renderer logical-viewport API while keeping `RequestOutputSize` presentation-only.
 - For `IntegerScale` when the physical output is smaller than logical size, fall back to fractional letterbox fit instead of producing zero scale or cropping. This keeps the full logical scene visible in tiny windows.
 - Reuse `Renderer::clear_color` for bars in this slice.
 
@@ -117,6 +117,7 @@ Out of scope:
 
 - High-DPI or `devicePixelRatio` oversampling, physical-pixel snapping, font oversampling, and output-scale-driven glyph cache invalidation.
 - Runtime-settable logical viewport size, viewport resources, multiple viewports, render targets, cameras, or helper-layer coordinate systems.
+- Superseded by plan `0024` for runtime-settable singleton logical viewport size/projection only; viewport resources, multiple viewports, render targets, cameras, and helper-layer coordinate systems remain out of scope here and deferred.
 - Focus/unfocus policy, panic/error overlays, asset-load diagnostics, audio-unlock messaging, gamepad support, text input/IME, advanced pointer/touch/cursor features, and full wasm gallery work beyond the new example docs.
 - Native, mobile, or libretro visible runtime implementation beyond honest compile/API seams and documented obligations.
 
