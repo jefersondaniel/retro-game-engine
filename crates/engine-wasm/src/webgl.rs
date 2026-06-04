@@ -31,6 +31,8 @@ pub(crate) struct BrowserGl {
     position_location: u32,
     tex_coord_location: u32,
     color_location: u32,
+    color_add_location: u32,
+    color_fx_location: u32,
     resolution_uniform: WebGlUniformLocation,
     repeat_uniform: WebGlUniformLocation,
     source_scale_uniform: WebGlUniformLocation,
@@ -62,9 +64,13 @@ impl BrowserGl {
             attribute vec2 a_position;
             attribute vec2 a_tex_coord;
             attribute vec4 a_color;
+            attribute vec3 a_color_add;
+            attribute vec2 a_color_fx;
             uniform vec2 u_resolution;
             varying vec2 v_tex_coord;
             varying vec4 v_color;
+            varying vec3 v_color_add;
+            varying vec2 v_color_fx;
 
             void main() {
                 vec2 zero_to_one = a_position / u_resolution;
@@ -72,6 +78,8 @@ impl BrowserGl {
                 gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
                 v_tex_coord = a_tex_coord;
                 v_color = a_color;
+                v_color_add = a_color_add;
+                v_color_fx = a_color_fx;
             }
             "#,
         )?;
@@ -86,10 +94,18 @@ impl BrowserGl {
             uniform vec2 u_source_scale;
             varying vec2 v_tex_coord;
             varying vec4 v_color;
+            varying vec3 v_color_add;
+            varying vec2 v_color_fx;
 
             void main() {
                 vec2 uv = u_repeat ? fract(v_tex_coord) : v_tex_coord;
-                vec4 source = texture2D(u_texture, uv) * v_color;
+                vec4 sampled = texture2D(u_texture, uv);
+                float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
+                float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
+                vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
+                rgb = rgb * v_color.rgb + v_color_add;
+                rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
+                vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
                 gl_FragColor = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
             }
             "#,
@@ -104,6 +120,8 @@ impl BrowserGl {
         let position_location = attrib_location(&gl, &program, "a_position")?;
         let tex_coord_location = attrib_location(&gl, &program, "a_tex_coord")?;
         let color_location = attrib_location(&gl, &program, "a_color")?;
+        let color_add_location = attrib_location(&gl, &program, "a_color_add")?;
+        let color_fx_location = attrib_location(&gl, &program, "a_color_fx")?;
         let resolution_uniform = uniform_location(&gl, &program, "u_resolution")?;
         let repeat_uniform = uniform_location(&gl, &program, "u_repeat")?;
         let source_scale_uniform = uniform_location(&gl, &program, "u_source_scale")?;
@@ -121,6 +139,8 @@ impl BrowserGl {
             position_location,
             tex_coord_location,
             color_location,
+            color_add_location,
+            color_fx_location,
             resolution_uniform,
             repeat_uniform,
             source_scale_uniform,
@@ -165,6 +185,8 @@ impl BrowserGl {
         self.gl.enable_vertex_attrib_array(self.position_location);
         self.gl.enable_vertex_attrib_array(self.tex_coord_location);
         self.gl.enable_vertex_attrib_array(self.color_location);
+        self.gl.enable_vertex_attrib_array(self.color_add_location);
+        self.gl.enable_vertex_attrib_array(self.color_fx_location);
         let stride = (FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
         self.gl.uniform2f(
             Some(&self.resolution_uniform),
@@ -224,6 +246,22 @@ impl BrowserGl {
                 false,
                 stride,
                 vertex_offset + 4 * std::mem::size_of::<f32>() as i32,
+            );
+            self.gl.vertex_attrib_pointer_with_i32(
+                self.color_add_location,
+                3,
+                WebGlRenderingContext::FLOAT,
+                false,
+                stride,
+                vertex_offset + 8 * std::mem::size_of::<f32>() as i32,
+            );
+            self.gl.vertex_attrib_pointer_with_i32(
+                self.color_fx_location,
+                2,
+                WebGlRenderingContext::FLOAT,
+                false,
+                stride,
+                vertex_offset + 11 * std::mem::size_of::<f32>() as i32,
             );
             self.gl.draw_elements_with_i32(
                 WebGlRenderingContext::TRIANGLES,

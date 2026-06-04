@@ -15,7 +15,8 @@ mod render;
 pub(crate) use render::{prepare_text_glyphs, render_text_primitives};
 
 use crate::renderer::{
-    AtlasRegionRect, BlendMode, Color, GlyphAtlasTexture, ItemClip, LayerId, TextureFilter,
+    AtlasRegionRect, BlendMode, Color, ColorTransform, GlyphAtlasTexture, ItemClip, LayerId,
+    TextureFilter,
 };
 use crate::{Font, FontPayload, TtfFontData};
 
@@ -104,6 +105,7 @@ pub struct TextInit {
     pub z: i32,
     pub position: Vec2,
     pub color: Color,
+    pub color_transform: ColorTransform,
     pub options: TextOptions,
     pub blend: BlendMode,
     pub clip: Option<ItemClip>,
@@ -119,6 +121,7 @@ impl TextInit {
             z: 0,
             position: Vec2::ZERO,
             color: Color::WHITE,
+            color_transform: ColorTransform::identity(),
             options: TextOptions::default(),
             blend: BlendMode::Alpha,
             clip: None,
@@ -147,6 +150,16 @@ impl TextInit {
 
     pub fn color(mut self, color: Color) -> Self {
         self.color = color;
+        self
+    }
+
+    pub fn color_transform(mut self, color_transform: ColorTransform) -> Self {
+        self.color_transform = color_transform;
+        self
+    }
+
+    pub fn clear_color_transform(mut self) -> Self {
+        self.color_transform = ColorTransform::identity();
         self
     }
 
@@ -179,6 +192,7 @@ pub struct TextMutation {
     pub(crate) z: Option<i32>,
     pub(crate) position: Option<Vec2>,
     pub(crate) color: Option<Color>,
+    pub(crate) color_transform: Option<ColorTransform>,
     pub(crate) options: Option<TextOptions>,
     pub(crate) blend: Option<BlendMode>,
     pub(crate) clip: Option<Option<ItemClip>>,
@@ -219,6 +233,16 @@ impl TextMutation {
         self
     }
 
+    pub fn color_transform(mut self, color_transform: ColorTransform) -> Self {
+        self.color_transform = Some(color_transform);
+        self
+    }
+
+    pub fn clear_color_transform(mut self) -> Self {
+        self.color_transform = Some(ColorTransform::identity());
+        self
+    }
+
     pub fn options(mut self, options: TextOptions) -> Self {
         self.options = Some(options);
         self
@@ -249,6 +273,7 @@ pub(crate) struct TextItem {
     pub(crate) z: i32,
     pub(crate) position: Vec2,
     pub(crate) color: Color,
+    pub(crate) color_transform: ColorTransform,
     pub(crate) options: TextOptions,
     pub(crate) blend: BlendMode,
     pub(crate) clip: Option<ItemClip>,
@@ -267,6 +292,7 @@ impl TextItem {
             z: init.z,
             position: init.position,
             color: init.color,
+            color_transform: init.color_transform,
             options: init.options,
             blend: init.blend,
             clip: init.clip,

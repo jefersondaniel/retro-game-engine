@@ -96,6 +96,7 @@ pub(crate) fn render_text_primitives(
                                     source_rect: rect,
                                     positions: quad_positions(position, size, transform),
                                     color_mod: text.color,
+                                    color_transform: text.color_transform,
                                     state,
                                 }));
                             }
@@ -136,6 +137,7 @@ pub(crate) fn render_text_primitives(
                                         source_rect: bitmap_rect_to_atlas(rect),
                                         positions: quad_positions(position, size, transform),
                                         color_mod: text.color,
+                                        color_transform: text.color_transform,
                                         state,
                                     }));
                                 }

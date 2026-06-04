@@ -1,4 +1,4 @@
-//! Demonstrates blend modes and conservative rectangular clipping.
+//! Demonstrates blend modes, clipping, and per-item color transforms.
 
 #![allow(dead_code)]
 
@@ -31,21 +31,39 @@ impl Game for BlendClip {
             .create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let group_layer = ctx.renderer.create_layer(LayerConfig { priority: 10 })?;
+        let font = ctx.assets.load_ttf(FONT_PATH);
         ctx.renderer.set_layer_clip(
             group_layer,
             LayerClip::screen_xywh(380.0, 40.0, 180.0, 116.0)?,
         )?;
 
-        for (index, (label_x, mode, color)) in [
-            (40.0, BlendMode::Alpha, Color::rgba(0.3, 0.75, 1.0, 0.62)),
-            (140.0, BlendMode::Add, Color::rgba(0.2, 0.9, 0.4, 0.58)),
-            (240.0, BlendMode::Subtract, Color::rgba(0.9, 0.2, 0.2, 0.55)),
+        for (index, (label, label_x, mode, color)) in [
             (
+                "Alpha",
+                40.0,
+                BlendMode::Alpha,
+                Color::rgba(0.3, 0.75, 1.0, 0.62),
+            ),
+            (
+                "Add + flash",
+                140.0,
+                BlendMode::Add,
+                Color::rgba(0.2, 0.9, 0.4, 0.58),
+            ),
+            (
+                "Subtract + invert",
+                240.0,
+                BlendMode::Subtract,
+                Color::rgba(0.9, 0.2, 0.2, 0.55),
+            ),
+            (
+                "Multiply + gray",
                 340.0,
                 BlendMode::Multiply,
                 Color::rgba(1.0, 0.75, 0.2, 0.85),
             ),
             (
+                "Custom weights",
                 440.0,
                 BlendMode::alpha_src_dst_u8(128, 128),
                 Color::rgba(1.0, 0.2, 0.9, 0.9),
@@ -54,6 +72,19 @@ impl Game for BlendClip {
         .into_iter()
         .enumerate()
         {
+            let color_transform = match index {
+                1 => ColorTransform::flash(Color::rgb(0.2, 0.35, 0.05)),
+                2 => ColorTransform::inverted(),
+                3 => ColorTransform::grayscale(0.7),
+                _ => ColorTransform::identity(),
+            };
+            ctx.renderer.create_text(
+                TextInit::new(font, layer)
+                    .text(label)
+                    .font_size_px(16)
+                    .position(vec2(label_x, 34.0))
+                    .color(Color::rgba(0.82, 0.88, 1.0, 0.95)),
+            )?;
             ctx.renderer.create_sprite(
                 SpriteSource::Image(pixel),
                 SpriteInit::new(layer)
@@ -68,6 +99,7 @@ impl Game for BlendClip {
                     .scale(vec2(95.0, 62.0))
                     .rotation(0.25)
                     .color_mod(color)
+                    .color_transform(color_transform)
                     .blend(mode),
             )?;
         }
@@ -116,7 +148,6 @@ impl Game for BlendClip {
             .blend(BlendMode::AddAlpha),
         )?;
 
-        let font = ctx.assets.load_ttf(FONT_PATH);
         ctx.renderer.create_sprite(
             SpriteSource::Image(pixel),
             SpriteInit::new(layer)
@@ -137,6 +168,7 @@ impl Game for BlendClip {
                 .font_size_px(28)
                 .position(vec2(44.0, 278.0))
                 .color(Color::rgba(0.45, 0.85, 1.0, 0.95))
+                .color_transform(ColorTransform::flash(Color::rgb(0.05, 0.1, 0.25)))
                 .blend(BlendMode::Add)
                 .clip(ItemClip::screen_xywh(36.0, 264.0, 344.0, 46.0)?),
         )?;

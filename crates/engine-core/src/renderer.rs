@@ -23,6 +23,7 @@ use indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
 use mesh::{mesh_transform, uv_in_unit_range, Mesh};
 
 mod atlas;
+mod color;
 mod draw_state;
 mod extract;
 pub mod indexed;
@@ -31,6 +32,7 @@ mod mesh;
 mod sprite;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
+pub use color::{Color, ColorTransform};
 pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
@@ -151,6 +153,7 @@ pub struct RenderSprite {
     pub position: Vec2,
     pub size: Vec2,
     pub color_mod: Color,
+    pub color_transform: ColorTransform,
 }
 
 #[derive(Debug, Clone)]
@@ -160,6 +163,7 @@ pub struct RenderQuad {
     pub source_rect: AtlasRegionRect,
     pub positions: [Vec2; 4],
     pub color_mod: Color,
+    pub color_transform: ColorTransform,
     pub state: RenderPrimitiveState,
 }
 
@@ -178,6 +182,7 @@ pub struct RenderVertex {
     pub position: Vec2,
     pub uv: Vec2,
     pub color: Color,
+    pub color_transform: ColorTransform,
 }
 
 #[derive(Debug, Clone)]
@@ -668,6 +673,9 @@ impl Renderer {
         if let Some(color_mod) = mutation.color_mod {
             sprite.color_mod = color_mod;
         }
+        if let Some(color_transform) = mutation.color_transform {
+            sprite.color_transform = color_transform;
+        }
         if let Some(blend) = mutation.blend {
             sprite.blend = blend;
         }
@@ -735,6 +743,9 @@ impl Renderer {
         }
         if let Some(color_mod) = mutation.color_mod {
             mesh.color_mod = color_mod;
+        }
+        if let Some(color_transform) = mutation.color_transform {
+            mesh.color_transform = color_transform;
         }
         if let Some(blend) = mutation.blend {
             mesh.blend = blend;
@@ -812,6 +823,9 @@ impl Renderer {
         if let Some(color) = mutation.color {
             text.color = color;
         }
+        if let Some(color_transform) = mutation.color_transform {
+            text.color_transform = color_transform;
+        }
         if let Some(options) = mutation.options {
             text.options = options;
             text.mark_layout_dirty();
@@ -868,6 +882,7 @@ impl Renderer {
                         size: vec2(source_rect.width as f32, source_rect.height as f32)
                             * sprite.effective_scale(),
                         color_mod: sprite.color_mod,
+                        color_transform: sprite.color_transform,
                     },
                 ))
             })
@@ -999,6 +1014,7 @@ impl Renderer {
             source_rect,
             positions: sprite_quad_positions(sprite, source_rect, layer_transform),
             color_mod: sprite.color_mod,
+            color_transform: sprite.color_transform,
             state,
         })
     }
@@ -1021,6 +1037,7 @@ impl Renderer {
                 position: transform.transform_point(vertex.position),
                 uv,
                 color: vertex.color.modulate(mesh.color_mod),
+                color_transform: mesh.color_transform,
             });
         }
         Some(RenderMesh {
@@ -1294,35 +1311,5 @@ impl Default for ViewportConfig {
         Self {
             size: UVec2::new(640, 480),
         }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Color {
-    pub r: f32,
-    pub g: f32,
-    pub b: f32,
-    pub a: f32,
-}
-
-impl Color {
-    pub const BLACK: Self = Self::rgba(0.0, 0.0, 0.0, 1.0);
-    pub const WHITE: Self = Self::rgba(1.0, 1.0, 1.0, 1.0);
-
-    pub const fn rgba(r: f32, g: f32, b: f32, a: f32) -> Self {
-        Self { r, g, b, a }
-    }
-
-    pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
-        Self::rgba(r, g, b, 1.0)
-    }
-
-    pub fn modulate(self, other: Self) -> Self {
-        Self::rgba(
-            self.r * other.r,
-            self.g * other.g,
-            self.b * other.b,
-            self.a * other.a,
-        )
     }
 }

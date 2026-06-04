@@ -7,15 +7,16 @@
 //! WebGL/OpenGL calls.
 
 use engine_core::{
-    BitmapFontPageTexture, Color, GlyphAtlasTexture, ImageSnapshot, RenderMesh, RenderPrimitive,
-    RenderPrimitiveState, RenderQuad, RenderTexture, RenderVertex, TextureFilter, TextureWrap,
+    BitmapFontPageTexture, Color, ColorTransform, GlyphAtlasTexture, ImageSnapshot, RenderMesh,
+    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, RenderVertex, TextureFilter,
+    TextureWrap,
 };
 
-pub const FLOATS_PER_VERTEX: usize = 8;
+pub const FLOATS_PER_VERTEX: usize = 13;
 pub const VERTICES_PER_QUAD: usize = 4;
 pub const INDICES_PER_QUAD: usize = 6;
 pub const DEFAULT_MAX_QUADS_PER_BATCH: usize = 4096;
-pub const DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH: usize = 786_432;
+pub const DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH: usize = 1_048_576;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GlPath {
@@ -342,12 +343,13 @@ fn push_quad(
     let u1 = (quad.source_rect.x + quad.source_rect.width) as f32 / width as f32;
     let v1 = (quad.source_rect.y + quad.source_rect.height) as f32 / height as f32;
     let c = quad.color_mod;
+    let t = quad.color_transform;
     let [top_left, top_right, bottom_left, bottom_right] = quad.positions;
 
-    push_vertex(vertices, top_left.x, top_left.y, u0, v0, c);
-    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c);
-    push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c);
-    push_vertex(vertices, bottom_right.x, bottom_right.y, u1, v1, c);
+    push_vertex(vertices, top_left.x, top_left.y, u0, v0, c, t);
+    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c, t);
+    push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c, t);
+    push_vertex(vertices, bottom_right.x, bottom_right.y, u1, v1, c, t);
     indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
 }
 
@@ -366,11 +368,35 @@ fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex) {
         vertex.uv.x,
         vertex.uv.y,
         vertex.color,
+        vertex.color_transform,
     );
 }
 
-fn push_vertex(vertices: &mut Vec<f32>, x: f32, y: f32, u: f32, v: f32, color: Color) {
-    vertices.extend_from_slice(&[x, y, u, v, color.r, color.g, color.b, color.a]);
+fn push_vertex(
+    vertices: &mut Vec<f32>,
+    x: f32,
+    y: f32,
+    u: f32,
+    v: f32,
+    color: Color,
+    transform: ColorTransform,
+) {
+    let add = transform.add_color();
+    vertices.extend_from_slice(&[
+        x,
+        y,
+        u,
+        v,
+        color.r,
+        color.g,
+        color.b,
+        color.a,
+        add.r,
+        add.g,
+        add.b,
+        if transform.is_inverted() { 1.0 } else { 0.0 },
+        transform.desaturate_amount(),
+    ]);
 }
 
 #[cfg(test)]
@@ -385,10 +411,22 @@ mod tests {
     };
 
     fn image_quad(id_offset: u64, x: f32) -> RenderQuad {
-        image_quad_with(id_offset, x, TextureFilter::Nearest, Color::WHITE)
+        image_quad_with(
+            id_offset,
+            x,
+            TextureFilter::Nearest,
+            Color::WHITE,
+            ColorTransform::identity(),
+        )
     }
 
-    fn image_quad_with(id_offset: u64, x: f32, filter: TextureFilter, color: Color) -> RenderQuad {
+    fn image_quad_with(
+        id_offset: u64,
+        x: f32,
+        filter: TextureFilter,
+        color: Color,
+        color_transform: ColorTransform,
+    ) -> RenderQuad {
         RenderQuad {
             item: ItemId::from_raw_for_tests(id_offset),
             texture: RenderTexture::Image {
@@ -408,6 +446,7 @@ mod tests {
                 vec2(x + 2.0, 2.0),
             ],
             color_mod: color,
+            color_transform,
             state: RenderPrimitiveState::default(),
         }
     }
@@ -441,6 +480,7 @@ mod tests {
                 vec2(x + 2.0, 2.0),
             ],
             color_mod: color,
+            color_transform: ColorTransform::identity(),
             state: RenderPrimitiveState::default(),
         }
     }
@@ -478,8 +518,20 @@ mod tests {
     #[test]
     fn filter_changes_split_batches() {
         let quads = vec![
-            image_quad_with(1, 0.0, TextureFilter::Nearest, Color::WHITE),
-            image_quad_with(1, 2.0, TextureFilter::Linear, Color::WHITE),
+            image_quad_with(
+                1,
+                0.0,
+                TextureFilter::Nearest,
+                Color::WHITE,
+                ColorTransform::identity(),
+            ),
+            image_quad_with(
+                1,
+                2.0,
+                TextureFilter::Linear,
+                Color::WHITE,
+                ColorTransform::identity(),
+            ),
         ];
         let frame = build_quad_batches(&quads, GlCapabilities::fallback());
         assert_eq!(frame.batches.len(), 2);
@@ -490,8 +542,20 @@ mod tests {
         let red = Color::rgba(1.0, 0.0, 0.0, 1.0);
         let blue = Color::rgba(0.0, 0.0, 1.0, 0.5);
         let quads = vec![
-            image_quad_with(1, 0.0, TextureFilter::Nearest, red),
-            image_quad_with(1, 2.0, TextureFilter::Nearest, blue),
+            image_quad_with(
+                1,
+                0.0,
+                TextureFilter::Nearest,
+                red,
+                ColorTransform::identity(),
+            ),
+            image_quad_with(
+                1,
+                2.0,
+                TextureFilter::Nearest,
+                blue,
+                ColorTransform::identity(),
+            ),
         ];
         let frame = build_quad_batches(&quads, GlCapabilities::fallback());
         assert_eq!(frame.batches.len(), 1);
@@ -500,6 +564,73 @@ mod tests {
             &frame.vertices[second_quad_first_vertex + 4..second_quad_first_vertex + 8],
             &[blue.r, blue.g, blue.b, blue.a]
         );
+    }
+
+    #[test]
+    fn color_transform_is_vertex_data_not_batch_key() {
+        let flash = ColorTransform::flash(Color::rgb(0.5, 0.25, 0.0));
+        let grayscale_invert = ColorTransform::grayscale(0.75).with_invert();
+        let quads = vec![
+            image_quad_with(1, 0.0, TextureFilter::Nearest, Color::WHITE, flash),
+            image_quad_with(
+                1,
+                2.0,
+                TextureFilter::Nearest,
+                Color::WHITE,
+                grayscale_invert,
+            ),
+        ];
+
+        let frame = build_quad_batches(&quads, GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 1);
+        assert_eq!(frame.vertices[8..13], [0.5, 0.25, 0.0, 0.0, 0.0]);
+        let second_quad_first_vertex = VERTICES_PER_QUAD * FLOATS_PER_VERTEX;
+        assert_eq!(
+            frame.vertices[second_quad_first_vertex + 8..second_quad_first_vertex + 13],
+            [0.0, 0.0, 0.0, 1.0, 0.75]
+        );
+    }
+
+    #[test]
+    fn full_default_quad_run_stays_one_batch_at_new_stride() {
+        let quads = vec![image_quad(1, 0.0); DEFAULT_MAX_QUADS_PER_BATCH];
+
+        let frame = build_quad_batches(&quads, GlCapabilities::fallback());
+
+        assert_eq!(frame.batches.len(), 1);
+        assert_eq!(frame.batches[0].quad_count, DEFAULT_MAX_QUADS_PER_BATCH);
+        assert_eq!(
+            frame.stats.uploaded_vertex_bytes as usize,
+            DEFAULT_MAX_QUADS_PER_BATCH
+                * VERTICES_PER_QUAD
+                * FLOATS_PER_VERTEX
+                * std::mem::size_of::<f32>()
+        );
+    }
+
+    #[test]
+    fn vertex_stride_and_transform_offsets_match_layout_contract() {
+        let transform = ColorTransform::flash(Color::rgba(0.2, 0.3, 0.4, 0.5))
+            .desaturate(0.6)
+            .with_invert();
+        let quad = image_quad_with(
+            1,
+            0.0,
+            TextureFilter::Nearest,
+            Color::rgba(0.7, 0.8, 0.9, 1.0),
+            transform,
+        );
+
+        let frame = build_quad_batches(&[quad], GlCapabilities::fallback());
+
+        assert_eq!(FLOATS_PER_VERTEX, 13);
+        assert_eq!(frame.vertices.len(), VERTICES_PER_QUAD * FLOATS_PER_VERTEX);
+        assert_eq!(frame.vertices[0..2], [0.0, 0.0]);
+        assert_eq!(frame.vertices[2..4], [0.0, 0.0]);
+        assert_eq!(frame.vertices[4..8], [0.7, 0.8, 0.9, 1.0]);
+        assert_eq!(frame.vertices[8..11], [0.2, 0.3, 0.4]);
+        assert_eq!(frame.vertices[11..13], [1.0, 0.6]);
     }
 
     #[test]
@@ -581,6 +712,7 @@ mod tests {
                 position: vec2(index as f32, 0.0),
                 uv: vec2(0.0, 0.0),
                 color: Color::WHITE,
+                color_transform: ColorTransform::identity(),
             })
             .collect::<Vec<_>>();
         RenderPrimitive::Mesh(RenderMesh {

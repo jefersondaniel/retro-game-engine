@@ -837,11 +837,15 @@ renderer.update_sprite(
         .flip_h(true)
         .blend(BlendMode::AddAlpha)
         .clip(ItemClip::local_xywh(0.0, 0.0, 120.0, 16.0)?)
-        .color_mod(Color::rgba(255, 200, 200, 255))
+        .color_mod(Color::rgba(1.0, 0.8, 0.8, 1.0))
+        .color_transform(ColorTransform::flash(Color::rgb(0.3, 0.15, 0.0)))
         .z(10),                              // within-layer ordering
 )?;
 
-renderer.update_sprite(item_id, SpriteMutation::new().clear_clip())?;
+renderer.update_sprite(
+    item_id,
+    SpriteMutation::new().clear_clip().clear_color_transform(),
+)?;
 
 // Sprite source swap (e.g. switch to a different palette variant)
 renderer.update_sprite(
@@ -855,6 +859,7 @@ renderer.update_mesh(
     MeshMutation::new()
         .geometry(new_geometry)
         .blend(BlendMode::Multiply)
+        .color_transform(ColorTransform::grayscale(0.5))
         .clip(ItemClip::screen_xywh(32.0, 32.0, 256.0, 128.0)?),
 )?;
 
@@ -865,6 +870,7 @@ renderer.update_text(
         .text("New text")
         .font_size_px(28)
         .color(Color::WHITE)
+        .color_transform(ColorTransform::inverted())
         .blend(BlendMode::alpha_src_dst_u8(128, 128))
         .clear_clip(),
 )?;
@@ -954,6 +960,7 @@ pub struct SpriteInit {
     pub flip_h:    bool,
     pub flip_v:    bool,
     pub color_mod: Color,
+    pub color_transform: ColorTransform,
     pub blend:     BlendMode,
     pub clip:      Option<ItemClip>,
     // ... mirrors SpriteMutation
@@ -970,7 +977,7 @@ let item = renderer.create_sprite(
 
 `SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose atlas region is pending or failed, produces nothing for that frame. Once the bytes arrive and any atlas region validates, the sprite draws normally with no further action by the game.
 
-Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` plus explicit `flip_h` / `flip_v` state around the origin, apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. Negative scale remains valid transform math, but examples use `flip_h` / `flip_v` for facing because that spelling carries intent. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through builder-style methods such as `position`, `scale`, `scale_uniform`, `rotation`, `origin`, `flip_h`, `flip_v`, `color_mod`, `blend`, `clip`, `clear_clip`, `z`, and `source`.
+Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` plus explicit `flip_h` / `flip_v` state around the origin, apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. Negative scale remains valid transform math, but examples use `flip_h` / `flip_v` for facing because that spelling carries intent. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through builder-style methods such as `position`, `scale`, `scale_uniform`, `rotation`, `origin`, `flip_h`, `flip_v`, `color_mod`, `color_transform`, `clear_color_transform`, `blend`, `clip`, `clear_clip`, `z`, and `source`.
 
 ### 3.5 Viewport & Coordinate Handling
 
@@ -1034,7 +1041,9 @@ renderer.update_text(
 )?;
 ```
 
-`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling and modulation, `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. Results clamp to `0.0..=1.0`: `None` writes `S`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)` and `Sa + D.a * (1 - Sa)`; `Add` and `AddAlpha` add `S.rgb * Sa` to `D.rgb`; `Subtract` computes `D.rgb - S.rgb * Sa`; `Add1` adds full `S.rgb`; `Multiply` computes `D.rgb * S.rgb`; `AlphaSrcDst` uses `S.rgb * Sa * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`; `AddSrcDst` uses `S.rgb * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`.
+`ColorTransform` is a per-item color effect value for additive flashes, grayscale fades, inversion, and combinations. It is separate from `color_mod`: `color_mod` multiplies the sampled source, while `ColorTransform::flash(Color::rgb(...))` adds RGB, `ColorTransform::grayscale(amount)` desaturates sampled RGB by an amount in `0.0..=1.0`, and `ColorTransform::inverted()` inverts the final RGB. Chain `.add(Color)`, `.desaturate(amount)`, `.with_invert()`, and `.without_invert()` for combinations. The additive color is RGB-only; alpha in the `Color` argument is ignored. Use `.clear_color_transform()` to return an item to identity.
+
+`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, multiplying by `color_mod`, adding RGB from `ColorTransform`, optionally inverting RGB, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. Results clamp to `0.0..=1.0`: `None` writes `S`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)` and `Sa + D.a * (1 - Sa)`; `Add` and `AddAlpha` add `S.rgb * Sa` to `D.rgb`; `Subtract` computes `D.rgb - S.rgb * Sa`; `Add1` adds full `S.rgb`; `Multiply` computes `D.rgb * S.rgb`; `AlphaSrcDst` uses `S.rgb * Sa * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`; `AddSrcDst` uses `S.rgb * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`.
 
 ### 3.7 Clipping
 
@@ -2545,6 +2554,18 @@ pub enum BlendMode {
 impl BlendMode {
     pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self;
     pub const fn add_src_dst_u8(src: u8, dst: u8) -> Self;
+}
+
+pub struct ColorTransform;
+impl ColorTransform {
+    pub const fn identity() -> Self;
+    pub const fn flash(add: Color) -> Self;
+    pub fn grayscale(amount: f32) -> Self;
+    pub const fn inverted() -> Self;
+    pub const fn add(self, add: Color) -> Self;
+    pub fn desaturate(self, amount: f32) -> Self;
+    pub const fn with_invert(self) -> Self;
+    pub const fn without_invert(self) -> Self;
 }
 
 pub struct ClipRect { pub x: f32, pub y: f32, pub width: f32, pub height: f32 }

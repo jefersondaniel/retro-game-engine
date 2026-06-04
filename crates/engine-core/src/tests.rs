@@ -927,6 +927,140 @@ fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Res
 }
 
 #[test]
+fn color_transform_defaults_to_identity_for_sprite_mesh_and_text() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let sprite = renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    let mesh = renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::Image(image),
+        unit_quad_geometry()?,
+    ))?;
+    let text = renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
+
+    let primitives = renderer.render_primitives();
+
+    assert!(primitives.iter().any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Quad(quad)
+            if quad.item == sprite && quad.color_transform == ColorTransform::identity()
+    )));
+    assert!(primitives.iter().any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Mesh(rendered)
+            if rendered.item == mesh
+                && rendered
+                    .vertices
+                    .iter()
+                    .all(|vertex| vertex.color_transform == ColorTransform::identity())
+    )));
+    assert!(primitives.iter().any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Quad(quad)
+            if quad.item == text && quad.color_transform == ColorTransform::identity()
+    )));
+    Ok(())
+}
+
+#[test]
+fn color_transform_init_and_mutation_reach_extracted_primitives_without_reordering() -> Result<()> {
+    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let sprite_transform = ColorTransform::flash(Color::rgb(0.4, 0.2, 0.1));
+    let mesh_transform = ColorTransform::grayscale(0.5);
+    let text_transform = ColorTransform::inverted();
+    let updated_transform = ColorTransform::flash(Color::rgba(0.7, 0.1, 0.0, 0.25))
+        .desaturate(0.8)
+        .with_invert();
+    let sprite = renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .z(0)
+            .color_transform(sprite_transform),
+    )?;
+    let mesh = renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
+            .z(-1)
+            .color_transform(mesh_transform),
+    )?;
+    let text = renderer.create_text(
+        TextInit::new(font, layer)
+            .text("A")
+            .font_size_px(24)
+            .z(1)
+            .color_transform(text_transform),
+    )?;
+
+    let primitives = renderer.render_primitives();
+    let original_order = primitives
+        .iter()
+        .map(|primitive| match primitive {
+            RenderPrimitive::Quad(quad) => quad.item,
+            RenderPrimitive::Mesh(rendered) => rendered.item,
+        })
+        .collect::<Vec<_>>();
+    assert!(matches!(
+        &primitives[0],
+        RenderPrimitive::Mesh(rendered)
+            if rendered.item == mesh
+                && rendered
+                    .vertices
+                    .iter()
+                    .all(|vertex| vertex.color_transform == mesh_transform)
+    ));
+    assert!(matches!(
+        &primitives[1],
+        RenderPrimitive::Quad(quad)
+            if quad.item == sprite && quad.color_transform == sprite_transform
+    ));
+    assert!(primitives.iter().skip(2).any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Quad(quad)
+            if quad.item == text && quad.color_transform == text_transform
+    )));
+
+    renderer.update_sprite(
+        sprite,
+        SpriteMutation::new().color_transform(updated_transform),
+    )?;
+    renderer.update_mesh(mesh, MeshMutation::new().color_transform(updated_transform))?;
+    renderer.update_text(text, TextMutation::new().color_transform(updated_transform))?;
+
+    let primitives = renderer.render_primitives();
+    let updated_order = primitives
+        .iter()
+        .map(|primitive| match primitive {
+            RenderPrimitive::Quad(quad) => quad.item,
+            RenderPrimitive::Mesh(rendered) => rendered.item,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(updated_order, original_order);
+    assert!(primitives.iter().any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Quad(quad) if quad.item == sprite && quad.color_transform == updated_transform
+    )));
+    assert!(primitives.iter().any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Mesh(rendered)
+            if rendered.item == mesh
+                && rendered
+                    .vertices
+                    .iter()
+                    .all(|vertex| vertex.color_transform == updated_transform)
+    )));
+    assert!(primitives.iter().any(|primitive| matches!(
+        primitive,
+        RenderPrimitive::Quad(quad) if quad.item == text && quad.color_transform == updated_transform
+    )));
+    Ok(())
+}
+
+#[test]
 fn meshes_render_in_layer_z_insertion_order_with_sprites_and_text() -> Result<()> {
     let mut renderer = Renderer::new(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use glam::Vec2;
 
-use crate::{AtlasRegion, Color, Image, PaletteVariant, Transform2D};
+use crate::{AtlasRegion, Color, ColorTransform, Image, PaletteVariant, Transform2D};
 
 use super::{BlendMode, ItemClip, LayerId};
 
@@ -102,6 +102,7 @@ pub struct MeshInit {
     pub rotation: f32,
     pub origin: Vec2,
     pub color_mod: Color,
+    pub color_transform: ColorTransform,
     pub blend: BlendMode,
     pub clip: Option<ItemClip>,
 }
@@ -119,6 +120,7 @@ impl MeshInit {
             rotation: 0.0,
             origin: Vec2::ZERO,
             color_mod: Color::WHITE,
+            color_transform: ColorTransform::identity(),
             blend: BlendMode::Alpha,
             clip: None,
         }
@@ -164,6 +166,16 @@ impl MeshInit {
         self
     }
 
+    pub fn color_transform(mut self, color_transform: ColorTransform) -> Self {
+        self.color_transform = color_transform;
+        self
+    }
+
+    pub fn clear_color_transform(mut self) -> Self {
+        self.color_transform = ColorTransform::identity();
+        self
+    }
+
     pub fn blend(mut self, blend: BlendMode) -> Self {
         self.blend = blend;
         self
@@ -191,6 +203,7 @@ pub struct MeshMutation {
     pub(super) rotation: Option<f32>,
     pub(super) origin: Option<Vec2>,
     pub(super) color_mod: Option<Color>,
+    pub(super) color_transform: Option<ColorTransform>,
     pub(super) blend: Option<BlendMode>,
     pub(super) clip: Option<Option<ItemClip>>,
 }
@@ -250,6 +263,16 @@ impl MeshMutation {
         self
     }
 
+    pub fn color_transform(mut self, color_transform: ColorTransform) -> Self {
+        self.color_transform = Some(color_transform);
+        self
+    }
+
+    pub fn clear_color_transform(mut self) -> Self {
+        self.color_transform = Some(ColorTransform::identity());
+        self
+    }
+
     pub fn blend(mut self, blend: BlendMode) -> Self {
         self.blend = Some(blend);
         self
@@ -278,6 +301,7 @@ pub(super) struct Mesh {
     pub(super) rotation: f32,
     pub(super) origin: Vec2,
     pub(super) color_mod: Color,
+    pub(super) color_transform: ColorTransform,
     pub(super) blend: BlendMode,
     pub(super) clip: Option<ItemClip>,
     pub(super) insertion_order: u64,
@@ -296,6 +320,7 @@ impl Mesh {
             rotation: init.rotation,
             origin: init.origin,
             color_mod: init.color_mod,
+            color_transform: init.color_transform,
             blend: init.blend,
             clip: init.clip,
             insertion_order,

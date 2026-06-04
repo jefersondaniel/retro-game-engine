@@ -58,12 +58,13 @@ pub use loading::{
 };
 pub use renderer::{
     Atlas, AtlasRegion, AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color,
-    GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexedImage, IndexedImageData, ItemClip,
-    ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation,
-    MeshSource, MeshVertex, Palette, PaletteVariant, RenderClipRect, RenderMesh, RenderPath,
-    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderSprite, RenderStats, RenderTexture,
-    RenderVertex, Renderer, RendererBackendCaps, RendererConfig, ResourceStatus, SpriteInit,
-    SpriteMutation, SpriteSource, StaleHandle, TextureFilter, TextureWrap, ViewportConfig,
+    ColorTransform, GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexedImage,
+    IndexedImageData, ItemClip, ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy, MeshGeometry,
+    MeshInit, MeshMutation, MeshSource, MeshVertex, Palette, PaletteVariant, RenderClipRect,
+    RenderMesh, RenderPath, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderSprite,
+    RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,
+    ResourceStatus, SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter,
+    TextureWrap, ViewportConfig,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;

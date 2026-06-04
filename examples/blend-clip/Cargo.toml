@@ -17,7 +17,7 @@ engine = { path = "../../crates/engine" }
 
 [package.metadata.example]
 name = "Blend and Clip"
-description = "Demonstrates blend modes and conservative rectangular clipping."
+description = "Demonstrates blend modes, clipping, and per-item color transforms."
 category = "Basics"
 wasm = true
 native = false   # The native host runner is compile-only in the current roadmap.

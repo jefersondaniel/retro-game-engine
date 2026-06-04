@@ -10,7 +10,7 @@ Example | Description | Web
 --- | --- | ---
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes
 [`bitmap-font-mugen`](./bitmap-font-mugen) | Loads a M.U.G.E.N FNT v1 bitmap font through an example-owned custom loader. | Yes
-[`blend-clip`](./blend-clip) | Demonstrates blend modes and conservative rectangular clipping. | Yes
+[`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms. | Yes
 [`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes
 [`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader. | Yes
 [`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources. | Yes

@@ -9,7 +9,7 @@ use glam::{vec2, Vec2};
 
 use crate::{Image, PaletteVariant, Transform2D};
 
-use super::{AtlasRegion, AtlasRegionRect, BlendMode, Color, ItemClip, LayerId};
+use super::{AtlasRegion, AtlasRegionRect, BlendMode, Color, ColorTransform, ItemClip, LayerId};
 
 #[derive(Debug, Clone)]
 pub enum SpriteSource {
@@ -29,6 +29,7 @@ pub struct SpriteInit {
     pub flip_h: bool,
     pub flip_v: bool,
     pub color_mod: Color,
+    pub color_transform: ColorTransform,
     pub blend: BlendMode,
     pub clip: Option<ItemClip>,
 }
@@ -45,6 +46,7 @@ impl SpriteInit {
             flip_h: false,
             flip_v: false,
             color_mod: Color::WHITE,
+            color_transform: ColorTransform::identity(),
             blend: BlendMode::Alpha,
             clip: None,
         }
@@ -95,6 +97,16 @@ impl SpriteInit {
         self
     }
 
+    pub fn color_transform(mut self, color_transform: ColorTransform) -> Self {
+        self.color_transform = color_transform;
+        self
+    }
+
+    pub fn clear_color_transform(mut self) -> Self {
+        self.color_transform = ColorTransform::identity();
+        self
+    }
+
     pub fn blend(mut self, blend: BlendMode) -> Self {
         self.blend = blend;
         self
@@ -122,6 +134,7 @@ pub struct SpriteMutation {
     pub(super) flip_h: Option<bool>,
     pub(super) flip_v: Option<bool>,
     pub(super) color_mod: Option<Color>,
+    pub(super) color_transform: Option<ColorTransform>,
     pub(super) blend: Option<BlendMode>,
     pub(super) clip: Option<Option<ItemClip>>,
 }
@@ -181,6 +194,16 @@ impl SpriteMutation {
         self
     }
 
+    pub fn color_transform(mut self, color_transform: ColorTransform) -> Self {
+        self.color_transform = Some(color_transform);
+        self
+    }
+
+    pub fn clear_color_transform(mut self) -> Self {
+        self.color_transform = Some(ColorTransform::identity());
+        self
+    }
+
     pub fn blend(mut self, blend: BlendMode) -> Self {
         self.blend = Some(blend);
         self
@@ -209,6 +232,7 @@ pub(super) struct Sprite {
     pub(super) flip_h: bool,
     pub(super) flip_v: bool,
     pub(super) color_mod: Color,
+    pub(super) color_transform: ColorTransform,
     pub(super) blend: BlendMode,
     pub(super) clip: Option<ItemClip>,
     pub(super) insertion_order: u64,
@@ -227,6 +251,7 @@ impl Sprite {
             flip_h: init.flip_h,
             flip_v: init.flip_v,
             color_mod: init.color_mod,
+            color_transform: init.color_transform,
             blend: init.blend,
             clip: init.clip,
             insertion_order,
