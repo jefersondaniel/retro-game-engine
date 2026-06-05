@@ -52,8 +52,11 @@ const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
 
 const ACTION_BINDINGS: &[ActionBinding] = &[
     ActionBinding::player(MOVE_LEFT, PlayerId::P1, PlayerButton::Left),
+    ActionBinding::player(MOVE_LEFT, PlayerId::P2, PlayerButton::Left),
     ActionBinding::player(MOVE_RIGHT, PlayerId::P1, PlayerButton::Right),
+    ActionBinding::player(MOVE_RIGHT, PlayerId::P2, PlayerButton::Right),
     ActionBinding::player(JUMP, PlayerId::P1, PlayerButton::A),
+    ActionBinding::player(JUMP, PlayerId::P2, PlayerButton::A),
 ];
 
 struct PlayerSprites {
@@ -87,6 +90,7 @@ impl Game for PlatformScene {
             title: "Platform Scene",
             internal_resolution: uvec2(WIDTH, HEIGHT),
             input: InputConfig::default()
+                .with_player_count(2)
                 .with_keyboard(KEYBOARD_BINDINGS)
                 .with_actions(ACTION_BINDINGS),
             ..GameConfig::default()

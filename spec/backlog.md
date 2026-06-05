@@ -154,10 +154,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### Gamepad and Libretro Controller Mapping
 
 - Status: Open
-- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0019-six-button-fighter-input.md`](plans/0019-six-button-fighter-input.md)
-- Deferred because: The first input slice focused on wasm keyboard and primary pointer; plan `0019` establishes the six-button player vocabulary and dynamic player ids but still defers browser gamepad, native/mobile, and libretro runtime mappings.
-- Revisit when: Browser host basics are solid and Browser Gamepad API, native gamepad, or libretro controller support becomes a runtime goal.
-- Notes: Resolve host device data into effective declared `PlayerId` slots and `PlayerButton::{A,B,C,X,Y,Z,Start,Select}` before game action lookup through host-owned mapping tables or descriptors; do not assume browser gamepad, native controller, or RetroPad labels match the fighter labels by name. Future libretro controller work must generate descriptors and poll ports from the configured player count, reconcile that with frontend-available users, and leave unavailable declared players default-empty rather than panicking. Future libretro keyboard-callback support is a separate locked decision from RetroPad/controller mapping and may be semantic/best-effort if the frontend cannot provide physical-position information compatible with `KeyboardKey`.
+- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0019-six-button-fighter-input.md`](plans/0019-six-button-fighter-input.md), [`0022-browser-gamepad-input.md`](plans/0022-browser-gamepad-input.md)
+- Deferred because: Plan `0022` covers browser W3C standard gamepads and adds the shared host-controller mapping seam, but native/mobile runtime adapters, libretro RetroPad polling/descriptors, haptics, and host-specific controller configuration still need their own slices.
+- Revisit when: Native gamepad, mobile controller/virtual-control, or libretro controller support becomes a runtime goal.
+- Notes: Browser standard gamepads now map sparse `Gamepad.index` slots directly to declared `PlayerId` slots through `engine_core::host::controller`; unavailable, null, non-standard, or out-of-range slots remain default-empty rather than compacting. Future host adapters should translate their physical controls into the same shared frame before game action lookup. Future libretro controller work must translate RetroPad `B -> South`, `A -> East`, `Y -> West`, `X -> North`, `L -> LeftShoulder`, `R -> RightShoulder`, `Select -> Select`, `Start -> Start`, dpad -> dpad, generate descriptors from the configured player count, reconcile that with frontend-available users, and leave unavailable declared players default-empty rather than panicking. Future libretro keyboard-callback support is a separate locked decision from RetroPad/controller mapping and may be semantic/best-effort if the frontend cannot provide physical-position information compatible with `KeyboardKey`.
 
 ### Advanced Pointer, Touch, and Cursor Input
 
@@ -170,10 +170,10 @@ This file indexes meaningful work that was intentionally deferred by an approved
 ### User-Rebindable Input Configuration
 
 - Status: Open
-- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0019-six-button-fighter-input.md`](plans/0019-six-button-fighter-input.md)
-- Deferred because: Plan `0019` covers static game-declared keyboard defaults through `KeyboardBinding`, but runtime rebinding UI, profiles, persisted settings, localized labels, and host-specific controller configuration still need their own locked plans.
+- Source: [`0003-portable-input-wasm.md`](plans/0003-portable-input-wasm.md), [`0019-six-button-fighter-input.md`](plans/0019-six-button-fighter-input.md), [`0022-browser-gamepad-input.md`](plans/0022-browser-gamepad-input.md)
+- Deferred because: Plan `0019` covers static game-declared keyboard defaults through `KeyboardBinding`, and plan `0022` host-maps browser standard gamepads without adding game-declarable `GamepadBinding`; runtime rebinding UI, controller profiles, persisted settings, localized labels, and host-specific controller configuration still need their own locked plans.
 - Revisit when: A game or editor needs user-configurable controls.
-- Notes: Preserve `KeyboardBinding` defaults and optional `ActionBinding` as host-neutral declaration layers; persisted formats require locked decisions.
+- Notes: Preserve `KeyboardBinding` defaults and optional `ActionBinding` as host-neutral declaration layers. Game-declarable gamepad bindings, persisted controller profiles, localized button labels, and host-specific controller configuration should be designed together once at least two controller runtime adapters exist; persisted formats require locked decisions.
 
 ### Fixed-Tick Input Buffering, Replay, and Netplay Semantics
 

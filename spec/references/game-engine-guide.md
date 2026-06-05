@@ -2386,15 +2386,16 @@ pub trait InputSource {
 ```
 
 Host runners sample platform devices into portable controls first. Browser keys,
-native keyboard scancodes, mobile touch events, and libretro controller state do
-not reach game code directly. Games declare static keyboard defaults with
-`KeyboardBinding` and may optionally declare named actions with `ActionBinding`.
-The shared framework resolver applies `GameConfig.input.action_bindings` so named
-actions have identical aggregate edge semantics on every host: an action is down
-when any bound portable control is down, `pressed()` fires only when that
-aggregate changes from up to down, and `released()` fires only when it changes
-from down to up. Direct reads such as `ctx.input.players().p1().a().pressed()`
-are first-class and do not require an action name.
+browser standard gamepads, native keyboard scancodes, mobile touch events, and
+libretro controller state do not reach game code directly. Games declare static
+keyboard defaults with `KeyboardBinding` and may optionally declare named actions
+with `ActionBinding`. The shared framework resolver applies
+`GameConfig.input.action_bindings` so named actions have identical aggregate edge
+semantics on every host: an action is down when any bound portable control is
+down, `pressed()` fires only when that aggregate changes from up to down, and
+`released()` fires only when it changes from down to up. Direct reads such as
+`ctx.input.players().p1().a().pressed()` are first-class and do not require an
+action name.
 
 The current binding surface is intentionally portable and fighter-friendly:
 
@@ -2412,9 +2413,16 @@ Games add keyboard defaults with `.with_keyboard(&[KeyboardBinding::player(...)]
 and add optional named actions with `.with_actions(&[ActionBinding::player(...)])`.
 The wasm reference runtime honors configured `KeyboardKey` bindings through
 browser `KeyboardEvent.code`, calls `preventDefault()` only for configured keys
-while the canvas owns focus, and leaves unconfigured represented keys inert.
-Native, mobile, and libretro currently compile portable game configs but remain
-runtime input seams until their host loops are implemented.
+while the canvas owns focus, and leaves unconfigured represented keys inert. It
+also polls W3C `mapping == "standard"` browser gamepads once per frame and maps
+host slot/index `N` directly to `PlayerId::from_index(N)` without compaction:
+South -> `A`, East -> `B`, West -> `X`, North -> `Y`, L1 -> `C`, R1 -> `Z`,
+Select/Start -> player `Select`/`Start`, dpad and left stick -> directions with
+a fixed `0.35` deadzone. These are automatic host mappings; game examples should
+still teach `InputConfig`, optional `ActionBinding`, and `ctx.input.players()`
+rather than host-controller internals. Native, mobile, and libretro currently
+compile portable game configs but remain runtime input seams until their host
+loops are implemented.
 
 ```rust
 const KEYS: &[KeyboardBinding] = &[
@@ -2451,8 +2459,12 @@ Migration guide for the breaking prototype input replacement:
 | `PlayerButton::{ActionSouth, ActionEast, ActionWest, ActionNorth}` | choose the appropriate `PlayerButton::{A, B, C, X, Y, Z}` label; no aliases are provided |
 
 Raw keyboard keys, DOM event data, runtime rebinding UI, persisted binding files,
-text input, browser gamepads, native/mobile input, libretro polling/descriptors,
-and multi-touch gestures are layered on later APIs rather than this slice.
+game-declarable gamepad bindings, text input, native/mobile controller adapters,
+libretro polling/descriptors, haptics, and multi-touch gestures are layered on
+later APIs rather than this slice. Future controller host runners should
+translate platform devices into the shared host controller frame before writing
+`SampledInputs`, so games keep the same portable player-button and action
+semantics across hosts.
 
 ### Renderer (selected — full surface to be expanded)
 

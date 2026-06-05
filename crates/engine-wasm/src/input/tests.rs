@@ -1,6 +1,9 @@
-//! Wasm input sampler tests for browser-keyboard portable controls.
+//! Wasm input sampler tests grouped by browser input source.
 
 use super::*;
+use engine_core::host::controller::{
+    HostControllerButton, HostControllerFrame, HostControllerSlot,
+};
 use engine_core::{
     uvec2, vec2, ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton, Vec2,
     MAX_PLAYERS,
@@ -30,281 +33,531 @@ fn fighter_config() -> ValidatedInputConfig {
         .unwrap()
 }
 
-#[test]
-fn keyboard_control_edges_fire_once_for_held_key() {
-    let config = fighter_config();
-    let mut state = BrowserInputState::new(&config);
-    let key = keyboard_key_from_code("KeyA").expect("A mapping");
-    assert!(state.handle_key_down(key, false));
+mod keyboard {
+    use super::*;
 
-    let first = state.sample();
-    assert!(first.players().p1().a().is_down());
-    assert!(first.players().p1().a().pressed());
-
-    assert!(state.handle_key_down(key, true));
-    let held = state.sample();
-    assert!(held.players().p1().a().is_down());
-    assert!(!held.players().p1().a().pressed());
-
-    assert!(state.handle_key_up(key));
-    let released = state.sample();
-    assert!(!released.players().p1().a().is_down());
-    assert!(released.players().p1().a().released());
-}
-
-#[test]
-fn primary_pointer_sample_clears_on_cancelled_state() {
-    let mut state = BrowserInputState {
-        active_pointer_id: Some(7),
-        pointer_down: true,
-        pointer_inside: true,
-        pointer_position: Some(vec2(32.0, 48.0)),
-        ..BrowserInputState::default()
-    };
-
-    let pressed = state.sample();
-    assert_eq!(pressed.pointer().position(), Some(vec2(32.0, 48.0)));
-    assert!(pressed.pointer().primary().pressed());
-
-    state.active_pointer_id = None;
-    state.pointer_down = false;
-    state.pointer_inside = false;
-    state.pointer_position = None;
-    let cancelled = state.sample();
-    assert_eq!(cancelled.pointer().position(), None);
-    assert!(cancelled.pointer().primary().released());
-}
-
-#[test]
-fn pointer_press_started_in_bar_is_suppressed_until_release() {
-    let mut state = BrowserInputState::default();
-    state.active_pointer_id = Some(7);
-    state.set_pointer_position(None);
-    state.pointer_down = state.pointer_inside;
-
-    let bar_press = state.sample();
-    assert!(!bar_press.pointer().is_inside());
-    assert!(!bar_press.pointer().primary().is_down());
-    assert!(!bar_press.pointer().primary().pressed());
-
-    state.set_pointer_position(Some(vec2(16.0, 24.0)));
-    let moved_into_content = state.sample();
-    assert!(moved_into_content.pointer().is_inside());
-    assert_eq!(
-        moved_into_content.pointer().position(),
-        Some(vec2(16.0, 24.0))
-    );
-    assert!(!moved_into_content.pointer().primary().is_down());
-    assert!(!moved_into_content.pointer().primary().pressed());
-
-    state.active_pointer_id = None;
-    state.pointer_down = false;
-    let released = state.sample();
-    assert!(!released.pointer().primary().released());
-}
-
-#[test]
-fn content_started_pointer_press_releases_after_dragging_into_bar() {
-    let mut state = BrowserInputState::default();
-    state.active_pointer_id = Some(7);
-    state.set_pointer_position(Some(vec2(32.0, 48.0)));
-    state.pointer_down = state.pointer_inside;
-
-    let pressed = state.sample();
-    assert!(pressed.pointer().is_inside());
-    assert!(pressed.pointer().primary().pressed());
-
-    state.set_pointer_position(None);
-    let dragged_to_bar = state.sample();
-    assert!(!dragged_to_bar.pointer().is_inside());
-    assert_eq!(dragged_to_bar.pointer().position(), None);
-    assert_eq!(dragged_to_bar.pointer().delta(), Vec2::ZERO);
-    assert!(dragged_to_bar.pointer().primary().is_down());
-
-    state.active_pointer_id = None;
-    state.pointer_down = false;
-    let released = state.sample();
-    assert!(!released.pointer().is_inside());
-    assert!(released.pointer().primary().released());
-}
-
-#[test]
-fn raw_pointer_reprojects_after_viewport_change_without_pointermove() {
-    let mut state = BrowserInputState::with_viewport(
-        &engine_core::InputConfig::default().validate().unwrap(),
-        ViewportConfig::letterbox(uvec2(320, 240)),
-    );
-    state.set_pointer_context(PointerProjectionContext {
-        presentation_position: vec2(50.0, 300.0),
-        presentation_rect: PresentationRect {
-            origin_presentation: Vec2::ZERO,
-            size_presentation: vec2(1000.0, 600.0),
-        },
-        physical_output_size: uvec2(1000, 600),
-    });
-
-    let letterboxed = state.sample();
-    assert!(!letterboxed.pointer().is_inside());
-    assert_eq!(letterboxed.pointer().position(), None);
-
-    state.set_viewport(ViewportConfig::stretch(uvec2(320, 240)));
-    let stretched = state.sample();
-    assert!(stretched.pointer().is_inside());
-    assert_eq!(stretched.pointer().position(), Some(vec2(16.0, 120.0)));
-}
-
-#[test]
-fn key_mapping_recognizes_physical_codes() {
-    assert_eq!(
-        keyboard_key_from_code("ArrowLeft"),
-        Some(KeyboardKey::ArrowLeft)
-    );
-    assert_eq!(keyboard_key_from_code("Enter"), Some(KeyboardKey::Enter));
-    assert_eq!(keyboard_key_from_code("Escape"), Some(KeyboardKey::Escape));
-    assert_eq!(keyboard_key_from_code("Bogus"), None);
-}
-
-#[test]
-fn six_button_keyboard_layout_maps_player_one() {
-    let cases = [
-        ("ArrowUp", PlayerButton::Up),
-        ("ArrowDown", PlayerButton::Down),
-        ("ArrowLeft", PlayerButton::Left),
-        ("ArrowRight", PlayerButton::Right),
-        ("KeyA", PlayerButton::A),
-        ("KeyS", PlayerButton::B),
-        ("KeyD", PlayerButton::C),
-        ("KeyZ", PlayerButton::X),
-        ("KeyX", PlayerButton::Y),
-        ("KeyC", PlayerButton::Z),
-        ("Enter", PlayerButton::Start),
-        ("ShiftLeft", PlayerButton::Select),
-        ("ShiftRight", PlayerButton::Select),
-    ];
-
-    for (code, button) in cases {
+    #[test]
+    fn control_edges_fire_once_for_held_key() {
         let config = fighter_config();
         let mut state = BrowserInputState::new(&config);
-        state.handle_key_down(keyboard_key_from_code(code).unwrap(), false);
-        assert!(state.sample().players().p1().button(button).pressed());
+        let key = keyboard_key_from_code("KeyA").expect("A mapping");
+        assert!(state.handle_key_down(key, false));
+
+        let first = state.sample();
+        assert!(first.players().p1().a().is_down());
+        assert!(first.players().p1().a().pressed());
+
+        assert!(state.handle_key_down(key, true));
+        let held = state.sample();
+        assert!(held.players().p1().a().is_down());
+        assert!(!held.players().p1().a().pressed());
+
+        assert!(state.handle_key_up(key));
+        let released = state.sample();
+        assert!(!released.players().p1().a().is_down());
+        assert!(released.players().p1().a().released());
+    }
+
+    #[test]
+    fn key_mapping_recognizes_physical_codes() {
+        assert_eq!(
+            keyboard_key_from_code("ArrowLeft"),
+            Some(KeyboardKey::ArrowLeft)
+        );
+        assert_eq!(keyboard_key_from_code("Enter"), Some(KeyboardKey::Enter));
+        assert_eq!(keyboard_key_from_code("Escape"), Some(KeyboardKey::Escape));
+        assert_eq!(keyboard_key_from_code("Bogus"), None);
+    }
+
+    #[test]
+    fn six_button_layout_maps_player_one() {
+        let cases = [
+            ("ArrowUp", PlayerButton::Up),
+            ("ArrowDown", PlayerButton::Down),
+            ("ArrowLeft", PlayerButton::Left),
+            ("ArrowRight", PlayerButton::Right),
+            ("KeyA", PlayerButton::A),
+            ("KeyS", PlayerButton::B),
+            ("KeyD", PlayerButton::C),
+            ("KeyZ", PlayerButton::X),
+            ("KeyX", PlayerButton::Y),
+            ("KeyC", PlayerButton::Z),
+            ("Enter", PlayerButton::Start),
+            ("ShiftLeft", PlayerButton::Select),
+            ("ShiftRight", PlayerButton::Select),
+        ];
+
+        for (code, button) in cases {
+            let config = fighter_config();
+            let mut state = BrowserInputState::new(&config);
+            state.handle_key_down(keyboard_key_from_code(code).unwrap(), false);
+            assert!(state.sample().players().p1().button(button).pressed());
+        }
+    }
+
+    #[test]
+    fn no_implicit_keys_are_consumed_or_sampled() {
+        let config = InputConfig::default().validate().unwrap();
+        let mut state = BrowserInputState::new(&config);
+
+        assert!(!state.handle_key_down(KeyboardKey::KeyA, false));
+        assert!(!state.handle_key_up(KeyboardKey::KeyA));
+        assert!(!state.sample().players().p1().a().is_down());
+    }
+
+    #[test]
+    fn both_shift_keys_do_not_release_select_early() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state.handle_key_down(KeyboardKey::ShiftLeft, false);
+        state.handle_key_down(KeyboardKey::ShiftRight, false);
+        assert!(state.sample().players().p1().select().pressed());
+
+        state.handle_key_up(KeyboardKey::ShiftLeft);
+        let still_down = state.sample();
+        assert!(still_down.players().p1().select().is_down());
+        assert!(!still_down.players().p1().select().released());
+
+        state.handle_key_up(KeyboardKey::ShiftRight);
+        assert!(state.sample().players().p1().select().released());
+    }
+
+    #[test]
+    fn configured_extra_players_are_default_empty() {
+        let config = InputConfig::default()
+            .with_keyboard(FIGHTER_KEYS)
+            .with_player_count(3)
+            .validate()
+            .unwrap();
+        let mut state = BrowserInputState::new(&config);
+        state.handle_key_down(KeyboardKey::KeyA, false);
+        let sample = state.sample();
+        assert_eq!(sample.players().len(), 3);
+        assert!(sample.players().player(PlayerId::P1).unwrap().a().pressed());
+        assert!(!sample.players().player(PlayerId::P2).unwrap().a().is_down());
+        assert!(!sample.players().player(PlayerId::P3).unwrap().a().is_down());
     }
 }
 
-#[test]
-fn no_implicit_keys_are_consumed_or_sampled() {
-    let config = InputConfig::default().validate().unwrap();
-    let mut state = BrowserInputState::new(&config);
+mod pointer {
+    use super::*;
 
-    assert!(!state.handle_key_down(KeyboardKey::KeyA, false));
-    assert!(!state.handle_key_up(KeyboardKey::KeyA));
-    assert!(!state.sample().players().p1().a().is_down());
+    #[test]
+    fn primary_sample_clears_on_cancelled_state() {
+        let mut state = BrowserInputState {
+            active_pointer_id: Some(7),
+            pointer_down: true,
+            pointer_inside: true,
+            pointer_position: Some(vec2(32.0, 48.0)),
+            ..BrowserInputState::default()
+        };
+
+        let pressed = state.sample();
+        assert_eq!(pressed.pointer().position(), Some(vec2(32.0, 48.0)));
+        assert!(pressed.pointer().primary().pressed());
+
+        state.active_pointer_id = None;
+        state.pointer_down = false;
+        state.pointer_inside = false;
+        state.pointer_position = None;
+        let cancelled = state.sample();
+        assert_eq!(cancelled.pointer().position(), None);
+        assert!(cancelled.pointer().primary().released());
+    }
+
+    #[test]
+    fn press_started_in_bar_is_suppressed_until_release() {
+        let mut state = BrowserInputState::default();
+        state.active_pointer_id = Some(7);
+        state.set_pointer_position(None);
+        state.pointer_down = state.pointer_inside;
+
+        let bar_press = state.sample();
+        assert!(!bar_press.pointer().is_inside());
+        assert!(!bar_press.pointer().primary().is_down());
+        assert!(!bar_press.pointer().primary().pressed());
+
+        state.set_pointer_position(Some(vec2(16.0, 24.0)));
+        let moved_into_content = state.sample();
+        assert!(moved_into_content.pointer().is_inside());
+        assert_eq!(
+            moved_into_content.pointer().position(),
+            Some(vec2(16.0, 24.0))
+        );
+        assert!(!moved_into_content.pointer().primary().is_down());
+        assert!(!moved_into_content.pointer().primary().pressed());
+
+        state.active_pointer_id = None;
+        state.pointer_down = false;
+        let released = state.sample();
+        assert!(!released.pointer().primary().released());
+    }
+
+    #[test]
+    fn content_started_press_releases_after_dragging_into_bar() {
+        let mut state = BrowserInputState::default();
+        state.active_pointer_id = Some(7);
+        state.set_pointer_position(Some(vec2(32.0, 48.0)));
+        state.pointer_down = state.pointer_inside;
+
+        let pressed = state.sample();
+        assert!(pressed.pointer().is_inside());
+        assert!(pressed.pointer().primary().pressed());
+
+        state.set_pointer_position(None);
+        let dragged_to_bar = state.sample();
+        assert!(!dragged_to_bar.pointer().is_inside());
+        assert_eq!(dragged_to_bar.pointer().position(), None);
+        assert_eq!(dragged_to_bar.pointer().delta(), Vec2::ZERO);
+        assert!(dragged_to_bar.pointer().primary().is_down());
+
+        state.active_pointer_id = None;
+        state.pointer_down = false;
+        let released = state.sample();
+        assert!(!released.pointer().is_inside());
+        assert!(released.pointer().primary().released());
+    }
+
+    #[test]
+    fn raw_position_reprojects_after_viewport_change_without_pointermove() {
+        let mut state = BrowserInputState::with_viewport(
+            &engine_core::InputConfig::default().validate().unwrap(),
+            ViewportConfig::letterbox(uvec2(320, 240)),
+        );
+        state.set_pointer_context(PointerProjectionContext {
+            presentation_position: vec2(50.0, 300.0),
+            presentation_rect: PresentationRect {
+                origin_presentation: Vec2::ZERO,
+                size_presentation: vec2(1000.0, 600.0),
+            },
+            physical_output_size: uvec2(1000, 600),
+        });
+
+        let letterboxed = state.sample();
+        assert!(!letterboxed.pointer().is_inside());
+        assert_eq!(letterboxed.pointer().position(), None);
+
+        state.set_viewport(ViewportConfig::stretch(uvec2(320, 240)));
+        let stretched = state.sample();
+        assert!(stretched.pointer().is_inside());
+        assert_eq!(stretched.pointer().position(), Some(vec2(16.0, 120.0)));
+    }
 }
 
-#[test]
-fn both_shift_keys_do_not_release_select_early() {
-    let config = fighter_config();
-    let mut state = BrowserInputState::new(&config);
-    state.handle_key_down(KeyboardKey::ShiftLeft, false);
-    state.handle_key_down(KeyboardKey::ShiftRight, false);
-    assert!(state.sample().players().p1().select().pressed());
+mod lifecycle {
+    use super::*;
 
-    state.handle_key_up(KeyboardKey::ShiftLeft);
-    let still_down = state.sample();
-    assert!(still_down.players().p1().select().is_down());
-    assert!(!still_down.players().p1().select().released());
+    #[test]
+    fn invalidated_held_inputs_emit_one_release_edge() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state.handle_key_down(KeyboardKey::KeyA, false);
+        state.handle_key_down(KeyboardKey::Enter, false);
+        state.pointer_down = true;
+        state.pointer_inside = true;
+        state.pointer_position = Some(vec2(10.0, 20.0));
+        let pressed = state.sample();
+        assert!(pressed.players().p1().a().pressed());
+        assert!(pressed.players().p1().start().pressed());
+        assert!(pressed.pointer().primary().pressed());
 
-    state.handle_key_up(KeyboardKey::ShiftRight);
-    assert!(state.sample().players().p1().select().released());
+        state.invalidate_held_inputs();
+        let released = state.sample();
+        assert!(released.players().p1().a().released());
+        assert!(released.players().p1().start().released());
+        assert!(released.pointer().primary().released());
+
+        let idle = state.sample();
+        assert!(!idle.players().p1().a().released());
+        assert!(!idle.players().p1().start().released());
+        assert!(!idle.pointer().primary().released());
+    }
 }
 
-#[test]
-fn invalidated_held_inputs_emit_one_release_edge() {
-    let config = fighter_config();
-    let mut state = BrowserInputState::new(&config);
-    state.handle_key_down(KeyboardKey::KeyA, false);
-    state.handle_key_down(KeyboardKey::Enter, false);
-    state.pointer_down = true;
-    state.pointer_inside = true;
-    state.pointer_position = Some(vec2(10.0, 20.0));
-    let pressed = state.sample();
-    assert!(pressed.players().p1().a().pressed());
-    assert!(pressed.players().p1().start().pressed());
-    assert!(pressed.pointer().primary().pressed());
+mod gamepad {
+    use super::*;
 
-    state.invalidate_held_inputs();
-    let released = state.sample();
-    assert!(released.players().p1().a().released());
-    assert!(released.players().p1().start().released());
-    assert!(released.pointer().primary().released());
+    #[test]
+    fn connection_events_are_registered_for_browser_activation() {
+        assert_eq!(
+            GAMEPAD_CONNECTION_EVENTS,
+            ["gamepadconnected", "gamepaddisconnected"]
+        );
+    }
 
-    let idle = state.sample();
-    assert!(!idle.players().p1().a().released());
-    assert!(!idle.players().p1().start().released());
-    assert!(!idle.pointer().primary().released());
+    #[test]
+    fn browser_standard_button_indices_map_to_player_buttons() {
+        let cases = [
+            (0, PlayerButton::A),
+            (1, PlayerButton::B),
+            (2, PlayerButton::X),
+            (3, PlayerButton::Y),
+            (4, PlayerButton::C),
+            (5, PlayerButton::Z),
+            (8, PlayerButton::Select),
+            (9, PlayerButton::Start),
+            (12, PlayerButton::Up),
+            (13, PlayerButton::Down),
+            (14, PlayerButton::Left),
+            (15, PlayerButton::Right),
+        ];
+
+        for (button_index, player_button) in cases {
+            let config = fighter_config();
+            let mut state = BrowserInputState::new(&config);
+            let sample = state.sample_with_synthetic_gamepads(&[Some(
+                SyntheticGamepad::standard().with_button(button_index, true),
+            )]);
+            assert!(sample.players().p1().button(player_button).pressed());
+        }
+    }
+
+    #[test]
+    fn browser_standard_left_stick_maps_directions() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard()
+                .with_axis(0, -0.8)
+                .with_axis(1, 0.8),
+        )]);
+        assert!(sample.players().p1().left().pressed());
+        assert!(sample.players().p1().down().pressed());
+    }
+
+    #[test]
+    fn sparse_non_standard_and_excess_slots_do_not_compact() {
+        let config = InputConfig::default()
+            .with_player_count(2)
+            .validate()
+            .unwrap();
+        let mut state = BrowserInputState::new(&config);
+        let sample = state.sample_with_synthetic_gamepads(&[
+            None,
+            Some(SyntheticGamepad::standard().with_button(0, true)),
+            Some(SyntheticGamepad::standard().with_button(1, true)),
+        ]);
+        assert!(!sample.players().p1().a().is_down());
+        assert!(sample.players().p2().unwrap().a().pressed());
+        assert!(!sample.players().p2().unwrap().b().is_down());
+
+        let sample = state.sample_with_synthetic_gamepads(&[
+            Some(SyntheticGamepad::non_standard().with_button(0, true)),
+            None,
+        ]);
+        assert!(!sample.players().p1().a().is_down());
+        assert!(state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn empty_pre_gesture_list_is_idle_not_diagnostic() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let sample = state.sample_with_synthetic_gamepads(&[]);
+        assert!(!sample.players().p1().a().is_down());
+        assert!(!state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn keyboard_and_gamepad_are_aggregated_before_edges() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state.handle_key_down(KeyboardKey::KeyA, false);
+        let keyboard_press = state.sample_with_synthetic_gamepads(&[]);
+        assert!(keyboard_press.players().p1().a().pressed());
+
+        let pad_while_key_held = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(pad_while_key_held.players().p1().a().is_down());
+        assert!(!pad_while_key_held.players().p1().a().pressed());
+
+        state.handle_key_up(KeyboardKey::KeyA);
+        let pad_still_held = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(pad_still_held.players().p1().a().is_down());
+        assert!(!pad_still_held.players().p1().a().released());
+
+        let released = state.sample_with_synthetic_gamepads(&[]);
+        assert!(released.players().p1().a().released());
+    }
+
+    #[test]
+    fn direct_and_action_paths_share_edges() {
+        const ACTIONS: &[ActionBinding] = &[ActionBinding::player(
+            "attack",
+            PlayerId::P1,
+            PlayerButton::A,
+        )];
+        let config = InputConfig::default()
+            .with_actions(ACTIONS)
+            .validate()
+            .unwrap();
+        let mut state = BrowserInputState::new(&config);
+        let mut resolver = InputResolver::new(&config);
+        let raw = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        let mut resolved = SampledInputs::empty_for_host_config(&config);
+        resolver.resolve_into(&raw, &mut resolved);
+        assert!(raw.players().p1().a().pressed());
+        assert!(resolved.action("attack").pressed());
+    }
+
+    #[test]
+    fn held_blur_and_disconnect_emit_one_release_edge() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let pressed = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(pressed.players().p1().a().pressed());
+
+        state.invalidate_held_inputs();
+        let release_after_blur = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(release_after_blur.players().p1().a().released());
+
+        let suppressed_held = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(!suppressed_held.players().p1().a().is_down());
+        assert!(!suppressed_held.players().p1().a().released());
+
+        let raw_released = state.sample_with_synthetic_gamepads(&[]);
+        assert!(!raw_released.players().p1().a().is_down());
+        let repressed = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(repressed.players().p1().a().pressed());
+    }
+
+    #[test]
+    fn held_disconnect_releases_once() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let pressed = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard().with_button(0, true),
+        )]);
+        assert!(pressed.players().p1().a().pressed());
+
+        let disconnected = state.sample_with_synthetic_gamepads(&[]);
+        assert!(disconnected.players().p1().a().released());
+        let idle = state.sample_with_synthetic_gamepads(&[]);
+        assert!(!idle.players().p1().a().released());
+    }
+
+    #[test]
+    fn denied_and_throwing_diagnostics_are_distinct_and_throttled() {
+        let mut diagnostics = BrowserGamepadDiagnostics::default();
+        diagnostics.record_poll_error_for_test("SecurityError");
+        diagnostics.record_poll_error_for_test("SecurityError");
+        assert!(diagnostics.denied_logged());
+        assert!(!diagnostics.other_error_logged());
+
+        diagnostics.record_poll_error_for_test("TypeError");
+        diagnostics.record_poll_error_for_test("TypeError");
+        assert!(diagnostics.other_error_logged());
+    }
 }
 
-#[test]
-fn configured_extra_players_are_default_empty() {
-    let config = InputConfig::default()
-        .with_keyboard(FIGHTER_KEYS)
-        .with_player_count(3)
-        .validate()
-        .unwrap();
-    let mut state = BrowserInputState::new(&config);
-    state.handle_key_down(KeyboardKey::KeyA, false);
-    let sample = state.sample();
-    assert_eq!(sample.players().len(), 3);
-    assert!(sample.players().player(PlayerId::P1).unwrap().a().pressed());
-    assert!(!sample.players().player(PlayerId::P2).unwrap().a().is_down());
-    assert!(!sample.players().player(PlayerId::P3).unwrap().a().is_down());
-}
+mod allocation {
+    use super::*;
 
-#[test]
-fn retained_sample_and_resolve_path_reuses_storage_after_warmup() {
-    const BINDINGS: &[ActionBinding] = &[
-        ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::A),
-        ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::X),
-        ActionBinding::player(
-            "p16_start",
-            PlayerId::from_index(MAX_PLAYERS - 1),
-            PlayerButton::Start,
-        ),
-        ActionBinding::system("back", SystemButton::Back),
-    ];
-
-    let keys = Box::leak(
-        [
-            FIGHTER_KEYS,
-            &[KeyboardBinding::player(
-                KeyboardKey::Enter,
+    #[test]
+    fn synthetic_gamepad_retained_path_reuses_storage_after_warmup() {
+        const BINDINGS: &[ActionBinding] = &[
+            ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::A),
+            ActionBinding::player(
+                "p16_start",
                 PlayerId::from_index(MAX_PLAYERS - 1),
                 PlayerButton::Start,
-            )],
-        ]
-        .concat()
-        .into_boxed_slice(),
-    );
-    let config = InputConfig::default()
-        .with_keyboard(keys)
-        .with_actions(BINDINGS)
-        .with_player_count(MAX_PLAYERS)
-        .validate()
-        .unwrap();
-    let mut state = BrowserInputState::new(&config);
-    let mut resolver = InputResolver::new(&config);
-    let mut raw = SampledInputs::empty_for_host_config(&config);
-    let mut resolved = SampledInputs::empty_for_host_config(&config);
-    state.handle_key_down(KeyboardKey::KeyA, false);
-    state.handle_key_down(KeyboardKey::Enter, false);
+            ),
+        ];
+        let config = InputConfig::default()
+            .with_actions(BINDINGS)
+            .with_player_count(MAX_PLAYERS)
+            .validate()
+            .unwrap();
+        let mut state = BrowserInputState::new(&config);
+        let mut resolver = InputResolver::new(&config);
+        let mut resolved = SampledInputs::empty_for_host_config(&config);
+        let mut p1 = HostControllerFrame::new();
+        p1.set_button(HostControllerButton::South, true);
+        let mut p16 = HostControllerFrame::new();
+        p16.set_button(HostControllerButton::Start, true);
 
-    state.sample_into(&mut raw);
-    resolver.resolve_into(&raw, &mut resolved);
-    let allocations = crate::allocation_counter::count_allocations(|| {
-        for _ in 0..16 {
-            state.sample_into(&mut raw);
-            resolver.resolve_into(&raw, &mut resolved);
-        }
-    });
+        let mut raw = state.sample_with_gamepad_frames(&[(0, p1), (MAX_PLAYERS - 1, p16)]);
+        resolver.resolve_into(&raw, &mut resolved);
+        let allocations = crate::allocation_counter::count_allocations(|| {
+            for _ in 0..16 {
+                state.gamepad.begin_frame();
+                state
+                    .gamepad
+                    .set_slot_frame(HostControllerSlot::from_index(0), p1);
+                state
+                    .gamepad
+                    .set_slot_frame(HostControllerSlot::from_index(MAX_PLAYERS - 1), p16);
+                state.write_player_snapshots_from_current_inputs(&mut raw);
+                state.gamepad.advance_frame();
+                resolver.resolve_into(&raw, &mut resolved);
+            }
+        });
 
-    assert_eq!(allocations, 0);
+        assert_eq!(allocations, 0);
+        assert!(resolved.action("p1_a").is_down());
+        assert!(resolved.action("p16_start").is_down());
+    }
+
+    #[test]
+    fn retained_sample_and_resolve_path_reuses_storage_after_warmup() {
+        const BINDINGS: &[ActionBinding] = &[
+            ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::A),
+            ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::X),
+            ActionBinding::player(
+                "p16_start",
+                PlayerId::from_index(MAX_PLAYERS - 1),
+                PlayerButton::Start,
+            ),
+            ActionBinding::system("back", SystemButton::Back),
+        ];
+
+        let keys = Box::leak(
+            [
+                FIGHTER_KEYS,
+                &[KeyboardBinding::player(
+                    KeyboardKey::Enter,
+                    PlayerId::from_index(MAX_PLAYERS - 1),
+                    PlayerButton::Start,
+                )],
+            ]
+            .concat()
+            .into_boxed_slice(),
+        );
+        let config = InputConfig::default()
+            .with_keyboard(keys)
+            .with_actions(BINDINGS)
+            .with_player_count(MAX_PLAYERS)
+            .validate()
+            .unwrap();
+        let mut state = BrowserInputState::new(&config);
+        let mut resolver = InputResolver::new(&config);
+        let mut raw = SampledInputs::empty_for_host_config(&config);
+        let mut resolved = SampledInputs::empty_for_host_config(&config);
+        state.handle_key_down(KeyboardKey::KeyA, false);
+        state.handle_key_down(KeyboardKey::Enter, false);
+
+        state.sample_into(&mut raw);
+        resolver.resolve_into(&raw, &mut resolved);
+        let allocations = crate::allocation_counter::count_allocations(|| {
+            for _ in 0..16 {
+                state.sample_into(&mut raw);
+                resolver.resolve_into(&raw, &mut resolved);
+            }
+        });
+
+        assert_eq!(allocations, 0);
+    }
 }

@@ -4,9 +4,9 @@
 //! `KeyboardEvent.code` strings into configured portable controls, tracks held
 //! physical keys, and exposes aggregate button edges without touching web-sys.
 
-use engine_core::{
-    ButtonState, KeyboardKey, PlayerButton, PortableControl, SystemButton, ValidatedInputConfig,
-};
+use engine_core::{ButtonState, KeyboardKey, PortableControl, SystemButton, ValidatedInputConfig};
+
+use super::{player_button_index, PLAYER_BUTTONS};
 
 pub(super) struct KeyboardInput {
     player_key_masks: Vec<[u64; PLAYER_BUTTON_COUNT]>,
@@ -51,9 +51,17 @@ impl KeyboardInput {
     }
 
     pub(super) fn button(&self, control: PortableControl) -> ButtonState {
-        let current = self.control_down(control, self.keys_down_mask);
-        let previous = self.control_down(control, self.previous_keys_down_mask);
+        let current = self.current_down(control);
+        let previous = self.previous_down(control);
         ButtonState::from_down_transition(previous, current)
+    }
+
+    pub(super) fn current_down(&self, control: PortableControl) -> bool {
+        self.control_down(control, self.keys_down_mask)
+    }
+
+    pub(super) fn previous_down(&self, control: PortableControl) -> bool {
+        self.control_down(control, self.previous_keys_down_mask)
     }
 
     pub(super) fn handle_key_down(&mut self, key: KeyboardKey, repeat: bool) -> bool {
@@ -95,31 +103,10 @@ impl KeyboardInput {
     }
 }
 
-pub(super) const PLAYER_BUTTONS: [PlayerButton; 12] = [
-    PlayerButton::Up,
-    PlayerButton::Down,
-    PlayerButton::Left,
-    PlayerButton::Right,
-    PlayerButton::A,
-    PlayerButton::B,
-    PlayerButton::C,
-    PlayerButton::X,
-    PlayerButton::Y,
-    PlayerButton::Z,
-    PlayerButton::Start,
-    PlayerButton::Select,
-];
-
 const PLAYER_BUTTON_COUNT: usize = PLAYER_BUTTONS.len();
 
 fn keyboard_key_bit(key: KeyboardKey) -> u64 {
     1 << key.index()
-}
-
-fn player_button_index(button: PlayerButton) -> Option<usize> {
-    PLAYER_BUTTONS
-        .iter()
-        .position(|&candidate| candidate == button)
 }
 
 pub(super) fn keyboard_key_from_code(code: &str) -> Option<KeyboardKey> {

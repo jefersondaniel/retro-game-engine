@@ -1,4 +1,14 @@
+//! Host-runner seams shared by the framework and platform crates.
+//!
+//! Host runners use this namespace to drive game frames, refresh backend
+//! capabilities, sample input, and share platform-neutral helpers that should
+//! not be root/prelude API. Individual seams are doc-hidden from ordinary
+//! game-facing examples.
+
 use crate::{FrameContext, Game, Renderer, RendererBackendCaps, Result, SampledInputs};
+
+#[doc(hidden)]
+pub mod controller;
 
 #[doc(hidden)]
 pub fn refresh_renderer_backend_caps_for_reset(

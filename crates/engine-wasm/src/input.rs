@@ -1,14 +1,18 @@
 //! Browser input collection for the wasm host runner.
 //!
-//! DOM keyboard and pointer events are translated into the framework's portable
-//! input snapshots. Listener closures are retained by `BrowserInput`; dropping
-//! them would unregister browser callbacks.
+//! DOM keyboard events, pointer events, and polled browser gamepads are
+//! translated into the framework's portable input snapshots. Listener closures
+//! are retained by `BrowserInput`; dropping them would unregister browser
+//! callbacks.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use engine_core::host::controller::HostControllerInput;
+#[cfg(test)]
+use engine_core::host::controller::{HostControllerFrame, HostControllerSlot};
 use engine_core::{
-    project_presentation_pointer, ButtonState, KeyboardKey, PlayerId, PlayerInputSet,
+    project_presentation_pointer, ButtonState, KeyboardKey, PlayerButton, PlayerId, PlayerInputSet,
     PointerInputSnapshot, PointerProjectionInput, PortableControl, PresentationRect, SampledInputs,
     SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, Vec2,
     ViewportConfig,
@@ -22,7 +26,35 @@ use crate::browser::{js_error, CanvasOutputState};
 
 mod keyboard;
 
-use keyboard::{keyboard_key_from_code, KeyboardInput, PLAYER_BUTTONS};
+mod gamepad;
+
+use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics};
+#[cfg(test)]
+use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
+use keyboard::{keyboard_key_from_code, KeyboardInput};
+
+pub(super) const PLAYER_BUTTONS: [PlayerButton; 12] = [
+    PlayerButton::Up,
+    PlayerButton::Down,
+    PlayerButton::Left,
+    PlayerButton::Right,
+    PlayerButton::A,
+    PlayerButton::B,
+    PlayerButton::C,
+    PlayerButton::X,
+    PlayerButton::Y,
+    PlayerButton::Z,
+    PlayerButton::Start,
+    PlayerButton::Select,
+];
+
+const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = ["gamepadconnected", "gamepaddisconnected"];
+
+pub(super) fn player_button_index(button: PlayerButton) -> Option<usize> {
+    PLAYER_BUTTONS
+        .iter()
+        .position(|&candidate| candidate == button)
+}
 
 pub(crate) struct BrowserInput {
     state: Rc<RefCell<BrowserInputState>>,
@@ -181,6 +213,16 @@ impl BrowserInput {
             })?);
         }
 
+        if let Some(window) = web_sys::window() {
+            let window_target: EventTarget = window.unchecked_into();
+            for event_name in GAMEPAD_CONNECTION_EVENTS {
+                listeners.push(add_event_listener(&window_target, event_name, {
+                    let audio_unlock = audio_unlock.clone();
+                    move |_| audio_unlock.resume()
+                })?);
+            }
+        }
+
         listeners.push(add_event_listener(&target, "contextmenu", |event| {
             event.prevent_default();
         })?);
@@ -206,6 +248,8 @@ struct BrowserInputState {
     player_count: usize,
     players: PlayerInputSet,
     keyboard: KeyboardInput,
+    gamepad: HostControllerInput,
+    gamepad_diagnostics: BrowserGamepadDiagnostics,
     active_pointer_id: Option<i32>,
     pointer_down: bool,
     previous_pointer_down: bool,
@@ -229,6 +273,8 @@ impl BrowserInputState {
             player_count: input_config.player_count(),
             players: PlayerInputSet::empty_for_host_config(input_config),
             keyboard: KeyboardInput::new(input_config),
+            gamepad: HostControllerInput::new(input_config),
+            gamepad_diagnostics: BrowserGamepadDiagnostics::default(),
             active_pointer_id: None,
             pointer_down: false,
             previous_pointer_down: false,
@@ -253,6 +299,51 @@ impl BrowserInputState {
     }
 
     fn sample_into(&mut self, out: &mut SampledInputs) {
+        self.gamepad.begin_frame();
+        poll_gamepads_for_frame(
+            self.player_count,
+            &mut self.gamepad,
+            &mut self.gamepad_diagnostics,
+        );
+        self.write_player_snapshots_from_current_inputs(out);
+        self.gamepad.advance_frame();
+    }
+
+    #[cfg(test)]
+    fn sample_with_synthetic_gamepads(
+        &mut self,
+        gamepads: &[Option<SyntheticGamepad>],
+    ) -> SampledInputs {
+        let mut inputs = SampledInputs::empty_for_host_config(&self.input_config);
+        self.gamepad.begin_frame();
+        poll_synthetic_gamepads_for_frame(
+            gamepads,
+            self.player_count,
+            &mut self.gamepad,
+            &mut self.gamepad_diagnostics,
+        );
+        self.write_player_snapshots_from_current_inputs(&mut inputs);
+        self.gamepad.advance_frame();
+        inputs
+    }
+
+    #[cfg(test)]
+    fn sample_with_gamepad_frames(
+        &mut self,
+        frames: &[(usize, HostControllerFrame)],
+    ) -> SampledInputs {
+        let mut inputs = SampledInputs::empty_for_host_config(&self.input_config);
+        self.gamepad.begin_frame();
+        for &(slot, frame) in frames {
+            self.gamepad
+                .set_slot_frame(HostControllerSlot::from_index(slot), frame);
+        }
+        self.write_player_snapshots_from_current_inputs(&mut inputs);
+        self.gamepad.advance_frame();
+        inputs
+    }
+
+    fn write_player_snapshots_from_current_inputs(&mut self, out: &mut SampledInputs) {
         let system = SystemInputSnapshot::from_buttons_for_host(
             self.button(PortableControl::System(SystemButton::Back)),
             self.button(PortableControl::System(SystemButton::Menu)),
@@ -262,12 +353,22 @@ impl BrowserInputState {
         for player_index in 0..self.player_count {
             let player_id = PlayerId::from_index(player_index);
             let player_button_states = PLAYER_BUTTONS.map(|button| {
+                let keyboard_previous = self.keyboard.previous_down(PortableControl::Player {
+                    player: player_id,
+                    button,
+                });
+                let keyboard_current = self.keyboard.current_down(PortableControl::Player {
+                    player: player_id,
+                    button,
+                });
+                let gamepad_previous = self.gamepad.previous_down(player_id, button);
+                let gamepad_current = self.gamepad.current_down(player_id, button);
                 (
                     button,
-                    self.button(PortableControl::Player {
-                        player: player_id,
-                        button,
-                    }),
+                    ButtonState::from_down_transition(
+                        keyboard_previous || gamepad_previous,
+                        keyboard_current || gamepad_current,
+                    ),
                 )
             });
             if let Some(player) = self.players.player_mut_for_host(player_id) {
@@ -319,6 +420,7 @@ impl BrowserInputState {
 
     fn invalidate_held_inputs(&mut self) {
         self.keyboard.invalidate_held_keys();
+        self.gamepad.invalidate_current();
         self.pointer_down = false;
         self.pointer_inside = false;
         self.raw_pointer_position = None;
