@@ -14,7 +14,7 @@ use engine_core::{
     SoundPayload, StreamedAudioSource,
 };
 use js_sys::{Array, Uint8Array};
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{
     AudioBuffer, AudioBufferSourceNode, AudioContext, Blob, BlobPropertyBag, GainNode,
@@ -85,7 +85,7 @@ impl WebAudioBackend {
             .create_buffer_source()
             .map_err(|error| js_error("failed to create Web Audio source", error))?;
         source.set_buffer(Some(buffer));
-        source.set_loop(params.looping);
+        configure_source_looping(&source, buffer.duration(), params)?;
         source.playback_rate().set_value(params.pitch.max(0.01));
 
         let gain = self
@@ -104,8 +104,14 @@ impl WebAudioBackend {
 
         let id = self.next_playback_id;
         self.next_playback_id += 1;
-        self.playbacks
-            .insert(id, WebAudioPlayback::Buffer { source, gain });
+        self.playbacks.insert(
+            id,
+            WebAudioPlayback::Buffer {
+                source,
+                gain,
+                loop_region: params.loop_region,
+            },
+        );
         Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
     }
 
@@ -113,6 +119,11 @@ impl WebAudioBackend {
         let element = HtmlAudioElement::new_with_src(url)
             .map_err(|error| js_error("failed to create streamed audio element", error))?;
         element.set_preload("auto");
+        if params.loop_region.is_some() {
+            log_warning(
+                "wasm streamed audio ignores loop regions; falling back to whole-file looping",
+            );
+        }
         element.set_loop(params.looping);
         element.set_volume(params.volume.max(0.0) as f64);
         let _ = element
@@ -388,9 +399,15 @@ impl AudioBackend for WebAudioBackend {
     ) -> anyhow::Result<()> {
         if let Some(playback) = self.playbacks.get(&playback.raw()) {
             match playback {
-                WebAudioPlayback::Buffer { source, gain } => {
+                WebAudioPlayback::Buffer {
+                    source,
+                    gain,
+                    loop_region,
+                } => {
                     gain.gain().set_value(params.volume.max(0.0));
-                    source.set_loop(params.looping);
+                    if loop_region.is_none() {
+                        source.set_loop(params.looping);
+                    }
                     source.playback_rate().set_value(params.pitch.max(0.01));
                 }
                 WebAudioPlayback::Media { element } => {
@@ -462,6 +479,7 @@ enum WebAudioPlayback {
     Buffer {
         source: AudioBufferSourceNode,
         gain: GainNode,
+        loop_region: Option<engine_core::LoopRegion>,
     },
     Media {
         element: HtmlAudioElement,
@@ -543,6 +561,41 @@ fn audio_buffer_i16_bytes(buffer: &AudioBuffer) -> usize {
         * std::mem::size_of::<i16>()
 }
 
+fn configure_source_looping(
+    source: &AudioBufferSourceNode,
+    duration_seconds: f64,
+    params: &PlayParams,
+) -> anyhow::Result<()> {
+    let Some(region) = params.loop_region else {
+        source.set_loop(params.looping);
+        return Ok(());
+    };
+
+    let (start, end) = validate_loop_region_duration(region, duration_seconds)?;
+
+    source.set_loop(true);
+    source.set_loop_start(start);
+    source.set_loop_end(end);
+    Ok(())
+}
+
+fn validate_loop_region_duration(
+    region: engine_core::LoopRegion,
+    duration_seconds: f64,
+) -> anyhow::Result<(f64, f64)> {
+    let start = region.start_seconds() as f64;
+    let end = region.end_seconds() as f64;
+    if start >= duration_seconds || end > duration_seconds {
+        anyhow::bail!(
+            "loop region {:.3}..{:.3}s exceeds resident sound duration {:.3}s",
+            start,
+            end,
+            duration_seconds
+        );
+    }
+    Ok((start, end))
+}
+
 fn create_streamed_sound(
     source: &StreamedAudioSource,
     mime: &'static str,
@@ -561,6 +614,10 @@ fn create_streamed_sound(
         }
     };
     Ok(streamed)
+}
+
+fn log_warning(message: &str) {
+    web_sys::console::warn_1(&JsValue::from_str(message));
 }
 
 fn create_blob_url(bytes: &[u8], mime: &'static str) -> anyhow::Result<String> {
@@ -619,5 +676,26 @@ mod tests {
     fn checked_resource_total_rejects_overflow() {
         let error = checked_resource_total(usize::MAX, 1, usize::MAX, "bytes").unwrap_err();
         assert!(error.contains("overflowed"));
+    }
+
+    #[test]
+    fn validates_loop_region_against_resident_duration() {
+        let region = engine_core::LoopRegion::seconds(0.05..0.24).unwrap();
+        assert_eq!(
+            validate_loop_region_duration(region, 0.277).unwrap(),
+            (0.05000000074505806, 0.23999999463558197)
+        );
+
+        let start_past_duration = engine_core::LoopRegion::seconds(0.3..0.4).unwrap();
+        let error = validate_loop_region_duration(start_past_duration, 0.277).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("exceeds resident sound duration"));
+
+        let end_past_duration = engine_core::LoopRegion::seconds(0.05..0.4).unwrap();
+        let error = validate_loop_region_duration(end_past_duration, 0.277).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("exceeds resident sound duration"));
     }
 }

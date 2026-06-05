@@ -8,6 +8,13 @@
 
 Kenney assets are used here as shared example content for engine asset-loading, rendering, input, and future audio examples.
 
+## Audio Fixture Notes
+
+- `sounds/sfx_magic.ogg` is reused by `examples/platform-scene` as a tiny resident intro->loop fixture.
+- Fixture budget: 0.278 seconds, 9,594 encoded bytes, 24,486 decoded i16-equivalent PCM bytes at 44.1 kHz mono.
+- Headroom: below the plan `0023` demo budget of 10 seconds, 1 MiB encoded bytes, and 2 MiB decoded i16-equivalent PCM; also below the current wasm resident decoded cap.
+- Provenance/license: Kenney New Platformer Pack 1.1, Creative Commons CC0 1.0 Universal.
+
 ## Layout
 
 - `sprites/` - individual PNG sprites, with directory names normalized to lowercase from the downloaded pack.

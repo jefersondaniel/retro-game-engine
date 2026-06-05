@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
+use std::ops::Range;
 use std::rc::Rc;
 
 use thunderdome::Index;
@@ -255,12 +256,62 @@ impl AudioGroupId {
     }
 }
 
+/// A playback loop region expressed in seconds from the start of a resident sound.
+///
+/// Loop regions are chosen when `Audio::play` is called. Later
+/// `Audio::set_params` calls can adjust live parameters, but cannot add,
+/// replace, or clear a loop region for an existing queued or active voice.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LoopRegion {
+    start_seconds: f32,
+    end_seconds: f32,
+}
+
+impl LoopRegion {
+    /// Builds a loop region from `start..end` seconds.
+    ///
+    /// Both bounds must be finite, `start` must be non-negative, and `start`
+    /// must be less than `end`. Duration-relative checks happen in the backend
+    /// when the resident sound's decoded duration is known.
+    pub fn seconds(range: Range<f32>) -> Result<Self> {
+        if !range.start.is_finite() || !range.end.is_finite() {
+            anyhow::bail!("loop region bounds must be finite seconds");
+        }
+        if range.start < 0.0 {
+            anyhow::bail!("loop region start must be non-negative");
+        }
+        if range.start >= range.end {
+            anyhow::bail!("loop region start must be before end");
+        }
+        Ok(Self {
+            start_seconds: range.start,
+            end_seconds: range.end,
+        })
+    }
+
+    /// Returns the loop start in seconds from the beginning of the sound.
+    pub fn start_seconds(self) -> f32 {
+        self.start_seconds
+    }
+
+    /// Returns the loop end in seconds from the beginning of the sound.
+    pub fn end_seconds(self) -> f32 {
+        self.end_seconds
+    }
+
+    /// Returns `end_seconds - start_seconds`.
+    pub fn duration_seconds(self) -> f32 {
+        self.end_seconds - self.start_seconds
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlayParams {
     pub volume: f32,
     pub pan: f32,
     pub pitch: f32,
     pub looping: bool,
+    pub loop_region: Option<LoopRegion>,
     pub group: Option<AudioGroupId>,
 }
 
@@ -271,6 +322,7 @@ impl Default for PlayParams {
             pan: 0.0,
             pitch: 1.0,
             looping: false,
+            loop_region: None,
             group: None,
         }
     }
@@ -297,13 +349,29 @@ impl PlayParams {
         self
     }
 
+    /// Loops the whole sound and clears any previously selected loop region.
     pub fn looped(mut self) -> Self {
         self.looping = true;
+        self.loop_region = None;
         self
     }
 
+    /// Selects a resident intro-to-loop region and implies looping.
+    ///
+    /// The region is captured only by `Audio::play`. Calling
+    /// `Audio::set_params(handle, params.loop_region(...))` on an existing
+    /// voice cannot add or replace the region; use this builder in the original
+    /// `play` call.
+    pub fn loop_region(mut self, region: LoopRegion) -> Self {
+        self.looping = true;
+        self.loop_region = Some(region);
+        self
+    }
+
+    /// Plays the sound once and clears any previously selected loop region.
     pub fn one_shot(mut self) -> Self {
         self.looping = false;
+        self.loop_region = None;
         self
     }
 }
@@ -411,7 +479,11 @@ impl Audio {
 
         let handles = self.playback_instances.keys().copied().collect::<Vec<_>>();
         for handle in handles {
-            self.start_playback_if_ready(handle)?;
+            if let Err(error) = self.start_playback_if_ready(handle) {
+                self.remove_finished_playback(handle);
+                return Err(error);
+            }
+            self.remove_finished_playback(handle);
         }
         Ok(())
     }
@@ -517,12 +589,17 @@ impl Audio {
             handle,
             PlaybackInstance {
                 sound,
-                params,
+                params: effective_play_params(params, params.loop_region),
+                captured_loop_region: params.loop_region,
                 backend_playback: None,
                 finished: false,
             },
         );
-        self.start_playback_if_ready(handle)?;
+        if let Err(error) = self.start_playback_if_ready(handle) {
+            self.playback_instances.remove(&handle);
+            return Err(error);
+        }
+        self.remove_finished_playback(handle);
         Ok(handle)
     }
 
@@ -574,7 +651,7 @@ impl Audio {
         let Some(playback) = self.playback_instances.get_mut(&handle) else {
             return Ok(());
         };
-        playback.params = params;
+        playback.params = effective_play_params(params, playback.captured_loop_region);
         if let Some(backend_playback) = playback.backend_playback {
             self.backend
                 .set_params(backend_playback, &playback.params)?;
@@ -591,11 +668,15 @@ impl Audio {
         }
 
         if let Some(backend_id) = playback.sound.backend_id() {
-            match self.backend.play(backend_id, &playback.params)? {
-                BackendPlay::Started(backend_playback) => {
+            match self.backend.play(backend_id, &playback.params) {
+                Err(error) => {
+                    playback.finished = true;
+                    return Err(error);
+                }
+                Ok(BackendPlay::Started(backend_playback)) => {
                     playback.backend_playback = Some(backend_playback)
                 }
-                BackendPlay::Suppressed => playback.finished = true,
+                Ok(BackendPlay::Suppressed) => playback.finished = true,
             }
             return Ok(());
         }
@@ -604,6 +685,16 @@ impl Audio {
             playback.finished = true;
         }
         Ok(())
+    }
+
+    fn remove_finished_playback(&mut self, handle: PlaybackHandle) {
+        if self
+            .playback_instances
+            .get(&handle)
+            .is_some_and(|playback| playback.finished)
+        {
+            self.playback_instances.remove(&handle);
+        }
     }
 }
 
@@ -624,8 +715,23 @@ struct AudioGroup;
 struct PlaybackInstance {
     sound: Sound,
     params: PlayParams,
+    captured_loop_region: Option<LoopRegion>,
     backend_playback: Option<BackendPlaybackId>,
     finished: bool,
+}
+
+fn effective_play_params(
+    mut params: PlayParams,
+    captured_loop_region: Option<LoopRegion>,
+) -> PlayParams {
+    let requested_loop_region = params.loop_region;
+    params.loop_region = captured_loop_region;
+    if captured_loop_region.is_some() {
+        params.looping = true;
+    } else if requested_loop_region.is_some() {
+        params.looping = false;
+    }
+    params
 }
 
 #[derive(Debug, Default)]

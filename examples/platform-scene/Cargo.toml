@@ -17,7 +17,7 @@ engine = { path = "../../crates/engine" }
 
 [package.metadata.example]
 name = "Platform Scene"
-description = "Shows layer transforms, WAV/OGG SFX, streamed MP3 music, and a fixed HUD in a scrolling scene."
+description = "Shows layers, resident intro-loop audio, streamed MP3 music, and a fixed HUD."
 category = "Basics"
 wasm = true
 native = false   # The native host runner is compile-only in plan 0002.

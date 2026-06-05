@@ -1,4 +1,4 @@
-//! Shows layer transforms, sprite-local transforms, and a fixed HUD in a scrolling scene.
+//! Shows layers, resident intro-loop audio, streamed music, and a fixed HUD.
 
 #![allow(dead_code)]
 
@@ -37,7 +37,13 @@ const GEM_SPRITE_SIZE: f32 = 64.0;
 const GEM_POSITION: Vec2 = vec2(455.0, 202.0);
 const JUMP_SOUND_PATH: &str = "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg";
 const COIN_SOUND_PATH: &str = "examples/assets/audio-formats/kenney-sfx-coin.wav";
+const LOOP_FIXTURE_PATH: &str = "examples/assets/kenney-new-platformer-pack/sounds/sfx_magic.ogg";
+const LOOP_FIXTURE_INTRO_END_SECONDS: f32 = 0.05;
+const LOOP_FIXTURE_LOOP_END_SECONDS: f32 = 0.24;
+const LOOP_FIXTURE_VOLUME: f32 = 0.12;
 const MUSIC_PATH: &str = "examples/assets/komiku-poupi-adventures/adventure.mp3";
+const STREAMED_MUSIC_VOLUME: f32 = 0.55;
+const AUDIO_START_DELAY_SECONDS: f32 = 0.25;
 const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
 
 const MOVE_LEFT: &str = "move_left";
@@ -73,10 +79,12 @@ struct PlatformScene {
     player_sprites: PlayerSprites,
     jump_sound: Sound,
     coin_sound: Sound,
+    loop_fixture: Sound,
     music: Sound,
     gem: ItemId,
     gem_collected: bool,
     music_started: bool,
+    music_start_timer: Option<f32>,
     position: Vec2,
     velocity: Vec2,
     facing_left: bool,
@@ -113,6 +121,7 @@ impl Game for PlatformScene {
         let gem_image = ctx.assets.load_image(GEM_PATH);
         let jump_sound = ctx.assets.load_audio(JUMP_SOUND_PATH);
         let coin_sound = ctx.assets.load_audio(COIN_SOUND_PATH);
+        let loop_fixture = ctx.assets.load_audio(LOOP_FIXTURE_PATH);
         let music = ctx.assets.load_audio(MUSIC_PATH);
         let font = ctx.assets.load_ttf(FONT_PATH);
 
@@ -153,7 +162,7 @@ impl Game for PlatformScene {
 
         ctx.renderer.create_text(
             TextInit::new(font, hud_layer)
-                .text("HUD: Left/Right move, Space jumps")
+                .text("HUD: Move starts MP3; collect gem for loop")
                 .font_size_px(36)
                 .position(vec2(16.0, viewport.size.y as f32 - 32.0)),
         )?;
@@ -165,10 +174,12 @@ impl Game for PlatformScene {
             player_sprites,
             jump_sound,
             coin_sound,
+            loop_fixture,
             music,
             gem,
             gem_collected: false,
             music_started: false,
+            music_start_timer: None,
             position: vec2(160.0, GROUND_TOP_Y),
             velocity: Vec2::ZERO,
             facing_left: false,
@@ -182,10 +193,26 @@ impl Game for PlatformScene {
         self.time += dt;
 
         let horizontal = axis(ctx, MOVE_LEFT, MOVE_RIGHT);
-        if !self.music_started && (horizontal != 0.0 || ctx.input.action(JUMP).pressed()) {
-            ctx.audio
-                .play(self.music, PlayParams::default().volume(0.35).looped())?;
+        if !self.music_started
+            && self.music_start_timer.is_none()
+            && (horizontal != 0.0 || ctx.input.action(JUMP).pressed())
+        {
+            self.music_start_timer = Some(0.0);
+        }
+        if let Some(timer) = &mut self.music_start_timer {
+            *timer += dt;
+        }
+        if !self.music_started
+            && self
+                .music_start_timer
+                .is_some_and(|timer| timer >= AUDIO_START_DELAY_SECONDS)
+        {
+            ctx.audio.play(
+                self.music,
+                PlayParams::default().volume(STREAMED_MUSIC_VOLUME).looped(),
+            )?;
             self.music_started = true;
+            self.music_start_timer = None;
         }
         self.velocity.x = horizontal * PLAYER_SPEED;
         if ctx.input.action(JUMP).pressed() && self.on_ground {
@@ -237,6 +264,14 @@ impl Game for PlatformScene {
         if !self.gem_collected && self.position.distance(GEM_POSITION) < 56.0 {
             self.gem_collected = true;
             ctx.audio.play(self.coin_sound, PlayParams::default())?;
+            let loop_region =
+                LoopRegion::seconds(LOOP_FIXTURE_INTRO_END_SECONDS..LOOP_FIXTURE_LOOP_END_SECONDS)?;
+            ctx.audio.play(
+                self.loop_fixture,
+                PlayParams::default()
+                    .volume(LOOP_FIXTURE_VOLUME)
+                    .loop_region(loop_region),
+            )?;
         }
 
         ctx.renderer

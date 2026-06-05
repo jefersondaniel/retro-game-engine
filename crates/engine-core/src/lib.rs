@@ -24,8 +24,8 @@ mod transform;
 pub use assets::Assets;
 pub use audio::{
     Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay, BackendPlaybackId,
-    BackendSoundId, DecodedPcm, PlayParams, PlaybackHandle, Sound, SoundData, SoundPayload,
-    StreamedAudioSource,
+    BackendSoundId, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle, Sound, SoundData,
+    SoundPayload, StreamedAudioSource,
 };
 pub use effects::HostEffect;
 pub(crate) use font::FontPayload;
@@ -81,6 +81,8 @@ static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
 
 #[cfg(test)]
 mod audio_decode_tests;
+#[cfg(test)]
+mod audio_tests;
 #[cfg(test)]
 mod image_readiness_tests;
 #[cfg(test)]

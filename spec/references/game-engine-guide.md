@@ -610,22 +610,33 @@ Built-in audio routing is predictable:
 **No `SoundPayload::Backend` variant.** Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend's private state, indexed by `BackendSoundId`. They are never embedded in `SoundPayload`, never carried across `LoadedAsset`, and never appear in framework-owned asset cells. This keeps the load pipeline pure Rust end-to-end.
 
 ```rust
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoopRegion { /* private fields */ }
+impl LoopRegion {
+    pub fn seconds(range: std::ops::Range<f32>) -> anyhow::Result<Self>;
+    pub fn start_seconds(self) -> f32;
+    pub fn end_seconds(self) -> f32;
+    pub fn duration_seconds(self) -> f32;
+}
+
 pub struct PlayParams {
     pub volume:  f32,                  // 0.0..=1.0
     pub pan:     f32,                  // -1.0..=1.0
     pub pitch:   f32,                  // 1.0 = normal; affects speed
     pub looping: bool,
+    pub loop_region: Option<LoopRegion>, // resident intro->loop region
     pub group:   Option<AudioGroupId>, // for batch stop
 }
 
-impl Default for PlayParams { /* volume = 1.0, pan = 0.0, pitch = 1.0, looping = false, group = None */ }
+impl Default for PlayParams { /* volume = 1.0, pan = 0.0, pitch = 1.0, looping = false, loop_region = None, group = None */ }
 impl PlayParams {
     pub fn volume(self, volume: f32) -> Self;
     pub fn pan(self, pan: f32) -> Self;
     pub fn pitch(self, pitch: f32) -> Self;
     pub fn group(self, group: AudioGroupId) -> Self;
-    pub fn looped(self) -> Self;
-    pub fn one_shot(self) -> Self;
+    pub fn looped(self) -> Self;                 // whole-clip loop; clears loop_region
+    pub fn loop_region(self, region: LoopRegion) -> Self; // implies looping
+    pub fn one_shot(self) -> Self;               // clears loop_region
 }
 ```
 
@@ -673,6 +684,8 @@ Use `Audio::unload_sound(sound)` to explicitly remove a built-in sound resource.
 
 `stop` / `set_params` are accepted at any state. A `stop()` on a queued voice cancels it before it ever produces audio.
 
+Loop regions are captured at `Audio::play` time. `Audio::set_params` can update live-adjustable fields such as volume, pan, pitch, group, and whole-clip looping for voices that started without a loop region, but it cannot add, replace, or clear a captured loop region for queued or active playback. Choose `PlayParams::default().loop_region(region)` in the original `play` call; calling `set_params(handle, PlayParams::default().loop_region(region))` later is treated as a live-parameter update with no loop-region change, not as a request to start intro->loop playback.
+
 `PlaybackHandle`s are allocated by `Audio` on every successful `play()`. If `PlayParams::group` names a destroyed or unknown `AudioGroupId`, `play()` returns `Err(StaleHandle)` and does not allocate a handle. Once a voice has finished (naturally, via `stop`, or because the sound failed to load), `stop` on its handle is a no-op and `set_params` returns `Ok(())`.
 
 #### Readiness invariant
@@ -709,7 +722,22 @@ Host runner (audio output)    → audio.fill(&mut [i16])          (future softwa
 
 `Audio::fill` delegates to the active backend. Future software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
 
-**Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises loop, volume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls.
+**Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises whole-file loop, volume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls. Precise intro->loop regions require resident audio in this slice.
+
+Intro->loop requires resident audio:
+
+```rust
+use engine::prelude::*;
+
+let theme: Sound = ctx.assets.load_audio("audio/stage-theme.ogg");
+let region = LoopRegion::seconds(4.2..38.6)?;
+ctx.audio.play(
+    theme,
+    PlayParams::default().volume(0.7).loop_region(region),
+)?;
+```
+
+On the current wasm runtime, path-backed MP3 streams through browser media and ignores loop regions, falling back to whole-file looping. Use a short resident WAV or OGG under the resident cap for precise intro->loop playback.
 
 ### Error Handling
 
@@ -2160,11 +2188,21 @@ pub struct AudioConfig {
     pub channels:    u16,   // 2 = stereo
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoopRegion { /* private fields */ }
+impl LoopRegion {
+    pub fn seconds(range: std::ops::Range<f32>) -> anyhow::Result<Self>;
+    pub fn start_seconds(self) -> f32;
+    pub fn end_seconds(self) -> f32;
+    pub fn duration_seconds(self) -> f32;
+}
+
 pub struct PlayParams {
     pub volume:  f32,                  // default 1.0
     pub pan:     f32,                  // default 0.0
     pub pitch:   f32,                  // default 1.0
     pub looping: bool,                 // default false
+    pub loop_region: Option<LoopRegion>, // default None
     pub group:   Option<AudioGroupId>, // default None
 }
 impl Default for PlayParams { /* … */ }
@@ -2174,6 +2212,7 @@ impl PlayParams {
     pub fn pitch(self, pitch: f32) -> Self;
     pub fn group(self, group: AudioGroupId) -> Self;
     pub fn looped(self) -> Self;
+    pub fn loop_region(self, region: LoopRegion) -> Self;
     pub fn one_shot(self) -> Self;
 }
 
@@ -2304,39 +2343,44 @@ pub type BackendSoundId = u64;
 
 pub enum BackendInstall {
     Ready(BackendSoundId),
-    Pending(BackendSoundId),
+    Pending,
+}
+
+pub enum BackendPlay {
+    Started(BackendPlaybackId),
+    Suppressed,
 }
 
 pub trait AudioBackend: 'static {
     /// Begin installing a sound payload into the backend. Returns whether
-    /// the opaque id is immediately usable (`Ready`) or reserved for an
-    /// asynchronous install (`Pending`). Pending sounds are not usable yet —
+    /// the provided framework id is immediately usable (`Ready`) or reserved
+    /// for an asynchronous install (`Pending`). Pending sounds are not usable yet —
     /// `play()` queues the voice until completion lands via `poll_installs`.
     /// Backends reject payload variants they don't support with `Err`
-    /// (rejection is synchronous; no id is allocated).
-    fn install(&mut self, payload: SoundPayload) -> anyhow::Result<BackendInstall>;
+    /// (rejection is synchronous; no backend sidecar is retained).
+    fn install_sound(
+        &mut self,
+        sound_id: u64,
+        payload: &SoundPayload,
+    ) -> anyhow::Result<BackendInstall>;
 
     /// Drain completion events for previously installed `Pending` sounds.
-    /// Each item is `(id, Ok(()))` for a successful install or `(id, Err(_))`
-    /// for a failed one. `Audio::prepare` calls this once per tick and flips
-    /// the corresponding `Sound` handle states. Backends with only
+    /// Each item is `(sound_id, Ok(backend_id))` for a successful install or
+    /// `(sound_id, Err(_))` for a failed one. `Audio::prepare` calls this once
+    /// per tick and flips the corresponding `Sound` handle states. Backends with only
     /// synchronous installs return an empty vector.
-    fn poll_installs(&mut self) -> Vec<(BackendSoundId, anyhow::Result<()>)> {
+    fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {
         Vec::new()
     }
 
     /// Drop a previously-installed sound. Called when the last `Sound` clone
     /// drops and no active voice still references it. Implementations must
     /// also handle drops of ids that are still pending install (cancellation).
-    fn drop_sound(&mut self, id: BackendSoundId);
+    fn drop_sound(&mut self, sound: BackendSoundId) {}
 
-    fn play(&mut self, handle: PlaybackHandle, sound: BackendSoundId, params: PlayParams);
-    fn stop(&mut self, handle: PlaybackHandle);
-    fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams);
-
-    fn create_group(&mut self) -> AudioGroupId;
-    fn destroy_group(&mut self, group: AudioGroupId);
-    fn stop_group(&mut self, group: AudioGroupId);
+    fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay>;
+    fn stop(&mut self, playback: BackendPlaybackId) {}
+    fn set_params(&mut self, playback: BackendPlaybackId, params: &PlayParams) -> anyhow::Result<()>;
 
     /// Software-mixer backends produce mixed PCM; graph-based backends leave
     /// the buffer untouched (output is handled by the platform's audio graph).
@@ -2360,7 +2404,7 @@ impl AudioBackend for SoftwareMixerBackend { /* … */ }
 /// Web Audio bridge for wasm host runners. Accepts all current `SoundPayload` variants:
 /// - `Pcm`     → uploaded to an `AudioBuffer` via `copyToChannel` (synchronous).
 /// - `Encoded` → decoded via `AudioContext.decodeAudioData` (asynchronous;
-///               the backend returns `BackendInstall::Pending(id)`, stores
+///               the backend returns `BackendInstall::Pending`, stores
 ///               the resulting `AudioBuffer` keyed by that id, and reports
 ///               completion through `poll_installs`).
 /// - `Streamed` → played through browser media elements, using Blob URLs for
