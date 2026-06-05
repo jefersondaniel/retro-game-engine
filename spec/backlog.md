@@ -105,11 +105,11 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Audio Runtime and Playback API
 
-- Status: Planned in 0004, 0012, and narrowed in 0023
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0023-bgm-intro-loop-region.md`](plans/0023-bgm-intro-loop-region.md)
+- Status: Planned in 0004, 0012, and narrowed in 0023 and 0025
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0023-bgm-intro-loop-region.md`](plans/0023-bgm-intro-loop-region.md), [`0025-audio-pause-resume.md`](plans/0025-audio-pause-resume.md)
 - Deferred because: The asset-backed sprite plan intentionally avoided audio while proving image loading and rendering.
-- Revisit when: Adding a full software mixer backend, productizing native/mobile/libretro audio output, expanding streamed music controls beyond loop/volume/stop, adding asset-embedded loop tags/cue points, adding browser automation for streamed/resident edge cases, or adding custom audio source APIs.
-- Notes: Follow the direct-call audio model in the constitution and guide. Plan `0010` improves `PlayParams` builder ergonomics; plan `0012` adds WAV/MP3 loaders and the shared `Sound` resident/streamed contract; plan `0023` adds first-slice playback-side loop regions for resident audio. Streamed transport controls, asset-embedded metadata, browser automation, and native/mobile/libretro audible runtime polish remain tracked separately.
+- Revisit when: Adding a full software mixer backend, productizing native/mobile/libretro audio output, adding initial-paused playback constructors, seeking or position queries, fades/crossfades, completion state/callbacks, asset-embedded loop tags/cue points, browser automation for streamed/resident edge cases, or custom audio source APIs.
+- Notes: Follow the direct-call audio model in the constitution and guide. Plan `0010` improves `PlayParams` builder ergonomics; plan `0012` adds WAV/MP3 loaders and the shared `Sound` resident/streamed contract; plan `0023` adds first-slice playback-side loop regions for resident audio; plan `0025` adds per-`PlaybackHandle` pause/resume with wasm audible support. Initial-paused constructors (`PlayParams::paused()` / `Audio::play_paused(...)` or equivalent), seek, fades/crossfades, completion tracking, browser automation, and native/mobile/libretro audible runtime polish remain tracked separately.
 
 ### Browser Audio Automation Coverage
 

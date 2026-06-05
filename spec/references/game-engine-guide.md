@@ -46,12 +46,12 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed through `Assets::prepare_renderer(&mut Renderer)` for renderer-owned CPU/resource install; sound payloads are routed through `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` for backend install. `Image` readiness means the decoded payload has been accepted by renderer-owned CPU/resource state and is safe for sprites/atlases/regions to resolve; backend texture upload may still be lazy. Reference host runners call these hidden `prepare` steps between frames; game code never calls them directly
 - **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`), OGG Vorbis (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), and MP3 (`puremp3` off wasm plus browser audio paths on wasm) → `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `LoadedAsset`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `LoadedAsset` or asset state cells. No `multi_thread_loaders` feature gate
-- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backend today is `WebAudioBackend` (wasm; consumes resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, dispatches to browser audio, `fill` is a no-op). Native, mobile, and libretro software-mixer backends remain future host-runner work; when implemented, they must consume resident `SoundPayload::Pcm` at minimum and drive output through `Audio::fill`. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend implementation and never cross into framework-owned types
+- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `pause`, `resume`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backend today is `WebAudioBackend` (wasm; consumes resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, dispatches to browser audio, `fill` is a no-op). Native, mobile, and libretro software-mixer backends remain future host-runner work; when implemented, they must consume resident `SoundPayload::Pcm` at minimum and drive output through `Audio::fill`. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
-- Direct-call audio playback API (`audio.play(sound, params)?`, `audio.stop(handle)`, `audio.set_params`, …) — no event queue
+- Direct-call audio playback API (`audio.play(sound, params)?`, `audio.pause(handle)?`, `audio.resume(handle)?`, `audio.stop(handle)`, `audio.set_params`, …) — no game-facing event queue
 - On future software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. On standalone and mobile, the host runner sets up a `Send`-able shim shared with the platform audio callback thread: the game thread advances the shim by calling `Audio::fill` between frames, and the platform callback drains it (`Audio` itself stays !Send). On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
 - **Singleton output `Viewport`** owned by `Renderer`; it can be changed through the logical-viewport API but is not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
@@ -517,7 +517,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
 
 - **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are store-backed. Built-in handles are slim `Copy` keys into centralized stores. Owner subsystems provide explicit unload/destroy calls such as `Renderer::unload_image`, `Renderer::unload_font`, `Renderer::destroy_atlas`, `Renderer::destroy_atlas_region`, and `Audio::unload_sound`.
 - **Items, layers, and groups** (`ItemId`, `LayerId`, `AudioGroupId`) are ID-based with explicit `destroy_*` and cascading + idempotent semantics. They model retained per-frame state (a sprite slot in a layer, a voice grouping for batch-stop) rather than reusable assets.
-- **`PlaybackHandle`** is an event-scope handle for an active voice, not a resource — `stop` on a finished or unknown handle is a no-op; `set_params` on a finished handle is a no-op, but on an unknown handle returns `Err(StaleHandle)`.
+- **`PlaybackHandle`** is an event-scope handle for one voice, not a resource. `pause`, `resume`, `stop`, and `set_params` on a finished, stopped, failed, suppressed, or unknown playback handle are accepted no-ops.
 
 **Rules:**
 
@@ -526,7 +526,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
     - `renderer.destroy_layer(layer)` destroys all items in that layer. The asset clones those items held are dropped — assets free themselves naturally if nothing else references them.
     - `audio.destroy_group(group)` stops all active voices in the group and invalidates the group ID; the `Sound` clones the voices held are dropped.
     - `renderer.destroy_item(item)` removes a single item and drops its asset clones.
-3. **Idempotent destroy.** Destroying an already-destroyed or unknown ID returns `Ok(())`. The M.U.G.E.N helper can tear down a screen by destroying its parent layer without first checking whether each child is still alive. `audio.stop(handle)` on a finished/unknown `PlaybackHandle` is also a no-op.
+3. **Idempotent destroy.** Destroying an already-destroyed or unknown ID returns `Ok(())`. The M.U.G.E.N helper can tear down a screen by destroying its parent layer without first checking whether each child is still alive. Playback-handle operations such as `audio.pause(handle)?`, `audio.resume(handle)?`, `audio.stop(handle)`, and `audio.set_params(handle, params)?` on a finished/unknown `PlaybackHandle` are also no-ops.
 4. **Stale IDs never panic.** Any non-idempotent operation on a destroyed/unknown ID returns `Err(StaleHandle)`:
     ```rust
     renderer.destroy_layer(menu_layer)?;          // wipes children
@@ -556,8 +556,8 @@ Audio uses a retained, direct-call model with store-backed `Sound` handles. The 
 
 **Audio backend is host-runner-side.** `Audio` is constructed off-frame as `Audio::new(Box::new(SomeBackend::new(...)))`. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backend is wasm; the software-mixer backend described here is the contract for future native, mobile, and libretro runtime work:
 
-- **Future software mixer** — software mixer in framework Rust code for native / libretro / mobile. It must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; streamed compressed music refill is a deferred extension. Output will be host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`.
-- **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). `Audio::fill` is a no-op — the browser owns output. Default for wasm.
+- **Future software mixer** — software mixer in framework Rust code for native / libretro / mobile. It must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; streamed compressed music refill is a deferred extension. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. Output will be host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`.
+- **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). Resident pause/resume recreates one-shot `AudioBufferSourceNode`s from preserved logical offsets; streamed pause/resume uses `HTMLMediaElement.pause()` / `play()` and resolves asynchronous resume promises through backend playback events. `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
 `WebAudioBackend` uses backend-internal caps for pending `decodeAudioData` jobs, pending encoded bytes, accepted decoded resident bytes, pending media installs, streamed sounds, Blob-backed stream size, and per-frame install completions. These protect browser memory and frame time without adding game-facing configuration knobs.
 
@@ -659,8 +659,10 @@ let handle: PlaybackHandle = ctx.audio.play(
     PlayParams::default().volume(1.0).group(p1_voice),
 )?;
 
-// Adjust / stop a single voice.
+// Adjust / pause / resume / stop a single voice.
 ctx.audio.set_params(handle, new_params)?;
+ctx.audio.pause(handle)?;
+ctx.audio.resume(handle)?;
 ctx.audio.stop(handle);
 
 // Batch-stop every active voice in a group.
@@ -682,11 +684,46 @@ Use `Audio::unload_sound(sound)` to explicitly remove a built-in sound resource.
 | `Loading` / `Installing` | Voice is queued. The voice starts once `is_ready()` flips. For sounds loaded through `Assets`, that means fetch + parse/decode + backend install have all finished. For direct `create_sound` async payloads, that means the backend install has completed. The handle is valid throughout. |
 | `Failed(err)`            | Voice is a no-op (silent, finishes immediately). Diagnostic available via `Sound::error()`. |
 
-`stop` / `set_params` are accepted at any state. A `stop()` on a queued voice cancels it before it ever produces audio.
+`pause`, `resume`, `stop`, and `set_params` are accepted at any state. A `pause()` on a queued voice gates backend start until `resume(handle)?` clears the pause; if the sound is already ready, resume starts the queued voice through the normal backend path. A `stop()` on a queued voice cancels it before it ever produces audio.
 
 Loop regions are captured at `Audio::play` time. `Audio::set_params` can update live-adjustable fields such as volume, pan, pitch, group, and whole-clip looping for voices that started without a loop region, but it cannot add, replace, or clear a captured loop region for queued or active playback. Choose `PlayParams::default().loop_region(region)` in the original `play` call; calling `set_params(handle, PlayParams::default().loop_region(region))` later is treated as a live-parameter update with no loop-region change, not as a request to start intro->loop playback.
 
-`PlaybackHandle`s are allocated by `Audio` on every successful `play()`. If `PlayParams::group` names a destroyed or unknown `AudioGroupId`, `play()` returns `Err(StaleHandle)` and does not allocate a handle. Once a voice has finished (naturally, via `stop`, or because the sound failed to load), `stop` on its handle is a no-op and `set_params` returns `Ok(())`.
+`PlaybackHandle`s are allocated by `Audio` on every successful `play()`. If `PlayParams::group` names a destroyed or unknown `AudioGroupId`, `play()` returns `Err(StaleHandle)` and does not allocate a handle. Once a voice has finished (naturally when a backend reports it, via `stop`, browser pre-unlock suppression, or because the sound failed to load), `pause`, `resume`, `stop`, and `set_params` on its handle are no-ops that return `Ok(())` where applicable. `stop` remains destructive: `resume` after `stop` does not resurrect the voice; call `play` again to start from the beginning.
+
+Pause and resume a playback handle:
+
+```rust
+struct MyGame {
+    bgm: Sound,
+    bgm_handle: Option<PlaybackHandle>,
+    bgm_paused: bool,
+}
+
+impl MyGame {
+    fn toggle_bgm(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let handle = match self.bgm_handle {
+            Some(handle) => handle,
+            None => {
+                let handle = ctx
+                    .audio
+                    .play(self.bgm, PlayParams::default().volume(0.7).looped())?;
+                self.bgm_handle = Some(handle);
+                return Ok(());
+            }
+        };
+
+        if self.bgm_paused {
+            ctx.audio.resume(handle)?;
+        } else {
+            ctx.audio.pause(handle)?;
+        }
+        self.bgm_paused = !self.bgm_paused;
+        Ok(())
+    }
+}
+```
+
+`pause` is a runtime transport control, not an initial-paused constructor. `play(); pause();` can gate a still-loading queued voice, but a ready sound may become audible briefly before the pause call. Use a future initial-paused API if a game needs guaranteed silent pre-roll.
 
 #### Readiness invariant
 
@@ -722,7 +759,7 @@ Host runner (audio output)    → audio.fill(&mut [i16])          (future softwa
 
 `Audio::fill` delegates to the active backend. Future software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
 
-**Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises whole-file loop, volume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls. Precise intro->loop regions require resident audio in this slice.
+**Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises whole-file loop, volume, pause, resume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls. Precise intro->loop regions require resident audio in this slice.
 
 Intro->loop requires resident audio:
 
@@ -1602,7 +1639,7 @@ The shared `MugenGame` module does not change between targets; only the thin cra
 - ✅ Safe graphics reset handling (IDs / handles survive; GPU objects rebuilt from CPU mirrors on demand).
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
 - ✅ Singleton output logical viewport owned by `Renderer`; initialized at construction, mutable only through `Renderer::set_logical_viewport`, and not a runtime resource. Layers/z handle compositing.
-- ✅ Direct-call audio API: `audio.play(sound, params)?` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed live `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend. `play()` fails for stale copied handles such as an unloaded `Sound` or destroyed `AudioGroupId`.
+- ✅ Direct-call audio API: `audio.play(sound, params)?` / `audio.pause(handle)?` / `audio.resume(handle)?` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed live `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend unless the queued voice was paused. `play()` fails for stale copied handles such as an unloaded `Sound` or destroyed `AudioGroupId`.
 - ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + implemented wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Native / libretro / mobile software-mixer runtimes are still compile seams and future work. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for future audible backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
 - ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading; on wasm they're trivially satisfied because the pipeline only carries pure Rust data — JS-side state lives inside backend implementations, never inside framework-owned types. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
 - ✅ Streamed compressed music shares the same `Sound` / `load_audio` API as resident SFX; payload kind depends on the loader's output and active backend.
@@ -2284,11 +2321,18 @@ impl Audio {
     /// or the handle is unknown (never existed).
     pub fn stop(&mut self, handle: PlaybackHandle);
 
+    /// Pause one playback instance without destroying its playback position.
+    /// No-op if the voice has already finished or the handle is unknown.
+    pub fn pause(&mut self, handle: PlaybackHandle) -> anyhow::Result<()>;
+
+    /// Resume a paused playback instance from its preserved playback position.
+    /// No-op if the voice has already finished or the handle is unknown.
+    pub fn resume(&mut self, handle: PlaybackHandle) -> anyhow::Result<()>;
+
     /// Stop every active voice in the group.
     pub fn stop_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>;
 
-    /// Update playback parameters mid-flight. No-op for a finished voice;
-    /// returns `Err(StaleHandle)` if the handle is unknown (never existed).
+    /// Update playback parameters mid-flight. No-op for a finished or unknown voice.
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> anyhow::Result<()>;
 
     // --- Install bridge (host-runner-facing) ---
@@ -2351,7 +2395,28 @@ pub enum BackendPlay {
     Suppressed,
 }
 
+pub enum BackendStartGate {
+    Open,
+    Suppress,
+}
+
+pub enum BackendResume {
+    Resumed,
+    Pending,
+    Finished,
+}
+
+pub enum BackendPlaybackEvent {
+    ResumeCompleted,
+    ResumeFailed(String),
+    Finished,
+}
+
 pub trait AudioBackend: 'static {
+    /// Check whether the host currently permits a submitted playback to be retained.
+    /// Browser audio unlock can return `Suppress` before a user gesture.
+    fn playback_start_gate(&self) -> BackendStartGate;
+
     /// Begin installing a sound payload into the backend. Returns whether
     /// the provided framework id is immediately usable (`Ready`) or reserved
     /// for an asynchronous install (`Pending`). Pending sounds are not usable yet —
@@ -2380,7 +2445,16 @@ pub trait AudioBackend: 'static {
 
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay>;
     fn stop(&mut self, playback: BackendPlaybackId) {}
+    fn pause(&mut self, playback: BackendPlaybackId) -> anyhow::Result<()>;
+    fn resume(
+        &mut self,
+        playback: BackendPlaybackId,
+        params: &PlayParams,
+    ) -> anyhow::Result<BackendResume>;
     fn set_params(&mut self, playback: BackendPlaybackId, params: &PlayParams) -> anyhow::Result<()>;
+    fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
+        Vec::new()
+    }
 
     /// Software-mixer backends produce mixed PCM; graph-based backends leave
     /// the buffer untouched (output is handled by the platform's audio graph).

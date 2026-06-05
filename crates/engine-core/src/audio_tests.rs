@@ -9,11 +9,36 @@ use std::rc::Rc;
 
 use super::*;
 
-#[derive(Default)]
 struct SpyAudioState {
     play_params: Vec<PlayParams>,
     set_params: Vec<PlayParams>,
+    pause_ids: Vec<BackendPlaybackId>,
+    resume_ids: Vec<BackendPlaybackId>,
+    stop_ids: Vec<BackendPlaybackId>,
+    playback_events: Vec<(BackendPlaybackId, BackendPlaybackEvent)>,
     fail_next_play: Cell<bool>,
+    fail_next_pause: Cell<bool>,
+    fail_next_resume: Cell<bool>,
+    resume_result: Cell<BackendResume>,
+    start_gate: Cell<BackendStartGate>,
+}
+
+impl Default for SpyAudioState {
+    fn default() -> Self {
+        Self {
+            play_params: Vec::new(),
+            set_params: Vec::new(),
+            pause_ids: Vec::new(),
+            resume_ids: Vec::new(),
+            stop_ids: Vec::new(),
+            playback_events: Vec::new(),
+            fail_next_play: Cell::new(false),
+            fail_next_pause: Cell::new(false),
+            fail_next_resume: Cell::new(false),
+            resume_result: Cell::new(BackendResume::Resumed),
+            start_gate: Cell::new(BackendStartGate::Open),
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -31,6 +56,10 @@ impl SpyAudioBackend {
 }
 
 impl AudioBackend for SpyAudioBackend {
+    fn playback_start_gate(&self) -> BackendStartGate {
+        self.state.borrow().start_gate.get()
+    }
+
     fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
         Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
     }
@@ -46,9 +75,37 @@ impl AudioBackend for SpyAudioBackend {
         )))
     }
 
+    fn stop(&mut self, playback: BackendPlaybackId) {
+        self.state.borrow_mut().stop_ids.push(playback);
+    }
+
     fn set_params(&mut self, _playback: BackendPlaybackId, params: &PlayParams) -> Result<()> {
         self.state.borrow_mut().set_params.push(*params);
         Ok(())
+    }
+
+    fn pause(&mut self, playback: BackendPlaybackId) -> Result<()> {
+        self.state.borrow_mut().pause_ids.push(playback);
+        if self.state.borrow().fail_next_pause.replace(false) {
+            anyhow::bail!("spy backend rejected pause");
+        }
+        Ok(())
+    }
+
+    fn resume(
+        &mut self,
+        playback: BackendPlaybackId,
+        _params: &PlayParams,
+    ) -> Result<BackendResume> {
+        self.state.borrow_mut().resume_ids.push(playback);
+        if self.state.borrow().fail_next_resume.replace(false) {
+            anyhow::bail!("spy backend rejected resume");
+        }
+        Ok(self.state.borrow().resume_result.get())
+    }
+
+    fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
+        self.state.borrow_mut().playback_events.drain(..).collect()
     }
 }
 
@@ -209,5 +266,192 @@ fn queued_backend_start_failure_is_reported_once() -> Result<()> {
 
     let state = state.borrow();
     assert_eq!(state.play_params.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn queued_backend_start_failure_preserves_other_candidates() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("shared.ogg");
+    let request = channels.requests.recv().expect("request");
+    let (backend, state) = SpyAudioBackend::new();
+    state.borrow().fail_next_play.set(true);
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    audio.play(sound, PlayParams::default().volume(0.25))?;
+    audio.play(sound, PlayParams::default().volume(0.75))?;
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::encoded(
+            vec![1, 2, 3],
+            "audio/ogg",
+        )?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+
+    let error = audio.prepare().expect_err("first candidate should fail");
+    assert!(error.to_string().contains("spy backend rejected playback"));
+    audio.prepare()?;
+
+    let state = state.borrow();
+    assert_eq!(state.play_params.len(), 2);
+    assert_eq!(state.play_params[0].volume, 0.25);
+    assert_eq!(state.play_params[1].volume, 0.75);
+    Ok(())
+}
+
+#[test]
+fn stopped_queued_playbacks_do_not_start_when_sound_becomes_ready() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("shared.ogg");
+    let request = channels.requests.recv().expect("request");
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let stopped = audio.play(sound, PlayParams::default().volume(0.25))?;
+    audio.play(sound, PlayParams::default().volume(0.75))?;
+    audio.stop(stopped);
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::encoded(
+            vec![1, 2, 3],
+            "audio/ogg",
+        )?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+    audio.prepare()?;
+    audio.prepare()?;
+
+    let state = state.borrow();
+    assert_eq!(state.play_params.len(), 1);
+    assert_eq!(state.play_params[0].volume, 0.75);
+    Ok(())
+}
+
+#[test]
+fn active_pause_resume_are_idempotent_backend_requests() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+    let handle = audio.play(sound, PlayParams::default().looped())?;
+
+    audio.pause(handle)?;
+    audio.pause(handle)?;
+    audio.set_params(handle, PlayParams::default().volume(0.25).looped())?;
+    audio.resume(handle)?;
+    audio.resume(handle)?;
+    audio.stop(handle);
+    audio.resume(handle)?;
+
+    let state = state.borrow();
+    assert_eq!(state.play_params.len(), 1);
+    assert_eq!(state.pause_ids.len(), 1);
+    assert_eq!(state.resume_ids.len(), 1);
+    assert_eq!(state.set_params.len(), 1);
+    assert_eq!(state.set_params[0].volume, 0.25);
+    assert_eq!(state.stop_ids.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn failed_pause_and_resume_leave_lifecycle_retryable() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+    let handle = audio.play(sound, PlayParams::default())?;
+
+    state.borrow().fail_next_pause.set(true);
+    assert!(audio.pause(handle).is_err());
+    audio.pause(handle)?;
+    state.borrow().fail_next_resume.set(true);
+    assert!(audio.resume(handle).is_err());
+    audio.resume(handle)?;
+
+    let state = state.borrow();
+    assert_eq!(state.pause_ids.len(), 2);
+    assert_eq!(state.resume_ids.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn queued_pause_gates_start_until_resume_with_latest_params() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("bgm.ogg");
+    let request = channels.requests.recv().expect("request");
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let handle = audio.play(sound, PlayParams::default().volume(0.5))?;
+
+    audio.pause(handle)?;
+    audio.resume(handle)?;
+    audio.resume(handle)?;
+    audio.pause(handle)?;
+    audio.set_params(handle, PlayParams::default().volume(0.25).looped())?;
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::encoded(
+            vec![1, 2, 3],
+            "audio/ogg",
+        )?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+    audio.prepare()?;
+    assert_eq!(state.borrow().play_params.len(), 0);
+
+    audio.resume(handle)?;
+    let state = state.borrow();
+    assert_eq!(state.play_params.len(), 1);
+    assert_eq!(state.play_params[0].volume, 0.25);
+    assert!(state.play_params[0].looping);
+    Ok(())
+}
+
+#[test]
+fn backend_start_gate_suppresses_submitted_playback_without_resume_revival() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    state.borrow().start_gate.set(BackendStartGate::Suppress);
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+    let handle = audio.play(sound, PlayParams::default())?;
+
+    state.borrow().start_gate.set(BackendStartGate::Open);
+    audio.pause(handle)?;
+    audio.resume(handle)?;
+    audio.prepare()?;
+
+    let state = state.borrow();
+    assert_eq!(state.play_params.len(), 0);
+    assert_eq!(state.pause_ids.len(), 0);
+    assert_eq!(state.resume_ids.len(), 0);
+    Ok(())
+}
+
+#[test]
+fn pending_resume_events_resolve_without_scanning_or_duplicate_requests() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    state.borrow().resume_result.set(BackendResume::Pending);
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+    let handle = audio.play(sound, PlayParams::default())?;
+
+    audio.pause(handle)?;
+    audio.resume(handle)?;
+    audio.resume(handle)?;
+    let backend_playback = state.borrow().resume_ids[0];
+    state
+        .borrow_mut()
+        .playback_events
+        .push((backend_playback, BackendPlaybackEvent::ResumeCompleted));
+    audio.prepare()?;
+    audio.resume(handle)?;
+
+    let state = state.borrow();
+    assert_eq!(state.resume_ids.len(), 1);
     Ok(())
 }

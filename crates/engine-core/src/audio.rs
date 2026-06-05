@@ -17,6 +17,16 @@ use crate::resources::{
 };
 use crate::{HandleKind, ResourceStatus, Result, StaleHandle};
 
+mod backend;
+mod playback;
+
+use backend::SilentAudioBackend;
+pub use backend::{
+    AudioBackend, BackendInstall, BackendPlay, BackendPlaybackEvent, BackendResume,
+    BackendStartGate,
+};
+use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioConfig {
     pub sample_rate: u32,
@@ -402,45 +412,13 @@ impl BackendPlaybackId {
     }
 }
 
-pub enum BackendInstall {
-    Ready(BackendSoundId),
-    Pending,
-}
-
-pub enum BackendPlay {
-    Started(BackendPlaybackId),
-    Suppressed,
-}
-
-pub trait AudioBackend: 'static {
-    fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall>;
-
-    fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {
-        Vec::new()
-    }
-
-    fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> Result<BackendPlay>;
-
-    fn stop(&mut self, _playback: BackendPlaybackId) {}
-
-    fn set_params(&mut self, _playback: BackendPlaybackId, _params: &PlayParams) -> Result<()> {
-        Ok(())
-    }
-
-    fn drop_sound(&mut self, _sound: BackendSoundId) {}
-
-    fn fill(&mut self, buffer: &mut [i16]) {
-        buffer.fill(0);
-    }
-}
-
 pub struct Audio {
     config: AudioConfig,
     backend: Box<dyn AudioBackend>,
     next_group_id: u64,
     next_playback_id: u64,
     groups: HashMap<AudioGroupId, AudioGroup>,
-    playback_instances: HashMap<PlaybackHandle, PlaybackInstance>,
+    playbacks: PlaybackRegistry,
     pending_installs: HashMap<u64, (Sound, SoundData)>,
     _not_send_sync: PhantomData<Rc<()>>,
 }
@@ -457,7 +435,7 @@ impl Audio {
             next_group_id: 1,
             next_playback_id: 1,
             groups: HashMap::new(),
-            playback_instances: HashMap::new(),
+            playbacks: PlaybackRegistry::default(),
             pending_installs: HashMap::new(),
             _not_send_sync: PhantomData,
         })
@@ -468,23 +446,24 @@ impl Audio {
     }
 
     pub fn prepare(&mut self) -> Result<()> {
+        self.process_playback_events();
+
         for (sound_id, result) in self.backend.poll_installs() {
             if let Some((sound, data)) = self.pending_installs.remove(&sound_id) {
                 match result {
-                    Ok(backend_id) => sound.set_ready(data, backend_id),
-                    Err(error) => sound.set_failed(error),
+                    Ok(backend_id) => {
+                        sound.set_ready(data, backend_id);
+                        self.mark_sound_ready_candidates(sound_id);
+                    }
+                    Err(error) => {
+                        sound.set_failed(error);
+                        self.mark_sound_ready_candidates(sound_id);
+                    }
                 }
             }
         }
 
-        let handles = self.playback_instances.keys().copied().collect::<Vec<_>>();
-        for handle in handles {
-            if let Err(error) = self.start_playback_if_ready(handle) {
-                self.remove_finished_playback(handle);
-                return Err(error);
-            }
-            self.remove_finished_playback(handle);
-        }
+        self.process_start_candidates()?;
         Ok(())
     }
 
@@ -505,7 +484,10 @@ impl Audio {
             .backend
             .install_sound(sound.debug_id(), &data.payload)?
         {
-            BackendInstall::Ready(backend_id) => sound.set_ready(data, backend_id),
+            BackendInstall::Ready(backend_id) => {
+                sound.set_ready(data, backend_id);
+                self.mark_sound_ready_candidates(sound.debug_id());
+            }
             BackendInstall::Pending => {
                 self.pending_installs
                     .insert(sound.debug_id(), (sound, data));
@@ -529,13 +511,7 @@ impl Audio {
 
     pub fn destroy_group(&mut self, group: AudioGroupId) -> Result<()> {
         if self.groups.remove(&group).is_some() {
-            let handles = self
-                .playback_instances
-                .iter()
-                .filter_map(|(handle, playback)| {
-                    (playback.params.group == Some(group)).then_some(*handle)
-                })
-                .collect::<Vec<_>>();
+            let handles = self.playbacks.handles_for_group(group);
             for handle in handles {
                 self.stop(handle);
             }
@@ -552,13 +528,7 @@ impl Audio {
             .into());
         }
 
-        let handles = self
-            .playback_instances
-            .iter()
-            .filter_map(|(handle, playback)| {
-                (playback.params.group == Some(group)).then_some(*handle)
-            })
-            .collect::<Vec<_>>();
+        let handles = self.playbacks.handles_for_group(group);
         for handle in handles {
             self.stop(handle);
         }
@@ -585,21 +555,27 @@ impl Audio {
 
         let handle = PlaybackHandle(self.next_playback_id);
         self.next_playback_id += 1;
-        self.playback_instances.insert(
+
+        if matches!(
+            self.backend.playback_start_gate(),
+            BackendStartGate::Suppress
+        ) {
+            return Ok(handle);
+        }
+
+        self.playbacks.insert(
             handle,
             PlaybackInstance {
                 sound,
                 params: effective_play_params(params, params.loop_region),
                 captured_loop_region: params.loop_region,
-                backend_playback: None,
-                finished: false,
+                state: PlaybackState::Queued { paused: false },
             },
         );
-        if let Err(error) = self.start_playback_if_ready(handle) {
-            self.playback_instances.remove(&handle);
+        if let Err(error) = self.try_start_candidate(handle) {
+            self.remove_playback(handle, false);
             return Err(error);
         }
-        self.remove_finished_playback(handle);
         Ok(handle)
     }
 
@@ -626,11 +602,7 @@ impl Audio {
                         .drop_sound(BackendSoundId::new(sound.debug_id()));
                 }
             }
-            let handles = self
-                .playback_instances
-                .iter()
-                .filter_map(|(handle, playback)| (playback.sound == sound).then_some(*handle))
-                .collect::<Vec<_>>();
+            let handles = self.playbacks.handles_for_sound(sound);
             for handle in handles {
                 self.stop(handle);
             }
@@ -640,60 +612,196 @@ impl Audio {
     }
 
     pub fn stop(&mut self, handle: PlaybackHandle) {
-        if let Some(playback) = self.playback_instances.remove(&handle) {
-            if let Some(backend_playback) = playback.backend_playback {
-                self.backend.stop(backend_playback);
-            }
-        }
+        self.remove_playback(handle, true);
     }
 
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {
-        let Some(playback) = self.playback_instances.get_mut(&handle) else {
+        let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };
         playback.params = effective_play_params(params, playback.captured_loop_region);
-        if let Some(backend_playback) = playback.backend_playback {
+        if let Some(backend_playback) = playback.state.backend_playback() {
             self.backend
                 .set_params(backend_playback, &playback.params)?;
         }
         Ok(())
     }
 
-    fn start_playback_if_ready(&mut self, handle: PlaybackHandle) -> Result<()> {
-        let Some(playback) = self.playback_instances.get_mut(&handle) else {
+    /// Pauses a playback handle without destroying its playback position.
+    ///
+    /// Missing, stopped, failed, or host-suppressed handles are accepted no-ops.
+    /// Pausing a queued playback gates backend start until `resume` is called.
+    /// This is a runtime control, not a guaranteed initial-paused constructor:
+    /// `play(); pause();` can briefly start an already-ready sound.
+    pub fn pause(&mut self, handle: PlaybackHandle) -> Result<()> {
+        let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };
-        if playback.backend_playback.is_some() || playback.finished {
-            return Ok(());
-        }
-
-        if let Some(backend_id) = playback.sound.backend_id() {
-            match self.backend.play(backend_id, &playback.params) {
-                Err(error) => {
-                    playback.finished = true;
-                    return Err(error);
-                }
-                Ok(BackendPlay::Started(backend_playback)) => {
-                    playback.backend_playback = Some(backend_playback)
-                }
-                Ok(BackendPlay::Suppressed) => playback.finished = true,
+        match playback.state {
+            PlaybackState::Queued { ref mut paused } => {
+                *paused = true;
             }
-            return Ok(());
-        }
-
-        if playback.sound.error().is_some() {
-            playback.finished = true;
+            PlaybackState::Active {
+                backend_playback,
+                paused: false,
+            }
+            | PlaybackState::ResumePending { backend_playback } => {
+                self.backend.pause(backend_playback)?;
+                playback.state = PlaybackState::Active {
+                    backend_playback,
+                    paused: true,
+                };
+            }
+            PlaybackState::Active { paused: true, .. } => {}
         }
         Ok(())
     }
 
-    fn remove_finished_playback(&mut self, handle: PlaybackHandle) {
-        if self
-            .playback_instances
-            .get(&handle)
-            .is_some_and(|playback| playback.finished)
-        {
-            self.playback_instances.remove(&handle);
+    /// Resumes a paused playback handle from its preserved playback position.
+    ///
+    /// Missing, stopped, failed, or host-suppressed handles are accepted no-ops.
+    /// Resuming a queued playback allows it to start once the sound is ready;
+    /// resuming after `stop` does not resurrect the stopped voice.
+    /// For streamed wasm media, `Ok(())` means the browser resume request was
+    /// accepted; audible playback can still resolve asynchronously.
+    pub fn resume(&mut self, handle: PlaybackHandle) -> Result<()> {
+        let Some(playback) = self.playbacks.get_mut(handle) else {
+            return Ok(());
+        };
+
+        let mut remove_after_resume = false;
+        match playback.state {
+            PlaybackState::Queued { ref mut paused } => {
+                *paused = false;
+            }
+            PlaybackState::Active {
+                backend_playback,
+                paused: true,
+            } => match self.backend.resume(backend_playback, &playback.params)? {
+                BackendResume::Resumed => {
+                    playback.state = PlaybackState::Active {
+                        backend_playback,
+                        paused: false,
+                    };
+                }
+                BackendResume::Pending => {
+                    playback.state = PlaybackState::ResumePending { backend_playback };
+                }
+                BackendResume::Finished => {
+                    remove_after_resume = true;
+                }
+            },
+            PlaybackState::Active { paused: false, .. } | PlaybackState::ResumePending { .. } => {
+                return Ok(())
+            }
+        }
+        if remove_after_resume {
+            self.remove_playback(handle, false);
+            return Ok(());
+        }
+
+        self.try_start_candidate(handle).inspect_err(|_| {
+            self.remove_playback(handle, false);
+        })
+    }
+
+    fn process_playback_events(&mut self) {
+        for (backend_playback, event) in self.backend.poll_playback_events() {
+            let Some(handle) = self.playbacks.handle_for_backend(backend_playback) else {
+                continue;
+            };
+            match event {
+                BackendPlaybackEvent::ResumeCompleted => {
+                    if let Some(playback) = self.playbacks.get_mut(handle) {
+                        if matches!(playback.state, PlaybackState::ResumePending { backend_playback: id } if id == backend_playback)
+                        {
+                            playback.state = PlaybackState::Active {
+                                backend_playback,
+                                paused: false,
+                            };
+                        }
+                    }
+                }
+                BackendPlaybackEvent::ResumeFailed(_error) => {
+                    if let Some(playback) = self.playbacks.get_mut(handle) {
+                        if matches!(playback.state, PlaybackState::ResumePending { backend_playback: id } if id == backend_playback)
+                        {
+                            playback.state = PlaybackState::Active {
+                                backend_playback,
+                                paused: true,
+                            };
+                        }
+                    }
+                }
+                BackendPlaybackEvent::Finished => {
+                    self.remove_playback(handle, false);
+                }
+            }
+        }
+    }
+
+    fn mark_sound_ready_candidates(&mut self, sound_id: u64) {
+        self.playbacks.mark_sound_ready_candidates(sound_id);
+    }
+
+    fn process_start_candidates(&mut self) -> Result<()> {
+        while let Some(handle) = self.playbacks.pop_start_candidate() {
+            if let Err(error) = self.try_start_candidate(handle) {
+                self.remove_playback(handle, false);
+                return Err(error);
+            }
+        }
+        Ok(())
+    }
+
+    fn try_start_candidate(&mut self, handle: PlaybackHandle) -> Result<()> {
+        let Some(playback) = self.playbacks.get(handle) else {
+            return Ok(());
+        };
+        let PlaybackState::Queued { paused } = playback.state else {
+            return Ok(());
+        };
+        if paused {
+            return Ok(());
+        }
+        let sound = playback.sound;
+        let params = playback.params;
+
+        if let Some(backend_id) = sound.backend_id() {
+            match self.backend.play(backend_id, &params) {
+                Err(error) => {
+                    return Err(error);
+                }
+                Ok(BackendPlay::Started(backend_playback)) => {
+                    if let Some(playback) = self.playbacks.get_mut(handle) {
+                        playback.state = PlaybackState::Active {
+                            backend_playback,
+                            paused: false,
+                        };
+                    }
+                    self.playbacks
+                        .insert_backend_playback(backend_playback, handle);
+                }
+                Ok(BackendPlay::Suppressed) => self.remove_playback(handle, false),
+            }
+            return Ok(());
+        }
+
+        if sound.error().is_some() {
+            self.remove_playback(handle, false);
+        } else {
+            self.playbacks.queue_waiting_playback(handle);
+        }
+        Ok(())
+    }
+
+    fn remove_playback(&mut self, handle: PlaybackHandle, stop_backend: bool) {
+        if let Some(playback) = self.playbacks.remove(handle) {
+            if let Some(backend_playback) = playback.state.backend_playback() {
+                if stop_backend {
+                    self.backend.stop(backend_playback);
+                }
+            }
         }
     }
 }
@@ -703,51 +811,10 @@ impl fmt::Debug for Audio {
         f.debug_struct("Audio")
             .field("config", &self.config)
             .field("groups", &self.groups.len())
-            .field("playback_instances", &self.playback_instances.len())
+            .field("playback_instances", &self.playbacks.len())
             .finish_non_exhaustive()
     }
 }
 
 #[derive(Debug, Clone)]
 struct AudioGroup;
-
-#[derive(Debug, Clone)]
-struct PlaybackInstance {
-    sound: Sound,
-    params: PlayParams,
-    captured_loop_region: Option<LoopRegion>,
-    backend_playback: Option<BackendPlaybackId>,
-    finished: bool,
-}
-
-fn effective_play_params(
-    mut params: PlayParams,
-    captured_loop_region: Option<LoopRegion>,
-) -> PlayParams {
-    let requested_loop_region = params.loop_region;
-    params.loop_region = captured_loop_region;
-    if captured_loop_region.is_some() {
-        params.looping = true;
-    } else if requested_loop_region.is_some() {
-        params.looping = false;
-    }
-    params
-}
-
-#[derive(Debug, Default)]
-struct SilentAudioBackend {
-    next_playback_id: u64,
-}
-
-impl AudioBackend for SilentAudioBackend {
-    fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
-        Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
-    }
-
-    fn play(&mut self, _sound: BackendSoundId, _params: &PlayParams) -> Result<BackendPlay> {
-        self.next_playback_id += 1;
-        Ok(BackendPlay::Started(BackendPlaybackId::new(
-            self.next_playback_id,
-        )))
-    }
-}

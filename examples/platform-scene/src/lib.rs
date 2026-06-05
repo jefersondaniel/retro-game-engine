@@ -1,4 +1,4 @@
-//! Shows layers, resident intro-loop audio, streamed music, and a fixed HUD.
+//! Shows layers, resident and streamed audio controls, and a fixed HUD.
 
 #![allow(dead_code)]
 
@@ -49,11 +49,13 @@ const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
 const MOVE_LEFT: &str = "move_left";
 const MOVE_RIGHT: &str = "move_right";
 const JUMP: &str = "jump";
+const TOGGLE_AUDIO_PAUSE: &str = "toggle_audio_pause";
 
 const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
     KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+    KeyboardBinding::player(KeyboardKey::KeyP, PlayerId::P1, PlayerButton::B),
 ];
 
 const ACTION_BINDINGS: &[ActionBinding] = &[
@@ -63,6 +65,8 @@ const ACTION_BINDINGS: &[ActionBinding] = &[
     ActionBinding::player(MOVE_RIGHT, PlayerId::P2, PlayerButton::Right),
     ActionBinding::player(JUMP, PlayerId::P1, PlayerButton::A),
     ActionBinding::player(JUMP, PlayerId::P2, PlayerButton::A),
+    ActionBinding::player(TOGGLE_AUDIO_PAUSE, PlayerId::P1, PlayerButton::B),
+    ActionBinding::player(TOGGLE_AUDIO_PAUSE, PlayerId::P2, PlayerButton::B),
 ];
 
 struct PlayerSprites {
@@ -84,6 +88,9 @@ struct PlatformScene {
     gem: ItemId,
     gem_collected: bool,
     music_started: bool,
+    music_handle: Option<PlaybackHandle>,
+    loop_fixture_handle: Option<PlaybackHandle>,
+    audio_paused: bool,
     music_start_timer: Option<f32>,
     position: Vec2,
     velocity: Vec2,
@@ -162,7 +169,7 @@ impl Game for PlatformScene {
 
         ctx.renderer.create_text(
             TextInit::new(font, hud_layer)
-                .text("HUD: Move starts MP3; collect gem for loop")
+                .text("HUD: Move starts MP3; gem starts loop; P pauses")
                 .font_size_px(36)
                 .position(vec2(16.0, viewport.size.y as f32 - 32.0)),
         )?;
@@ -179,6 +186,9 @@ impl Game for PlatformScene {
             gem,
             gem_collected: false,
             music_started: false,
+            music_handle: None,
+            loop_fixture_handle: None,
+            audio_paused: false,
             music_start_timer: None,
             position: vec2(160.0, GROUND_TOP_Y),
             velocity: Vec2::ZERO,
@@ -207,12 +217,11 @@ impl Game for PlatformScene {
                 .music_start_timer
                 .is_some_and(|timer| timer >= AUDIO_START_DELAY_SECONDS)
         {
-            ctx.audio.play(
-                self.music,
-                PlayParams::default().volume(STREAMED_MUSIC_VOLUME).looped(),
-            )?;
-            self.music_started = true;
+            self.start_music(ctx.audio)?;
             self.music_start_timer = None;
+        }
+        if ctx.input.action(TOGGLE_AUDIO_PAUSE).pressed() {
+            self.toggle_audio_pause(ctx.audio)?;
         }
         self.velocity.x = horizontal * PLAYER_SPEED;
         if ctx.input.action(JUMP).pressed() && self.on_ground {
@@ -266,16 +275,68 @@ impl Game for PlatformScene {
             ctx.audio.play(self.coin_sound, PlayParams::default())?;
             let loop_region =
                 LoopRegion::seconds(LOOP_FIXTURE_INTRO_END_SECONDS..LOOP_FIXTURE_LOOP_END_SECONDS)?;
-            ctx.audio.play(
-                self.loop_fixture,
-                PlayParams::default()
-                    .volume(LOOP_FIXTURE_VOLUME)
-                    .loop_region(loop_region),
-            )?;
+            self.start_loop_fixture(ctx.audio, loop_region)?;
         }
 
         ctx.renderer
             .update_sprite(self.gem, SpriteMutation::new().rotation(self.time * 1.5))
+    }
+}
+
+impl PlatformScene {
+    fn start_music(&mut self, audio: &mut Audio) -> anyhow::Result<()> {
+        let handle = audio.play(
+            self.music,
+            PlayParams::default().volume(STREAMED_MUSIC_VOLUME).looped(),
+        )?;
+        if self.audio_paused {
+            audio.pause(handle)?;
+        }
+        self.music_started = true;
+        self.music_handle = Some(handle);
+        Ok(())
+    }
+
+    fn start_loop_fixture(
+        &mut self,
+        audio: &mut Audio,
+        loop_region: LoopRegion,
+    ) -> anyhow::Result<()> {
+        let handle = audio.play(
+            self.loop_fixture,
+            PlayParams::default()
+                .volume(LOOP_FIXTURE_VOLUME)
+                .loop_region(loop_region),
+        )?;
+        if self.audio_paused {
+            audio.pause(handle)?;
+        }
+        self.loop_fixture_handle = Some(handle);
+        Ok(())
+    }
+
+    fn toggle_audio_pause(&mut self, audio: &mut Audio) -> anyhow::Result<()> {
+        if self.music_handle.is_none() && self.loop_fixture_handle.is_none() {
+            return Ok(());
+        }
+
+        if self.audio_paused {
+            if let Some(handle) = self.music_handle {
+                audio.resume(handle)?;
+            }
+            if let Some(handle) = self.loop_fixture_handle {
+                audio.resume(handle)?;
+            }
+        } else {
+            if let Some(handle) = self.music_handle {
+                audio.pause(handle)?;
+            }
+            if let Some(handle) = self.loop_fixture_handle {
+                audio.pause(handle)?;
+            }
+        }
+        self.audio_paused = !self.audio_paused;
+        Ok(())
     }
 }
 

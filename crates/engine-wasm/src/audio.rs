@@ -6,28 +6,31 @@
 //! while buffer-backed sources can use temporary Blob URLs.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use engine_core::{
-    AudioBackend, BackendInstall, BackendPlay, BackendPlaybackId, BackendSoundId, PlayParams,
-    SoundPayload, StreamedAudioSource,
+    AudioBackend, BackendInstall, BackendPlay, BackendPlaybackEvent, BackendPlaybackId,
+    BackendResume, BackendSoundId, BackendStartGate, PlayParams, SoundPayload, StreamedAudioSource,
 };
 use js_sys::{Array, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{
-    AudioBuffer, AudioBufferSourceNode, AudioContext, Blob, BlobPropertyBag, GainNode,
-    HtmlAudioElement, Url,
-};
+use web_sys::{AudioBuffer, AudioContext, Blob, BlobPropertyBag, HtmlAudioElement, Url};
 
 use crate::browser::js_error;
 use crate::log_error;
+
+mod playback;
+mod transport_math;
+
+use playback::{WebAudioPlayback, WebAudioPlaybackCompletion};
 
 const MAX_PENDING_DECODE_JOBS: usize = 8;
 const MAX_PENDING_DECODE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_RESIDENT_DECODED_I16_BYTES: usize = 32 * 1024 * 1024;
 const MAX_INSTALL_COMPLETIONS_PER_PREPARE: usize = 8;
+const MAX_PLAYBACK_EVENTS_PER_PREPARE: usize = 8;
 const MAX_PENDING_MEDIA_INSTALLS: usize = 8;
 const MAX_STREAMED_SOUNDS: usize = 16;
 const MAX_STREAMED_BLOB_BYTES: usize = 16 * 1024 * 1024;
@@ -45,6 +48,7 @@ pub(crate) struct WebAudioBackend {
     sounds: HashMap<u64, WebAudioSound>,
     cancelled_sounds: HashSet<u64>,
     playbacks: HashMap<u64, WebAudioPlayback>,
+    playback_completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     next_playback_id: u64,
 }
 
@@ -64,6 +68,7 @@ impl WebAudioBackend {
             sounds: HashMap::new(),
             cancelled_sounds: HashSet::new(),
             playbacks: HashMap::new(),
+            playback_completions: Rc::new(RefCell::new(VecDeque::new())),
             next_playback_id: 1,
         })
     }
@@ -80,38 +85,10 @@ impl WebAudioBackend {
         buffer: &AudioBuffer,
         params: &PlayParams,
     ) -> anyhow::Result<BackendPlay> {
-        let source = self
-            .context
-            .create_buffer_source()
-            .map_err(|error| js_error("failed to create Web Audio source", error))?;
-        source.set_buffer(Some(buffer));
-        configure_source_looping(&source, buffer.duration(), params)?;
-        source.playback_rate().set_value(params.pitch.max(0.01));
-
-        let gain = self
-            .context
-            .create_gain()
-            .map_err(|error| js_error("failed to create Web Audio gain", error))?;
-        gain.gain().set_value(params.volume.max(0.0));
-        source
-            .connect_with_audio_node(&gain)
-            .map_err(|error| js_error("failed to connect Web Audio source", error))?;
-        gain.connect_with_audio_node(&self.context.destination())
-            .map_err(|error| js_error("failed to connect Web Audio gain", error))?;
-        source
-            .start()
-            .map_err(|error| js_error("failed to start Web Audio source", error))?;
-
         let id = self.next_playback_id;
         self.next_playback_id += 1;
-        self.playbacks.insert(
-            id,
-            WebAudioPlayback::Buffer {
-                source,
-                gain,
-                loop_region: params.loop_region,
-            },
-        );
+        let playback = WebAudioPlayback::buffer(self.context.clone(), buffer.clone(), params)?;
+        self.playbacks.insert(id, playback);
         Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
     }
 
@@ -132,8 +109,16 @@ impl WebAudioBackend {
 
         let id = self.next_playback_id;
         self.next_playback_id += 1;
-        self.playbacks
-            .insert(id, WebAudioPlayback::Media { element });
+        let playback = BackendPlaybackId::new(id);
+        self.playbacks.insert(
+            id,
+            WebAudioPlayback::media(
+                playback,
+                element,
+                params,
+                Rc::clone(&self.playback_completions),
+            ),
+        );
         Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
     }
 
@@ -283,6 +268,14 @@ impl WebAudioBackend {
 }
 
 impl AudioBackend for WebAudioBackend {
+    fn playback_start_gate(&self) -> BackendStartGate {
+        if self.unlocked.get() {
+            BackendStartGate::Open
+        } else {
+            BackendStartGate::Suppress
+        }
+    }
+
     fn install_sound(
         &mut self,
         sound_id: u64,
@@ -356,6 +349,23 @@ impl AudioBackend for WebAudioBackend {
         results
     }
 
+    fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
+        let mut completions = self.playback_completions.borrow_mut();
+        let mut events = Vec::with_capacity(completions.len().min(MAX_PLAYBACK_EVENTS_PER_PREPARE));
+        for completion in
+            (0..MAX_PLAYBACK_EVENTS_PER_PREPARE).filter_map(|_| completions.pop_front())
+        {
+            let raw = completion.playback.raw();
+            if let Some(playback) = self.playbacks.get_mut(&raw) {
+                let backend_playback = completion.playback;
+                if let Some(event) = playback.resolve_completion(completion) {
+                    events.push((backend_playback, event));
+                }
+            }
+        }
+        events
+    }
+
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
         if !self.unlocked.get() {
             return Ok(BackendPlay::Suppressed);
@@ -379,17 +389,33 @@ impl AudioBackend for WebAudioBackend {
 
     fn stop(&mut self, playback: BackendPlaybackId) {
         if let Some(playback) = self.playbacks.remove(&playback.raw()) {
-            match playback {
-                WebAudioPlayback::Buffer { source, .. } => {
-                    #[allow(deprecated)]
-                    let _ = source.stop_with_when(0.0);
-                }
-                WebAudioPlayback::Media { element } => {
-                    let _ = element.pause();
-                    element.set_current_time(0.0);
-                }
+            playback.stop();
+        }
+    }
+
+    fn pause(&mut self, playback: BackendPlaybackId) -> anyhow::Result<()> {
+        if let Some(playback) = self.playbacks.get_mut(&playback.raw()) {
+            playback.pause()?;
+        }
+        Ok(())
+    }
+
+    fn resume(
+        &mut self,
+        playback: BackendPlaybackId,
+        params: &PlayParams,
+    ) -> anyhow::Result<BackendResume> {
+        let raw = playback.raw();
+        let Some(playback) = self.playbacks.get_mut(&raw) else {
+            return Ok(BackendResume::Finished);
+        };
+        let result = playback.resume(params)?;
+        if matches!(result, BackendResume::Finished) {
+            if let Some(playback) = self.playbacks.remove(&raw) {
+                playback.stop();
             }
         }
+        Ok(result)
     }
 
     fn set_params(
@@ -397,24 +423,8 @@ impl AudioBackend for WebAudioBackend {
         playback: BackendPlaybackId,
         params: &PlayParams,
     ) -> anyhow::Result<()> {
-        if let Some(playback) = self.playbacks.get(&playback.raw()) {
-            match playback {
-                WebAudioPlayback::Buffer {
-                    source,
-                    gain,
-                    loop_region,
-                } => {
-                    gain.gain().set_value(params.volume.max(0.0));
-                    if loop_region.is_none() {
-                        source.set_loop(params.looping);
-                    }
-                    source.playback_rate().set_value(params.pitch.max(0.01));
-                }
-                WebAudioPlayback::Media { element } => {
-                    element.set_volume(params.volume.max(0.0) as f64);
-                    element.set_loop(params.looping);
-                }
-            }
+        if let Some(playback) = self.playbacks.get_mut(&playback.raw()) {
+            playback.set_params(params)?;
         }
         Ok(())
     }
@@ -473,17 +483,6 @@ impl Drop for WebStreamedSound {
             }
         }
     }
-}
-
-enum WebAudioPlayback {
-    Buffer {
-        source: AudioBufferSourceNode,
-        gain: GainNode,
-        loop_region: Option<engine_core::LoopRegion>,
-    },
-    Media {
-        element: HtmlAudioElement,
-    },
 }
 
 struct WebAudioDecodeCompletion {
@@ -559,41 +558,6 @@ fn pcm_i16_bytes(pcm: &engine_core::DecodedPcm) -> usize {
 fn audio_buffer_i16_bytes(buffer: &AudioBuffer) -> usize {
     buffer.length().saturating_mul(buffer.number_of_channels()) as usize
         * std::mem::size_of::<i16>()
-}
-
-fn configure_source_looping(
-    source: &AudioBufferSourceNode,
-    duration_seconds: f64,
-    params: &PlayParams,
-) -> anyhow::Result<()> {
-    let Some(region) = params.loop_region else {
-        source.set_loop(params.looping);
-        return Ok(());
-    };
-
-    let (start, end) = validate_loop_region_duration(region, duration_seconds)?;
-
-    source.set_loop(true);
-    source.set_loop_start(start);
-    source.set_loop_end(end);
-    Ok(())
-}
-
-fn validate_loop_region_duration(
-    region: engine_core::LoopRegion,
-    duration_seconds: f64,
-) -> anyhow::Result<(f64, f64)> {
-    let start = region.start_seconds() as f64;
-    let end = region.end_seconds() as f64;
-    if start >= duration_seconds || end > duration_seconds {
-        anyhow::bail!(
-            "loop region {:.3}..{:.3}s exceeds resident sound duration {:.3}s",
-            start,
-            end,
-            duration_seconds
-        );
-    }
-    Ok((start, end))
 }
 
 fn create_streamed_sound(
@@ -676,26 +640,5 @@ mod tests {
     fn checked_resource_total_rejects_overflow() {
         let error = checked_resource_total(usize::MAX, 1, usize::MAX, "bytes").unwrap_err();
         assert!(error.contains("overflowed"));
-    }
-
-    #[test]
-    fn validates_loop_region_against_resident_duration() {
-        let region = engine_core::LoopRegion::seconds(0.05..0.24).unwrap();
-        assert_eq!(
-            validate_loop_region_duration(region, 0.277).unwrap(),
-            (0.05000000074505806, 0.23999999463558197)
-        );
-
-        let start_past_duration = engine_core::LoopRegion::seconds(0.3..0.4).unwrap();
-        let error = validate_loop_region_duration(start_past_duration, 0.277).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("exceeds resident sound duration"));
-
-        let end_past_duration = engine_core::LoopRegion::seconds(0.05..0.4).unwrap();
-        let error = validate_loop_region_duration(end_past_duration, 0.277).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("exceeds resident sound duration"));
     }
 }

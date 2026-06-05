@@ -117,6 +117,10 @@ impl SpyAudioBackend {
 }
 
 impl AudioBackend for SpyAudioBackend {
+    fn playback_start_gate(&self) -> BackendStartGate {
+        BackendStartGate::Open
+    }
+
     fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
         Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
     }
@@ -127,6 +131,18 @@ impl AudioBackend for SpyAudioBackend {
         Ok(BackendPlay::Started(BackendPlaybackId::new(
             self.next_playback_id,
         )))
+    }
+
+    fn pause(&mut self, _playback: BackendPlaybackId) -> Result<()> {
+        Ok(())
+    }
+
+    fn resume(
+        &mut self,
+        _playback: BackendPlaybackId,
+        _params: &PlayParams,
+    ) -> Result<BackendResume> {
+        Ok(BackendResume::Resumed)
     }
 }
 

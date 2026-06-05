@@ -23,9 +23,10 @@ mod transform;
 
 pub use assets::Assets;
 pub use audio::{
-    Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay, BackendPlaybackId,
-    BackendSoundId, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle, Sound, SoundData,
-    SoundPayload, StreamedAudioSource,
+    Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay,
+    BackendPlaybackEvent, BackendPlaybackId, BackendResume, BackendSoundId, BackendStartGate,
+    DecodedPcm, LoopRegion, PlayParams, PlaybackHandle, Sound, SoundData, SoundPayload,
+    StreamedAudioSource,
 };
 pub use effects::HostEffect;
 pub(crate) use font::FontPayload;
