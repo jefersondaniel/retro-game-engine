@@ -5,7 +5,7 @@
 //! path-backed MP3 music can play without `decodeAudioData` whole-file decode,
 //! while buffer-backed sources can use temporary Blob URLs.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -14,17 +14,19 @@ use engine_core::{
     BackendResume, BackendSoundId, BackendStartGate, PlayParams, SoundPayload, StreamedAudioSource,
 };
 use js_sys::{Array, Uint8Array};
-use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{AudioBuffer, AudioContext, Blob, BlobPropertyBag, HtmlAudioElement, Url};
 
 use crate::browser::js_error;
-use crate::log_error;
+use crate::diagnostics::Diagnostics;
 
 mod playback;
 mod transport_math;
+mod unlock;
 
 use playback::{WebAudioPlayback, WebAudioPlaybackCompletion};
+pub(crate) use unlock::WebAudioUnlock;
 
 const MAX_PENDING_DECODE_JOBS: usize = 8;
 const MAX_PENDING_DECODE_BYTES: usize = 16 * 1024 * 1024;
@@ -38,7 +40,8 @@ const MEDIA_READY_STATE_HAVE_METADATA: u16 = 1;
 
 pub(crate) struct WebAudioBackend {
     context: AudioContext,
-    unlocked: Rc<Cell<bool>>,
+    unlock: WebAudioUnlock,
+    diagnostics: Diagnostics,
     decode_completions: Rc<RefCell<Vec<WebAudioDecodeCompletion>>>,
     pending_decodes: HashMap<u64, usize>,
     pending_decode_bytes: usize,
@@ -53,12 +56,14 @@ pub(crate) struct WebAudioBackend {
 }
 
 impl WebAudioBackend {
-    pub(crate) fn new() -> anyhow::Result<Self> {
+    pub(crate) fn new(diagnostics: Diagnostics) -> anyhow::Result<Self> {
         let context = AudioContext::new()
             .map_err(|error| js_error("failed to create Web Audio context", error))?;
+        let unlock = WebAudioUnlock::new(context.clone(), diagnostics.clone());
         Ok(Self {
             context,
-            unlocked: Rc::new(Cell::new(false)),
+            unlock,
+            diagnostics,
             decode_completions: Rc::new(RefCell::new(Vec::new())),
             pending_decodes: HashMap::new(),
             pending_decode_bytes: 0,
@@ -74,10 +79,7 @@ impl WebAudioBackend {
     }
 
     pub(crate) fn unlock_handle(&self) -> WebAudioUnlock {
-        WebAudioUnlock {
-            context: self.context.clone(),
-            unlocked: Rc::clone(&self.unlocked),
-        }
+        self.unlock.clone()
     }
 
     fn play_buffer(
@@ -97,9 +99,7 @@ impl WebAudioBackend {
             .map_err(|error| js_error("failed to create streamed audio element", error))?;
         element.set_preload("auto");
         if params.loop_region.is_some() {
-            log_warning(
-                "wasm streamed audio ignores loop regions; falling back to whole-file looping",
-            );
+            self.diagnostics.streamed_loop_region_ignored();
         }
         element.set_loop(params.looping);
         element.set_volume(params.volume.max(0.0) as f64);
@@ -117,6 +117,7 @@ impl WebAudioBackend {
                 element,
                 params,
                 Rc::clone(&self.playback_completions),
+                self.diagnostics.clone(),
             ),
         );
         Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
@@ -194,7 +195,7 @@ impl WebAudioBackend {
                 "WebAudio streamed sound budget is full for sound #{sound_id} ({mime}); max streamed sounds: {MAX_STREAMED_SOUNDS}"
             );
         }
-        let streamed = create_streamed_sound(source, mime)?;
+        let streamed = create_streamed_sound(source, mime, self.diagnostics.clone())?;
         let element = HtmlAudioElement::new_with_src(&streamed.url)
             .map_err(|error| js_error("failed to create streamed audio preload element", error))?;
         element.set_preload("auto");
@@ -238,9 +239,8 @@ impl WebAudioBackend {
                 }
                 Err(error) => {
                     drop(pending);
-                    log_error(&format!(
-                        "failed to install streamed audio #{sound_id}: {error}"
-                    ));
+                    self.diagnostics
+                        .streamed_audio_install_failed(sound_id, &error);
                     results.push((sound_id, Err(error)));
                 }
             }
@@ -269,11 +269,7 @@ impl WebAudioBackend {
 
 impl AudioBackend for WebAudioBackend {
     fn playback_start_gate(&self) -> BackendStartGate {
-        if self.unlocked.get() {
-            BackendStartGate::Open
-        } else {
-            BackendStartGate::Suppress
-        }
+        self.unlock.playback_start_gate()
     }
 
     fn install_sound(
@@ -336,10 +332,8 @@ impl AudioBackend for WebAudioBackend {
                     }
                 }
                 Err(error) => {
-                    log_error(&format!(
-                        "failed to decode Web Audio sound #{}: {error}",
-                        completion.sound_id
-                    ));
+                    self.diagnostics
+                        .web_audio_decode_failed(completion.sound_id, &error);
                     (completion.sound_id, Err(error))
                 }
             });
@@ -367,7 +361,8 @@ impl AudioBackend for WebAudioBackend {
     }
 
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
-        if !self.unlocked.get() {
+        if !self.unlock.is_unlocked() {
+            self.unlock.playback_start_gate();
             return Ok(BackendPlay::Suppressed);
         }
 
@@ -448,6 +443,7 @@ enum WebAudioSound {
 struct WebStreamedSound {
     url: String,
     object_url: Option<String>,
+    diagnostics: Diagnostics,
 }
 
 struct PendingMediaInstall {
@@ -477,9 +473,7 @@ impl Drop for WebStreamedSound {
     fn drop(&mut self) {
         if let Some(url) = &self.object_url {
             if let Err(error) = Url::revoke_object_url(url) {
-                log_error(&format!(
-                    "failed to revoke streamed audio Blob URL: {error:?}"
-                ));
+                self.diagnostics.streamed_blob_revoke_failed(error);
             }
         }
     }
@@ -488,31 +482,6 @@ impl Drop for WebStreamedSound {
 struct WebAudioDecodeCompletion {
     sound_id: u64,
     result: std::result::Result<AudioBuffer, String>,
-}
-
-#[derive(Clone)]
-pub(crate) struct WebAudioUnlock {
-    context: AudioContext,
-    unlocked: Rc<Cell<bool>>,
-}
-
-impl WebAudioUnlock {
-    pub(crate) fn resume(&self) {
-        if self.unlocked.get() {
-            return;
-        }
-        let context = self.context.clone();
-        let unlocked = Rc::clone(&self.unlocked);
-        spawn_local(async move {
-            match context.resume() {
-                Ok(promise) => match JsFuture::from(promise).await {
-                    Ok(_) => unlocked.set(true),
-                    Err(error) => log_error(&format!("failed to resume Web Audio: {error:?}")),
-                },
-                Err(error) => log_error(&format!("failed to request Web Audio resume: {error:?}")),
-            }
-        });
-    }
 }
 
 async fn decode_web_audio_buffer(
@@ -563,25 +532,24 @@ fn audio_buffer_i16_bytes(buffer: &AudioBuffer) -> usize {
 fn create_streamed_sound(
     source: &StreamedAudioSource,
     mime: &'static str,
+    diagnostics: Diagnostics,
 ) -> anyhow::Result<WebStreamedSound> {
     let streamed = match source {
         StreamedAudioSource::Url(url) => WebStreamedSound {
             url: url.clone(),
             object_url: None,
+            diagnostics,
         },
         StreamedAudioSource::Bytes(bytes) => {
             let url = create_blob_url(bytes, mime)?;
             WebStreamedSound {
                 url: url.clone(),
                 object_url: Some(url),
+                diagnostics,
             }
         }
     };
     Ok(streamed)
-}
-
-fn log_warning(message: &str) {
-    web_sys::console::warn_1(&JsValue::from_str(message));
 }
 
 fn create_blob_url(bytes: &[u8], mime: &'static str) -> anyhow::Result<String> {

@@ -62,6 +62,21 @@ pub(crate) struct BrowserInput {
     _listeners: Vec<Closure<dyn FnMut(Event)>>,
 }
 
+#[derive(Clone)]
+pub(crate) struct BrowserInputLifecycleHandle {
+    state: Rc<RefCell<BrowserInputState>>,
+    canvas: HtmlCanvasElement,
+}
+
+impl BrowserInputLifecycleHandle {
+    pub(crate) fn release_held_inputs(&self) {
+        let active_pointer_id = self.state.borrow_mut().invalidate_held_inputs();
+        if let Some(pointer_id) = active_pointer_id {
+            let _ = self.canvas.release_pointer_capture(pointer_id);
+        }
+    }
+}
+
 impl BrowserInput {
     pub(crate) fn new(
         canvas: &HtmlCanvasElement,
@@ -196,23 +211,6 @@ impl BrowserInput {
             })?);
         }
 
-        listeners.push(add_event_listener(&target, "blur", {
-            let state = Rc::clone(&state);
-            move |_| state.borrow_mut().invalidate_held_inputs()
-        })?);
-
-        if let Some(document) = web_sys::window().and_then(|window| window.document()) {
-            let document_target: EventTarget = document.clone().unchecked_into();
-            listeners.push(add_event_listener(&document_target, "visibilitychange", {
-                let state = Rc::clone(&state);
-                move |_| {
-                    if document.hidden() {
-                        state.borrow_mut().invalidate_held_inputs();
-                    }
-                }
-            })?);
-        }
-
         if let Some(window) = web_sys::window() {
             let window_target: EventTarget = window.unchecked_into();
             for event_name in GAMEPAD_CONNECTION_EVENTS {
@@ -240,6 +238,16 @@ impl BrowserInput {
 
     pub(crate) fn set_viewport(&mut self, viewport: ViewportConfig) {
         self.state.borrow_mut().set_viewport(viewport);
+    }
+
+    pub(crate) fn lifecycle_handle(
+        &self,
+        canvas: &HtmlCanvasElement,
+    ) -> BrowserInputLifecycleHandle {
+        BrowserInputLifecycleHandle {
+            state: Rc::clone(&self.state),
+            canvas: canvas.clone(),
+        }
     }
 }
 
@@ -418,7 +426,8 @@ impl BrowserInputState {
         self.keyboard.handle_key_up(key)
     }
 
-    fn invalidate_held_inputs(&mut self) {
+    fn invalidate_held_inputs(&mut self) -> Option<i32> {
+        let active_pointer_id = self.active_pointer_id;
         self.keyboard.invalidate_held_keys();
         self.gamepad.invalidate_current();
         self.pointer_down = false;
@@ -426,6 +435,7 @@ impl BrowserInputState {
         self.raw_pointer_position = None;
         self.pointer_position = None;
         self.active_pointer_id = None;
+        active_pointer_id
     }
 
     fn set_viewport(&mut self, viewport: ViewportConfig) {

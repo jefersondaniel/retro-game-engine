@@ -14,7 +14,7 @@ use web_sys::{AudioBuffer, AudioBufferSourceNode, AudioContext, GainNode, HtmlAu
 
 use super::transport_math::{accumulate_elapsed_offset, normalize_resume_offset, ResumeOffset};
 use crate::browser::js_error;
-use crate::log_error;
+use crate::diagnostics::Diagnostics;
 
 pub(super) enum WebAudioPlayback {
     Buffer(BufferPlayback),
@@ -37,6 +37,7 @@ impl WebAudioPlayback {
         element: HtmlAudioElement,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
+        diagnostics: Diagnostics,
     ) -> Self {
         element.set_loop(params.looping);
         element.set_volume(params.volume.max(0.0) as f64);
@@ -46,6 +47,7 @@ impl WebAudioPlayback {
             generation: 0,
             resume_pending: false,
             completions,
+            diagnostics,
         })
     }
 
@@ -232,6 +234,7 @@ pub(super) struct MediaPlayback {
     generation: u64,
     resume_pending: bool,
     completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
+    diagnostics: Diagnostics,
 }
 
 impl MediaPlayback {
@@ -257,6 +260,7 @@ impl MediaPlayback {
         let generation = self.generation;
         let playback = self.playback;
         let completions = Rc::clone(&self.completions);
+        let diagnostics = self.diagnostics.clone();
         let promise = self
             .element
             .play()
@@ -266,9 +270,11 @@ impl MediaPlayback {
             let event = match JsFuture::from(promise).await {
                 Ok(_) => BackendPlaybackEvent::ResumeCompleted,
                 Err(error) => {
-                    let error = format!("streamed audio resume failed: {error:?}");
-                    log_error(&error);
-                    BackendPlaybackEvent::ResumeFailed(error)
+                    let detail = format!("{error:?}");
+                    diagnostics.streamed_audio_resume_failed(&detail);
+                    BackendPlaybackEvent::ResumeFailed(format!(
+                        "streamed audio resume failed: {detail}"
+                    ))
                 }
             };
             completions

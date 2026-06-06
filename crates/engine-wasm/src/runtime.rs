@@ -23,12 +23,14 @@ use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
     set_document_title, CanvasOutputListeners, CanvasOutputState,
 };
+use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
+use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
 use crate::loader::spawn_load;
-use crate::log_error;
 use crate::webgl::BrowserGl;
 
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
+    let diagnostics = Diagnostics::new();
     let config = G::config();
     let input_config = config.input.validate()?;
     let size = normalize_size(config.internal_resolution);
@@ -57,7 +59,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         backend_caps,
         ..RendererConfig::default()
     })?;
-    let web_audio = WebAudioBackend::new()?;
+    let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
     let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
     let mut input_collector = BrowserInput::new(
@@ -69,6 +71,13 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         Rc::clone(&output_state),
         audio_unlock,
         &input_config,
+    )?;
+    let frame_clock = FrameClock::new();
+    let lifecycle_listeners = install_lifecycle_listeners(
+        &canvas,
+        input_collector.lifecycle_handle(&canvas),
+        frame_clock.reset_handle(),
+        diagnostics.clone(),
     )?;
     let input_resolver = InputResolver::new(&input_config);
     let raw_input = SampledInputs::empty_for_host_config(&input_config);
@@ -106,10 +115,12 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         canvas,
         output_state,
         _output_listeners: output_listeners,
+        _lifecycle_listeners: lifecycle_listeners,
         presentation_size: size,
         frame: 0,
-        last_timestamp_ms: None,
+        frame_clock,
         stopped: false,
+        diagnostics,
     }));
 
     start_animation_loop(runtime)?;
@@ -134,10 +145,12 @@ struct WasmRuntime<G: Game> {
     canvas: web_sys::HtmlCanvasElement,
     output_state: Rc<RefCell<CanvasOutputState>>,
     _output_listeners: CanvasOutputListeners,
+    _lifecycle_listeners: LifecycleListeners,
     presentation_size: UVec2,
     frame: u64,
-    last_timestamp_ms: Option<f64>,
+    frame_clock: FrameClock,
     stopped: bool,
+    diagnostics: Diagnostics,
 }
 
 impl<G: Game> WasmRuntime<G> {
@@ -146,11 +159,8 @@ impl<G: Game> WasmRuntime<G> {
             return Ok(());
         }
 
-        let dt = self
-            .last_timestamp_ms
-            .map(|last| Duration::from_secs_f64(((timestamp_ms - last) / 1000.0).max(0.0)))
-            .unwrap_or(Duration::ZERO);
-        self.last_timestamp_ms = Some(timestamp_ms);
+        self.diagnostics.begin_frame();
+        let dt = self.frame_clock.advance(timestamp_ms);
         self.host_effects.clear();
         self.output_state
             .borrow_mut()
@@ -202,6 +212,7 @@ impl<G: Game> WasmRuntime<G> {
                     request,
                     self.asset_completions.clone(),
                     self.dependency_requester.clone(),
+                    self.diagnostics.clone(),
                 ),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => return,
@@ -219,10 +230,10 @@ impl<G: Game> WasmRuntime<G> {
                 }
                 HostEffect::SetWindowTitle(title) => {
                     if let Err(error) = set_document_title(title) {
-                        log_error(&format!("failed to set window title: {error:#}"));
+                        self.diagnostics.window_title_failed(&error);
                     }
                 }
-                HostEffect::ReportError(message) => log_error(message),
+                HostEffect::ReportError(message) => self.diagnostics.host_report_error(message),
                 HostEffect::RequestGraphicsReset => {
                     requested_graphics_reset = true;
                 }
@@ -237,9 +248,7 @@ impl<G: Game> WasmRuntime<G> {
                     .borrow_mut()
                     .request_presentation_size(&self.canvas, size)
                 {
-                    log_error(&format!(
-                        "failed to set canvas presentation size: {error:#}"
-                    ));
+                    self.diagnostics.canvas_size_failed(&error);
                 } else {
                     self.presentation_size = size;
                 }
@@ -276,7 +285,7 @@ fn start_animation_loop<G: Game>(runtime: Rc<RefCell<WasmRuntime<G>>>) -> anyhow
             match runtime.tick(timestamp_ms) {
                 Ok(()) => !runtime.stopped,
                 Err(error) => {
-                    log_error(&format!("engine wasm frame failed: {error:#}"));
+                    runtime.diagnostics.frame_failed(&error);
                     runtime.stopped = true;
                     false
                 }
@@ -286,7 +295,7 @@ fn start_animation_loop<G: Game>(runtime: Rc<RefCell<WasmRuntime<G>>>) -> anyhow
         if should_continue {
             if let Some(callback) = callback_cell_for_closure.borrow().as_ref() {
                 if let Err(error) = request_animation_frame(callback) {
-                    log_error(&format!("requestAnimationFrame failed: {error:#}"));
+                    runtime.borrow().diagnostics.raf_failed(&error);
                 }
             }
         }

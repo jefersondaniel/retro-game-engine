@@ -11,7 +11,9 @@ use engine_core::Game;
 mod allocation_counter;
 mod audio;
 mod browser;
+mod diagnostics;
 mod input;
+mod lifecycle;
 mod loader;
 mod runtime;
 mod webgl;
@@ -32,7 +34,7 @@ macro_rules! export_start {
         #[wasm_bindgen::prelude::wasm_bindgen(start)]
         pub fn __engine_start() {
             if let Err(error) = $crate::run::<$game>() {
-                $crate::log_error(&format!("engine wasm startup failed: {error:#}"));
+                $crate::__engine_wasm_log_error(&format!("engine wasm startup failed: {error:#}"));
                 panic!("engine wasm startup failed: {error:#}");
             }
         }
@@ -46,10 +48,11 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
 
 fn install_panic_hook() {
     std::panic::set_hook(Box::new(|info| {
-        log_error(&format!("engine wasm panic: {info}"));
+        diagnostics::Diagnostics::new().panic(info);
     }));
 }
 
-pub fn log_error(message: &str) {
-    web_sys::console::error_1(&message.into());
+#[doc(hidden)]
+pub fn __engine_wasm_log_error(message: &str) {
+    diagnostics::Diagnostics::shell_init_failed(message);
 }

@@ -258,7 +258,7 @@ pub enum HostEffect {
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host UI/log and is not fatal unless paired with `RequestQuit`. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
 
 `RequestOutputSize` is interpreted per host:
 
@@ -272,6 +272,8 @@ Host effects are one-shot requests emitted during `frame(ctx)` and applied by th
 The host runner owns the outer loop, input sampling, filesystem, audio output, and graphics context. The game owns progression and emits effects/requests through `ctx`.
 
 Resources can be created and used in the same `frame(ctx)` call. `ctx.assets.load_image(path)` returns an `Image` handle you may immediately pass to `ctx.renderer.create_sprite(...)` — the sprite renders nothing until the image's bytes arrive (typically a frame or two later); after that it draws normally. `ctx.assets.load_audio(path)` returns a `Sound` handle you may immediately pass to `ctx.audio.play(sound, params)?` — the voice is queued and starts producing audio as soon as the active audio backend has installed the loader's payload. There is no deferred-creation rule and no framework-enforced readiness gate. (Strict-mode games — fighting / rhythm — may impose their own gate before allowing in-game `play()` calls; see *Audio Contract → Strict-mode note*.)
+
+On wasm, browser diagnostics are console-first. Startup failures, frame errors, `HostEffect::ReportError`, asset fetch/decode failures, WebAudio unlock transitions, and shell import failures are written to the browser developer console with bounded flood limiting. The engine does not add a DOM error overlay, public diagnostics callback, or game-facing wasm logging API; games that need in-game error presentation own that UI and can also emit portable `HostEffect::ReportError` messages.
 
 The split is deliberate: **`Assets` owns I/O** (path → handle), **`Renderer` owns the runtime graph** (handle + init → drawable item), **`Audio` owns the playback API and voice state** (handle + params → playing voice), while the selected `AudioBackend` owns mixing / decode. Adding a new asset kind only touches `Assets`; changing how sprites batch only touches `Renderer`.
 
@@ -295,6 +297,8 @@ let raw_sff: BinaryAsset = ctx.assets.load_binary("chars/kfm/kfm.sff");
 
 The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; WAV installs as resident PCM, OGG installs as resident encoded audio for browser decode on wasm, and wasm path-backed MP3 installs as streamed browser media. Future software-mixer work owns Rust OGG PCM decode and non-wasm streamed compressed music. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
 
+The wasm host runner includes request id, path, route/asset kind, URL/status where available, and an action hint in asset fetch/decode diagnostics. The common `404` hint is to serve the workspace root, not only `examples/wasm/`, so root-relative example asset paths resolve. These diagnostics do not change submit-and-forget loading: failed handles still settle through existing status/error APIs and `Game::frame` does not block on I/O or parsing.
+
 Each built-in handle is a cheap `Copy` key into a centralized store holding the loaded value:
 
 ```rust
@@ -310,7 +314,7 @@ Handles are typed: built-in `Sound`, `Image`, and `Font` are thin newtypes over 
 
 The game typically does not check the state — it just uses the handle:
 
-- `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload. On a `Failed` sound it is a silent no-op.
+- `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, playback is suppressed instead of queued; interact with the page/canvas and trigger `play` again after unlock. On a `Failed` sound it is a silent no-op.
 - `ctx.renderer.create_sprite(SpriteSource::Image(bg), …)` on a pending image creates the sprite immediately; the renderer skips drawing it until the image is ready, then draws normally.
 
 For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, and one-shot `ctx.assets.take_binary(binary)?`.
@@ -557,7 +561,7 @@ Audio uses a retained, direct-call model with store-backed `Sound` handles. The 
 **Audio backend is host-runner-side.** `Audio` is constructed off-frame as `Audio::new(Box::new(SomeBackend::new(...)))`. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backend is wasm; the software-mixer backend described here is the contract for future native, mobile, and libretro runtime work:
 
 - **Future software mixer** — software mixer in framework Rust code for native / libretro / mobile. It must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; streamed compressed music refill is a deferred extension. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. Output will be host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`.
-- **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). Resident pause/resume recreates one-shot `AudioBufferSourceNode`s from preserved logical offsets; streamed pause/resume uses `HTMLMediaElement.pause()` / `play()` and resolves asynchronous resume promises through backend playback events. `Audio::fill` is a no-op — the browser owns output. Default for wasm.
+- **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). Resident pause/resume recreates one-shot `AudioBufferSourceNode`s from preserved logical offsets; streamed pause/resume uses `HTMLMediaElement.pause()` / `play()` and resolves asynchronous resume promises through backend playback events. Browser audio starts locked on many browsers; the wasm backend suppresses playback requested before unlock, logs an actionable console diagnostic, and does not queue those old requests for a later burst. Authors should trigger the sound action again after the page/canvas receives a user gesture and WebAudio unlock succeeds. `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
 `WebAudioBackend` uses backend-internal caps for pending `decodeAudioData` jobs, pending encoded bytes, accepted decoded resident bytes, pending media installs, streamed sounds, Blob-backed stream size, and per-frame install completions. These protect browser memory and frame time without adding game-facing configuration knobs.
 
@@ -676,13 +680,15 @@ Use `Audio::unload_sound(sound)` to explicitly remove a built-in sound resource.
 
 #### Play-on-loading semantics
 
-`audio.play(sound, params)?` returns a `PlaybackHandle`. It does not fail because of the sound's load state; the voice's behavior depends on that state at the moment of the call:
+`audio.play(sound, params)?` returns a `PlaybackHandle`. It does not fail because of the sound's load state; the voice's behavior depends on that state at the moment of the call and on whether the active backend's start gate accepts playback:
 
 | State at `play()`        | Voice behavior                                                                  |
 |--------------------------|---------------------------------------------------------------------------------|
 | `Ready`                  | Voice starts producing audio on the next mix block (or the next browser graph tick on `WebAudioBackend`). |
 | `Loading` / `Installing` | Voice is queued. The voice starts once `is_ready()` flips. For sounds loaded through `Assets`, that means fetch + parse/decode + backend install have all finished. For direct `create_sound` async payloads, that means the backend install has completed. The handle is valid throughout. |
 | `Failed(err)`            | Voice is a no-op (silent, finishes immediately). Diagnostic available via `Sound::error()`. |
+
+The table above assumes the backend start gate is open. On wasm before WebAudio unlock, the backend suppresses `play()` before retaining a voice: the returned `PlaybackHandle` is accepted for API consistency, but it is effectively finished/no-op and will not start later. The console reports that pre-unlock sounds are suppressed and not queued. Trigger `play()` again after a user gesture unlocks WebAudio.
 
 `pause`, `resume`, `stop`, and `set_params` are accepted at any state. A `pause()` on a queued voice gates backend start until `resume(handle)?` clears the pause; if the sound is already ready, resume starts the queued voice through the normal backend path. A `stop()` on a queued voice cancels it before it ever produces audio.
 
@@ -727,7 +733,7 @@ impl MyGame {
 
 #### Readiness invariant
 
-`Sound::is_ready()` returns `true` **iff the active backend has an installed sound ready for playback.** For sounds loaded through `Assets`, readiness requires fetch + parse/decode + install through `Loader::load` → `Assets::prepare` → `Audio::prepare`. For direct `create_sound(Pcm)`, readiness is immediate; for direct accepted async payloads, readiness flips when `Audio::prepare` observes backend completion. `play()` itself never decodes and never installs. A `play()` on a not-yet-ready sound queues a voice; the queued voice starts once readiness flips. **`Sound::is_ready()` is the only authoritative readiness check.**
+`Sound::is_ready()` returns `true` **iff the active backend has an installed sound ready for playback.** For sounds loaded through `Assets`, readiness requires fetch + parse/decode + install through `Loader::load` → `Assets::prepare` → `Audio::prepare`. For direct `create_sound(Pcm)`, readiness is immediate; for direct accepted async payloads, readiness flips when `Audio::prepare` observes backend completion. `play()` itself never decodes and never installs. A `play()` on a not-yet-ready sound queues a voice only when the backend start gate is open; wasm pre-unlock playback is suppressed and must be triggered again after unlock. **`Sound::is_ready()` is the only authoritative readiness check.**
 
 Install behavior depends on the payload and the active backend:
 
@@ -2541,6 +2547,15 @@ still teach `InputConfig`, optional `ActionBinding`, and `ctx.input.players()`
 rather than host-controller internals. Native, mobile, and libretro currently
 compile portable game configs but remain runtime input seams until their host
 loops are implemented.
+
+Browser lifecycle is release-only from game code's perspective. Canvas blur,
+window blur, hidden tabs, and `pagehide` clear held keyboard, pointer, and
+gamepad state so controls do not stick; the next sampled input reports one
+release edge and then settles to idle. Hidden/pagehide also resets the next
+delivered `FrameContext::dt` to `Duration::ZERO` so a hidden-tab delay is not
+delivered as one large simulation step. RAF scheduling, loading, and WebAudio
+remain browser/host-owned; the engine does not add a focus callback, pause
+callback, or wasm-only state for games to branch on.
 
 ```rust
 const KEYS: &[KeyboardBinding] = &[

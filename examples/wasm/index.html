@@ -27,9 +27,14 @@
   </head>
   <body>
     <script type="module">
-      import init from "./target/wasm_example.js";
-
-      init();
+      import("./target/wasm_example.js")
+        .then(({ default: init }) => init())
+        .catch((error) => {
+          console.error(
+            "Failed to start the wasm example. Build an example with `wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example ...` so examples/wasm/target/wasm_example.js exists, serve the workspace root, then reload.",
+            error,
+          );
+        });
     </script>
   </body>
 </html>
