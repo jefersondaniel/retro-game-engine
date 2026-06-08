@@ -34,7 +34,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let diagnostics = Diagnostics::new();
     let config = G::config();
     let input_config = config.input.validate()?;
-    let size = normalize_size(config.internal_resolution);
+    let size = validate_internal_resolution(config.internal_resolution)?;
     let canvas = canvas(config.title, size)?;
     let gl = BrowserGl::new(&canvas)?;
     let output_state = Rc::new(RefCell::new(CanvasOutputState::new(
@@ -126,6 +126,17 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
 
     start_animation_loop(runtime)?;
     Ok(())
+}
+
+fn validate_internal_resolution(size: UVec2) -> anyhow::Result<UVec2> {
+    if size.x == 0 || size.y == 0 {
+        anyhow::bail!(
+            "game internal resolution must be non-zero, got {}x{}",
+            size.x,
+            size.y
+        );
+    }
+    Ok(size)
 }
 
 struct WasmRuntime<G: Game> {
@@ -353,4 +364,16 @@ fn start_animation_loop<G: Game>(runtime: Rc<RefCell<WasmRuntime<G>>>) -> anyhow
     // The browser owns the frame loop after `run` returns. Keep the closure alive.
     let _ = Rc::into_raw(callback_cell);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal_resolution_rejects_zero_axes() {
+        assert!(validate_internal_resolution(UVec2::new(320, 240)).is_ok());
+        assert!(validate_internal_resolution(UVec2::new(0, 240)).is_err());
+        assert!(validate_internal_resolution(UVec2::new(320, 0)).is_err());
+    }
 }

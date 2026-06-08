@@ -79,12 +79,8 @@ impl PlaybackRegistry {
     }
 
     pub(super) fn mark_sound_ready_candidates(&mut self, sound_id: u64) {
-        let Some(handles) = self.queued_by_sound.remove(&sound_id) else {
-            return;
-        };
+        let handles = self.take_waiting_playbacks_for_sound(sound_id);
         for handle in handles {
-            self.queued_waiting_set.remove(&handle);
-            self.queued_entry_by_handle.remove(&handle);
             if !matches!(
                 self.instances.get(&handle).map(|playback| playback.state),
                 Some(PlaybackState::Queued { paused: false })
@@ -93,6 +89,20 @@ impl PlaybackRegistry {
             }
             self.mark_start_candidate(handle);
         }
+    }
+
+    pub(super) fn take_waiting_playbacks_for_sound(
+        &mut self,
+        sound_id: u64,
+    ) -> Vec<PlaybackHandle> {
+        let Some(handles) = self.queued_by_sound.remove(&sound_id) else {
+            return Vec::new();
+        };
+        for handle in &handles {
+            self.queued_waiting_set.remove(handle);
+            self.queued_entry_by_handle.remove(handle);
+        }
+        handles
     }
 
     pub(super) fn mark_start_candidate(&mut self, handle: PlaybackHandle) {

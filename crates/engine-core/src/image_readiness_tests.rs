@@ -23,6 +23,19 @@ fn complete_image_load(
 }
 
 #[test]
+fn rgba8_rejects_zero_dimensions_and_overflow() {
+    let zero_width = ImageData::rgba8(0, 1, Vec::new()).expect_err("zero width should fail");
+    assert!(zero_width.to_string().contains("non-zero"));
+
+    let zero_height = ImageData::rgba8(1, 0, Vec::new()).expect_err("zero height should fail");
+    assert!(zero_height.to_string().contains("non-zero"));
+
+    let overflow = ImageData::rgba8(u32::MAX, u32::MAX, Vec::new())
+        .expect_err("overflowing dimensions should fail");
+    assert!(overflow.to_string().contains("overflows"));
+}
+
+#[test]
 fn image_becomes_ready_without_retained_renderer_reference() -> Result<()> {
     let mut assets = Assets::new();
     let mut renderer = Renderer::new(RendererConfig::default())?;

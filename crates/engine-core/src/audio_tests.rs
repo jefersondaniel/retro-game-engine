@@ -127,6 +127,23 @@ fn loop_region_seconds_validates_and_reports_seconds() -> Result<()> {
 }
 
 #[test]
+fn audio_config_rejects_zero_sample_rate_or_channels() {
+    let zero_sample_rate = Audio::new(AudioConfig {
+        sample_rate: 0,
+        channels: 2,
+    })
+    .expect_err("zero sample rate should fail");
+    assert!(zero_sample_rate.to_string().contains("sample rate"));
+
+    let zero_channels = Audio::new(AudioConfig {
+        sample_rate: 48_000,
+        channels: 0,
+    })
+    .expect_err("zero channel count should fail");
+    assert!(zero_channels.to_string().contains("channel count"));
+}
+
+#[test]
 fn play_params_loop_builders_use_last_call_wins_precedence() -> Result<()> {
     fn assert_copy<T: Copy>() {}
 
@@ -329,6 +346,31 @@ fn stopped_queued_playbacks_do_not_start_when_sound_becomes_ready() -> Result<()
     let state = state.borrow();
     assert_eq!(state.play_params.len(), 1);
     assert_eq!(state.play_params[0].volume, 0.75);
+    Ok(())
+}
+
+#[test]
+fn failed_loading_sound_removes_waiting_playbacks() -> Result<()> {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("missing.ogg");
+    let request = channels.requests.recv().expect("request");
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+
+    audio.play(sound, PlayParams::default().volume(0.25))?;
+    audio.play(sound, PlayParams::default().volume(0.75))?;
+    assert_eq!(audio.playback_count(), 2);
+
+    channels
+        .completions
+        .send(CompletedLoad::failed(&request, "missing"))?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+    audio.prepare()?;
+
+    assert_eq!(audio.playback_count(), 0);
+    assert!(state.borrow().play_params.is_empty());
     Ok(())
 }
 

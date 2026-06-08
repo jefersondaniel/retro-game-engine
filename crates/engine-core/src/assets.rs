@@ -142,9 +142,8 @@ impl Assets {
 
     /// Return the current state of a custom asset handle with one store lookup.
     ///
-    /// `AssetReadiness::Ready` carries an [`AssetRead`] guard. Keep that guard in
-    /// a short lexical scope, copy out owned data, and drop it before calling
-    /// `Assets` again or mutating `Renderer`/`Audio`. `AssetReadiness::Failed`
+    /// `AssetReadiness::Ready` carries an [`AssetRead`] that keeps the ready value
+    /// alive without holding the generic asset-store lock. `AssetReadiness::Failed`
     /// returns the original loader error behind an `Arc`, preserving downcasts
     /// and identity across repeated polls.
     pub fn readiness<T: Asset>(&self, handle: Handle<T>) -> Result<AssetReadiness<'_, T>> {
@@ -213,35 +212,35 @@ impl Assets {
     }
 
     fn settle_image(&self, id: u64, data: ImageData) {
-        if let Some(image) = self.shared.image_for_request(id) {
+        if let Some(image) = self.shared.take_image_for_request(id) {
             image.set_installing(data);
             self.shared.push_pending_image_install(image);
         }
     }
 
     fn settle_sound(&self, id: u64, data: SoundData) {
-        if let Some(sound) = self.shared.sound_for_request(id) {
+        if let Some(sound) = self.shared.take_sound_for_request(id) {
             sound.set_installing(data);
             self.shared.push_pending_sound_install(sound);
         }
     }
 
     fn settle_font(&self, id: u64, data: TtfFontData) {
-        if let Some(font) = self.shared.font_for_request(id) {
+        if let Some(font) = self.shared.take_font_for_request(id) {
             font.set_installing(data);
             self.shared.push_pending_font_install(font);
         }
     }
 
     fn settle_binary(&self, id: u64, data: BinaryAssetData) {
-        if let Some(request) = self.shared.generic_for_request(id) {
+        if let Some(request) = self.shared.take_generic_for_request(id) {
             let handle = Handle::<BinaryAssetData>::from_key(request.key);
             self.shared.set_generic_ready(handle, data);
         }
     }
 
     fn settle_custom(&self, id: u64, type_id: TypeId, value: Box<dyn std::any::Any + Send + Sync>) {
-        if let Some(request) = self.shared.generic_for_request(id) {
+        if let Some(request) = self.shared.take_generic_for_request(id) {
             if request.type_id == type_id {
                 self.shared.set_generic_ready_erased(request.key, value);
             }
@@ -249,17 +248,18 @@ impl Assets {
     }
 
     fn settle_failed(&self, id: u64, error: std::sync::Arc<anyhow::Error>) {
-        if let Some(image) = self.shared.image_for_request(id) {
+        if let Some(image) = self.shared.take_image_for_request(id) {
             image.set_failed(error.to_string());
             self.shared.push_pending_image_failure(image);
         }
-        if let Some(sound) = self.shared.sound_for_request(id) {
+        if let Some(sound) = self.shared.take_sound_for_request(id) {
             sound.set_failed(error.to_string());
+            self.shared.push_pending_sound_failure(sound);
         }
-        if let Some(font) = self.shared.font_for_request(id) {
+        if let Some(font) = self.shared.take_font_for_request(id) {
             font.set_failed(error.to_string());
         }
-        if let Some(request) = self.shared.generic_for_request(id) {
+        if let Some(request) = self.shared.take_generic_for_request(id) {
             self.shared.set_generic_failed_key(request.key, error);
         }
     }
@@ -269,8 +269,13 @@ impl Assets {
         for sound in self.shared.take_pending_sound_installs() {
             if let Some(data) = sound.take_installing() {
                 if let Err(error) = audio.install_sound(sound, data) {
-                    sound.set_failed(error.to_string());
+                    audio.fail_sound(sound, error.to_string());
                 }
+            }
+        }
+        for sound in self.shared.take_pending_sound_failures() {
+            if let Some(error) = sound.error() {
+                audio.fail_sound(sound, error);
             }
         }
         Ok(())
@@ -300,6 +305,11 @@ impl Assets {
             }
         }
         Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn built_in_request_counts(&self) -> (usize, usize, usize) {
+        self.shared.built_in_request_counts()
     }
 }
 

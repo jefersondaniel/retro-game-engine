@@ -64,6 +64,7 @@ struct AssetLoadState {
     sounds_by_path: HashMap<String, Sound>,
     sounds_by_request: HashMap<u64, Sound>,
     pending_sound_installs: Vec<Sound>,
+    pending_sound_failures: Vec<Sound>,
     fonts_by_path: HashMap<String, Font>,
     fonts_by_request: HashMap<u64, Font>,
     pending_font_installs: Vec<Font>,
@@ -305,40 +306,46 @@ impl AssetLoadShared {
         response_rx.recv()?
     }
 
-    pub(super) fn image_for_request(&self, id: u64) -> Option<Image> {
+    pub(super) fn take_image_for_request(&self, id: u64) -> Option<Image> {
         self.state
             .lock()
             .expect("asset load state poisoned")
             .images_by_request
-            .get(&id)
-            .copied()
+            .remove(&id)
     }
 
-    pub(super) fn sound_for_request(&self, id: u64) -> Option<Sound> {
+    pub(super) fn take_sound_for_request(&self, id: u64) -> Option<Sound> {
         self.state
             .lock()
             .expect("asset load state poisoned")
             .sounds_by_request
-            .get(&id)
-            .copied()
+            .remove(&id)
     }
 
-    pub(super) fn font_for_request(&self, id: u64) -> Option<Font> {
+    pub(super) fn take_font_for_request(&self, id: u64) -> Option<Font> {
         self.state
             .lock()
             .expect("asset load state poisoned")
             .fonts_by_request
-            .get(&id)
-            .copied()
+            .remove(&id)
     }
 
-    pub(super) fn generic_for_request(&self, id: u64) -> Option<GenericRequest> {
+    pub(super) fn take_generic_for_request(&self, id: u64) -> Option<GenericRequest> {
         self.state
             .lock()
             .expect("asset load state poisoned")
             .generic_by_request
-            .get(&id)
-            .copied()
+            .remove(&id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn built_in_request_counts(&self) -> (usize, usize, usize) {
+        let state = self.state.lock().expect("asset load state poisoned");
+        (
+            state.images_by_request.len(),
+            state.sounds_by_request.len(),
+            state.fonts_by_request.len(),
+        )
     }
 
     pub(super) fn push_pending_sound_install(&self, sound: Sound) {
@@ -346,6 +353,14 @@ impl AssetLoadShared {
             .lock()
             .expect("asset load state poisoned")
             .pending_sound_installs
+            .push(sound);
+    }
+
+    pub(super) fn push_pending_sound_failure(&self, sound: Sound) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .pending_sound_failures
             .push(sound);
     }
 
@@ -376,6 +391,11 @@ impl AssetLoadShared {
     pub(super) fn take_pending_sound_installs(&self) -> Vec<Sound> {
         let mut state = self.state.lock().expect("asset load state poisoned");
         std::mem::take(&mut state.pending_sound_installs)
+    }
+
+    pub(super) fn take_pending_sound_failures(&self) -> Vec<Sound> {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        std::mem::take(&mut state.pending_sound_failures)
     }
 
     pub(super) fn take_pending_image_readiness(&self) -> Vec<PendingImageReadiness> {

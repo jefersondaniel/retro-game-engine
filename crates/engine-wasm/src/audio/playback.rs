@@ -9,8 +9,12 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use engine_core::{BackendPlaybackEvent, BackendPlaybackId, BackendResume, LoopRegion, PlayParams};
+use wasm_bindgen::prelude::Closure;
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
-use web_sys::{AudioBuffer, AudioBufferSourceNode, AudioContext, GainNode, HtmlAudioElement};
+use web_sys::{
+    AudioBuffer, AudioBufferSourceNode, AudioContext, Event, GainNode, HtmlAudioElement,
+};
 
 use super::transport_math::{accumulate_elapsed_offset, normalize_resume_offset, ResumeOffset};
 use crate::browser::js_error;
@@ -23,12 +27,18 @@ pub(super) enum WebAudioPlayback {
 
 impl WebAudioPlayback {
     pub(super) fn buffer(
+        playback: BackendPlaybackId,
         context: AudioContext,
         buffer: AudioBuffer,
         params: &PlayParams,
+        completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
         Ok(Self::Buffer(BufferPlayback::start(
-            context, buffer, params,
+            playback,
+            context,
+            buffer,
+            params,
+            completions,
         )?))
     }
 
@@ -38,17 +48,27 @@ impl WebAudioPlayback {
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
         diagnostics: Diagnostics,
-    ) -> Self {
+    ) -> anyhow::Result<Self> {
         element.set_loop(params.looping);
         element.set_volume(params.volume.max(0.0) as f64);
-        Self::Media(MediaPlayback {
+        let ended_listener = media_finished_listener(playback, Rc::clone(&completions));
+        element
+            .add_event_listener_with_callback("ended", ended_listener.as_ref().unchecked_ref())
+            .map_err(|error| js_error("failed to attach streamed audio ended listener", error))?;
+        let error_listener = media_finished_listener(playback, Rc::clone(&completions));
+        element
+            .add_event_listener_with_callback("error", error_listener.as_ref().unchecked_ref())
+            .map_err(|error| js_error("failed to attach streamed audio error listener", error))?;
+        Ok(Self::Media(MediaPlayback {
             playback,
             element,
             generation: 0,
             resume_pending: false,
             completions,
             diagnostics,
-        })
+            _ended_listener: ended_listener,
+            _error_listener: error_listener,
+        }))
     }
 
     pub(super) fn stop(self) {
@@ -90,28 +110,34 @@ impl WebAudioPlayback {
         completion: WebAudioPlaybackCompletion,
     ) -> Option<BackendPlaybackEvent> {
         match self {
-            Self::Buffer(_) => None,
+            Self::Buffer(playback) => playback.resolve_completion(completion),
             Self::Media(playback) => playback.resolve_completion(completion),
         }
     }
 }
 
 pub(super) struct BufferPlayback {
+    playback: BackendPlaybackId,
     context: AudioContext,
     buffer: AudioBuffer,
     source: Option<AudioBufferSourceNode>,
+    source_ended: Option<Closure<dyn FnMut(Event)>>,
     gain: GainNode,
     params: PlayParams,
     started_at: f64,
     accumulated_offset: f64,
     paused: bool,
+    generation: u64,
+    completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
 }
 
 impl BufferPlayback {
     fn start(
+        playback: BackendPlaybackId,
         context: AudioContext,
         buffer: AudioBuffer,
         params: &PlayParams,
+        completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
         let gain = context
             .create_gain()
@@ -121,14 +147,18 @@ impl BufferPlayback {
             .map_err(|error| js_error("failed to connect Web Audio gain", error))?;
 
         let mut playback = Self {
+            playback,
             context,
             buffer,
             source: None,
+            source_ended: None,
             gain,
             params: *params,
             started_at: 0.0,
             accumulated_offset: 0.0,
             paused: false,
+            generation: 0,
+            completions,
         };
         playback.start_source(0.0)?;
         Ok(playback)
@@ -200,13 +230,17 @@ impl BufferPlayback {
     }
 
     fn stop_source(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
         if let Some(source) = self.source.take() {
+            self.remove_source_listener(&source);
             #[allow(deprecated)]
             let _ = source.stop_with_when(0.0);
         }
     }
 
     fn start_source(&mut self, offset: f64) -> anyhow::Result<()> {
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
         let source = self
             .context
             .create_buffer_source()
@@ -219,12 +253,40 @@ impl BufferPlayback {
         source
             .connect_with_audio_node(&self.gain)
             .map_err(|error| js_error("failed to connect Web Audio source", error))?;
+        let completion =
+            source_finished_listener(self.playback, generation, Rc::clone(&self.completions));
+        source
+            .add_event_listener_with_callback("ended", completion.as_ref().unchecked_ref())
+            .map_err(|error| js_error("failed to attach Web Audio ended listener", error))?;
         source
             .start_with_when_and_grain_offset(0.0, offset)
             .map_err(|error| js_error("failed to start Web Audio source", error))?;
         self.started_at = self.context.current_time();
+        self.source_ended = Some(completion);
         self.source = Some(source);
         Ok(())
+    }
+
+    fn resolve_completion(
+        &mut self,
+        completion: WebAudioPlaybackCompletion,
+    ) -> Option<BackendPlaybackEvent> {
+        if completion.playback != self.playback || completion.generation != Some(self.generation) {
+            return None;
+        }
+        if matches!(completion.event, BackendPlaybackEvent::Finished) {
+            if let Some(source) = self.source.take() {
+                self.remove_source_listener(&source);
+            }
+        }
+        Some(completion.event)
+    }
+
+    fn remove_source_listener(&mut self, source: &AudioBufferSourceNode) {
+        if let Some(listener) = self.source_ended.take() {
+            let _ = source
+                .remove_event_listener_with_callback("ended", listener.as_ref().unchecked_ref());
+        }
     }
 }
 
@@ -235,12 +297,15 @@ pub(super) struct MediaPlayback {
     resume_pending: bool,
     completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     diagnostics: Diagnostics,
+    _ended_listener: Closure<dyn FnMut(Event)>,
+    _error_listener: Closure<dyn FnMut(Event)>,
 }
 
 impl MediaPlayback {
     fn stop(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.resume_pending = false;
+        self.remove_listeners();
         let _ = self.element.pause();
         self.element.set_current_time(0.0);
     }
@@ -279,11 +344,9 @@ impl MediaPlayback {
             };
             completions
                 .borrow_mut()
-                .push_back(WebAudioPlaybackCompletion {
-                    playback,
-                    generation,
-                    event,
-                });
+                .push_back(WebAudioPlaybackCompletion::gated(
+                    playback, generation, event,
+                ));
         });
         Ok(BackendResume::Pending)
     }
@@ -297,21 +360,97 @@ impl MediaPlayback {
         &mut self,
         completion: WebAudioPlaybackCompletion,
     ) -> Option<BackendPlaybackEvent> {
-        if completion.playback != self.playback
-            || completion.generation != self.generation
-            || !self.resume_pending
-        {
+        if completion.playback != self.playback {
             return None;
         }
-        self.resume_pending = false;
+        if let Some(generation) = completion.generation {
+            if generation != self.generation {
+                return None;
+            }
+            match &completion.event {
+                BackendPlaybackEvent::ResumeCompleted | BackendPlaybackEvent::ResumeFailed(_) => {
+                    if !self.resume_pending {
+                        return None;
+                    }
+                    self.resume_pending = false;
+                }
+                BackendPlaybackEvent::Finished => {}
+            }
+        }
+        if matches!(completion.event, BackendPlaybackEvent::Finished) {
+            self.remove_listeners();
+        }
         Some(completion.event)
+    }
+
+    fn remove_listeners(&self) {
+        let _ = self.element.remove_event_listener_with_callback(
+            "ended",
+            self._ended_listener.as_ref().unchecked_ref(),
+        );
+        let _ = self.element.remove_event_listener_with_callback(
+            "error",
+            self._error_listener.as_ref().unchecked_ref(),
+        );
     }
 }
 
 pub(super) struct WebAudioPlaybackCompletion {
     pub(super) playback: BackendPlaybackId,
-    generation: u64,
+    generation: Option<u64>,
     event: BackendPlaybackEvent,
+}
+
+impl WebAudioPlaybackCompletion {
+    pub(super) fn gated(
+        playback: BackendPlaybackId,
+        generation: u64,
+        event: BackendPlaybackEvent,
+    ) -> Self {
+        Self {
+            playback,
+            generation: Some(generation),
+            event,
+        }
+    }
+
+    pub(super) fn ungated(playback: BackendPlaybackId, event: BackendPlaybackEvent) -> Self {
+        Self {
+            playback,
+            generation: None,
+            event,
+        }
+    }
+}
+
+fn source_finished_listener(
+    playback: BackendPlaybackId,
+    generation: u64,
+    completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
+) -> Closure<dyn FnMut(Event)> {
+    Closure::wrap(Box::new(move |_event: Event| {
+        completions
+            .borrow_mut()
+            .push_back(WebAudioPlaybackCompletion::gated(
+                playback,
+                generation,
+                BackendPlaybackEvent::Finished,
+            ));
+    }) as Box<dyn FnMut(Event)>)
+}
+
+fn media_finished_listener(
+    playback: BackendPlaybackId,
+    completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
+) -> Closure<dyn FnMut(Event)> {
+    Closure::wrap(Box::new(move |_event: Event| {
+        completions
+            .borrow_mut()
+            .push_back(WebAudioPlaybackCompletion::ungated(
+                playback,
+                BackendPlaybackEvent::Finished,
+            ));
+    }) as Box<dyn FnMut(Event)>)
 }
 
 fn configure_source_looping(

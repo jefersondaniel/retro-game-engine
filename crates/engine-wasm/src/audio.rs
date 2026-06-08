@@ -89,9 +89,16 @@ impl WebAudioBackend {
     ) -> anyhow::Result<BackendPlay> {
         let id = self.next_playback_id;
         self.next_playback_id += 1;
-        let playback = WebAudioPlayback::buffer(self.context.clone(), buffer.clone(), params)?;
+        let backend_playback = BackendPlaybackId::new(id);
+        let playback = WebAudioPlayback::buffer(
+            backend_playback,
+            self.context.clone(),
+            buffer.clone(),
+            params,
+            Rc::clone(&self.playback_completions),
+        )?;
         self.playbacks.insert(id, playback);
-        Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
+        Ok(BackendPlay::Started(backend_playback))
     }
 
     fn play_streamed_url(&mut self, url: &str, params: &PlayParams) -> anyhow::Result<BackendPlay> {
@@ -103,13 +110,25 @@ impl WebAudioBackend {
         }
         element.set_loop(params.looping);
         element.set_volume(params.volume.max(0.0) as f64);
-        let _ = element
+        let promise = element
             .play()
             .map_err(|error| js_error("failed to start streamed audio", error))?;
 
         let id = self.next_playback_id;
         self.next_playback_id += 1;
         let playback = BackendPlaybackId::new(id);
+        let completions = Rc::clone(&self.playback_completions);
+        spawn_local(async move {
+            if JsFuture::from(promise).await.is_err() {
+                completions
+                    .borrow_mut()
+                    .push_back(WebAudioPlaybackCompletion::gated(
+                        playback,
+                        0,
+                        BackendPlaybackEvent::Finished,
+                    ));
+            }
+        });
         self.playbacks.insert(
             id,
             WebAudioPlayback::media(
@@ -118,7 +137,7 @@ impl WebAudioBackend {
                 params,
                 Rc::clone(&self.playback_completions),
                 self.diagnostics.clone(),
-            ),
+            )?,
         );
         Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
     }
@@ -350,11 +369,16 @@ impl AudioBackend for WebAudioBackend {
             (0..MAX_PLAYBACK_EVENTS_PER_PREPARE).filter_map(|_| completions.pop_front())
         {
             let raw = completion.playback.raw();
-            if let Some(playback) = self.playbacks.get_mut(&raw) {
-                let backend_playback = completion.playback;
-                if let Some(event) = playback.resolve_completion(completion) {
-                    events.push((backend_playback, event));
+            let backend_playback = completion.playback;
+            let event = self
+                .playbacks
+                .get_mut(&raw)
+                .and_then(|playback| playback.resolve_completion(completion));
+            if let Some(event) = event {
+                if matches!(event, BackendPlaybackEvent::Finished) {
+                    self.playbacks.remove(&raw);
                 }
+                events.push((backend_playback, event));
             }
         }
         events

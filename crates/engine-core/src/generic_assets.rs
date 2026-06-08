@@ -11,7 +11,7 @@ use std::io::Cursor;
 use std::marker::PhantomData;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use crate::{HandleKind, ResourceStatus, Result, StaleHandle, StreamPayload};
 
@@ -80,25 +80,22 @@ pub struct GenericHandleKey {
 }
 
 pub struct AssetRead<'a, T: Asset> {
-    guard: MutexGuard<'a, GenericAssetStore>,
-    key: GenericHandleKey,
+    value: Arc<T>,
     _marker: PhantomData<&'a T>,
 }
 
 /// Readiness state for a custom asset handle.
 ///
-/// `Ready` carries an [`AssetRead`] guard into the generic asset store. Keep the
-/// guard in a short lexical scope, copy out the owned data you need, and drop it
-/// before calling `Assets` again or mutating `Renderer`/`Audio`.
+/// `Ready` carries a shared reference-counted read handle. It does not hold the
+/// generic asset-store lock, so nested `Assets` queries are safe while it lives.
 pub enum AssetReadiness<'a, T: Asset> {
     /// The load has not completed or has not been installed into the generic
     /// asset store yet.
     Loading,
     /// The custom asset is ready to read.
     ///
-    /// The contained guard holds the generic asset-store mutex. Keep it in a
-    /// short lexical scope, copy out owned data, and drop it before nested
-    /// `Assets` calls or `Renderer`/`Audio` mutation.
+    /// The contained read handle keeps the asset value alive without holding the
+    /// generic asset-store lock.
     Ready(AssetRead<'a, T>),
     /// The load failed.
     ///
@@ -125,9 +122,7 @@ impl<T: Asset> Deref for AssetRead<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        self.guard
-            .ready_ref::<T>(self.key)
-            .expect("AssetRead keys are validated before construction")
+        &self.value
     }
 }
 
@@ -209,7 +204,7 @@ struct GenericAssetEntry {
 
 enum GenericAssetState {
     Loading,
-    Ready(Box<dyn Any + Send + Sync>),
+    Ready(Arc<dyn Any + Send + Sync>),
     Failed(Arc<anyhow::Error>),
 }
 
@@ -254,12 +249,12 @@ impl GenericAssetStore {
         self.entry(key).is_some()
     }
 
-    fn ready_ref<T: Asset>(&self, key: GenericHandleKey) -> Option<&T> {
+    fn ready_arc<T: Asset>(&self, key: GenericHandleKey) -> Option<Arc<T>> {
         let entry = self.entry(key)?;
         let GenericAssetState::Ready(value) = &entry.state else {
             return None;
         };
-        value.downcast_ref::<T>()
+        value.clone().downcast::<T>().ok()
     }
 
     pub(crate) fn set_ready_erased(
@@ -268,6 +263,7 @@ impl GenericAssetStore {
         value: Box<dyn Any + Send + Sync>,
     ) {
         if let Some(entry) = self.entry_mut(key) {
+            let value: Arc<dyn Any + Send + Sync> = value.into();
             entry.state = GenericAssetState::Ready(value);
         }
     }
@@ -282,7 +278,7 @@ impl GenericAssetStore {
 pub(crate) fn set_ready<T: Asset>(store: &Mutex<GenericAssetStore>, handle: Handle<T>, value: T) {
     with_store_mut(store, |store| {
         if let Some(entry) = store.entry_mut(handle.key()) {
-            entry.state = GenericAssetState::Ready(Box::new(value));
+            entry.state = GenericAssetState::Ready(Arc::new(value));
         }
     });
 }
@@ -334,29 +330,34 @@ pub(crate) fn readiness<'a, T: Asset>(
     store: &'a Mutex<GenericAssetStore>,
     handle: Handle<T>,
 ) -> Result<AssetReadiness<'a, T>> {
-    enum State {
+    enum State<T: Asset> {
         Loading,
-        Ready,
+        Ready(Arc<T>),
         Failed(Arc<anyhow::Error>),
     }
 
-    let guard = store.lock().expect("generic asset store poisoned");
-    let key = handle.key();
-    let entry = guard.entry(key).ok_or(StaleHandle {
-        kind: HandleKind::GenericAsset,
-        id: handle.debug_id(),
-    })?;
-    let state = match &entry.state {
-        GenericAssetState::Loading => State::Loading,
-        GenericAssetState::Ready(_) => State::Ready,
-        GenericAssetState::Failed(error) => State::Failed(error.clone()),
+    let state = {
+        let guard = store.lock().expect("generic asset store poisoned");
+        let key = handle.key();
+        let entry = guard.entry(key).ok_or(StaleHandle {
+            kind: HandleKind::GenericAsset,
+            id: handle.debug_id(),
+        })?;
+        match &entry.state {
+            GenericAssetState::Loading => State::Loading,
+            GenericAssetState::Ready(_) => State::Ready(
+                guard
+                    .ready_arc::<T>(key)
+                    .expect("generic asset ready type should match handle type"),
+            ),
+            GenericAssetState::Failed(error) => State::Failed(error.clone()),
+        }
     };
 
     Ok(match state {
         State::Loading => AssetReadiness::Loading,
-        State::Ready => AssetReadiness::Ready(AssetRead {
-            guard,
-            key,
+        State::Ready(value) => AssetReadiness::Ready(AssetRead {
+            value,
             _marker: PhantomData,
         }),
         State::Failed(error) => AssetReadiness::Failed(error),
@@ -375,12 +376,11 @@ pub(crate) fn get<'a, T: Asset>(
         }
         .into());
     }
-    if guard.ready_ref::<T>(handle.key()).is_none() {
+    let Some(value) = guard.ready_arc::<T>(handle.key()) else {
         return Ok(None);
-    }
+    };
     Ok(Some(AssetRead {
-        guard,
-        key: handle.key(),
+        value,
         _marker: PhantomData,
     }))
 }
@@ -425,7 +425,7 @@ pub(crate) fn take_binary(
     let bytes = {
         let guard = store.lock().expect("generic asset store poisoned");
         let data = guard
-            .ready_ref::<BinaryAssetData>(binary.handle().key())
+            .ready_arc::<BinaryAssetData>(binary.handle().key())
             .ok_or_else(|| {
                 if guard.contains(binary.handle().key()) {
                     anyhow::anyhow!("binary asset #{} is not ready", binary.debug_id())

@@ -4,8 +4,8 @@ use std::{io::Read, thread};
 
 use crate::{
     decode_load_request, decode_load_request_with_deps, Asset, AssetKind, AssetPath,
-    AssetReadiness, Assets, BinaryAssetTaken, BoxedLoader, LoadDeps, Loader, ResourceStatus,
-    StaleHandle, StreamPayload,
+    AssetReadiness, Assets, BinaryAssetTaken, BoxedLoader, CompletedLoad, ImageData, LoadDeps,
+    LoadedAsset, Loader, ResourceStatus, SoundData, StaleHandle, StreamPayload,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -110,6 +110,46 @@ fn built_in_loads_with_same_path_are_distinct_by_kind() {
     assert_eq!(requests[0].kind, AssetKind::Image);
     assert_eq!(requests[1].kind, AssetKind::Sound);
     assert_eq!(requests[2].kind, AssetKind::Font);
+}
+
+#[test]
+fn settled_built_in_requests_do_not_retain_request_ids() {
+    let mut assets = Assets::new();
+    let channels = assets.load_channels().expect("channels");
+    let _image = assets.load_image("sprite.png");
+    let _sound = assets.load_audio("jump.ogg");
+    let _font = assets.load_ttf("missing.ttf");
+    let image_request = channels.requests.recv().expect("image request");
+    let sound_request = channels.requests.recv().expect("sound request");
+    let font_request = channels.requests.recv().expect("font request");
+
+    assert_eq!(assets.built_in_request_counts(), (1, 1, 1));
+    channels
+        .completions
+        .send(CompletedLoad {
+            id: image_request.id,
+            result: Ok(LoadedAsset::Image(
+                ImageData::rgba8(1, 1, vec![255; 4]).expect("image data"),
+            )),
+        })
+        .expect("image completion");
+    channels
+        .completions
+        .send(CompletedLoad {
+            id: sound_request.id,
+            result: Ok(LoadedAsset::Sound(
+                SoundData::encoded(vec![1, 2, 3], "audio/ogg").expect("sound data"),
+            )),
+        })
+        .expect("sound completion");
+    channels
+        .completions
+        .send(CompletedLoad::failed(&font_request, "missing"))
+        .expect("font completion");
+
+    assets.prepare().expect("prepare");
+
+    assert_eq!(assets.built_in_request_counts(), (0, 0, 0));
 }
 
 #[test]
@@ -262,6 +302,37 @@ fn generic_asset_readiness_reports_loading_ready_failed_and_stale() {
     assets.unload(failed).expect("unload failed handle");
     let error = assets.readiness(failed).expect_err("stale readiness");
     assert!(error.downcast_ref::<StaleHandle>().is_some());
+}
+
+#[test]
+fn generic_asset_read_does_not_block_nested_assets_queries() {
+    let mut assets = Assets::new();
+    assets.register_loader(TextLoader).expect("loader");
+    let channels = assets.load_channels().expect("channels");
+    let handle = assets.load::<TestAsset>("examples/assets/ready.txt");
+    let request = channels.requests.recv().expect("request");
+
+    let deps = LoadDeps::new(request.path.clone(), assets.dependency_requester());
+    channels
+        .completions
+        .send(decode_load_request_with_deps(
+            &request,
+            b"hello".to_vec(),
+            deps,
+        ))
+        .expect("completion");
+    assets.prepare().expect("prepare");
+
+    let read = assets
+        .get(handle)
+        .expect("get should succeed")
+        .expect("asset should be ready");
+    assert_eq!(read.text, "hello");
+    assert_eq!(
+        assets.status(handle).expect("nested status"),
+        ResourceStatus::Ready
+    );
+    assert!(assets.error(handle).expect("nested error").is_none());
 }
 
 #[test]

@@ -171,7 +171,15 @@ pub enum ImageData {
 
 impl ImageData {
     pub fn rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self> {
-        let expected_len = width as usize * height as usize * 4;
+        if width == 0 || height == 0 {
+            anyhow::bail!("RGBA8 image dimensions must be non-zero, got {width}x{height}");
+        }
+        let expected_len = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(4))
+            .ok_or_else(|| {
+                anyhow::anyhow!("RGBA8 image byte length overflows for {width}x{height}")
+            })?;
         if pixels.len() != expected_len {
             anyhow::bail!(
                 "RGBA8 image buffer has {} bytes, expected {expected_len} for {width}x{height}",

@@ -42,6 +42,18 @@ impl Default for AudioConfig {
     }
 }
 
+impl AudioConfig {
+    fn validate(self) -> Result<()> {
+        if self.sample_rate == 0 {
+            anyhow::bail!("audio sample rate must be non-zero");
+        }
+        if self.channels == 0 {
+            anyhow::bail!("audio channel count must be non-zero");
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Sound {
     index: Index,
@@ -102,12 +114,13 @@ impl Sound {
     pub(crate) fn take_installing(&self) -> Option<SoundData> {
         with_resources_mut(|stores| {
             let state = stores.sound_mut(*self)?;
-            let SoundState::Installing(data) = &*state else {
-                return None;
-            };
-            let data = data.clone();
-            *state = SoundState::Loading;
-            Some(data)
+            match std::mem::replace(state, SoundState::Loading) {
+                SoundState::Installing(data) => Some(data),
+                other => {
+                    *state = other;
+                    None
+                }
+            }
         })
     }
 
@@ -429,6 +442,7 @@ impl Audio {
     }
 
     pub fn with_backend(config: AudioConfig, backend: Box<dyn AudioBackend>) -> Result<Self> {
+        config.validate()?;
         Ok(Self {
             config,
             backend,
@@ -456,8 +470,7 @@ impl Audio {
                         self.mark_sound_ready_candidates(sound_id);
                     }
                     Err(error) => {
-                        sound.set_failed(error);
-                        self.mark_sound_ready_candidates(sound_id);
+                        self.fail_sound(sound, error);
                     }
                 }
             }
@@ -494,6 +507,12 @@ impl Audio {
             }
         }
         Ok(())
+    }
+
+    pub(crate) fn fail_sound(&mut self, sound: Sound, error: String) {
+        sound.set_failed(error);
+        self.pending_installs.remove(&sound.debug_id());
+        self.remove_waiting_playbacks_for_sound(sound.debug_id());
     }
 
     pub fn create_sound(&mut self, payload: SoundPayload) -> Result<Sound> {
@@ -754,6 +773,13 @@ impl Audio {
         Ok(())
     }
 
+    fn remove_waiting_playbacks_for_sound(&mut self, sound_id: u64) {
+        let handles = self.playbacks.take_waiting_playbacks_for_sound(sound_id);
+        for handle in handles {
+            self.remove_playback(handle, false);
+        }
+    }
+
     fn try_start_candidate(&mut self, handle: PlaybackHandle) -> Result<()> {
         let Some(playback) = self.playbacks.get(handle) else {
             return Ok(());
@@ -803,6 +829,11 @@ impl Audio {
                 }
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn playback_count(&self) -> usize {
+        self.playbacks.len()
     }
 }
 
