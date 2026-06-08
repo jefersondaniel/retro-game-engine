@@ -51,6 +51,10 @@ impl Renderer {
     ) -> Result<()> {
         super::viewport::validate_logical_viewport(self.viewport, caps.max_logical_viewport_size)?;
         self.backend_caps = caps;
+        self.ttf_glyph_cache.begin_frame(
+            self.ttf_glyph_cache.current_scale(),
+            caps.max_texture_size.x.min(caps.max_texture_size.y),
+        );
         let failures = with_resources(|stores| {
             stores
                 .font_handles()

@@ -5,6 +5,7 @@
 //! framework renderer state remains in `engine-core`.
 
 use engine_core::{
+    host::{render_primitives_for_host, RendererOutputContext},
     project_logical_clip_to_physical_scissor, PhysicalScissorRect, ProjectionFit, RenderStats,
     Renderer, RendererBackendCaps, ScissorProjectionInput, UVec2,
 };
@@ -202,7 +203,10 @@ impl BrowserGl {
         let frame_viewport = FrameViewport::new(viewport, physical_output_size);
         self.begin_frame();
         self.clear(renderer.clear_color());
-        let primitives = renderer.render_primitives();
+        let primitives = render_primitives_for_host(
+            renderer,
+            RendererOutputContext::from_projection_fit(frame_viewport.fit),
+        );
         if primitives.is_empty() || frame_viewport.fit.is_empty() {
             self.texture_cache.prune(&self.gl, &LiveTextures::default());
             return Ok(RenderStats::default());
@@ -235,6 +239,7 @@ impl BrowserGl {
         self.upload_vertices(&frame.vertices);
         self.upload_indices(&frame.indices);
         let mut texture_uploads = 0;
+        let mut glyph_uploads_remaining = 2;
         let mut live_textures = LiveTextures::default();
         for batch in &frame.batches {
             live_textures.mark(&batch.texture, batch.key.filter);
@@ -242,10 +247,14 @@ impl BrowserGl {
                 &self.gl,
                 &batch.texture,
                 batch.key.filter,
+                &mut glyph_uploads_remaining,
             )?;
             if uploaded {
                 texture_uploads += 1;
             }
+            let Some(texture) = texture else {
+                continue;
+            };
             self.gl
                 .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
             self.gl.uniform1i(

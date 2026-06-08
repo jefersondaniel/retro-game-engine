@@ -57,7 +57,8 @@ impl TextureCache {
         gl: &WebGlRenderingContext,
         texture: &BatchTexture,
         filter: TextureFilter,
-    ) -> anyhow::Result<(WebGlTexture, bool)> {
+        glyph_uploads_remaining: &mut u16,
+    ) -> anyhow::Result<(Option<WebGlTexture>, bool)> {
         match texture {
             BatchTexture::Image(snapshot) => {
                 let key = (texture.key(), filter);
@@ -84,7 +85,7 @@ impl TextureCache {
                 self.image_textures
                     .get(&key)
                     .map(|entry| entry.texture.clone())
-                    .map(|texture| (texture, uploaded))
+                    .map(|texture| (Some(texture), uploaded))
                     .ok_or_else(|| anyhow::anyhow!("image texture cache insert failed"))
             }
             BatchTexture::PaletteVariant { snapshot, version } => self
@@ -107,6 +108,9 @@ impl TextureCache {
                     .map(|cached| cached.version != page.version)
                     .unwrap_or(true);
                 if needs_upload {
+                    if !consume_glyph_upload_budget(glyph_uploads_remaining) {
+                        return Ok((None, false));
+                    }
                     let texture = if let Some(cached) = self.glyph_textures.get(&key) {
                         cached.texture.clone()
                     } else {
@@ -131,7 +135,7 @@ impl TextureCache {
                 self.glyph_textures
                     .get(&key)
                     .map(|cached| cached.texture.clone())
-                    .map(|texture| (texture, needs_upload))
+                    .map(|texture| (Some(texture), needs_upload))
                     .ok_or_else(|| anyhow::anyhow!("glyph texture cache insert failed"))
             }
             BatchTexture::BitmapFontPage(page) => self.ensure_versioned_image_texture(
@@ -187,7 +191,7 @@ impl TextureCache {
         pixels: &[u8],
         label: &str,
         insert_error: &str,
-    ) -> anyhow::Result<(WebGlTexture, bool)> {
+    ) -> anyhow::Result<(Option<WebGlTexture>, bool)> {
         let needs_upload = self
             .image_textures
             .get(&key)
@@ -206,13 +210,22 @@ impl TextureCache {
         self.image_textures
             .get(&key)
             .map(|entry| entry.texture.clone())
-            .map(|texture| (texture, needs_upload))
+            .map(|texture| (Some(texture), needs_upload))
             .ok_or_else(|| anyhow::anyhow!(insert_error.to_string()))
     }
 }
 
 fn needs_versioned_upload(cached: Option<u64>, source: Option<u64>) -> bool {
     cached != source
+}
+
+fn consume_glyph_upload_budget(remaining: &mut u16) -> bool {
+    if *remaining == 0 {
+        false
+    } else {
+        *remaining -= 1;
+        true
+    }
 }
 
 fn create_texture(
@@ -285,5 +298,14 @@ mod tests {
         assert!(needs_versioned_upload(None, Some(1)));
         assert!(needs_versioned_upload(Some(1), Some(2)));
         assert!(!needs_versioned_upload(None, None));
+    }
+
+    #[test]
+    fn glyph_upload_budget_allows_only_two_pages() {
+        let mut remaining = 2;
+        assert!(consume_glyph_upload_budget(&mut remaining));
+        assert!(consume_glyph_upload_budget(&mut remaining));
+        assert!(!consume_glyph_upload_budget(&mut remaining));
+        assert_eq!(remaining, 0);
     }
 }

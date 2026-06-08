@@ -36,6 +36,8 @@ Resize the browser window or containing page area, press `V` to toggle the logic
 
 For high-DPI/backing-store smoke testing, run `logical-viewport` on a high-DPI display or adjust browser zoom. The CSS/presentation canvas size should not change, while `canvas.width` / `canvas.height` in devtools may be larger than the presentation size after private device-pixel-ratio scaling and host/pixel-budget clamping. The HUD should continue to report logical pointer coordinates only over projected content, bars should stay outside logical space, and `V` viewport toggles should affect rendering immediately and input on the next sample.
 
+For high-DPI text smoke testing, build `text-hud` with the same shell commands. TTF text should keep its logical layout while appearing sharper on high-DPI output, and the `TextSnap::Never` label should move smoothly instead of snapping to physical pixels.
+
 The shell imports `./target/wasm_example.js`, matching Bevy's shared `examples/wasm/` pattern.
 Serving the workspace root lets examples fetch committed assets through origin-root-relative paths such as `/examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png`.
 Input and audio examples expect the canvas to own focus. Click, tap, or press a key declared by that example's `KeyboardBinding` table before using keyboard controls or hearing WebAudio playback; the engine has no implicit gameplay keyboard layout. Pointer/touch input is scoped to the canvas surface.

@@ -58,6 +58,8 @@ In the `logical-viewport` wasm build, resize the browser window or containing pa
 
 For a high-DPI/backing-store smoke, run the `logical-viewport` commands above on a high-DPI display or change browser zoom. The CSS/presentation canvas size should stay unchanged, but browser devtools may show a larger `canvas.width` / `canvas.height` drawing buffer after host limit and pixel-budget clamping. Pointer coordinates in the HUD remain logical; bars stay outside logical space; generated `examples/wasm/target/` files are build output and remain ignored.
 
+For high-DPI text smoke, build `text-hud` the same way. TTF HUD text should stay the same logical size while rasterizing more sharply on high-DPI output, and the moving `TextSnap::Never` label should keep smooth fractional motion.
+
 Wasm runtime diagnostics are console-first. If the shared shell is blank, check the browser developer console for missing `examples/wasm/target/wasm_example.js`, startup/frame errors, asset fetch/decode failures, WebAudio unlock messages, and `HostEffect::ReportError` output. Serve the workspace root so root-relative example asset paths resolve. Browser blur/hidden/pagehide releases held input; hidden/pagehide also resets the next frame `dt` to zero without adding a game-facing pause callback.
 
 Shared example assets live under [`assets/`](./assets/). They are committed directly so native and wasm examples can load the same logical paths without symlinks or build-time copy steps.

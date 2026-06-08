@@ -73,11 +73,11 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Viewport and Backing-Store Oversampling
 
-- Status: Planned in 0026.02 and 0026.03; sibling host output-scale policy remains open
+- Status: Wasm DPR and framework text/snapping consumed by 0026.02 and 0026.03; sibling host output-scale policy remains open
 - Source: [`0007-ttf-rendering-quality.md`](plans/0007-ttf-rendering-quality.md), [`0021-logical-resolution-letterbox-viewport.md`](plans/0021-logical-resolution-letterbox-viewport.md), [`0024-runtime-logical-viewport.md`](plans/0024-runtime-logical-viewport.md), [`0026-wasm-runtime-polish.md`](plans/0026-wasm-runtime-polish.md)
-- Deferred because: Plan `0026.02` consumes the wasm-private DPR backing-store portion while preserving logical game coordinates; plan `0026.03` owns output-scale-driven TTF rerasterization/cache invalidation and physical-pixel snapping; native/mobile/libretro visible output-scale behavior still needs its own runtime policy.
-- Revisit when: Text output-scale quality or snapping is implemented in `0026.03`, when a sibling host runner becomes visible enough to need a physical-output scale contract, or when advanced font oversampling/subpixel policies are planned.
-- Notes: Keep game coordinates logical. Wasm DPR remains private host policy with no public output-scale setting. Any Godot-like font oversampling should be driven by an explicit renderer/host output-scale policy, not hidden per-text resizing.
+- Deferred because: Plan `0026.02` consumes the wasm-private DPR backing-store portion while preserving logical game coordinates; plan `0026.03` consumes framework TTF output-scale rerasterization/cache invalidation and physical-pixel snapping through a hidden host extraction context. Native/mobile/libretro visible output-scale behavior still needs its own runtime policy.
+- Revisit when: A sibling host runner becomes visible enough to need a physical-output scale contract, when advanced font oversampling/subpixel policies are planned, or when the current `1/64` quantized TTF scale/cache budget needs tuning from real examples.
+- Notes: Keep game coordinates logical. Wasm DPR remains private host policy with no public output-scale setting. Advanced Godot-like font oversampling, LCD/subpixel phase caching, MSDF text, and shaping remain advanced text work rather than hidden per-text resizing.
 
 ### Gameplay and World Helpers
 

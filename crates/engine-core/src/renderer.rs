@@ -13,8 +13,7 @@ use glam::{vec2, UVec2, Vec2};
 
 use crate::resources::{with_resources, with_resources_mut, FontState, ImageState};
 use crate::text::{
-    prepare_text_glyphs, render_text_primitives, CachedGlyph, GlyphAtlasPage, GlyphKey, TextInit,
-    TextItem, TextMutation,
+    prepare_text_glyphs, render_text_primitives, TextInit, TextItem, TextMutation, TtfGlyphCache,
 };
 use crate::{
     BitmapFontData, Font, Image, ImageData, ImageSnapshot, Result, Transform2D, TtfFontData,
@@ -29,6 +28,7 @@ mod extract;
 pub mod indexed;
 mod install;
 mod mesh;
+pub(crate) mod output_scale;
 mod sprite;
 mod viewport;
 
@@ -39,6 +39,7 @@ pub use draw_state::{
 };
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
+pub use output_scale::RendererOutputContext;
 use sprite::{sprite_quad_positions, Sprite};
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use viewport::{
@@ -312,9 +313,7 @@ pub struct Renderer {
     sprites: HashMap<ItemId, Sprite>,
     texts: HashMap<ItemId, TextItem>,
     meshes: HashMap<ItemId, Mesh>,
-    glyph_cache: HashMap<GlyphKey, CachedGlyph>,
-    glyph_pages: Vec<GlyphAtlasPage>,
-    next_glyph_page_id: u64,
+    ttf_glyph_cache: TtfGlyphCache,
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
@@ -338,9 +337,7 @@ impl Renderer {
             sprites: HashMap::new(),
             texts: HashMap::new(),
             meshes: HashMap::new(),
-            glyph_cache: HashMap::new(),
-            glyph_pages: Vec::new(),
-            next_glyph_page_id: 1,
+            ttf_glyph_cache: TtfGlyphCache::default(),
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,
@@ -939,16 +936,36 @@ impl Renderer {
 
     #[doc(hidden)]
     pub fn render_primitives(&mut self) -> Vec<RenderPrimitive> {
+        self.render_primitives_for_context(RendererOutputContext::default_for_viewport(
+            self.viewport,
+        ))
+    }
+
+    pub(crate) fn render_primitives_for_context(
+        &mut self,
+        output_context: RendererOutputContext,
+    ) -> Vec<RenderPrimitive> {
         let mut primitives = Vec::new();
-        self.render_primitives_into(&mut primitives);
+        self.render_primitives_into_for_context(&mut primitives, output_context);
         primitives
     }
 
     #[doc(hidden)]
     pub fn render_primitives_into(&mut self, primitives: &mut Vec<RenderPrimitive>) {
+        self.render_primitives_into_for_context(
+            primitives,
+            RendererOutputContext::default_for_viewport(self.viewport),
+        );
+    }
+
+    pub(crate) fn render_primitives_into_for_context(
+        &mut self,
+        primitives: &mut Vec<RenderPrimitive>,
+        output_context: RendererOutputContext,
+    ) {
         primitives.clear();
         self.rebuild_render_order_if_dirty();
-        self.prepare_text_for_rendering();
+        self.prepare_text_for_rendering(output_context);
 
         for index in 0..self.render_order.len() {
             let ordered = self.render_order[index];
@@ -968,9 +985,7 @@ impl Renderer {
                     };
                     let Renderer {
                         texts,
-                        glyph_cache,
-                        glyph_pages,
-                        next_glyph_page_id,
+                        ttf_glyph_cache,
                         ..
                     } = self;
                     let Some(text) = texts.get(&item) else {
@@ -979,9 +994,8 @@ impl Renderer {
                     render_text_primitives(
                         item,
                         text,
-                        glyph_cache,
-                        glyph_pages,
-                        next_glyph_page_id,
+                        ttf_glyph_cache,
+                        output_context,
                         transform,
                         state,
                         primitives,
@@ -996,7 +1010,15 @@ impl Renderer {
         }
     }
 
-    fn prepare_text_for_rendering(&mut self) {
+    fn prepare_text_for_rendering(&mut self, output_context: RendererOutputContext) {
+        let scale = output_context.ttf_raster_scale(self.ttf_glyph_cache.current_scale());
+        self.ttf_glyph_cache.begin_frame(
+            scale,
+            self.backend_caps
+                .max_texture_size
+                .x
+                .min(self.backend_caps.max_texture_size.y),
+        );
         for ordered in &self.render_order {
             let OrderedItemKind::Text(item) = ordered.kind else {
                 continue;
@@ -1010,16 +1032,9 @@ impl Renderer {
             if extract::text_state(self, text, layer).is_none() {
                 continue;
             }
-            prepare_text_glyphs(
-                text,
-                &mut self.glyph_cache,
-                &mut self.glyph_pages,
-                &mut self.next_glyph_page_id,
-            );
+            prepare_text_glyphs(text, &mut self.ttf_glyph_cache);
         }
-        for page in &mut self.glyph_pages {
-            page.finish_snapshot();
-        }
+        self.ttf_glyph_cache.finish_frame();
     }
 
     fn extract_sprite_quad(&self, item: ItemId) -> Option<RenderQuad> {

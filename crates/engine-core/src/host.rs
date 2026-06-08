@@ -5,7 +5,12 @@
 //! not be root/prelude API. Individual seams are doc-hidden from ordinary
 //! game-facing examples.
 
-use crate::{FrameContext, Game, Renderer, RendererBackendCaps, Result, SampledInputs};
+use crate::{
+    FrameContext, Game, RenderPrimitive, Renderer, RendererBackendCaps, Result, SampledInputs,
+};
+
+#[doc(hidden)]
+pub use crate::renderer::RendererOutputContext;
 
 #[doc(hidden)]
 pub mod controller;
@@ -16,6 +21,14 @@ pub fn refresh_renderer_backend_caps_for_reset(
     caps: RendererBackendCaps,
 ) -> Result<()> {
     renderer.refresh_backend_caps_for_reset(caps)
+}
+
+#[doc(hidden)]
+pub fn render_primitives_for_host(
+    renderer: &mut Renderer,
+    context: RendererOutputContext,
+) -> Vec<RenderPrimitive> {
+    renderer.render_primitives_for_context(context)
 }
 
 #[doc(hidden)]

@@ -1,29 +1,24 @@
-//! Text render-quad extraction and glyph cache plumbing.
+//! Text render-quad extraction.
 //!
 //! This module converts retained `TextItem` state into backend-neutral
-//! `RenderQuad`s. It owns text-specific glyph placement, cache lookup, and
-//! atlas allocation so `renderer.rs` can stay focused on public item lifecycle
-//! and cross-item draw ordering.
-
-use std::collections::HashMap;
+//! `RenderQuad`s. TTF rasterization, scale residency, and atlas page budgeting
+//! live in `text::glyph_cache`; extraction here only looks up prepared glyphs
+//! and emits vertex data in retained draw order.
 
 use glam::{vec2, Vec2};
 
 use crate::renderer::{
     AtlasRegionRect, BitmapFontPageTexture, ItemId, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture,
+    RenderQuad, RenderTexture, RendererOutputContext,
 };
-use crate::text::{
-    CachedGlyph, GlyphAtlasPage, GlyphKey, TextAlign, TextItem, TextSnap, GLYPH_ATLAS_SIZE,
-};
-use crate::{BitmapGlyphRect, FontPayload, Transform2D, TtfFontData};
+use crate::text::{TextAlign, TextItem, TextSnap, TtfGlyphCache};
+use crate::{BitmapGlyphRect, FontPayload, Transform2D};
 
 pub(crate) fn render_text_primitives(
     item: ItemId,
     text: &TextItem,
-    glyph_cache: &mut HashMap<GlyphKey, CachedGlyph>,
-    glyph_pages: &mut Vec<GlyphAtlasPage>,
-    next_glyph_page_id: &mut u64,
+    glyph_cache: &mut TtfGlyphCache,
+    output_context: RendererOutputContext,
     transform: Transform2D,
     state: RenderPrimitiveState,
     primitives: &mut Vec<RenderPrimitive>,
@@ -45,6 +40,13 @@ pub(crate) fn render_text_primitives(
         };
 
         text.with_layout_lines(payload, |lines| {
+            let ttf_scale = match payload {
+                FontPayload::Ttf(_) => {
+                    glyph_cache.scale_for_text(text.font.debug_id(), text.font_size, lines)
+                }
+                FontPayload::Bitmap(_) => None,
+            };
+
             for (line_index, line) in lines.iter().enumerate() {
                 let x_offset = match text.options.align {
                     TextAlign::Left => 0.0,
@@ -67,26 +69,30 @@ pub(crate) fn render_text_primitives(
                     };
                     pen_x += kerning;
                     match payload {
-                        FontPayload::Ttf(font_data) => {
-                            let glyph = cached_glyph(
-                                glyph_cache,
-                                glyph_pages,
-                                next_glyph_page_id,
-                                font_data,
-                                text.font.debug_id(),
-                                text.font_size,
-                                ch,
-                            );
+                        FontPayload::Ttf(_) => {
+                            let Some(scale) = ttf_scale else {
+                                return;
+                            };
+                            let Some(glyph) =
+                                glyph_cache.glyph(text.font.debug_id(), text.font_size, scale, ch)
+                            else {
+                                return;
+                            };
                             if let Some(rect) = glyph.rect {
-                                let page = glyph_pages[glyph.page_index].texture();
-                                let position = snap_position(
-                                    text.options.snap,
-                                    vec2(
-                                        pen_x + glyph.xmin as f32,
-                                        baseline_y - glyph.ymin as f32 - glyph.height as f32,
-                                    ),
+                                let Some(page) = glyph_cache.page_texture(scale, glyph.page_index)
+                                else {
+                                    return;
+                                };
+                                let position = vec2(
+                                    pen_x + glyph.xmin,
+                                    baseline_y - glyph.ymin - glyph.height_logical,
                                 );
-                                let size = vec2(glyph.width as f32, glyph.height as f32);
+                                let size = vec2(glyph.width_logical, glyph.height_logical);
+                                let positions = snap_quad_positions(
+                                    text.options.snap,
+                                    quad_positions(position, size, transform),
+                                    output_context,
+                                );
                                 primitives.push(RenderPrimitive::Quad(RenderQuad {
                                     item,
                                     texture: RenderTexture::GlyphAtlas {
@@ -94,7 +100,7 @@ pub(crate) fn render_text_primitives(
                                         filter: text.options.filter,
                                     },
                                     source_rect: rect,
-                                    positions: quad_positions(position, size, transform),
+                                    positions,
                                     color_mod: text.color,
                                     color_transform: text.color_transform,
                                     state,
@@ -110,17 +116,19 @@ pub(crate) fn render_text_primitives(
                             } else if let Some(glyph) = font_data.glyph(ch) {
                                 if let Some(page) = font_data.page(glyph.page_id()) {
                                     let rect = glyph.rect();
-                                    let position = snap_position(
-                                        text.options.snap,
-                                        vec2(
-                                            pen_x + glyph.offset().x * scale,
-                                            text.position.y
-                                                + line_index as f32 * line_height
-                                                + glyph.offset().y * scale,
-                                        ),
+                                    let position = vec2(
+                                        pen_x + glyph.offset().x * scale,
+                                        text.position.y
+                                            + line_index as f32 * line_height
+                                            + glyph.offset().y * scale,
                                     );
                                     let size =
                                         vec2(rect.width as f32 * scale, rect.height as f32 * scale);
+                                    let positions = snap_quad_positions(
+                                        text.options.snap,
+                                        quad_positions(position, size, transform),
+                                        output_context,
+                                    );
                                     primitives.push(RenderPrimitive::Quad(RenderQuad {
                                         item,
                                         texture: RenderTexture::BitmapFontPage {
@@ -135,7 +143,7 @@ pub(crate) fn render_text_primitives(
                                             filter: text.options.filter,
                                         },
                                         source_rect: bitmap_rect_to_atlas(rect),
-                                        positions: quad_positions(position, size, transform),
+                                        positions,
                                         color_mod: text.color,
                                         color_transform: text.color_transform,
                                         state,
@@ -176,117 +184,24 @@ fn quad_positions(position: Vec2, size: Vec2, transform: Transform2D) -> [Vec2; 
     ]
 }
 
-pub(crate) fn prepare_text_glyphs(
-    text: &TextItem,
-    glyph_cache: &mut HashMap<GlyphKey, CachedGlyph>,
-    glyph_pages: &mut Vec<GlyphAtlasPage>,
-    next_glyph_page_id: &mut u64,
-) {
+pub(crate) fn prepare_text_glyphs(text: &TextItem, glyph_cache: &mut TtfGlyphCache) {
     text.font.with_ready_payload(|payload| {
         let FontPayload::Ttf(font_data) = payload else {
             return;
         };
         text.with_layout_lines(payload, |lines| {
-            for line in lines {
-                for ch in line.text.chars() {
-                    cached_glyph(
-                        glyph_cache,
-                        glyph_pages,
-                        next_glyph_page_id,
-                        font_data,
-                        text.font.debug_id(),
-                        text.font_size,
-                        ch,
-                    );
-                }
-            }
+            glyph_cache.prepare_text(font_data, text.font.debug_id(), text.font_size, lines);
         });
     });
 }
 
-fn snap_position(snap: TextSnap, position: Vec2) -> Vec2 {
+fn snap_quad_positions(
+    snap: TextSnap,
+    positions: [Vec2; 4],
+    output_context: RendererOutputContext,
+) -> [Vec2; 4] {
     match snap {
-        TextSnap::Auto | TextSnap::Always => position.floor(),
-        TextSnap::Never => position,
+        TextSnap::Auto | TextSnap::Always => output_context.snap_quad_origin(positions),
+        TextSnap::Never => positions,
     }
-}
-
-fn cached_glyph(
-    glyph_cache: &mut HashMap<GlyphKey, CachedGlyph>,
-    glyph_pages: &mut Vec<GlyphAtlasPage>,
-    next_glyph_page_id: &mut u64,
-    font_data: &TtfFontData,
-    font_id: u64,
-    font_size: u32,
-    ch: char,
-) -> CachedGlyph {
-    let key = GlyphKey {
-        font_id,
-        font_size,
-        ch,
-    };
-    if let Some(glyph) = glyph_cache.get(&key) {
-        return glyph.clone();
-    }
-
-    let (metrics, bitmap) = font_data.font().rasterize(ch, font_size as f32);
-    let mut glyph = CachedGlyph {
-        advance_width: metrics.advance_width,
-        xmin: metrics.xmin,
-        ymin: metrics.ymin,
-        width: metrics.width as u32,
-        height: metrics.height as u32,
-        page_index: 0,
-        rect: None,
-    };
-
-    if metrics.width > 0
-        && metrics.height > 0
-        && glyph_fits_atlas(metrics.width as u32, metrics.height as u32)
-        && !bitmap.is_empty()
-    {
-        let (page_index, rect) = allocate_glyph(
-            glyph_pages,
-            next_glyph_page_id,
-            metrics.width as u32,
-            metrics.height as u32,
-        );
-        glyph_pages[page_index].write_alpha_rect(rect, &bitmap);
-        glyph.page_index = page_index;
-        glyph.rect = Some(rect);
-    }
-
-    glyph_cache.insert(key, glyph.clone());
-    glyph
-}
-
-fn glyph_fits_atlas(width: u32, height: u32) -> bool {
-    width
-        .checked_add(super::GLYPH_PADDING * 2)
-        .is_some_and(|padded_width| padded_width <= GLYPH_ATLAS_SIZE)
-        && height
-            .checked_add(super::GLYPH_PADDING * 2)
-            .is_some_and(|padded_height| padded_height <= GLYPH_ATLAS_SIZE)
-}
-
-fn allocate_glyph(
-    glyph_pages: &mut Vec<GlyphAtlasPage>,
-    next_glyph_page_id: &mut u64,
-    width: u32,
-    height: u32,
-) -> (usize, AtlasRegionRect) {
-    for (index, page) in glyph_pages.iter_mut().enumerate() {
-        if let Some(rect) = page.allocate(width, height) {
-            return (index, rect);
-        }
-    }
-
-    let id = *next_glyph_page_id;
-    *next_glyph_page_id += 1;
-    glyph_pages.push(GlyphAtlasPage::new(id, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE));
-    let index = glyph_pages.len() - 1;
-    let rect = glyph_pages[index]
-        .allocate(width, height)
-        .expect("glyph atlas page should fit glyph after size check");
-    (index, rect)
 }

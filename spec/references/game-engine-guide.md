@@ -1071,7 +1071,7 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Hosts that pass a physical render `ProjectionFit` through the hidden host seam let TTF glyphs use the actual projected content scale internally; wasm does this now, while native/mobile/libretro visible output-scale policy remains future work. Logical text layout and game-facing font sizes remain unchanged. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
@@ -1293,11 +1293,11 @@ let text_item = renderer.create_text(
 renderer.update_text(text_item, TextMutation::new().text("K.O."))?;
 ```
 
-Font size is a per-text-item property, not a font-level property. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested size and cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. For bitmap fonts, no rasterization happens: glyph source rectangles reference immutable CPU page snapshots and scale from the font's native glyph height. Atlas padding uses transparent texels with white RGB so filtered TTF glyph edges do not sample black or neighboring glyph coverage.
+Font size is a per-text-item property, not a font-level property. `font_size_px` means renderer logical pixels, not physical/backing-store pixels; game code should not multiply font sizes by DPR or output scale. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested logical size multiplied by the host-derived, quantized output scale, then cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. Raster metrics are converted back to logical units so wrapping, alignment, retained positions, and destination sizes stay stable across DPR/zoom/output-size changes. For bitmap fonts, no rasterization or output-scale duplication happens: glyph source rectangles reference immutable CPU page snapshots and scale from the font's native glyph height. Atlas padding uses transparent texels with white RGB so filtered TTF glyph edges do not sample black or neighboring glyph coverage.
 
-`TextOptions` supports left/center/right alignment, simple max-width whitespace wrapping, `TextSnap`, and text glyph `TextureFilter`. Defaults are HUD-friendly: `TextSnap::Auto` floors extracted glyph origins in logical renderer coordinates for the current 1:1 text path, and `TextureFilter::Nearest` samples glyph atlas texels without adding backend linear blur. Set `TextSnap::Never` to preserve fractional glyph origins, `TextSnap::Always` to request explicit logical flooring, or `TextureFilter::Linear` when softer glyph sampling is preferred. Simple horizontal kerning from the TTF font is applied consistently to measurement and glyph placement for the current one-codepoint-to-one-glyph layout model.
+`TextOptions` supports left/center/right alignment, simple max-width whitespace wrapping, `TextSnap`, and text glyph `TextureFilter`. Defaults are HUD-friendly: `TextSnap::Auto` currently aliases `TextSnap::Always`, snapping final glyph origins in physical output space after text position, layer transform, and viewport projection. Set `TextSnap::Never` to preserve fractional final glyph origins for smoothly moving/world-space/tweened text, or `TextureFilter::Linear` when softer glyph sampling is preferred. Snapping affects glyph origins only; it does not mutate retained text state, glyph sizes, UVs, layout, or draw order. Simple horizontal kerning from the TTF font is applied consistently to measurement and glyph placement for the current one-codepoint-to-one-glyph layout model.
 
-The wasm host may now use a higher-resolution physical backing store, so sprites and existing glyph atlas textures are projected into a higher-resolution output when limits allow. TTF glyphs still rasterize at the requested logical font size in this slice; output-scale-driven TTF rerasterization/cache invalidation and physical-pixel snapping remain follow-up work in plan `0026.03`. Complex shaping, fallback fonts, framework-default bitmap-font file loaders, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are also future work.
+The wasm host may now use a higher-resolution physical backing store, so sprites and TTF text project into higher-resolution output when limits allow. TTF scale changes use `1/64` quantized output-scale bins with bounded current/previous atlas retention; bitmap fonts keep authored page pixels. Complex shaping, fallback fonts, framework-default bitmap-font file loaders, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, LCD/subpixel phase caching, MSDF text, and UI widgets are future work.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 
@@ -2743,6 +2743,16 @@ impl Renderer {
 }
 ```
 
+Host runners that render through extracted primitives compute the frame's `ProjectionFit` from their physical output size and call the doc-hidden host seam, not a game-facing renderer method:
+
+```rust
+let fit = renderer.viewport().fit_to_physical_output(physical_output_size);
+let context = engine_core::host::RendererOutputContext::from_projection_fit(fit);
+let primitives = engine_core::host::render_primitives_for_host(&mut renderer, context);
+```
+
+That context is host-runner-only. It lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values.
+
 Selected draw-state data:
 
 ```rust
@@ -3206,7 +3216,11 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         // may leave `fill` as a no-op.
         pump_audio_output(&mut audio);
 
-        renderer.render()?;
+        let physical_output_size = platform_physical_output_size();
+        let fit = renderer.viewport().fit_to_physical_output(physical_output_size);
+        let output_context = engine_core::host::RendererOutputContext::from_projection_fit(fit);
+        let primitives = engine_core::host::render_primitives_for_host(&mut renderer, output_context);
+        draw_primitives(primitives, fit)?;
         apply_host_effects(host_effects);
 
         frame += 1;

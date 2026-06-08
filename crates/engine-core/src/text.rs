@@ -5,19 +5,16 @@
 //! page data independent from TTF so future bitmap fonts can feed the same
 //! render-quad extraction path.
 
-use std::cell::RefCell;
-use std::sync::Arc;
-
 use glam::Vec2;
+use std::cell::RefCell;
 
+mod glyph_cache;
 mod render;
 
+pub(crate) use glyph_cache::TtfGlyphCache;
 pub(crate) use render::{prepare_text_glyphs, render_text_primitives};
 
-use crate::renderer::{
-    AtlasRegionRect, BlendMode, Color, ColorTransform, GlyphAtlasTexture, ItemClip, LayerId,
-    TextureFilter,
-};
+use crate::renderer::{BlendMode, Color, ColorTransform, ItemClip, LayerId, TextureFilter};
 use crate::{Font, FontPayload, TtfFontData};
 
 pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
@@ -39,8 +36,12 @@ impl Default for TextAlign {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextSnap {
+    /// Default HUD-friendly behavior; currently the same as `Always`.
     Auto,
+    /// Snap final glyph origins in physical output space after text position,
+    /// layer transform, and viewport projection.
     Always,
+    /// Preserve fractional final glyph origins for smooth or tweened text.
     Never,
 }
 
@@ -352,128 +353,10 @@ impl TextItem {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct GlyphKey {
-    pub(crate) font_id: u64,
-    pub(crate) font_size: u32,
-    pub(crate) ch: char,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct CachedGlyph {
-    pub(crate) advance_width: f32,
-    pub(crate) xmin: i32,
-    pub(crate) ymin: i32,
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) page_index: usize,
-    pub(crate) rect: Option<AtlasRegionRect>,
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct GlyphLine {
     pub(crate) text: String,
     pub(crate) width: f32,
-}
-
-#[derive(Debug, Clone)]
-pub(crate) struct GlyphAtlasPage {
-    id: u64,
-    width: u32,
-    height: u32,
-    cursor_x: u32,
-    cursor_y: u32,
-    row_height: u32,
-    version: u64,
-    dirty: bool,
-    pixels: Vec<u8>,
-    snapshot: Arc<[u8]>,
-}
-
-impl GlyphAtlasPage {
-    pub(crate) fn new(id: u64, width: u32, height: u32) -> Self {
-        let mut pixels = vec![0; width as usize * height as usize * 4];
-        for pixel in pixels.chunks_exact_mut(4) {
-            pixel[0] = 255;
-            pixel[1] = 255;
-            pixel[2] = 255;
-        }
-        let snapshot = Arc::from(pixels.clone().into_boxed_slice());
-        Self {
-            id,
-            width,
-            height,
-            cursor_x: GLYPH_PADDING,
-            cursor_y: GLYPH_PADDING,
-            row_height: 0,
-            version: 0,
-            dirty: false,
-            pixels,
-            snapshot,
-        }
-    }
-
-    pub(crate) fn allocate(&mut self, width: u32, height: u32) -> Option<AtlasRegionRect> {
-        let padded_width = width.checked_add(GLYPH_PADDING * 2)?;
-        let padded_height = height.checked_add(GLYPH_PADDING * 2)?;
-        if padded_width > self.width || padded_height > self.height {
-            return None;
-        }
-
-        if self.cursor_x + padded_width > self.width {
-            self.cursor_x = GLYPH_PADDING;
-            self.cursor_y += self.row_height + GLYPH_PADDING;
-            self.row_height = 0;
-        }
-        if self.cursor_y + padded_height > self.height {
-            return None;
-        }
-
-        let rect = AtlasRegionRect {
-            x: self.cursor_x,
-            y: self.cursor_y,
-            width,
-            height,
-        };
-        self.cursor_x += padded_width;
-        self.row_height = self.row_height.max(padded_height);
-        Some(rect)
-    }
-
-    pub(crate) fn write_alpha_rect(&mut self, rect: AtlasRegionRect, alpha: &[u8]) {
-        for row in 0..rect.height as usize {
-            for col in 0..rect.width as usize {
-                let src = row * rect.width as usize + col;
-                let dst =
-                    ((rect.y as usize + row) * self.width as usize + rect.x as usize + col) * 4;
-                let coverage = alpha[src];
-                self.pixels[dst] = 255;
-                self.pixels[dst + 1] = 255;
-                self.pixels[dst + 2] = 255;
-                self.pixels[dst + 3] = coverage;
-            }
-        }
-        self.dirty = true;
-    }
-
-    pub(crate) fn finish_snapshot(&mut self) {
-        if !self.dirty {
-            return;
-        }
-        self.version += 1;
-        self.snapshot = Arc::from(self.pixels.clone().into_boxed_slice());
-        self.dirty = false;
-    }
-
-    pub(crate) fn texture(&self) -> GlyphAtlasTexture {
-        GlyphAtlasTexture {
-            id: self.id,
-            version: self.version,
-            width: self.width,
-            height: self.height,
-            pixels: Arc::clone(&self.snapshot),
-        }
-    }
 }
 
 pub(crate) fn layout_text(
