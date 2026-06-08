@@ -22,7 +22,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent};
 
 use crate::audio::WebAudioUnlock;
-use crate::browser::{js_error, CanvasOutputState};
+use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState};
 
 mod keyboard;
 
@@ -240,6 +240,10 @@ impl BrowserInput {
         self.state.borrow_mut().set_viewport(viewport);
     }
 
+    pub(crate) fn set_output_snapshot(&mut self, snapshot: CanvasOutputSnapshot) {
+        self.state.borrow_mut().set_output_snapshot(snapshot);
+    }
+
     pub(crate) fn lifecycle_handle(
         &self,
         canvas: &HtmlCanvasElement,
@@ -263,8 +267,7 @@ struct BrowserInputState {
     previous_pointer_down: bool,
     pointer_inside: bool,
     viewport: ViewportConfig,
-    presentation_rect: PresentationRect,
-    physical_output_size: engine_core::UVec2,
+    output_snapshot: CanvasOutputSnapshot,
     raw_pointer_position: Option<Vec2>,
     pointer_position: Option<Vec2>,
     previous_pointer_position: Option<Vec2>,
@@ -288,11 +291,13 @@ impl BrowserInputState {
             previous_pointer_down: false,
             pointer_inside: false,
             viewport,
-            presentation_rect: PresentationRect {
-                origin_presentation: Vec2::ZERO,
-                size_presentation: Vec2::ZERO,
+            output_snapshot: CanvasOutputSnapshot {
+                presentation_rect: PresentationRect {
+                    origin_presentation: Vec2::ZERO,
+                    size_presentation: Vec2::ZERO,
+                },
+                physical_output_size: engine_core::UVec2::ZERO,
             },
-            physical_output_size: engine_core::UVec2::ZERO,
             raw_pointer_position: None,
             pointer_position: None,
             previous_pointer_position: None,
@@ -443,10 +448,14 @@ impl BrowserInputState {
         self.reproject_pointer_position();
     }
 
+    fn set_output_snapshot(&mut self, snapshot: CanvasOutputSnapshot) {
+        self.output_snapshot = snapshot;
+        self.reproject_pointer_position();
+    }
+
     fn set_pointer_context(&mut self, context: PointerProjectionContext) {
         self.raw_pointer_position = Some(context.presentation_position);
-        self.presentation_rect = context.presentation_rect;
-        self.physical_output_size = context.physical_output_size;
+        self.output_snapshot = context.output_snapshot;
         self.reproject_pointer_position();
     }
 
@@ -462,8 +471,7 @@ impl BrowserInputState {
             project_pointer_position(
                 PointerProjectionContext {
                     presentation_position,
-                    presentation_rect: self.presentation_rect,
-                    physical_output_size: self.physical_output_size,
+                    output_snapshot: self.output_snapshot,
                 },
                 self.viewport,
             )
@@ -481,8 +489,7 @@ impl Default for BrowserInputState {
 #[derive(Debug, Clone, Copy)]
 struct PointerProjectionContext {
     presentation_position: Vec2,
-    presentation_rect: PresentationRect,
-    physical_output_size: engine_core::UVec2,
+    output_snapshot: CanvasOutputSnapshot,
 }
 
 fn add_event_listener<F>(
@@ -506,11 +513,10 @@ fn pointer_projection_context(
     output_state: &Rc<RefCell<CanvasOutputState>>,
 ) -> PointerProjectionContext {
     let mut output = output_state.borrow_mut();
-    let presentation_rect = output.presentation_rect_for_pointer(canvas);
+    let output_snapshot = output.snapshot_for_pointer(canvas);
     PointerProjectionContext {
         presentation_position: engine_core::vec2(event.client_x() as f32, event.client_y() as f32),
-        presentation_rect,
-        physical_output_size: output.physical_output_size(),
+        output_snapshot,
     }
 }
 
@@ -520,8 +526,8 @@ fn project_pointer_position(
 ) -> Option<Vec2> {
     project_presentation_pointer(PointerProjectionInput {
         presentation_position: context.presentation_position,
-        presentation_rect: context.presentation_rect,
-        physical_output_size: context.physical_output_size,
+        presentation_rect: context.output_snapshot.presentation_rect,
+        physical_output_size: context.output_snapshot.physical_output_size,
         viewport,
     })
 }

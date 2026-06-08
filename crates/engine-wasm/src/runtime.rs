@@ -21,7 +21,8 @@ use wasm_bindgen::prelude::Closure;
 use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
-    set_document_title, CanvasOutputListeners, CanvasOutputState,
+    set_document_title, CanvasOutputClampReason, CanvasOutputClampTransition,
+    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState,
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
@@ -162,9 +163,7 @@ impl<G: Game> WasmRuntime<G> {
         self.diagnostics.begin_frame();
         let dt = self.frame_clock.advance(timestamp_ms);
         self.host_effects.clear();
-        self.output_state
-            .borrow_mut()
-            .prepare_for_frame(&self.canvas);
+        let output_snapshot = self.prepare_output_for_frame();
         self.input_collector.sample_into(&mut self.raw_input);
         self.input_resolver
             .resolve_into(&self.raw_input, &mut self.input);
@@ -190,8 +189,9 @@ impl<G: Game> WasmRuntime<G> {
         drop(ctx);
         self.input_collector.set_viewport(self.renderer.viewport());
 
-        let physical_output_size = self.output_state.borrow().physical_output_size();
-        self.render_stats = self.gl.render(&mut self.renderer, physical_output_size)?;
+        self.render_stats = self
+            .gl
+            .render(&mut self.renderer, output_snapshot.physical_output_size)?;
         self.apply_host_effects()?;
 
         if self
@@ -218,6 +218,35 @@ impl<G: Game> WasmRuntime<G> {
                 Err(TryRecvError::Disconnected) => return,
             }
         }
+    }
+
+    fn prepare_output_for_frame(&mut self) -> CanvasOutputSnapshot {
+        let update = self
+            .output_state
+            .borrow_mut()
+            .prepare_for_frame(&self.canvas);
+        if let Some(transition) = update.clamp_transition {
+            self.log_output_clamp_transition(transition);
+        }
+        self.input_collector.set_output_snapshot(update.snapshot);
+        update.snapshot
+    }
+
+    fn log_output_clamp_transition(&self, transition: CanvasOutputClampTransition) {
+        let suppressed = if transition.suppressed_transitions > 0 {
+            format!(
+                "; suppressed {} intermediate output clamp transitions",
+                transition.suppressed_transitions
+            )
+        } else {
+            String::new()
+        };
+        self.diagnostics.output_clamp_transition(format!(
+            "wasm canvas backing-store clamp changed from {} to {}{}",
+            clamp_reason_label(transition.previous),
+            clamp_reason_label(transition.current),
+            suppressed
+        ));
     }
 
     fn apply_host_effects(&mut self) -> anyhow::Result<()> {
@@ -256,6 +285,9 @@ impl<G: Game> WasmRuntime<G> {
         }
         if requested_graphics_reset {
             self.gl.reset_cached_gpu_state();
+            self.output_state
+                .borrow_mut()
+                .set_limits(self.gl.output_limits());
             refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())?;
             let mut ctx = FrameContext {
                 frame: self.frame,
@@ -272,6 +304,15 @@ impl<G: Game> WasmRuntime<G> {
             self.input_collector.set_viewport(self.renderer.viewport());
         }
         Ok(())
+    }
+}
+
+fn clamp_reason_label(reason: Option<CanvasOutputClampReason>) -> &'static str {
+    match reason {
+        None => "unclamped",
+        Some(CanvasOutputClampReason::SideLimit) => "side-limit clamp",
+        Some(CanvasOutputClampReason::PixelBudget) => "pixel-budget clamp",
+        Some(CanvasOutputClampReason::SideLimitAndPixelBudget) => "side-limit+pixel-budget clamp",
     }
 }
 

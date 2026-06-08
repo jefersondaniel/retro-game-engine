@@ -492,6 +492,31 @@ mod tests {
     }
 
     #[test]
+    fn pointer_projection_keeps_logical_coordinates_when_physical_exceeds_presentation() {
+        let viewport = viewport(Projection::Letterbox);
+        let rect = PresentationRect {
+            origin_presentation: vec2(10.0, 20.0),
+            size_presentation: vec2(1000.0, 600.0),
+        };
+
+        let center = project_presentation_pointer(PointerProjectionInput {
+            presentation_position: vec2(510.0, 320.0),
+            presentation_rect: rect,
+            physical_output_size: uvec2(2000, 1200),
+            viewport,
+        });
+        assert_eq!(center, Some(vec2(160.0, 120.0)));
+
+        let left_bar = project_presentation_pointer(PointerProjectionInput {
+            presentation_position: vec2(50.0, 320.0),
+            presentation_rect: rect,
+            physical_output_size: uvec2(2000, 1200),
+            viewport,
+        });
+        assert_eq!(left_bar, None);
+    }
+
+    #[test]
     fn scissor_projects_rounding_and_zero_intersections() {
         let viewport = viewport(Projection::Letterbox);
         let fit = viewport.fit_to_physical_output(uvec2(1000, 600));

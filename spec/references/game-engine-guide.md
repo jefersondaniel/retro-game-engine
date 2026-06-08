@@ -251,7 +251,7 @@ pub enum PortableControl { System(SystemButton), Player { player: PlayerId, butt
 
 pub enum HostEffect {
     RequestQuit,
-    RequestOutputSize { width: u32, height: u32 },
+    RequestOutputSize { width: u32, height: u32 }, // presentation/window units, not logical viewport or physical pixels
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
@@ -264,7 +264,7 @@ Host effects are one-shot requests emitted during `frame(ctx)` and applied by th
 
 | Host | Interpretation |
 |---|---|
-| wasm | Updates the engine-owned desired CSS presentation size when the canvas is engine-created or unconstrained; authored page/container CSS may override it. The canvas drawing buffer follows observed presentation size changes, clamped to cached WebGL limits and an internal pixel budget. No DPR oversampling. |
+| wasm | Updates the engine-owned desired presentation size when the canvas is engine-created or unconstrained; authored page/container layout may override it. The host may allocate a higher-resolution physical backing store internally for crispness, clamped by host limits. Game code still uses logical coordinates and should not multiply sizes, pointer positions, or font sizes for host pixel scale. |
 | native | Future host maps the request to a best-effort window client-size request; it never mutates the logical viewport. |
 | mobile | Best-effort/no-op presentation hint because OS lifecycle owns surface size; host may log unsupported requests once. |
 | libretro | Ignored; the frontend owns presentation size. Future host submits the logical framebuffer and reports logical geometry/aspect rather than baking host letterbox bars into video. |
@@ -1071,7 +1071,7 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the drawing buffer follows observed presentation size changes and the renderer projects the current logical viewport into that buffer. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
@@ -1102,7 +1102,7 @@ if let Err(error) = renderer.set_logical_viewport(next) {
 }
 ```
 
-Viewport mutation during `Game::frame` affects the render produced after that frame. `ctx.input` is still the immutable input snapshot sampled before the frame began; the next input sample uses the new logical viewport. Host runners share pure projection helpers from `engine-core`: `ViewportConfig::fit_to_physical_output`, `project_presentation_pointer`, and `project_logical_clip_to_physical_scissor`. They use platform-neutral presentation and physical-output units so wasm DOM/CSS wrappers, native windows, mobile surfaces, and future libretro seams do not duplicate fit, pointer, or scissor math. Pointer input over letterbox bars is outside logical space: `PointerInputSnapshot::is_inside() == false`, `position() == None`, `delta() == Vec2::ZERO`, and a bar-started primary press does not fire a logical pointer action. Future libretro runtime reports logical geometry/aspect for in-bounds logical viewport changes and leaves final bars/stretch to the frontend; it does not bake host letterbox bars into submitted video.
+Viewport mutation during `Game::frame` affects the render produced after that frame. `ctx.input` is still the immutable input snapshot sampled before the frame began; the next input sample uses the new logical viewport. Host runners share pure projection helpers from `engine-core`: `ViewportConfig::fit_to_physical_output`, `project_presentation_pointer`, and `project_logical_clip_to_physical_scissor`. They use platform-neutral presentation and physical-output units so wasm DOM/CSS wrappers, native windows, mobile surfaces, and future libretro seams do not duplicate fit, pointer, or scissor math. Presentation size can differ from physical backing-store size; pointer input still returns logical coordinates and treats letterbox bars as outside logical space: `PointerInputSnapshot::is_inside() == false`, `position() == None`, `delta() == Vec2::ZERO`, and a bar-started primary press does not fire a logical pointer action. Future libretro runtime reports logical geometry/aspect for in-bounds logical viewport changes and leaves final bars/stretch to the frontend; it does not bake host letterbox bars into submitted video.
 
 ### 3.6 Blending Modes
 
@@ -1297,7 +1297,7 @@ Font size is a per-text-item property, not a font-level property. The same `Font
 
 `TextOptions` supports left/center/right alignment, simple max-width whitespace wrapping, `TextSnap`, and text glyph `TextureFilter`. Defaults are HUD-friendly: `TextSnap::Auto` floors extracted glyph origins in logical renderer coordinates for the current 1:1 text path, and `TextureFilter::Nearest` samples glyph atlas texels without adding backend linear blur. Set `TextSnap::Never` to preserve fractional glyph origins, `TextSnap::Always` to request explicit logical flooring, or `TextureFilter::Linear` when softer glyph sampling is preferred. Simple horizontal kerning from the TTF font is applied consistently to measurement and glyph placement for the current one-codepoint-to-one-glyph layout model.
 
-TTF text is not oversampled in this slice: glyphs rasterize at the requested logical font size and render at the glyph bitmap's logical size. Viewport/backing-store oversampling, physical-pixel snapping, complex shaping, fallback fonts, framework-default bitmap-font file loaders, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are future work.
+The wasm host may now use a higher-resolution physical backing store, so sprites and existing glyph atlas textures are projected into a higher-resolution output when limits allow. TTF glyphs still rasterize at the requested logical font size in this slice; output-scale-driven TTF rerasterization/cache invalidation and physical-pixel snapping remain follow-up work in plan `0026.03`. Complex shaping, fallback fonts, framework-default bitmap-font file loaders, rich text, BiDi/RTL, hyphenation, ellipsis, outlines, shadows, and UI widgets are also future work.
 
 ### 3.11 Audio (Sounds, Groups, Playback)
 
@@ -1854,7 +1854,7 @@ pub enum PortableControl { System(SystemButton), Player { player: PlayerId, butt
 
 pub enum HostEffect {
     RequestQuit,
-    RequestOutputSize { width: u32, height: u32 },
+    RequestOutputSize { width: u32, height: u32 }, // presentation/window units, not logical viewport or physical pixels
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,

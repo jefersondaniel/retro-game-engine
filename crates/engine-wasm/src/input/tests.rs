@@ -226,11 +226,13 @@ mod pointer {
         );
         state.set_pointer_context(PointerProjectionContext {
             presentation_position: vec2(50.0, 300.0),
-            presentation_rect: PresentationRect {
-                origin_presentation: Vec2::ZERO,
-                size_presentation: vec2(1000.0, 600.0),
+            output_snapshot: CanvasOutputSnapshot {
+                presentation_rect: PresentationRect {
+                    origin_presentation: Vec2::ZERO,
+                    size_presentation: vec2(1000.0, 600.0),
+                },
+                physical_output_size: uvec2(1000, 600),
             },
-            physical_output_size: uvec2(1000, 600),
         });
 
         let letterboxed = state.sample();
@@ -241,6 +243,41 @@ mod pointer {
         let stretched = state.sample();
         assert!(stretched.pointer().is_inside());
         assert_eq!(stretched.pointer().position(), Some(vec2(16.0, 120.0)));
+    }
+
+    #[test]
+    fn raw_position_reprojects_after_output_snapshot_change_without_pointermove() {
+        let mut state = BrowserInputState::with_viewport(
+            &engine_core::InputConfig::default().validate().unwrap(),
+            ViewportConfig::letterbox(uvec2(320, 240)),
+        );
+        state.set_pointer_context(PointerProjectionContext {
+            presentation_position: vec2(510.0, 320.0),
+            output_snapshot: CanvasOutputSnapshot {
+                presentation_rect: PresentationRect {
+                    origin_presentation: vec2(10.0, 20.0),
+                    size_presentation: vec2(1000.0, 600.0),
+                },
+                physical_output_size: uvec2(1000, 600),
+            },
+        });
+        assert_eq!(
+            state.sample().pointer().position(),
+            Some(vec2(160.0, 120.0))
+        );
+
+        state.set_output_snapshot(CanvasOutputSnapshot {
+            presentation_rect: PresentationRect {
+                origin_presentation: vec2(10.0, 20.0),
+                size_presentation: vec2(1000.0, 600.0),
+            },
+            physical_output_size: uvec2(2000, 1200),
+        });
+
+        assert_eq!(
+            state.sample().pointer().position(),
+            Some(vec2(160.0, 120.0))
+        );
     }
 }
 

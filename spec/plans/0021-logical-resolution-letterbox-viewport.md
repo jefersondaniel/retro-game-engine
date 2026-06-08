@@ -25,7 +25,7 @@ Guide background at drafting time: guide §3.5 said the renderer owned one const
 
 The previous plan `0009` locked wasm output as logical CSS scaling and `RequestOutputSize` as presentation/CSS-only. This plan reopens that approved behavior because letterboxing requires separating logical renderer size from physical drawing-buffer size. The implementation must update plan `0009`'s decision table and the guide in the same change after the user approves the new output semantics.
 
-Backlog/roadmap handling: this slice narrows the canvas-scaling portion of roadmap **Wasm Runtime Basics** and preserves backlog **Viewport and Backing-Store Oversampling**: it does scale-to-fit but explicitly not high-DPI or `devicePixelRatio` oversampling. It also updates **Native, Mobile, and Libretro Runtime Host Implementations** so those hosts are required to honor the framework projection contract when their visible renderers are implemented.
+Backlog/roadmap handling: this slice narrows the canvas-scaling portion of roadmap **Wasm Runtime Basics** and preserves backlog **Viewport and Backing-Store Oversampling**: it does scale-to-fit but explicitly not high-DPI or `devicePixelRatio` oversampling. Parent plan `0026` later supersedes that deferral for wasm; child plan `0026.02` owns private DPR backing-store sizing while `0026.03` owns text output-scale and snapping. This plan also updates **Native, Mobile, and Libretro Runtime Host Implementations** so those hosts are required to honor the framework projection contract when their visible renderers are implemented.
 
 ## Locked Decisions
 
@@ -98,7 +98,7 @@ Cross-host documentation and seams:
 
 | Host | `RequestOutputSize` interpretation | Physical backing store | Projection recompute | Visible runtime status |
 |---|---|---|---|---|
-| wasm | Updates the engine-owned desired CSS presentation size when the canvas is engine-created or unconstrained; authored page/container CSS may override it. Backing store changes only after observed presentation size changes. | Canvas drawing buffer follows the observed presentation size, clamped to cached WebGL limits and the internal pixel budget. No DPR oversampling. | Before render when observed physical output changes, after graphics reset, and on startup. | Implemented by this plan. |
+| wasm | Updates the engine-owned desired CSS presentation size when the canvas is engine-created or unconstrained; authored page/container CSS may override it. Backing store changes only after observed presentation size changes. | Canvas drawing buffer follows the observed presentation size, clamped to cached WebGL limits and the internal pixel budget. DPR oversampling is deferred by this plan, then superseded by parent plan `0026` and child `0026.02`. | Before render when observed physical output changes, after graphics reset, and on startup. | Implemented by this plan. |
 | native | Future host maps the request to a best-effort window client-size request; it never mutates the logical viewport. | Drawable/backbuffer follows platform resize events. | After platform drawable-size changes and graphics reset. | Compile/API seam in this plan; visible runtime deferred. |
 | mobile | Best-effort/no-op presentation hint because OS lifecycle owns surface size; host may log unsupported requests once. | Drawable follows OS surface/lifecycle callbacks. | After surface changes and graphics reset. | Compile/API seam in this plan; visible runtime deferred. |
 | libretro | Ignore `RequestOutputSize`; the frontend owns presentation size. Do not bake host letterbox bars into submitted video unless a future libretro plan obtains a frontend physical size without double-letterboxing. | Future host submits the logical framebuffer and reports geometry/aspect from the logical viewport; frontend scaling owns final bars/stretch. | On startup and any future geometry/aspect update. | Compile/API seam in this plan; visible runtime deferred. |
@@ -115,7 +115,7 @@ Example and docs:
 
 Out of scope:
 
-- High-DPI or `devicePixelRatio` oversampling, physical-pixel snapping, font oversampling, and output-scale-driven glyph cache invalidation.
+- High-DPI or `devicePixelRatio` oversampling, physical-pixel snapping, font oversampling, and output-scale-driven glyph cache invalidation. The wasm DPR portion is later superseded by parent plan `0026` and child `0026.02`; text output-scale and snapping remain delegated to `0026.03`.
 - Runtime-settable logical viewport size, viewport resources, multiple viewports, render targets, cameras, or helper-layer coordinate systems.
 - Superseded by plan `0024` for runtime-settable singleton logical viewport size/projection only; viewport resources, multiple viewports, render targets, cameras, and helper-layer coordinate systems remain out of scope here and deferred.
 - Focus/unfocus policy, panic/error overlays, asset-load diagnostics, audio-unlock messaging, gamepad support, text input/IME, advanced pointer/touch/cursor features, and full wasm gallery work beyond the new example docs.

@@ -67,6 +67,10 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn output_clamp_transition(&self, message: impl std::fmt::Display) {
+        self.warn(DiagnosticKey::OutputClamp, message.to_string());
+    }
+
     pub(crate) fn host_report_error(&self, message: &str) {
         let message = truncate_message(message);
         self.error(
@@ -210,6 +214,7 @@ enum DiagnosticKey {
     HostEffect,
     HostReport,
     Canvas,
+    OutputClamp,
     Lifecycle,
     AudioSuppress,
     AudioUnlock,

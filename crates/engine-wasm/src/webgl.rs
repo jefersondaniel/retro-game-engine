@@ -9,7 +9,7 @@ use engine_core::{
     Renderer, RendererBackendCaps, ScissorProjectionInput, UVec2,
 };
 use engine_gl::{GlCapabilities, RenderPathStats, FLOATS_PER_VERTEX};
-use js_sys::{Float32Array, Uint16Array};
+use js_sys::{Array, Float32Array, Int32Array, Uint16Array};
 use wasm_bindgen::JsCast;
 use web_sys::{
     HtmlCanvasElement, WebGlBuffer, WebGlProgram, WebGlRenderingContext, WebGlShader,
@@ -44,6 +44,7 @@ pub(crate) struct BrowserGl {
     blend_cache: BlendStateCache,
     scissor_cache: ScissorStateCache,
     texture_cache: TextureCache,
+    max_texture_size: u32,
     output_limits: CanvasOutputLimits,
     diagnostics: BrowserGlDiagnostics,
 }
@@ -144,12 +145,7 @@ impl BrowserGl {
         gl.use_program(Some(&program));
         gl.disable(WebGlRenderingContext::SCISSOR_TEST);
 
-        let max_texture_size = gl
-            .get_parameter(WebGlRenderingContext::MAX_TEXTURE_SIZE)
-            .ok()
-            .and_then(|value| value.as_f64())
-            .map(|value| value.max(1.0) as u32)
-            .unwrap_or(4096);
+        let queried_limits = query_webgl_limits(&gl);
 
         Ok(Self {
             gl,
@@ -169,7 +165,8 @@ impl BrowserGl {
             blend_cache: BlendStateCache::default(),
             scissor_cache: ScissorStateCache::default(),
             texture_cache: TextureCache::default(),
-            output_limits: CanvasOutputLimits::new(max_texture_size),
+            max_texture_size: queried_limits.max_texture_size,
+            output_limits: queried_limits.output_limits,
             diagnostics: BrowserGlDiagnostics {
                 webgl_limit_queries: 1,
                 ..BrowserGlDiagnostics::default()
@@ -179,10 +176,7 @@ impl BrowserGl {
 
     pub(crate) fn backend_caps(&self) -> RendererBackendCaps {
         RendererBackendCaps {
-            max_texture_size: engine_core::uvec2(
-                self.output_limits.max_side,
-                self.output_limits.max_side,
-            ),
+            max_texture_size: engine_core::uvec2(self.max_texture_size, self.max_texture_size),
             max_logical_viewport_size: engine_core::uvec2(
                 MAX_LOGICAL_VIEWPORT_SIDE,
                 MAX_LOGICAL_VIEWPORT_SIDE,
@@ -396,6 +390,105 @@ impl BrowserGl {
         self.texture_cache.clear(&self.gl);
         self.vertex_buffer_capacity_bytes = 0;
         self.index_buffer_capacity_bytes = 0;
+        let queried_limits = query_webgl_limits(&self.gl);
+        self.max_texture_size = queried_limits.max_texture_size;
+        self.output_limits = queried_limits.output_limits;
+        self.diagnostics.webgl_limit_queries += 1;
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct QueriedWebGlLimits {
+    max_texture_size: u32,
+    output_limits: CanvasOutputLimits,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RawWebGlOutputLimits {
+    max_texture_size: Option<u32>,
+    max_renderbuffer_size: Option<u32>,
+    max_viewport_dims: Option<UVec2>,
+}
+
+fn query_webgl_limits(gl: &WebGlRenderingContext) -> QueriedWebGlLimits {
+    normalize_webgl_output_limits(RawWebGlOutputLimits {
+        max_texture_size: scalar_limit_parameter(gl, WebGlRenderingContext::MAX_TEXTURE_SIZE),
+        max_renderbuffer_size: scalar_limit_parameter(
+            gl,
+            WebGlRenderingContext::MAX_RENDERBUFFER_SIZE,
+        ),
+        max_viewport_dims: viewport_dims_parameter(gl),
+    })
+}
+
+fn normalize_webgl_output_limits(raw: RawWebGlOutputLimits) -> QueriedWebGlLimits {
+    let max_texture_size = raw.max_texture_size.unwrap_or(4096).max(1);
+    let max_renderbuffer_size = raw
+        .max_renderbuffer_size
+        .filter(|size| *size > 0)
+        .unwrap_or(max_texture_size)
+        .max(1);
+    let max_viewport_dims = raw
+        .max_viewport_dims
+        .filter(|size| size.x > 0 && size.y > 0)
+        .unwrap_or(UVec2::splat(max_texture_size));
+    let output_max_size = UVec2::new(
+        max_texture_size
+            .min(max_renderbuffer_size)
+            .min(max_viewport_dims.x),
+        max_texture_size
+            .min(max_renderbuffer_size)
+            .min(max_viewport_dims.y),
+    )
+    .max(UVec2::ONE);
+
+    QueriedWebGlLimits {
+        max_texture_size,
+        output_limits: CanvasOutputLimits::with_max_size(output_max_size),
+    }
+}
+
+fn scalar_limit_parameter(gl: &WebGlRenderingContext, parameter: u32) -> Option<u32> {
+    gl.get_parameter(parameter)
+        .ok()
+        .and_then(|value| value.as_f64())
+        .filter(|value| value.is_finite() && *value > 0.0)
+        .map(|value| value.min(u32::MAX as f64) as u32)
+}
+
+fn viewport_dims_parameter(gl: &WebGlRenderingContext) -> Option<UVec2> {
+    gl.get_parameter(WebGlRenderingContext::MAX_VIEWPORT_DIMS)
+        .ok()
+        .and_then(viewport_dims_from_js)
+}
+
+fn viewport_dims_from_js(value: wasm_bindgen::JsValue) -> Option<UVec2> {
+    if value.is_instance_of::<Int32Array>() {
+        let array = Int32Array::from(value);
+        return viewport_dims_from_array(array.length(), |index| array.get_index(index) as f64);
+    }
+    if Array::is_array(&value) {
+        let array = Array::from(&value);
+        return viewport_dims_from_array(array.length(), |index| {
+            array.get(index).as_f64().unwrap_or(0.0)
+        });
+    }
+    None
+}
+
+fn viewport_dims_from_array(length: u32, value_at: impl Fn(u32) -> f64) -> Option<UVec2> {
+    if length < 2 {
+        return None;
+    }
+    let width = value_at(0);
+    let height = value_at(1);
+    if width.is_finite() && width > 0.0 && height.is_finite() && height > 0.0 {
+        Some(UVec2::new(
+            width.min(u32::MAX as f64) as u32,
+            height.min(u32::MAX as f64) as u32,
+        ))
+    } else {
+        None
     }
 }
 
@@ -515,4 +608,47 @@ fn uniform_location(
 ) -> anyhow::Result<WebGlUniformLocation> {
     gl.get_uniform_location(program, name)
         .ok_or_else(|| anyhow::anyhow!("shader uniform {name} was not found"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine_core::uvec2;
+
+    #[test]
+    fn output_limits_use_renderbuffer_and_viewport_without_shrinking_texture_caps() {
+        let limits = normalize_webgl_output_limits(RawWebGlOutputLimits {
+            max_texture_size: Some(8192),
+            max_renderbuffer_size: Some(4096),
+            max_viewport_dims: Some(uvec2(2048, 3072)),
+        });
+
+        assert_eq!(limits.max_texture_size, 8192);
+        assert_eq!(limits.output_limits.max_size, uvec2(2048, 3072));
+    }
+
+    #[test]
+    fn malformed_output_limits_fall_back_to_safe_values() {
+        let limits = normalize_webgl_output_limits(RawWebGlOutputLimits {
+            max_texture_size: None,
+            max_renderbuffer_size: Some(0),
+            max_viewport_dims: Some(UVec2::ZERO),
+        });
+
+        assert_eq!(limits.max_texture_size, 4096);
+        assert_eq!(limits.output_limits.max_size, uvec2(4096, 4096));
+    }
+
+    #[test]
+    fn viewport_dim_parser_rejects_short_or_invalid_values() {
+        assert_eq!(viewport_dims_from_array(1, |_| 4096.0), None);
+        assert_eq!(
+            viewport_dims_from_array(2, |index| if index == 0 { -1.0 } else { 4096.0 }),
+            None
+        );
+        assert_eq!(
+            viewport_dims_from_array(2, |index| if index == 0 { 800.0 } else { 600.0 }),
+            Some(uvec2(800, 600))
+        );
+    }
 }
