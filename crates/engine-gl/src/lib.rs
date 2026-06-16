@@ -21,6 +21,10 @@ mod vertex;
 
 #[cfg(test)]
 mod allocation_counter;
+#[cfg(test)]
+mod recording;
+#[cfg(test)]
+mod test_support;
 
 #[cfg(test)]
 #[global_allocator]
