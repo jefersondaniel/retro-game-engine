@@ -8,14 +8,14 @@
 use std::collections::{HashMap, HashSet};
 
 use engine_core::TextureFilter;
-use engine_gl::{BatchTexture, BatchTextureKey};
+use engine_gl::BatchTexture;
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
 use crate::browser::js_error;
 
 #[derive(Default)]
 pub(super) struct LiveTextures {
-    images: HashSet<(BatchTextureKey, TextureFilter)>,
+    images: HashSet<(ResidencyTextureKey, TextureFilter)>,
     glyphs: HashSet<(u64, TextureFilter)>,
 }
 
@@ -23,13 +23,13 @@ impl LiveTextures {
     pub(super) fn mark(&mut self, texture: &BatchTexture, filter: TextureFilter) {
         match texture {
             BatchTexture::Image(_) | BatchTexture::PaletteVariant { .. } => {
-                self.images.insert((texture.key(), filter));
+                self.images.insert((residency_texture_key(texture), filter));
             }
             BatchTexture::GlyphAtlas(page) => {
                 self.glyphs.insert((page.id, filter));
             }
             BatchTexture::BitmapFontPage(_) => {
-                self.images.insert((texture.key(), filter));
+                self.images.insert((residency_texture_key(texture), filter));
             }
         }
     }
@@ -37,8 +37,15 @@ impl LiveTextures {
 
 #[derive(Default)]
 pub(super) struct TextureCache {
-    image_textures: HashMap<(BatchTextureKey, TextureFilter), VersionedTexture>,
+    image_textures: HashMap<(ResidencyTextureKey, TextureFilter), VersionedTexture>,
     glyph_textures: HashMap<(u64, TextureFilter), GlyphTexture>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ResidencyTextureKey {
+    Image { id: u64 },
+    PaletteVariant { id: u64 },
+    BitmapFontPage { font_id: u64, page_id: u32 },
 }
 
 struct GlyphTexture {
@@ -61,7 +68,7 @@ impl TextureCache {
     ) -> anyhow::Result<(Option<WebGlTexture>, bool)> {
         match texture {
             BatchTexture::Image(snapshot) => {
-                let key = (texture.key(), filter);
+                let key = (residency_texture_key(texture), filter);
                 let mut uploaded = false;
                 if !self.image_textures.contains_key(&key) {
                     let web_texture = create_texture(gl, filter)?;
@@ -88,11 +95,11 @@ impl TextureCache {
                     .map(|texture| (Some(texture), uploaded))
                     .ok_or_else(|| anyhow::anyhow!("image texture cache insert failed"))
             }
-            BatchTexture::PaletteVariant { snapshot, version } => self
+            BatchTexture::PaletteVariant { snapshot, revision } => self
                 .ensure_versioned_image_texture(
                     gl,
-                    (texture.key(), filter),
-                    Some(*version),
+                    (residency_texture_key(texture), filter),
+                    Some(*revision),
                     filter,
                     snapshot.width,
                     snapshot.height,
@@ -140,7 +147,7 @@ impl TextureCache {
             }
             BatchTexture::BitmapFontPage(page) => self.ensure_versioned_image_texture(
                 gl,
-                (texture.key(), filter),
+                (residency_texture_key(texture), filter),
                 Some(page.revision),
                 filter,
                 page.width,
@@ -183,7 +190,7 @@ impl TextureCache {
     fn ensure_versioned_image_texture(
         &mut self,
         gl: &WebGlRenderingContext,
-        key: (BatchTextureKey, TextureFilter),
+        key: (ResidencyTextureKey, TextureFilter),
         version: Option<u64>,
         filter: TextureFilter,
         width: u32,
@@ -212,6 +219,20 @@ impl TextureCache {
             .map(|entry| entry.texture.clone())
             .map(|texture| (Some(texture), needs_upload))
             .ok_or_else(|| anyhow::anyhow!(insert_error.to_string()))
+    }
+}
+
+fn residency_texture_key(texture: &BatchTexture) -> ResidencyTextureKey {
+    match texture {
+        BatchTexture::Image(snapshot) => ResidencyTextureKey::Image { id: snapshot.id },
+        BatchTexture::PaletteVariant { snapshot, .. } => {
+            ResidencyTextureKey::PaletteVariant { id: snapshot.id }
+        }
+        BatchTexture::GlyphAtlas(_) => unreachable!("glyph atlases use their own residency map"),
+        BatchTexture::BitmapFontPage(page) => ResidencyTextureKey::BitmapFontPage {
+            font_id: page.font_id,
+            page_id: page.page_id,
+        },
     }
 }
 
@@ -292,6 +313,10 @@ fn upload_texture(
 mod tests {
     use super::*;
 
+    use std::sync::Arc;
+
+    use engine_core::{BitmapFontPageTexture, ImageSnapshot};
+
     #[test]
     fn versioned_upload_decision_tracks_revisions() {
         assert!(!needs_versioned_upload(Some(1), Some(1)));
@@ -307,5 +332,53 @@ mod tests {
         assert!(consume_glyph_upload_budget(&mut remaining));
         assert!(!consume_glyph_upload_budget(&mut remaining));
         assert_eq!(remaining, 0);
+    }
+
+    #[test]
+    fn palette_revision_does_not_change_residency_key() {
+        let snapshot = ImageSnapshot {
+            id: 42,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+        };
+        let first = BatchTexture::PaletteVariant {
+            snapshot: snapshot.clone(),
+            revision: 1,
+        };
+        let second = BatchTexture::PaletteVariant {
+            snapshot,
+            revision: 2,
+        };
+
+        assert_eq!(
+            residency_texture_key(&first),
+            residency_texture_key(&second)
+        );
+    }
+
+    #[test]
+    fn bitmap_font_revision_does_not_change_residency_key() {
+        let first = BatchTexture::BitmapFontPage(BitmapFontPageTexture {
+            font_id: 7,
+            page_id: 3,
+            revision: 1,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+        });
+        let second = BatchTexture::BitmapFontPage(BitmapFontPageTexture {
+            font_id: 7,
+            page_id: 3,
+            revision: 2,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+        });
+
+        assert_eq!(
+            residency_texture_key(&first),
+            residency_texture_key(&second)
+        );
     }
 }

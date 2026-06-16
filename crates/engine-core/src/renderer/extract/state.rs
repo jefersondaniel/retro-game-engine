@@ -1,18 +1,16 @@
-//! Primitive extraction helpers shared by retained renderer item paths.
+//! Draw-state and clip resolution for primitive extraction.
 //!
-//! This module holds cross-item extraction policy that should not live in the
-//! public `Renderer` lifecycle surface: resolving retained item/layer clips into
-//! conservative screen-space scissor state and composing per-item draw state.
-//! Drawable-specific source readiness and vertex emission stay in their sprite,
-//! mesh, and text modules or in the focused extraction methods that call here.
+//! Sprite, mesh, and text extraction call these helpers to combine retained
+//! item/layer blend and clip settings into backend-neutral primitive state. The
+//! helpers stay pure and do not resolve texture readiness or emit vertices.
 
 use crate::text::TextItem;
 use crate::Transform2D;
 
-use super::draw_state::{resolve_item_clip, resolve_layer_clip};
-use super::mesh::{mesh_local_transform, Mesh};
-use super::sprite::{sprite_local_transform, Sprite};
-use super::{BlendMode, ItemClip, Layer, RenderPrimitiveState, Renderer};
+use super::super::draw_state::{resolve_item_clip, resolve_layer_clip};
+use super::super::mesh::{mesh_local_transform, Mesh};
+use super::super::sprite::{sprite_local_transform, Sprite};
+use super::super::{BlendMode, ItemClip, Layer, RenderPrimitiveState, Renderer};
 
 pub(super) fn sprite_state(
     renderer: &Renderer,

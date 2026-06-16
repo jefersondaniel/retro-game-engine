@@ -258,7 +258,7 @@ pub enum HostEffect {
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after `Renderer::render`, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
 
 `RequestOutputSize` is interpreted per host:
 
@@ -513,7 +513,7 @@ The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, 
 // backend texture upload may remain lazy.
 ```
 
-A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone/mobile), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `HostAdapter::frame` → software-mixer audio-output pump if the backend needs one → `Renderer::render` → apply host effects. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, or any `AudioBackend` type directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
+A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone/mobile), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `HostAdapter::frame` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. Current wasm internals still use the deprecated allocation-returning `engine-gl` compatibility helper plus wasm-local WebGL state/buffer/texture code until plan `0027.06` migrates the WebGL path to retained shared submission planning; custom host runners should follow the scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
@@ -2743,15 +2743,109 @@ impl Renderer {
 }
 ```
 
-Host runners that render through extracted primitives compute the frame's `ProjectionFit` from their physical output size and call the doc-hidden host seam, not a game-facing renderer method:
+Host runners that render through extracted primitives compute the frame's `ProjectionFit` from their physical output size and call the doc-hidden scratch host seam, not a game-facing renderer method. OpenGL-family hosts keep pure `engine_gl` planner state (batch, submission, texture residency, buffer capacity mirrors, and scratch) so primitive extraction, batching, command planning, and vertex/index output can reuse storage frame to frame while actual GL/WebGL/GLES/libretro handles remain host-owned:
 
 ```rust
+let mut primitives = engine_core::host::RenderPrimitiveScratch::default();
+let capabilities = normalize_gl_capabilities_for_this_host()?;
+let batch_planner = engine_gl::BatchPlanner::new(capabilities)?;
+let mut batch_scratch = engine_gl::BatchScratch::default();
+let submission_planner = engine_gl::SubmissionPlanner::new();
+let mut submission_scratch = engine_gl::SubmissionScratch::default();
+let mut buffer_capacity = engine_gl::BufferCapacityState::new();
+let mut texture_residency = engine_gl::TextureResidency::new();
+let texture_policy = engine_gl::TextureResidencyPolicy::default();
+let mut texture_scratch = engine_gl::TextureResidencyScratch::default();
+let mut drawable_frame = 0u64;
+
+if !platform_surface_available() {
+    submission_planner.skip_surface_unavailable(&mut submission_scratch);
+    texture_residency.skip_surface_unavailable(&mut texture_scratch);
+    batch_scratch.clear();
+    primitives.clear();
+    return Ok(());
+}
+
 let fit = renderer.viewport().fit_to_physical_output(physical_output_size);
+let Some(frame_target) = engine_gl::GlFrameTarget::drawable(
+    fit,
+    engine_gl::GlLogicalResolution::from_uvec2(renderer.viewport().size),
+    engine_gl::FramebufferIntent::UseCurrentDrawable,
+    engine_gl::ScissorOrigin::UpperLeft,
+) else {
+    submission_planner.skip_surface_unavailable(&mut submission_scratch);
+    texture_residency.skip_surface_unavailable(&mut texture_scratch);
+    batch_scratch.clear();
+    primitives.clear();
+    return Ok(());
+};
+let drawable_index = engine_gl::DrawableFrameIndex::new(drawable_frame);
+drawable_frame += 1;
 let context = engine_core::host::RendererOutputContext::from_projection_fit(fit);
-let primitives = engine_core::host::render_primitives_for_host(&mut renderer, context);
+engine_core::host::extract_render_primitives_into(&mut renderer, context, &mut primitives);
+let draw_result = match batch_planner.build_frame_into(primitives.as_slice(), &mut batch_scratch) {
+    Ok(batch_frame) => {
+        let mut applied_actions = engine_gl::AppliedTextureActionPrefix::none();
+        let mut applied_buffer_actions = engine_gl::AppliedBufferActionPrefix::none();
+        let texture_result = match submission_planner.plan_frame_into(
+            frame_target,
+            engine_gl::GlClearColor::from(renderer.clear_color()),
+            batch_frame,
+            &buffer_capacity,
+            &mut submission_scratch,
+        ) {
+            Ok(submission_plan) => {
+                let buffer_plan = submission_plan.buffer_upload_plan();
+                let result = match texture_residency.plan_submission_drawable_batches_into(
+                    drawable_index,
+                    batch_frame.batches(),
+                    submission_plan.drawable_batches(),
+                    &texture_policy,
+                    &mut texture_scratch,
+                ) {
+                    Ok(texture_plan) => match apply_gl_submission(
+                        submission_plan,
+                        texture_plan,
+                        batch_frame,
+                    ) {
+                        Ok((buffer_prefix, texture_prefix)) => {
+                            applied_buffer_actions = buffer_prefix;
+                            applied_actions = texture_prefix;
+                            Ok(())
+                        }
+                        Err(error) => Err(error),
+                    },
+                    Err(error) => Err(error),
+                };
+                buffer_capacity.commit_applied_buffer_actions(
+                    buffer_plan.actions(),
+                    applied_buffer_actions,
+                );
+                result
+            }
+            Err(error) => Err(error),
+        };
+        texture_residency.commit_applied_texture_actions(&texture_scratch, applied_actions);
+        if texture_result.is_ok() {
+            texture_residency.commit_planned_frame(&texture_scratch);
+        }
+        texture_residency.discard_unapplied_texture_actions(&mut texture_scratch);
+        texture_scratch.clear();
+        submission_scratch.clear();
+        texture_result
+    }
+    Err(error) => Err(error),
+};
+batch_scratch.clear();
+primitives.clear();
+draw_result?;
 ```
 
-That context is host-runner-only. It lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values.
+That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The default residency policy keeps unused residents through two drawable frames and prunes on the third; surface-unavailable skipped frames do not age residents or require GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Shader-mediated `u_repeat` is the shared repeat baseline and does not imply sampler repeat or linear-repeat equivalence. Upload counts/bytes/reasons are internal diagnostics, not per-frame upload budgets. The current WebGL implementation still calls a deprecated allocation-returning `engine-gl` compatibility helper and wasm-local `TextureCache` until plan `0027.06` migrates `BrowserGl` to retained scratch fields and shared residency/submission actions.
+
+For libretro, `GlFrameTarget` physical size means the core drawable/current hardware framebuffer size for the current `retro_run`, not the frontend presentation window; hosts should not bake frontend letterbox bars into the submitted core output.
+
+OpenGL-family hosts normalize platform queries before constructing the planner: wasm/WebGL1 uses `GlCapabilities::webgl1(limits)`, mobile GLES2 uses `GlCapabilities::gles2(limits)`, desktop compatibility GL uses `GlCapabilities::desktop_gl(DesktopGlProfile::Compatibility, limits)`, and libretro maps the frontend-owned context into `GlCapabilities::libretro(mapped_context, limits)`. Core-profile GL contexts are intentionally rejected until a future `Glsl150Core` plan.
 
 Selected draw-state data:
 
@@ -3147,7 +3241,7 @@ Layer priority handles "lifebars must always be above stage front." Per-item `z`
 
 > **You don't need this section if you're shipping to native, mobile, wasm, or libretro.** The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) handle every seam below behind `engine::run!(MyGame)`. This appendix is for someone porting the framework to a new platform (a console SDK, an embedded device, an experimental window system).
 
-A custom host runner reads `Game::config()` and `Game::loaders()`, builds the runtime, constructs `GameAdapter<G>`, and drives it through the internal `HostAdapter` trait once per platform tick. The startup ceremony is one-time:
+A custom host runner reads `Game::config()` and `Game::loaders()`, builds the runtime, constructs `GameAdapter<G>`, and drives it through the internal `HostAdapter` trait once per platform tick. Host-runner seams are documented through `engine_core::host`; the `engine::prelude` import surface is for game code. The startup ceremony is one-time:
 
 ```rust
 pub fn run<G: Game>() -> anyhow::Result<()> {
@@ -3172,6 +3266,17 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
     let mut input = SampledInputs::empty_for_host_config(&input_config);
     let mut input_resolver = InputResolver::new(&input_config);
+    let mut render_primitives = engine_core::host::RenderPrimitiveScratch::default();
+    let gl_capabilities = normalize_gl_capabilities_for_this_host()?;
+    let batch_planner = engine_gl::BatchPlanner::new(gl_capabilities)?;
+    let mut batch_scratch = engine_gl::BatchScratch::default();
+    let submission_planner = engine_gl::SubmissionPlanner::new();
+    let mut submission_scratch = engine_gl::SubmissionScratch::default();
+    let mut buffer_capacity = engine_gl::BufferCapacityState::new();
+    let mut texture_residency = engine_gl::TextureResidency::new();
+    let texture_policy = engine_gl::TextureResidencyPolicy::default();
+    let mut texture_scratch = engine_gl::TextureResidencyScratch::default();
+    let mut drawable_frame = 0u64;
 
     // First-frame ctx uses the same configured player count that frames will see.
     let mut adapter = GameAdapter::<G>::new(
@@ -3216,11 +3321,102 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         // may leave `fill` as a no-op.
         pump_audio_output(&mut audio);
 
+        if !platform_surface_available() {
+            submission_planner.skip_surface_unavailable(&mut submission_scratch);
+            texture_residency.skip_surface_unavailable(&mut texture_scratch);
+            batch_scratch.clear();
+            render_primitives.clear();
+            apply_host_effects(host_effects);
+            frame += 1;
+            continue;
+        }
+
         let physical_output_size = platform_physical_output_size();
         let fit = renderer.viewport().fit_to_physical_output(physical_output_size);
+        let Some(frame_target) = engine_gl::GlFrameTarget::drawable(
+            fit,
+            engine_gl::GlLogicalResolution::from_uvec2(renderer.viewport().size),
+            engine_gl::FramebufferIntent::UseCurrentDrawable,
+            engine_gl::ScissorOrigin::UpperLeft,
+        ) else {
+            submission_planner.skip_surface_unavailable(&mut submission_scratch);
+            texture_residency.skip_surface_unavailable(&mut texture_scratch);
+            batch_scratch.clear();
+            render_primitives.clear();
+            apply_host_effects(host_effects);
+            frame += 1;
+            continue;
+        };
+        let drawable_index = engine_gl::DrawableFrameIndex::new(drawable_frame);
+        drawable_frame += 1;
         let output_context = engine_core::host::RendererOutputContext::from_projection_fit(fit);
-        let primitives = engine_core::host::render_primitives_for_host(&mut renderer, output_context);
-        draw_primitives(primitives, fit)?;
+        engine_core::host::extract_render_primitives_into(
+            &mut renderer,
+            output_context,
+            &mut render_primitives,
+        );
+        let draw_result = match batch_planner.build_frame_into(
+            render_primitives.as_slice(),
+            &mut batch_scratch,
+        ) {
+            Ok(batch_frame) => {
+                let mut applied_actions = engine_gl::AppliedTextureActionPrefix::none();
+                let mut applied_buffer_actions = engine_gl::AppliedBufferActionPrefix::none();
+                let texture_result = match submission_planner.plan_frame_into(
+                    frame_target,
+                    engine_gl::GlClearColor::from(renderer.clear_color()),
+                    batch_frame,
+                    &buffer_capacity,
+                    &mut submission_scratch,
+                ) {
+                    Ok(submission_plan) => {
+                        let buffer_plan = submission_plan.buffer_upload_plan();
+                        let result = match texture_residency.plan_submission_drawable_batches_into(
+                            drawable_index,
+                            batch_frame.batches(),
+                            submission_plan.drawable_batches(),
+                            &texture_policy,
+                            &mut texture_scratch,
+                        ) {
+                            Ok(texture_plan) => match apply_submission_texture_actions_and_draw(
+                                submission_plan,
+                                texture_plan,
+                                batch_frame,
+                            ) {
+                                Ok((buffer_prefix, texture_prefix)) => {
+                                    applied_buffer_actions = buffer_prefix;
+                                    applied_actions = texture_prefix;
+                                    Ok(())
+                                }
+                                Err(error) => Err(error),
+                            },
+                            Err(error) => Err(error),
+                        };
+                        buffer_capacity.commit_applied_buffer_actions(
+                            buffer_plan.actions(),
+                            applied_buffer_actions,
+                        );
+                        result
+                    }
+                    Err(error) => Err(error),
+                };
+                texture_residency.commit_applied_texture_actions(
+                    &texture_scratch,
+                    applied_actions,
+                );
+                if texture_result.is_ok() {
+                    texture_residency.commit_planned_frame(&texture_scratch);
+                }
+                texture_residency.discard_unapplied_texture_actions(&mut texture_scratch);
+                texture_scratch.clear();
+                submission_scratch.clear();
+                texture_result
+            }
+            Err(error) => Err(error),
+        };
+        batch_scratch.clear();
+        render_primitives.clear();
+        draw_result?;
         apply_host_effects(host_effects);
 
         frame += 1;

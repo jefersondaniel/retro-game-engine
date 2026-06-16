@@ -148,7 +148,9 @@ dependencies = [
 name = "engine-gl"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "engine-core",
+ "thiserror",
 ]
 
 [[package]]

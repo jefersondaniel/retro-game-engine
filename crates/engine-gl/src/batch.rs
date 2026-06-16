@@ -1,0 +1,540 @@
+//! Contiguous primitive batching and retained frame scratch.
+//!
+//! Batch planning preserves retained renderer draw order and only merges adjacent
+//! compatible primitives. `BatchScratch` owns reusable vectors for host render
+//! loops; allocation-returning helpers are transitional wrappers for tests and
+//! the wasm path until it migrates to retained scratch in plan `0027.06`.
+
+use engine_core::{
+    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter, TextureWrap,
+};
+
+use crate::capabilities::{
+    GlCapabilities, GlLimits, GlPlanError, SubmissionPath, ValidatedCapabilities,
+};
+use crate::texture::{
+    batch_texture, batch_texture_key, texture_size, BatchTexture, BatchTextureKey,
+};
+use crate::vertex::{
+    append_primitive_geometry, primitive_index_count, primitive_vertex_count, FLOATS_PER_VERTEX,
+    INDICES_PER_QUAD, VERTICES_PER_QUAD,
+};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BatchKey {
+    pub texture: BatchTextureKey,
+    pub filter: TextureFilter,
+    pub wrap: TextureWrap,
+    pub path: SubmissionPath,
+    pub state: RenderPrimitiveState,
+}
+
+#[derive(Debug, Clone)]
+pub struct Batch {
+    pub key: BatchKey,
+    pub texture: BatchTexture,
+    pub start_vertex: usize,
+    pub vertex_count: usize,
+    pub start_index: usize,
+    pub index_count: usize,
+    pub quad_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BatchStats {
+    pub extracted_quads: u32,
+    pub extracted_primitives: PrimitiveStats,
+    pub batches: u32,
+    pub draw_calls: u32,
+    pub texture_uploads: u32,
+    pub buffer_uploads: u32,
+    pub uploaded_vertex_bytes: u32,
+    pub uploaded_index_bytes: u32,
+    pub total_geometry_bytes: u32,
+    pub max_batch_geometry_bytes: u32,
+    pub capacities: BatchScratchCapacities,
+    pub path: SubmissionPath,
+    pub textures: TextureStats,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PrimitiveStats {
+    pub quads: u32,
+    pub meshes: u32,
+    pub total: u32,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TextureStats {
+    pub retained_payloads: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct BatchFrame {
+    vertices: Vec<f32>,
+    indices: Vec<u16>,
+    batches: Vec<Batch>,
+    stats: BatchStats,
+}
+
+impl BatchFrame {
+    pub fn vertices(&self) -> &[f32] {
+        &self.vertices
+    }
+
+    pub fn indices(&self) -> &[u16] {
+        &self.indices
+    }
+
+    pub fn batches(&self) -> &[Batch] {
+        &self.batches
+    }
+
+    pub fn stats(&self) -> BatchStats {
+        self.stats
+    }
+
+    fn clear(&mut self) {
+        self.vertices.clear();
+        self.indices.clear();
+        self.batches.clear();
+        self.stats = BatchStats::default();
+    }
+
+    fn release_capacity(&mut self) {
+        self.vertices = Vec::new();
+        self.indices = Vec::new();
+        self.batches = Vec::new();
+        self.stats = BatchStats::default();
+    }
+
+    fn capacities(&self) -> BatchScratchCapacities {
+        BatchScratchCapacities {
+            vertex_floats: self.vertices.capacity(),
+            indices: self.indices.capacity(),
+            batches: self.batches.capacity(),
+        }
+    }
+
+    fn reserve(&mut self, capacities: BatchScratchCapacities) -> anyhow::Result<()> {
+        let vertex_floats = additional_to_reach(
+            self.vertices.len(),
+            self.vertices.capacity(),
+            capacities.vertex_floats,
+        );
+        let indices = additional_to_reach(
+            self.indices.len(),
+            self.indices.capacity(),
+            capacities.indices,
+        );
+        let batches = additional_to_reach(
+            self.batches.len(),
+            self.batches.capacity(),
+            capacities.batches,
+        );
+        self.vertices
+            .try_reserve(vertex_floats)
+            .map_err(|_| GlPlanError::capacity("vertex floats"))?;
+        self.indices
+            .try_reserve(indices)
+            .map_err(|_| GlPlanError::capacity("indices"))?;
+        self.batches
+            .try_reserve(batches)
+            .map_err(|_| GlPlanError::capacity("batches"))?;
+        Ok(())
+    }
+}
+
+fn additional_to_reach(len: usize, capacity: usize, desired: usize) -> usize {
+    if capacity >= desired {
+        0
+    } else {
+        desired.saturating_sub(len)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BatchScratchCapacities {
+    pub vertex_floats: usize,
+    pub indices: usize,
+    pub batches: usize,
+}
+
+impl BatchScratchCapacities {
+    pub const fn for_quads(quads: usize) -> Self {
+        Self {
+            vertex_floats: quads * VERTICES_PER_QUAD * FLOATS_PER_VERTEX,
+            indices: quads * INDICES_PER_QUAD,
+            batches: 1,
+        }
+    }
+
+    pub const fn with_batch_capacity(mut self, batches: usize) -> Self {
+        self.batches = batches;
+        self
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct BatchScratch {
+    frame: BatchFrame,
+}
+
+impl BatchScratch {
+    /// Create empty batch scratch with no pre-reserved storage.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Create scratch and reserve at least the requested named capacities.
+    pub fn with_capacities(capacities: BatchScratchCapacities) -> anyhow::Result<Self> {
+        let mut scratch = Self::new();
+        scratch.reserve(capacities)?;
+        Ok(scratch)
+    }
+
+    /// Ensure scratch can hold at least these total capacities.
+    pub fn reserve(&mut self, capacities: BatchScratchCapacities) -> anyhow::Result<()> {
+        self.frame.reserve(capacities)
+    }
+
+    /// Drop current frame contents and retained CPU texture snapshots without shrinking capacity.
+    pub fn clear(&mut self) {
+        self.frame.clear();
+    }
+
+    /// Drop current frame contents, retained CPU snapshots, and high-water capacity.
+    pub fn release_capacity(&mut self) {
+        self.frame.release_capacity();
+    }
+
+    /// Return the current frame view, valid until the next scratch mutation.
+    pub fn frame(&self) -> &BatchFrame {
+        &self.frame
+    }
+
+    pub fn capacities(&self) -> BatchScratchCapacities {
+        self.frame.capacities()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct BatchPlanner {
+    capabilities: ValidatedCapabilities,
+}
+
+impl BatchPlanner {
+    /// Validate normalized OpenGL-family capabilities and create a batch planner.
+    pub fn new(capabilities: GlCapabilities) -> anyhow::Result<Self> {
+        Ok(Self {
+            capabilities: capabilities.validate()?,
+        })
+    }
+
+    /// Rebuild a borrowed batch frame into reusable scratch.
+    ///
+    /// The returned `BatchFrame` is backed by `scratch`; hosts must fully consume
+    /// it before calling `BatchScratch::clear`, `release_capacity`, or another
+    /// `build_frame_into` call.
+    pub fn build_frame_into<'a>(
+        &self,
+        primitives: &[RenderPrimitive],
+        scratch: &'a mut BatchScratch,
+    ) -> anyhow::Result<&'a BatchFrame> {
+        if let Err(error) = build_frame_into(primitives, self.capabilities, scratch) {
+            scratch.clear();
+            return Err(error);
+        }
+        Ok(scratch.frame())
+    }
+}
+
+#[deprecated(note = "use BatchPlanner and BatchScratch")]
+#[doc(hidden)]
+/// Compatibility helper for tests and the transitional wasm renderer.
+pub fn build_quad_batches(
+    quads: &[RenderQuad],
+    capabilities: GlCapabilities,
+) -> anyhow::Result<BatchFrame> {
+    let primitives = quads
+        .iter()
+        .cloned()
+        .map(RenderPrimitive::Quad)
+        .collect::<Vec<_>>();
+    #[allow(deprecated)]
+    build_render_batches(&primitives, capabilities)
+}
+
+#[deprecated(note = "use BatchPlanner and BatchScratch")]
+#[doc(hidden)]
+/// Compatibility helper that allocates scratch internally; not for host hot paths.
+pub fn build_render_batches(
+    primitives: &[RenderPrimitive],
+    capabilities: GlCapabilities,
+) -> anyhow::Result<BatchFrame> {
+    let planner = BatchPlanner::new(capabilities)?;
+    let mut scratch = BatchScratch::default();
+    planner.build_frame_into(primitives, &mut scratch)?;
+    Ok(std::mem::take(&mut scratch.frame))
+}
+
+fn build_frame_into(
+    primitives: &[RenderPrimitive],
+    capabilities: ValidatedCapabilities,
+    scratch: &mut BatchScratch,
+) -> anyhow::Result<()> {
+    scratch.clear();
+    scratch.reserve(capacity_hint(primitives))?;
+    let frame = &mut scratch.frame;
+    frame.stats.path = capabilities.path;
+    frame.stats.extracted_primitives = primitive_stats(primitives);
+    frame.stats.extracted_quads = frame.stats.extracted_primitives.quads;
+
+    for primitive in primitives {
+        append_primitive(frame, primitive, capabilities)?;
+    }
+
+    frame.stats.batches = frame.batches.len() as u32;
+    frame.stats.draw_calls = frame.stats.batches;
+    frame.stats.uploaded_vertex_bytes = byte_len::<f32>(frame.vertices.len()) as u32;
+    frame.stats.uploaded_index_bytes = byte_len::<u16>(frame.indices.len()) as u32;
+    frame.stats.total_geometry_bytes =
+        frame.stats.uploaded_vertex_bytes + frame.stats.uploaded_index_bytes;
+    frame.stats.textures.retained_payloads = frame.batches.len() as u32;
+    frame.stats.capacities = frame.capacities();
+    if !frame.vertices.is_empty() || !frame.indices.is_empty() {
+        frame.stats.buffer_uploads = 1;
+    }
+    Ok(())
+}
+
+fn append_primitive(
+    frame: &mut BatchFrame,
+    primitive: &RenderPrimitive,
+    capabilities: ValidatedCapabilities,
+) -> anyhow::Result<()> {
+    let render_texture = primitive_texture(primitive);
+    let key = BatchKey {
+        texture: batch_texture_key(render_texture),
+        filter: texture_filter(render_texture),
+        wrap: primitive_wrap(primitive),
+        path: capabilities.path,
+        state: primitive_state(primitive),
+    };
+    let needed_vertices = primitive_vertex_count(primitive);
+    let needed_indices = primitive_index_count(primitive);
+    validate_primitive_geometry(
+        primitive,
+        needed_vertices,
+        needed_indices,
+        capabilities.limits,
+    )?;
+    ensure_batch_for(
+        frame,
+        key,
+        render_texture,
+        needed_vertices,
+        needed_indices,
+        capabilities.limits,
+    )?;
+
+    let local_base_vertex = frame
+        .batches
+        .last()
+        .map(|batch| batch.vertex_count)
+        .unwrap_or_default();
+    validate_rebased_indices(primitive, local_base_vertex)?;
+    append_primitive_geometry(
+        &mut frame.vertices,
+        &mut frame.indices,
+        primitive,
+        texture_size(render_texture),
+        local_base_vertex as u16,
+    );
+    let batch = frame
+        .batches
+        .last_mut()
+        .expect("batch should exist after insertion");
+    batch.vertex_count += needed_vertices;
+    batch.index_count += needed_indices;
+    batch.quad_count += match primitive {
+        RenderPrimitive::Quad(_) => 1,
+        RenderPrimitive::Mesh(_) => 0,
+    };
+    let batch_bytes = geometry_bytes(batch.vertex_count, batch.index_count);
+    frame.stats.max_batch_geometry_bytes =
+        frame.stats.max_batch_geometry_bytes.max(batch_bytes as u32);
+    debug_assert_eq!(
+        batch.start_vertex + batch.vertex_count,
+        frame.vertices.len() / FLOATS_PER_VERTEX
+    );
+    debug_assert!(local_base_vertex <= u16::MAX as usize);
+    Ok(())
+}
+
+fn ensure_batch_for(
+    frame: &mut BatchFrame,
+    key: BatchKey,
+    render_texture: &RenderTexture,
+    needed_vertices: usize,
+    needed_indices: usize,
+    limits: GlLimits,
+) -> anyhow::Result<()> {
+    if batch_fits(frame, &key, needed_vertices, needed_indices, limits) {
+        return Ok(());
+    }
+    frame
+        .batches
+        .try_reserve(1)
+        .map_err(|_| GlPlanError::capacity("batches"))?;
+    frame.batches.push(Batch {
+        key,
+        texture: batch_texture(render_texture),
+        start_vertex: frame.vertices.len() / FLOATS_PER_VERTEX,
+        vertex_count: 0,
+        start_index: frame.indices.len(),
+        index_count: 0,
+        quad_count: 0,
+    });
+    Ok(())
+}
+
+fn validate_primitive_geometry(
+    primitive: &RenderPrimitive,
+    needed_vertices: usize,
+    needed_indices: usize,
+    limits: GlLimits,
+) -> Result<(), GlPlanError> {
+    if geometry_bytes(needed_vertices, needed_indices) > limits.max_geometry_bytes_per_batch {
+        return Err(GlPlanError::PrimitiveTooLarge(
+            "primitive exceeds per-batch geometry span cap",
+        ));
+    }
+    if needed_vertices > u16::MAX as usize + 1 {
+        return Err(GlPlanError::PrimitiveTooLarge(
+            "primitive has more than 65536 vertices",
+        ));
+    }
+    if primitive_max_index(primitive).is_some_and(|index| index >= needed_vertices) {
+        return Err(GlPlanError::PrimitiveTooLarge(
+            "primitive index is outside vertex range",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_rebased_indices(
+    primitive: &RenderPrimitive,
+    local_base_vertex: usize,
+) -> Result<(), GlPlanError> {
+    let Some(max_index) = primitive_max_index(primitive) else {
+        return Ok(());
+    };
+    if local_base_vertex + max_index > u16::MAX as usize {
+        return Err(GlPlanError::PrimitiveTooLarge(
+            "rebased primitive index exceeds u16",
+        ));
+    }
+    Ok(())
+}
+
+fn primitive_max_index(primitive: &RenderPrimitive) -> Option<usize> {
+    match primitive {
+        RenderPrimitive::Quad(_) => Some(3),
+        RenderPrimitive::Mesh(mesh) => mesh
+            .indices
+            .iter()
+            .copied()
+            .map(|index| index as usize)
+            .max(),
+    }
+}
+
+fn batch_fits(
+    frame: &BatchFrame,
+    key: &BatchKey,
+    needed_vertices: usize,
+    needed_indices: usize,
+    limits: GlLimits,
+) -> bool {
+    let Some(batch) = frame.batches.last() else {
+        return false;
+    };
+    if &batch.key != key || batch.quad_count >= limits.max_quads_per_batch {
+        return false;
+    }
+    if batch.vertex_count + needed_vertices > u16::MAX as usize + 1 {
+        return false;
+    }
+    geometry_bytes(
+        batch.vertex_count + needed_vertices,
+        batch.index_count + needed_indices,
+    ) <= limits.max_geometry_bytes_per_batch
+}
+
+fn capacity_hint(primitives: &[RenderPrimitive]) -> BatchScratchCapacities {
+    let mut vertex_floats = 0usize;
+    let mut indices = 0usize;
+    for primitive in primitives {
+        vertex_floats += primitive_vertex_count(primitive) * FLOATS_PER_VERTEX;
+        indices += primitive_index_count(primitive);
+    }
+    BatchScratchCapacities {
+        vertex_floats,
+        indices,
+        batches: 0,
+    }
+}
+
+fn primitive_stats(primitives: &[RenderPrimitive]) -> PrimitiveStats {
+    let mut stats = PrimitiveStats::default();
+    for primitive in primitives {
+        match primitive {
+            RenderPrimitive::Quad(_) => stats.quads += 1,
+            RenderPrimitive::Mesh(_) => stats.meshes += 1,
+        }
+    }
+    stats.total = stats.quads + stats.meshes;
+    stats
+}
+
+fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
+    match primitive {
+        RenderPrimitive::Quad(quad) => &quad.texture,
+        RenderPrimitive::Mesh(mesh) => &mesh.texture,
+    }
+}
+
+fn primitive_wrap(primitive: &RenderPrimitive) -> TextureWrap {
+    match primitive {
+        RenderPrimitive::Quad(_) => TextureWrap::ClampToEdge,
+        RenderPrimitive::Mesh(mesh) => mesh.wrap,
+    }
+}
+
+fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {
+    match primitive {
+        RenderPrimitive::Quad(quad) => quad.state,
+        RenderPrimitive::Mesh(mesh) => mesh.state,
+    }
+}
+
+fn texture_filter(texture: &RenderTexture) -> TextureFilter {
+    match texture {
+        RenderTexture::Image { filter, .. }
+        | RenderTexture::PaletteVariant { filter, .. }
+        | RenderTexture::GlyphAtlas { filter, .. }
+        | RenderTexture::BitmapFontPage { filter, .. } => *filter,
+    }
+}
+
+fn geometry_bytes(vertex_count: usize, index_count: usize) -> usize {
+    byte_len::<f32>(vertex_count * FLOATS_PER_VERTEX) + byte_len::<u16>(index_count)
+}
+
+fn byte_len<T>(elements: usize) -> usize {
+    elements * std::mem::size_of::<T>()
+}
+
+#[cfg(test)]
+mod tests;

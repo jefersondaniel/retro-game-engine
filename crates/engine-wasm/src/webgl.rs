@@ -211,8 +211,10 @@ impl BrowserGl {
             self.texture_cache.prune(&self.gl, &LiveTextures::default());
             return Ok(RenderStats::default());
         }
-        let frame = engine_gl::build_render_batches(&primitives, GlCapabilities::fallback());
-        self.diagnostics.render_batches = frame.stats.batches;
+        #[allow(deprecated)]
+        let frame = engine_gl::build_render_batches(&primitives, GlCapabilities::fallback())?;
+        let frame_stats = frame.stats();
+        self.diagnostics.render_batches = frame_stats.batches;
 
         self.gl.use_program(Some(&self.program));
         frame_viewport.apply_viewport(&self.gl);
@@ -236,12 +238,12 @@ impl BrowserGl {
             frame_viewport.logical_size().y as f32,
         );
 
-        self.upload_vertices(&frame.vertices);
-        self.upload_indices(&frame.indices);
+        self.upload_vertices(frame.vertices());
+        self.upload_indices(frame.indices());
         let mut texture_uploads = 0;
         let mut glyph_uploads_remaining = 2;
         let mut live_textures = LiveTextures::default();
-        for batch in &frame.batches {
+        for batch in frame.batches() {
             live_textures.mark(&batch.texture, batch.key.filter);
             let (texture, uploaded) = self.texture_cache.ensure_batch_texture(
                 &self.gl,
@@ -324,15 +326,14 @@ impl BrowserGl {
         }
         self.texture_cache.prune(&self.gl, &live_textures);
         Ok(RenderStats {
-            extracted_quads: frame.stats.extracted_quads,
-            batches: frame.stats.batches,
-            draw_calls: frame.stats.draw_calls,
+            extracted_quads: frame_stats.extracted_quads,
+            batches: frame_stats.batches,
+            draw_calls: frame_stats.draw_calls,
             texture_uploads,
-            buffer_uploads: frame.stats.buffer_uploads,
-            uploaded_vertex_bytes: frame.stats.uploaded_vertex_bytes,
-            path: match frame.stats.path {
+            buffer_uploads: frame_stats.buffer_uploads,
+            uploaded_vertex_bytes: frame_stats.uploaded_vertex_bytes,
+            path: match frame_stats.path {
                 RenderPathStats::DynamicVertex => engine_core::RenderPath::DynamicVertex,
-                RenderPathStats::Advanced => engine_core::RenderPath::Advanced,
             },
         })
     }
