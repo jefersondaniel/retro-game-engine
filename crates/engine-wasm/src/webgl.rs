@@ -8,7 +8,7 @@
 
 use engine_core::{
     host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
-    RenderPath, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    RenderPath, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
     BatchScratch, BufferCapacityState, DrawableFrameIndex, RenderPathStats, SubmissionCommand,
@@ -252,17 +252,7 @@ impl BrowserGl {
         self.diagnostics.effective_scissor_changes = self.state.scissor_change_count();
         self.diagnostics.attribute_pointer_applications = self.program.attribute_applications();
 
-        Ok(RenderStats {
-            extracted_quads: batch_stats.extracted_quads,
-            batches: batch_stats.batches,
-            draw_calls: outcome.draw_calls,
-            texture_uploads: outcome.texture_uploads,
-            buffer_uploads: batch_stats.buffer_uploads,
-            uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
-            path: match batch_stats.path {
-                RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
-            },
-        })
+        Ok(map_render_stats(batch_stats, &outcome))
     }
 
     pub(crate) fn reset_cached_gpu_state(&mut self) {
@@ -457,9 +447,28 @@ fn submit_commands(
     outcome
 }
 
+fn map_render_stats(batch_stats: engine_gl::BatchStats, outcome: &SubmitOutcome) -> RenderStats {
+    RenderStats {
+        primitive_counts: RenderPrimitiveStats {
+            quads: batch_stats.extracted_primitives.quads,
+            meshes: batch_stats.extracted_primitives.meshes,
+            total: batch_stats.extracted_primitives.total,
+        },
+        batches: batch_stats.batches,
+        draw_calls: outcome.draw_calls,
+        texture_uploads: outcome.texture_uploads,
+        buffer_uploads: batch_stats.buffer_uploads,
+        uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
+        path: match batch_stats.path {
+            RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::context::query_webgl_limits;
+    use super::{map_render_stats, SubmitOutcome};
 
     #[test]
     fn render_source_does_not_use_allocating_transitional_hot_path_helpers() {
@@ -475,5 +484,41 @@ mod tests {
     #[test]
     fn webgl_limits_are_queried_through_context_module() {
         let _ = query_webgl_limits;
+    }
+
+    #[test]
+    fn render_stats_mapping_uses_nested_primitive_counts() {
+        let batch_stats = engine_gl::BatchStats {
+            extracted_quads: 99,
+            extracted_primitives: engine_gl::PrimitiveStats {
+                quads: 3,
+                meshes: 2,
+                total: 5,
+            },
+            batches: 4,
+            buffer_uploads: 1,
+            uploaded_vertex_bytes: 256,
+            ..engine_gl::BatchStats::default()
+        };
+        let outcome = SubmitOutcome {
+            draw_calls: 4,
+            texture_uploads: 2,
+            ..SubmitOutcome::default()
+        };
+
+        let stats = map_render_stats(batch_stats, &outcome);
+
+        assert_eq!(stats.primitive_counts.quads, 3);
+        assert_eq!(stats.primitive_counts.meshes, 2);
+        assert_eq!(stats.primitive_counts.total, 5);
+        assert_eq!(
+            stats.primitive_counts.total,
+            stats.primitive_counts.quads + stats.primitive_counts.meshes
+        );
+        assert_eq!(stats.batches, 4);
+        assert_eq!(stats.draw_calls, 4);
+        assert_eq!(stats.texture_uploads, 2);
+        assert_eq!(stats.buffer_uploads, 1);
+        assert_eq!(stats.uploaded_vertex_bytes, 256);
     }
 }

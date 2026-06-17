@@ -136,6 +136,7 @@ pub struct FrameContext<'a> {
     pub frame:        u64,                   // monotonic frame counter
     pub dt:           std::time::Duration,   // elapsed time since previous frame
     pub input:        &'a SampledInputs,
+    pub render_stats: RenderStats,           // previous host render diagnostics
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
     pub audio:        &'a mut Audio,
@@ -903,7 +904,32 @@ Each item kind has its own typed mutation struct and `update_*` method. Sprites 
 
 The renderer extracts an ordered stream of textured primitives for simple 2D work. Each primitive carries transformed positions, UV/source data, color, item id, texture identity/filter, and resolved draw state (`BlendMode` plus optional conservative scissor clip). OpenGL-family hosts may coalesce adjacent compatible primitives into one draw submission, but they do not reorder non-contiguous primitives by texture or state. Retained item draw order remains `(layer.priority, item.z, insertion_order)`; text extraction emits glyph quads in internal glyph order within a text item's retained slot. Batching is a submission optimization over that order. Layer and item-local transforms are baked into vertices, so adjacent items can still batch when only their transforms differ.
 
-Read-only render statistics are observational diagnostics. They can report aggregate counts such as extracted quads, batches, draw calls, texture uploads, buffer uploads, uploaded vertex bytes, and selected path class for the most recently completed host render. They are not batching controls, are not stable performance guarantees, and games should not use them to steer backend policy.
+Read-only render statistics are observational diagnostics. They can report aggregate counts such as extracted primitive counts by quads/meshes/total, batches, draw calls, texture uploads, buffer uploads, uploaded vertex bytes, and selected path class for the most recently completed host render. They are not batching controls, are not stable performance guarantees, and games should not use them to steer backend policy. A skipped unavailable or zero-size drawable reports default zero stats for that render attempt rather than proving a completed draw.
+
+```rust
+pub struct RenderPrimitiveStats {
+    pub quads: u32,
+    pub meshes: u32,
+    pub total: u32,
+}
+
+pub struct RenderStats {
+    pub primitive_counts: RenderPrimitiveStats,
+    pub batches: u32,
+    pub draw_calls: u32,
+    pub texture_uploads: u32,
+    pub buffer_uploads: u32,
+    pub uploaded_vertex_bytes: u32,
+    pub path: RenderPath,
+}
+
+pub enum RenderPath {
+    DynamicVertex,
+    Advanced,
+}
+
+let mesh_primitives = ctx.render_stats.primitive_counts.meshes;
+```
 
 ```rust
 // Sprite
@@ -1739,6 +1765,7 @@ pub struct FrameContext<'a> {
     pub frame:        u64,
     pub dt:           std::time::Duration,
     pub input:        &'a SampledInputs,
+    pub render_stats: RenderStats,
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
     pub audio:        &'a mut Audio,
@@ -3276,6 +3303,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let mut texture_residency = engine_gl::TextureResidency::new();
     let texture_policy = engine_gl::TextureResidencyPolicy::default();
     let mut texture_scratch = engine_gl::TextureResidencyScratch::default();
+    let mut render_stats = RenderStats::default();
     let mut drawable_frame = 0u64;
 
     // First-frame ctx uses the same configured player count that frames will see.
@@ -3298,7 +3326,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         let mut ctx = FrameContext {
             frame, dt,
             input: &input,
-            render_stats: RenderStats::default(),
+            render_stats,
             assets:       &mut assets,
             renderer:     &mut renderer,
             audio:        &mut audio,
@@ -3324,6 +3352,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         if !platform_surface_available() {
             submission_planner.skip_surface_unavailable(&mut submission_scratch);
             texture_residency.skip_surface_unavailable(&mut texture_scratch);
+            render_stats = RenderStats::default();
             batch_scratch.clear();
             render_primitives.clear();
             apply_host_effects(host_effects);
@@ -3341,6 +3370,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         ) else {
             submission_planner.skip_surface_unavailable(&mut submission_scratch);
             texture_residency.skip_surface_unavailable(&mut texture_scratch);
+            render_stats = RenderStats::default();
             batch_scratch.clear();
             render_primitives.clear();
             apply_host_effects(host_effects);
@@ -3417,6 +3447,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         batch_scratch.clear();
         render_primitives.clear();
         draw_result?;
+        render_stats = collect_host_render_stats_for_completed_frame();
         apply_host_effects(host_effects);
 
         frame += 1;

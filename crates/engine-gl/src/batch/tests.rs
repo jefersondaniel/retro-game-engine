@@ -301,6 +301,27 @@ fn compatibility_wrapper_matches_planner_scratch_path() {
 }
 
 #[test]
+fn primitive_stats_distinguish_quads_meshes_and_total() {
+    let primitives = vec![
+        RenderPrimitive::Quad(image_quad(1, 0.0)),
+        RenderPrimitive::Quad(image_quad(2, 2.0)),
+        render_mesh(3, 4),
+    ];
+
+    let frame = build_render_batches(&primitives, capabilities()).expect("frame");
+    let stats = frame.stats();
+
+    assert_eq!(stats.extracted_primitives.quads, 2);
+    assert_eq!(stats.extracted_primitives.meshes, 1);
+    assert_eq!(stats.extracted_primitives.total, 3);
+    assert_eq!(
+        stats.extracted_primitives.total,
+        stats.extracted_primitives.quads + stats.extracted_primitives.meshes
+    );
+    assert_eq!(stats.extracted_quads, stats.extracted_primitives.quads);
+}
+
+#[test]
 fn palette_variant_revision_splits_texture_keys() {
     let mut first = image_quad(1, 0.0);
     let snapshot = ImageSnapshot {

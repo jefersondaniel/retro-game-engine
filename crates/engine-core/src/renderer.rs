@@ -27,6 +27,7 @@ mod mesh;
 pub(crate) mod output_scale;
 mod primitives;
 mod sprite;
+mod stats;
 mod viewport;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
@@ -43,6 +44,7 @@ pub use primitives::{
 };
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
+pub use stats::{ImageInstallStats, RenderPath, RenderPrimitiveStats, RenderStats};
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
     PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
@@ -150,31 +152,6 @@ impl Default for LayerConfig {
     fn default() -> Self {
         Self { priority: 0 }
     }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct RenderStats {
-    pub extracted_quads: u32,
-    pub batches: u32,
-    pub draw_calls: u32,
-    pub texture_uploads: u32,
-    pub buffer_uploads: u32,
-    pub uploaded_vertex_bytes: u32,
-    pub path: RenderPath,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[doc(hidden)]
-pub struct ImageInstallStats {
-    pub installed_images: u32,
-    pub installed_bytes: u64,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum RenderPath {
-    #[default]
-    DynamicVertex,
-    Advanced,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
