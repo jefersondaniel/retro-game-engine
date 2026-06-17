@@ -1,0 +1,140 @@
+//! WebGL dynamic vertex/index buffer actions.
+//!
+//! `engine-gl` plans semantic grow and sub-data actions; this module owns the
+//! WebGL buffer handles and applies those actions exactly as planned. Typed-array
+//! views are created only in the immediate upload blocks and are never stored or
+//! carried across errors, scratch clearing, or frame returns.
+
+use engine_gl::{AppliedBufferActionPrefix, BufferAction, BufferKind, BufferUploadPlan};
+use js_sys::{Float32Array, Uint16Array};
+use web_sys::{WebGlBuffer, WebGlRenderingContext};
+
+pub(super) struct WebGlBuffers {
+    vertex: WebGlBuffer,
+    index: WebGlBuffer,
+    diagnostics: BufferDiagnostics,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct BufferDiagnostics {
+    pub(super) buffer_data_calls: u32,
+    pub(super) buffer_sub_data_calls: u32,
+    pub(super) buffer_sub_data_bytes: u64,
+}
+
+impl WebGlBuffers {
+    pub(super) fn new(gl: &WebGlRenderingContext) -> anyhow::Result<Self> {
+        let vertex = gl
+            .create_buffer()
+            .ok_or_else(|| anyhow::anyhow!("failed to create sprite vertex buffer"))?;
+        let index = gl
+            .create_buffer()
+            .ok_or_else(|| anyhow::anyhow!("failed to create sprite index buffer"))?;
+        Ok(Self {
+            vertex,
+            index,
+            diagnostics: BufferDiagnostics::default(),
+        })
+    }
+
+    pub(super) fn bind_for_draw(&self, gl: &WebGlRenderingContext) {
+        gl.bind_buffer(WebGlRenderingContext::ARRAY_BUFFER, Some(&self.vertex));
+        gl.bind_buffer(
+            WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
+            Some(&self.index),
+        );
+    }
+
+    pub(super) fn apply_actions(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        plan: &BufferUploadPlan<'_>,
+        vertices: &[f32],
+        indices: &[u16],
+    ) -> anyhow::Result<AppliedBufferActionPrefix> {
+        self.bind_for_draw(gl);
+        for action in plan.actions() {
+            match *action {
+                BufferAction::Grow {
+                    kind, new_capacity, ..
+                } => {
+                    gl.buffer_data_with_i32(
+                        target(kind),
+                        new_capacity.get() as i32,
+                        WebGlRenderingContext::STREAM_DRAW,
+                    );
+                    self.diagnostics.buffer_data_calls += 1;
+                }
+                BufferAction::UploadSubData { kind, bytes } => match kind {
+                    BufferKind::Vertex => {
+                        debug_assert_eq!(bytes.get(), std::mem::size_of_val(vertices) as u64);
+                        upload_vertices(gl, vertices);
+                        self.diagnostics.buffer_sub_data_calls += 1;
+                        self.diagnostics.buffer_sub_data_bytes += bytes.get();
+                    }
+                    BufferKind::Index => {
+                        debug_assert_eq!(bytes.get(), std::mem::size_of_val(indices) as u64);
+                        upload_indices(gl, indices);
+                        self.diagnostics.buffer_sub_data_calls += 1;
+                        self.diagnostics.buffer_sub_data_bytes += bytes.get();
+                    }
+                },
+            }
+        }
+        Ok(plan.all_actions_applied())
+    }
+
+    pub(super) fn forget_after_context_loss(&mut self) {
+        self.diagnostics = BufferDiagnostics::default();
+    }
+
+    pub(super) fn reset_frame_diagnostics(&mut self) {
+        self.diagnostics = BufferDiagnostics::default();
+    }
+
+    pub(super) fn diagnostics(&self) -> BufferDiagnostics {
+        self.diagnostics
+    }
+}
+
+fn target(kind: BufferKind) -> u32 {
+    match kind {
+        BufferKind::Vertex => WebGlRenderingContext::ARRAY_BUFFER,
+        BufferKind::Index => WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
+    }
+}
+
+fn upload_vertices(gl: &WebGlRenderingContext, vertices: &[f32]) {
+    let vertex_array = unsafe { Float32Array::view(vertices) };
+    gl.buffer_sub_data_with_i32_and_array_buffer_view(
+        WebGlRenderingContext::ARRAY_BUFFER,
+        0,
+        &vertex_array,
+    );
+}
+
+fn upload_indices(gl: &WebGlRenderingContext, indices: &[u16]) {
+    let index_array = unsafe { Uint16Array::view(indices) };
+    gl.buffer_sub_data_with_i32_and_array_buffer_view(
+        WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
+        0,
+        &index_array,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buffer_targets_are_kind_specific() {
+        assert_eq!(
+            target(BufferKind::Vertex),
+            WebGlRenderingContext::ARRAY_BUFFER
+        );
+        assert_eq!(
+            target(BufferKind::Index),
+            WebGlRenderingContext::ELEMENT_ARRAY_BUFFER
+        );
+    }
+}

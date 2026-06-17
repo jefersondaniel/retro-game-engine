@@ -1,52 +1,55 @@
-//! WebGL sprite renderer for the wasm host runner.
+//! WebGL renderer orchestration for the browser host runner.
 //!
-//! This module translates retained framework render data into immediate WebGL
-//! draws. It owns shader setup, texture caching, and sprite source-rect UV math;
-//! framework renderer state remains in `engine-core`.
+//! `BrowserGl` owns wasm-local WebGL handles and interprets the pure planning
+//! contracts from `engine-core` and `engine-gl`. The render path is intentionally
+//! a phase coordinator: extract primitives into retained host scratch, build
+//! shared batches/submission/texture plans, apply those plans to WebGL, and then
+//! clear scratch before returning. Game-facing APIs never see this module.
 
 use engine_core::{
-    host::{render_primitives_for_host, RendererOutputContext},
-    project_logical_clip_to_physical_scissor, PhysicalScissorRect, ProjectionFit, RenderStats,
-    Renderer, RendererBackendCaps, ScissorProjectionInput, UVec2,
+    host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
+    RenderPath, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
-use engine_gl::{GlCapabilities, RenderPathStats, FLOATS_PER_VERTEX};
-use js_sys::{Array, Float32Array, Int32Array, Uint16Array};
-use wasm_bindgen::JsCast;
-use web_sys::{
-    HtmlCanvasElement, WebGlBuffer, WebGlProgram, WebGlRenderingContext, WebGlShader,
-    WebGlUniformLocation,
+use engine_gl::{
+    BatchScratch, BufferCapacityState, DrawableFrameIndex, RenderPathStats, SubmissionCommand,
+    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    TextureResidencyScratch,
 };
+use web_sys::HtmlCanvasElement;
 
-use crate::browser::{js_error, CanvasOutputLimits};
+use crate::browser::CanvasOutputLimits;
 
-mod render_state;
-mod texture_cache;
+mod buffers;
+mod context;
+mod frame_target;
+mod shader;
+mod state;
+mod textures;
 
-use render_state::{apply_batch_render_state, BlendStateCache, ScissorStateCache, SourceScale};
-use texture_cache::{LiveTextures, TextureCache};
+use buffers::WebGlBuffers;
+use context::WebGlContext;
+use shader::StandardProgram;
+use state::WebGlState;
+use textures::WebGlTextures;
 
 const MAX_LOGICAL_VIEWPORT_SIDE: u32 = 16_384;
 
 pub(crate) struct BrowserGl {
-    gl: WebGlRenderingContext,
-    program: WebGlProgram,
-    vertex_buffer: WebGlBuffer,
-    index_buffer: WebGlBuffer,
-    vertex_buffer_capacity_bytes: usize,
-    index_buffer_capacity_bytes: usize,
-    position_location: u32,
-    tex_coord_location: u32,
-    color_location: u32,
-    color_add_location: u32,
-    color_fx_location: u32,
-    resolution_uniform: WebGlUniformLocation,
-    repeat_uniform: WebGlUniformLocation,
-    source_scale_uniform: WebGlUniformLocation,
-    blend_cache: BlendStateCache,
-    scissor_cache: ScissorStateCache,
-    texture_cache: TextureCache,
-    max_texture_size: u32,
-    output_limits: CanvasOutputLimits,
+    context: WebGlContext,
+    program: StandardProgram,
+    buffers: WebGlBuffers,
+    state: WebGlState,
+    textures: WebGlTextures,
+    primitive_scratch: RenderPrimitiveScratch,
+    batch_planner: engine_gl::BatchPlanner,
+    batch_scratch: BatchScratch,
+    submission_planner: SubmissionPlanner,
+    submission_scratch: SubmissionScratch,
+    buffer_capacity: BufferCapacityState,
+    texture_residency: TextureResidency,
+    texture_policy: TextureResidencyPolicy,
+    texture_scratch: TextureResidencyScratch,
+    next_drawable_frame: u64,
     diagnostics: BrowserGlDiagnostics,
 }
 
@@ -56,118 +59,53 @@ pub(crate) struct BrowserGlDiagnostics {
     pub webgl_limit_queries: u32,
     pub effective_scissor_changes: u32,
     pub render_batches: u32,
+    pub draw_calls: u32,
+    pub texture_binds: u32,
+    pub texture_uploads: u32,
+    pub texture_upload_bytes: u64,
+    pub planned_texture_uploads: u32,
+    pub planned_texture_upload_bytes: u64,
+    pub deferred_texture_actions: u32,
+    pub sampler_changes: u32,
+    pub resident_textures: u32,
+    pub buffer_data_calls: u32,
+    pub buffer_sub_data_calls: u32,
+    pub buffer_sub_data_bytes: u64,
+    pub state_commands: u32,
+    pub effective_state_changes: u32,
+    pub attribute_pointer_applications: u32,
 }
 
 impl BrowserGl {
     pub(crate) fn new(canvas: &HtmlCanvasElement) -> anyhow::Result<Self> {
-        let gl = if let Some(context) = canvas
-            .get_context("webgl2")
-            .map_err(|error| js_error("failed to request WebGL 2 context", error))?
-        {
-            context.unchecked_into::<WebGlRenderingContext>()
-        } else {
-            canvas
-                .get_context("webgl")
-                .map_err(|error| js_error("failed to request WebGL context", error))?
-                .ok_or_else(|| anyhow::anyhow!("browser did not provide WebGL 2 or WebGL context"))?
-                .dyn_into::<WebGlRenderingContext>()
-                .map_err(|_| anyhow::anyhow!("WebGL context had an unexpected type"))?
-        };
+        Self::new_from_context(WebGlContext::acquire(canvas)?)
+    }
 
-        let vertex_shader = compile_shader(
-            &gl,
-            WebGlRenderingContext::VERTEX_SHADER,
-            r#"
-            attribute vec2 a_position;
-            attribute vec2 a_tex_coord;
-            attribute vec4 a_color;
-            attribute vec3 a_color_add;
-            attribute vec2 a_color_fx;
-            uniform vec2 u_resolution;
-            varying vec2 v_tex_coord;
-            varying vec4 v_color;
-            varying vec3 v_color_add;
-            varying vec2 v_color_fx;
-
-            void main() {
-                vec2 zero_to_one = a_position / u_resolution;
-                vec2 clip = zero_to_one * 2.0 - 1.0;
-                gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
-                v_tex_coord = a_tex_coord;
-                v_color = a_color;
-                v_color_add = a_color_add;
-                v_color_fx = a_color_fx;
-            }
-            "#,
-        )?;
-        let fragment_shader = compile_shader(
-            &gl,
-            WebGlRenderingContext::FRAGMENT_SHADER,
-            r#"
-            precision mediump float;
-
-            uniform sampler2D u_texture;
-            uniform bool u_repeat;
-            uniform vec2 u_source_scale;
-            varying vec2 v_tex_coord;
-            varying vec4 v_color;
-            varying vec3 v_color_add;
-            varying vec2 v_color_fx;
-
-            void main() {
-                vec2 uv = u_repeat ? fract(v_tex_coord) : v_tex_coord;
-                vec4 sampled = texture2D(u_texture, uv);
-                float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
-                float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
-                vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
-                rgb = rgb * v_color.rgb + v_color_add;
-                rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
-                vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
-                gl_FragColor = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
-            }
-            "#,
-        )?;
-        let program = link_program(&gl, &vertex_shader, &fragment_shader)?;
-        let vertex_buffer = gl
-            .create_buffer()
-            .ok_or_else(|| anyhow::anyhow!("failed to create sprite vertex buffer"))?;
-        let index_buffer = gl
-            .create_buffer()
-            .ok_or_else(|| anyhow::anyhow!("failed to create sprite index buffer"))?;
-        let position_location = attrib_location(&gl, &program, "a_position")?;
-        let tex_coord_location = attrib_location(&gl, &program, "a_tex_coord")?;
-        let color_location = attrib_location(&gl, &program, "a_color")?;
-        let color_add_location = attrib_location(&gl, &program, "a_color_add")?;
-        let color_fx_location = attrib_location(&gl, &program, "a_color_fx")?;
-        let resolution_uniform = uniform_location(&gl, &program, "u_resolution")?;
-        let repeat_uniform = uniform_location(&gl, &program, "u_repeat")?;
-        let source_scale_uniform = uniform_location(&gl, &program, "u_source_scale")?;
-
-        gl.use_program(Some(&program));
-        gl.disable(WebGlRenderingContext::SCISSOR_TEST);
-
-        let queried_limits = query_webgl_limits(&gl);
+    fn new_from_context(context: WebGlContext) -> anyhow::Result<Self> {
+        let capabilities = context.capabilities;
+        let program = StandardProgram::new(&context.gl)?;
+        let buffers = WebGlBuffers::new(&context.gl)?;
+        context.gl.use_program(Some(program.program()));
+        context
+            .gl
+            .disable(web_sys::WebGlRenderingContext::SCISSOR_TEST);
 
         Ok(Self {
-            gl,
+            context,
             program,
-            vertex_buffer,
-            index_buffer,
-            vertex_buffer_capacity_bytes: 0,
-            index_buffer_capacity_bytes: 0,
-            position_location,
-            tex_coord_location,
-            color_location,
-            color_add_location,
-            color_fx_location,
-            resolution_uniform,
-            repeat_uniform,
-            source_scale_uniform,
-            blend_cache: BlendStateCache::default(),
-            scissor_cache: ScissorStateCache::default(),
-            texture_cache: TextureCache::default(),
-            max_texture_size: queried_limits.max_texture_size,
-            output_limits: queried_limits.output_limits,
+            buffers,
+            state: WebGlState::default(),
+            textures: WebGlTextures::default(),
+            primitive_scratch: RenderPrimitiveScratch::new(),
+            batch_planner: engine_gl::BatchPlanner::new(capabilities)?,
+            batch_scratch: BatchScratch::new(),
+            submission_planner: SubmissionPlanner::new(),
+            submission_scratch: SubmissionScratch::new(),
+            buffer_capacity: BufferCapacityState::new(),
+            texture_residency: TextureResidency::new(),
+            texture_policy: TextureResidencyPolicy::default(),
+            texture_scratch: TextureResidencyScratch::new(),
+            next_drawable_frame: 0,
             diagnostics: BrowserGlDiagnostics {
                 webgl_limit_queries: 1,
                 ..BrowserGlDiagnostics::default()
@@ -177,7 +115,10 @@ impl BrowserGl {
 
     pub(crate) fn backend_caps(&self) -> RendererBackendCaps {
         RendererBackendCaps {
-            max_texture_size: engine_core::uvec2(self.max_texture_size, self.max_texture_size),
+            max_texture_size: engine_core::uvec2(
+                self.context.max_texture_size,
+                self.context.max_texture_size,
+            ),
             max_logical_viewport_size: engine_core::uvec2(
                 MAX_LOGICAL_VIEWPORT_SIDE,
                 MAX_LOGICAL_VIEWPORT_SIDE,
@@ -186,7 +127,7 @@ impl BrowserGl {
     }
 
     pub(crate) fn output_limits(&self) -> CanvasOutputLimits {
-        self.output_limits
+        self.context.output_limits
     }
 
     #[allow(dead_code)]
@@ -199,466 +140,340 @@ impl BrowserGl {
         renderer: &mut Renderer,
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
+        let result = self.render_inner(renderer, physical_output_size);
+        self.clear_frame_scratch();
+        result
+    }
+
+    fn render_inner(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
-        let frame_viewport = FrameViewport::new(viewport, physical_output_size);
-        self.begin_frame();
-        self.clear(renderer.clear_color());
-        let primitives = render_primitives_for_host(
-            renderer,
-            RendererOutputContext::from_projection_fit(frame_viewport.fit),
-        );
-        if primitives.is_empty() || frame_viewport.fit.is_empty() {
-            self.texture_cache.prune(&self.gl, &LiveTextures::default());
+        let fit = viewport.fit_to_physical_output(physical_output_size);
+        let Some(frame_target) = frame_target::drawable_frame_target(viewport, fit) else {
+            self.submission_planner
+                .skip_surface_unavailable(&mut self.submission_scratch);
+            self.texture_residency
+                .skip_surface_unavailable(&mut self.texture_scratch);
             return Ok(RenderStats::default());
-        }
-        #[allow(deprecated)]
-        let frame = engine_gl::build_render_batches(&primitives, GlCapabilities::fallback())?;
-        let frame_stats = frame.stats();
-        self.diagnostics.render_batches = frame_stats.batches;
+        };
 
-        self.gl.use_program(Some(&self.program));
-        frame_viewport.apply_viewport(&self.gl);
-        self.gl.bind_buffer(
-            WebGlRenderingContext::ARRAY_BUFFER,
-            Some(&self.vertex_buffer),
+        extract_render_primitives_into(
+            renderer,
+            RendererOutputContext::from_projection_fit(fit),
+            &mut self.primitive_scratch,
         );
-        self.gl.bind_buffer(
-            WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
-            Some(&self.index_buffer),
-        );
-        self.gl.enable_vertex_attrib_array(self.position_location);
-        self.gl.enable_vertex_attrib_array(self.tex_coord_location);
-        self.gl.enable_vertex_attrib_array(self.color_location);
-        self.gl.enable_vertex_attrib_array(self.color_add_location);
-        self.gl.enable_vertex_attrib_array(self.color_fx_location);
-        let stride = (FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
-        self.gl.uniform2f(
-            Some(&self.resolution_uniform),
-            frame_viewport.logical_size().x as f32,
-            frame_viewport.logical_size().y as f32,
-        );
+        let batch_frame = self
+            .batch_planner
+            .build_frame_into(self.primitive_scratch.as_slice(), &mut self.batch_scratch)?;
+        let batch_stats = batch_frame.stats();
+        self.diagnostics.render_batches = batch_stats.batches;
 
-        self.upload_vertices(frame.vertices());
-        self.upload_indices(frame.indices());
-        let mut texture_uploads = 0;
-        let mut glyph_uploads_remaining = 2;
-        let mut live_textures = LiveTextures::default();
-        for batch in frame.batches() {
-            live_textures.mark(&batch.texture, batch.key.filter);
-            let (texture, uploaded) = self.texture_cache.ensure_batch_texture(
-                &self.gl,
-                &batch.texture,
-                batch.key.filter,
-                &mut glyph_uploads_remaining,
+        let submission_plan = self.submission_planner.plan_frame_into(
+            frame_target,
+            renderer.clear_color().into(),
+            batch_frame,
+            &self.buffer_capacity,
+            &mut self.submission_scratch,
+        )?;
+        let buffer_plan = submission_plan.buffer_upload_plan();
+        let applied_buffer_actions = self.buffers.apply_actions(
+            &self.context.gl,
+            &buffer_plan,
+            batch_frame.vertices(),
+            batch_frame.indices(),
+        )?;
+        self.buffer_capacity
+            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
+        self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
+        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
+        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
+
+        let drawable_frame = DrawableFrameIndex::new(self.next_drawable_frame);
+        let texture_plan = self
+            .texture_residency
+            .plan_submission_drawable_batches_into(
+                drawable_frame,
+                batch_frame.batches(),
+                submission_plan.drawable_batches(),
+                &self.texture_policy,
+                &mut self.texture_scratch,
             )?;
-            if uploaded {
-                texture_uploads += 1;
-            }
-            let Some(texture) = texture else {
-                continue;
-            };
-            self.gl
-                .bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(&texture));
-            self.gl.uniform1i(
-                Some(&self.repeat_uniform),
-                i32::from(batch.key.wrap == engine_core::TextureWrap::Repeat),
-            );
-            let Some(scissor) = frame_viewport.batch_scissor(batch.key.state.clip) else {
-                continue;
-            };
-            let source_scale = apply_batch_render_state(
-                &self.gl,
-                &mut self.blend_cache,
-                &mut self.scissor_cache,
-                batch.key.state,
-                scissor,
-            );
-            self.diagnostics.effective_scissor_changes = self.scissor_cache.change_count();
-            self.apply_source_scale(source_scale);
-            let vertex_offset =
-                (batch.start_vertex * FLOATS_PER_VERTEX * std::mem::size_of::<f32>()) as i32;
-            self.gl.vertex_attrib_pointer_with_i32(
-                self.position_location,
-                2,
-                WebGlRenderingContext::FLOAT,
-                false,
-                stride,
-                vertex_offset,
-            );
-            self.gl.vertex_attrib_pointer_with_i32(
-                self.tex_coord_location,
-                2,
-                WebGlRenderingContext::FLOAT,
-                false,
-                stride,
-                vertex_offset + 2 * std::mem::size_of::<f32>() as i32,
-            );
-            self.gl.vertex_attrib_pointer_with_i32(
-                self.color_location,
-                4,
-                WebGlRenderingContext::FLOAT,
-                false,
-                stride,
-                vertex_offset + 4 * std::mem::size_of::<f32>() as i32,
-            );
-            self.gl.vertex_attrib_pointer_with_i32(
-                self.color_add_location,
-                3,
-                WebGlRenderingContext::FLOAT,
-                false,
-                stride,
-                vertex_offset + 8 * std::mem::size_of::<f32>() as i32,
-            );
-            self.gl.vertex_attrib_pointer_with_i32(
-                self.color_fx_location,
-                2,
-                WebGlRenderingContext::FLOAT,
-                false,
-                stride,
-                vertex_offset + 11 * std::mem::size_of::<f32>() as i32,
-            );
-            self.gl.draw_elements_with_i32(
-                WebGlRenderingContext::TRIANGLES,
-                batch.index_count as i32,
-                WebGlRenderingContext::UNSIGNED_SHORT,
-                (batch.start_index * std::mem::size_of::<u16>()) as i32,
-            );
+        let texture_plan_stats = texture_plan.stats();
+
+        self.program.bind_for_frame(
+            &self.context.gl,
+            frame_target.logical_resolution().as_uvec2(),
+        );
+        self.buffers.bind_for_draw(&self.context.gl);
+        let outcome = submit_commands(
+            &self.context.gl,
+            &mut self.program,
+            &mut self.state,
+            &mut self.textures,
+            submission_plan.commands(),
+            texture_plan.actions(),
+            batch_frame,
+        );
+
+        let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
+        drop(texture_plan);
+        self.texture_residency
+            .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
+        if outcome.full_frame_applied {
+            self.texture_residency
+                .commit_planned_frame(&self.texture_scratch);
+            self.next_drawable_frame = self.next_drawable_frame.saturating_add(1);
         }
-        self.texture_cache.prune(&self.gl, &live_textures);
+        self.texture_residency
+            .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        if let Some(error) = outcome.error {
+            return Err(error);
+        }
+
+        self.diagnostics.draw_calls = outcome.draw_calls;
+        self.diagnostics.texture_uploads = outcome.texture_uploads;
+        self.diagnostics.texture_upload_bytes = outcome.texture_upload_bytes;
+        self.diagnostics.planned_texture_uploads = texture_plan_stats.uploads.planned_uploads;
+        self.diagnostics.planned_texture_upload_bytes =
+            texture_plan_stats.uploads.planned_upload_bytes.get();
+        self.diagnostics.deferred_texture_actions = texture_plan_stats
+            .uploads
+            .planned_uploads
+            .saturating_sub(outcome.texture_uploads);
+        self.diagnostics.texture_binds = outcome.texture_binds;
+        self.diagnostics.sampler_changes = outcome.sampler_changes;
+        self.diagnostics.resident_textures = self.textures.len() as u32;
+        self.diagnostics.state_commands = submission_plan.stats().state_commands;
+        self.diagnostics.effective_state_changes = self.state.effective_change_count();
+        self.diagnostics.effective_scissor_changes = self.state.scissor_change_count();
+        self.diagnostics.attribute_pointer_applications = self.program.attribute_applications();
+
         Ok(RenderStats {
-            extracted_quads: frame_stats.extracted_quads,
-            batches: frame_stats.batches,
-            draw_calls: frame_stats.draw_calls,
-            texture_uploads,
-            buffer_uploads: frame_stats.buffer_uploads,
-            uploaded_vertex_bytes: frame_stats.uploaded_vertex_bytes,
-            path: match frame_stats.path {
-                RenderPathStats::DynamicVertex => engine_core::RenderPath::DynamicVertex,
+            extracted_quads: batch_stats.extracted_quads,
+            batches: batch_stats.batches,
+            draw_calls: outcome.draw_calls,
+            texture_uploads: outcome.texture_uploads,
+            buffer_uploads: batch_stats.buffer_uploads,
+            uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
+            path: match batch_stats.path {
+                RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
             },
         })
     }
 
-    fn clear(&self, color: engine_core::Color) {
-        self.gl.clear_color(color.r, color.g, color.b, color.a);
-        self.gl.clear(WebGlRenderingContext::COLOR_BUFFER_BIT);
-    }
-
-    fn begin_frame(&mut self) {
-        self.gl.viewport(
-            0,
-            0,
-            self.gl.drawing_buffer_width(),
-            self.gl.drawing_buffer_height(),
-        );
-        self.scissor_cache.disable(&self.gl);
-        self.scissor_cache.invalidate();
-        self.blend_cache.invalidate();
-    }
-
-    fn apply_source_scale(&self, scale: SourceScale) {
-        self.gl
-            .uniform2f(Some(&self.source_scale_uniform), scale.rgb, scale.alpha);
-    }
-
-    fn upload_vertices(&mut self, vertices: &[f32]) {
-        let used_bytes = std::mem::size_of_val(vertices);
-        if used_bytes > self.vertex_buffer_capacity_bytes {
-            self.gl.buffer_data_with_i32(
-                WebGlRenderingContext::ARRAY_BUFFER,
-                used_bytes as i32,
-                WebGlRenderingContext::STREAM_DRAW,
-            );
-            self.vertex_buffer_capacity_bytes = used_bytes;
-        }
-        let vertex_array = unsafe { Float32Array::view(vertices) };
-        self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
-            WebGlRenderingContext::ARRAY_BUFFER,
-            0,
-            &vertex_array,
-        );
-    }
-
-    fn upload_indices(&mut self, indices: &[u16]) {
-        let used_bytes = std::mem::size_of_val(indices);
-        if used_bytes > self.index_buffer_capacity_bytes {
-            self.gl.buffer_data_with_i32(
-                WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
-                used_bytes as i32,
-                WebGlRenderingContext::STREAM_DRAW,
-            );
-            self.index_buffer_capacity_bytes = used_bytes;
-        }
-        let index_array = unsafe { Uint16Array::view(indices) };
-        self.gl.buffer_sub_data_with_i32_and_array_buffer_view(
-            WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
-            0,
-            &index_array,
-        );
-    }
-
     pub(crate) fn reset_cached_gpu_state(&mut self) {
-        self.texture_cache.clear(&self.gl);
-        self.vertex_buffer_capacity_bytes = 0;
-        self.index_buffer_capacity_bytes = 0;
-        let queried_limits = query_webgl_limits(&self.gl);
-        self.max_texture_size = queried_limits.max_texture_size;
-        self.output_limits = queried_limits.output_limits;
+        self.reset_after_diagnostic_request();
+    }
+
+    fn reset_after_diagnostic_request(&mut self) {
+        self.textures
+            .delete_all_with_current_context(&self.context.gl);
+        self.texture_residency
+            .forget_all_after_context_loss(&mut self.texture_scratch);
+        self.buffer_capacity.forget_after_context_loss();
+        self.buffers.forget_after_context_loss();
+        self.state.invalidate();
+        self.program.invalidate_attribute_cache();
+        self.clear_frame_scratch();
+        self.context.refresh_limits();
         self.diagnostics.webgl_limit_queries += 1;
     }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct QueriedWebGlLimits {
-    max_texture_size: u32,
-    output_limits: CanvasOutputLimits,
-}
+    #[allow(dead_code)]
+    fn delete_all_with_current_context(&mut self) -> anyhow::Result<()> {
+        let plan = self
+            .texture_residency
+            .plan_destroy_with_context_into(&mut self.texture_scratch)?;
+        let outcome = self.textures.apply_trailing_actions(
+            &self.context.gl,
+            plan.actions(),
+            0,
+            textures::GlyphUploadBudget::uncapped(),
+        )?;
+        let applied = plan.applied_prefix(outcome.applied_actions);
+        drop(plan);
+        self.texture_residency
+            .commit_applied_texture_actions(&self.texture_scratch, applied);
+        self.texture_residency
+            .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        self.buffer_capacity.clear_after_valid_context_destroy();
+        self.buffers.forget_after_context_loss();
+        Ok(())
+    }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct RawWebGlOutputLimits {
-    max_texture_size: Option<u32>,
-    max_renderbuffer_size: Option<u32>,
-    max_viewport_dims: Option<UVec2>,
-}
+    #[allow(dead_code)]
+    fn forget_all_after_context_loss(&mut self) {
+        self.textures.forget_all_after_context_loss();
+        self.texture_residency
+            .forget_all_after_context_loss(&mut self.texture_scratch);
+        self.buffer_capacity.forget_after_context_loss();
+        self.buffers.forget_after_context_loss();
+        self.state.invalidate();
+        self.program.invalidate_attribute_cache();
+        self.clear_frame_scratch();
+    }
 
-fn query_webgl_limits(gl: &WebGlRenderingContext) -> QueriedWebGlLimits {
-    normalize_webgl_output_limits(RawWebGlOutputLimits {
-        max_texture_size: scalar_limit_parameter(gl, WebGlRenderingContext::MAX_TEXTURE_SIZE),
-        max_renderbuffer_size: scalar_limit_parameter(
-            gl,
-            WebGlRenderingContext::MAX_RENDERBUFFER_SIZE,
-        ),
-        max_viewport_dims: viewport_dims_parameter(gl),
-    })
-}
+    fn clear_frame_scratch(&mut self) {
+        self.texture_scratch.clear();
+        self.submission_scratch.clear();
+        self.batch_scratch.clear();
+        self.primitive_scratch.clear();
+    }
 
-fn normalize_webgl_output_limits(raw: RawWebGlOutputLimits) -> QueriedWebGlLimits {
-    let max_texture_size = raw.max_texture_size.unwrap_or(4096).max(1);
-    let max_renderbuffer_size = raw
-        .max_renderbuffer_size
-        .filter(|size| *size > 0)
-        .unwrap_or(max_texture_size)
-        .max(1);
-    let max_viewport_dims = raw
-        .max_viewport_dims
-        .filter(|size| size.x > 0 && size.y > 0)
-        .unwrap_or(UVec2::splat(max_texture_size));
-    let output_max_size = UVec2::new(
-        max_texture_size
-            .min(max_renderbuffer_size)
-            .min(max_viewport_dims.x),
-        max_texture_size
-            .min(max_renderbuffer_size)
-            .min(max_viewport_dims.y),
-    )
-    .max(UVec2::ONE);
-
-    QueriedWebGlLimits {
-        max_texture_size,
-        output_limits: CanvasOutputLimits::with_max_size(output_max_size),
+    fn reset_frame_diagnostics(&mut self) {
+        self.buffers.reset_frame_diagnostics();
+        self.textures.reset_frame_diagnostics();
+        self.state.reset_frame_diagnostics();
+        self.program.reset_frame_diagnostics();
+        self.diagnostics = BrowserGlDiagnostics {
+            webgl_limit_queries: self.diagnostics.webgl_limit_queries,
+            ..BrowserGlDiagnostics::default()
+        };
     }
 }
 
-fn scalar_limit_parameter(gl: &WebGlRenderingContext, parameter: u32) -> Option<u32> {
-    gl.get_parameter(parameter)
-        .ok()
-        .and_then(|value| value.as_f64())
-        .filter(|value| value.is_finite() && *value > 0.0)
-        .map(|value| value.min(u32::MAX as f64) as u32)
+#[derive(Debug, Default)]
+struct SubmitOutcome {
+    applied_texture_actions: usize,
+    full_frame_applied: bool,
+    draw_calls: u32,
+    texture_binds: u32,
+    texture_uploads: u32,
+    texture_upload_bytes: u64,
+    sampler_changes: u32,
+    error: Option<anyhow::Error>,
 }
 
-fn viewport_dims_parameter(gl: &WebGlRenderingContext) -> Option<UVec2> {
-    gl.get_parameter(WebGlRenderingContext::MAX_VIEWPORT_DIMS)
-        .ok()
-        .and_then(viewport_dims_from_js)
-}
+fn submit_commands(
+    gl: &web_sys::WebGlRenderingContext,
+    program: &mut StandardProgram,
+    state: &mut WebGlState,
+    textures: &mut WebGlTextures,
+    commands: &[SubmissionCommand],
+    texture_actions: &[engine_gl::TextureAction],
+    batch_frame: &engine_gl::BatchFrame,
+) -> SubmitOutcome {
+    let mut budget = textures::GlyphUploadBudget::glyph_atlas_uploads(2);
+    let mut next_texture_action = 0usize;
+    let mut outcome = SubmitOutcome::default();
 
-fn viewport_dims_from_js(value: wasm_bindgen::JsValue) -> Option<UVec2> {
-    if value.is_instance_of::<Int32Array>() {
-        let array = Int32Array::from(value);
-        return viewport_dims_from_array(array.length(), |index| array.get_index(index) as f64);
-    }
-    if Array::is_array(&value) {
-        let array = Array::from(&value);
-        return viewport_dims_from_array(array.length(), |index| {
-            array.get(index).as_f64().unwrap_or(0.0)
-        });
-    }
-    None
-}
-
-fn viewport_dims_from_array(length: u32, value_at: impl Fn(u32) -> f64) -> Option<UVec2> {
-    if length < 2 {
-        return None;
-    }
-    let width = value_at(0);
-    let height = value_at(1);
-    if width.is_finite() && width > 0.0 && height.is_finite() && height > 0.0 {
-        Some(UVec2::new(
-            width.min(u32::MAX as f64) as u32,
-            height.min(u32::MAX as f64) as u32,
-        ))
-    } else {
-        None
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct FrameViewport {
-    viewport: engine_core::ViewportConfig,
-    fit: ProjectionFit,
-}
-
-impl FrameViewport {
-    fn new(viewport: engine_core::ViewportConfig, physical_output_size: UVec2) -> Self {
-        Self {
-            viewport,
-            fit: viewport.fit_to_physical_output(physical_output_size),
-        }
-    }
-
-    fn logical_size(self) -> UVec2 {
-        self.viewport.size
-    }
-
-    fn apply_viewport(self, gl: &WebGlRenderingContext) {
-        let rect = self.fit.content_rect_physical();
-        gl.viewport(
-            rect.x,
-            gl.drawing_buffer_height() - rect.y - rect.height as i32,
-            rect.width as i32,
-            rect.height as i32,
-        );
-    }
-
-    fn batch_scissor(
-        self,
-        logical_clip: Option<engine_core::RenderClipRect>,
-    ) -> Option<Option<PhysicalScissorRect>> {
-        match logical_clip {
-            Some(logical_clip) => {
-                project_logical_clip_to_physical_scissor(ScissorProjectionInput {
-                    logical_clip,
-                    fit: self.fit,
-                    physical_output_size: self.fit.physical_output_size,
-                })
-                .map(Some)
+    for command in commands {
+        match *command {
+            SubmissionCommand::State(command) => {
+                if let Err(error) = state.apply(gl, program.uniforms(), command) {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
             }
-            None => Some(Some(self.fit.content_rect_physical())),
+            SubmissionCommand::Draw(draw) => {
+                let texture_outcome = textures.apply_actions_until_ordinal(
+                    gl,
+                    texture_actions,
+                    next_texture_action,
+                    draw.draw_ordinal(),
+                    budget,
+                );
+                let texture_outcome = match texture_outcome {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        outcome.applied_texture_actions = next_texture_action;
+                        outcome.error = Some(error);
+                        return outcome;
+                    }
+                };
+                next_texture_action = texture_outcome.applied_actions;
+                budget = texture_outcome.remaining_budget;
+                outcome.texture_uploads += texture_outcome.texture_uploads;
+                outcome.texture_upload_bytes += texture_outcome.texture_upload_bytes;
+                outcome.sampler_changes += texture_outcome.sampler_changes;
+                if let Some(error) = texture_outcome.error {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
+                if texture_outcome.stopped_at_prefix {
+                    outcome.applied_texture_actions = next_texture_action;
+                    return outcome;
+                }
+
+                let Some(batch) = batch_frame.batches().get(draw.batch_index().get()) else {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error =
+                        Some(anyhow::anyhow!("draw command referenced a missing batch"));
+                    return outcome;
+                };
+                let key = engine_gl::ResidentTextureKey::new(batch.texture.identity());
+                match textures.bind_for_draw(gl, key) {
+                    Ok(true) => {
+                        outcome.texture_binds += 1;
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        outcome.applied_texture_actions = next_texture_action;
+                        outcome.error = Some(error);
+                        return outcome;
+                    }
+                }
+                if let Err(error) = program.apply_vertex_layout(gl, draw.vertex_base()) {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
+                gl.draw_elements_with_i32(
+                    web_sys::WebGlRenderingContext::TRIANGLES,
+                    draw.index_count().get() as i32,
+                    web_sys::WebGlRenderingContext::UNSIGNED_SHORT,
+                    draw.index_offset().get() as i32,
+                );
+                outcome.draw_calls += 1;
+            }
         }
     }
-}
 
-fn compile_shader(
-    gl: &WebGlRenderingContext,
-    shader_type: u32,
-    source: &str,
-) -> anyhow::Result<WebGlShader> {
-    let shader = gl
-        .create_shader(shader_type)
-        .ok_or_else(|| anyhow::anyhow!("failed to create shader"))?;
-    gl.shader_source(&shader, source);
-    gl.compile_shader(&shader);
-    if gl
-        .get_shader_parameter(&shader, WebGlRenderingContext::COMPILE_STATUS)
-        .as_bool()
-        .unwrap_or(false)
-    {
-        Ok(shader)
-    } else {
-        anyhow::bail!(
-            "shader compile failed: {}",
-            gl.get_shader_info_log(&shader)
-                .unwrap_or_else(|| "unknown error".to_string())
-        )
+    let trailing =
+        match textures.apply_trailing_actions(gl, texture_actions, next_texture_action, budget) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                outcome.applied_texture_actions = next_texture_action;
+                outcome.error = Some(error);
+                return outcome;
+            }
+        };
+    outcome.applied_texture_actions = trailing.applied_actions;
+    outcome.texture_uploads += trailing.texture_uploads;
+    outcome.texture_upload_bytes += trailing.texture_upload_bytes;
+    outcome.sampler_changes += trailing.sampler_changes;
+    if let Some(error) = trailing.error {
+        outcome.error = Some(error);
+        return outcome;
     }
-}
-
-fn link_program(
-    gl: &WebGlRenderingContext,
-    vertex_shader: &WebGlShader,
-    fragment_shader: &WebGlShader,
-) -> anyhow::Result<WebGlProgram> {
-    let program = gl
-        .create_program()
-        .ok_or_else(|| anyhow::anyhow!("failed to create shader program"))?;
-    gl.attach_shader(&program, vertex_shader);
-    gl.attach_shader(&program, fragment_shader);
-    gl.link_program(&program);
-    if gl
-        .get_program_parameter(&program, WebGlRenderingContext::LINK_STATUS)
-        .as_bool()
-        .unwrap_or(false)
-    {
-        Ok(program)
-    } else {
-        anyhow::bail!(
-            "shader program link failed: {}",
-            gl.get_program_info_log(&program)
-                .unwrap_or_else(|| "unknown error".to_string())
-        )
-    }
-}
-
-fn attrib_location(
-    gl: &WebGlRenderingContext,
-    program: &WebGlProgram,
-    name: &str,
-) -> anyhow::Result<u32> {
-    let location = gl.get_attrib_location(program, name);
-    if location < 0 {
-        anyhow::bail!("shader attribute {name} was not found")
-    }
-    Ok(location as u32)
-}
-
-fn uniform_location(
-    gl: &WebGlRenderingContext,
-    program: &WebGlProgram,
-    name: &str,
-) -> anyhow::Result<WebGlUniformLocation> {
-    gl.get_uniform_location(program, name)
-        .ok_or_else(|| anyhow::anyhow!("shader uniform {name} was not found"))
+    outcome.full_frame_applied =
+        !trailing.stopped_at_prefix && outcome.applied_texture_actions == texture_actions.len();
+    outcome
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use engine_core::uvec2;
+    use super::context::query_webgl_limits;
 
     #[test]
-    fn output_limits_use_renderbuffer_and_viewport_without_shrinking_texture_caps() {
-        let limits = normalize_webgl_output_limits(RawWebGlOutputLimits {
-            max_texture_size: Some(8192),
-            max_renderbuffer_size: Some(4096),
-            max_viewport_dims: Some(uvec2(2048, 3072)),
-        });
-
-        assert_eq!(limits.max_texture_size, 8192);
-        assert_eq!(limits.output_limits.max_size, uvec2(2048, 3072));
+    fn render_source_does_not_use_allocating_transitional_hot_path_helpers() {
+        let source = include_str!("webgl.rs");
+        let primitive_helper = concat!("render_primitives", "_for_host", "(");
+        let batch_helper = concat!("build_render", "_batches", "(");
+        let fallback_helper = concat!("GlCapabilities", "::fallback", "(");
+        assert!(!source.contains(primitive_helper));
+        assert!(!source.contains(batch_helper));
+        assert!(!source.contains(fallback_helper));
     }
 
     #[test]
-    fn malformed_output_limits_fall_back_to_safe_values() {
-        let limits = normalize_webgl_output_limits(RawWebGlOutputLimits {
-            max_texture_size: None,
-            max_renderbuffer_size: Some(0),
-            max_viewport_dims: Some(UVec2::ZERO),
-        });
-
-        assert_eq!(limits.max_texture_size, 4096);
-        assert_eq!(limits.output_limits.max_size, uvec2(4096, 4096));
-    }
-
-    #[test]
-    fn viewport_dim_parser_rejects_short_or_invalid_values() {
-        assert_eq!(viewport_dims_from_array(1, |_| 4096.0), None);
-        assert_eq!(
-            viewport_dims_from_array(2, |index| if index == 0 { -1.0 } else { 4096.0 }),
-            None
-        );
-        assert_eq!(
-            viewport_dims_from_array(2, |index| if index == 0 { 800.0 } else { 600.0 }),
-            Some(uvec2(800, 600))
-        );
+    fn webgl_limits_are_queried_through_context_module() {
+        let _ = query_webgl_limits;
     }
 }
