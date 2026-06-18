@@ -180,18 +180,6 @@ impl BrowserGl {
             &mut self.submission_scratch,
         )?;
         let buffer_plan = submission_plan.buffer_upload_plan();
-        let applied_buffer_actions = self.buffers.apply_actions(
-            &self.context.gl,
-            &buffer_plan,
-            batch_frame.vertices(),
-            batch_frame.indices(),
-        )?;
-        self.buffer_capacity
-            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
-        self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
-        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
-        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
-
         let drawable_frame = DrawableFrameIndex::new(self.next_drawable_frame);
         let texture_plan = self
             .texture_residency
@@ -203,6 +191,19 @@ impl BrowserGl {
                 &mut self.texture_scratch,
             )?;
         let texture_plan_stats = texture_plan.stats();
+
+        let applied_buffer_actions = self.buffers.apply_actions(
+            &self.context.gl,
+            &buffer_plan,
+            batch_frame.vertices(),
+            batch_frame.indices(),
+        )?;
+        self.buffer_capacity
+            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
+        self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
+        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
+        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
+        let public_buffer_uploads = applied_buffer_actions.get() as u32;
 
         self.program.bind_for_frame(
             &self.context.gl,
@@ -252,7 +253,11 @@ impl BrowserGl {
         self.diagnostics.effective_scissor_changes = self.state.scissor_change_count();
         self.diagnostics.attribute_pointer_applications = self.program.attribute_applications();
 
-        Ok(map_render_stats(batch_stats, &outcome))
+        Ok(map_render_stats(
+            batch_stats,
+            &outcome,
+            public_buffer_uploads,
+        ))
     }
 
     pub(crate) fn reset_cached_gpu_state(&mut self) {
@@ -447,7 +452,11 @@ fn submit_commands(
     outcome
 }
 
-fn map_render_stats(batch_stats: engine_gl::BatchStats, outcome: &SubmitOutcome) -> RenderStats {
+fn map_render_stats(
+    batch_stats: engine_gl::BatchStats,
+    outcome: &SubmitOutcome,
+    buffer_uploads: u32,
+) -> RenderStats {
     RenderStats {
         primitive_counts: RenderPrimitiveStats {
             quads: batch_stats.extracted_primitives.quads,
@@ -457,7 +466,7 @@ fn map_render_stats(batch_stats: engine_gl::BatchStats, outcome: &SubmitOutcome)
         batches: batch_stats.batches,
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
-        buffer_uploads: batch_stats.buffer_uploads,
+        buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         path: match batch_stats.path {
             RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
@@ -506,7 +515,7 @@ mod tests {
             ..SubmitOutcome::default()
         };
 
-        let stats = map_render_stats(batch_stats, &outcome);
+        let stats = map_render_stats(batch_stats, &outcome, 2);
 
         assert_eq!(stats.primitive_counts.quads, 3);
         assert_eq!(stats.primitive_counts.meshes, 2);
@@ -518,7 +527,7 @@ mod tests {
         assert_eq!(stats.batches, 4);
         assert_eq!(stats.draw_calls, 4);
         assert_eq!(stats.texture_uploads, 2);
-        assert_eq!(stats.buffer_uploads, 1);
+        assert_eq!(stats.buffer_uploads, 2);
         assert_eq!(stats.uploaded_vertex_bytes, 256);
     }
 }

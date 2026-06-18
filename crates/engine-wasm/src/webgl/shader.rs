@@ -28,6 +28,7 @@ struct BoundAttribute {
 }
 
 pub(super) struct StandardUniforms {
+    pub(super) texture: WebGlUniformLocation,
     pub(super) resolution: WebGlUniformLocation,
     pub(super) repeat: WebGlUniformLocation,
     pub(super) source_scale: WebGlUniformLocation,
@@ -54,6 +55,7 @@ impl StandardProgram {
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         let uniforms = StandardUniforms {
+            texture: uniform_location(gl, &program, uniform_name("u_texture")?)?,
             resolution: uniform_location(gl, &program, uniform_name("u_resolution")?)?,
             repeat: uniform_location(gl, &program, uniform_name("u_repeat")?)?,
             source_scale: uniform_location(gl, &program, uniform_name("u_source_scale")?)?,
@@ -78,6 +80,8 @@ impl StandardProgram {
 
     pub(super) fn bind_for_frame(&mut self, gl: &WebGlRenderingContext, logical_size: UVec2) {
         gl.use_program(Some(&self.program));
+        gl.active_texture(WebGlRenderingContext::TEXTURE0);
+        gl.uniform1i(Some(&self.uniforms.texture), 0);
         for attribute in &self.attributes {
             gl.enable_vertex_attrib_array(attribute.location);
         }
@@ -179,6 +183,11 @@ fn uniform_name(name: &'static str) -> anyhow::Result<&'static str> {
         .ok_or_else(|| anyhow::anyhow!("shared shader contract is missing {name}"))
 }
 
+#[cfg(test)]
+fn wasm_adapter_uniform_names() -> [&'static str; 4] {
+    ["u_texture", "u_resolution", "u_repeat", "u_source_scale"]
+}
+
 fn compile_shader(
     gl: &WebGlRenderingContext,
     shader_type: u32,
@@ -275,9 +284,13 @@ mod tests {
             .map(|attribute| attribute.name)
             .collect::<Vec<_>>();
         assert_eq!(attributes, STANDARD_SHADER_CONTRACT.attributes);
-        for uniform in ["u_texture", "u_resolution", "u_repeat", "u_source_scale"] {
+        for uniform in wasm_adapter_uniform_names() {
             assert!(STANDARD_SHADER_CONTRACT.uniforms.contains(&uniform));
         }
+        assert_eq!(
+            wasm_adapter_uniform_names(),
+            STANDARD_SHADER_CONTRACT.uniforms
+        );
     }
 
     #[test]
