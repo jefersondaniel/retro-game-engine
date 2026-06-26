@@ -76,7 +76,7 @@ struct PlayerSprites {
     jump: Image,
 }
 
-struct PlatformScene {
+pub struct PlatformScene {
     world_layer: LayerId,
     _hud_layer: LayerId,
     player: ItemId,

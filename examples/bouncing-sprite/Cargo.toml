@@ -6,6 +6,7 @@ version.workspace = true
 
 [features]
 default = []
+native = ["engine/native"]
 libretro = ["engine/libretro"]
 
 [lib]
@@ -20,6 +21,6 @@ name = "Bouncing Sprite"
 description = "Loads shared Kenney sprite and audio assets for an interactive bounce demo."
 category = "Basics"
 wasm = true
-native = false   # The native host runner is compile-only in plan 0002.
+native = true
 mobile = false   # The mobile host runner is compile-only in plan 0002.
 libretro = false # The libretro host runner is compile-only in plan 0002.

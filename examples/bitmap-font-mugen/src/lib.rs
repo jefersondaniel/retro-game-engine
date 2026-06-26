@@ -17,7 +17,7 @@ const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
 const FONT_PATH: &str = "examples/assets/mugen-fonts/f-6x9f/f-6x9f.fnt";
 
-struct BitmapFontMugen {
+pub struct BitmapFontMugen {
     fnt_data: Handle<MugenFntV1Data>,
     hud_layer: LayerId,
     hud_resources: Option<HudResources>,

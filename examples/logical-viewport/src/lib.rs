@@ -39,7 +39,7 @@ fn viewport_modes() -> [ViewportMode; 2] {
     ]
 }
 
-struct LogicalViewport {
+pub struct LogicalViewport {
     mode: usize,
     top: ItemId,
     bottom: ItemId,

@@ -6,6 +6,7 @@ version.workspace = true
 
 [features]
 default = []
+native = ["engine/native"]
 libretro = ["engine/libretro"]
 
 [lib]
@@ -20,6 +21,6 @@ name = "Sprite Animation"
 description = "Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet."
 category = "Basics"
 wasm = true
-native = false   # The native host runner is compile-only in plan 0005.
+native = true
 mobile = false   # The mobile host runner is compile-only in plan 0005.
 libretro = false # The libretro host runner is compile-only in plan 0005.

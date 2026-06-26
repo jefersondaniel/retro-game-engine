@@ -17,7 +17,7 @@ const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
 ];
 
-struct BouncingSprite {
+pub struct BouncingSprite {
     image: Image,
     jump_sound: Sound,
     sprite: ItemId,

@@ -8,7 +8,7 @@ const WIDTH: u32 = 640;
 const HEIGHT: u32 = 360;
 const FONT_PATH: &str = "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf";
 
-struct BlendClip {
+pub struct BlendClip {
     clipped_bar: ItemId,
     clipped_text: ItemId,
     layer: LayerId,

@@ -20,7 +20,8 @@ pub use engine_mobile as __engine_mobile;
     not(target_arch = "wasm32"),
     not(target_os = "android"),
     not(target_os = "ios"),
-    not(feature = "libretro")
+    not(feature = "libretro"),
+    feature = "native"
 ))]
 #[doc(hidden)]
 pub use engine_native as __engine_native;
@@ -31,8 +32,16 @@ macro_rules! run {
         #[cfg(feature = "libretro")]
         $crate::__engine_libretro::export_core!($game);
 
+        #[cfg(feature = "libretro")]
+        #[allow(dead_code)]
+        fn main() {}
+
         #[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
         $crate::__engine_wasm::export_start!($game);
+
+        #[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
+        #[allow(dead_code)]
+        fn main() {}
 
         #[cfg(all(
             not(target_arch = "wasm32"),
@@ -43,12 +52,37 @@ macro_rules! run {
 
         #[cfg(all(
             not(target_arch = "wasm32"),
-            not(target_os = "android"),
-            not(target_os = "ios"),
+            any(target_os = "android", target_os = "ios"),
             not(feature = "libretro")
         ))]
+        #[allow(dead_code)]
+        fn main() {}
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            not(target_os = "android"),
+            not(target_os = "ios"),
+            not(feature = "libretro"),
+            feature = "native"
+        ))]
+        #[allow(dead_code)]
         fn main() -> ::anyhow::Result<()> {
             $crate::__engine_native::run::<$game>()
+        }
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            not(target_os = "android"),
+            not(target_os = "ios"),
+            not(feature = "libretro"),
+            not(feature = "native")
+        ))]
+        #[allow(dead_code)]
+        fn main() -> ::anyhow::Result<()> {
+            ::anyhow::bail!(
+                "desktop launch requires the local `native` Cargo feature, which must enable \
+                 `engine/native`"
+            )
         }
     };
 }

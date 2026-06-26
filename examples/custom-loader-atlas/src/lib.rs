@@ -20,7 +20,7 @@ const FRAME_NAMES: &[&str] = &[
     "character_yellow_walk_b",
 ];
 
-struct CustomLoaderAtlas {
+pub struct CustomLoaderAtlas {
     atlas_data: Handle<KenneyAtlasData>,
     atlas_animation: Option<AtlasAnimationResources>,
 }

@@ -8,7 +8,7 @@ use engine::prelude::*;
 
 const SIZE: u32 = 16;
 
-struct PaletteSprite {
+pub struct PaletteSprite {
     sprite: ItemId,
     variants: [PaletteVariant; 2],
     active: usize,

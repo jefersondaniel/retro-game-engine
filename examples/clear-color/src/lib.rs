@@ -4,7 +4,7 @@
 
 use engine::prelude::*;
 
-struct ClearColor;
+pub struct ClearColor;
 
 impl Game for ClearColor {
     fn config() -> GameConfig {

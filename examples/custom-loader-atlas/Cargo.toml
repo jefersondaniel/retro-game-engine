@@ -6,6 +6,7 @@ version.workspace = true
 
 [features]
 default = []
+native = ["engine/native"]
 libretro = ["engine/libretro"]
 
 [lib]
@@ -21,6 +22,6 @@ name = "Custom Loader Atlas"
 description = "Loads Kenney TextureAtlas XML through an example-owned custom loader."
 category = "Basics"
 wasm = true
-native = false   # The native host runner is compile-only for this loading slice.
+native = true
 mobile = false   # The mobile host runner is compile-only for this loading slice.
 libretro = false # The libretro host runner is compile-only for this loading slice.

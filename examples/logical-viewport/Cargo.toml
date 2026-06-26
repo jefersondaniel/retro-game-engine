@@ -6,6 +6,7 @@ version.workspace = true
 
 [features]
 default = []
+native = ["engine/native"]
 libretro = ["engine/libretro"]
 
 [lib]
@@ -20,6 +21,6 @@ name = "Logical Viewport"
 description = "Demonstrates runtime logical viewport changes, projection, and pointer mapping."
 category = "Basics"
 wasm = true
-native = false   # The native host runner is compile-only in plan 0021.
+native = true
 mobile = false   # The mobile host runner is compile-only in plan 0021.
 libretro = false # The libretro host runner is compile-only in plan 0021.

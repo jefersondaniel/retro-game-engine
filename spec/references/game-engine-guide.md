@@ -44,15 +44,15 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Channels, not method pairs, between framework and host runner.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair once at startup to whatever worker/load pump it owns (thread pool on native/mobile, async task on wasm, synchronous loop on libretro). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — parent loaders can store child handles returned by `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs, while renderer-backed image dependencies are normally built into pending renderer resources instead of being waited on first.
 - **`Loader` has one parsing method plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`; `fn extensions(&self) -> &'static [&'static str]` declares which file extensions it handles. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is handled after completion (see next bullet)
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed through `Assets::prepare_renderer(&mut Renderer)` for renderer-owned CPU/resource install; sound payloads are routed through `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` for backend install. `Image` readiness means the decoded payload has been accepted by renderer-owned CPU/resource state and is safe for sprites/atlases/regions to resolve; backend texture upload may still be lazy. Reference host runners call these hidden `prepare` steps between frames; game code never calls them directly
-- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`), OGG Vorbis (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), and MP3 (`puremp3` off wasm plus browser audio paths on wasm) → `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
+- **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`) to resident PCM, OGG Vorbis to encoded payloads accepted by native desktop and wasm backends, and MP3 (`puremp3` routing / streamed bytes) to `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). Mobile/libretro OGG/MP3 backend install support remains future host-runner work. FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `LoadedAsset`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `LoadedAsset` or asset state cells. No `multi_thread_loaders` feature gate
-- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `pause`, `resume`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backend today is `WebAudioBackend` (wasm; consumes resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, dispatches to browser audio, `fill` is a no-op). Native, mobile, and libretro software-mixer backends remain future host-runner work; when implemented, they must consume resident `SoundPayload::Pcm` at minimum and drive output through `Audio::fill`. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend implementation and never cross into framework-owned types
+- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `pause`, `resume`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backends today are native desktop's `NativeAudioBackend` (Rust software mixer, `cpal` OS output stream, resident WAV/OGG decode, streamed MP3 decode worker, `Audio::fill`-driven output ring) and wasm's `WebAudioBackend` (resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, browser-owned audio graph, `fill` is a no-op). Mobile and libretro software-mixer backends remain future host-runner work; they must consume resident `SoundPayload::Pcm` at minimum and drive output through `Audio::fill`. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref or native output stream) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
 - Direct-call audio playback API (`audio.play(sound, params)?`, `audio.pause(handle)?`, `audio.resume(handle)?`, `audio.stop(handle)`, `audio.set_params`, …) — no game-facing event queue
-- On future software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. On standalone and mobile, the host runner sets up a `Send`-able shim shared with the platform audio callback thread: the game thread advances the shim by calling `Audio::fill` between frames, and the platform callback drains it (`Audio` itself stays !Send). On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
+- On software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. Native desktop advances a bounded output ring from the game thread using elapsed frame time, and the `cpal` callback drains that ring on the OS audio thread (`Audio` itself stays !Send). Future mobile software mixers use the same callback-shim shape. On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
 - **Singleton output `Viewport`** owned by `Renderer`; it can be changed through the logical-viewport API but is not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
 - **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateGame`, no `serialize_state`/`deserialize_state`, no restore protocol
@@ -461,7 +461,7 @@ Game logic that wants a fixed-rate simulation can run its own accumulator inside
 
 ### Threading
 
-The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run through the host runner's load worker/pump — a thread pool on native/mobile, a `spawn_local` task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro. Future software-mixer audio output is host-runner-shaped: on standalone/mobile the host runner sets up a small `Send`-able mixer-state shim shared with the platform audio callback thread; the callback drains the shim, and `Audio::fill` called from the game thread between frames advances the shim. Libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread, no shim needed). Both arrangements are host-runner-internal; `Audio` itself stays single-threaded.
+The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run through the host runner's load worker/pump — a thread pool on native/mobile, a `spawn_local` task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro. Software-mixer audio output is host-runner-shaped: native desktop sets up a `Send`-able output ring shared with the `cpal` callback thread; the callback drains the ring, and `Audio::fill` called from the game thread between frames advances the ring by elapsed frame time rather than by a fixed redraw-sized chunk. Future mobile software mixers use the same callback-shim model. Libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread, no shim needed). Both arrangements are host-runner-internal; `Audio` itself stays single-threaded.
 
 Host runner services communicate with the game only through `ctx` fields and the asset handles `Assets` returns. They never call into `Renderer`, `Audio`, or game state from another thread.
 
@@ -475,17 +475,17 @@ The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, 
 
 // Audio backend: the host runner picks the platform-appropriate AudioBackend
 // at startup and constructs Audio with it, e.g.
-//   let audio = Audio::new(Box::new(SoftwareMixerBackend::new(config)))?; // future native / libretro / mobile
+//   let audio = Audio::with_backend(config, Box::new(NativeAudioBackend::new(config)?))?; // native desktop
 //   let audio = Audio::new(Box::new(WebAudioBackend::new(audio_ctx)?))?;  // wasm
 // The game sees only `ctx.audio` with the same API regardless.
 
-// Audio output (future software mixers only): the host runner drives `Audio::fill`
+// Audio output (software mixers only): the host runner drives `Audio::fill`
 // according to the platform model.
-//   - cpal on desktop and platform audio callbacks on mobile: pull. The
-//     host runner sets up a Send-able mixer-state shim shared with the
-//     audio callback thread. The
-//     game thread calls `Audio::fill(&mut buf)` between frames to
-//     advance the shim's PCM ring; the callback drains it.
+//   - cpal on desktop and platform audio callbacks on future mobile software
+//     mixers: pull. The host runner sets up a Send-able mixer-state shim shared
+//     with the audio callback thread. The game thread calls
+//     `Audio::fill(&mut buf)` between frames to advance the shim's PCM ring;
+//     the callback drains it.
 //     `Audio` itself stays !Send.
 //   - libretro: push. Each `retro_run`, the host runner calls
 //     `Audio::fill(&mut buf)` itself and submits the result via
@@ -559,9 +559,10 @@ If a game wants a reusable screen stack, it can implement one **on top** of the 
 
 Audio uses a retained, direct-call model with store-backed `Sound` handles. The game loads sounds via `ctx.assets.load_audio(path)` (or builds them from an in-memory `SoundPayload` via `ctx.audio.create_sound(payload)`), plays them, and optionally stops them — all by calling methods on `ctx.audio` inside `frame`. Game code sees a single uniform API regardless of platform; the actual mixing / playback / decode is owned by an `AudioBackend` chosen by the host runner at startup.
 
-**Audio backend is host-runner-side.** `Audio` is constructed off-frame as `Audio::new(Box::new(SomeBackend::new(...)))`. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backend is wasm; the software-mixer backend described here is the contract for future native, mobile, and libretro runtime work:
+**Audio backend is host-runner-side.** `Audio` is constructed off-frame with the backend chosen by the active host runner. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backends are native desktop and wasm:
 
-- **Future software mixer** — software mixer in framework Rust code for native / libretro / mobile. It must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; streamed compressed music refill is a deferred extension. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. Output will be host-runner driven via `Audio::fill`: on standalone/mobile the host runner advances a `Send`-able shim from the game thread between frames and the platform audio callback drains it; the libretro host runner calls `Audio::fill` from inside `retro_run` and pushes the buffer via `audio_batch_cb`.
+- **`NativeAudioBackend`** — native desktop software mixer and `cpal` output bridge. Accepts resident `SoundPayload::Pcm`, decodes resident encoded OGG through a worker, routes WAV fixtures to resident PCM, and streams long MP3 payloads through a decoder worker without making game code platform-specific. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. The native host runner calls `Audio::fill` between frames with sample counts derived from elapsed frame time to advance a bounded PCM ring without tying playback speed to redraw frequency; the OS audio callback drains that ring and records callback, drain, underrun, drop, non-zero sample, and stream-error diagnostics for smoke verification. Real-device audio smoke requires non-zero callback output with no dropped output samples or runtime stream errors. Startup failures for missing devices, permissions, unsupported formats, stream build, or stream start are actionable errors and do not fall back to silent playback.
+- **Future mobile/libretro software mixers** — same Rust mixer contract on other callback/push hosts. They must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; additional encoded or streamed payload support is host-runner-specific.
 - **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). Resident pause/resume recreates one-shot `AudioBufferSourceNode`s from preserved logical offsets; streamed pause/resume uses `HTMLMediaElement.pause()` / `play()` and resolves asynchronous resume promises through backend playback events. Browser audio starts locked on many browsers; the wasm backend suppresses playback requested before unlock, logs an actionable console diagnostic, and does not queue those old requests for a later burst. Authors should trigger the sound action again after the page/canvas receives a user gesture and WebAudio unlock succeeds. `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
 `WebAudioBackend` uses backend-internal caps for pending `decodeAudioData` jobs, pending encoded bytes, accepted decoded resident bytes, pending media installs, streamed sounds, Blob-backed stream size, and per-frame install completions. These protect browser memory and frame time without adding game-facing configuration knobs.
@@ -578,7 +579,7 @@ pub struct AudioConfig {
 }
 ```
 
-`AudioConfig` describes the future software-mixer output format. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on a software-mixer backend the host runner decides how often `Audio::fill` is called (each `retro_run` on libretro; once per game-thread frame to refill the platform audio shim on standalone/mobile) and how many samples are produced per call.
+`AudioConfig` describes the software-mixer output format. Native desktop consumes it when selecting the `cpal` stream format and sizing the bounded output ring. Future mobile/libretro software mixers consume the same values according to their platform audio model. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on a software-mixer backend the host runner decides how often `Audio::fill` is called (each `retro_run` on libretro; once per game-thread frame to refill the platform audio shim on native/mobile) and how many samples are produced per call.
 
 **`SoundPayload` and the loader/backend axis.** `Audio::create_sound` takes a `SoundPayload`:
 
@@ -761,10 +762,10 @@ See *Appendix A.7* for the M.U.G.E.N enforcement of this rule.
 Game        (inside frame)    → ctx.assets.load_audio / ctx.audio.create_sound / play / stop / set_params / …
 Host worker/load pump         → fetch bytes; load(&self, stream: StreamPayload, deps: &LoadDeps) -> SoundData (wrapping SoundPayload) (off-thread where available)
 Host runner (between frames)  → assets.prepare() routes sound payloads; audio.prepare() advances pending installs (queued voices unblock as installs complete)
-Host runner (audio output)    → audio.fill(&mut [i16])          (future software-mixer backends only; called from the game thread to advance a Send shim drained by the platform audio callback on standalone/mobile, called inside retro_run + pushed via audio_batch_cb on libretro; no-op on WebAudioBackend)
+Host runner (audio output)    → audio.fill(&mut [i16])          (software-mixer backends only; native desktop calls from the game thread to advance a Send output ring drained by the cpal callback, future mobile mirrors that callback shape, libretro calls inside retro_run + pushes via audio_batch_cb; no-op on WebAudioBackend)
 ```
 
-`Audio::fill` delegates to the active backend. Future software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
+`Audio::fill` delegates to the active backend. Software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
 
 **Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises whole-file loop, volume, pause, resume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls. Precise intro->loop regions require resident audio in this slice.
 
@@ -1097,7 +1098,7 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Hosts that pass a physical render `ProjectionFit` through the hidden host seam let TTF glyphs use the actual projected content scale internally; wasm does this now, while native/mobile/libretro visible output-scale policy remains future work. Logical text layout and game-facing font sizes remain unchanged. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Native desktop derives the same `ProjectionFit` from the current window drawable size. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Hosts that pass a physical render `ProjectionFit` through the hidden host seam let TTF glyphs use the actual projected content scale internally; wasm and native desktop do this now, while mobile/libretro visible output-scale policy remains future work. Logical text layout and game-facing font sizes remain unchanged. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
@@ -1634,7 +1635,7 @@ engine::run!(MugenGame);
 | Game-specific loaders | `Game::loaders()` |
 | Resolution / window title / audio config | `Game::config()` |
 | Window creation, GL context, swap chain | `engine::native::run` (and platform peers) |
-| Audio backend selection (`WebAudioBackend` / future software mixer / …) | reference host runner |
+| Audio backend selection (`NativeAudioBackend` / `WebAudioBackend` / future mobile-libretro mixer / …) | reference host runner |
 | Thread pool, `LoadChannels` wiring, decoder registry, worker loop | reference host runner |
 | Per-frame `Assets::prepare` / `Assets::prepare_renderer` / `Assets::prepare_audio` / `Renderer::prepare` / `Audio::prepare` calls | reference host runner |
 | Input mapping (gamepad → `SampledInputs`) | reference host runner |
@@ -1672,7 +1673,7 @@ The shared `MugenGame` module does not change between targets; only the thin cra
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
 - ✅ Singleton output logical viewport owned by `Renderer`; initialized at construction, mutable only through `Renderer::set_logical_viewport`, and not a runtime resource. Layers/z handle compositing.
 - ✅ Direct-call audio API: `audio.play(sound, params)?` / `audio.pause(handle)?` / `audio.resume(handle)?` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed live `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend unless the queued voice was paused. `play()` fails for stale copied handles such as an unloaded `Sound` or destroyed `AudioGroupId`.
-- ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + implemented wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Native / libretro / mobile software-mixer runtimes are still compile seams and future work. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for future audible backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
+- ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + implemented native desktop `NativeAudioBackend` (Rust mixer, `cpal` output, resident WAV/OGG and streamed MP3 routes) and wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Mobile and libretro software-mixer runtimes are still compile seams and future work. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for audible software-mixer backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
 - ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading; on wasm they're trivially satisfied because the pipeline only carries pure Rust data — JS-side state lives inside backend implementations, never inside framework-owned types. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
 - ✅ Streamed compressed music shares the same `Sound` / `load_audio` API as resident SFX; payload kind depends on the loader's output and active backend.
 - ✅ `TaskRequest` (general async work) not in scope — only file loading via `LoadRequest` / `CompletedLoad` (host-runner-facing).
@@ -2299,8 +2300,8 @@ pub enum SoundPayload {
     /// installs the routed payload.
     Pcm(DecodedPcm),
     /// Encoded bytes; the active backend decodes on install. May install
-    /// synchronously (some future native backends) or asynchronously (e.g.
-    /// `WebAudioBackend` via `decodeAudioData`). Backends that don't
+    /// synchronously, through native worker completion, or asynchronously
+    /// (e.g. `WebAudioBackend` via `decodeAudioData`). Backends that don't
     /// support encoded payloads reject the variant synchronously
     /// (`Err`); accepted-but-async installs return a `Sound` that
     /// starts in `Loading`. `mime` is a hint (e.g. "audio/wav",
@@ -2316,8 +2317,8 @@ pub struct Audio { /* contains Box<dyn AudioBackend> */ }
 impl Audio {
     /// Construction (host runner side; game code never sees it).
     /// The host runner picks the backend appropriate for the platform —
-    /// a future software mixer on native / libretro / mobile, WebAudioBackend on wasm,
-    /// or a custom impl. Same `Audio` type everywhere.
+    /// native desktop's software mixer, WebAudioBackend on wasm, future
+    /// mobile/libretro mixers, or a custom impl. Same `Audio` type everywhere.
     pub fn new(backend: Box<dyn AudioBackend>) -> anyhow::Result<Self>;
 
     // --- High-level (game-facing) ---
@@ -2379,7 +2380,7 @@ impl Audio {
     /// paths may decode asynchronously inside the backend; this method polls
     /// and completes those installs.
     ///
-    /// On backends with synchronous install (e.g. future software mixers),
+    /// On backends with synchronous install (e.g. software mixers accepting PCM),
     /// every install completes during this call and affected pending
     /// `Sound` handles flip to `Ready` (or `Failed`).
     ///
@@ -2399,7 +2400,7 @@ impl Audio {
     /// untouched and rely on the platform's own audio output. Always called from the
     /// game thread (`Audio` is !Send) — the host runner is responsible for
     /// whatever cross-thread plumbing the platform's audio output requires:
-    ///   - cpal on standalone and platform audio callbacks on mobile: the host
+    ///   - cpal on native desktop and platform audio callbacks on mobile: the host
     ///     runner sets up a Send-able shim shared with the callback thread. The game thread calls
     ///     `Audio::fill` between frames to refill the shim's ring; the
     ///     callback drains it. `Audio` itself never crosses threads.
@@ -2498,10 +2499,10 @@ pub trait AudioBackend: 'static {
 **Backend shapes:**
 
 ```rust
-/// Future software mixer in framework Rust code for native / libretro / mobile.
-/// Must accept `SoundPayload::Pcm`; streamed compressed music refill is deferred.
-/// A host runner that wants encoded resident support on these targets registers a
-/// loader that decodes to PCM before producing the payload.
+/// Software mixer in framework Rust code for callback/push hosts. Native
+/// desktop ships this shape behind `NativeAudioBackend`; mobile/libretro
+/// variants use the same contract when implemented. Must accept
+/// `SoundPayload::Pcm`; encoded and streamed support is host-runner-specific.
 pub struct SoftwareMixerBackend { /* … */ }
 impl SoftwareMixerBackend {
     pub fn new(config: AudioConfig) -> Self;
@@ -2565,14 +2566,17 @@ and add optional named actions with `.with_actions(&[ActionBinding::player(...)]
 The wasm reference runtime honors configured `KeyboardKey` bindings through
 browser `KeyboardEvent.code`, calls `preventDefault()` only for configured keys
 while the canvas owns focus, and leaves unconfigured represented keys inert. It
-also polls W3C `mapping == "standard"` browser gamepads once per frame and maps
-host slot/index `N` directly to `PlayerId::from_index(N)` without compaction:
-South -> `A`, East -> `B`, West -> `X`, North -> `Y`, L1 -> `C`, R1 -> `Z`,
-Select/Start -> player `Select`/`Start`, dpad and left stick -> directions with
-a fixed `0.35` deadzone. These are automatic host mappings; game examples should
+also polls W3C `mapping == "standard"` browser gamepads once per frame. The
+native desktop runtime polls `gilrs` gamepads. Both hosts translate physical
+controls through the same shared controller mapper: South -> `A`, East -> `B`,
+West -> `X`, North -> `Y`, L1 -> `C`, R1 -> `Z`, Select/Start -> player
+`Select`/`Start`, dpad and left stick -> directions with a fixed `0.35`
+deadzone. Browser slot/index `N` maps directly to `PlayerId::from_index(N)`;
+native desktop assigns gilrs gamepad ids to stable first-seen player slots
+without compaction. These are automatic host mappings; game examples should
 still teach `InputConfig`, optional `ActionBinding`, and `ctx.input.players()`
-rather than host-controller internals. Native, mobile, and libretro currently
-compile portable game configs but remain runtime input seams until their host
+rather than host-controller internals. Mobile and libretro currently compile
+portable game configs but remain runtime controller seams until their host
 loops are implemented.
 
 Browser lifecycle is release-only from game code's perspective. Canvas blur,
@@ -2619,7 +2623,7 @@ Migration guide for the breaking prototype input replacement:
 | `PlayerButton::{ActionSouth, ActionEast, ActionWest, ActionNorth}` | choose the appropriate `PlayerButton::{A, B, C, X, Y, Z}` label; no aliases are provided |
 
 Raw keyboard keys, DOM event data, runtime rebinding UI, persisted binding files,
-game-declarable gamepad bindings, text input, native/mobile controller adapters,
+game-declarable gamepad bindings, text input, mobile controller adapters,
 libretro polling/descriptors, haptics, and multi-touch gestures are layered on
 later APIs rather than this slice. Future controller host runners should
 translate platform devices into the shared host controller frame before writing

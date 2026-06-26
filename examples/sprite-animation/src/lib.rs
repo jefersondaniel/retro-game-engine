@@ -18,7 +18,7 @@ const FRAME_RECTS: &[(u32, u32, u32, u32)] = &[
     (258, 774, 128, 128),
 ];
 
-struct SpriteAnimation {
+pub struct SpriteAnimation {
     _atlas: Atlas,
     frames: Vec<AtlasRegion>,
     sprite: ItemId,

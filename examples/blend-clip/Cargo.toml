@@ -6,6 +6,7 @@ version.workspace = true
 
 [features]
 default = []
+native = ["engine/native"]
 libretro = ["engine/libretro"]
 
 [lib]
@@ -20,6 +21,6 @@ name = "Blend and Clip"
 description = "Demonstrates blend modes, clipping, and per-item color transforms."
 category = "Basics"
 wasm = true
-native = false   # The native host runner is compile-only in the current roadmap.
+native = true
 mobile = false   # The mobile host runner is compile-only in the current roadmap.
 libretro = false # The libretro host runner is compile-only in the current roadmap.

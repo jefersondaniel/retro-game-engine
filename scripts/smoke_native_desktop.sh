@@ -1,0 +1,342 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root" || exit 1
+
+cargo_bin="${CARGO:-cargo}"
+timeout_duration="${NATIVE_DESKTOP_SMOKE_TIMEOUT:-30s}"
+allow_unavailable="${NATIVE_DESKTOP_SMOKE_ALLOW_UNAVAILABLE:-0}"
+use_xvfb="${NATIVE_DESKTOP_SMOKE_USE_XVFB:-auto}"
+capture_dir="${NATIVE_DESKTOP_SMOKE_CAPTURE_DIR:-/tmp}"
+log_dir="${NATIVE_DESKTOP_SMOKE_LOG_DIR:-/tmp/retro-game-engine-native-smoke-logs}"
+report_path="${NATIVE_DESKTOP_SMOKE_REPORT:-$log_dir/native_desktop_smoke_report.tsv}"
+
+mkdir -p "$capture_dir" "$log_dir" || exit 1
+printf 'surface\tstatus\tdetail\tlog\n' >"$report_path" || exit 1
+
+visual_prefix=()
+case "$use_xvfb" in
+    auto)
+        if command -v xvfb-run >/dev/null 2>&1; then
+            visual_prefix=(xvfb-run -a)
+        fi
+        ;;
+    1|true|yes)
+        if ! command -v xvfb-run >/dev/null 2>&1; then
+            echo "NATIVE_DESKTOP_SMOKE_USE_XVFB=$use_xvfb was requested, but xvfb-run is not installed." >&2
+            exit 1
+        fi
+        visual_prefix=(xvfb-run -a)
+        ;;
+    0|false|no)
+        ;;
+    *)
+        echo "NATIVE_DESKTOP_SMOKE_USE_XVFB must be auto, 1, or 0; got '$use_xvfb'." >&2
+        exit 1
+        ;;
+esac
+
+run_step() {
+    local name="$1"
+    local log="$2"
+    shift 2
+
+    echo "== $name =="
+    if command -v timeout >/dev/null 2>&1; then
+        timeout "$timeout_duration" "$@" >"$log" 2>&1
+    else
+        "$@" >"$log" 2>&1
+    fi
+    local status=$?
+    cat "$log"
+    echo
+    return "$status"
+}
+
+record_result() {
+    local surface="$1"
+    local status="$2"
+    local detail="$3"
+    local log="$4"
+
+    printf '%s\t%s\t%s\t%s\n' "$surface" "$status" "$detail" "$log" >>"$report_path"
+}
+
+native_example_packages() {
+    local manifest package native
+    for manifest in examples/*/Cargo.toml; do
+        package="$(awk -F '"' '/^name = / { print $2; exit }' "$manifest")"
+        native="$(awk '
+            /^\[package\.metadata\.example\]/ { in_metadata = 1; next }
+            /^\[/ { in_metadata = 0 }
+            in_metadata && /^native = true/ { print "true"; exit }
+        ' "$manifest")"
+        if [[ -n "$package" && "$native" == "true" ]]; then
+            printf '%s\n' "$package"
+        fi
+    done
+}
+
+display_unavailable() {
+    local log="$1"
+    if grep -Eiq \
+        'native desktop event loop creation failed|native desktop window/OpenGL startup failed|Run native desktop games inside a graphical desktop session' \
+        "$log"; then
+        return 0
+    fi
+    grep -Eiq \
+        'Could not find wayland compositor|Failed to initialize any backend|no available video device|could not connect to display|XOpenDisplay' \
+        "$log"
+}
+
+audio_unavailable() {
+    local log="$1"
+    grep -Fq 'native audio smoke real-device output not available:' "$log"
+}
+
+capture_written() {
+    local capture="$1"
+    [[ -s "$capture" ]]
+}
+
+prepare_capture() {
+    local capture="$1"
+    rm -f "$capture"
+}
+
+record_visual_result() {
+    local surface="$1"
+    local capture="$2"
+    local log="$3"
+    local command_status="$4"
+    local failure_detail="$5"
+
+    if (( command_status == 0 )) && capture_written "$capture"; then
+        record_result "$surface" "tested" "captured $capture" "$log"
+    elif (( command_status == 0 )); then
+        record_result "$surface" "failed" "visual capture file missing or empty: $capture" "$log"
+        failed=1
+    elif display_unavailable "$log"; then
+        record_result "$surface" "not_available" "display unavailable" "$log"
+        unavailable=1
+    else
+        record_result "$surface" "failed" "$failure_detail" "$log"
+        failed=1
+    fi
+}
+
+failed=0
+unavailable=0
+
+example_count=0
+while IFS= read -r package; do
+    (( example_count += 1 ))
+    example_log="$log_dir/check_${package}.log"
+    run_step \
+        "native launcher check: $package" \
+        "$example_log" \
+        "$cargo_bin" check -p "$package" --features native
+    example_status=$?
+    if (( example_status == 0 )); then
+        record_result "example:$package" "checked" "native feature launcher compiles" "$example_log"
+    else
+        record_result "example:$package" "failed" "native feature launcher check failed" "$example_log"
+        failed=1
+    fi
+done < <(native_example_packages)
+
+if (( example_count == 0 )); then
+    echo "No native-supported examples were discovered under examples/*/Cargo.toml." >&2
+    record_result "examples" "failed" "no native-supported examples discovered" ""
+    failed=1
+fi
+
+run_native_test_filter() {
+    local surface="$1"
+    local detail="$2"
+    local filter="$3"
+    local log="$4"
+
+    run_step \
+        "$surface" \
+        "$log" \
+        "$cargo_bin" test -p engine-native --features smoke "$filter"
+    local test_status=$?
+    if (( test_status == 0 )); then
+        record_result "$surface" "checked" "$detail" "$log"
+    else
+        record_result "$surface" "failed" "$detail failed" "$log"
+        failed=1
+    fi
+}
+
+run_native_test_filter \
+    "input:keyboard-pointer-controller" \
+    "keyboard, pointer, controller, focus, and aggregation tests pass" \
+    "input" \
+    "$log_dir/input_checks.log"
+
+run_native_test_filter \
+    "loader:filesystem-diagnostics" \
+    "filesystem path validation and missing-asset diagnostics tests pass" \
+    "loader" \
+    "$log_dir/loader_checks.log"
+
+run_native_test_filter \
+    "runtime:lifecycle-host-effects" \
+    "dt clamp/reset, display diagnostics, audio buffer, and host-effect tests pass" \
+    "runtime" \
+    "$log_dir/runtime_checks.log"
+
+audio_bridge_log="$log_dir/audio_fake_callback_bridge.log"
+run_step \
+    "native audio fake callback bridge check" \
+    "$audio_bridge_log" \
+    "$cargo_bin" test -p engine-native --features smoke \
+    backend_fill_reaches_fake_output_callback_with_non_zero_samples
+audio_bridge_status=$?
+if (( audio_bridge_status == 0 )); then
+    record_result "audio:fake-callback-bridge" "checked" "generated PCM reaches deterministic fake output callback bridge" "$audio_bridge_log"
+else
+    record_result "audio:fake-callback-bridge" "failed" "generated PCM fake callback bridge check failed" "$audio_bridge_log"
+    failed=1
+fi
+
+audio_routes_log="$log_dir/audio_fixture_routes.log"
+run_step \
+    "native audio fixture route check" \
+    "$audio_routes_log" \
+    "$cargo_bin" test -p engine-native --features smoke \
+    committed_audio_fixture_routes_install_play_and_reach_fake_output
+audio_routes_status=$?
+if (( audio_routes_status == 0 )); then
+    record_result "audio:fixture-routes" "checked" "WAV/OGG/MP3 fixture routes each install/play through fake output" "$audio_routes_log"
+else
+    record_result "audio:fixture-routes" "failed" "WAV/OGG/MP3 per-route fixture check failed" "$audio_routes_log"
+    failed=1
+fi
+
+shared_audio_log="$log_dir/audio_shared_platform_scene.log"
+run_step \
+    "native shared platform-scene audio controls check" \
+    "$shared_audio_log" \
+    "$cargo_bin" test -p engine-native --features smoke \
+    shared_platform_scene_audio_controls_reach_native_fake_output
+shared_audio_status=$?
+if (( shared_audio_status == 0 )); then
+    record_result "audio:shared-platform-scene-controls" "checked" "shared platform-scene controls reach native fake output" "$shared_audio_log"
+else
+    record_result "audio:shared-platform-scene-controls" "failed" "shared platform-scene native audio control check failed" "$shared_audio_log"
+    failed=1
+fi
+
+clear_log="$log_dir/clear_color_smoke.log"
+clear_capture="$capture_dir/retro-game-engine-native-smoke.ppm"
+prepare_capture "$clear_capture"
+run_step \
+    "native clear-color visual capture" \
+    "$clear_log" \
+    env NATIVE_SMOKE_CAPTURE="$clear_capture" \
+    "${visual_prefix[@]}" \
+    "$cargo_bin" run -p engine-native --features smoke --example clear_color_smoke
+clear_status=$?
+record_visual_result "visual:clear-color" "$clear_capture" "$clear_log" "$clear_status" "visual capture failed"
+
+textured_log="$log_dir/textured_smoke.log"
+textured_capture="$capture_dir/retro-game-engine-native-textured-smoke.ppm"
+prepare_capture "$textured_capture"
+run_step \
+    "native textured visual capture" \
+    "$textured_log" \
+    env NATIVE_TEXTURED_SMOKE_CAPTURE="$textured_capture" \
+    "${visual_prefix[@]}" \
+    "$cargo_bin" run -p engine-native --features smoke --example textured_smoke
+textured_status=$?
+record_visual_result "visual:textured" "$textured_capture" "$textured_log" "$textured_status" "visual capture failed"
+
+visual_feature_log="$log_dir/visual_feature_smoke.log"
+visual_feature_capture="$capture_dir/retro-game-engine-native-visual-feature-smoke.ppm"
+prepare_capture "$visual_feature_capture"
+run_step \
+    "native retained-renderer visual feature capture" \
+    "$visual_feature_log" \
+    env NATIVE_VISUAL_FEATURE_SMOKE_CAPTURE="$visual_feature_capture" \
+    "${visual_prefix[@]}" \
+    "$cargo_bin" run -p engine-native --features smoke --example visual_feature_smoke
+visual_feature_status=$?
+record_visual_result "visual:retained-renderer-features" "$visual_feature_capture" "$visual_feature_log" "$visual_feature_status" "visual feature capture failed"
+
+shared_clear_log="$log_dir/shared_clear_color_smoke.log"
+shared_clear_capture="$capture_dir/retro-game-engine-native-shared-clear-color-smoke.ppm"
+prepare_capture "$shared_clear_capture"
+run_step \
+    "native shared clear-color example capture" \
+    "$shared_clear_log" \
+    env NATIVE_SHARED_CLEAR_COLOR_SMOKE_CAPTURE="$shared_clear_capture" \
+    "${visual_prefix[@]}" \
+    "$cargo_bin" run -p engine-native --features smoke --example shared_clear_color_smoke
+shared_clear_status=$?
+record_visual_result "visual:shared-clear-color-example" "$shared_clear_capture" "$shared_clear_log" "$shared_clear_status" "shared clear-color example capture failed"
+
+shared_mesh_log="$log_dir/shared_mesh_basics_smoke.log"
+shared_mesh_capture="$capture_dir/retro-game-engine-native-shared-mesh-basics-smoke.ppm"
+prepare_capture "$shared_mesh_capture"
+run_step \
+    "native shared mesh-basics example capture" \
+    "$shared_mesh_log" \
+    env NATIVE_SHARED_MESH_BASICS_SMOKE_CAPTURE="$shared_mesh_capture" \
+    "${visual_prefix[@]}" \
+    "$cargo_bin" run -p engine-native --features smoke --example shared_mesh_basics_smoke
+shared_mesh_status=$?
+record_visual_result "visual:shared-mesh-basics-example" "$shared_mesh_capture" "$shared_mesh_log" "$shared_mesh_status" "shared mesh-basics example capture failed"
+
+shared_platform_log="$log_dir/shared_platform_scene_smoke.log"
+shared_platform_capture="$capture_dir/retro-game-engine-native-shared-platform-scene-smoke.ppm"
+prepare_capture "$shared_platform_capture"
+run_step \
+    "native shared platform-scene example capture" \
+    "$shared_platform_log" \
+    env NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE="$shared_platform_capture" \
+    "${visual_prefix[@]}" \
+    "$cargo_bin" run -p engine-native --features smoke --example shared_platform_scene_smoke
+shared_platform_status=$?
+record_visual_result "visual:shared-platform-scene-example" "$shared_platform_capture" "$shared_platform_log" "$shared_platform_status" "shared platform-scene example capture failed"
+
+audio_log="$log_dir/audio_smoke.log"
+run_step \
+    "native audio callback smoke" \
+    "$audio_log" \
+    "$cargo_bin" run -p engine-native --features smoke --example audio_smoke
+audio_status=$?
+if audio_unavailable "$audio_log"; then
+    record_result "audio:callback" "not_available" "real output device unavailable" "$audio_log"
+    unavailable=1
+elif (( audio_status != 0 )); then
+    record_result "audio:callback" "failed" "audio smoke command failed" "$audio_log"
+    failed=1
+else
+    record_result "audio:callback" "tested" "real output callback observed non-zero samples" "$audio_log"
+fi
+
+if (( failed == 0 && unavailable == 0 )); then
+    echo "Native desktop smoke passed. Captures: $clear_capture, $textured_capture, $visual_feature_capture, $shared_clear_capture, $shared_mesh_capture, $shared_platform_capture"
+    echo "Verification report: $report_path"
+    exit 0
+fi
+
+if (( failed == 0 && unavailable != 0 && allow_unavailable == 1 )); then
+    echo "Native desktop smoke completed with unavailable real-device/runtime surfaces."
+    echo "This is useful diagnostic coverage, but it is not production proof."
+    echo "Verification report: $report_path"
+    exit 0
+fi
+
+if (( unavailable != 0 )); then
+    echo "Native desktop smoke could not prove production runtime behavior because a display or audio device was unavailable." >&2
+fi
+if (( failed != 0 )); then
+    echo "Native desktop smoke failed. Logs are in $log_dir." >&2
+fi
+echo "Verification report: $report_path" >&2
+exit 1

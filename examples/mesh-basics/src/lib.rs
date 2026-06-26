@@ -4,7 +4,7 @@
 
 use engine::prelude::*;
 
-struct MeshBasics;
+pub struct MeshBasics;
 
 impl Game for MeshBasics {
     fn config() -> GameConfig {
@@ -59,6 +59,7 @@ impl Game for MeshBasics {
                 MeshSource::PaletteVariant(palette),
                 skewed_quad(vec2(430.0, 82.0))?,
             )
+            .origin(vec2(430.0, 82.0))
             .scale_uniform(1.5),
         )?;
 

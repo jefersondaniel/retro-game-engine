@@ -6,6 +6,7 @@ version.workspace = true
 
 [features]
 default = []
+native = ["dep:engine-native"]
 libretro = ["dep:engine-libretro"]
 
 [dependencies]
@@ -20,4 +21,4 @@ engine-wasm = { path = "../engine-wasm" }
 engine-mobile = { path = "../engine-mobile" }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))'.dependencies]
-engine-native = { path = "../engine-native" }
+engine-native = { path = "../engine-native", optional = true }
