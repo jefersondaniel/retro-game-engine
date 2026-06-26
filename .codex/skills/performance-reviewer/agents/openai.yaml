@@ -1,0 +1,4 @@
+interface:
+  display_name: "Performance Reviewer"
+  short_description: "Review frame-time memory GPU and audio risks"
+  default_prompt: "Use $performance-reviewer to review retro-game-engine work for frame-time, memory, batching, loading, audio, and GPU performance risks."

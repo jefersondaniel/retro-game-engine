@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clean Code Reviewer"
+  short_description: "Review Rust organization and testability"
+  default_prompt: "Use $clean-code-reviewer to review a retro-game-engine plan or implementation for source organization, readability, testability, module boundaries, and refactor opportunities."
