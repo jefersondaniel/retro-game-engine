@@ -1,4 +1,4 @@
-base_url = "https://jefersondaniel.github.io"
+base_url = "https://retro-game-engine.jefersondaniel.workers.dev"
 title = "Retro Game Engine"
 description = "Documentation for a portable 2D Rust game framework."
 compile_sass = false
@@ -12,4 +12,5 @@ smart_punctuation = true
 theme = "catppuccin-mocha"
 
 [extra]
-github_pages_artifact = "docs/public"
+worker_name = "retro-game-engine"
+worker_assets = "docs/public"

@@ -13,7 +13,7 @@
   {% if page.extra.wasm %}
   <script type="module">
     const status = document.getElementById("wasm-status");
-    import("{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}")
+    import("/wasm/{{ page.extra.package }}/wasm_example.js")
       .then(({ default: init }) => init())
       .then(() => {
         if (status) status.textContent = "Example started. Click or focus the canvas before testing input or audio.";

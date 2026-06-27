@@ -1,15 +1,13 @@
-name: Docs Wasm Gallery
+name: Docs Worker Deploy
 
 on:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
-  wasm-gallery:
+  deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +21,8 @@ jobs:
       - run: cargo run -p docs-generator -- check
       - run: ./scripts/build_wasm_gallery.sh
       - run: cat docs/public/wasm/gallery-size-report.tsv
-      - uses: actions/upload-pages-artifact@v3
+      - uses: cloudflare/wrangler-action@v3
         with:
-          path: docs/public
-      - uses: actions/deploy-pages@v4
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
