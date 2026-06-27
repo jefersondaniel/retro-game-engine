@@ -1,0 +1,281 @@
+//! Parses the repository's example metadata from existing Cargo manifests.
+//!
+//! The parser is deliberately narrow: it supports the simple string/boolean
+//! metadata shape this repository owns and reports the manifest path when a
+//! required key is missing or malformed.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct WorkspaceModel {
+    pub categories: Vec<Category>,
+    pub examples: Vec<Example>,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct Category {
+    pub key: String,
+    pub name: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct Example {
+    pub package: String,
+    pub crate_name: String,
+    pub slug: String,
+    pub display_name: String,
+    pub description: String,
+    pub category: String,
+    pub manifest_path: PathBuf,
+    pub example_dir: PathBuf,
+    pub hosts: HostSupport,
+}
+
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct HostSupport {
+    pub wasm: bool,
+    pub native: bool,
+    pub mobile: bool,
+    pub libretro: bool,
+    pub mobile_reason: Option<String>,
+    pub libretro_reason: Option<String>,
+}
+
+pub fn load_workspace(root: &Path) -> Result<WorkspaceModel, String> {
+    let root_manifest = root.join("Cargo.toml");
+    let root_text = read_to_string(&root_manifest)?;
+    let mut categories = parse_categories(&root_manifest, &root_text)?;
+
+    let examples_dir = root.join("examples");
+    let mut examples = Vec::new();
+    for entry in fs::read_dir(&examples_dir)
+        .map_err(|error| format!("failed to read {}: {error}", examples_dir.display()))?
+    {
+        let entry = entry.map_err(|error| format!("failed to read examples entry: {error}"))?;
+        let path = entry.path();
+        let manifest = path.join("Cargo.toml");
+        if manifest.is_file() {
+            let text = read_to_string(&manifest)?;
+            examples.push(parse_example(root, &manifest, &text)?);
+        }
+    }
+
+    categories.sort_by(|left, right| left.name.cmp(&right.name));
+    examples.sort_by(|left, right| {
+        left.category
+            .cmp(&right.category)
+            .then_with(|| left.display_name.cmp(&right.display_name))
+            .then_with(|| left.package.cmp(&right.package))
+    });
+
+    Ok(WorkspaceModel {
+        categories,
+        examples,
+    })
+}
+
+fn parse_categories(path: &Path, text: &str) -> Result<Vec<Category>, String> {
+    let mut categories = Vec::new();
+    let lines: Vec<&str> = text.lines().collect();
+    let mut index = 0;
+    while index < lines.len() {
+        let line = lines[index].trim();
+        if let Some(key) = line
+            .strip_prefix("[workspace.metadata.example-category.")
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            let (body, next) = collect_table(&lines, index + 1);
+            categories.push(Category {
+                key: key.to_string(),
+                name: required_string(path, &body, "name")?,
+                description: required_string(path, &body, "description")?,
+            });
+            index = next;
+        } else {
+            index += 1;
+        }
+    }
+    if categories.is_empty() {
+        return Err(format!(
+            "{}: missing [workspace.metadata.example-category.*] entries",
+            path.display()
+        ));
+    }
+    Ok(categories)
+}
+
+fn parse_example(root: &Path, path: &Path, text: &str) -> Result<Example, String> {
+    let package = parse_package_name(path, text)?;
+    let lines: Vec<&str> = text.lines().collect();
+    let mut metadata = None;
+    for (index, line) in lines.iter().enumerate() {
+        if line.trim() == "[package.metadata.example]" {
+            let (body, _) = collect_table(&lines, index + 1);
+            metadata = Some(body);
+            break;
+        }
+    }
+    let body = metadata.ok_or_else(|| {
+        format!(
+            "{}: missing [package.metadata.example] block",
+            path.display()
+        )
+    })?;
+
+    let manifest_path = relative_to(root, path)?;
+    let example_dir = manifest_path
+        .parent()
+        .ok_or_else(|| format!("{}: missing parent directory", path.display()))?
+        .to_path_buf();
+
+    Ok(Example {
+        crate_name: package.replace('-', "_"),
+        slug: package.clone(),
+        display_name: required_string(path, &body, "name")?,
+        description: required_string(path, &body, "description")?,
+        category: required_string(path, &body, "category")?,
+        hosts: HostSupport {
+            wasm: required_bool(path, &body, "wasm")?.value,
+            native: required_bool(path, &body, "native")?.value,
+            mobile: {
+                let parsed = required_bool(path, &body, "mobile")?;
+                parsed.value
+            },
+            libretro: {
+                let parsed = required_bool(path, &body, "libretro")?;
+                parsed.value
+            },
+            mobile_reason: required_bool(path, &body, "mobile")?.comment,
+            libretro_reason: required_bool(path, &body, "libretro")?.comment,
+        },
+        package,
+        manifest_path,
+        example_dir,
+    })
+}
+
+fn parse_package_name(path: &Path, text: &str) -> Result<String, String> {
+    let lines: Vec<&str> = text.lines().collect();
+    for (index, line) in lines.iter().enumerate() {
+        if line.trim() == "[package]" {
+            let (body, _) = collect_table(&lines, index + 1);
+            return required_string(path, &body, "name");
+        }
+    }
+    Err(format!("{}: missing [package] block", path.display()))
+}
+
+fn collect_table<'a>(lines: &'a [&'a str], mut index: usize) -> (Vec<&'a str>, usize) {
+    let mut body = Vec::new();
+    while index < lines.len() {
+        let trimmed = lines[index].trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            break;
+        }
+        body.push(lines[index]);
+        index += 1;
+    }
+    (body, index)
+}
+
+fn required_string(path: &Path, body: &[&str], key: &str) -> Result<String, String> {
+    for line in body {
+        let (line_key, value) = split_key_value(line);
+        if line_key == Some(key) {
+            return parse_string_value(path, key, value.unwrap_or_default());
+        }
+    }
+    Err(format!("{}: missing required key `{key}`", path.display()))
+}
+
+#[derive(Clone, Debug)]
+struct ParsedBool {
+    value: bool,
+    comment: Option<String>,
+}
+
+fn required_bool(path: &Path, body: &[&str], key: &str) -> Result<ParsedBool, String> {
+    for line in body {
+        let (line_key, value) = split_key_value(line);
+        if line_key == Some(key) {
+            let raw = value.unwrap_or_default().trim();
+            let (value_part, comment) = split_comment(raw);
+            let value = match value_part.trim() {
+                "true" => true,
+                "false" => false,
+                other => {
+                    return Err(format!(
+                        "{}: key `{key}` must be true or false, got `{other}`",
+                        path.display()
+                    ))
+                }
+            };
+            return Ok(ParsedBool {
+                value,
+                comment: comment
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string),
+            });
+        }
+    }
+    Err(format!("{}: missing required key `{key}`", path.display()))
+}
+
+fn split_key_value(line: &str) -> (Option<&str>, Option<&str>) {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return (None, None);
+    }
+    let Some((key, value)) = trimmed.split_once('=') else {
+        return (None, None);
+    };
+    (Some(key.trim()), Some(value.trim()))
+}
+
+fn parse_string_value(path: &Path, key: &str, raw: &str) -> Result<String, String> {
+    let (value, _) = split_comment(raw.trim());
+    let value = value.trim();
+    if let Some(inner) = value
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+    {
+        return Ok(inner.to_string());
+    }
+    Err(format!(
+        "{}: key `{key}` must be a quoted string, got `{value}`",
+        path.display()
+    ))
+}
+
+fn split_comment(raw: &str) -> (&str, Option<&str>) {
+    match raw.split_once('#') {
+        Some((left, right)) => (left, Some(right)),
+        None => (raw, None),
+    }
+}
+
+fn read_to_string(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| format!("failed to read {}: {error}", path.display()))
+}
+
+fn relative_to(root: &Path, path: &Path) -> Result<PathBuf, String> {
+    path.strip_prefix(root)
+        .map(Path::to_path_buf)
+        .map_err(|error| format!("failed to relativize {}: {error}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_false_reason_comment() {
+        let body = vec!["mobile = false   # compile-only today"];
+        let parsed = required_bool(Path::new("Example.toml"), &body, "mobile").unwrap();
+        assert!(!parsed.value);
+        assert_eq!(parsed.comment.as_deref(), Some("compile-only today"));
+    }
+}

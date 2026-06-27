@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block content %}
+<article class="doc example-page">
+  <h1>{{ page.title }}</h1>
+  {% if page.extra.wasm %}
+  <section class="runner-frame" aria-label="Runnable wasm example">
+    <p id="wasm-status">Loading `/wasm/{{ page.extra.package }}/wasm_example.js`...</p>
+    <p>Deployment builds load `/wasm/{{ page.extra.package }}/wasm_example.js`. Local debug builds use the shared `examples/wasm/` shell commands below.</p>
+  </section>
+  {% endif %}
+  {{ page.content | safe }}
+  {% if page.extra.wasm %}
+  <script type="module">
+    const status = document.getElementById("wasm-status");
+    import("{{ get_url(path='wasm/' ~ page.extra.package ~ '/wasm_example.js') }}")
+      .then(({ default: init }) => init())
+      .then(() => {
+        if (status) status.textContent = "Example started. Click or focus the canvas before testing input or audio.";
+      })
+      .catch((error) => {
+        console.error("Failed to start wasm example", error);
+        if (status) status.textContent = `Failed to start the wasm example: ${error.message}`;
+      });
+  </script>
+  {% endif %}
+</article>
+{% endblock content %}

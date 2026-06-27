@@ -18,6 +18,8 @@ members = [
     "examples/platform-scene",
     "examples/sprite-animation",
     "examples/text-hud",
+    "docs/snippets/minimal-game",
+    "tools/docs-generator",
 ]
 resolver = "2"
 

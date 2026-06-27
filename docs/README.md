@@ -1,0 +1,25 @@
+# Documentation Site
+
+The public documentation is a Zola site. Public content lives under the approved
+roots only: `/quick-start`, `/concepts`, `/examples`, and `/advanced`.
+
+Useful commands:
+
+```bash
+cargo run -p docs-generator -- generate
+cargo run -p docs-generator -- check
+zola --root docs serve
+zola --root docs build
+./scripts/check_docs.sh
+```
+
+Runnable wasm gallery artifacts are deployment output, not source. Build them
+with:
+
+```bash
+./scripts/build_wasm_gallery.sh
+```
+
+The script writes generated wasm-bindgen files under `docs/public/wasm/` after a
+Zola build and mirrors committed `examples/assets/` into
+`docs/public/examples/assets/` so root-relative example asset paths keep working.

@@ -1,0 +1,15 @@
+base_url = "https://jefersondaniel.github.io"
+title = "Retro Game Engine"
+description = "Documentation for a portable 2D Rust game framework."
+compile_sass = false
+build_search_index = true
+generate_feeds = false
+
+[markdown]
+smart_punctuation = true
+
+[markdown.highlighting]
+theme = "catppuccin-mocha"
+
+[extra]
+github_pages_artifact = "docs/public"

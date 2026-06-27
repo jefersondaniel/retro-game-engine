@@ -1,0 +1,29 @@
+name: Docs
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: zola
+      - run: cargo run -p docs-generator -- check
+      - run: cargo check --workspace
+      - run: cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
+      - run: zola --root docs build

@@ -448,6 +448,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "docs-generator"
+version = "0.1.0"
+
+[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1074,6 +1078,14 @@ dependencies = [
 
 [[package]]
 name = "mesh-basics"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "engine",
+]
+
+[[package]]
+name = "minimal-game-snippet"
 version = "0.1.0"
 dependencies = [
  "anyhow",

@@ -7,7 +7,7 @@ Generated `wasm-bindgen` output goes in `examples/wasm/target/`, which is ignore
 ## Build
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p clear-color
+cargo build --target wasm32-unknown-unknown -p clear-color --lib
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/clear_color.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
@@ -19,7 +19,7 @@ For another example, replace `clear-color` and `clear_color.wasm` with that pack
 Game-like regression smoke target:
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p bouncing-sprite
+cargo build --target wasm32-unknown-unknown -p bouncing-sprite --lib
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
@@ -27,7 +27,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 Logical-viewport smoke target:
 
 ```bash
-cargo build --target wasm32-unknown-unknown -p logical-viewport
+cargo build --target wasm32-unknown-unknown -p logical-viewport --lib
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/logical_viewport.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```

@@ -1,0 +1,28 @@
+//! Minimal checked tutorial game used by the Quick Start.
+
+use engine::prelude::*;
+
+// ANCHOR: game
+pub struct MinimalGame;
+
+impl Game for MinimalGame {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Minimal Game",
+            internal_resolution: uvec2(320, 240),
+            ..GameConfig::default()
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
+        Ok(Self)
+    }
+
+    // ANCHOR: frame
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        Ok(())
+    }
+    // ANCHOR_END: frame
+}
+// ANCHOR_END: game

@@ -201,8 +201,8 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Docs Gallery and Example Metadata Generator
 
-- Status: Open
+- Status: Planned in 0031
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md)
 - Deferred because: Early examples are maintained manually while the wasm shell and example metadata shape are still stabilizing.
 - Revisit when: Example count grows enough that manual `examples/README.md` updates become error-prone.
-- Notes: Use `spec/references/bevy-examples.md` before planning docs/example infrastructure.
+- Notes: Plan [`0031-online-documentation-site.md`](plans/0031-online-documentation-site.md) owns the complete first public docs release, including Zola docs, GitHub Pages deployment, metadata-driven examples/docs generation, runnable wasm gallery artifacts outside source control, and blocking synchronization checks. Use `spec/references/bevy-examples.md` before planning docs/example infrastructure.

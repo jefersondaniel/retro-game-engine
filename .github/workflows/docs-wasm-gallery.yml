@@ -1,0 +1,29 @@
+name: Docs Wasm Gallery
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  wasm-gallery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: zola
+      - run: cargo install wasm-bindgen-cli
+      - run: cargo run -p docs-generator -- check
+      - run: ./scripts/build_wasm_gallery.sh
+      - run: cat docs/public/wasm/gallery-size-report.tsv
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/public
+      - uses: actions/deploy-pages@v4

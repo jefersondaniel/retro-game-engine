@@ -1,2 +1,5 @@
 /target/
 /examples/wasm/target/
+/docs/public/
+/docs/static/wasm/
+/docs/static/examples/assets/
