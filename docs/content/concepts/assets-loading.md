@@ -1,20 +1,107 @@
 +++
 title = "Assets And Loading"
+weight = 50
 +++
 
-`Assets` owns file loading and loader dispatch. Calls such as
-`ctx.assets.load_image(path)`, `load_audio(path)`, `load_ttf(path)`,
-`load_binary(path)`, and `load::<T>(path)` return typed handles immediately.
-The host runner fetches bytes and runs loaders through its load pump; handles
-become ready later without blocking the game thread.
+## Three Responsibilities
 
-Loads are deduplicated by path and asset type. Repeating the same load call
-returns another handle to the same store entry rather than decoding twice.
+Loading is split so I/O and parsing do not execute inside `Game::frame`:
 
-Custom loaders are pure parsers. A `Loader` receives a seekable stream and
-`LoadDeps`; it returns pure Rust data and never receives `Renderer` or `Audio`.
-If parsed data needs renderer or audio resources, build those resources later on
-the game thread after the custom asset is ready.
+1. `Assets` reserves typed handles, deduplicates requests, and dispatches bytes
+   to loaders.
+2. The host load pump fetches and parses data outside the game callback.
+3. `Renderer` and `Audio` install subsystem-owned payloads between frames.
 
-`custom-loader-atlas` demonstrates a metadata loader that parses Kenney atlas XML
-and stores dependent image handles without waiting for the image to finish.
+Game code sees synchronous calls that return handles immediately:
+
+```rust
+let image = ctx.assets.load_image(
+    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png",
+);
+let sound = ctx.assets.load_audio(
+    "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg",
+);
+let font = ctx.assets.load_ttf(
+    "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf",
+);
+let bytes = ctx.assets.load_binary("game/data.bin");
+let stage: Handle<StageData> = ctx.assets.load("game/stage.def");
+```
+
+The built-in paths cover images, sounds, TTF fonts, raw binary data, and custom
+`Asset` values. A handle is a key into a central store, not the loaded payload.
+
+Native can run decode on worker-capable load pumps. Wasm fetches asynchronously
+but currently performs decode/custom-loader work on the browser task after the
+fetch resolves, so very large assets can still delay visible frame delivery.
+Keep browser payloads reasonable until worker-backed decode or explicit budgets
+are implemented.
+
+## Submit And Forget
+
+Create pending renderer/audio items directly from loading handles when the API
+supports it:
+
+```rust
+let image = ctx.assets.load_image(PLAYER_PATH);
+let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+let player = ctx.renderer.create_sprite(
+    SpriteSource::Image(image),
+    SpriteInit::new(layer).position(vec2(48.0, 48.0)),
+)?;
+```
+
+The sprite exists immediately and draws nothing until the image is installed.
+Likewise, `audio.play` can queue a still-loading sound when the host start gate
+allows it. This avoids readiness plumbing for ordinary presentation resources.
+
+Loads are deduplicated by normalized path and asset type. Loading the same PNG
+as an image twice shares the request; loading the same path as another custom
+asset type is a distinct route.
+
+## Status, Failure, And Strict Readiness
+
+Built-in renderer and audio owners expose status/error queries. Custom assets
+have a single readiness match:
+
+```rust
+match ctx.assets.readiness(self.stage)? {
+    AssetReadiness::Loading => {}
+    AssetReadiness::Ready(stage) => {
+        // Copy the values needed to build game/renderer state.
+        self.spawn_stage(&stage)?;
+    }
+    AssetReadiness::Failed(error) => return Err(anyhow::anyhow!(error.to_string())),
+}
+```
+
+Use strict readiness when timing or pure-data dependencies matter. Do not poll
+an image before creating a sprite just because it is asynchronous; the pending
+resource path already handles that case.
+
+`BinaryAsset` is different: `take_binary` moves out its bytes once. All copied
+aliases refer to the same one-shot payload.
+
+## Asset Paths
+
+Paths are virtual, host-owned, and root-relative to game content. Use `/` as the
+separator. Absolute filesystem paths, URLs, backslashes, empty components, and
+parent traversal are rejected. A custom loader uses `LoadDeps` for root or
+parent-relative dependencies rather than opening platform files itself.
+
+## Custom Loaders
+
+A custom `Loader` receives a seekable stream plus `LoadDeps` and returns pure
+Rust data. It never receives `Renderer`, `Audio`, browser objects, filesystem
+handles, or GPU handles. Register loaders through `Game::loaders()` before
+`new` runs.
+
+Dependencies can complete out of order. Store their handles in the parsed asset
+and decide on the game thread when enough data is ready to construct retained
+resources. [Custom Asset Pipelines](/advanced/custom-asset-pipelines/) walks
+through that pattern.
+
+**Next:** [Resource Lifetime](/concepts/resource-lifetime/) explains who owns
+the central entries and what copying or dropping a handle does. Study
+[Bouncing Sprite](/examples/bouncing-sprite/) for ordinary pending image/audio
+use and [Custom Loader Atlas](/examples/custom-loader-atlas/) for dependencies.

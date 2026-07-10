@@ -5,11 +5,30 @@
   <h1>{{ page.title }}</h1>
   {% if page.extra.wasm %}
   <section class="runner-frame" aria-label="Runnable wasm example">
-    <p id="wasm-status">Loading `/wasm/{{ page.extra.package }}/wasm_example.js`...</p>
-    <p>Deployment builds load `/wasm/{{ page.extra.package }}/wasm_example.js`. Local debug builds use the shared `examples/wasm/` shell commands below.</p>
+    <p id="wasm-status">Loading <code>/wasm/{{ page.extra.package }}/wasm_example.js</code>...</p>
+    <p>Deployment builds load <code>/wasm/{{ page.extra.package }}/wasm_example.js</code>. Local debug builds use the shared <code>examples/wasm/</code> shell commands below.</p>
   </section>
   {% endif %}
   {{ page.content | safe }}
+  <script>
+    for (const heading of document.querySelectorAll('.example-page h3[id^="source-file-"]')) {
+      const details = document.createElement("details");
+      details.className = "source-file";
+      details.open = heading.id.endsWith("-start-here");
+
+      const summary = document.createElement("summary");
+      summary.textContent = heading.textContent.replace("Source File:", "").trim();
+      details.append(summary);
+
+      let sibling = heading.nextSibling;
+      while (sibling && !(sibling.nodeType === Node.ELEMENT_NODE && ["H3", "SCRIPT"].includes(sibling.tagName))) {
+        const next = sibling.nextSibling;
+        details.append(sibling);
+        sibling = next;
+      }
+      heading.replaceWith(details);
+    }
+  </script>
   {% if page.extra.wasm %}
   <script type="module">
     const status = document.getElementById("wasm-status");

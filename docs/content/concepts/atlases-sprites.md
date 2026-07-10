@@ -1,19 +1,92 @@
 +++
 title = "Atlases And Sprites"
+weight = 90
 +++
 
-An `Atlas` is a spritesheet view over an `Image`. An `AtlasRegion` records a
-source rectangle in image pixels. Regions can be created before the source image
-is ready; the renderer validates them when the image arrives and failed regions
-draw nothing with stable diagnostics.
+## Sprites Use One Source Vocabulary
 
-Sprites are retained items created from `SpriteSource::Image`,
-`SpriteSource::AtlasRegion`, or `SpriteSource::PaletteVariant`. The source kind
-does not create different item APIs: transforms, blend modes, clips, z-order,
-and lifecycle all use `SpriteInit` and `SpriteMutation`.
+A sprite is a retained quad backed by one of three resources:
 
-Use explicit `flip_h` and `flip_v` for facing. Negative scale remains transform
-math, but examples use direct flip fields because that reads like game intent.
+```rust
+SpriteSource::Image(image)
+SpriteSource::AtlasRegion(region)
+SpriteSource::PaletteVariant(variant)
+```
 
-`sprite-animation` cycles atlas regions. `bouncing-sprite` uses an image-backed
-sprite with input and audio.
+All three use the same creation, mutation, ordering, clip, blend, and lifetime
+APIs. Indexed behavior stays in the palette resource rather than creating a
+separate item kind.
+
+```rust
+let layer = ctx.renderer.create_layer(LayerConfig::default())?;
+let sprite = ctx.renderer.create_sprite(
+    SpriteSource::Image(image),
+    SpriteInit::new(layer)
+        .position(vec2(160.0, 90.0))
+        .origin(vec2(8.0, 8.0))
+        .scale_uniform(2.0)
+        .z(10),
+)?;
+```
+
+Defaults are z 0, position/origin zero, scale one, rotation zero, no flips,
+white modulation, identity color transform, alpha blending, and no clip.
+
+## Atlases And Regions
+
+An `Atlas` associates a spritesheet image with region resources. Rectangles use
+source-image pixels and require non-zero width/height:
+
+```rust
+let sheet = ctx.assets.load_image("game/fighter.png");
+let atlas = ctx.renderer.create_atlas(sheet)?;
+let idle = ctx.renderer.atlas_region(
+    &atlas,
+    AtlasRegionRect::new(0, 0, 64, 64)?,
+)?;
+```
+
+If the image is ready, region bounds are validated immediately. If it is still
+loading, the region starts pending and validates when the image arrives. A
+failed/out-of-bounds region draws nothing; `is_ready`, `is_failed`, and `error`
+make that state inspectable. `atlas_regions` creates a batch from parsed
+spritesheet metadata with the same semantics.
+
+The framework does not parse a named atlas format by default. Helpers and custom
+loaders translate XML/JSON/legacy metadata into `AtlasRegionRect` values.
+
+## Transform Order And Facing
+
+Sprite-local geometry is transformed in this order:
+
+1. subtract `origin`;
+2. apply scale and horizontal/vertical flips;
+3. rotate in y-down logical coordinates;
+4. add `position`;
+5. apply the layer transform.
+
+Use `flip_h(true)` and `flip_v(true)` for facing. Negative scale remains valid
+transform math, but the direct flags make gameplay intent clearer.
+
+## Animation Is Source Mutation
+
+Store frame regions and replace only the retained sprite source:
+
+```rust
+self.frame = (self.frame + 1) % self.frames.len();
+ctx.renderer.update_sprite(
+    self.sprite,
+    SpriteMutation::new().source(SpriteSource::AtlasRegion(self.frames[self.frame])),
+)?;
+```
+
+No sprite is destroyed or recreated. Position, z, blend, and other state remain
+unchanged because mutations are patches.
+
+Destroying an atlas cascades through its regions and dependent items. Destroy a
+single region when only that frame should become invalid.
+
+**Next:** [Typed Mutations and Diagnostics](/concepts/typed-mutations-diagnostics/)
+lists patch behavior across every retained item. Compare
+[Bouncing Sprite](/examples/bouncing-sprite/) with
+[Sprite Animation](/examples/sprite-animation/).

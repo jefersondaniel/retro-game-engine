@@ -6,6 +6,7 @@ use std::path::Path;
 
 use crate::coverage;
 use crate::metadata::WorkspaceModel;
+use crate::snippets;
 
 pub fn validate_metadata(root: &Path, model: &WorkspaceModel) -> Result<(), String> {
     if model.examples.is_empty() {
@@ -39,7 +40,8 @@ pub fn validate_metadata(root: &Path, model: &WorkspaceModel) -> Result<(), Stri
             ));
         }
 
-        let lib_path = root.join(&example.example_dir).join("src/lib.rs");
+        let source_dir = root.join(&example.example_dir).join("src");
+        let lib_path = source_dir.join("lib.rs");
         if !lib_path.is_file() {
             return Err(format!(
                 "{}: expected shared game logic at src/lib.rs",
@@ -54,22 +56,46 @@ pub fn validate_metadata(root: &Path, model: &WorkspaceModel) -> Result<(), Stri
                 lib_path.display()
             ));
         }
-        for forbidden in [
-            "engine_wasm",
-            "engine_native",
-            "engine_mobile",
-            "engine_libretro",
-        ] {
-            if lib.contains(forbidden) {
-                return Err(format!(
-                    "{}: shared example logic must not import host-specific crate `{forbidden}`",
-                    lib_path.display()
-                ));
+        for source_path in rust_sources(&source_dir)? {
+            if source_path.file_name().and_then(|name| name.to_str()) == Some("main.rs") {
+                continue;
+            }
+            let source = fs::read_to_string(&source_path)
+                .map_err(|error| format!("failed to read {}: {error}", source_path.display()))?;
+            for forbidden in [
+                "engine_wasm",
+                "engine_native",
+                "engine_mobile",
+                "engine_libretro",
+            ] {
+                if source.contains(forbidden) {
+                    return Err(format!(
+                        "{}: shared example logic must not import host-specific crate `{forbidden}`",
+                        source_path.display()
+                    ));
+                }
             }
         }
     }
 
     Ok(())
+}
+
+fn rust_sources(directory: &Path) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut sources = Vec::new();
+    for entry in fs::read_dir(directory)
+        .map_err(|error| format!("failed to read {}: {error}", directory.display()))?
+    {
+        let entry = entry.map_err(|error| format!("failed to read source entry: {error}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            sources.extend(rust_sources(&path)?);
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("rs") {
+            sources.push(path);
+        }
+    }
+    sources.sort();
+    Ok(sources)
 }
 
 pub fn validate_required_docs(root: &Path) -> Result<(), String> {
@@ -81,7 +107,160 @@ pub fn validate_required_docs(root: &Path) -> Result<(), String> {
                 page.display()
             ));
         }
+        let file_name = page.file_name().and_then(|name| name.to_str());
+        if file_name != Some("_index.md")
+            && (page.starts_with("docs/content/concepts")
+                || (page.starts_with("docs/content/advanced")
+                    && file_name != Some("coverage-matrix.md")))
+        {
+            let content = fs::read_to_string(&path)
+                .map_err(|error| format!("failed to read {}: {error}", page.display()))?;
+            validate_teaching_depth(&page, &content)?;
+        }
     }
 
     Ok(())
+}
+
+pub fn validate_coverage_evidence(root: &Path, model: &WorkspaceModel) -> Result<(), String> {
+    let packages = model
+        .examples
+        .iter()
+        .map(|example| example.package.as_str())
+        .collect::<BTreeSet<_>>();
+    for row in coverage::rows() {
+        for example in row.example.split(',').map(str::trim) {
+            if matches!(
+                example,
+                "all examples" | "concept docs" | "host target docs"
+            ) {
+                continue;
+            }
+            if !packages.contains(example) {
+                return Err(format!(
+                    "coverage row `{}` references missing example `{example}`",
+                    row.feature
+                ));
+            }
+        }
+        if let Some(anchor) = row.snippet.strip_prefix("minimal-game::") {
+            snippets::extracted_anchor(
+                &root.join("docs/snippets/minimal-game/src/lib.rs"),
+                anchor,
+            )?;
+        }
+        if !matches!(
+            row.status,
+            "compiled snippet + source example checked"
+                | "prose/API + source example checked"
+                | "prose/API checked"
+                | "compiled snippet + runtime matrix checked"
+                | "prose/API + runtime matrix checked"
+        ) {
+            return Err(format!(
+                "coverage row `{}` has unknown evidence status `{}`",
+                row.feature, row.status
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_wasm_bindgen_pin(root: &Path) -> Result<(), String> {
+    let lock_path = root.join("Cargo.lock");
+    let lock = fs::read_to_string(&lock_path)
+        .map_err(|error| format!("failed to read {}: {error}", lock_path.display()))?;
+    let mut in_package = false;
+    let mut package_name = None;
+    let mut version = None;
+    for line in lock.lines() {
+        if line == "[[package]]" {
+            if package_name.as_deref() == Some("wasm-bindgen") {
+                break;
+            }
+            in_package = true;
+            package_name = None;
+            version = None;
+            continue;
+        }
+        if !in_package {
+            continue;
+        }
+        if let Some(value) = line
+            .strip_prefix("name = \"")
+            .and_then(|line| line.strip_suffix('"'))
+        {
+            package_name = Some(value.to_string());
+        }
+        if let Some(value) = line
+            .strip_prefix("version = \"")
+            .and_then(|line| line.strip_suffix('"'))
+        {
+            version = Some(value.to_string());
+        }
+    }
+    let version = if package_name.as_deref() == Some("wasm-bindgen") {
+        version
+    } else {
+        None
+    }
+    .ok_or_else(|| "Cargo.lock does not contain a wasm-bindgen package version".to_string())?;
+    let expected = format!("wasm-bindgen-cli --version {version} --locked");
+    for relative in [
+        "docs/content/quick-start/_index.md",
+        "scripts/build_wasm_gallery.sh",
+        ".github/workflows/docs-wasm-gallery.yml",
+    ] {
+        let path = root.join(relative);
+        let contents = fs::read_to_string(&path)
+            .map_err(|error| format!("failed to read {relative}: {error}"))?;
+        if !contents.contains(&expected) {
+            return Err(format!(
+                "{relative}: wasm-bindgen CLI pin must match Cargo.lock; expected `{expected}`"
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn validate_teaching_depth(path: &Path, content: &str) -> Result<(), String> {
+    let section_count = content
+        .lines()
+        .filter(|line| line.starts_with("## "))
+        .count();
+    let word_count = content.split_whitespace().count();
+    if section_count < 3 || word_count < 250 {
+        return Err(format!(
+            "{}: documentation is too shallow (found {section_count} teaching sections and {word_count} words; require at least 3 sections and 250 words). Explain the mental model, ordinary API use, important behavior/failures, and a next example before marking coverage checked",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_teaching_depth;
+    use std::path::Path;
+
+    #[test]
+    fn teaching_depth_rejects_placeholder_pages() {
+        let error = validate_teaching_depth(
+            Path::new("docs/content/concepts/example.md"),
+            "+++\ntitle = \"Example\"\n+++\n\nOne paragraph.",
+        )
+        .expect_err("placeholder should fail");
+        assert!(error.contains("too shallow"));
+    }
+
+    #[test]
+    fn teaching_depth_accepts_structured_pages() {
+        let words = std::iter::repeat("detail")
+            .take(250)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let content = format!("## Mental Model\n{words}\n## Use It\n{words}\n## Behavior\n{words}");
+        validate_teaching_depth(Path::new("docs/content/concepts/example.md"), &content)
+            .expect("structured page should pass");
+    }
 }

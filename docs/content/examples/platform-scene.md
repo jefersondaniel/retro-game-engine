@@ -3,6 +3,7 @@ title = "Platform Scene"
 description = "Shows layers, resident and streamed audio controls, and a fixed HUD."
 template = "example.html"
 [extra]
+generated_by = "docs-generator"
 package = "platform-scene"
 wasm = true
 native = true
@@ -12,12 +13,29 @@ libretro = false
 
 Shows layers, resident and streamed audio controls, and a fixed HUD.
 
+## What To Expect
+
+A small platform scene scrolls around the player, keeps a HUD fixed, starts music after movement, and plays resident effects.
+
+## Controls
+
+- Arrow Left/Right moves the player
+- Space jumps
+- P pauses or resumes active music/loop playback
+- Collect the gem to trigger a resident loop-region fixture
+
+## What This Teaches
+
+- Named actions across portable player controls
+- World-layer camera transform and fixed HUD layer
+- Sprite source/flip mutation plus resident and streamed audio
+
 ## Host Support
 
 | Host | Status |
 |---|---|
-| Web / wasm | Supported by current verification |
-| Native desktop | Supported by current verification |
+| Web / wasm | Declared build support; see release verification for runtime evidence |
+| Native desktop | Declared build support; see release verification for runtime evidence |
 | Mobile | Not a visible runtime yet: The mobile host runner is compile-only in plan 0002. |
 | Libretro | Not a visible runtime yet: The libretro host runner is compile-only in plan 0002. |
 
@@ -25,10 +43,10 @@ Shows layers, resident and streamed audio controls, and a fixed HUD.
 
 <div class="example-runner" data-example="platform-scene">
   <canvas id="engine-canvas" tabindex="0" aria-label="Platform Scene canvas"></canvas>
-  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with `./scripts/build_wasm_gallery.sh platform-scene` or use the shared shell commands below.</p>
+  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh platform-scene</code> or use the shared shell commands below.</p>
 </div>
 
-Browser audio and keyboard input require a user gesture. Click or focus the canvas before testing controls. Runtime diagnostics are reported in the developer console.
+Click or focus the canvas before testing controls or audio. Runtime diagnostics are reported in the developer console.
 
 ## Local Commands
 
@@ -45,14 +63,15 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 
 - Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.
 - Asset 404s: serve the workspace root, not only the shell directory.
+- Missing `python3`: use an equivalent static server that serves the workspace root.
 - Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.
 - Mobile and libretro entries are compile seams until those runtimes have visible verification.
 
-## Source Tabs
+## Source Files
 
-The shared `Game` implementation is listed first. Thin host wrappers and helper modules are separated so game logic is not confused with packaging code.
+Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.
 
-### Source Tab: Shared game logic
+### Source File: Shared game logic (start here)
 
 `examples/platform-scene/src/lib.rs`
 
@@ -418,7 +437,7 @@ engine::run!(PlatformScene);
 
 ```
 
-### Source Tab: Thin native wrapper
+### Source File: Thin native wrapper
 
 `examples/platform-scene/src/main.rs`
 

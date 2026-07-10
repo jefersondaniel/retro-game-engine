@@ -32,7 +32,7 @@ Native examples run through an explicit Cargo feature. Each native launcher is a
 cargo run -p clear-color --features native
 ```
 
-Native audio-bearing examples use the desktop OS audio device. If no compatible default output device is available, native startup reports that as a host error rather than falling back to silent playback.
+Every current native launch opens the desktop OS audio device during startup, including silent examples. If no compatible default output device is available, native startup reports that as a host error rather than falling back to a silent backend.
 
 For maintainer smoke coverage, run:
 

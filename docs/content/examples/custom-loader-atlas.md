@@ -3,6 +3,7 @@ title = "Custom Loader Atlas"
 description = "Loads Kenney TextureAtlas XML through an example-owned custom loader."
 template = "example.html"
 [extra]
+generated_by = "docs-generator"
 package = "custom-loader-atlas"
 wasm = true
 native = true
@@ -12,12 +13,22 @@ libretro = false
 
 Loads Kenney TextureAtlas XML through an example-owned custom loader.
 
+## What To Expect
+
+A character animates from atlas rectangles parsed by an example-owned XML loader.
+
+## What This Teaches
+
+- Registering a typed custom loader
+- Relative dependent image loading
+- Building pending atlas resources after pure metadata is ready
+
 ## Host Support
 
 | Host | Status |
 |---|---|
-| Web / wasm | Supported by current verification |
-| Native desktop | Supported by current verification |
+| Web / wasm | Declared build support; see release verification for runtime evidence |
+| Native desktop | Declared build support; see release verification for runtime evidence |
 | Mobile | Not a visible runtime yet: The mobile host runner is compile-only for this loading slice. |
 | Libretro | Not a visible runtime yet: The libretro host runner is compile-only for this loading slice. |
 
@@ -25,10 +36,10 @@ Loads Kenney TextureAtlas XML through an example-owned custom loader.
 
 <div class="example-runner" data-example="custom-loader-atlas">
   <canvas id="engine-canvas" tabindex="0" aria-label="Custom Loader Atlas canvas"></canvas>
-  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with `./scripts/build_wasm_gallery.sh custom-loader-atlas` or use the shared shell commands below.</p>
+  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh custom-loader-atlas</code> or use the shared shell commands below.</p>
 </div>
 
-Browser audio and keyboard input require a user gesture. Click or focus the canvas before testing controls. Runtime diagnostics are reported in the developer console.
+Runtime diagnostics are reported in the developer console.
 
 ## Local Commands
 
@@ -45,14 +56,14 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 
 - Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.
 - Asset 404s: serve the workspace root, not only the shell directory.
-- Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.
+- Missing `python3`: use an equivalent static server that serves the workspace root.
 - Mobile and libretro entries are compile seams until those runtimes have visible verification.
 
-## Source Tabs
+## Source Files
 
-The shared `Game` implementation is listed first. Thin host wrappers and helper modules are separated so game logic is not confused with packaging code.
+Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.
 
-### Source Tab: Shared game logic
+### Source File: Shared game logic (start here)
 
 `examples/custom-loader-atlas/src/lib.rs`
 
@@ -214,7 +225,7 @@ engine::run!(CustomLoaderAtlas);
 
 ```
 
-### Source Tab: Thin native wrapper
+### Source File: Thin native wrapper
 
 `examples/custom-loader-atlas/src/main.rs`
 
@@ -225,7 +236,7 @@ engine::run!(custom_loader_atlas::CustomLoaderAtlas);
 
 ```
 
-### Source Tab: Helper module `kenney.rs`
+### Source File: Helper module `kenney.rs`
 
 `examples/custom-loader-atlas/src/kenney.rs`
 

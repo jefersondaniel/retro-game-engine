@@ -9,7 +9,12 @@ The framework's core is game-agnostic. Game-specific concerns (asset formats, co
 
 **The `Game` trait is the primary way to use this library.**
 
-If your goal is to support **Libretro + Mobile + Web + Native desktop** (the main targets of this project), you implement `Game` and call `engine::run!(MyGame)`. That single macro line is the entry point on every platform — the framework's reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) wrap your `Game` impl behind an internal `HostAdapter` trait and handle window, audio, input, and load-channel plumbing for you.
+If your goal is to support **Libretro + Mobile + Web + Native desktop** (the
+main targets of this project), you implement `Game` and call
+`engine::run!(MyGame)`. Native and wasm have complete reference host runners
+today. Mobile and libretro preserve the same source/API direction through
+compile stubs while their window/frontend, audio, input, and loading runtimes
+remain future work.
 
 The `Game` trait (`config()`, `loaders()`, `new(ctx)`, `frame(ctx)`, optional `on_graphics_reset(ctx)`) is what enables:
 - Graphics context reset handling (critical for mobile and web)
@@ -31,17 +36,17 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 
 **Key Decisions Already Locked:**
 - `anyhow::Error` for all fallible APIs; `thiserror` for concrete error types (downcastable from `anyhow::Error`)
-- **`Game` trait is the user-facing contract.** A game implements `Game::config()`, `Game::loaders()`, `Game::new(ctx)`, and `Game::frame(ctx)` (plus an optional `on_graphics_reset`). The single entry macro `engine::run!(MyGame)` emits the right platform shim per target — the same game module/source works on native, mobile, wasm, and libretro, with thin target entry files as needed. The internal frame-driving trait is still called `HostAdapter`; reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) wrap a `Game` impl behind it so game authors never touch host-runner plumbing.
+- **`Game` trait is the user-facing contract.** A game implements `Game::config()`, `Game::loaders()`, `Game::new(ctx)`, and `Game::frame(ctx)` (plus an optional `on_graphics_reset`). The single entry macro `engine::run!(MyGame)` selects the platform branch — the same game module/source compiles for native, mobile, wasm, and libretro, with thin target entry files as needed. The internal frame-driving trait is still called `HostAdapter`; complete host runners wrap a `Game` impl behind it so game authors never touch host-runner plumbing. Native and wasm implement that runtime today; mobile and libretro remain compile stubs.
 - **`Game::frame(ctx)`** is the single per-frame callback; **`on_graphics_reset(ctx)`** for context-loss recovery. No fixed-tick / sync split — frame-call cadence is host-runner owned, save-state support is not a framework concern
 - Retained-mode renderer for items — cache-friendly, safe across graphics reset, cheap per-frame updates
 - **Asset resources are store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`). Built-in handles are slim `Copy` keys into centralized stores; owner subsystems provide explicit unload/destroy calls for built-in resources.
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets
 - CPU-only indexed → RGBA conversion (no shader)
-- **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). Loaders run through the host runner's load worker — a thread pool on native/mobile, an async task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro
+- **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). The implemented native loader uses worker-capable loading and wasm uses an async browser task. Complete future mobile/libretro hosts retain the planned thread-pool/synchronous-pump model. Heavy parsing stays outside `Game::frame`, subject to the wasm main-task caveat documented below.
 - **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker/load pump; `Assets::prepare` binds completed payloads to their handles and routes image/font/sound payloads to subsystem install queues before handles become `Ready`
 - No hard dependency on macroquad/miniquad
 - **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> Handle<T>` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a store-backed handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
-- **Channels, not method pairs, between framework and host runner.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair once at startup to whatever worker/load pump it owns (thread pool on native/mobile, async task on wasm, synchronous loop on libretro). The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — parent loaders can store child handles returned by `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs, while renderer-backed image dependencies are normally built into pending renderer resources instead of being waited on first.
+- **Channels, not method pairs, between framework and host runner.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; a complete host runner wires that pair once at startup to its worker/load pump. Native and wasm implement this today; future mobile/libretro hosts use the planned thread-pool/synchronous-pump shapes. The frame loop carries no per-frame `drain` / `deliver` ceremony. **Completions arrive in whatever order the worker produces them** — parent loaders can store child handles returned by `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs, while renderer-backed image dependencies are normally built into pending renderer resources instead of being waited on first.
 - **`Loader` has one parsing method plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes into the asset and may enqueue dependent loads through `LoadDeps`; `fn extensions(&self) -> &'static [&'static str]` declares which file extensions it handles. Loaders do **not** receive `&mut Renderer` / `&mut Audio` — installing parsed data into engine resources is handled after completion (see next bullet)
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed through `Assets::prepare_renderer(&mut Renderer)` for renderer-owned CPU/resource install; sound payloads are routed through `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` for backend install. `Image` readiness means the decoded payload has been accepted by renderer-owned CPU/resource state and is safe for sprites/atlases/regions to resolve; backend texture upload may still be lazy. Reference host runners call these hidden `prepare` steps between frames; game code never calls them directly
 - **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`) to resident PCM, OGG Vorbis to encoded payloads accepted by native desktop and wasm backends, and MP3 (`puremp3` routing / streamed bytes) to `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). Mobile/libretro OGG/MP3 backend install support remains future host-runner work. FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
@@ -52,7 +57,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
 - Direct-call audio playback API (`audio.play(sound, params)?`, `audio.pause(handle)?`, `audio.resume(handle)?`, `audio.stop(handle)`, `audio.set_params`, …) — no game-facing event queue
-- On software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. Native desktop advances a bounded output ring from the game thread using elapsed frame time, and the `cpal` callback drains that ring on the OS audio thread (`Audio` itself stays !Send). Future mobile software mixers use the same callback-shim shape. On libretro it is push — the host runner calls `Audio::fill` inside `retro_run` and submits the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
+- On software-mixer backends, the host runner drives `Audio::fill` according to the platform's audio model. Native desktop advances a bounded output ring from the game thread using elapsed frame time, and the `cpal` callback drains that ring on the OS audio thread (`Audio` itself stays !Send). Future mobile software mixers use the same callback-shim shape. A future libretro runner uses push: call `Audio::fill` inside `retro_run` and submit the result via `audio_batch_cb`, including silence when nothing is playing (required to advance the frontend's audio clock). On graph-based backends (`WebAudioBackend`) the platform handles output directly and `fill` is unused. `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it
 - **Singleton output `Viewport`** owned by `Renderer`; it can be changed through the logical-viewport API but is not a runtime resource
 - Resources can be created and used in the same `frame(ctx)` call — no deferred-creation rule, no resource-creation timing invariant
 - **Save-state support is not part of the framework contract.** Games that need it implement it themselves over their own gameplay state; the framework provides no `SaveStateGame`, no `serialize_state`/`deserialize_state`, no restore protocol
@@ -105,7 +110,11 @@ A complete entry point per platform reduces to one macro line:
 engine::run!(MyGame);
 ```
 
-`run!` expands to `fn main()` on native, a mobile platform entry (`android_main` / app-delegate glue) through `engine::mobile`, `#[wasm_bindgen(start)]` on wasm, and the libretro C-ABI exports under the `libretro` feature. The same `MyGame` source compiles on every target.
+`run!` expands to `fn main()` on native and `#[wasm_bindgen(start)]` on wasm.
+Android/iOS targets and the `libretro` feature currently select provisional
+compile-only stubs; they do not yet construct the game or run frames. The same
+`MyGame` source compiles through all four seams while mobile/libretro runtime and
+packaging work remains deferred.
 
 Inside `frame`, the game:
 
@@ -121,7 +130,16 @@ Inside `frame`, the game:
 
 #### `HostAdapter` (internal)
 
-Reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) wrap a `Game` impl in an internal `GameAdapter<G>: HostAdapter` that drives `frame(ctx)` and forwards graphics-reset hooks. Permanent graphics destruction is a host-runner/renderer responsibility, not a game callback. Completion drain and subsystem `prepare` calls are host-runner responsibilities around that adapter. Game authors never implement `HostAdapter` directly — it's the seam between the public `Game` trait and the platform-specific host runner. Custom host runners (porting to a new platform) also construct `GameAdapter<G>` after reading `Game::config()` / `Game::loaders()`; see *Appendix B*.
+Implemented native and wasm host runners wrap a `Game` impl in an internal
+`GameAdapter<G>: HostAdapter` that drives `frame(ctx)` and forwards
+graphics-reset hooks. Mobile and libretro currently remain compile stubs.
+Permanent graphics destruction is a host-runner/renderer responsibility, not a
+game callback. Completion drain and subsystem `prepare` calls are host-runner
+responsibilities around that adapter. Game authors never implement `HostAdapter`
+directly — it is the seam between the public `Game` trait and a complete
+platform host runner. Custom host runners (porting to a new platform) also
+construct `GameAdapter<G>` after reading `Game::config()` / `Game::loaders()`;
+see *Appendix B*.
 
 **Cross-platform what-you-get:**
 
@@ -385,11 +403,13 @@ pub struct LoadChannels {
 }
 ```
 
-The reference host runners ship a worker/load pump that consumes `requests`, fetches bytes through the platform's I/O (filesystem, fetch, libretro VFS, asset bundle, …), runs `decode_load_request_with_deps` to invoke the built-in decoder or request-carried custom loader, and pushes a `CompletedLoad` carrying the typed output back through `completions`. `Assets::prepare()` drains the completions channel between frames. Loader errors and missing `(extension, asset type)` registrations resolve there as failed asset state. Pure data payloads bind directly to the originating handle as `Ready(...)`; image/font/sound payloads briefly enter `Installing(...)` while being handed to the matching subsystem's prepare queue. `Assets::prepare_renderer(&mut Renderer)` flips image/font handles to `Ready(...)` or `Failed(...)` for renderer-owned install; image readiness means the renderer-owned CPU/resource data is ready for dependent resource creation, not proof that backend texture upload has already happened. `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` flip synchronously installed sound handles to `Ready(...)` or `Failed(...)` for active-backend rejection; async backend installs leave the sound handle `Loading` until `poll_installs` reports completion. Any voices / sprites already attached pick up immediately. **No `drain_load_requests` / `deliver_load` API on `Assets` — channels replace the per-frame method pair.**
+Complete host runners ship a worker/load pump that consumes `requests`, fetches bytes through platform I/O, runs `decode_load_request_with_deps`, and pushes a typed `CompletedLoad` through `completions`. Native and wasm implement this today; libretro VFS and mobile asset-bundle transports remain future host work. `Assets::prepare()` drains completions between frames. Loader errors and missing `(extension, asset type)` registrations resolve as failed asset state. Pure data payloads bind directly to the originating handle as `Ready(...)`; image/font/sound payloads briefly enter `Installing(...)` while being handed to the matching subsystem's prepare queue. `Assets::prepare_renderer(&mut Renderer)` flips image/font handles to `Ready(...)` or `Failed(...)` for renderer-owned install; image readiness means the renderer-owned CPU/resource data is ready for dependent resource creation, not proof that backend texture upload has already happened. `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` flip synchronously installed sound handles to `Ready(...)` or `Failed(...)` for active-backend rejection; async backend installs leave the sound handle `Loading` until `poll_installs` reports completion. Any voices / sprites already attached pick up immediately. **No `drain_load_requests` / `deliver_load` API on `Assets` — channels replace the per-frame method pair.**
 
-For game authors who do not write a host runner, this entire mechanism is invisible: `engine::run!(MyGame)` and the reference host crates handle channel wiring, worker spawning, and completion drain.
+For game authors on implemented hosts, this mechanism is invisible:
+`engine::run!(MyGame)` and the native/wasm host crates handle channel wiring,
+worker/task spawning, and completion drain.
 
-**Where parsing lives.** `Loader::load` runs on the host runner's load worker/pump, not inside `Game::frame`. On native/mobile that's a Rayon-style pool, so multiple loads parse in parallel. On wasm it's the JS event loop (cooperative). On libretro it's the same OS thread as `frame`, drained between calls. `Game::frame` never runs loaders; between frames the host runner runs the prepare steps and, on libretro, may also drain the synchronous load pump. The prepare steps bind completed pure data and install already-parsed data into engine resources without I/O or parsing, but the current image path drains all ready installs in the prototype; per-frame install/upload budgeting is tracked in the backlog.
+**Where parsing lives.** `Loader::load` runs on the host runner's load worker/pump, not inside `Game::frame`. Native uses worker-capable loading. Wasm uses a cooperative browser task, so decode can still delay browser frame delivery. The intended mobile host uses a pool and the intended libretro host drains a synchronous pump between calls; those hosts remain compile stubs today. Prepare steps bind completed pure data and install already-parsed data into engine resources, but the current image path drains all ready installs in the prototype; per-frame install/upload budgeting is tracked in the backlog.
 
 **Streamed payloads** carry a `Read + Seek` stream so indexed archives (SFF, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) buffer the bytes first.
 
@@ -403,7 +423,7 @@ For game authors who do not write a host runner, this entire mechanism is invisi
 
 These bounds are honest because **the load pipeline only carries pure Rust data.** Loader payloads are decoded PCM, encoded byte buffers, parsed structs — nothing JS-side. Backend-native handles (a Web Audio `AudioBuffer`, a native FMOD handle, a GPU texture descriptor) live entirely inside the backend implementation, indexed by opaque `BackendSoundId` / GPU resource ids stored in subsystem-owned sidecars. Those JS/native handles never enter asset state cells. We therefore do **not** rely on wasm-bindgen's auto-impls for `Send + Sync` (`JsValue` is `!Send + !Sync` in modern wasm-bindgen).
 
-These are *capability* bounds — they enable native worker pools without forcing any work to actually cross threads. The game thread is still single-threaded; the worker shape (real thread pool on native, `spawn_local` task on wasm, synchronous loop on libretro) is the host runner's choice. (If a future target opts into wasm shared-memory threads, the same bounds become real cross-thread requirements without an API change.)
+These are *capability* bounds — they enable native worker pools without forcing any work to actually cross threads. The game thread is still single-threaded; implemented hosts choose a real native worker pool or wasm `spawn_local` task, while the future libretro runner uses the planned synchronous loop. (If a future target opts into wasm shared-memory threads, the same bounds become real cross-thread requirements without an API change.)
 
 #### Low-level escape hatches
 
@@ -433,7 +453,12 @@ fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
 }
 ```
 
-The `engine::run!(MyGame)` macro emits the platform shim that calls `Game::config()` → `Game::loaders()` → builds the runtime → constructs `GameAdapter<MyGame>` → runs the frame loop. Game authors writing a custom host runner instead read these methods directly and drive the internal `GameAdapter<G>: HostAdapter` (see *Appendix B*).
+On the implemented native and wasm hosts, the `engine::run!(MyGame)` macro emits
+the platform shim that calls `Game::config()` → `Game::loaders()` → builds the
+runtime → constructs `GameAdapter<MyGame>` → runs the frame loop. Mobile and
+libretro currently select compile-only stubs instead. Game authors writing a
+custom complete host runner read these methods directly and drive the internal
+`GameAdapter<G>: HostAdapter` (see *Appendix B*).
 
 ### Graphics Reset Rules
 
@@ -454,20 +479,23 @@ If the platform permanently destroys the graphics context (app killed, EGL surfa
 The framework does **not** own pacing.
 
 - Standalone host runners can run any pacing strategy (vsync, fixed-timestep accumulator, free-run) and call `frame(ctx)` accordingly.
-- Libretro normally calls one `frame(ctx)` per `retro_run()`.
+- A complete libretro host normally calls one `frame(ctx)` per `retro_run()`.
 - `ctx.dt` is whatever the host runner reports as elapsed time since the previous `frame` call.
 
 Game logic that wants a fixed-rate simulation can run its own accumulator inside `frame(ctx)` — that's a game concern, not a framework one.
 
 ### Threading
 
-The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Loaders run through the host runner's load worker/pump — a thread pool on native/mobile, a `spawn_local` task on wasm, a synchronous loop on libretro. Heavy parsing happens off the game thread on worker-capable platforms and between frame calls on libretro. Software-mixer audio output is host-runner-shaped: native desktop sets up a `Send`-able output ring shared with the `cpal` callback thread; the callback drains the ring, and `Audio::fill` called from the game thread between frames advances the ring by elapsed frame time rather than by a fixed redraw-sized chunk. Future mobile software mixers use the same callback-shim model. Libretro is push-style — the host runner calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb` (no separate audio thread, no shim needed). Both arrangements are host-runner-internal; `Audio` itself stays single-threaded.
+The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Native loaders use worker-capable loading and wasm uses a `spawn_local` browser task. Future mobile/libretro hosts retain the planned pool/synchronous-loop models. Software-mixer audio output is host-runner-shaped: native desktop sets up a `Send`-able output ring shared with the `cpal` callback thread; the callback drains the ring, and `Audio::fill` called from the game thread between frames advances the ring by elapsed frame time rather than by a fixed redraw-sized chunk. Future mobile software mixers use the same callback-shim model. A future libretro host is push-style: it calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb`. These arrangements are host-runner-internal; `Audio` itself stays single-threaded.
 
 Host runner services communicate with the game only through `ctx` fields and the asset handles `Assets` returns. They never call into `Renderer`, `Audio`, or game state from another thread.
 
 ### Host Runner Services (Seams)
 
-The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) wire all of the seams below internally. Game authors only see `ctx`. The seams are documented for completeness and for anyone porting to a new platform (see *Appendix B*).
+Complete host runners wire all of the seams below internally. Native and wasm do
+so today; mobile and libretro are compile stubs. Game authors only see `ctx` on
+implemented hosts. The seams are documented for future hosts and for anyone
+porting to a new platform (see *Appendix B*).
 
 ```rust
 // Input sampling: the host runner implements the `InputSource` trait (see §6)
@@ -579,7 +607,7 @@ pub struct AudioConfig {
 }
 ```
 
-`AudioConfig` describes the software-mixer output format. Native desktop consumes it when selecting the `cpal` stream format and sizing the bounded output ring. Future mobile/libretro software mixers consume the same values according to their platform audio model. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; on a software-mixer backend the host runner decides how often `Audio::fill` is called (each `retro_run` on libretro; once per game-thread frame to refill the platform audio shim on native/mobile) and how many samples are produced per call.
+`AudioConfig` describes the software-mixer output format. Native desktop consumes it when selecting the `cpal` stream format and sizing the bounded output ring. Future mobile/libretro software mixers consume the same values according to their platform audio model. Graph-based backends like `WebAudioBackend` ignore it (the browser controls output rate). The framework does not assume a tick rate; a software-mixer host decides how often `Audio::fill` is called and how many samples are produced per call. Native refills its platform audio shim once per game-thread frame; the future libretro runner fills once per `retro_run`.
 
 **`SoundPayload` and the loader/backend axis.** `Audio::create_sound` takes a `SoundPayload`:
 
@@ -796,10 +824,13 @@ All other errors propagate as `anyhow::Error`.
 
 ### Libretro Integration (Hidden from Game Code)
 
-The primary public API for libretro targets is the same `engine::run!(MyGame)` macro used on every other platform. Building with the `libretro` cargo feature emits the C-ABI exports the libretro frontend expects:
+The intended public API for libretro targets is the same `engine::run!(MyGame)`
+macro used on every other platform. The current `libretro` feature emits only
+provisional compile-stub symbols and does not yet produce a runnable libretro
+core. The complete future host will emit the C-ABI exports a frontend expects:
 
 ```rust
-engine::run!(MyGame);   // expands to libretro `retro_*` exports under feature = "libretro"
+engine::run!(MyGame);   // selects the provisional libretro branch today
 ```
 
 The future reference libretro host runner:
@@ -1645,12 +1676,15 @@ engine::run!(MugenGame);
 
 **Per-target packaging.** Cargo builds the right artifact:
 
-- `cargo run -p my-game` → native binary from a thin `src/main.rs` that imports the shared game module and calls `engine::run!(MugenGame)`.
-- mobile packaging (`cargo apk` / Xcode wrapper) → Android/iOS app entry routed through `engine::mobile::run`.
+- `cargo run -p my-game --features native` → native binary from a thin `src/main.rs` that imports the shared game module and calls `engine::run!(MugenGame)`.
+- future mobile packaging (`cargo apk` / Xcode wrapper) → Android/iOS app entry around the shared game once the runtime is implemented.
 - `wasm-pack build --target web` → wasm bundle (`engine::run!` expands to `#[wasm_bindgen(start)]`).
-- `cargo build --features libretro --lib` with `[lib] crate-type = ["cdylib"]` → libretro core (`engine::run!` expands to the C-ABI exports).
+- `cargo check --features libretro --lib` currently checks the provisional libretro branch; a future complete runner will produce a loadable core from the same shared game.
 
-The shared `MugenGame` module does not change between targets; only the thin crate entry file and Cargo target metadata differ. Reference host runners do all the platform-specific work behind the macro; custom host runners (porting to a new platform) live outside this section — see *Appendix B*.
+The shared `MugenGame` module does not change between targets. Native and wasm
+host runners do the platform-specific work behind the macro today; mobile and
+libretro packaging/runtime work is future scope. Custom host runners live
+outside this section — see *Appendix B*.
 
 ---
 
@@ -1658,9 +1692,9 @@ The shared `MugenGame` module does not change between targets; only the thin cra
 
 **Current state (ready for feedback):**
 
-- ✅ **`Game` trait + `engine::run!(MyGame)` macro** as the public contract. Game authors implement `config()`, `loaders()`, `new()`, `frame()` (+ optional `on_graphics_reset`); the macro emits the right entry shape per target. Reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) wrap the game behind an internal `HostAdapter` trait so the same source compiles on every platform.
+- ✅ **`Game` trait + `engine::run!(MyGame)` macro** as the public contract. Game authors implement `config()`, `loaders()`, `new()`, `frame()` (+ optional `on_graphics_reset`); the macro selects the host branch. Native and wasm wrap the game behind the internal `HostAdapter`; mobile and libretro preserve compile seams while their runtimes remain deferred.
 - ✅ Single per-frame callback: `Game::frame(ctx)` plus `on_graphics_reset(ctx)` for context-loss recovery. No fixed-tick / sync split, no save-state contract — those are game-side concerns.
-- ✅ **`frame(ctx)` never blocks on I/O or parsing.** Loading is asynchronous from the game thread; loaders run through the host runner's worker/load pump (thread pool on native/mobile, async task on wasm, synchronous loop on libretro); `Assets::prepare` settles pure data and routes image/font/sound payloads, `Assets::prepare_renderer` installs renderer-owned image/font payloads, and `Assets::prepare_audio` / `Audio::prepare` install audio payloads between frames. Completion ordering is not guaranteed — parent loaders can store child handles returned by `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs and builds renderer-backed image dependencies into pending renderer resources.
+- ✅ **`frame(ctx)` never performs I/O or parsing.** Native loaders use worker-capable loading and wasm uses an async browser task (whose decode can still delay browser frames). Future mobile/libretro hosts retain the planned pool/synchronous-pump shapes. `Assets::prepare` settles pure data and routes image/font/sound payloads, `Assets::prepare_renderer` installs renderer-owned image/font payloads, and `Assets::prepare_audio` / `Audio::prepare` install audio payloads between frames. Completion ordering is not guaranteed — parent loaders can store child handles returned by `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs and builds renderer-backed image dependencies into pending renderer resources.
 - ✅ **Three-subsystem split: `Assets` / `Renderer` / `Audio`.** Assets owns all I/O + the loader registry; Renderer owns the runtime graph + synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`) + GPU-upload prepare; Audio owns the playback API surface, delegates mixing/decoding to a host-runner-selected `AudioBackend`, and runs backend-install prepare. Adding a new asset kind only touches `Assets`.
 - ✅ **Submit-and-forget loading:** `ctx.assets.load_audio(path) -> Sound`, `ctx.assets.load_image(path) -> Image`, `ctx.assets.load_ttf(path) -> Font`, `ctx.assets.load_binary(path) -> BinaryAsset`, `ctx.assets.load::<T>(path) -> Handle<T>` (generic dispatch via the loader registry). Returns store-backed handles synchronously; bytes / parse / install complete asynchronously. Font size is not a load parameter — it's specified per-text-item at creation/mutation time. Runtime game code never sees `LoadRequest` / `CompletedLoad` / decoder registry / `AudioBackend` directly — those are host-runner-facing seams. Normal game authors register loaders only at startup via `Game::loaders()`; custom host runners wire those loaders through `Assets::register_boxed` / `register_loader` during runtime construction.
 - ✅ **Channels at construction, not method pairs.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair to its worker/load pump once at startup. The frame loop carries no per-frame `drain` / `deliver` ceremony.
@@ -1735,10 +1769,10 @@ Expands per target:
 
 | Target           | Expansion                                                     |
 |------------------|---------------------------------------------------------------|
-| native (default) | `fn main() -> anyhow::Result<()> { engine::native::run::<MyGame>() }` |
-| android / ios    | Platform entry glue routed through `engine::mobile::run::<MyGame>()` |
+| native (`native` feature) | `fn main() -> anyhow::Result<()> { engine::native::run::<MyGame>() }` |
+| android / ios    | Provisional compile-only mobile stub; full entry glue is deferred |
 | wasm32           | `#[wasm_bindgen(start)] pub fn __engine_start() { engine::wasm::run::<MyGame>().unwrap() }` |
-| `feature = "libretro"` | The libretro C-ABI exports (`retro_init`, `retro_run`, …) routed through `engine::libretro::run::<MyGame>()` |
+| `feature = "libretro"` | Provisional exported compile stub; a complete libretro C ABI/runtime is deferred |
 
 #### Internal `HostAdapter` trait (custom host runners)
 
@@ -2067,7 +2101,7 @@ impl Assets {
 
     // --- Load bridge (host-runner-facing) ---
     //
-    // Wired once at startup. The reference host runners do this internally;
+    // Wired once at startup. Complete host runners do this internally;
     // custom host runners call these methods themselves.
 
     /// Take ownership of the load request / completion channels. Called once
@@ -3270,7 +3304,10 @@ Layer priority handles "lifebars must always be above stage front." Per-item `z`
 
 ## Appendix B: Custom Host Runners
 
-> **You don't need this section if you're shipping to native, mobile, wasm, or libretro.** The reference host runners (`engine::native`, `engine::mobile`, `engine::wasm`, `engine::libretro`) handle every seam below behind `engine::run!(MyGame)`. This appendix is for someone porting the framework to a new platform (a console SDK, an embedded device, an experimental window system).
+> **You don't need this section for the implemented native or wasm hosts.**
+> Mobile and libretro still need complete reference runners. This appendix is
+> for that work and for ports to another platform (a console SDK, embedded
+> device, or experimental window system).
 
 A custom host runner reads `Game::config()` and `Game::loaders()`, builds the runtime, constructs `GameAdapter<G>`, and drives it through the internal `HostAdapter` trait once per platform tick. Host-runner seams are documented through `engine_core::host`; the `engine::prelude` import surface is for game code. The startup ceremony is one-time:
 

@@ -3,6 +3,7 @@ title = "Sprite Animation"
 description = "Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet."
 template = "example.html"
 [extra]
+generated_by = "docs-generator"
 package = "sprite-animation"
 wasm = true
 native = true
@@ -12,12 +13,22 @@ libretro = false
 
 Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.
 
+## What To Expect
+
+A character sprite cycles through three frames from one spritesheet without recreating the retained item.
+
+## What This Teaches
+
+- Creating an atlas and validated regions
+- Time-based animation with bounded `dt`
+- Changing a sprite through source mutation
+
 ## Host Support
 
 | Host | Status |
 |---|---|
-| Web / wasm | Supported by current verification |
-| Native desktop | Supported by current verification |
+| Web / wasm | Declared build support; see release verification for runtime evidence |
+| Native desktop | Declared build support; see release verification for runtime evidence |
 | Mobile | Not a visible runtime yet: The mobile host runner is compile-only in plan 0005. |
 | Libretro | Not a visible runtime yet: The libretro host runner is compile-only in plan 0005. |
 
@@ -25,10 +36,10 @@ Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.
 
 <div class="example-runner" data-example="sprite-animation">
   <canvas id="engine-canvas" tabindex="0" aria-label="Sprite Animation canvas"></canvas>
-  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with `./scripts/build_wasm_gallery.sh sprite-animation` or use the shared shell commands below.</p>
+  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh sprite-animation</code> or use the shared shell commands below.</p>
 </div>
 
-Browser audio and keyboard input require a user gesture. Click or focus the canvas before testing controls. Runtime diagnostics are reported in the developer console.
+Runtime diagnostics are reported in the developer console.
 
 ## Local Commands
 
@@ -45,14 +56,14 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 
 - Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.
 - Asset 404s: serve the workspace root, not only the shell directory.
-- Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.
+- Missing `python3`: use an equivalent static server that serves the workspace root.
 - Mobile and libretro entries are compile seams until those runtimes have visible verification.
 
-## Source Tabs
+## Source Files
 
-The shared `Game` implementation is listed first. Thin host wrappers and helper modules are separated so game logic is not confused with packaging code.
+Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.
 
-### Source Tab: Shared game logic
+### Source File: Shared game logic (start here)
 
 `examples/sprite-animation/src/lib.rs`
 
@@ -143,7 +154,7 @@ engine::run!(SpriteAnimation);
 
 ```
 
-### Source Tab: Thin native wrapper
+### Source File: Thin native wrapper
 
 `examples/sprite-animation/src/main.rs`
 

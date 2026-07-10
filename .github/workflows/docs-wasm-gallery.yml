@@ -17,7 +17,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: zola
-      - run: cargo install wasm-bindgen-cli
+      - run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
       - run: cargo run -p docs-generator -- check
       - run: ./scripts/build_wasm_gallery.sh
       - run: cat docs/public/wasm/gallery-size-report.tsv

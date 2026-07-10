@@ -6,8 +6,13 @@ use std::path::{Path, PathBuf};
 use crate::coverage;
 use crate::fs_ops::GeneratedFile;
 use crate::metadata::{Example, WorkspaceModel};
+use crate::snippets;
+use crate::teaching;
 
-pub fn render_outputs(model: &WorkspaceModel) -> Result<Vec<GeneratedFile>, String> {
+const MAX_EXAMPLE_SOURCE_BYTES: usize = 128 * 1024;
+const MAX_EXAMPLE_PAGE_BYTES: usize = 512 * 1024;
+
+pub fn render_outputs(root: &Path, model: &WorkspaceModel) -> Result<Vec<GeneratedFile>, String> {
     let mut outputs = Vec::new();
     outputs.push(GeneratedFile {
         path: PathBuf::from("examples/README.md"),
@@ -21,10 +26,14 @@ pub fn render_outputs(model: &WorkspaceModel) -> Result<Vec<GeneratedFile>, Stri
         path: PathBuf::from("docs/content/advanced/coverage-matrix.md"),
         contents: normalize_eof(render_coverage_matrix()),
     });
+    outputs.push(GeneratedFile {
+        path: PathBuf::from("docs/content/quick-start/_index.md"),
+        contents: normalize_eof(render_quick_start(root)?),
+    });
     for example in &model.examples {
         outputs.push(GeneratedFile {
             path: PathBuf::from("docs/content/examples").join(format!("{}.md", example.slug)),
-            contents: normalize_eof(render_example_page(example)?),
+            contents: normalize_eof(render_example_page(root, example)?),
         });
     }
     Ok(outputs)
@@ -77,6 +86,14 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     let mut out = String::new();
     out.push_str("+++\ntitle = \"Examples\"\nsort_by = \"title\"\n+++\n\n");
     out.push_str("Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show host support, local commands, browser notes, and syntax-highlighted source copied from the real example files.\n\n");
+    out.push_str("## Suggested Learning Path\n\n");
+    out.push_str("1. [`Clear Color`](/examples/clear-color/) - lifecycle, configuration, and the smallest visible result.\n");
+    out.push_str("2. [`Bouncing Sprite`](/examples/bouncing-sprite/) - loading, a retained sprite, direct input, pointer mapping, and sound.\n");
+    out.push_str("3. [`Sprite Animation`](/examples/sprite-animation/) - atlas regions and source mutation.\n");
+    out.push_str("4. [`Palette Sprite`](/examples/palette-sprite/) and [`Text HUD`](/examples/text-hud/) - specialized resources on the retained renderer.\n");
+    out.push_str("5. [`Logical Viewport`](/examples/logical-viewport/), [`Blend and Clip`](/examples/blend-clip/), and [`Mesh Basics`](/examples/mesh-basics/) - output and advanced draw state.\n");
+    out.push_str("6. [`Platform Scene`](/examples/platform-scene/) - integrated layers, actions, sprite mutation, text, and audio.\n");
+    out.push_str("7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) and [`Bitmap Font MUGEN`](/examples/bitmap-font-mugen/) - custom/legacy pipelines.\n\n");
     for category in &model.categories {
         out.push_str(&format!(
             "## {}\n\n{}\n\n",
@@ -103,10 +120,11 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out
 }
 
-fn render_example_page(example: &Example) -> Result<String, String> {
+fn render_example_page(root: &Path, example: &Example) -> Result<String, String> {
+    let teaching = teaching::for_example(&example.package)?;
     let mut out = String::new();
     out.push_str(&format!(
-        "+++\ntitle = \"{}\"\ndescription = \"{}\"\ntemplate = \"example.html\"\n[extra]\npackage = \"{}\"\nwasm = {}\nnative = {}\nmobile = {}\nlibretro = {}\n+++\n\n",
+        "+++\ntitle = \"{}\"\ndescription = \"{}\"\ntemplate = \"example.html\"\n[extra]\ngenerated_by = \"docs-generator\"\npackage = \"{}\"\nwasm = {}\nnative = {}\nmobile = {}\nlibretro = {}\n+++\n\n",
         example.display_name,
         example.description,
         example.package,
@@ -116,6 +134,21 @@ fn render_example_page(example: &Example) -> Result<String, String> {
         example.hosts.libretro,
     ));
     out.push_str(&format!("{}\n\n", example.description));
+    out.push_str("## What To Expect\n\n");
+    out.push_str(teaching.expected);
+    out.push_str("\n\n");
+    if !teaching.controls.is_empty() {
+        out.push_str("## Controls\n\n");
+        for control in teaching.controls {
+            out.push_str(&format!("- {control}\n"));
+        }
+        out.push('\n');
+    }
+    out.push_str("## What This Teaches\n\n");
+    for concept in teaching.concepts {
+        out.push_str(&format!("- {concept}\n"));
+    }
+    out.push('\n');
     out.push_str("## Host Support\n\n");
     out.push_str("| Host | Status |\n|---|---|\n");
     out.push_str(&format!(
@@ -141,10 +174,14 @@ fn render_example_page(example: &Example) -> Result<String, String> {
     if example.hosts.wasm {
         out.push_str("## Run In Browser\n\n");
         out.push_str(&format!(
-            "<div class=\"example-runner\" data-example=\"{}\">\n  <canvas id=\"engine-canvas\" tabindex=\"0\" aria-label=\"{} canvas\"></canvas>\n  <p class=\"runner-note\">Gallery artifacts are generated for deployment. Locally, build them with `./scripts/build_wasm_gallery.sh {}` or use the shared shell commands below.</p>\n</div>\n\n",
+            "<div class=\"example-runner\" data-example=\"{}\">\n  <canvas id=\"engine-canvas\" tabindex=\"0\" aria-label=\"{} canvas\"></canvas>\n  <p class=\"runner-note\">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh {}</code> or use the shared shell commands below.</p>\n</div>\n\n",
             example.slug, example.display_name, example.package
         ));
-        out.push_str("Browser audio and keyboard input require a user gesture. Click or focus the canvas before testing controls. Runtime diagnostics are reported in the developer console.\n\n");
+        if !teaching.controls.is_empty() || teaching.uses_audio {
+            out.push_str("Click or focus the canvas before testing controls or audio. Runtime diagnostics are reported in the developer console.\n\n");
+        } else {
+            out.push_str("Runtime diagnostics are reported in the developer console.\n\n");
+        }
     }
 
     out.push_str("## Local Commands\n\n");
@@ -168,20 +205,27 @@ fn render_example_page(example: &Example) -> Result<String, String> {
         "- Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.\n",
     );
     out.push_str("- Asset 404s: serve the workspace root, not only the shell directory.\n");
-    out.push_str("- Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.\n");
+    out.push_str(
+        "- Missing `python3`: use an equivalent static server that serves the workspace root.\n",
+    );
+    if teaching.uses_audio {
+        out.push_str("- Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.\n");
+    }
     out.push_str("- Mobile and libretro entries are compile seams until those runtimes have visible verification.\n\n");
-    out.push_str("## Source Tabs\n\n");
-    out.push_str("The shared `Game` implementation is listed first. Thin host wrappers and helper modules are separated so game logic is not confused with packaging code.\n\n");
+    out.push_str("## Source Files\n\n");
+    out.push_str("Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.\n\n");
     append_source(
         &mut out,
         "Shared game logic",
         &example.example_dir.join("src/lib.rs"),
+        true,
+        root,
     )?;
     let main_path = example.example_dir.join("src/main.rs");
-    if main_path.is_file() {
-        append_source(&mut out, "Thin native wrapper", &main_path)?;
+    if root.join(&main_path).is_file() {
+        append_source(&mut out, "Thin native wrapper", &main_path, false, root)?;
     }
-    for helper in helper_sources(&example.example_dir)? {
+    for helper in helper_sources(root, &example.example_dir)? {
         append_source(
             &mut out,
             &format!(
@@ -189,15 +233,26 @@ fn render_example_page(example: &Example) -> Result<String, String> {
                 helper.file_name().unwrap().to_string_lossy()
             ),
             &helper,
+            false,
+            root,
         )?;
+    }
+    if out.len() > MAX_EXAMPLE_PAGE_BYTES {
+        return Err(format!(
+            "generated example page for `{}` is {} bytes, exceeding the {} byte page budget; curate or split source presentation",
+            example.package,
+            out.len(),
+            MAX_EXAMPLE_PAGE_BYTES
+        ));
     }
     Ok(out)
 }
 
 fn render_coverage_matrix() -> String {
     let mut out = String::new();
-    out.push_str("+++\ntitle = \"Coverage Matrix\"\n+++\n\n");
-    out.push_str("This matrix maps the authoritative guide sections to public documentation, examples, snippets, and verification status. It is generated by `cargo run -p docs-generator -- generate`.\n\n");
+    out.push_str("+++\ntitle = \"Coverage Matrix\"\nweight = 80\n+++\n\n");
+    out.push_str("This maintainer-facing matrix maps the authoritative guide sections to public documentation and concrete evidence. It is generated by `cargo run -p docs-generator -- generate`.\n\n");
+    out.push_str("Verification describes documentation evidence, not universal runtime proof: `compiled snippet` is checked by Cargo; `source example checked` means the real example is compiled and embedded; `prose/API checked` means the page names current behavior and signatures; and `runtime matrix checked` distinguishes visible runs from compile seams. Target runtime results remain in release/plan verification matrices.\n\n");
     out.push_str("| Guide/API group | Feature | Public page | Example/snippet | Verification |\n");
     out.push_str("|---|---|---|---|---|\n");
     for row in coverage::rows() {
@@ -209,26 +264,67 @@ fn render_coverage_matrix() -> String {
     out
 }
 
-fn append_source(out: &mut String, label: &str, path: &Path) -> Result<(), String> {
-    let source = fs::read_to_string(path)
+fn render_quick_start(root: &Path) -> Result<String, String> {
+    let markdown_path = root.join("docs/content/quick-start/_index.md");
+    let markdown = fs::read_to_string(&markdown_path)
+        .map_err(|error| format!("failed to read {}: {error}", markdown_path.display()))?;
+    let source_path = root.join("docs/snippets/minimal-game/src/lib.rs");
+    let game = snippets::extracted_anchor(&source_path, "game")?;
+    let markdown =
+        snippets::replace_markdown_block(&markdown, "minimal-game::game", "rust", &game)?;
+    let native_main = snippets::extracted_anchor(
+        &root.join("docs/snippets/minimal-game/src/main.rs"),
+        "native-main",
+    )?
+    .replace("minimal_game_snippet", "my_game");
+    snippets::replace_markdown_block(&markdown, "minimal-game::native-main", "rust", &native_main)
+}
+
+fn append_source(
+    out: &mut String,
+    label: &str,
+    path: &Path,
+    open: bool,
+    root: &Path,
+) -> Result<(), String> {
+    let source_path = root.join(path);
+    let source = fs::read_to_string(&source_path)
         .map_err(|error| format!("failed to read source {}: {error}", path.display()))?;
+    if source.len() > MAX_EXAMPLE_SOURCE_BYTES {
+        return Err(format!(
+            "{} is {} bytes, exceeding the {} byte inline-source budget; link the full file and add a curated teaching source instead",
+            path.display(),
+            source.len(),
+            MAX_EXAMPLE_SOURCE_BYTES
+        ));
+    }
     out.push_str(&format!(
-        "### Source Tab: {}\n\n`{}`\n\n```rust\n{}\n```\n\n",
+        "### Source File: {}{}\n\n`{}`\n\n```rust\n{}\n```\n\n",
         label,
-        path.display(),
+        if open { " (start here)" } else { "" },
+        markdown_path(path),
         source
     ));
     Ok(())
 }
 
-fn helper_sources(example_dir: &Path) -> Result<Vec<PathBuf>, String> {
-    let src = example_dir.join("src");
+fn markdown_path(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+fn helper_sources(root: &Path, example_dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let relative_src = example_dir.join("src");
+    let src = root.join(&relative_src);
     let entries =
         fs::read_dir(&src).map_err(|error| format!("failed to read {}: {error}", src.display()))?;
     let mut helpers = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|error| format!("failed to read src entry: {error}"))?;
-        let path = entry.path();
+        let absolute_path = entry.path();
+        let path = absolute_path
+            .strip_prefix(root)
+            .map_err(|error| format!("failed to relativize {}: {error}", absolute_path.display()))?
+            .to_path_buf();
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -262,7 +358,7 @@ fn support_with_reason(value: bool, reason: Option<&str>) -> String {
 
 fn support_text(value: bool, reason: Option<&str>) -> String {
     if value {
-        "Supported by current verification".to_string()
+        "Declared build support; see release verification for runtime evidence".to_string()
     } else {
         format!(
             "Not a visible runtime yet: {}",
@@ -278,7 +374,7 @@ fn native_usage() -> &'static str {
 cargo run -p clear-color --features native
 ```
 
-Native audio-bearing examples use the desktop OS audio device. If no compatible default output device is available, native startup reports that as a host error rather than falling back to silent playback.
+Every current native launch opens the desktop OS audio device during startup, including silent examples. If no compatible default output device is available, native startup reports that as a host error rather than falling back to a silent backend.
 
 For maintainer smoke coverage, run:
 

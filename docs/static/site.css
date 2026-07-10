@@ -53,13 +53,55 @@ nav a {
 }
 
 .page {
-  width: min(100%, 1040px);
+  width: min(100%, 1240px);
   margin: 0 auto;
   padding: 32px;
 }
 
 .doc {
   max-width: 880px;
+  min-width: 0;
+}
+
+.docs-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 880px);
+  gap: 48px;
+  align-items: start;
+}
+
+.docs-sidebar {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding-right: 20px;
+  border-right: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.docs-sidebar a {
+  display: block;
+  padding: 2px 0;
+  text-decoration: none;
+}
+
+.docs-sidebar ol {
+  margin: 0;
+  padding-left: 24px;
+}
+
+.sidebar-title {
+  margin: 18px 0 4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidebar-title:first-child {
+  margin-top: 0;
 }
 
 .doc h1,
@@ -102,6 +144,25 @@ nav a {
   background: var(--panel);
 }
 
+.source-file {
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.source-file summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  font-weight: 700;
+}
+
+.source-file > p,
+.source-file > pre {
+  margin-right: 16px;
+  margin-left: 16px;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -119,5 +180,18 @@ canvas {
 
   .page {
     padding: 20px;
+  }
+
+  .docs-layout {
+    display: block;
+  }
+
+  .docs-sidebar {
+    position: static;
+    max-height: none;
+    margin-bottom: 28px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
   }
 }

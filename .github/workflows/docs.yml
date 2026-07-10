@@ -23,7 +23,6 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: zola
-      - run: cargo run -p docs-generator -- check
+      - run: ./scripts/check_docs.sh
       - run: cargo check --workspace
       - run: cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
-      - run: zola --root docs build

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if ! command -v wasm-bindgen >/dev/null 2>&1; then
-  echo "wasm-bindgen is required. Install it with: cargo install wasm-bindgen-cli" >&2
+  echo "wasm-bindgen is required. Install it with: cargo install wasm-bindgen-cli --version 0.2.122 --locked" >&2
   exit 1
 fi
 
@@ -19,7 +19,7 @@ rm -rf docs/public/examples/assets
 cp -R examples/assets docs/public/examples/assets
 
 report="docs/public/wasm/gallery-size-report.tsv"
-printf "example\traw_wasm_bytes\twasm_gzip_bytes\tjs_bytes\n" > "${report}"
+printf "example\tpage_html_bytes\tsource_markdown_bytes\traw_wasm_bytes\twasm_gzip_bytes\tjs_bytes\n" > "${report}"
 
 examples=("$@")
 if [ "${#examples[@]}" -eq 0 ]; then
@@ -42,10 +42,14 @@ for package in "${examples[@]}"; do
 
   raw_wasm="${out_dir}/wasm_example_bg.wasm"
   js_file="${out_dir}/wasm_example.js"
+  page_html="docs/public/examples/${package}/index.html"
+  source_markdown="docs/content/examples/${package}.md"
+  page_size="$(wc -c < "${page_html}")"
+  source_size="$(wc -c < "${source_markdown}")"
   raw_size="$(wc -c < "${raw_wasm}")"
   gzip_size="$(gzip -c "${raw_wasm}" | wc -c)"
   js_size="$(wc -c < "${js_file}")"
-  printf "%s\t%s\t%s\t%s\n" "${package}" "${raw_size}" "${gzip_size}" "${js_size}" >> "${report}"
+  printf "%s\t%s\t%s\t%s\t%s\t%s\n" "${package}" "${page_size}" "${source_size}" "${raw_size}" "${gzip_size}" "${js_size}" >> "${report}"
 done
 
 echo "wrote ${report}"

@@ -1,8 +1,8 @@
 //! Minimal checked tutorial game used by the Quick Start.
 
+// ANCHOR: game
 use engine::prelude::*;
 
-// ANCHOR: game
 pub struct MinimalGame;
 
 impl Game for MinimalGame {
@@ -25,4 +25,6 @@ impl Game for MinimalGame {
     }
     // ANCHOR_END: frame
 }
+
+engine::run!(MinimalGame);
 // ANCHOR_END: game

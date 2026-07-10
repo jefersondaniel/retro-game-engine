@@ -7,6 +7,8 @@ mod coverage;
 mod fs_ops;
 mod metadata;
 mod render;
+mod snippets;
+mod teaching;
 mod validate;
 
 use std::path::PathBuf;
@@ -21,15 +23,17 @@ pub fn run() -> Result<(), String> {
     let root = workspace_root()?;
     let model = metadata::load_workspace(&root)?;
     validate::validate_metadata(&root, &model)?;
+    validate::validate_coverage_evidence(&root, &model)?;
+    validate::validate_wasm_bindgen_pin(&root)?;
 
     match command.as_str() {
         "generate" => {
-            let outputs = render::render_outputs(&model)?;
+            let outputs = render::render_outputs(&root, &model)?;
             fs_ops::write_outputs(&root, &outputs)?;
             Ok(())
         }
         "check" => {
-            let outputs = render::render_outputs(&model)?;
+            let outputs = render::render_outputs(&root, &model)?;
             fs_ops::check_outputs(&root, &outputs)?;
             validate::validate_required_docs(&root)
         }

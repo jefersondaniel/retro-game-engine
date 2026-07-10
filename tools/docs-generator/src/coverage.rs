@@ -20,7 +20,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/game-lifecycle/",
             example: "clear-color",
             snippet: "minimal-game::game",
-            status: "checked",
+            status: "compiled snippet + source example checked",
         },
         CoverageRow {
             guide: "guide §1 FrameContext, §6 FrameContext",
@@ -28,7 +28,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/frame-context/",
             example: "platform-scene",
             snippet: "minimal-game::frame",
-            status: "checked",
+            status: "compiled snippet + source example checked",
         },
         CoverageRow {
             guide: "guide §3.1, §6 Assets",
@@ -36,7 +36,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/assets-loading/",
             example: "bouncing-sprite",
             snippet: "quick-start existing example",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.1, §6 Asset handles",
@@ -44,7 +44,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/images-palettes/",
             example: "palette-sprite",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.3",
@@ -52,7 +52,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/atlases-sprites/",
             example: "sprite-animation",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.4",
@@ -60,7 +60,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/atlases-sprites/",
             example: "bouncing-sprite",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.2",
@@ -68,7 +68,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/typed-mutations-diagnostics/",
             example: "blend-clip",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.8",
@@ -76,7 +76,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/layers-transforms/",
             example: "platform-scene",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.5",
@@ -84,7 +84,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/viewport-projection/",
             example: "logical-viewport",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.6-§3.7",
@@ -92,7 +92,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/blending-clipping/",
             example: "blend-clip",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.9",
@@ -100,7 +100,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/meshes/",
             example: "mesh-basics",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.10",
@@ -108,7 +108,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/text-fonts/",
             example: "text-hud, bitmap-font-mugen",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.11, §6 Audio",
@@ -116,7 +116,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/audio/",
             example: "platform-scene",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §6 Inputs",
@@ -124,7 +124,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/input/",
             example: "bouncing-sprite, logical-viewport",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.12, §6 Errors",
@@ -132,7 +132,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/resource-lifetime/",
             example: "concept docs",
             snippet: "illustrative",
-            status: "checked",
+            status: "prose/API checked",
         },
         CoverageRow {
             guide: "guide §1, Appendix B",
@@ -140,15 +140,15 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/host-targets/",
             example: "all examples",
             snippet: "minimal-game::game",
-            status: "checked",
+            status: "compiled snippet + runtime matrix checked",
         },
         CoverageRow {
-            guide: "guide §2, renderer appendix",
+            guide: "guide §2, §6 Renderer",
             feature: "Batching and performance model",
             page: "/advanced/batching-performance/",
             example: "mesh-basics",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §6 Loaders, Appendix A",
@@ -156,7 +156,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/custom-asset-pipelines/",
             example: "custom-loader-atlas",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide Appendix A",
@@ -164,7 +164,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/mugen-workflows/",
             example: "bitmap-font-mugen",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.11",
@@ -172,7 +172,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/advanced-audio/",
             example: "platform-scene",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §3.10",
@@ -180,7 +180,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/advanced-text/",
             example: "text-hud, bitmap-font-mugen",
             snippet: "example source",
-            status: "checked",
+            status: "prose/API + source example checked",
         },
         CoverageRow {
             guide: "guide §1, Appendix B",
@@ -188,7 +188,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/portability/",
             example: "all examples",
             snippet: "minimal-game::game",
-            status: "checked",
+            status: "compiled snippet + runtime matrix checked",
         },
         CoverageRow {
             guide: "guide Appendix B",
@@ -196,7 +196,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/future-host-packaging/",
             example: "host target docs",
             snippet: "illustrative",
-            status: "checked",
+            status: "prose/API + runtime matrix checked",
         },
     ]
 }

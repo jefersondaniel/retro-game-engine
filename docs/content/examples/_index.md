@@ -5,6 +5,16 @@ sort_by = "title"
 
 Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show host support, local commands, browser notes, and syntax-highlighted source copied from the real example files.
 
+## Suggested Learning Path
+
+1. [`Clear Color`](/examples/clear-color/) - lifecycle, configuration, and the smallest visible result.
+2. [`Bouncing Sprite`](/examples/bouncing-sprite/) - loading, a retained sprite, direct input, pointer mapping, and sound.
+3. [`Sprite Animation`](/examples/sprite-animation/) - atlas regions and source mutation.
+4. [`Palette Sprite`](/examples/palette-sprite/) and [`Text HUD`](/examples/text-hud/) - specialized resources on the retained renderer.
+5. [`Logical Viewport`](/examples/logical-viewport/), [`Blend and Clip`](/examples/blend-clip/), and [`Mesh Basics`](/examples/mesh-basics/) - output and advanced draw state.
+6. [`Platform Scene`](/examples/platform-scene/) - integrated layers, actions, sprite mutation, text, and audio.
+7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) and [`Bitmap Font MUGEN`](/examples/bitmap-font-mugen/) - custom/legacy pipelines.
+
 ## Basics
 
 Small examples that introduce one engine concept at a time.

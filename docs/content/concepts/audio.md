@@ -1,20 +1,112 @@
 +++
 title = "Audio"
+weight = 150
 +++
 
-Game code uses direct calls on `Audio`: create groups, play sounds, pause,
-resume, stop, stop groups, and update playback parameters. There is no
-game-facing audio event queue.
+## Three Audio Identities
 
-Sounds are store-backed handles. `ctx.assets.load_audio(path)` returns a handle
-immediately. `audio.play(sound, params)` can be called while the sound is still
-loading; if the backend start gate is open, the voice queues until install is
-ready. On wasm before WebAudio unlock, pre-unlock plays are suppressed and must
-be triggered again after a user gesture.
+- `Sound` is a store-backed asset handle for decoded, encoded, or streamed
+  source data.
+- `PlaybackHandle` identifies one queued/active playback event for transport
+  control.
+- `AudioGroupId` is a retained runtime bucket for controlling related voices.
 
-Audio groups are ID-based runtime buckets for batch stop and destruction.
-Destroying a group stops members and invalidates the group.
+The game-facing API is direct-call. There is no event queue to construct and
+drain:
 
-Native desktop and wasm are audible reference runtimes today. Mobile and
-libretro audio remain compile seams until their host runners implement visible
-or audible output.
+```rust
+let jump = ctx.assets.load_audio("game/jump.ogg");
+let handle = ctx.audio.play(
+    jump,
+    PlayParams::default().volume(0.7).pitch(1.05),
+)?;
+```
+
+Default parameters are volume 1, center pan 0, pitch 1, one-shot playback, no
+loop region, and no group.
+
+Generated/helper audio can bypass file loading with validated PCM:
+
+```rust
+let pcm = DecodedPcm::new(sample_rate, channels, interleaved_i16_samples)?;
+let sound = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;
+```
+
+The audio subsystem still owns installation and backend state; game code keeps
+the returned `Sound` handle rather than a device-native object.
+
+`GameConfig::audio` configures software-mixer output. Its default is 48,000 Hz,
+two channels, and both values must be non-zero. Software-mixer hosts consume
+that format when constructing output; graph-style backends such as WebAudio can
+ignore it because the host graph owns its device format.
+
+## Loading And Start Behavior
+
+`play` accepts a still-loading sound. On hosts whose start gate is open, the
+playback queues and starts after installation. If loading fails, the queued
+playback is removed.
+
+Browser autoplay policy is different: before WebAudio is unlocked by a user
+gesture, play requests are suppressed, not queued for a later burst. Click,
+tap, or press a configured key and trigger the sound again.
+
+For casual sound effects, play-on-loading is convenient. For a timing-critical
+music cue, gate the first play on `sound.is_ready()` and surface `sound.error()`
+if it fails.
+
+## Groups And Transport
+
+```rust
+let voices = ctx.audio.create_group()?;
+let speech = ctx.audio.play(
+    voice_line,
+    PlayParams::default().group(voices),
+)?;
+
+ctx.audio.pause(speech)?;
+ctx.audio.resume(speech)?;
+ctx.audio.set_params(speech, PlayParams::default().volume(0.4))?;
+ctx.audio.stop(speech);
+ctx.audio.stop_group(voices)?;
+ctx.audio.destroy_group(voices)?;
+```
+
+Pausing a queued sound prevents it from starting until resumed. Operations on a
+stopped, finished, failed, or host-suppressed playback are accepted no-ops.
+Destroying a group stops members and makes later group operations stale.
+
+`play(); pause();` is not a guaranteed initial-paused constructor: an already
+ready sound may start briefly. Initial-paused playback is not implemented.
+
+## Looping
+
+`PlayParams::looped()` loops the whole sound. Resident audio can capture a
+precise intro-to-loop region at play time:
+
+```rust
+let region = LoopRegion::seconds(0.25..2.40)?;
+let music = ctx.audio.play(
+    sound,
+    PlayParams::default().volume(0.5).loop_region(region),
+)?;
+```
+
+The range is seconds from the sound start and must be finite, non-negative, and
+non-empty. It is captured by the original `play` call. A later `set_params`
+cannot add, replace, or clear that region. Streamed browser media supports
+whole-file looping but not the same precise region semantics.
+
+## Runtime Support And Cleanup
+
+Native desktop and wasm are audible today. Native uses the desktop audio device;
+wasm uses WebAudio/browser media after gesture unlock. Mobile and libretro remain
+compile seams.
+
+`Audio::unload_sound` is idempotent and tears down backend state plus queued or
+active playbacks for that sound. Use `sound_status` for the full
+loading/installing/ready/failed state when tooling needs more than the handle's
+convenience methods.
+
+**Next:** browse [Platform Scene](/examples/platform-scene/) for streamed music,
+resident loop regions, pause/resume, and gameplay SFX. See
+[Advanced Audio](/advanced/advanced-audio/) for readiness and format trade-offs.

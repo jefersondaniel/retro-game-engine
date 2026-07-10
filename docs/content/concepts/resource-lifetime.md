@@ -1,16 +1,77 @@
 +++
 title = "Resource Lifetime And Stale Handles"
+weight = 60
 +++
 
-Built-in assets are store-backed handles with explicit owner-side unload or
-destroy methods. Runtime items, layers, and audio groups are ID-based and have
-explicit destroy calls.
+## Handles Are Keys, Not Owners
 
-Destroy and unload calls are idempotent. Non-idempotent operations on stale
-handles or IDs return a concrete `StaleHandle` error through `anyhow::Error`
-instead of panicking. Generation checks prevent stale handles from resolving to a
-new unrelated resource.
+Asset handles such as `Image`, `Sound`, `Font`, `AtlasRegion`, and `Handle<T>`
+are small `Copy` keys into centralized stores. Copying a handle does not clone
+the resource or extend an ownership count. Dropping a copy does nothing.
 
-Destroying a layer cascades to its items. Destroying an audio group stops active
-members. Unloading a sound tears down backend sidecars and stops or finishes
-queued/active playbacks using that sound.
+The subsystem owner controls lifetime explicitly:
+
+| Resource | Release operation |
+|---|---|
+| Generic custom asset | `Assets::unload(handle)` |
+| Image / indexed image | `Renderer::unload_image` / `unload_indexed_image` |
+| Palette variant | `Renderer::destroy_palette_variant` |
+| Atlas / region | `Renderer::destroy_atlas` / `destroy_atlas_region` |
+| Font | `Renderer::unload_font` |
+| Sound | `Audio::unload_sound` |
+
+This makes teardown deterministic and keeps backend cleanup in the subsystem
+that owns it.
+
+## Retained IDs
+
+Layers, sprites, meshes, text items, and audio groups are runtime objects with
+opaque IDs. Destroy them explicitly:
+
+```rust
+ctx.renderer.destroy_item(self.player)?;
+ctx.renderer.destroy_layer(self.world_layer)?;
+ctx.audio.destroy_group(self.voice_group)?;
+```
+
+`PlaybackHandle` is an event/transport handle rather than a retained resource
+ID. `stop`, `pause`, `resume`, and `set_params` accept a playback that has
+already stopped or finished as a no-op.
+
+## Idempotence, Cascades, And Stale Access
+
+Unload and destroy operations are idempotent: cleanup code may call them more
+than once. Operations that require a live entry return `StaleHandle` through
+`anyhow::Error` after release instead of panicking.
+
+Generation checks ensure an old key never resolves to an unrelated resource
+that later reused the same storage slot.
+
+Cascades preserve the retained graph:
+
+- destroying a layer destroys its sprites, meshes, and text items;
+- unloading an image invalidates dependent atlases/regions and removes drawable
+  content that can no longer resolve;
+- unloading a font invalidates text that references it;
+- destroying an audio group stops its members;
+- unloading a sound removes backend state and stops queued/active playback for
+  that sound.
+
+## Handling A Stale Error
+
+Most game code should propagate the error with `?`. Tools or teardown code can
+downcast when the distinction matters:
+
+```rust
+if let Err(error) = ctx.renderer.update_sprite(self.sprite, mutation) {
+    if error.downcast_ref::<engine::StaleHandle>().is_none() {
+        return Err(error);
+    }
+}
+```
+
+Avoid persisting raw debug IDs. Handles and IDs are opaque process-local keys,
+not save-file identities.
+
+**Next:** [Layers and Transforms](/concepts/layers-transforms/) builds the
+retained scene graph whose lifetime you now understand.
