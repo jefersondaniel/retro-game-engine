@@ -1,0 +1,66 @@
++++
+title = "Host Integration"
+weight = 90
++++
+
+## Preserve One Shared Game
+
+A portable game package has one shared library and thin host entry points:
+
+```text
+my-game/
+├── Cargo.toml
+└── src/
+    ├── lib.rs    # Game type, helpers, gameplay state, engine::run!(MyGame)
+    └── main.rs   # thin executable wrapper
+```
+
+The shared module imports `engine::prelude::*` and contains no target-specific
+gameplay branches. Host launchers, application manifests, HTML shells, frontend
+metadata, and deployment scripts adapt packaging rather than duplicate the game.
+
+## Mount Content Behind Virtual Paths
+
+Game code requests normalized root-relative paths such as `data/config.toml`.
+The host decides what root means: a selected directory, URL prefix, packaged
+asset store, frontend VFS, or another transport. Absolute paths, URLs, parent
+traversal, and platform separators do not belong in game-facing asset requests.
+
+Games with search rules should generate candidate virtual paths in helper code,
+but every candidate must remain inside the mounted content root. Custom loaders
+request dependencies through `LoadDeps`, never by opening host files directly.
+
+## Source Versus Artifact
+
+| Kind | Examples | Source-controlled? |
+|---|---|---|
+| Shared game source | `src/lib.rs`, helpers, format parsers | Yes |
+| Thin host source | launcher, manifests, shell metadata | Yes |
+| Authored content | images, fonts, sounds, levels, metadata | Yes, with appropriate licenses |
+| Generated output | wasm glue, binaries, packages, optimized bundles | No; build/deployment artifact |
+| Runtime evidence | screenshots, traces, hardware reports | CI/manual artifact unless adopted as a fixture |
+
+Generated output must be reproducible from shared source and pinned tools. It
+must never become the canonical game implementation.
+
+## Implementing A Host
+
+A host runner owns the outer event loop, frame timing, input translation,
+content transport, graphics context, output presentation, audio output, and
+lifecycle. It drives framework load channels and applies `HostEffect` requests.
+Backend-native handles remain inside host crates.
+
+The game-facing `HostAdapter` seam is internal. A custom host is framework
+integration work, not a trait ordinary games implement. Keep the public `Game`
+contract unchanged while adapting the environment around it.
+
+## Verify Contract And Environment Separately
+
+First verify that shared game code and loaders obey the portable API. Then verify
+each host environment's visible output, audible output, input, content mounting,
+suspend/resume, and graphics reset. A compile check proves API compatibility;
+runtime evidence proves an integration. Keep those claims separate without
+embedding temporary implementation status in the learning curriculum.
+
+See [Host Contract](/concepts/host-targets/) for game-facing invariants and
+[Portability Guidance](/advanced/portability/) for source-level rules.

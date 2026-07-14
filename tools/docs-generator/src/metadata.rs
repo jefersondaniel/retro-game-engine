@@ -30,6 +30,7 @@ pub struct Example {
     pub category: String,
     pub manifest_path: PathBuf,
     pub example_dir: PathBuf,
+    pub public_docs: bool,
     pub hosts: HostSupport,
 }
 
@@ -41,6 +42,12 @@ pub struct HostSupport {
     pub libretro: bool,
     pub mobile_reason: Option<String>,
     pub libretro_reason: Option<String>,
+}
+
+impl WorkspaceModel {
+    pub fn public_examples(&self) -> impl Iterator<Item = &Example> {
+        self.examples.iter().filter(|example| example.public_docs)
+    }
 }
 
 pub fn load_workspace(root: &Path) -> Result<WorkspaceModel, String> {
@@ -136,6 +143,16 @@ fn parse_example(root: &Path, path: &Path, text: &str) -> Result<Example, String
         display_name: required_string(path, &body, "name")?,
         description: required_string(path, &body, "description")?,
         category: required_string(path, &body, "category")?,
+        public_docs: match optional_bool(path, &body, "public_docs")? {
+            Some(parsed) if !parsed.value && parsed.comment.is_none() => {
+                return Err(format!(
+                    "{}: public_docs = false must include a rationale comment",
+                    path.display()
+                ));
+            }
+            Some(parsed) => parsed.value,
+            None => true,
+        },
         hosts: HostSupport {
             wasm: required_bool(path, &body, "wasm")?.value,
             native: required_bool(path, &body, "native")?.value,
@@ -224,6 +241,30 @@ fn required_bool(path: &Path, body: &[&str], key: &str) -> Result<ParsedBool, St
     Err(format!("{}: missing required key `{key}`", path.display()))
 }
 
+fn optional_bool(path: &Path, body: &[&str], key: &str) -> Result<Option<ParsedBool>, String> {
+    for line in body {
+        let (line_key, value) = split_key_value(line);
+        if line_key == Some(key) {
+            let raw = value.unwrap_or_default().trim();
+            let (value_part, comment) = split_comment(raw);
+            return match value_part.trim() {
+                "true" | "false" => Ok(Some(ParsedBool {
+                    value: value_part.trim() == "true",
+                    comment: comment
+                        .map(str::trim)
+                        .filter(|comment| !comment.is_empty())
+                        .map(str::to_string),
+                })),
+                other => Err(format!(
+                    "{}: key `{key}` must be true or false, got `{other}`",
+                    path.display()
+                )),
+            };
+        }
+    }
+    Ok(None)
+}
+
 fn split_key_value(line: &str) -> (Option<&str>, Option<&str>) {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -277,5 +318,76 @@ mod tests {
         let parsed = required_bool(Path::new("Example.toml"), &body, "mobile").unwrap();
         assert!(!parsed.value);
         assert_eq!(parsed.comment.as_deref(), Some("compile-only today"));
+    }
+
+    #[test]
+    fn parses_optional_public_docs_flag() {
+        let body = vec!["public_docs = false # kept out of generic docs"];
+        assert_eq!(
+            optional_bool(Path::new("Example.toml"), &body, "public_docs")
+                .unwrap()
+                .map(|parsed| (parsed.value, parsed.comment)),
+            Some((false, Some("kept out of generic docs".to_string())))
+        );
+        assert!(optional_bool(Path::new("Example.toml"), &body, "missing")
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn public_docs_defaults_to_true_and_false_requires_a_reason() {
+        let root = Path::new("/workspace");
+        let path = Path::new("/workspace/examples/test/Cargo.toml");
+        let manifest = |public_docs: &str| {
+            format!(
+                "[package]\nname = \"test\"\n\n[package.metadata.example]\nname = \"Test\"\ndescription = \"Test example.\"\ncategory = \"Basics\"\n{public_docs}wasm = true\nnative = true\nmobile = true\nlibretro = true\n"
+            )
+        };
+
+        assert!(
+            parse_example(root, path, &manifest(""))
+                .unwrap()
+                .public_docs
+        );
+        let error = parse_example(root, path, &manifest("public_docs = false\n")).unwrap_err();
+        assert!(error.contains("public_docs = false must include a rationale comment"));
+        assert!(
+            !parse_example(
+                root,
+                path,
+                &manifest("public_docs = false # source-only compatibility fixture\n")
+            )
+            .unwrap()
+            .public_docs
+        );
+    }
+
+    #[test]
+    fn selects_only_public_examples() {
+        let example = |public_docs| Example {
+            package: "test".to_string(),
+            crate_name: "test".to_string(),
+            slug: "test".to_string(),
+            display_name: "Test".to_string(),
+            description: "Test example.".to_string(),
+            category: "Basics".to_string(),
+            manifest_path: PathBuf::from("examples/test/Cargo.toml"),
+            example_dir: PathBuf::from("examples/test"),
+            public_docs,
+            hosts: HostSupport {
+                wasm: true,
+                native: true,
+                mobile: true,
+                libretro: true,
+                mobile_reason: None,
+                libretro_reason: None,
+            },
+        };
+        let model = WorkspaceModel {
+            categories: Vec::new(),
+            examples: vec![example(true), example(false)],
+        };
+
+        assert_eq!(model.public_examples().count(), 1);
     }
 }

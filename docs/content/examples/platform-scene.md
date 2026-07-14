@@ -6,9 +6,6 @@ template = "example.html"
 generated_by = "docs-generator"
 package = "platform-scene"
 wasm = true
-native = true
-mobile = false
-libretro = false
 +++
 
 Shows layers, resident and streamed audio controls, and a fixed HUD.
@@ -30,14 +27,9 @@ A small platform scene scrolls around the player, keeps a HUD fixed, starts musi
 - World-layer camera transform and fixed HUD layer
 - Sprite source/flip mutation plus resident and streamed audio
 
-## Host Support
+## Portable Source
 
-| Host | Status |
-|---|---|
-| Web / wasm | Declared build support; see release verification for runtime evidence |
-| Native desktop | Declared build support; see release verification for runtime evidence |
-| Mobile | Not a visible runtime yet: The mobile host runner is compile-only in plan 0002. |
-| Libretro | Not a visible runtime yet: The libretro host runner is compile-only in plan 0002. |
+The shared `Game` implementation uses only `engine::prelude::*`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.
 
 ## Run In Browser
 
@@ -65,8 +57,6 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 - Asset 404s: serve the workspace root, not only the shell directory.
 - Missing `python3`: use an equivalent static server that serves the workspace root.
 - Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.
-- Mobile and libretro entries are compile seams until those runtimes have visible verification.
-
 ## Source Files
 
 Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.

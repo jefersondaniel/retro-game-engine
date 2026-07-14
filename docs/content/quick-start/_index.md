@@ -51,11 +51,9 @@ Start with the smallest visible example:
 cargo run -p clear-color --features native
 ```
 
-Expected success signal: a native window opens and clears to a dark color. If a
-desktop display is unavailable, the native host reports the missing surface as a
-host error instead of pretending it rendered. The current native host also
-opens its default audio device during startup, even for a silent game; a machine
-without a compatible device reports that startup error explicitly.
+Expected success signal: a native window opens and clears to a dark color. If
+startup fails before the window appears, read the reported host error rather
+than treating a successful compile as visible runtime proof.
 
 The example has one shared game module at `examples/clear-color/src/lib.rs`.
 Change its clear color:
@@ -110,7 +108,6 @@ edition = "2021"
 [features]
 default = []
 native = ["engine/native"]
-libretro = ["engine/libretro"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -120,12 +117,10 @@ anyhow = "1.0"
 engine = { path = "../crates/engine" }
 ```
 
-The local host features forward to the engine facade. Declaring `libretro` also
-enables the provisional libretro compile branch without unknown-feature
-warnings; it is a feature branch, not a distinct Rust target. Do not combine it
-with wasm/mobile builds. The `cdylib` library kind gives browser and
-library-style hosts an exported artifact, while `rlib` lets the native launcher
-link the shared game.
+The local native feature forwards to the engine facade. The `cdylib` library kind
+gives library-style hosts an exported artifact, while `rlib` lets an executable
+wrapper link the shared game. Other host packages can wrap the same library
+without changing `MinimalGame`.
 
 Replace `my-game/src/lib.rs` with the compiled tutorial block below.
 
@@ -213,9 +208,8 @@ inside the one frame callback.
   listed in the root `Cargo.toml` workspace members array.
 - Desktop launch requires `--features native`; the local feature must forward
   to `engine/native` as shown above.
-- Every current native launch opens the default audio device. A headless or
-  container environment may need a real/forwarded audio device as well as a
-  display.
+- A host may require display, audio, focus, or storage services even when this
+  minimal game does not actively use every subsystem.
 - Wasm needs `wasm-bindgen-cli` and a server rooted at the workspace.
 - If `python3` is unavailable, use an equivalent static server that serves the
   repository root (for example `python -m http.server 3000` on installations
@@ -223,18 +217,12 @@ inside the one frame callback.
 - Missing `my_game.wasm`: Cargo converts the package hyphen to an underscore in
   the Rust artifact name.
 - Browser audio examples need a click, tap, or configured key press before playback.
-- Mobile and libretro are compile seams for these examples until visible runtimes are implemented and verified.
-
-To check the provisional libretro compile stub without claiming a runnable core:
-
-```bash
-cargo check -p my-game --features libretro --lib
-```
 
 ## Continue
 
-Read [Game Lifecycle](/concepts/game-lifecycle/) next, then
-[FrameContext](/concepts/frame-context/) and [Input](/concepts/input/). When you
+Read [Engine Model](/concepts/engine-model/) next, then
+[Game Lifecycle](/concepts/game-lifecycle/), [FrameContext](/concepts/frame-context/),
+and [Input](/concepts/input/). When you
 want to add visible content, continue through [Assets and Loading](/concepts/assets-loading/),
 [Layers and Transforms](/concepts/layers-transforms/), and
 [Atlases and Sprites](/concepts/atlases-sprites/).

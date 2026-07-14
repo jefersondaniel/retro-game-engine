@@ -73,12 +73,6 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             concepts: &["Registering a typed custom loader", "Relative dependent image loading", "Building pending atlas resources after pure metadata is ready"],
             uses_audio: false,
         },
-        "bitmap-font-mugen" => ExampleTeaching {
-            expected: "A HUD renders from a M.U.G.E.N FNT v1/PCX fixture translated into the framework's generic bitmap-font data.",
-            controls: &[],
-            concepts: &["Keeping legacy format parsing example-owned", "Indexed bitmap font pages and glyph metrics", "Using generic retained text after custom asset translation"],
-            uses_audio: false,
-        },
         _ => {
             return Err(format!(
                 "example `{package}` is missing curated teaching content in tools/docs-generator/src/teaching.rs"

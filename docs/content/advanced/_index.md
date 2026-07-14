@@ -4,15 +4,17 @@ template = "index.html"
 sort_by = "weight"
 +++
 
-These pages assume you understand the basic lifecycle, loading, retained
-renderer, and lifetime model. They explain how to make deliberate trade-offs or
-build helpers on top of the framework.
+These pages assume you understand the engine model, lifecycle, loading, retained
+renderer, and lifetime rules. They explain how to build deeper game systems
+without moving game policy into the framework or platform shell.
 
-1. [Batching and performance](/advanced/batching-performance/): reason about retained extraction, contiguous batches, uploads, and useful diagnostics.
-2. [Custom asset pipelines](/advanced/custom-asset-pipelines/): register pure loaders, request dependencies, and construct renderer resources safely.
-3. [Advanced audio](/advanced/advanced-audio/): choose readiness policy, resident/streamed playback, loop regions, and transport controls.
-4. [Advanced text](/advanced/advanced-text/): understand TTF caching, output scale, bitmap fonts, and current typography limits.
-5. [Portability](/advanced/portability/): keep one game source honest across host capabilities.
-6. [M.U.G.E.N workflows](/advanced/mugen-workflows/): translate legacy fighting-game formats into generic engine resources and helpers.
-7. [Future host packaging](/advanced/future-host-packaging/): separate game source, thin host wrappers, and generated artifacts.
-8. [Coverage matrix](/advanced/coverage-matrix/): maintainer-facing evidence for public feature coverage.
+1. [Time and simulation](/advanced/time-and-simulation/): layer fixed steps, input latching, interpolation, and deterministic rules over `Game::frame`.
+2. [Content-driven games](/advanced/content-driven-games/): translate archives and authored metadata into generic assets, retained items, and helper state.
+3. [Custom asset pipelines](/advanced/custom-asset-pipelines/): register pure loaders, request dependencies, and construct renderer resources safely.
+4. [State snapshots](/advanced/state-snapshots/): separate authoritative game data from reconstructible live resources.
+5. [Batching and performance](/advanced/batching-performance/): reason about retained extraction, contiguous batches, uploads, and useful diagnostics.
+6. [Advanced audio](/advanced/advanced-audio/): choose readiness policy, resident/streamed playback, loop regions, and helper-owned channel policy.
+7. [Advanced text](/advanced/advanced-text/): understand TTF caching, output scale, bitmap fonts, and current typography limits.
+8. [Portability](/advanced/portability/): keep one game source honest across host environments.
+9. [Host integration](/advanced/host-integration/): separate game source, virtual content roots, host wrappers, and generated artifacts.
+10. [Coverage matrix](/advanced/coverage-matrix/): maintainer-facing evidence for public feature coverage.

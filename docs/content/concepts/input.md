@@ -97,6 +97,19 @@ release held state so a key cannot remain stuck after focus returns.
 `ctx.input.text()` exists as a reserved snapshot but is currently always empty.
 Text entry/IME, multi-touch, haptics, and runtime rebinding are not implemented.
 
+## Input At A Fixed Simulation Rate
+
+The snapshot describes one outer frame, not an engine-owned simulation tick. A
+game that sometimes performs zero fixed steps must retain `pressed` and
+`released` edges until a step consumes them. A game that performs multiple steps
+usually applies an edge only to the first step while held state remains valid
+for every step. This policy belongs beside the game's accumulator and command
+history, not in host-specific input code.
+
+Keep command sequences, charge timing, replay frames, and rollback buffers as
+game/helper data derived from the portable snapshot. That preserves identical
+rules regardless of which device API produced the buttons.
+
 **Next:** [Assets and Loading](/concepts/assets-loading/) introduces the first
 asynchronous service. See [Bouncing Sprite](/examples/bouncing-sprite/) for
 direct controls and [Platform Scene](/examples/platform-scene/) for actions.

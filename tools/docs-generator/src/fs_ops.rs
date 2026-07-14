@@ -11,7 +11,6 @@ pub struct GeneratedFile {
 }
 
 pub fn write_outputs(root: &Path, outputs: &[GeneratedFile]) -> Result<(), String> {
-    remove_orphan_example_pages(root, outputs)?;
     for output in outputs {
         let path = root.join(&output.path);
         if let Some(parent) = path.parent() {
@@ -21,6 +20,7 @@ pub fn write_outputs(root: &Path, outputs: &[GeneratedFile]) -> Result<(), Strin
         fs::write(&path, &output.contents)
             .map_err(|error| format!("failed to write {}: {error}", path.display()))?;
     }
+    remove_orphan_example_pages(root, outputs)?;
     Ok(())
 }
 
@@ -78,7 +78,10 @@ fn reject_orphan_example_pages(root: &Path, outputs: &[GeneratedFile]) -> Result
     ))
 }
 
-fn orphan_example_pages(root: &Path, outputs: &[GeneratedFile]) -> Result<Vec<PathBuf>, String> {
+pub(crate) fn orphan_example_pages(
+    root: &Path,
+    outputs: &[GeneratedFile],
+) -> Result<Vec<PathBuf>, String> {
     let directory = PathBuf::from("docs/content/examples");
     let expected = outputs
         .iter()
@@ -101,12 +104,41 @@ fn orphan_example_pages(root: &Path, outputs: &[GeneratedFile]) -> Result<Vec<Pa
         }
         let contents = fs::read_to_string(&path)
             .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
-        if contents.contains("generated_by = \"docs-generator\"") {
+        if is_generator_owned_markdown(&contents) {
             orphans.push(relative);
         }
     }
     orphans.sort();
     Ok(orphans)
+}
+
+pub(crate) fn is_generator_owned_markdown(contents: &str) -> bool {
+    let mut lines = contents.lines();
+    if lines.next().map(str::trim) != Some("+++") {
+        return false;
+    }
+
+    let mut in_extra = false;
+    let mut owns_page = false;
+    for line in lines {
+        let line = line.trim();
+        if line == "+++" {
+            return owns_page;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_extra = line == "[extra]";
+            continue;
+        }
+        if in_extra {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            if key.trim() == "generated_by" && value.trim() == "\"docs-generator\"" {
+                owns_page = true;
+            }
+        }
+    }
+    false
 }
 
 fn normalize(contents: &str) -> String {
@@ -115,4 +147,67 @@ fn normalize(contents: &str) -> String {
         normalized.push('\n');
     }
     normalized
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn removes_only_tagged_orphan_example_pages() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "retro-game-engine-docs-generator-{}-{unique}",
+            std::process::id()
+        ));
+        let examples = root.join("docs/content/examples");
+        fs::create_dir_all(&examples).unwrap();
+        let generated = examples.join("generated.md");
+        let expected = examples.join("expected.md");
+        let handwritten = examples.join("handwritten.md");
+        let generated_contents =
+            "+++\ntitle = \"Generated\"\n[extra]\ngenerated_by = \"docs-generator\"\n+++\n";
+        fs::write(&generated, generated_contents).unwrap();
+        fs::write(&expected, generated_contents).unwrap();
+        fs::write(
+            &handwritten,
+            "A handwritten page quoting `generated_by = \"docs-generator\"`.\n",
+        )
+        .unwrap();
+
+        let outputs = vec![GeneratedFile {
+            path: PathBuf::from("docs/content/examples/expected.md"),
+            contents: generated_contents.to_string(),
+        }];
+
+        let error = reject_orphan_example_pages(&root, &outputs).unwrap_err();
+        assert!(error.contains("generated.md"));
+
+        remove_orphan_example_pages(&root, &outputs).unwrap();
+
+        assert!(!generated.exists());
+        assert!(expected.exists());
+        assert!(handwritten.exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn ownership_marker_must_be_in_closed_extra_frontmatter() {
+        assert!(is_generator_owned_markdown(
+            "+++\n[extra]\ngenerated_by = \"docs-generator\"\n+++\n"
+        ));
+        assert!(!is_generator_owned_markdown(
+            "generated_by = \"docs-generator\"\n"
+        ));
+        assert!(!is_generator_owned_markdown(
+            "+++\n[extra]\ngenerated_by = \"docs-generator\"\n"
+        ));
+        assert!(!is_generator_owned_markdown(
+            "+++\ngenerated_by = \"docs-generator\"\n+++\n"
+        ));
+    }
 }

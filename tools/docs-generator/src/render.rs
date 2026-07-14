@@ -30,7 +30,13 @@ pub fn render_outputs(root: &Path, model: &WorkspaceModel) -> Result<Vec<Generat
         path: PathBuf::from("docs/content/quick-start/_index.md"),
         contents: normalize_eof(render_quick_start(root)?),
     });
-    for example in &model.examples {
+    outputs.extend(render_example_pages(root, model)?);
+    Ok(outputs)
+}
+
+fn render_example_pages(root: &Path, model: &WorkspaceModel) -> Result<Vec<GeneratedFile>, String> {
+    let mut outputs = Vec::new();
+    for example in model.public_examples() {
         outputs.push(GeneratedFile {
             path: PathBuf::from("docs/content/examples").join(format!("{}.md", example.slug)),
             contents: normalize_eof(render_example_page(root, example)?),
@@ -54,25 +60,15 @@ fn render_examples_readme(model: &WorkspaceModel) -> String {
             "## {}\n\n{}\n\n",
             category.name, category.description
         ));
-        out.push_str("Example | Description | Web | Native | Mobile | Libretro\n");
-        out.push_str("--- | --- | --- | --- | --- | ---\n");
+        out.push_str("Example | Description\n");
+        out.push_str("--- | ---\n");
         for example in model
-            .examples
-            .iter()
+            .public_examples()
             .filter(|example| example.category == category.name)
         {
             out.push_str(&format!(
-                "[`{}`](./{}) | {} | {} | {} | {} | {}\n",
-                example.package,
-                example.slug,
-                example.description,
-                yes_no(example.hosts.wasm),
-                yes_no(example.hosts.native),
-                support_with_reason(example.hosts.mobile, example.hosts.mobile_reason.as_deref()),
-                support_with_reason(
-                    example.hosts.libretro,
-                    example.hosts.libretro_reason.as_deref()
-                ),
+                "[`{}`](./{}) | {}\n",
+                example.package, example.slug, example.description
             ));
         }
         out.push('\n');
@@ -87,7 +83,7 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out.push_str(
         "+++\ntitle = \"Examples\"\ntemplate = \"index.html\"\nsort_by = \"title\"\n+++\n\n",
     );
-    out.push_str("Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show host support, local commands, browser notes, and syntax-highlighted source copied from the real example files.\n\n");
+    out.push_str("Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show expected behavior, controls, local commands, browser notes, and syntax-highlighted source copied from the real example files.\n\n");
     out.push_str("## Suggested Learning Path\n\n");
     out.push_str("1. [`Clear Color`](/examples/clear-color/) - lifecycle, configuration, and the smallest visible result.\n");
     out.push_str("2. [`Bouncing Sprite`](/examples/bouncing-sprite/) - loading, a retained sprite, direct input, pointer mapping, and sound.\n");
@@ -95,26 +91,19 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out.push_str("4. [`Palette Sprite`](/examples/palette-sprite/) and [`Text HUD`](/examples/text-hud/) - specialized resources on the retained renderer.\n");
     out.push_str("5. [`Logical Viewport`](/examples/logical-viewport/), [`Blend and Clip`](/examples/blend-clip/), and [`Mesh Basics`](/examples/mesh-basics/) - output and advanced draw state.\n");
     out.push_str("6. [`Platform Scene`](/examples/platform-scene/) - integrated layers, actions, sprite mutation, text, and audio.\n");
-    out.push_str("7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) and [`Bitmap Font MUGEN`](/examples/bitmap-font-mugen/) - custom/legacy pipelines.\n\n");
+    out.push_str("7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) - typed custom data and dependent assets.\n\n");
     for category in &model.categories {
         out.push_str(&format!(
             "## {}\n\n{}\n\n",
             category.name, category.description
         ));
         for example in model
-            .examples
-            .iter()
+            .public_examples()
             .filter(|example| example.category == category.name)
         {
             out.push_str(&format!(
-                "- [`{}`](/examples/{}/) - {} Web: {}; native: {}; mobile: {}; libretro: {}.\n",
-                example.display_name,
-                example.slug,
-                example.description,
-                yes_no(example.hosts.wasm),
-                yes_no(example.hosts.native),
-                yes_no(example.hosts.mobile),
-                yes_no(example.hosts.libretro)
+                "- [`{}`](/examples/{}/) - {}\n",
+                example.display_name, example.slug, example.description
             ));
         }
         out.push('\n');
@@ -126,14 +115,11 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     let teaching = teaching::for_example(&example.package)?;
     let mut out = String::new();
     out.push_str(&format!(
-        "+++\ntitle = \"{}\"\ndescription = \"{}\"\ntemplate = \"example.html\"\n[extra]\ngenerated_by = \"docs-generator\"\npackage = \"{}\"\nwasm = {}\nnative = {}\nmobile = {}\nlibretro = {}\n+++\n\n",
+        "+++\ntitle = \"{}\"\ndescription = \"{}\"\ntemplate = \"example.html\"\n[extra]\ngenerated_by = \"docs-generator\"\npackage = \"{}\"\nwasm = {}\n+++\n\n",
         example.display_name,
         example.description,
         example.package,
         example.hosts.wasm,
-        example.hosts.native,
-        example.hosts.mobile,
-        example.hosts.libretro,
     ));
     out.push_str(&format!("{}\n\n", example.description));
     out.push_str("## What To Expect\n\n");
@@ -151,27 +137,8 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         out.push_str(&format!("- {concept}\n"));
     }
     out.push('\n');
-    out.push_str("## Host Support\n\n");
-    out.push_str("| Host | Status |\n|---|---|\n");
-    out.push_str(&format!(
-        "| Web / wasm | {} |\n",
-        support_text(example.hosts.wasm, None)
-    ));
-    out.push_str(&format!(
-        "| Native desktop | {} |\n",
-        support_text(example.hosts.native, None)
-    ));
-    out.push_str(&format!(
-        "| Mobile | {} |\n",
-        support_text(example.hosts.mobile, example.hosts.mobile_reason.as_deref())
-    ));
-    out.push_str(&format!(
-        "| Libretro | {} |\n\n",
-        support_text(
-            example.hosts.libretro,
-            example.hosts.libretro_reason.as_deref()
-        )
-    ));
+    out.push_str("## Portable Source\n\n");
+    out.push_str("The shared `Game` implementation uses only `engine::prelude::*`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.\n\n");
 
     if example.hosts.wasm {
         out.push_str("## Run In Browser\n\n");
@@ -213,7 +180,6 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     if teaching.uses_audio {
         out.push_str("- Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.\n");
     }
-    out.push_str("- Mobile and libretro entries are compile seams until those runtimes have visible verification.\n\n");
     out.push_str("## Source Files\n\n");
     out.push_str("Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.\n\n");
     append_source(
@@ -254,16 +220,32 @@ fn render_coverage_matrix() -> String {
     let mut out = String::new();
     out.push_str("+++\ntitle = \"Coverage Matrix\"\nweight = 80\n+++\n\n");
     out.push_str("This maintainer-facing matrix maps the authoritative guide sections to public documentation and concrete evidence. It is generated by `cargo run -p docs-generator -- generate`.\n\n");
-    out.push_str("Verification describes documentation evidence, not universal runtime proof: `compiled snippet` is checked by Cargo; `source example checked` means the real example is compiled and embedded; `prose/API checked` means the page names current behavior and signatures; and `runtime matrix checked` distinguishes visible runs from compile seams. Target runtime results remain in release/plan verification matrices.\n\n");
+    out.push_str("Evidence describes what readers can inspect: a `compiled tutorial` is exercised by Cargo, a `published example` links real example source into the gallery, and `documented API` means the page explains the contract but is not a substitute for rustdoc or implementation tests. Target-specific runtime evidence belongs in release verification, not the learning path.\n\n");
     out.push_str("| Guide/API group | Feature | Public page | Example/snippet | Verification |\n");
     out.push_str("|---|---|---|---|---|\n");
     for row in coverage::rows() {
         out.push_str(&format!(
             "| {} | {} | [{}]({}) | {} / {} | {} |\n",
-            row.guide, row.feature, row.page, row.page, row.example, row.snippet, row.status
+            row.guide,
+            row.feature,
+            row.page,
+            row.page,
+            row.example,
+            row.snippet,
+            public_evidence_label(row.status)
         ));
     }
     out
+}
+
+fn public_evidence_label(status: &str) -> &'static str {
+    match status {
+        "compiled snippet + source example checked" => "compiled tutorial + published example",
+        "prose/API + source example checked" => "documented API + published example",
+        "prose/API checked" => "documented API",
+        "compiled snippet + prose/API checked" => "compiled tutorial + documented API",
+        _ => "unrecognized evidence",
+    }
 }
 
 fn render_quick_start(root: &Path) -> Result<String, String> {
@@ -342,33 +324,6 @@ fn helper_sources(root: &Path, example_dir: &Path) -> Result<Vec<PathBuf>, Strin
     Ok(helpers)
 }
 
-fn yes_no(value: bool) -> &'static str {
-    if value {
-        "Yes"
-    } else {
-        "No"
-    }
-}
-
-fn support_with_reason(value: bool, reason: Option<&str>) -> String {
-    if value {
-        "Yes".to_string()
-    } else {
-        format!("No ({})", reason.unwrap_or("not implemented"))
-    }
-}
-
-fn support_text(value: bool, reason: Option<&str>) -> String {
-    if value {
-        "Declared build support; see release verification for runtime evidence".to_string()
-    } else {
-        format!(
-            "Not a visible runtime yet: {}",
-            reason.unwrap_or("not implemented")
-        )
-    }
-}
-
 fn native_usage() -> &'static str {
     r#"Native examples run through an explicit Cargo feature. Each native launcher is a thin wrapper that calls the same public `engine::run!(ExampleGame)` macro as library-style targets:
 
@@ -376,7 +331,7 @@ fn native_usage() -> &'static str {
 cargo run -p clear-color --features native
 ```
 
-Every current native launch opens the desktop OS audio device during startup, including silent examples. If no compatible default output device is available, native startup reports that as a host error rather than falling back to a silent backend.
+If startup fails before a window appears, inspect the reported host error rather than treating a successful compile as visible runtime proof.
 
 For maintainer smoke coverage, run:
 
@@ -403,4 +358,63 @@ Open `http://localhost:3000/examples/wasm/`.
 
 The shared shell imports generated `examples/wasm/target/wasm_example.js`, which is ignored build output. Serve the workspace root so root-relative asset paths such as `/examples/assets/...` resolve. Browser runtime diagnostics are written to the developer console.
 "#
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::metadata::{Category, HostSupport};
+
+    #[test]
+    fn public_indexes_omit_non_public_examples() {
+        let model = WorkspaceModel {
+            categories: vec![Category {
+                key: "basics".to_string(),
+                name: "Basics".to_string(),
+                description: "Basic examples.".to_string(),
+            }],
+            examples: vec![
+                example("visible-example", true),
+                example("private-fixture", false),
+            ],
+        };
+
+        for rendered in [
+            render_examples_readme(&model),
+            render_examples_index(&model),
+        ] {
+            assert!(rendered.contains("visible-example"));
+            assert!(!rendered.contains("private-fixture"));
+        }
+
+        let hidden_only = WorkspaceModel {
+            categories: model.categories.clone(),
+            examples: vec![example("private-fixture", false)],
+        };
+        assert!(render_example_pages(Path::new("/missing"), &hidden_only)
+            .unwrap()
+            .is_empty());
+    }
+
+    fn example(package: &str, public_docs: bool) -> Example {
+        Example {
+            package: package.to_string(),
+            crate_name: package.replace('-', "_"),
+            slug: package.to_string(),
+            display_name: package.to_string(),
+            description: format!("The {package} example."),
+            category: "Basics".to_string(),
+            manifest_path: PathBuf::from(format!("examples/{package}/Cargo.toml")),
+            example_dir: PathBuf::from(format!("examples/{package}")),
+            public_docs,
+            hosts: HostSupport {
+                wasm: true,
+                native: true,
+                mobile: true,
+                libretro: true,
+                mobile_reason: None,
+                libretro_reason: None,
+            },
+        }
+    }
 }

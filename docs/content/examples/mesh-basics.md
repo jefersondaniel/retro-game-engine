@@ -6,9 +6,6 @@ template = "example.html"
 generated_by = "docs-generator"
 package = "mesh-basics"
 wasm = true
-native = true
-mobile = false
-libretro = false
 +++
 
 Draws textured meshes from image, atlas-region, and palette-variant sources.
@@ -23,14 +20,9 @@ Three skewed textured meshes compare image, atlas-region, and palette-variant so
 - Mesh UV and wrap rules
 - Shared draw state across mesh source kinds
 
-## Host Support
+## Portable Source
 
-| Host | Status |
-|---|---|
-| Web / wasm | Declared build support; see release verification for runtime evidence |
-| Native desktop | Declared build support; see release verification for runtime evidence |
-| Mobile | Not a visible runtime yet: The mobile host runner is compile-only in plan 0013.02. |
-| Libretro | Not a visible runtime yet: The libretro host runner is compile-only in plan 0013.02. |
+The shared `Game` implementation uses only `engine::prelude::*`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.
 
 ## Run In Browser
 
@@ -57,8 +49,6 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 - Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.
 - Asset 404s: serve the workspace root, not only the shell directory.
 - Missing `python3`: use an equivalent static server that serves the workspace root.
-- Mobile and libretro entries are compile seams until those runtimes have visible verification.
-
 ## Source Files
 
 Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.

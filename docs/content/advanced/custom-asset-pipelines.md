@@ -82,9 +82,14 @@ than blocking the loader.
 ## Construct Resources On The Game Thread
 
 Keep the readiness borrow narrow, copy handles/rectangles out, then call the
-renderer:
+renderer. Guard the transition and retain every created handle so this block
+runs only once:
 
 ```rust
+if self.scene.is_some() {
+    return Ok(());
+}
+
 let Some((image, rects)) = ({
     match ctx.assets.readiness(self.atlas_data)? {
         AssetReadiness::Loading => None,
@@ -99,6 +104,7 @@ let Some((image, rects)) = ({
 
 let atlas = ctx.renderer.create_atlas(image)?;
 let regions = ctx.renderer.atlas_regions(&atlas, rects)?;
+self.scene = Some(SceneResources { atlas, regions });
 ```
 
 Do not wait for the image if the renderer accepts a pending handle. Regions
@@ -117,5 +123,6 @@ custom decode work can still execute on the browser task rather than a worker.
 Keep browser assets reasonably sized until worker/budget support is added.
 
 Read [Custom Loader Atlas](/examples/custom-loader-atlas/) for the full parser
-and pending-image flow. [Bitmap Font MUGEN](/examples/bitmap-font-mugen/) shows a
-larger loader translating legacy FNT/PCX data into generic font resources.
+and pending-image flow. [Content-Driven Games](/advanced/content-driven-games/)
+extends the same pattern to archives, indexed art, bitmap fonts, animation
+metadata, and audio banks without making any source format part of the framework.

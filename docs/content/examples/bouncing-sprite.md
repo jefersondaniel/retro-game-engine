@@ -6,9 +6,6 @@ template = "example.html"
 generated_by = "docs-generator"
 package = "bouncing-sprite"
 wasm = true
-native = true
-mobile = false
-libretro = false
 +++
 
 Loads shared Kenney sprite and audio assets for an interactive bounce demo.
@@ -29,14 +26,9 @@ A flag sprite moves and bounces inside the logical viewport. A jump sound plays 
 - Creating and mutating one retained sprite
 - Direct player and logical pointer snapshots
 
-## Host Support
+## Portable Source
 
-| Host | Status |
-|---|---|
-| Web / wasm | Declared build support; see release verification for runtime evidence |
-| Native desktop | Declared build support; see release verification for runtime evidence |
-| Mobile | Not a visible runtime yet: The mobile host runner is compile-only in plan 0002. |
-| Libretro | Not a visible runtime yet: The libretro host runner is compile-only in plan 0002. |
+The shared `Game` implementation uses only `engine::prelude::*`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.
 
 ## Run In Browser
 
@@ -64,8 +56,6 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 - Asset 404s: serve the workspace root, not only the shell directory.
 - Missing `python3`: use an equivalent static server that serves the workspace root.
 - Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.
-- Mobile and libretro entries are compile seams until those runtimes have visible verification.
-
 ## Source Files
 
 Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.

@@ -5,6 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::coverage;
+use crate::fs_ops::GeneratedFile;
 use crate::metadata::WorkspaceModel;
 use crate::snippets;
 
@@ -122,10 +123,114 @@ pub fn validate_required_docs(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn validate_public_docs_avoid_mugen_terms(root: &Path) -> Result<(), String> {
+    for path in public_source_files(root)? {
+        let relative = path.strip_prefix(root).unwrap_or(&path);
+        let content = fs::read_to_string(&path)
+            .map_err(|error| format!("failed to read {}: {error}", relative.display()))?;
+        if contains_mugen_term(&relative.to_string_lossy()) || contains_mugen_term(&content) {
+            return Err(format!(
+                "{}: public engine docs must not publish MUGEN-specific terminology; keep format-specific guidance in source fixtures or external helper projects",
+                relative.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_surviving_public_docs_avoid_mugen_terms(
+    root: &Path,
+    outputs: &[GeneratedFile],
+    orphans: &[std::path::PathBuf],
+) -> Result<(), String> {
+    let generated_paths = outputs
+        .iter()
+        .filter(|output| output.path.starts_with("docs/content"))
+        .map(|output| output.path.as_path())
+        .collect::<BTreeSet<_>>();
+    let orphan_paths = orphans
+        .iter()
+        .map(|path| path.as_path())
+        .collect::<BTreeSet<_>>();
+    for path in public_source_files(root)? {
+        let relative = path.strip_prefix(root).unwrap_or(&path);
+        let content = fs::read_to_string(&path)
+            .map_err(|error| format!("failed to read {}: {error}", relative.display()))?;
+        if generated_paths.contains(relative) || orphan_paths.contains(relative) {
+            continue;
+        }
+        if contains_mugen_term(&relative.to_string_lossy()) || contains_mugen_term(&content) {
+            return Err(format!(
+                "{}: public engine docs must not publish MUGEN-specific terminology; keep format-specific guidance in source fixtures or external helper projects",
+                relative.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn validate_generated_outputs_avoid_mugen_terms(
+    outputs: &[GeneratedFile],
+) -> Result<(), String> {
+    for output in outputs
+        .iter()
+        .filter(|output| output.path.starts_with("docs/content"))
+    {
+        if contains_mugen_term(&output.path.to_string_lossy())
+            || contains_mugen_term(&output.contents)
+        {
+            return Err(format!(
+                "{}: generated public docs contain game-specific domain terminology",
+                output.path.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn contains_mugen_term(text: &str) -> bool {
+    let normalized = text.to_ascii_lowercase().replace("m.u.g.e.n", "mugen");
+    normalized
+        .split(|character: char| !character.is_ascii_alphanumeric())
+        .any(|token| token == "mugen")
+}
+
+fn public_source_files(root: &Path) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut files = Vec::new();
+    for relative in ["docs/content", "docs/templates", "docs/static"] {
+        files.extend(text_files(&root.join(relative))?);
+    }
+    let config = root.join("docs/config.toml");
+    if config.is_file() {
+        files.push(config);
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn text_files(directory: &Path) -> Result<Vec<std::path::PathBuf>, String> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(directory)
+        .map_err(|error| format!("failed to read {}: {error}", directory.display()))?
+    {
+        let entry = entry.map_err(|error| format!("failed to read docs entry: {error}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(text_files(&path)?);
+        } else if matches!(
+            path.extension().and_then(|extension| extension.to_str()),
+            Some("md" | "html" | "css" | "js" | "toml")
+        ) {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
 pub fn validate_coverage_evidence(root: &Path, model: &WorkspaceModel) -> Result<(), String> {
     let packages = model
-        .examples
-        .iter()
+        .public_examples()
         .map(|example| example.package.as_str())
         .collect::<BTreeSet<_>>();
     for row in coverage::rows() {
@@ -154,8 +259,7 @@ pub fn validate_coverage_evidence(root: &Path, model: &WorkspaceModel) -> Result
             "compiled snippet + source example checked"
                 | "prose/API + source example checked"
                 | "prose/API checked"
-                | "compiled snippet + runtime matrix checked"
-                | "prose/API + runtime matrix checked"
+                | "compiled snippet + prose/API checked"
         ) {
             return Err(format!(
                 "coverage row `{}` has unknown evidence status `{}`",
@@ -240,7 +344,7 @@ fn validate_teaching_depth(path: &Path, content: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_teaching_depth;
+    use super::{contains_mugen_term, validate_teaching_depth};
     use std::path::Path;
 
     #[test]
@@ -262,5 +366,13 @@ mod tests {
         let content = format!("## Mental Model\n{words}\n## Use It\n{words}\n## Behavior\n{words}");
         validate_teaching_depth(Path::new("docs/content/concepts/example.md"), &content)
             .expect("structured page should pass");
+    }
+
+    #[test]
+    fn mugen_term_check_matches_explicit_terms_only() {
+        assert!(contains_mugen_term("format-mugen-guide"));
+        assert!(contains_mugen_term("M.U.G.E.N compatibility"));
+        assert!(!contains_mugen_term("game-agnostic engine guide"));
+        assert!(!contains_mugen_term("mugeneration"));
     }
 }

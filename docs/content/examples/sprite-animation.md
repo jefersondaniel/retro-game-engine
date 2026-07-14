@@ -6,9 +6,6 @@ template = "example.html"
 generated_by = "docs-generator"
 package = "sprite-animation"
 wasm = true
-native = true
-mobile = false
-libretro = false
 +++
 
 Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.
@@ -23,14 +20,9 @@ A character sprite cycles through three frames from one spritesheet without recr
 - Time-based animation with bounded `dt`
 - Changing a sprite through source mutation
 
-## Host Support
+## Portable Source
 
-| Host | Status |
-|---|---|
-| Web / wasm | Declared build support; see release verification for runtime evidence |
-| Native desktop | Declared build support; see release verification for runtime evidence |
-| Mobile | Not a visible runtime yet: The mobile host runner is compile-only in plan 0005. |
-| Libretro | Not a visible runtime yet: The libretro host runner is compile-only in plan 0005. |
+The shared `Game` implementation uses only `engine::prelude::*`. Host launchers and generated web artifacts package that same game code; they do not fork gameplay logic.
 
 ## Run In Browser
 
@@ -57,8 +49,6 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 - Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.
 - Asset 404s: serve the workspace root, not only the shell directory.
 - Missing `python3`: use an equivalent static server that serves the workspace root.
-- Mobile and libretro entries are compile seams until those runtimes have visible verification.
-
 ## Source Files
 
 Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.

@@ -3,10 +3,10 @@ title = "Retro Game Engine Documentation"
 template = "index.html"
 +++
 
-Build a portable 2D game in Rust with one `Game` implementation. Native desktop
-and browser runtimes are usable today. The same game-facing API also compiles
-through mobile and libretro seams, but those two hosts do not yet provide a
-visible or audible runtime.
+Build a portable 2D game in Rust with one `Game` implementation. Game code owns
+simulation and content policy; the framework owns portable rendering, loading,
+input, audio, and resource lifetime; host runners connect those contracts to a
+window, browser, mobile application, frontend, or custom platform runtime.
 
 ```rust
 use engine::prelude::*;
@@ -30,23 +30,25 @@ engine::run!(MyGame);
 ## Start Here
 
 1. [Quick Start](/quick-start/) runs a real example, makes a visible change,
-   and builds a minimal game crate for native and wasm.
-2. [Concepts](/concepts/) follows the path from lifecycle and input through
+   and builds a minimal game crate.
+2. [Engine Model](/concepts/engine-model/) explains what belongs to your game,
+   the framework, and a host before introducing individual APIs.
+3. [Concepts](/concepts/) follows the path from lifecycle and input through
    loading, retained rendering, audio, and resource cleanup.
-3. [Examples](/examples/) runs the real workspace examples and shows their
+4. [Examples](/examples/) runs the real workspace examples and shows their
    shared source.
-4. [Advanced](/advanced/) explains custom pipelines, performance, portability,
-   and the limits of the current implementation.
+5. [Advanced](/advanced/) explains fixed-step simulation, content pipelines,
+   state reconstruction, performance, and host integration.
 
-## Implemented Host Status
+## Learn In Layers
 
-| Target | Current implementation |
-|---|---|
-| Native desktop | Visible rendering, filesystem loading, keyboard/controller/pointer input, and audio output |
-| WebAssembly | WebGL gallery artifacts, browser input, asset fetching, and WebAudio |
-| Mobile | Shared API and compile seam only |
-| Libretro | Shared API and compile seam only |
+The introductory path teaches enough to create a game and reason about one
+frame. Concept pages then document each subsystem's ordinary use, ownership,
+failure behavior, and cleanup. Advanced pages explain policies deliberately left
+to game/helper code: fixed simulation steps, animation state, content archives,
+channel replacement, snapshots, and platform packaging.
 
-The API is designed for all four targets; the status table says which host
-runtimes are implemented. Runtime test evidence is recorded separately from
-build support.
+This separation keeps the framework game-agnostic and platform-agnostic. A
+complex game can build rich domain systems above the same small portable API
+without turning its formats, simulation rules, or host packaging into framework
+requirements.

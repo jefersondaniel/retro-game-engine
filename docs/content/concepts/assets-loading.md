@@ -67,10 +67,12 @@ have a single readiness match:
 ```rust
 match ctx.assets.readiness(self.stage)? {
     AssetReadiness::Loading => {}
-    AssetReadiness::Ready(stage) => {
-        // Copy the values needed to build game/renderer state.
-        self.spawn_stage(&stage)?;
+    AssetReadiness::Ready(stage) if self.scene.is_none() => {
+        // Copy what construction needs, then end the readiness borrow.
+        let setup = stage.setup.clone();
+        self.scene = Some(self.spawn_stage(setup)?);
     }
+    AssetReadiness::Ready(_) => {}
     AssetReadiness::Failed(error) => return Err(anyhow::anyhow!(error.to_string())),
 }
 ```
@@ -78,6 +80,11 @@ match ctx.assets.readiness(self.stage)? {
 Use strict readiness when timing or pure-data dependencies matter. Do not poll
 an image before creating a sprite just because it is asynchronous; the pending
 resource path already handles that case.
+
+Materialize ready data once. A game-owned `Option`, screen enum, or preparation
+state should transition from requested to active and retain the resources that
+must later be destroyed. Re-running construction on every ready frame would
+duplicate layers, items, or playback.
 
 `BinaryAsset` is different: `take_binary` moves out its bytes once. All copied
 aliases refer to the same one-shot payload.
@@ -88,6 +95,12 @@ Paths are virtual, host-owned, and root-relative to game content. Use `/` as the
 separator. Absolute filesystem paths, URLs, backslashes, empty components, and
 parent traversal are rejected. A custom loader uses `LoadDeps` for root or
 parent-relative dependencies rather than opening platform files itself.
+
+The host maps that virtual root to its environment. A launcher can mount a
+directory, a web shell can choose a URL prefix, and another host can provide
+packaged or frontend-mediated bytes. Game code and loaders keep the same path
+vocabulary. If a content format has search rules, resolve candidates in helper
+code but keep every candidate inside the mounted root.
 
 ## Custom Loaders
 
@@ -100,6 +113,12 @@ Dependencies can complete out of order. Store their handles in the parsed asset
 and decide on the game thread when enough data is ready to construct retained
 resources. [Custom Asset Pipelines](/advanced/custom-asset-pipelines/) walks
 through that pattern.
+
+For large archives, split parsing, dependency requests, and resource
+materialization into explicit phases. A parsed archive can be ready before all
+images/audio are installed, and a screen can become usable incrementally. Avoid
+turning “load everything” into one frame of palette conversion, font creation,
+texture upload, or mesh allocation.
 
 **Next:** [Resource Lifetime](/concepts/resource-lifetime/) explains who owns
 the central entries and what copying or dropping a handle does. Study

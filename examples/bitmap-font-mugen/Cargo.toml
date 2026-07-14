@@ -20,6 +20,7 @@ engine = { path = "../../crates/engine" }
 name = "Bitmap Font MUGEN"
 description = "Loads a M.U.G.E.N FNT v1 bitmap font through an example-owned custom loader."
 category = "Basics"
+public_docs = false # Format-specific compatibility example; generic docs teach the reusable bitmap-font boundary.
 wasm = true
 native = true
 mobile = false   # The mobile host runner is compile-only for this font-format slice.

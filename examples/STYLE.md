@@ -10,6 +10,7 @@ Before adding examples, read the relevant directory READMEs first: `spec/referen
 - Start Rust example sources with a `//!` one-line summary that matches `package.metadata.example.description`.
 - Treat `cfg` inside example game logic as a smell. Prefer host wrappers, Cargo features, or metadata flags.
 - Record example metadata in the example crate's `Cargo.toml` under `[package.metadata.example]`.
+- Use `public_docs = false` only for a format/product-specific compatibility fixture that should remain in the source tree but not appear in generated generic documentation inventories or the deployed gallery. Include an inline rationale comment.
 - If a host flag is `false`, include a comment explaining why.
 
 ## Metadata Shape
@@ -19,6 +20,7 @@ Before adding examples, read the relevant directory READMEs first: `spec/referen
 name = "Clear Color"
 description = "Clears the output to a fixed color."
 category = "Basics"
+public_docs = true
 wasm = true
 native = false   # Explain why.
 mobile = false   # Explain why.

@@ -47,6 +47,32 @@ Legacy parsers should remain helper-owned and produce `BitmapFontData`:
 while preserving authored colors; text color then multiplies that output. Bitmap
 font page identity does not depend on host output scale.
 
+A helper ultimately builds generic pages and glyphs regardless of its source
+format:
+
+```rust
+let page_id = BitmapFontPageId::new(0);
+let page = BitmapFontPageData::rgba(page_id, uvec2(128, 128), rgba_pixels)?;
+let data = BitmapFontData::builder(
+    BitmapFontMetrics::native_glyph_height_px(8).line_gap_px(2.0),
+)
+.default_advance_px(8.0)
+.space_advance_px(4.0)
+.page(page)
+.glyph(
+    BitmapGlyph::new('A')
+        .page(page_id)
+        .source_rect(BitmapGlyphRect::xywh(0, 0, 8, 8)?)
+        .advance_px(8.0),
+)
+.build()?;
+let font = ctx.renderer.create_bitmap_font(data)?;
+```
+
+Real loaders repeat the glyph step from parsed metadata and can provide multiple
+RGBA or indexed pages. Keep the readiness borrow narrow, then create the `Font`
+once and retain its handle like a TTF font.
+
 Creating the framework font validates missing pages, rectangle bounds, finite
 metrics, duplicate glyphs, image dimensions, and backend texture caps. Keep file
 format quirks in the loader/helper rather than weakening these generic checks.
@@ -62,6 +88,6 @@ The current layout does not support shaping, fallback fonts, locale-aware line
 breaking, rich text, LCD/subpixel phases, or MSDF. Those require explicit future
 framework/helper plans rather than undocumented assumptions.
 
-Compare [Text HUD](/examples/text-hud/) and
-[Bitmap Font MUGEN](/examples/bitmap-font-mugen/) to see both paths use the same
-retained text API.
+Study [Text HUD](/examples/text-hud/) for the TTF path. A bitmap-font helper feeds
+the same retained text API after translating its authored pages and metrics; see
+[Content-Driven Games](/advanced/content-driven-games/) for the broader pattern.

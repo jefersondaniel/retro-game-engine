@@ -83,6 +83,17 @@ ctx.renderer.update_sprite(
 No sprite is destroyed or recreated. Position, z, blend, and other state remain
 unchanged because mutations are patches.
 
+The framework deliberately does not own an animation timeline. A helper can
+store frame duration, loop points, playback direction, offsets, flips, blend,
+events, and collision metadata in pure game data. Advance that helper from your
+simulation clock and apply a mutation only when the visible frame or transform
+changes. This keeps authored animation semantics testable without coupling them
+to a renderer backend.
+
+For fixed-step games, advance animation in integer simulation ticks and use
+presentation interpolation only for transforms that should move smoothly.
+Never feed interpolated sprite state back into collision or authoritative rules.
+
 Destroying an atlas cascades through its regions and dependent items. Destroy a
 single region when only that frame should become invalid.
 

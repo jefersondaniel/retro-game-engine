@@ -10,9 +10,8 @@ canvas, event loop, graphics context, loading pump, and audio device. The
 `Game` trait is the boundary between them.
 
 This separation is what makes one game module portable. `engine::run!(MyGame)`
-selects the available host seam; game code never implements a host adapter.
-Native and wasm execute the lifecycle today. Mobile and libretro currently
-provide provisional compile-only stubs and do not call `new` or `frame`.
+selects the host seam at compile time; game code never implements a host adapter
+or branches on platform APIs.
 
 ## Lifecycle Order
 
@@ -83,8 +82,8 @@ Use `?` on renderer and audio calls so failures remain visible.
 Framework resources keep CPU mirrors so ordinary images, text, and geometry are
 reset-safe without game-side recreation. Most games therefore leave
 `on_graphics_reset` at its default and override it only for extra graphics state
-owned outside those resources. Real browser context-loss event integration
-remains future host work.
+owned outside those resources. Treat reset as a host event whose stable meaning
+is “backend resources may have been rebuilt,” not as a platform-specific API.
 
 ## What The Framework Does Not Schedule
 
@@ -92,6 +91,11 @@ There is one variable-cadence `frame` callback. The framework does not add a
 fixed update, deterministic simulation, replay, rollback, or save-state hook.
 Games that need a fixed simulation step implement an accumulator in game/helper
 code while keeping rendering in `frame`.
+
+The callback can run zero, one, or many simulation steps depending on your
+policy. If an input edge arrives on a frame that performs no simulation step,
+latch it until the next step rather than discarding it. The complete pattern is
+documented in [Time And Simulation](/advanced/time-and-simulation/).
 
 **Next:** [FrameContext](/concepts/frame-context/) explains every service and
 piece of data passed to the frame callback. The

@@ -55,6 +55,13 @@ portable and bounded. Capability validation can reduce that limit for a host.
 Texture installation and backend upload are separate. A resource can be ready
 in the framework but upload lazily when first drawn or after reset.
 
+Indexed palette variants expand to RGBA CPU mirrors. Many source frames times
+many independent palettes can therefore dominate memory before draw-call count
+becomes a problem. Cache immutable variants, materialize them by screen/scene
+scope, and unload them with their owner. Retained meshes also keep geometry that
+must be extracted and uploaded; prefer a few reusable meshes over rebuilding
+deformed geometry every frame when a transform or UV mutation is sufficient.
+
 ## Measure With RenderStats
 
 Compare a representative frame's extracted primitive count with batches and draw
@@ -73,6 +80,11 @@ fully compacted drawable-only span. Retained mesh extraction still allocates
 owned vertex/index vectors per mesh. General per-frame upload budgets, paced
 context-reset rebuilds, ring/fence policies, and non-contiguous state reordering
 remain backlog work.
+
+Large content transitions should measure installation separately from steady
+state. Record first-use texture uploads, glyph page creation, palette conversion,
+and reset rebuilds so a fast warmed scene does not hide a disruptive loading
+spike.
 
 Profile the visible runtime before designing around these limits. Start with
 [Mesh Basics](/examples/mesh-basics/) and [Text HUD](/examples/text-hud/) while

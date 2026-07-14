@@ -29,16 +29,21 @@ pub fn run() -> Result<(), String> {
     match command.as_str() {
         "generate" => {
             let outputs = render::render_outputs(&root, &model)?;
+            validate::validate_generated_outputs_avoid_mugen_terms(&outputs)?;
+            let orphans = fs_ops::orphan_example_pages(&root, &outputs)?;
+            validate::validate_surviving_public_docs_avoid_mugen_terms(&root, &outputs, &orphans)?;
             fs_ops::write_outputs(&root, &outputs)?;
+            validate::validate_public_docs_avoid_mugen_terms(&root)?;
             Ok(())
         }
         "check" => {
             let outputs = render::render_outputs(&root, &model)?;
             fs_ops::check_outputs(&root, &outputs)?;
-            validate::validate_required_docs(&root)
+            validate::validate_required_docs(&root)?;
+            validate::validate_public_docs_avoid_mugen_terms(&root)
         }
         "list-wasm" => {
-            for example in model.examples.iter().filter(|example| example.hosts.wasm) {
+            for example in model.public_examples().filter(|example| example.hosts.wasm) {
                 println!("{}", example.package);
             }
             Ok(())

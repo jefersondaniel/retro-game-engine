@@ -43,35 +43,29 @@ synchronous libretro pump. Therefore loader outputs and dependency data carry
 `Send + 'static` (and `Sync` when shared) bounds even if one host currently runs
 them synchronously. Backend-native handles never cross this boundary.
 
-## Host Differences You Must Respect
+## Environment Policies You Must Respect
 
-- Browser audio needs a user gesture; pre-unlock play is suppressed.
-- Browser focus/visibility transitions release held input and can reset `dt`.
-- Native filesystem loading and browser URL fetch still use the same virtual
-  root path strings.
+- Some hosts gate audio, input, storage, or focus behind user interaction and
+  lifecycle policy.
+- Focus/suspension transitions can release held input and reset elapsed time.
+- Directory reads, URL fetches, packaged assets, and frontend VFS access still
+  use the same virtual root path strings.
 - Physical output scale is host policy; game layout remains logical.
 - Framework CPU mirrors make ordinary resources reset-safe;
-  `on_graphics_reset` is for extra game-owned state. Real browser context-loss
-  events are not integrated yet.
+  `on_graphics_reset` is for extra game-owned state.
 - Host effects are requests, not identical operating-system guarantees.
 
 These differences belong in gameplay policy only when they are observable
 portable facts. For example, a game can show “press a button to enable audio”
 without importing browser APIs.
 
-## Verification Language
+## Keep Capability Checks Out Of Game Logic
 
-Use precise status words:
-
-- **tested**: behavior ran and was observed on the target;
-- **checked**: code/API seam compiled or a static invariant passed;
-- **not available**: required device/toolchain/runtime was unavailable;
-- **deferred**: an approved plan intentionally postponed the surface;
-- **not run**: verification was possible but was not performed.
-
-Native and wasm have runnable host implementations today; record actual observed
-test evidence per release/environment. Mobile and libretro have compile/API
-seams only, so do not turn that into a runtime-support badge.
+Runtime availability changes as hosts mature. Do not encode a temporary support
+matrix into game state or docs examples. Depend on the stable `Game` contract,
+keep host packaging separate, and record environment-specific verification in
+release reports. If a game truly needs an optional capability, expose a portable
+policy/state seam rather than branching on a target name.
 
 ## Packaging Checklist
 
@@ -79,9 +73,9 @@ seams only, so do not turn that into a runtime-support badge.
 2. Import the public facade, not internal framework/host crates.
 3. Keep host wrappers thin and free of gameplay state.
 4. Keep generated JS/wasm/binaries outside source control.
-5. Check native/wasm and available mobile/libretro targets after API changes.
-6. Record compile proof separately from visible/audible runtime proof.
+5. Check every configured host target after API changes.
+6. Record API compilation separately from visible, audible, and input runtime evidence.
 
-See [Host Targets](/concepts/host-targets/) for today's capability matrix and
-[Future Host Packaging](/advanced/future-host-packaging/) for concrete source
-and artifact boundaries.
+See [Host Contract](/concepts/host-targets/) for stable responsibilities and
+[Host Integration](/advanced/host-integration/) for content roots, source, and
+artifact boundaries.

@@ -96,11 +96,13 @@ non-empty. It is captured by the original `play` call. A later `set_params`
 cannot add, replace, or clear that region. Streamed browser media supports
 whole-file looping but not the same precise region semantics.
 
-## Runtime Support And Cleanup
+## Backend Policy And Cleanup
 
-Native desktop and wasm are audible today. Native uses the desktop audio device;
-wasm uses WebAudio/browser media after gesture unlock. Mobile and libretro remain
-compile seams.
+Hosts may implement audio through a software mixer, an audio graph, streamed
+media, or another environment service. `GameConfig::audio` defines the format
+software mixers consume; graph backends may adapt to their device format. Games
+should not branch on backend type or use playback completion timing as
+authoritative simulation input.
 
 `Audio::unload_sound` is idempotent and tears down backend state plus queued or
 active playbacks for that sound. Use `sound_status` for the full

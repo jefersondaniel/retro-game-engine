@@ -15,6 +15,14 @@ pub struct CoverageRow {
 pub fn rows() -> &'static [CoverageRow] {
     &[
         CoverageRow {
+            guide: "guide §1-§2",
+            feature: "Engine ownership model and data flow",
+            page: "/concepts/engine-model/",
+            example: "clear-color",
+            snippet: "minimal-game::game",
+            status: "compiled snippet + prose/API checked",
+        },
+        CoverageRow {
             guide: "guide §1, §6 Core Game trait",
             feature: "Game lifecycle and engine::run!",
             page: "/concepts/game-lifecycle/",
@@ -106,9 +114,9 @@ pub fn rows() -> &'static [CoverageRow] {
             guide: "guide §3.10",
             feature: "Text, TTF, bitmap fonts",
             page: "/concepts/text-fonts/",
-            example: "text-hud, bitmap-font-mugen",
-            snippet: "example source",
-            status: "prose/API + source example checked",
+            example: "concept docs",
+            snippet: "illustrative",
+            status: "prose/API checked",
         },
         CoverageRow {
             guide: "guide §3.11, §6 Audio",
@@ -140,7 +148,7 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/concepts/host-targets/",
             example: "all examples",
             snippet: "minimal-game::game",
-            status: "compiled snippet + runtime matrix checked",
+            status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
             guide: "guide §2, §6 Renderer",
@@ -151,7 +159,7 @@ pub fn rows() -> &'static [CoverageRow] {
             status: "prose/API + source example checked",
         },
         CoverageRow {
-            guide: "guide §6 Loaders, Appendix A",
+            guide: "guide §6 Loaders",
             feature: "Custom asset pipelines",
             page: "/advanced/custom-asset-pipelines/",
             example: "custom-loader-atlas",
@@ -159,12 +167,28 @@ pub fn rows() -> &'static [CoverageRow] {
             status: "prose/API + source example checked",
         },
         CoverageRow {
-            guide: "guide Appendix A",
-            feature: "M.U.G.E.N-inspired workflows",
-            page: "/advanced/mugen-workflows/",
-            example: "bitmap-font-mugen",
+            guide: "guide §1, §3, §6",
+            feature: "Content-driven game architecture",
+            page: "/advanced/content-driven-games/",
+            example: "custom-loader-atlas, palette-sprite, platform-scene",
             snippet: "example source",
             status: "prose/API + source example checked",
+        },
+        CoverageRow {
+            guide: "guide §1 Frame pacing",
+            feature: "Game-owned fixed steps and input buffering",
+            page: "/advanced/time-and-simulation/",
+            example: "platform-scene",
+            snippet: "illustrative",
+            status: "prose/API checked",
+        },
+        CoverageRow {
+            guide: "guide §1 Resource lifetime, §3.12",
+            feature: "State snapshots and live-resource reconstruction",
+            page: "/advanced/state-snapshots/",
+            example: "concept docs",
+            snippet: "illustrative",
+            status: "prose/API checked",
         },
         CoverageRow {
             guide: "guide §3.11",
@@ -178,7 +202,7 @@ pub fn rows() -> &'static [CoverageRow] {
             guide: "guide §3.10",
             feature: "Advanced text guidance",
             page: "/advanced/advanced-text/",
-            example: "text-hud, bitmap-font-mugen",
+            example: "text-hud",
             snippet: "example source",
             status: "prose/API + source example checked",
         },
@@ -188,15 +212,15 @@ pub fn rows() -> &'static [CoverageRow] {
             page: "/advanced/portability/",
             example: "all examples",
             snippet: "minimal-game::game",
-            status: "compiled snippet + runtime matrix checked",
+            status: "compiled snippet + prose/API checked",
         },
         CoverageRow {
             guide: "guide Appendix B",
-            feature: "Future host-runner packaging boundaries",
-            page: "/advanced/future-host-packaging/",
+            feature: "Host integration and packaging boundaries",
+            page: "/advanced/host-integration/",
             example: "host target docs",
             snippet: "illustrative",
-            status: "prose/API + runtime matrix checked",
+            status: "prose/API checked",
         },
     ]
 }

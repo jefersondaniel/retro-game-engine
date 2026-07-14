@@ -92,6 +92,7 @@ error only when a UI needs to expose loading failure; ordinary pending text can
 simply wait to draw.
 
 **Next:** [Audio](/concepts/audio/) completes the main game-facing services.
-Study [Text HUD](/examples/text-hud/) for TTF options and
-[Bitmap Font MUGEN](/examples/bitmap-font-mugen/) for a helper-owned legacy
-loader.
+Study [Text HUD](/examples/text-hud/) for TTF options. For bitmap content, write
+a helper-owned loader that converts authored pages and metrics into validated
+`BitmapFontData`; [Content-Driven Games](/advanced/content-driven-games/)
+explains that translation boundary.

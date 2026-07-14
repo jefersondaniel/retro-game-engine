@@ -1,68 +1,70 @@
 +++
-title = "Host Targets"
+title = "Host Contract"
 weight = 30
 +++
 
-## One API, Different Hosts
+## One Game, Different Environments
 
-Game code implements `Game` against `engine::prelude::*`. A host runner supplies
-the platform event loop, output surface, input sampling, loading transport,
-graphics backend, and audio output. The internal `HostAdapter` seam is not a
+Game code implements `Game` against `engine::prelude::*`. A host runner connects
+that contract to an environment: it owns frame delivery, output surfaces, input
+sampling, content transport, graphics/audio backends, lifecycle events, and
+packaging. The internal `HostAdapter` seam is framework infrastructure, not a
 game-author trait.
 
-`engine::run!(MyGame)` selects the host at compile time:
+`engine::run!(MyGame)` selects the host entry at compile time. The shared game
+module must not contain target `cfg` branches or import host crates. Platform
+launchers, manifests, HTML, frontend metadata, and deployment scripts wrap the
+same game rather than fork it.
 
-- desktop builds use the native runner when the package's `native` feature
-  enables `engine/native`;
-- `wasm32-unknown-unknown` builds export the browser start function;
-- Android/iOS targets select a provisional mobile compile stub;
-- the `libretro` feature selects provisional exported stub symbols.
+## What Every Host Must Provide
 
-The mobile/libretro branches currently select compile stubs and call
-`Game::config()` at most; they do not construct the game, run frames, present
-output, or provide a packageable production ABI.
+A conforming host performs the same conceptual sequence:
 
-The shared `Game` source must not contain target `cfg` branches or import
-`engine-native`, `engine-wasm`, `engine-mobile`, or `engine-libretro`.
+1. read `Game::config()` and register `Game::loaders()`;
+2. construct renderer, assets, audio, and input services;
+3. call `Game::new` once;
+4. sample devices and settle loading between frames;
+5. call `Game::frame` with logical input and elapsed time;
+6. present retained output and apply `HostEffect` requests;
+7. rebuild backend resources after graphics reset while preserving CPU mirrors.
 
-## Current Runtime Matrix
+The transport mechanics can differ without changing game code. A host may fetch
+bytes, read a mounted directory, query packaged assets, or use a frontend VFS.
+The game still requests normalized virtual paths through `Assets`.
 
-| Capability | Native | Wasm | Mobile | Libretro |
-|---|---|---|---|---|
-| Shared `Game` API compiles | Checked | Checked | Checked when target is installed | Checked seam |
-| Visible rendering | Implemented | Implemented | Not implemented | Not implemented |
-| Asset transport | Filesystem | Browser fetch | Compile seam | Compile seam |
-| Keyboard/pointer | Implemented | Implemented | Not implemented | Not implemented |
-| Standard controllers | Implemented | Implemented | Not implemented | Not implemented |
-| Audible output | Implemented | Implemented after browser unlock | Not implemented | Not implemented |
+## Stable Game-Facing Invariants
 
-“Compiles” means the public contract remains portable. It does not mean a host
-has a visible, audible, packaged runtime. Example badges intentionally mark
-mobile and libretro unavailable until that proof exists.
+- Positions, clips, pointer coordinates, and viewport dimensions use logical
+  game space rather than physical pixels.
+- Player controls and actions use portable engine vocabulary rather than raw
+  device codes.
+- Loader outputs are pure Rust values; backend-native handles stay in the host.
+- `Renderer` and `Audio` are synchronous game-thread services and are not
+  `Send`/`Sync` gameplay objects.
+- Host effects express intent. A title, resize, quit, or error-report request is
+  applied according to the host environment.
+- Graphics reset does not require ordinary retained resources to be recreated.
 
-## What Hosts Normalize
+## Host Policy Without Platform Branches
 
-Hosts translate their own event APIs into immutable `SampledInputs`, map output
-coordinates into the renderer's logical viewport, drive the load pump between
-frames, and apply `HostEffect` requests. Backend-native handles remain inside
-host crates.
-
-The browser additionally owns canvas focus, visibility resets, device-pixel
-ratio, and WebAudio gesture unlock. Games still see logical coordinates,
-portable buttons, and direct `Audio` calls.
+Some environments require focus, permission, gesture, suspension, or content
+mount policy. A game can react to portable observations, such as a sound not
+starting or a pointer being outside logical content, without importing platform
+APIs. Product-specific shell UI can explain environment requirements while the
+game remains portable.
 
 ## Thin Packaging
 
-A native launcher can be only:
+A desktop-style launcher can be only:
 
 ```rust
 engine::run!(my_game::MyGame);
 ```
 
-The library contains the shared implementation and another `run!` invocation
-for library-style exports. Generated wasm-bindgen JavaScript and `.wasm` files
-are build/deployment artifacts, not game source.
+Library-style hosts export from the same crate. Generated JavaScript, wasm,
+native binaries, application packages, and frontend bundles are artifacts, not
+alternate game implementations.
 
-**Next:** [Input](/concepts/input/) shows the portable control vocabulary.
-See [Portability Guidance](/advanced/portability/) for a detailed checklist and
-[Future Host Packaging](/advanced/future-host-packaging/) for artifact boundaries.
+**Next:** [Input](/concepts/input/) shows how hosts normalize devices into one
+snapshot. [Host Integration](/advanced/host-integration/) covers content roots,
+custom hosts, packaging, and verification boundaries in depth.

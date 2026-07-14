@@ -12,19 +12,18 @@ cargo run -p docs-generator -- generate
 
 Small examples that introduce one engine concept at a time.
 
-Example | Description | Web | Native | Mobile | Libretro
---- | --- | --- | --- | --- | ---
-[`bitmap-font-mugen`](./bitmap-font-mugen) | Loads a M.U.G.E.N FNT v1 bitmap font through an example-owned custom loader. | Yes | Yes | No (The mobile host runner is compile-only for this font-format slice.) | No (The libretro host runner is compile-only for this font-format slice.)
-[`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms. | Yes | Yes | No (The mobile host runner is compile-only in the current roadmap.) | No (The libretro host runner is compile-only in the current roadmap.)
-[`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo. | Yes | Yes | No (The mobile host runner is compile-only in plan 0002.) | No (The libretro host runner is compile-only in plan 0002.)
-[`clear-color`](./clear-color) | Clears the output to a fixed color. | Yes | Yes | No (The mobile host runner is compile-only in plan 0001.) | No (The libretro host runner is compile-only in plan 0001.)
-[`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader. | Yes | Yes | No (The mobile host runner is compile-only for this loading slice.) | No (The libretro host runner is compile-only for this loading slice.)
-[`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping. | Yes | Yes | No (The mobile host runner is compile-only in plan 0021.) | No (The libretro host runner is compile-only in plan 0021.)
-[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources. | Yes | Yes | No (The mobile host runner is compile-only in plan 0013.02.) | No (The libretro host runner is compile-only in plan 0013.02.)
-[`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes. | Yes | Yes | No (The mobile host runner is compile-only in plan 0013.01.) | No (The libretro host runner is compile-only in plan 0013.01.)
-[`platform-scene`](./platform-scene) | Shows layers, resident and streamed audio controls, and a fixed HUD. | Yes | Yes | No (The mobile host runner is compile-only in plan 0002.) | No (The libretro host runner is compile-only in plan 0002.)
-[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet. | Yes | Yes | No (The mobile host runner is compile-only in plan 0005.) | No (The libretro host runner is compile-only in plan 0005.)
-[`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font. | Yes | Yes | No (The mobile host runner is compile-only in plan 0006.) | No (The libretro host runner is compile-only in plan 0006.)
+Example | Description
+--- | ---
+[`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms.
+[`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo.
+[`clear-color`](./clear-color) | Clears the output to a fixed color.
+[`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader.
+[`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping.
+[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources.
+[`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes.
+[`platform-scene`](./platform-scene) | Shows layers, resident and streamed audio controls, and a fixed HUD.
+[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.
+[`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font.
 
 Native examples run through an explicit Cargo feature. Each native launcher is a thin wrapper that calls the same public `engine::run!(ExampleGame)` macro as library-style targets:
 
@@ -32,7 +31,7 @@ Native examples run through an explicit Cargo feature. Each native launcher is a
 cargo run -p clear-color --features native
 ```
 
-Every current native launch opens the desktop OS audio device during startup, including silent examples. If no compatible default output device is available, native startup reports that as a host error rather than falling back to a silent backend.
+If startup fails before a window appears, inspect the reported host error rather than treating a successful compile as visible runtime proof.
 
 For maintainer smoke coverage, run:
 

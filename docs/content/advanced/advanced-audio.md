@@ -38,10 +38,11 @@ sample-accurate start API. Resident data consumes memory proportional to decoded
 duration. Streamed media keeps long compressed sources memory-bounded but
 follows host media capabilities and has fewer precise controls.
 
-Wasm can route supported encoded/resident content through WebAudio and streamed
-browser media through media elements. Native supports audible PCM/resident
-WAV/OGG and memory-bounded streamed MP3 byte sources. Mobile/libretro currently
-have no audible runtime.
+Graph backends can route resident content through decoded buffers and long
+sources through environment media elements. Software-mixer backends consume PCM
+and may implement bounded streaming. Treat precise loop regions, pan, pitch, and
+streaming as capability/policy questions; choose a conservative content path for
+behavior that must be consistent across hosts.
 
 ## Intro-To-Loop Playback
 
@@ -76,6 +77,19 @@ Use groups for ownership domains such as one character's voice lines or a screen
 of UI sounds. `stop_group` keeps the group available; `destroy_group` stops it
 and invalidates the group ID.
 
+## Build Channel Policy In A Helper
+
+Some games need authored channel numbers, priority replacement, per-entity voice
+ownership, or “only one cue of this class” rules. Store a table from your domain
+channel key to `PlaybackHandle`. Before starting a new cue, compare priorities
+and stop/replace the previous handle according to game rules. Use
+`AudioGroupId` for bulk lifetime, not as a substitute for that policy.
+
+Do not make simulation depend on when a backend reports playback completion.
+Authoritative cue decisions happen on a game tick; playback is a side effect.
+If a snapshot is restored, rebuild long-lived audio deliberately and suppress
+historical one-shots.
+
 ## Browser Unlock
 
 The browser requires a user gesture before reliable audible output. The host
@@ -83,7 +97,8 @@ reports unlock state through console diagnostics but does not add engine-owned
 UI or a game-facing callback. Present an instruction in your own screen when
 audio is important, then trigger playback from/after configured input.
 
-Future work includes seek, fades/crossfades, completion callbacks,
-initial-paused constructors, broader streaming codecs/sources, browser
-automation, and mobile/libretro output. [Platform Scene](/examples/platform-scene/)
-is the current integrated proof for resident and streamed controls.
+The public API does not currently include seek, fades/crossfades, completion
+callbacks, or initial-paused constructors. Build channel priority, replacement,
+and cue semantics in helper code over `PlaybackHandle` and `AudioGroupId` rather
+than relying on backend completion order. [Platform Scene](/examples/platform-scene/)
+demonstrates resident and streamed controls.
