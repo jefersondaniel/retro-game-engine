@@ -9,6 +9,8 @@ generate_feeds = false
 smart_punctuation = true
 
 [markdown.highlighting]
+error_on_missing_language = true
+style = "inline"
 theme = "catppuccin-mocha"
 
 [extra]

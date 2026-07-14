@@ -1,5 +1,6 @@
 +++
 title = "Examples"
+template = "index.html"
 sort_by = "title"
 +++
 

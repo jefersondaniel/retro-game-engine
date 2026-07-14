@@ -22,7 +22,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: taiki-e/install-action@v2
         with:
-          tool: zola
+          tool: zola@0.22.1
       - run: ./scripts/check_docs.sh
       - run: cargo check --workspace
       - run: cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator

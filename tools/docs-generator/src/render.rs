@@ -84,7 +84,9 @@ fn render_examples_readme(model: &WorkspaceModel) -> String {
 
 fn render_examples_index(model: &WorkspaceModel) -> String {
     let mut out = String::new();
-    out.push_str("+++\ntitle = \"Examples\"\nsort_by = \"title\"\n+++\n\n");
+    out.push_str(
+        "+++\ntitle = \"Examples\"\ntemplate = \"index.html\"\nsort_by = \"title\"\n+++\n\n",
+    );
     out.push_str("Runnable examples use the same platform-neutral game crates from the workspace. The gallery pages show host support, local commands, browser notes, and syntax-highlighted source copied from the real example files.\n\n");
     out.push_str("## Suggested Learning Path\n\n");
     out.push_str("1. [`Clear Color`](/examples/clear-color/) - lifecycle, configuration, and the smallest visible result.\n");

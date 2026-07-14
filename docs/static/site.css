@@ -1,12 +1,13 @@
 :root {
-  color-scheme: light dark;
-  --bg: #f8fafc;
-  --fg: #15202b;
-  --muted: #52616f;
-  --line: #d8dee6;
-  --accent: #156b5f;
-  --panel: #ffffff;
-  --code: #101820;
+  color-scheme: dark;
+  --bg: #11111b;
+  --fg: #cdd6f4;
+  --muted: #a6adc8;
+  --line: #313244;
+  --accent: #89b4fa;
+  --panel: #181825;
+  --code: #0b0b12;
+  --inline-code: #313244;
 }
 
 * {
@@ -127,12 +128,37 @@ nav a {
 .doc pre {
   overflow-x: auto;
   padding: 16px;
+  border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--code);
+  color: var(--fg);
 }
 
 .doc code {
   font-size: 0.92em;
+}
+
+.doc :not(pre) > code {
+  padding: 0.12em 0.32em;
+  border-radius: 4px;
+  background: var(--inline-code);
+  color: var(--fg);
+}
+
+.giallo-l {
+  display: inline-block;
+  min-height: 1lh;
+  width: 100%;
+}
+
+.giallo-ln {
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 0.4em;
+  padding: 0.4em;
+  opacity: 0.8;
+  text-align: right;
+  user-select: none;
 }
 
 .runner-frame,
