@@ -256,12 +256,12 @@ pub fn lower_blend(mode: BlendMode) -> BlendCommand {
             constant: BlendConstant::ZERO,
             source_scale: SourceScale::ONE,
         },
-        BlendMode::AlphaSrcDst { src, dst } => weighted(src, dst, SrcAlpha),
-        BlendMode::AddSrcDst { src, dst } => weighted(src, dst, One),
+        BlendMode::AlphaSrcDst { src, dst } => weighted(src, dst, SrcAlpha, false),
+        BlendMode::AddSrcDst { src, dst } => weighted(src, dst, One, true),
     }
 }
 
-fn weighted(src: u8, dst: u8, src_rgb: BlendFactor) -> BlendCommand {
+fn weighted(src: u8, dst: u8, src_rgb: BlendFactor, scale_source_rgb: bool) -> BlendCommand {
     let srcw = src as f32 / 255.0;
     let dstw = dst as f32 / 255.0;
     BlendCommand {
@@ -279,7 +279,7 @@ fn weighted(src: u8, dst: u8, src_rgb: BlendFactor) -> BlendCommand {
             a: dstw,
         },
         source_scale: SourceScale {
-            rgb: srcw,
+            rgb: if scale_source_rgb { srcw } else { 1.0 },
             alpha: srcw,
         },
     }

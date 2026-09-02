@@ -221,9 +221,9 @@ mod tests {
     }
 
     #[test]
-    fn source_scale_is_shared_weight_value() {
+    fn source_scale_preserves_weighted_alpha_semantics() {
         let scale = engine_gl::lower_blend(BlendMode::alpha_src_dst_u8(128, 64)).source_scale;
-        assert!((scale.rgb - 128.0 / 255.0).abs() < 0.0001);
+        assert_eq!(scale.rgb, 1.0);
         assert!((scale.alpha - 128.0 / 255.0).abs() < 0.0001);
     }
 

@@ -320,11 +320,22 @@ fn all_blend_modes_lower_to_semantic_values() {
     assert_eq!(weighted_alpha.src_rgb, BlendFactor::SrcAlpha);
     assert_eq!(weighted_alpha.dst_rgb, BlendFactor::ConstantAlpha);
     assert!((weighted_alpha.constant.a - 64.0 / 255.0).abs() < 0.0001);
-    assert!((weighted_alpha.source_scale.rgb - 128.0 / 255.0).abs() < 0.0001);
+    assert_eq!(weighted_alpha.source_scale.rgb, 1.0);
+    assert!((weighted_alpha.source_scale.alpha - 128.0 / 255.0).abs() < 0.0001);
+
+    let source_rgb = 0.8;
+    let source_alpha = 0.5;
+    let shader_rgb = source_rgb * weighted_alpha.source_scale.rgb;
+    let shader_alpha = source_alpha * weighted_alpha.source_scale.alpha;
+    let fixed_function_source = shader_rgb * shader_alpha;
+    let expected_source = source_rgb * source_alpha * (128.0 / 255.0);
+    assert!((fixed_function_source - expected_source).abs() < 0.0001);
 
     let weighted_add = crate::lower_blend(BlendMode::add_src_dst_u8(200, 55));
     assert_eq!(weighted_add.src_rgb, BlendFactor::One);
     assert!((weighted_add.constant.a - 55.0 / 255.0).abs() < 0.0001);
+    assert!((weighted_add.source_scale.rgb - 200.0 / 255.0).abs() < 0.0001);
+    assert!((weighted_add.source_scale.alpha - 200.0 / 255.0).abs() < 0.0001);
 }
 
 #[test]
