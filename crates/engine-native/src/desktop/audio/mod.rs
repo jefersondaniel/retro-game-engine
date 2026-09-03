@@ -5,6 +5,7 @@
 //! implement the `AudioBackend` seam for desktop.
 
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 
 use engine_core::{
     AudioBackend, AudioConfig, BackendInstall, BackendPlay, BackendPlaybackEvent,
@@ -77,11 +78,14 @@ impl NativeAudioBackend {
         backend_id
     }
 
-    fn install_streamed_mp3(&mut self, sound_id: u64, bytes: Vec<u8>) -> BackendSoundId {
+    fn install_streamed_mp3(&mut self, sound_id: u64, bytes: Arc<[u8]>) -> BackendSoundId {
         let backend_id = BackendSoundId::new(sound_id);
         self.sounds.insert(
             backend_id,
-            NativeSound::StreamedMp3(StreamedSound::mp3(bytes)),
+            NativeSound::StreamedMp3(StreamedSound::mp3(
+                bytes,
+                self.output.diagnostics_recorder(),
+            )),
         );
         backend_id
     }
@@ -428,7 +432,7 @@ mod tests {
             .install_sound(
                 9,
                 &SoundPayload::Streamed {
-                    source: StreamedAudioSource::Bytes(bytes.to_vec()),
+                    source: StreamedAudioSource::Bytes(Arc::from(&bytes[..])),
                     mime: "audio/mpeg",
                 },
             )
@@ -458,6 +462,43 @@ mod tests {
         }
 
         panic!("streamed MP3 backend path did not reach fake output callback");
+    }
+
+    #[test]
+    fn streamed_mp3_install_shares_payload_bytes() {
+        let config = AudioConfig {
+            sample_rate: 48_000,
+            channels: 2,
+        };
+        let (mut backend, _output_consumer) = NativeAudioBackend::new_for_test(config, 512);
+        let payload = decode_sound_data(
+            "examples/assets/komiku-poupi-adventures/adventure.mp3",
+            include_bytes!("../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3")
+                .to_vec(),
+        )
+        .expect("MP3 fixture should route")
+        .payload;
+        let payload_bytes = match &payload {
+            SoundPayload::Streamed {
+                source: StreamedAudioSource::Bytes(bytes),
+                ..
+            } => bytes,
+            _ => panic!("long MP3 should route to streamed bytes"),
+        };
+        assert_eq!(Arc::strong_count(payload_bytes), 1);
+
+        let BackendInstall::Ready(sound_id) = backend
+            .install_sound(14, &payload)
+            .expect("streamed MP3 should install")
+        else {
+            panic!("streamed MP3 should install synchronously");
+        };
+        let Some(NativeSound::StreamedMp3(installed)) = backend.sounds.get(&sound_id) else {
+            panic!("streamed MP3 should retain native stream state");
+        };
+
+        assert!(installed.shares_bytes_with(payload_bytes));
+        assert_eq!(Arc::strong_count(payload_bytes), 2);
     }
 
     #[test]

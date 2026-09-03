@@ -121,6 +121,12 @@ impl NativeAudioOutput {
         }
     }
 
+    pub(super) fn diagnostics_recorder(&self) -> NativeAudioDiagnosticsRecorder {
+        NativeAudioDiagnosticsRecorder {
+            diagnostics: Arc::clone(&self.diagnostics),
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn drain_for_test<T>(&self, output: &mut [T], consumer: &mut ringbuf::HeapCons<i16>)
     where
@@ -372,6 +378,24 @@ pub(crate) struct NativeAudioDiagnosticsReader {
 impl NativeAudioDiagnosticsReader {
     pub(crate) fn snapshot(&self) -> NativeAudioDiagnostics {
         self.diagnostics.snapshot()
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct NativeAudioDiagnosticsRecorder {
+    diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
+}
+
+impl NativeAudioDiagnosticsRecorder {
+    pub(super) fn record_stream_error(&self, error: impl std::fmt::Display) {
+        record_stream_error(&self.diagnostics, error);
+    }
+
+    #[cfg(test)]
+    pub(super) fn reader(&self) -> NativeAudioDiagnosticsReader {
+        NativeAudioDiagnosticsReader {
+            diagnostics: Arc::clone(&self.diagnostics),
+        }
     }
 }
 

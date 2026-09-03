@@ -550,7 +550,7 @@ fn create_streamed_sound(
             diagnostics,
         },
         StreamedAudioSource::Bytes(bytes) => {
-            let url = create_blob_url(bytes, mime)?;
+            let url = create_blob_url(bytes.as_ref(), mime)?;
             WebStreamedSound {
                 url: url.clone(),
                 object_url: Some(url),

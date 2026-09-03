@@ -24,19 +24,24 @@ use symphonia::core::meta::MetadataOptions;
 
 use super::super::diagnostics::join_worker_with_warning;
 use super::mixer::{mix_sample, stereo_gains, MixFormat};
+use super::output::NativeAudioDiagnosticsRecorder;
 
 const STREAM_CHANNEL_CAPACITY: usize = 4;
 const COMPACT_THRESHOLD_FRAMES: usize = 4096;
 
 pub(super) struct StreamedSound {
     bytes: Arc<[u8]>,
+    diagnostics: NativeAudioDiagnosticsRecorder,
 }
 
 impl StreamedSound {
-    pub(super) fn mp3(bytes: Vec<u8>) -> Self {
-        Self {
-            bytes: Arc::<[u8]>::from(bytes),
-        }
+    pub(super) fn mp3(bytes: Arc<[u8]>, diagnostics: NativeAudioDiagnosticsRecorder) -> Self {
+        Self { bytes, diagnostics }
+    }
+
+    #[cfg(test)]
+    pub(super) fn shares_bytes_with(&self, bytes: &Arc<[u8]>) -> bool {
+        Arc::ptr_eq(&self.bytes, bytes)
     }
 
     pub(super) fn play(
@@ -44,7 +49,12 @@ impl StreamedSound {
         sound_id: BackendSoundId,
         params: PlayParams,
     ) -> anyhow::Result<StreamedPlayback> {
-        StreamedPlayback::new(sound_id, self.bytes.clone(), params)
+        StreamedPlayback::new(
+            sound_id,
+            self.bytes.clone(),
+            params,
+            self.diagnostics.clone(),
+        )
     }
 }
 
@@ -64,14 +74,19 @@ pub(super) struct StreamedPlayback {
 }
 
 impl StreamedPlayback {
-    fn new(sound_id: BackendSoundId, bytes: Arc<[u8]>, params: PlayParams) -> anyhow::Result<Self> {
+    fn new(
+        sound_id: BackendSoundId,
+        bytes: Arc<[u8]>,
+        params: PlayParams,
+        diagnostics: NativeAudioDiagnosticsRecorder,
+    ) -> anyhow::Result<Self> {
         let loop_flag = Arc::new(AtomicBool::new(params.looping));
         let (sender, receiver) = mpsc::sync_channel(STREAM_CHANNEL_CAPACITY);
         let worker_loop_flag = loop_flag.clone();
         let worker = ThreadBuilder::new()
             .name("engine-native-audio-mp3-stream-worker".to_owned())
             .spawn(move || {
-                run_mp3_stream_worker(bytes, worker_loop_flag, sender);
+                run_mp3_stream_worker(bytes, worker_loop_flag, sender, diagnostics);
             })
             .map_err(|error| {
                 anyhow::anyhow!("native streamed MP3 worker failed to start: {error}")
@@ -274,6 +289,7 @@ fn run_mp3_stream_worker(
     bytes: Arc<[u8]>,
     loop_flag: Arc<AtomicBool>,
     sender: SyncSender<StreamMessage>,
+    diagnostics: NativeAudioDiagnosticsRecorder,
 ) {
     loop {
         match stream_mp3_once(bytes.clone(), &sender) {
@@ -288,6 +304,7 @@ fn run_mp3_stream_worker(
             }
             Ok(StreamOnceOutcome::OutputDisconnected) => return,
             Err(error) => {
+                diagnostics.record_stream_error(&error);
                 if sender
                     .send(StreamMessage::Error(error.to_string()))
                     .is_err()
@@ -369,7 +386,11 @@ fn stream_mp3_once(
                     return Ok(StreamOnceOutcome::OutputDisconnected);
                 }
             }
-            Err(SymphoniaError::DecodeError(_)) => continue,
+            Err(SymphoniaError::DecodeError(error)) => {
+                return Err(anyhow::anyhow!(
+                    "failed to decode streamed MP3 packet: {error}"
+                ))
+            }
             Err(SymphoniaError::ResetRequired) => {
                 anyhow::bail!("streamed MP3 decoder reset is not supported in native audio")
             }
@@ -397,7 +418,10 @@ mod tests {
     fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
         let bytes =
             include_bytes!("../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
-        let sound = StreamedSound::mp3(bytes.to_vec());
+        let sound = StreamedSound::mp3(
+            Arc::from(&bytes[..]),
+            NativeAudioDiagnosticsRecorder::default(),
+        );
         let format = MixFormat {
             sample_rate: 48_000,
             channels: 2,
@@ -432,6 +456,58 @@ mod tests {
 
         assert_eq!(outcome, StreamOnceOutcome::OutputDisconnected);
         Ok(())
+    }
+
+    #[test]
+    fn streamed_corruption_surfaces_as_worker_diagnostic() {
+        let mut bytes = valid_vbr_equivalent_mp3();
+        let corrupt_frame = 500;
+        assert!(corrupt_frame * 576 > 8_000 * 30);
+        let corrupt_offset =
+            HIGH_BITRATE_FRAME_BYTES + (corrupt_frame - 1) * LOW_BITRATE_FRAME.len();
+        let (prefix_sender, _prefix_receiver) = mpsc::sync_channel(corrupt_frame);
+        let prefix_outcome =
+            stream_mp3_once(Arc::<[u8]>::from(&bytes[..corrupt_offset]), &prefix_sender)
+                .expect("all complete frames before the post-budget corruption should decode");
+        assert_eq!(prefix_outcome, StreamOnceOutcome::EndOfFile);
+
+        bytes[corrupt_offset + 4..corrupt_offset + LOW_BITRATE_FRAME.len()].fill(0xff);
+        let routed = engine_core::decode_sound_data("post-boundary-corruption.mp3", bytes)
+            .expect("post-boundary corruption should not require full validation before routing");
+        let engine_core::SoundPayload::Streamed {
+            source: engine_core::StreamedAudioSource::Bytes(bytes),
+            mime: "audio/mpeg",
+        } = routed.payload
+        else {
+            panic!("over-budget MP3 with post-boundary corruption should route to streaming");
+        };
+        let diagnostics = NativeAudioDiagnosticsRecorder::default();
+        let reader = diagnostics.reader();
+        let sound = StreamedSound::mp3(bytes, diagnostics);
+        let mut playback = sound
+            .play(BackendSoundId::new(2), PlayParams::default())
+            .expect("stream worker should start");
+        let format = MixFormat {
+            sample_rate: 8_000,
+            channels: 1,
+        };
+        let mut output = vec![0; 4_096];
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let worker_error = loop {
+            playback.mix_into(&mut output, format);
+            if let Some(error) = playback.failed.as_deref() {
+                break error.to_owned();
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "post-boundary MP3 corruption did not reach the streamed playback"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+
+        assert!(worker_error.contains("failed to decode streamed MP3 packet"));
+        assert_eq!(reader.snapshot().stream_errors, 1);
     }
 
     #[test]
@@ -477,5 +553,30 @@ mod tests {
         assert_eq!(output, vec![50, 60, 0, 0]);
         assert_eq!(playback.position_frames, 0.0);
         assert!(playback.source_samples.is_empty());
+    }
+
+    const HIGH_BITRATE_FRAME_BYTES: usize = 1_440;
+    const VBR_EQUIVALENT_FRAME_COUNT: usize = 562;
+    const LOW_BITRATE_FRAME: [u8; 72] = [
+        0xff, 0xe3, 0x18, 0xc4, 0x00, 0x0b, 0xb0, 0x02, 0xc5, 0xb9, 0x43, 0x00, 0x02, 0x40, 0xb8,
+        0x00, 0x03, 0x70, 0x01, 0xf0, 0x7c, 0x1f, 0xc4, 0x10, 0x7c, 0x1f, 0x04, 0x01, 0x08, 0x63,
+        0x07, 0xcf, 0xe2, 0x00, 0xc7, 0xff, 0xff, 0xff, 0xff, 0xd1, 0xef, 0xe8, 0xc1, 0x00, 0x40,
+        0x1f, 0x07, 0xc1, 0xf0, 0x7c, 0x1c, 0x04, 0x01, 0x00, 0x40, 0x10, 0x07, 0xc1, 0xf0, 0x7d,
+        0x08, 0x40, 0x84, 0x0f, 0xb3, 0x5a, 0x4e, 0x66, 0xe3, 0xff, 0xf1, 0xff,
+    ];
+
+    fn valid_vbr_equivalent_mp3() -> Vec<u8> {
+        let mut high_bitrate_frame = vec![0; HIGH_BITRATE_FRAME_BYTES];
+        high_bitrate_frame[..LOW_BITRATE_FRAME.len()].copy_from_slice(&LOW_BITRATE_FRAME);
+        high_bitrate_frame[2] = 0xe8;
+
+        let mut bytes = Vec::with_capacity(
+            HIGH_BITRATE_FRAME_BYTES + (VBR_EQUIVALENT_FRAME_COUNT - 1) * LOW_BITRATE_FRAME.len(),
+        );
+        bytes.extend_from_slice(&high_bitrate_frame);
+        for _ in 1..VBR_EQUIVALENT_FRAME_COUNT {
+            bytes.extend_from_slice(&LOW_BITRATE_FRAME);
+        }
+        bytes
     }
 }

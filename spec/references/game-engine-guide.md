@@ -636,11 +636,16 @@ pub enum SoundPayload {
     Encoded { bytes: Vec<u8>, mime: &'static str },
     /// Streamed encoded audio. Produced by built-in long compressed music loads;
     /// raw source mechanics are backend-facing and not normal game code.
-    Streamed { /* source + mime */ },
+    Streamed { source: StreamedAudioSource, mime: &'static str },
+}
+
+pub enum StreamedAudioSource {
+    Url(String),
+    Bytes(std::sync::Arc<[u8]>),
 }
 ```
 
-`SoundPayload::Pcm` is the universal resident variant future backends must accept. Direct `Audio::create_sound(SoundPayload::Pcm(...))` returns a `Ready` `Sound` when the active backend supports synchronous PCM install; loaded PCM payloads become `Ready` on the `Audio::prepare` tick that installs them. `SoundPayload::Encoded` exists so a registered loader can skip a redundant decode when the active backend can do better natively (e.g. on wasm, hand OGG bytes straight to `decodeAudioData` instead of decoding to PCM in Rust). `SoundPayload::Streamed` is for compressed music that should avoid full PCM residency; this is implemented today for wasm path-backed MP3 through browser media playback. Game code normally does not construct streamed payloads directly; it calls `ctx.assets.load_audio("level-theme.mp3")` and the loader/backend choose resident vs streamed storage. If the active backend rejects the variant, `create_sound` returns `Err` synchronously; if the variant is accepted but install is async, the `Sound` starts in `Loading` and flips to `Ready` once `Audio::prepare` drains the backend's `poll_installs`.
+`SoundPayload::Pcm` is the universal resident variant future backends must accept. Direct `Audio::create_sound(SoundPayload::Pcm(...))` returns a `Ready` `Sound` when the active backend supports synchronous PCM install; loaded PCM payloads become `Ready` on the `Audio::prepare` tick that installs them. `SoundPayload::Encoded` exists so a registered loader can skip a redundant decode when the active backend can do better natively (e.g. on wasm, hand OGG bytes straight to `decodeAudioData` instead of decoding to PCM in Rust). `SoundPayload::Streamed` is for compressed music that should avoid full PCM residency; byte-backed streams use one immutable `Arc<[u8]>`, so framework state and host backends clone only shared ownership rather than the compressed file. This is implemented today for wasm path-backed MP3 through browser media playback. Game code normally does not construct streamed payloads directly; it calls `ctx.assets.load_audio("level-theme.mp3")` and the loader/backend choose resident vs streamed storage. If the active backend rejects the variant, `create_sound` returns `Err` synchronously; if the variant is accepted but install is async, the `Sound` starts in `Loading` and flips to `Ready` once `Audio::prepare` drains the backend's `poll_installs`.
 
 Built-in audio routing is predictable:
 
@@ -2357,8 +2362,15 @@ pub enum SoundPayload {
     /// "audio/ogg") — backends may sniff bytes.
     Encoded { bytes: Vec<u8>, mime: &'static str },
     /// Streamed encoded audio. Produced by built-in long compressed music loads;
-    /// raw source mechanics are backend-facing and not normal game code.
-    Streamed { /* source + mime */ },
+    /// byte sources share one immutable compressed allocation across framework
+    /// and backend state. Raw source mechanics are not normal game code.
+    Streamed { source: StreamedAudioSource, mime: &'static str },
+}
+
+#[derive(Clone)]
+pub enum StreamedAudioSource {
+    Url(String),
+    Bytes(std::sync::Arc<[u8]>),
 }
 
 pub struct Audio { /* contains Box<dyn AudioBackend> */ }

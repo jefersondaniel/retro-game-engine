@@ -474,7 +474,7 @@ fn audio_smoke_diagnostics(diagnostics: (u64, u64, u64, u64, u64, u64)) -> Audio
 fn audio_smoke_failure(diagnostics: &AudioSmokeDiagnostics) -> Option<String> {
     if diagnostics.stream_errors > 0 {
         return Some(format!(
-            "native audio smoke observed {} runtime stream error(s) from the output callback",
+            "native audio smoke observed {} runtime audio stream error(s)",
             diagnostics.stream_errors
         ));
     }

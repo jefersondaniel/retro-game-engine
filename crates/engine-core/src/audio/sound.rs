@@ -4,7 +4,7 @@
 //! through the owning `Audio` facade. Payloads remain backend-neutral so they
 //! can cross loader channels while backend-native IDs stay in audio sidecars.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use crate::resources::{
     foreign_handle_error, OwnedIndex, ResourceOwnerId, SoundState, StoreHandle,
@@ -230,7 +230,7 @@ impl SoundData {
         }
         Ok(Self {
             payload: SoundPayload::Streamed {
-                source: StreamedAudioSource::Bytes(bytes),
+                source: StreamedAudioSource::Bytes(Arc::<[u8]>::from(bytes)),
                 mime,
             },
         })
@@ -268,7 +268,7 @@ pub enum SoundPayload {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StreamedAudioSource {
     Url(String),
-    Bytes(Vec<u8>),
+    Bytes(Arc<[u8]>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -35,8 +35,10 @@ it may start briefly before pause reaches the backend.
 Resident PCM/decoded sounds support pitch and authored intro-to-loop regions,
 but `play` starts as soon as the backend can accept it; there is no scheduled or
 sample-accurate start API. Resident data consumes memory proportional to decoded
-duration. Streamed media keeps long compressed sources memory-bounded but
-follows host media capabilities and has fewer precise controls.
+duration. Byte-backed streamed media shares one immutable compressed allocation
+between framework and backend state, keeping long sources memory-bounded without
+file-sized install copies; it still follows host media capabilities and has
+fewer precise controls.
 
 Graph backends can route resident content through decoded buffers and long
 sources through environment media elements. Software-mixer backends consume PCM
