@@ -21,7 +21,7 @@ struct TestGame {
     frames: u64,
 }
 
-fn kenney_ttf() -> TtfFontData {
+pub(crate) fn kenney_ttf() -> TtfFontData {
     TtfFontData::from_bytes(include_bytes!(
         "../../../examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf"
     ))

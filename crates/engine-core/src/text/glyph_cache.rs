@@ -56,6 +56,22 @@ impl TtfGlyphCache {
             diagnostics: TtfGlyphCacheDiagnostics::default(),
         }
     }
+
+    /// Drops all rasterized TTF storage after a cached font is removed.
+    ///
+    /// Atlas pages are shared across fonts, so removing one cached font flushes
+    /// every entry and page. Uncached fonts leave the cache untouched. Current
+    /// scale, frame budget counters, and atlas capability remain valid, while page
+    /// identity stays monotonic through the process-wide texture ID allocator.
+    pub(crate) fn invalidate_font(&mut self, font_id: u64) {
+        if !self.entries.keys().any(|key| key.font_id == font_id) {
+            return;
+        }
+        self.entries = HashMap::new();
+        self.pages = HashMap::new();
+        self.previous_scale = None;
+        self.budget.dirty_pages = HashSet::new();
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -504,3 +520,6 @@ fn glyph_fits_atlas(width: u32, height: u32) -> bool {
             .checked_add(GLYPH_PADDING * 2)
             .is_some_and(|padded_height| padded_height <= GLYPH_ATLAS_SIZE)
 }
+
+#[cfg(test)]
+mod tests;

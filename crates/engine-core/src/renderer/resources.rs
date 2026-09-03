@@ -304,6 +304,7 @@ impl Renderer {
             .with_store_mut(|stores| stores.remove_font(font))
             .is_some()
         {
+            self.ttf_glyph_cache.invalidate_font(font.debug_id());
             let before = self.texts.len();
             self.texts.retain(|_, text| text.font != font);
             if self.texts.len() != before {
