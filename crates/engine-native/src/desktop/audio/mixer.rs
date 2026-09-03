@@ -30,11 +30,6 @@ impl ResidentSound {
             frames,
         }
     }
-
-    fn sample(&self, frame: usize, channel: usize) -> i16 {
-        let source_channel = channel.min(self.channels as usize - 1);
-        self.samples[frame * self.channels as usize + source_channel]
-    }
 }
 
 pub(super) struct Playback {
@@ -96,11 +91,13 @@ impl Playback {
             }
 
             for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let sample = if sound.channels == 1 {
-                    sound.sample(source_frame, 0)
-                } else {
-                    sound.sample(source_frame, channel.min(sound.channels as usize - 1))
-                };
+                let sample = remix_sample(
+                    &sound.samples,
+                    source_frame,
+                    sound.channels as usize,
+                    channel,
+                    output_channels,
+                );
                 let gain = if output_channels == 1 {
                     self.params.volume
                 } else if channel == 0 {
@@ -169,6 +166,24 @@ pub(super) fn stereo_gains(params: PlayParams) -> (f32, f32) {
     (params.volume * left, params.volume * right)
 }
 
+pub(super) fn remix_sample(
+    samples: &[i16],
+    source_frame: usize,
+    source_channels: usize,
+    output_channel: usize,
+    output_channels: usize,
+) -> i16 {
+    let frame_start = source_frame * source_channels;
+    if source_channels == 2 && output_channels == 1 {
+        let left = samples[frame_start];
+        let right = samples[frame_start + 1];
+        return ((left as i32 + right as i32) / 2) as i16;
+    }
+
+    let source_channel = output_channel.min(source_channels - 1);
+    samples[frame_start + source_channel]
+}
+
 pub(super) fn mix_sample(current: i16, incoming: i16, gain: f32) -> i16 {
     let mixed = current as i32 + (incoming as f32 * gain).round() as i32;
     mixed.clamp(i16::MIN as i32, i16::MAX as i32) as i16
@@ -177,6 +192,33 @@ pub(super) fn mix_sample(current: i16, incoming: i16, gain: f32) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_to_mono_helper_averages_both_channels_and_truncates_toward_zero() {
+        let samples = [0, 20_000, -20_000, 19_999];
+
+        assert_eq!(remix_sample(&samples, 0, 2, 0, 1), 10_000);
+        assert_eq!(remix_sample(&samples, 1, 2, 0, 1), 0);
+    }
+
+    #[test]
+    fn resident_stereo_to_mono_averages_both_channels() -> anyhow::Result<()> {
+        let format = MixFormat {
+            sample_rate: 48_000,
+            channels: 1,
+        };
+        let sound = ResidentSound::from_pcm(DecodedPcm::new(
+            48_000,
+            2,
+            vec![0, 20_000, -20_000, 19_999],
+        )?);
+        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default());
+        let mut output = vec![0; 3];
+
+        assert!(playback.mix_into(&mut output, &sound, format));
+        assert_eq!(output, vec![10_000, 0, 0]);
+        Ok(())
+    }
 
     #[test]
     fn mixer_reports_finished_one_shot() -> anyhow::Result<()> {

@@ -23,7 +23,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
 use super::super::diagnostics::join_worker_with_warning;
-use super::mixer::{mix_sample, stereo_gains, MixFormat};
+use super::mixer::{mix_sample, remix_sample, stereo_gains, MixFormat};
 use super::output::NativeAudioDiagnosticsRecorder;
 
 const STREAM_CHANNEL_CAPACITY: usize = 4;
@@ -180,7 +180,13 @@ impl StreamedPlayback {
             }
 
             for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let sample = self.sample(source_frame, channel, source_channels as usize);
+                let sample = remix_sample(
+                    &self.source_samples,
+                    source_frame,
+                    source_channels as usize,
+                    channel,
+                    output_channels,
+                );
                 let gain = if output_channels == 1 {
                     self.params.volume
                 } else if channel == 0 {
@@ -238,11 +244,6 @@ impl StreamedPlayback {
     fn available_frames(&self) -> usize {
         let channels = self.source_channels.unwrap_or(1) as usize;
         self.source_samples.len() / channels
-    }
-
-    fn sample(&self, frame: usize, channel: usize, source_channels: usize) -> i16 {
-        let source_channel = channel.min(source_channels - 1);
-        self.source_samples[frame * source_channels + source_channel]
     }
 
     fn compact_consumed_frames(&mut self, source_channels: usize) {
@@ -528,6 +529,23 @@ mod tests {
         assert!(!playback.mix_into(&mut output, format));
         assert_eq!(output[0], 0);
         assert_eq!(output[1], 500);
+    }
+
+    #[test]
+    fn streamed_stereo_to_mono_averages_both_channels() {
+        let format = MixFormat {
+            sample_rate: 48_000,
+            channels: 1,
+        };
+        let mut playback =
+            StreamedPlayback::new_for_test(BackendSoundId::new(1), PlayParams::default());
+        playback.source_sample_rate = Some(48_000);
+        playback.source_channels = Some(2);
+        playback.source_samples = vec![0, 20_000, -20_000, 19_999];
+        let mut output = vec![0; 3];
+
+        assert!(playback.mix_into(&mut output, format));
+        assert_eq!(output, vec![10_000, 0, 0]);
     }
 
     #[test]
