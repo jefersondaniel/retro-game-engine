@@ -9,6 +9,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
 use crate::loading::{normalize_root_path, LoadDependencyRequester};
+use crate::resources::{foreign_facade_error, FontState, ImageState, ResourceOwner, SoundState};
 use crate::{
     Asset, AssetKind, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BoxedLoader,
     CompletedLoad, CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels, LoadRequestRx,
@@ -18,15 +19,20 @@ use crate::{
 
 mod request;
 
-use request::{AssetLoadShared, BuiltInDependencyReservation, PendingImageReadiness};
+use request::{
+    AssetLoadShared, BuiltInDependencyReservation, PendingImageReadiness, PendingRendererHandle,
+};
 
 pub struct Assets {
+    owner: ResourceOwner,
     shared: Arc<AssetLoadShared>,
     request_rx: Option<LoadRequestRx>,
     completion_tx: CompletedLoadTx,
     completion_rx: Receiver<CompletedLoad>,
-    reservation_rx: Receiver<BuiltInDependencyReservation>,
+    reservation_rx: Option<Receiver<BuiltInDependencyReservation>>,
 }
+
+pub(crate) const MAX_DEPENDENCY_RESERVATIONS_PER_PREPARE: usize = 64;
 
 impl std::fmt::Debug for Assets {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -35,17 +41,19 @@ impl std::fmt::Debug for Assets {
 }
 
 impl Assets {
-    pub fn new() -> Self {
+    pub(crate) fn from_owner(owner: ResourceOwner) -> Result<Self> {
         let (request_tx, request_rx) = mpsc::channel();
         let (completion_tx, completion_rx) = mpsc::channel();
-        let (reservation_tx, reservation_rx) = mpsc::channel();
-        Self {
-            shared: Arc::new(AssetLoadShared::new(request_tx, reservation_tx)),
+        let (reservation_tx, reservation_rx) =
+            mpsc::sync_channel(MAX_DEPENDENCY_RESERVATIONS_PER_PREPARE);
+        Ok(Self {
+            shared: Arc::new(AssetLoadShared::new(request_tx, reservation_tx, owner.id())),
+            owner,
             request_rx: Some(request_rx),
             completion_tx,
             completion_rx,
-            reservation_rx,
-        }
+            reservation_rx: Some(reservation_rx),
+        })
     }
 
     pub fn register_loader<L: Loader>(&mut self, loader: L) -> Result<()> {
@@ -94,10 +102,15 @@ impl Assets {
 
     pub fn load_image(&mut self, path: &str) -> Image {
         match normalize_root_path(path) {
-            Ok(path) => self.shared.load_image_root(&path),
+            Ok(path) => self.shared.load_image_root(&self.owner, &path),
             Err(error) => {
-                let image = Image::loading();
-                image.set_failed(error.to_string());
+                let image = self
+                    .owner
+                    .with_store_mut(|stores| stores.insert_loading_image());
+                self.owner.with_store_mut(|stores| {
+                    *stores.image_mut(image).expect("new image") =
+                        ImageState::Failed(error.to_string());
+                });
                 image
             }
         }
@@ -105,10 +118,15 @@ impl Assets {
 
     pub fn load_audio(&mut self, path: &str) -> Sound {
         match normalize_root_path(path) {
-            Ok(path) => self.shared.load_audio_root(&path),
+            Ok(path) => self.shared.load_audio_root(&self.owner, &path),
             Err(error) => {
-                let sound = Sound::loading();
-                sound.set_failed(error.to_string());
+                let sound = self
+                    .owner
+                    .with_store_mut(|stores| stores.insert_loading_sound());
+                self.owner.with_store_mut(|stores| {
+                    *stores.sound_mut(sound).expect("new sound") =
+                        SoundState::Failed(error.to_string());
+                });
                 sound
             }
         }
@@ -116,10 +134,15 @@ impl Assets {
 
     pub fn load_ttf(&mut self, path: &str) -> Font {
         match normalize_root_path(path) {
-            Ok(path) => self.shared.load_ttf_root(&path),
+            Ok(path) => self.shared.load_ttf_root(&self.owner, &path),
             Err(error) => {
-                let font = Font::loading();
-                font.set_failed(error.to_string());
+                let font = self
+                    .owner
+                    .with_store_mut(|stores| stores.insert_loading_font());
+                self.owner.with_store_mut(|stores| {
+                    *stores.font_mut(font).expect("new font") =
+                        FontState::Failed(error.to_string());
+                });
                 font
             }
         }
@@ -183,14 +206,20 @@ impl Assets {
     }
 
     fn prepare_dependency_reservations(&mut self) {
-        loop {
-            match self.reservation_rx.try_recv() {
+        let Some(reservation_rx) = self.reservation_rx.as_ref() else {
+            return;
+        };
+        for _ in 0..MAX_DEPENDENCY_RESERVATIONS_PER_PREPARE {
+            match reservation_rx.try_recv() {
                 Ok(reservation) => {
-                    let result = self.shared.resolve_builtin_dependency_on_owner(
-                        &reservation.parent_path,
-                        reservation.path,
-                        reservation.kind,
-                    );
+                    let result = self.owner.with_store_mut(|stores| {
+                        self.shared.resolve_builtin_dependency_on_owner(
+                            stores,
+                            &reservation.parent_path,
+                            reservation.path,
+                            reservation.kind,
+                        )
+                    });
                     let _ = reservation.response_tx.send(result);
                 }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => return,
@@ -213,21 +242,33 @@ impl Assets {
 
     fn settle_image(&self, id: u64, data: ImageData) {
         if let Some(image) = self.shared.take_image_for_request(id) {
-            image.set_installing(data);
+            self.owner.with_store_mut(|stores| {
+                if let Some(state) = stores.image_mut(image) {
+                    *state = ImageState::Installing(data);
+                }
+            });
             self.shared.push_pending_image_install(image);
         }
     }
 
     fn settle_sound(&self, id: u64, data: SoundData) {
         if let Some(sound) = self.shared.take_sound_for_request(id) {
-            sound.set_installing(data);
+            self.owner.with_store_mut(|stores| {
+                if let Some(state) = stores.sound_mut(sound) {
+                    *state = SoundState::Installing(data);
+                }
+            });
             self.shared.push_pending_sound_install(sound);
         }
     }
 
     fn settle_font(&self, id: u64, data: TtfFontData) {
         if let Some(font) = self.shared.take_font_for_request(id) {
-            font.set_installing(data);
+            self.owner.with_store_mut(|stores| {
+                if let Some(state) = stores.font_mut(font) {
+                    *state = FontState::Installing(crate::FontPayload::Ttf(data));
+                }
+            });
             self.shared.push_pending_font_install(font);
         }
     }
@@ -249,15 +290,27 @@ impl Assets {
 
     fn settle_failed(&self, id: u64, error: std::sync::Arc<anyhow::Error>) {
         if let Some(image) = self.shared.take_image_for_request(id) {
-            image.set_failed(error.to_string());
+            self.owner.with_store_mut(|stores| {
+                if let Some(state) = stores.image_mut(image) {
+                    *state = ImageState::Failed(error.to_string());
+                }
+            });
             self.shared.push_pending_image_failure(image);
         }
         if let Some(sound) = self.shared.take_sound_for_request(id) {
-            sound.set_failed(error.to_string());
+            self.owner.with_store_mut(|stores| {
+                if let Some(state) = stores.sound_mut(sound) {
+                    *state = SoundState::Failed(error.to_string());
+                }
+            });
             self.shared.push_pending_sound_failure(sound);
         }
         if let Some(font) = self.shared.take_font_for_request(id) {
-            font.set_failed(error.to_string());
+            self.owner.with_store_mut(|stores| {
+                if let Some(state) = stores.font_mut(font) {
+                    *state = FontState::Failed(error.to_string());
+                }
+            });
         }
         if let Some(request) = self.shared.take_generic_for_request(id) {
             self.shared.set_generic_failed_key(request.key, error);
@@ -266,15 +319,40 @@ impl Assets {
 
     #[doc(hidden)]
     pub fn prepare_audio(&mut self, audio: &mut Audio) -> Result<()> {
+        if !self.owner.same_runtime(audio.owner()) {
+            return match self.shared.pending_audio_handle() {
+                Some(sound) => Err(foreign_facade_error(
+                    crate::HandleKind::Sound,
+                    sound.debug_id(),
+                    "Assets",
+                    "Audio",
+                )),
+                None => Ok(()),
+            };
+        }
         for sound in self.shared.take_pending_sound_installs() {
-            if let Some(data) = sound.take_installing() {
+            let data = self.owner.with_store_mut(|stores| {
+                let state = stores.sound_mut(sound)?;
+                match std::mem::replace(state, SoundState::Loading) {
+                    SoundState::Installing(data) => Some(data),
+                    other => {
+                        *state = other;
+                        None
+                    }
+                }
+            });
+            if let Some(data) = data {
                 if let Err(error) = audio.install_sound(sound, data) {
                     audio.fail_sound(sound, error.to_string());
                 }
             }
         }
         for sound in self.shared.take_pending_sound_failures() {
-            if let Some(error) = sound.error() {
+            let error = self.owner.with_store(|stores| match stores.sound(sound) {
+                Some(SoundState::Failed(error)) => Some(error.clone()),
+                _ => None,
+            });
+            if let Some(error) = error {
                 audio.fail_sound(sound, error);
             }
         }
@@ -283,13 +361,44 @@ impl Assets {
 
     #[doc(hidden)]
     pub fn prepare_renderer(&mut self, renderer: &mut Renderer) -> Result<()> {
+        if !self.owner.same_runtime(renderer.owner()) {
+            return match self.shared.pending_renderer_handle() {
+                Some(PendingRendererHandle::Image(image)) => Err(foreign_facade_error(
+                    crate::HandleKind::Image,
+                    image.debug_id(),
+                    "Assets",
+                    "Renderer",
+                )),
+                Some(PendingRendererHandle::Font(font)) => Err(foreign_facade_error(
+                    crate::HandleKind::Font,
+                    font.debug_id(),
+                    "Assets",
+                    "Renderer",
+                )),
+                None => Ok(()),
+            };
+        }
         renderer.begin_image_install_batch();
         for readiness in self.shared.take_pending_image_readiness() {
             match readiness {
                 PendingImageReadiness::Install(image) => {
-                    if let Some(data) = image.take_installing() {
+                    let data = self.owner.with_store_mut(|stores| {
+                        let state = stores.image_mut(image)?;
+                        match std::mem::replace(state, ImageState::Loading) {
+                            ImageState::Installing(data) => Some(data),
+                            other => {
+                                *state = other;
+                                None
+                            }
+                        }
+                    });
+                    if let Some(data) = data {
                         if let Err(error) = renderer.install_image(image, data) {
-                            image.set_failed(error.to_string());
+                            self.owner.with_store_mut(|stores| {
+                                if let Some(state) = stores.image_mut(image) {
+                                    *state = ImageState::Failed(error.to_string());
+                                }
+                            });
                         }
                     }
                     renderer.validate_atlas_regions_for_image(image);
@@ -300,7 +409,17 @@ impl Assets {
             }
         }
         for font in self.shared.take_pending_font_installs() {
-            if let Some(data) = font.take_installing() {
+            let data = self.owner.with_store_mut(|stores| {
+                let state = stores.font_mut(font)?;
+                match std::mem::replace(state, FontState::Loading) {
+                    FontState::Installing(payload) => Some(payload),
+                    other => {
+                        *state = other;
+                        None
+                    }
+                }
+            });
+            if let Some(data) = data {
                 renderer.install_font(&font, data)?;
             }
         }
@@ -311,10 +430,16 @@ impl Assets {
     pub(crate) fn built_in_request_counts(&self) -> (usize, usize, usize) {
         self.shared.built_in_request_counts()
     }
+
+    #[cfg(test)]
+    pub(crate) fn reservation_send_count(&self) -> usize {
+        self.shared.reservation_send_count()
+    }
 }
 
-impl Default for Assets {
-    fn default() -> Self {
-        Self::new()
+impl Drop for Assets {
+    fn drop(&mut self) {
+        self.shared.close();
+        self.reservation_rx.take();
     }
 }

@@ -5,8 +5,10 @@
 //! not be root/prelude API. Individual seams are doc-hidden from ordinary
 //! game-facing examples.
 
+use crate::resources::ResourceOwner;
 use crate::{
-    FrameContext, Game, RenderPrimitive, Renderer, RendererBackendCaps, Result, SampledInputs,
+    Assets, Audio, AudioBackend, AudioConfig, FrameContext, Game, RenderPrimitive, Renderer,
+    RendererBackendCaps, RendererConfig, Result, SampledInputs,
 };
 
 #[doc(hidden)]
@@ -14,6 +16,136 @@ pub use crate::renderer::RendererOutputContext;
 
 #[doc(hidden)]
 pub mod controller;
+
+/// One-shot host composition for the three runtime facades.
+///
+/// A builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,
+/// so built-in handles can move between those facades without becoming foreign.
+/// Each part can be taken once; failed construction leaves that slot available.
+/// Ordinary game code receives the parts through [`FrameContext`] and does not
+/// construct them.
+///
+/// The facades are deliberately game-thread-only:
+///
+/// ```compile_fail
+/// use engine_core::{host::RuntimeBuilder, RendererConfig};
+/// fn assert_send<T: Send>() {}
+/// let mut runtime = RuntimeBuilder::new().unwrap();
+/// let _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();
+/// assert_send::<engine_core::Renderer>();
+/// ```
+///
+/// ```compile_fail
+/// use engine_core::host::RuntimeBuilder;
+/// fn assert_send<T: Send>() {}
+/// let mut runtime = RuntimeBuilder::new().unwrap();
+/// let _assets = runtime.take_assets().unwrap();
+/// assert_send::<engine_core::Assets>();
+/// ```
+///
+/// ```compile_fail
+/// use engine_core::{host::RuntimeBuilder, AudioConfig};
+/// fn assert_send<T: Send>() {}
+/// let mut runtime = RuntimeBuilder::new().unwrap();
+/// let _audio = runtime.take_audio(AudioConfig::default()).unwrap();
+/// assert_send::<engine_core::Audio>();
+/// ```
+pub struct RuntimeBuilder {
+    owner: Option<ResourceOwner>,
+    assets_taken: bool,
+    renderer_taken: bool,
+    audio_taken: bool,
+}
+
+/// A one-shot facade slot owned by [`RuntimeBuilder`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimePart {
+    /// The runtime's asset loading facade.
+    Assets,
+    /// The runtime's retained renderer facade.
+    Renderer,
+    /// The runtime's audio facade, regardless of backend selection.
+    Audio,
+}
+
+/// Returned when a host tries to take the same runtime facade twice.
+#[derive(Debug, thiserror::Error)]
+#[error("runtime {part:?} part was already taken")]
+pub struct RuntimePartAlreadyTaken {
+    /// The facade slot that was already consumed.
+    pub part: RuntimePart,
+}
+
+impl RuntimeBuilder {
+    /// Allocates a fresh, process-unique runtime resource owner.
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            owner: Some(ResourceOwner::new()?),
+            assets_taken: false,
+            renderer_taken: false,
+            audio_taken: false,
+        })
+    }
+
+    /// Takes the sole asset facade for this runtime.
+    pub fn take_assets(&mut self) -> Result<Assets> {
+        self.ensure_available(self.assets_taken, RuntimePart::Assets)?;
+        let assets = Assets::from_owner(self.owner().clone())?;
+        self.assets_taken = true;
+        self.release_owner_if_complete();
+        Ok(assets)
+    }
+
+    /// Takes the sole renderer facade for this runtime.
+    pub fn take_renderer(&mut self, config: RendererConfig) -> Result<Renderer> {
+        self.ensure_available(self.renderer_taken, RuntimePart::Renderer)?;
+        let renderer = Renderer::from_owner(self.owner().clone(), config)?;
+        self.renderer_taken = true;
+        self.release_owner_if_complete();
+        Ok(renderer)
+    }
+
+    /// Takes the sole audio facade with the framework's silent backend.
+    pub fn take_audio(&mut self, config: AudioConfig) -> Result<Audio> {
+        self.ensure_available(self.audio_taken, RuntimePart::Audio)?;
+        let audio = Audio::from_owner(self.owner().clone(), config)?;
+        self.audio_taken = true;
+        self.release_owner_if_complete();
+        Ok(audio)
+    }
+
+    /// Takes the sole audio facade with a host-provided backend.
+    pub fn take_audio_with_backend(
+        &mut self,
+        config: AudioConfig,
+        backend: Box<dyn AudioBackend>,
+    ) -> Result<Audio> {
+        self.ensure_available(self.audio_taken, RuntimePart::Audio)?;
+        let audio = Audio::from_owner_with_backend(self.owner().clone(), config, backend)?;
+        self.audio_taken = true;
+        self.release_owner_if_complete();
+        Ok(audio)
+    }
+
+    fn ensure_available(&self, taken: bool, part: RuntimePart) -> Result<()> {
+        if taken {
+            return Err(RuntimePartAlreadyTaken { part }.into());
+        }
+        Ok(())
+    }
+
+    fn owner(&self) -> &ResourceOwner {
+        self.owner
+            .as_ref()
+            .expect("runtime owner remains available until all parts are taken")
+    }
+
+    fn release_owner_if_complete(&mut self) {
+        if self.assets_taken && self.renderer_taken && self.audio_taken {
+            self.owner = None;
+        }
+    }
+}
 
 #[doc(hidden)]
 pub fn refresh_renderer_backend_caps_for_reset(

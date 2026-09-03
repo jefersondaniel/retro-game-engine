@@ -3,9 +3,9 @@
 use std::{io::Read, thread};
 
 use crate::{
-    decode_load_request, decode_load_request_with_deps, Asset, AssetKind, AssetPath,
-    AssetReadiness, Assets, BinaryAssetTaken, BoxedLoader, CompletedLoad, ImageData, LoadDeps,
-    LoadedAsset, Loader, ResourceStatus, SoundData, StaleHandle, StreamPayload,
+    decode_load_request, decode_load_request_with_deps, host, test_assets, Asset, AssetKind,
+    AssetPath, AssetReadiness, BinaryAssetTaken, BoxedLoader, CompletedLoad, ImageData, LoadDeps,
+    LoadedAsset, Loader, RendererConfig, ResourceStatus, SoundData, StaleHandle, StreamPayload,
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -67,14 +67,14 @@ impl Loader for DepLoader {
 
 #[test]
 fn load_channels_are_one_shot() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assert!(assets.load_channels().is_some());
     assert!(assets.load_channels().is_none());
 }
 
 #[test]
 fn built_in_loads_are_deduplicated_by_path_and_kind() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     let channels = assets.load_channels().expect("channels");
     let first_image = assets.load_image("sprite.png");
     let second_image = assets.load_image("sprite.png");
@@ -99,7 +99,7 @@ fn built_in_loads_are_deduplicated_by_path_and_kind() {
 
 #[test]
 fn built_in_loads_with_same_path_are_distinct_by_kind() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     let channels = assets.load_channels().expect("channels");
     let _image = assets.load_image("shared.ttf");
     let _sound = assets.load_audio("shared.ttf");
@@ -114,7 +114,7 @@ fn built_in_loads_with_same_path_are_distinct_by_kind() {
 
 #[test]
 fn settled_built_in_requests_do_not_retain_request_ids() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     let channels = assets.load_channels().expect("channels");
     let _image = assets.load_image("sprite.png");
     let _sound = assets.load_audio("jump.ogg");
@@ -154,7 +154,11 @@ fn settled_built_in_requests_do_not_retain_request_ids() {
 
 #[test]
 fn failed_load_marks_image_failed() {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new().expect("test runtime");
+    let mut assets = runtime.take_assets().expect("test assets");
+    let renderer = runtime
+        .take_renderer(RendererConfig::default())
+        .expect("test renderer");
     let channels = assets.load_channels().expect("channels");
     let image = assets.load_image("missing.png");
     let request = channels.requests.recv().expect("request");
@@ -163,14 +167,21 @@ fn failed_load_marks_image_failed() {
         .send(crate::CompletedLoad::failed(&request, "missing"))
         .expect("completion");
     assets.prepare().expect("prepare");
-    let error = image.resource_error().expect("image should be failed");
+    let error = renderer
+        .image_error(image)
+        .expect("image lookup")
+        .expect("image should be failed");
     assert!(error.contains("missing.png"));
     assert!(error.contains("missing"));
 }
 
 #[test]
 fn invalid_png_completion_marks_image_failed() {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new().expect("test runtime");
+    let mut assets = runtime.take_assets().expect("test assets");
+    let renderer = runtime
+        .take_renderer(RendererConfig::default())
+        .expect("test renderer");
     let channels = assets.load_channels().expect("channels");
     let image = assets.load_image("bad.png");
     let request = channels.requests.recv().expect("request");
@@ -179,15 +190,20 @@ fn invalid_png_completion_marks_image_failed() {
         .send(decode_load_request(&request, b"not a png".to_vec()))
         .expect("completion");
     assets.prepare().expect("prepare");
-    assert!(image
-        .resource_error()
+    assert!(renderer
+        .image_error(image)
+        .expect("image lookup")
         .expect("image should be failed")
         .contains("failed to decode PNG"));
 }
 
 #[test]
 fn unsupported_font_completion_marks_font_failed() {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new().expect("test runtime");
+    let mut assets = runtime.take_assets().expect("test assets");
+    let renderer = runtime
+        .take_renderer(RendererConfig::default())
+        .expect("test renderer");
     let channels = assets.load_channels().expect("channels");
     let font = assets.load_ttf("bad.otf");
     let request = channels.requests.recv().expect("request");
@@ -196,15 +212,16 @@ fn unsupported_font_completion_marks_font_failed() {
         .send(decode_load_request(&request, b"not a ttf".to_vec()))
         .expect("completion");
     assets.prepare().expect("prepare");
-    assert!(font
-        .error()
+    assert!(renderer
+        .font_error(font)
+        .expect("font lookup")
         .expect("font should be failed")
         .contains("unsupported font format"));
 }
 
 #[test]
 fn duplicate_loader_registration_is_rejected() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("first loader");
     let error = assets
         .register_loader(TextLoader)
@@ -214,7 +231,7 @@ fn duplicate_loader_registration_is_rejected() {
 
 #[test]
 fn duplicate_loader_registration_is_atomic() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("first loader");
     assets
         .register_loader(MultiExtensionLoader)
@@ -229,7 +246,7 @@ fn duplicate_loader_registration_is_atomic() {
 
 #[test]
 fn custom_loader_settles_generic_handle() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("loader");
     let channels = assets.load_channels().expect("channels");
     let handle = assets.load::<TestAsset>("examples/assets/test.txt");
@@ -256,7 +273,7 @@ fn custom_loader_settles_generic_handle() {
 
 #[test]
 fn generic_asset_readiness_reports_loading_ready_failed_and_stale() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("loader");
     let channels = assets.load_channels().expect("channels");
     let ready = assets.load::<TestAsset>("examples/assets/ready.txt");
@@ -306,7 +323,7 @@ fn generic_asset_readiness_reports_loading_ready_failed_and_stale() {
 
 #[test]
 fn generic_asset_read_does_not_block_nested_assets_queries() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("loader");
     let channels = assets.load_channels().expect("channels");
     let handle = assets.load::<TestAsset>("examples/assets/ready.txt");
@@ -337,7 +354,7 @@ fn generic_asset_read_does_not_block_nested_assets_queries() {
 
 #[test]
 fn load_deps_resolve_parent_relative_child_requests() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(DepLoader).expect("loader");
     let channels = assets.load_channels().expect("channels");
     let _handle = assets.load::<TestAsset>("examples/assets/parent/main.dep");
@@ -353,7 +370,11 @@ fn load_deps_resolve_parent_relative_child_requests() {
 
 #[test]
 fn worker_dependency_reservations_are_settled_on_assets_owner_thread() {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new().expect("test runtime");
+    let mut assets = runtime.take_assets().expect("test assets");
+    let renderer = runtime
+        .take_renderer(RendererConfig::default())
+        .expect("test renderer");
     let channels = assets.load_channels().expect("channels");
     let requester = assets.dependency_requester();
     let worker = thread::spawn(move || {
@@ -372,12 +393,15 @@ fn worker_dependency_reservations_are_settled_on_assets_owner_thread() {
     let child = channels.requests.try_recv().expect("child request");
     assert_eq!(child.path, "examples/assets/parent/child.png");
     assert_eq!(child.kind, AssetKind::Image);
-    assert!(!image.is_ready_for_render());
+    assert_ne!(
+        renderer.image_status(image).expect("image status"),
+        ResourceStatus::Ready
+    );
 }
 
 #[test]
 fn binary_asset_take_is_one_shot() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     let channels = assets.load_channels().expect("channels");
     let binary = assets.load_binary("examples/assets/blob.bin");
     let request = channels.requests.try_recv().expect("request");
@@ -411,7 +435,7 @@ fn binary_asset_take_is_one_shot() {
 
 #[test]
 fn invalid_binary_path_reports_owner_side_error() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     let binary = assets.load_binary("bad\\path.bin");
     assert_eq!(
         assets.binary_status(binary).expect("binary status"),
@@ -427,7 +451,7 @@ fn invalid_binary_path_reports_owner_side_error() {
 
 #[test]
 fn unloaded_generic_handle_reports_stale() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("loader");
     let handle = assets.load::<TestAsset>("examples/assets/test.txt");
     assets.unload(handle).expect("unload");
@@ -438,10 +462,10 @@ fn unloaded_generic_handle_reports_stale() {
 
 #[test]
 fn generic_handles_are_scoped_to_the_assets_owner() {
-    let mut owner = Assets::new();
+    let mut owner = test_assets();
     owner.register_loader(TextLoader).expect("loader");
     let handle = owner.load::<TestAsset>("examples/assets/test.txt");
-    let mut other_owner = Assets::new();
+    let mut other_owner = test_assets();
     other_owner.register_loader(TextLoader).expect("loader");
     let other_handle = other_owner.load::<TestAsset>("examples/assets/test.txt");
     assert_eq!(handle.debug_id(), other_handle.debug_id());
@@ -456,10 +480,10 @@ fn generic_handles_are_scoped_to_the_assets_owner() {
 
 #[test]
 fn unloading_foreign_generic_handle_does_not_remove_local_alias() {
-    let mut owner = Assets::new();
+    let mut owner = test_assets();
     owner.register_loader(TextLoader).expect("loader");
     let handle = owner.load::<TestAsset>("examples/assets/test.txt");
-    let mut other_owner = Assets::new();
+    let mut other_owner = test_assets();
     other_owner.register_loader(TextLoader).expect("loader");
     let other_handle = other_owner.load::<TestAsset>("examples/assets/test.txt");
     assert_eq!(handle.debug_id(), other_handle.debug_id());
@@ -478,9 +502,9 @@ fn unloading_foreign_generic_handle_does_not_remove_local_alias() {
 
 #[test]
 fn binary_handles_are_scoped_to_the_assets_owner() {
-    let mut owner = Assets::new();
+    let mut owner = test_assets();
     let binary = owner.load_binary("examples/assets/blob.bin");
-    let mut other_owner = Assets::new();
+    let mut other_owner = test_assets();
     let other_binary = other_owner.load_binary("examples/assets/blob.bin");
     assert_eq!(binary.debug_id(), other_binary.debug_id());
 
@@ -493,7 +517,7 @@ fn binary_handles_are_scoped_to_the_assets_owner() {
 
 #[test]
 fn invalid_dependency_path_fails_parent_loader() {
-    let assets = Assets::new();
+    let assets = test_assets();
     let deps = LoadDeps::new(
         "examples/assets/parent/main.dep".to_string(),
         assets.dependency_requester(),
@@ -506,7 +530,7 @@ fn invalid_dependency_path_fails_parent_loader() {
 
 #[test]
 fn dependency_paths_reject_empty_components_and_backslashes() {
-    let assets = Assets::new();
+    let assets = test_assets();
     let deps = LoadDeps::new(
         "examples/assets/parent/main.dep".to_string(),
         assets.dependency_requester(),
@@ -524,7 +548,7 @@ fn dependency_paths_reject_empty_components_and_backslashes() {
 
 #[test]
 fn unloaded_generic_path_reloads_with_fresh_request() {
-    let mut assets = Assets::new();
+    let mut assets = test_assets();
     assets.register_loader(TextLoader).expect("loader");
     let channels = assets.load_channels().expect("channels");
     let first = assets.load::<TestAsset>("examples/assets/reload.txt");

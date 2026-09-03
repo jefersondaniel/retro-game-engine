@@ -37,8 +37,9 @@ fn rgba8_rejects_zero_dimensions_and_overflow() {
 
 #[test]
 fn image_becomes_ready_without_retained_renderer_reference() -> Result<()> {
-    let mut assets = Assets::new();
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     let image = complete_image_load(
         &mut assets,
         &mut renderer,
@@ -54,7 +55,8 @@ fn image_becomes_ready_without_retained_renderer_reference() -> Result<()> {
 
 #[test]
 fn drain_all_image_installs_records_batch_count_and_bytes() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let images = [
         assets.load_image("one.png"),
@@ -73,7 +75,7 @@ fn drain_all_image_installs_records_batch_count_and_bytes() -> Result<()> {
         })?;
     }
 
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     assets.prepare()?;
     assets.prepare_renderer(&mut renderer)?;
 
@@ -87,13 +89,14 @@ fn drain_all_image_installs_records_batch_count_and_bytes() -> Result<()> {
 
 #[test]
 fn installed_image_snapshot_shares_decoded_pixel_backing() -> Result<()> {
-    let mut assets = Assets::new();
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     let data = ImageData::rgba8(2, 2, vec![128; 16])?;
     let decoded_pixels = data.pixels_arc();
     let image = complete_image_load(&mut assets, &mut renderer, "shared.png", data)?;
-    let snapshot = image
-        .ready_snapshot_for_render()
+    let snapshot = renderer
+        .image_ready_snapshot(image)
         .expect("image should be installed");
 
     assert!(Arc::ptr_eq(&decoded_pixels, &snapshot.pixels));
@@ -102,11 +105,12 @@ fn installed_image_snapshot_shares_decoded_pixel_backing() -> Result<()> {
 
 #[test]
 fn pending_region_validates_when_source_image_installs_without_sprite_scan() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let image = assets.load_image("sheet.png");
     let request = channels.requests.recv().expect("request");
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     let atlas = renderer.create_atlas(image)?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
 
@@ -121,17 +125,18 @@ fn pending_region_validates_when_source_image_installs_without_sprite_scan() -> 
     assets.prepare()?;
     assets.prepare_renderer(&mut renderer)?;
 
-    assert!(region.is_ready());
+    assert_eq!(renderer.atlas_region_status(region)?, ResourceStatus::Ready);
     Ok(())
 }
 
 #[test]
 fn failed_source_image_fails_dependent_region_without_sprite_scan() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let image = assets.load_image("missing.png");
     let request = channels.requests.recv().expect("request");
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     let atlas = renderer.create_atlas(image)?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
 
@@ -141,8 +146,13 @@ fn failed_source_image_fails_dependent_region_without_sprite_scan() -> Result<()
     assets.prepare()?;
     assets.prepare_renderer(&mut renderer)?;
 
-    assert!(region.is_failed());
-    let error = region.error().expect("region should fail");
+    assert_eq!(
+        renderer.atlas_region_status(region)?,
+        ResourceStatus::Failed
+    );
+    let error = renderer
+        .atlas_region_error(region)?
+        .expect("region should fail");
     assert!(error.contains("atlas source image failed"));
     assert!(error.contains("missing"));
     Ok(())

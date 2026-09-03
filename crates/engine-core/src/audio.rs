@@ -6,19 +6,14 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::marker::PhantomData;
 use std::ops::Range;
-use std::rc::Rc;
 
-use thunderdome::Index;
-
-use crate::resources::{
-    with_resources, with_resources_mut, InstalledSound, SoundState, StoreHandle,
-};
-use crate::{HandleKind, ResourceStatus, Result, StaleHandle};
+use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner, SoundState};
+use crate::{HandleKind, Result, StaleHandle};
 
 mod backend;
 mod playback;
+mod sound;
 
 use backend::SilentAudioBackend;
 pub use backend::{
@@ -26,6 +21,7 @@ pub use backend::{
     BackendStartGate,
 };
 use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
+pub use sound::{DecodedPcm, Sound, SoundData, SoundPayload, StreamedAudioSource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AudioConfig {
@@ -54,228 +50,29 @@ impl AudioConfig {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Sound {
-    index: Index,
-}
-
-impl Sound {
-    pub(crate) fn loading() -> Self {
-        with_resources_mut(|stores| stores.insert_loading_sound())
-    }
-
-    #[deprecated(note = "use debug_id(); sound identifiers are not stable or persistable")]
-    pub fn id(&self) -> u64 {
-        self.debug_id()
-    }
-
-    pub fn debug_id(self) -> u64 {
-        self.index.to_bits()
-    }
-
-    pub fn is_ready(&self) -> bool {
-        with_resources(|stores| matches!(stores.sound(*self), Some(SoundState::Ready(_))))
-    }
-
-    pub fn is_loading(&self) -> bool {
-        with_resources(|stores| {
-            matches!(
-                stores.sound(*self),
-                Some(SoundState::Loading | SoundState::Installing(_))
-            )
-        })
-    }
-
-    pub fn error(&self) -> Option<String> {
-        with_resources(|stores| match stores.sound(*self) {
-            Some(SoundState::Failed(error)) => Some(error.clone()),
-            Some(SoundState::Loading | SoundState::Installing(_) | SoundState::Ready(_)) | None => {
-                None
-            }
-        })
-    }
-
-    fn backend_id(&self) -> Option<BackendSoundId> {
-        with_resources(|stores| match stores.sound(*self) {
-            Some(SoundState::Ready(installed)) => Some(installed.backend_id),
-            Some(SoundState::Loading | SoundState::Installing(_) | SoundState::Failed(_))
-            | None => None,
-        })
-    }
-
-    pub(crate) fn set_installing(&self, data: SoundData) {
-        with_resources_mut(|stores| {
-            if let Some(state) = stores.sound_mut(*self) {
-                *state = SoundState::Installing(data);
-            }
-        });
-    }
-
-    pub(crate) fn take_installing(&self) -> Option<SoundData> {
-        with_resources_mut(|stores| {
-            let state = stores.sound_mut(*self)?;
-            match std::mem::replace(state, SoundState::Loading) {
-                SoundState::Installing(data) => Some(data),
-                other => {
-                    *state = other;
-                    None
-                }
-            }
-        })
-    }
-
-    fn set_ready(&self, data: SoundData, backend_id: BackendSoundId) {
-        with_resources_mut(|stores| {
-            if let Some(state) = stores.sound_mut(*self) {
-                *state = SoundState::Ready(InstalledSound { data, backend_id });
-            }
-        });
-    }
-
-    pub(crate) fn set_failed(&self, error: String) {
-        with_resources_mut(|stores| {
-            if let Some(state) = stores.sound_mut(*self) {
-                *state = SoundState::Failed(error);
-            }
-        });
-    }
-
-    pub(crate) fn is_alive(self) -> bool {
-        with_resources(|stores| stores.sound(self).is_some())
-    }
-}
-
-impl fmt::Debug for Sound {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Sound")
-            .field("debug_id", &self.debug_id())
-            .finish_non_exhaustive()
-    }
-}
-
-impl StoreHandle for Sound {
-    fn from_index(index: Index) -> Self {
-        Self { index }
-    }
-
-    fn index(self) -> Index {
-        self.index
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SoundData {
-    pub payload: SoundPayload,
-}
-
-impl SoundData {
-    pub fn encoded(bytes: Vec<u8>, mime: &'static str) -> Result<Self> {
-        if bytes.is_empty() {
-            anyhow::bail!("encoded sound payload is empty");
-        }
-        Ok(Self {
-            payload: SoundPayload::Encoded { bytes, mime },
-        })
-    }
-
-    pub fn pcm(pcm: DecodedPcm) -> Self {
-        Self {
-            payload: SoundPayload::Pcm(pcm),
-        }
-    }
-
-    #[doc(hidden)]
-    pub fn streamed_bytes(bytes: Vec<u8>, mime: &'static str) -> Result<Self> {
-        if bytes.is_empty() {
-            anyhow::bail!("streamed sound byte source is empty");
-        }
-        Ok(Self {
-            payload: SoundPayload::Streamed {
-                source: StreamedAudioSource::Bytes(bytes),
-                mime,
-            },
-        })
-    }
-
-    #[doc(hidden)]
-    pub fn streamed_url(url: String, mime: &'static str) -> Result<Self> {
-        if url.is_empty() {
-            anyhow::bail!("streamed sound URL source is empty");
-        }
-        Ok(Self {
-            payload: SoundPayload::Streamed {
-                source: StreamedAudioSource::Url(url),
-                mime,
-            },
-        })
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SoundPayload {
-    Pcm(DecodedPcm),
-    Encoded {
-        bytes: Vec<u8>,
-        mime: &'static str,
-    },
-    #[doc(hidden)]
-    Streamed {
-        source: StreamedAudioSource,
-        mime: &'static str,
-    },
-}
-
-#[doc(hidden)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StreamedAudioSource {
-    Url(String),
-    Bytes(Vec<u8>),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DecodedPcm {
-    pub sample_rate: u32,
-    pub channels: u16,
-    pub samples: Vec<i16>,
-}
-
-impl DecodedPcm {
-    pub fn new(sample_rate: u32, channels: u16, samples: Vec<i16>) -> Result<Self> {
-        if sample_rate == 0 {
-            anyhow::bail!("PCM sample rate must be non-zero");
-        }
-        if channels == 0 {
-            anyhow::bail!("PCM channel count must be non-zero");
-        }
-        if samples.len() % channels as usize != 0 {
-            anyhow::bail!(
-                "PCM sample count {} is not divisible by channel count {channels}",
-                samples.len()
-            );
-        }
-        Ok(Self {
-            sample_rate,
-            channels,
-            samples,
-        })
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PlaybackHandle(u64);
+pub struct PlaybackHandle(OwnedId);
 
 impl PlaybackHandle {
     pub fn raw(self) -> u64 {
-        self.0
+        self.0.id()
+    }
+
+    fn owner(self) -> crate::resources::ResourceOwnerId {
+        self.0.owner()
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AudioGroupId(u64);
+pub struct AudioGroupId(OwnedId);
 
 impl AudioGroupId {
     pub fn raw(self) -> u64 {
-        self.0
+        self.0.id()
+    }
+
+    fn owner(self) -> crate::resources::ResourceOwnerId {
+        self.0.owner()
     }
 }
 
@@ -426,6 +223,7 @@ impl BackendPlaybackId {
 }
 
 pub struct Audio {
+    owner: ResourceOwner,
     config: AudioConfig,
     backend: Box<dyn AudioBackend>,
     next_group_id: u64,
@@ -433,17 +231,22 @@ pub struct Audio {
     groups: HashMap<AudioGroupId, AudioGroup>,
     playbacks: PlaybackRegistry,
     pending_installs: HashMap<u64, (Sound, SoundData)>,
-    _not_send_sync: PhantomData<Rc<()>>,
+    backend_sounds: HashMap<Sound, BackendSoundId>,
 }
 
 impl Audio {
-    pub fn new(config: AudioConfig) -> Result<Self> {
-        Self::with_backend(config, Box::new(SilentAudioBackend::default()))
+    pub(crate) fn from_owner(owner: ResourceOwner, config: AudioConfig) -> Result<Self> {
+        Self::from_owner_with_backend(owner, config, Box::new(SilentAudioBackend::default()))
     }
 
-    pub fn with_backend(config: AudioConfig, backend: Box<dyn AudioBackend>) -> Result<Self> {
+    pub(crate) fn from_owner_with_backend(
+        owner: ResourceOwner,
+        config: AudioConfig,
+        backend: Box<dyn AudioBackend>,
+    ) -> Result<Self> {
         config.validate()?;
         Ok(Self {
+            owner,
             config,
             backend,
             next_group_id: 1,
@@ -451,8 +254,12 @@ impl Audio {
             groups: HashMap::new(),
             playbacks: PlaybackRegistry::default(),
             pending_installs: HashMap::new(),
-            _not_send_sync: PhantomData,
+            backend_sounds: HashMap::new(),
         })
+    }
+
+    pub(crate) fn owner(&self) -> &ResourceOwner {
+        &self.owner
     }
 
     pub fn config(&self) -> AudioConfig {
@@ -466,13 +273,18 @@ impl Audio {
             if let Some((sound, data)) = self.pending_installs.remove(&sound_id) {
                 match result {
                     Ok(backend_id) => {
-                        sound.set_ready(data, backend_id);
-                        self.mark_sound_ready_candidates(sound_id);
+                        if self.set_sound_ready(sound, data, backend_id) {
+                            self.mark_sound_ready_candidates(sound_id);
+                        }
                     }
                     Err(error) => {
                         self.fail_sound(sound, error);
                     }
                 }
+            } else if let Ok(backend_id) = result {
+                // The sound was unloaded while its asynchronous installation
+                // was pending. Retire the backend object as soon as it arrives.
+                self.backend.drop_sound(backend_id);
             }
         }
 
@@ -484,51 +296,17 @@ impl Audio {
         self.backend.fill(buffer);
     }
 
-    #[doc(hidden)]
-    pub fn install_sound(&mut self, sound: Sound, data: SoundData) -> Result<()> {
-        if !sound.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::Sound,
-                id: sound.debug_id(),
-            }
-            .into());
-        }
-        match self
-            .backend
-            .install_sound(sound.debug_id(), &data.payload)?
-        {
-            BackendInstall::Ready(backend_id) => {
-                sound.set_ready(data, backend_id);
-                self.mark_sound_ready_candidates(sound.debug_id());
-            }
-            BackendInstall::Pending => {
-                self.pending_installs
-                    .insert(sound.debug_id(), (sound, data));
-            }
-        }
-        Ok(())
-    }
-
-    pub(crate) fn fail_sound(&mut self, sound: Sound, error: String) {
-        sound.set_failed(error);
-        self.pending_installs.remove(&sound.debug_id());
-        self.remove_waiting_playbacks_for_sound(sound.debug_id());
-    }
-
-    pub fn create_sound(&mut self, payload: SoundPayload) -> Result<Sound> {
-        let sound = Sound::loading();
-        self.install_sound(sound, SoundData { payload })?;
-        Ok(sound)
-    }
-
     pub fn create_group(&mut self) -> Result<AudioGroupId> {
-        let id = AudioGroupId(self.next_group_id);
+        let id = AudioGroupId(OwnedId::new(self.owner.id(), self.next_group_id));
         self.next_group_id += 1;
         self.groups.insert(id, AudioGroup);
         Ok(id)
     }
 
     pub fn destroy_group(&mut self, group: AudioGroupId) -> Result<()> {
+        if group.owner() != self.owner.id() {
+            return Ok(());
+        }
         if self.groups.remove(&group).is_some() {
             let handles = self.playbacks.handles_for_group(group);
             for handle in handles {
@@ -539,6 +317,14 @@ impl Audio {
     }
 
     pub fn stop_group(&mut self, group: AudioGroupId) -> Result<()> {
+        if group.owner() != self.owner.id() {
+            return Err(foreign_handle_error(
+                HandleKind::AudioGroup,
+                group.raw(),
+                "AudioGroupId",
+                "Audio",
+            ));
+        }
         if !self.groups.contains_key(&group) {
             return Err(StaleHandle {
                 kind: HandleKind::AudioGroup,
@@ -555,7 +341,11 @@ impl Audio {
     }
 
     pub fn play(&mut self, sound: Sound, params: PlayParams) -> Result<PlaybackHandle> {
-        if !sound.is_alive() {
+        self.validate_sound_owner(sound)?;
+        if self
+            .owner
+            .with_store(|stores| stores.sound(sound).is_none())
+        {
             return Err(StaleHandle {
                 kind: HandleKind::Sound,
                 id: sound.debug_id(),
@@ -563,6 +353,14 @@ impl Audio {
             .into());
         }
         if let Some(group) = params.group {
+            if group.owner() != self.owner.id() {
+                return Err(foreign_handle_error(
+                    HandleKind::AudioGroup,
+                    group.raw(),
+                    "AudioGroupId",
+                    "Audio",
+                ));
+            }
             if !self.groups.contains_key(&group) {
                 return Err(StaleHandle {
                     kind: HandleKind::AudioGroup,
@@ -572,7 +370,7 @@ impl Audio {
             }
         }
 
-        let handle = PlaybackHandle(self.next_playback_id);
+        let handle = PlaybackHandle(OwnedId::new(self.owner.id(), self.next_playback_id));
         self.next_playback_id += 1;
 
         if matches!(
@@ -598,43 +396,17 @@ impl Audio {
         Ok(handle)
     }
 
-    pub fn sound_status(&self, sound: Sound) -> Result<ResourceStatus> {
-        with_resources(|stores| match stores.sound(sound) {
-            Some(SoundState::Loading) => Ok(ResourceStatus::Loading),
-            Some(SoundState::Installing(_)) => Ok(ResourceStatus::Installing),
-            Some(SoundState::Ready(_)) => Ok(ResourceStatus::Ready),
-            Some(SoundState::Failed(_)) => Ok(ResourceStatus::Failed),
-            None => Err(StaleHandle {
-                kind: HandleKind::Sound,
-                id: sound.debug_id(),
-            }
-            .into()),
-        })
-    }
-
-    pub fn unload_sound(&mut self, sound: Sound) -> Result<()> {
-        if let Some(state) = with_resources_mut(|stores| stores.remove_sound(sound)) {
-            match state {
-                SoundState::Ready(installed) => self.backend.drop_sound(installed.backend_id),
-                SoundState::Installing(_) | SoundState::Loading | SoundState::Failed(_) => {
-                    self.backend
-                        .drop_sound(BackendSoundId::new(sound.debug_id()));
-                }
-            }
-            let handles = self.playbacks.handles_for_sound(sound);
-            for handle in handles {
-                self.stop(handle);
-            }
-            self.pending_installs.remove(&sound.debug_id());
-        }
-        Ok(())
-    }
-
     pub fn stop(&mut self, handle: PlaybackHandle) {
+        if handle.owner() != self.owner.id() {
+            return;
+        }
         self.remove_playback(handle, true);
     }
 
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {
+        if handle.owner() != self.owner.id() {
+            return Ok(());
+        }
         let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };
@@ -653,6 +425,9 @@ impl Audio {
     /// This is a runtime control, not a guaranteed initial-paused constructor:
     /// `play(); pause();` can briefly start an already-ready sound.
     pub fn pause(&mut self, handle: PlaybackHandle) -> Result<()> {
+        if handle.owner() != self.owner.id() {
+            return Ok(());
+        }
         let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };
@@ -684,6 +459,9 @@ impl Audio {
     /// For streamed wasm media, `Ok(())` means the browser resume request was
     /// accepted; audible playback can still resolve asynchronously.
     pub fn resume(&mut self, handle: PlaybackHandle) -> Result<()> {
+        if handle.owner() != self.owner.id() {
+            return Ok(());
+        }
         let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };
@@ -793,7 +571,7 @@ impl Audio {
         let sound = playback.sound;
         let params = playback.params;
 
-        if let Some(backend_id) = sound.backend_id() {
+        if let Some(backend_id) = self.sound_backend_id(sound) {
             match self.backend.play(backend_id, &params) {
                 Err(error) => {
                     return Err(error);
@@ -813,7 +591,10 @@ impl Audio {
             return Ok(());
         }
 
-        if sound.error().is_some() {
+        if self
+            .owner
+            .with_store(|stores| matches!(stores.sound(sound), Some(SoundState::Failed(_))))
+        {
             self.remove_playback(handle, false);
         } else {
             self.playbacks.queue_waiting_playback(handle);
@@ -834,6 +615,17 @@ impl Audio {
     #[cfg(test)]
     pub(crate) fn playback_count(&self) -> usize {
         self.playbacks.len()
+    }
+}
+
+impl Drop for Audio {
+    fn drop(&mut self) {
+        for (sound_id, _) in self.pending_installs.drain() {
+            self.backend.cancel_sound_install(sound_id);
+        }
+        for backend_id in self.backend_sounds.drain().map(|(_, id)| id) {
+            self.backend.drop_sound(backend_id);
+        }
     }
 }
 

@@ -5,9 +5,7 @@
 //! atlas-region validation that follows image readiness changes. Backend-native
 //! texture objects still belong to host renderers, not engine-core.
 
-use crate::resources::{
-    with_resources, with_resources_mut, AtlasRegionReadiness, FontState, ImageState,
-};
+use crate::resources::{AtlasRegionReadiness, FontState, ImageState};
 use crate::{
     Atlas, AtlasRegion, AtlasRegionRect, BitmapFontData, Font, FontPayload, HandleKind, Image,
     ImageData, RendererBackendCaps, Result, StaleHandle,
@@ -55,7 +53,7 @@ impl Renderer {
             self.ttf_glyph_cache.current_scale(),
             caps.max_texture_size.x.min(caps.max_texture_size.y),
         );
-        let failures = with_resources(|stores| {
+        let failures = self.owner.with_store(|stores| {
             stores
                 .font_handles()
                 .into_iter()
@@ -80,7 +78,7 @@ impl Renderer {
         if failures.is_empty() {
             return Ok(());
         }
-        with_resources_mut(|stores| {
+        self.owner.with_store_mut(|stores| {
             for (font, error) in failures {
                 if let Some(state) = stores.font_mut(font) {
                     *state = FontState::Failed(format!(
@@ -113,7 +111,11 @@ impl Renderer {
     }
 
     pub(crate) fn install_image(&mut self, image: Image, data: ImageData) -> Result<()> {
-        if !image.is_alive() {
+        self.ensure_image_owner(image)?;
+        if self
+            .owner
+            .with_store(|stores| stores.image(image).is_none())
+        {
             return Err(StaleHandle {
                 kind: HandleKind::Image,
                 id: image.debug_id(),
@@ -123,12 +125,13 @@ impl Renderer {
         self.validate_image_data(&data)?;
         self.image_install_stats.installed_images += 1;
         self.image_install_stats.installed_bytes += data.pixels().len() as u64;
-        image.set_ready(data);
+        self.set_image_ready(image, data)?;
         Ok(())
     }
 
     pub(crate) fn install_font(&mut self, font: &Font, payload: FontPayload) -> Result<()> {
-        if !font.is_alive() {
+        self.ensure_font_owner(*font)?;
+        if self.owner.with_store(|stores| stores.font(*font).is_none()) {
             return Err(StaleHandle {
                 kind: HandleKind::Font,
                 id: font.debug_id(),
@@ -138,13 +141,16 @@ impl Renderer {
         if let FontPayload::Bitmap(data) = &payload {
             self.validate_bitmap_font_data(data)?;
         }
-        font.set_ready(payload);
+        self.set_font_ready(*font, payload);
         Ok(())
     }
 
     pub(crate) fn validate_atlas_regions_for_image(&mut self, image: Image) {
-        for region in with_resources(|stores| stores.atlas_regions_for_image(image)) {
-            region.validate_if_possible();
+        for region in self
+            .owner
+            .with_store(|stores| stores.atlas_regions_for_image(image))
+        {
+            validate_atlas_region_if_possible(self, region);
         }
     }
 }
@@ -179,16 +185,20 @@ pub(super) fn validate_atlas_rect(
 }
 
 pub(super) fn atlas_region_initial_readiness(
+    renderer: &Renderer,
     atlas: Atlas,
     rect: AtlasRegionRect,
 ) -> AtlasRegionReadiness {
-    let Some(image) = atlas.image() else {
+    let Ok(image) = renderer.atlas_image(atlas) else {
         return AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
     };
-    if let Some(error) = image.resource_error() {
+    if let Ok(Some(error)) = renderer.image_error(image) {
         AtlasRegionReadiness::Failed(format!("atlas source image failed: {error}"))
-    } else if image.is_ready_for_render() {
-        match validate_atlas_rect(rect, image.resource_dimensions()) {
+    } else if matches!(
+        renderer.image_status(image),
+        Ok(crate::ResourceStatus::Ready)
+    ) {
+        match validate_atlas_rect(rect, renderer.image_dimensions(image).ok().flatten()) {
             Ok(()) => AtlasRegionReadiness::Ready,
             Err(error) => AtlasRegionReadiness::Failed(error.to_string()),
         }
@@ -197,8 +207,8 @@ pub(super) fn atlas_region_initial_readiness(
     }
 }
 
-pub(super) fn validate_atlas_region_if_possible(region: AtlasRegion) {
-    with_resources_mut(|stores| {
+pub(super) fn validate_atlas_region_if_possible(renderer: &Renderer, region: AtlasRegion) {
+    renderer.owner.with_store_mut(|stores| {
         let Some(state) = stores.atlas_region(region) else {
             return;
         };

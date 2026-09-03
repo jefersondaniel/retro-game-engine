@@ -50,6 +50,20 @@ content transport, graphics context, output presentation, audio output, and
 lifecycle. It drives framework load channels and applies `HostEffect` requests.
 Backend-native handles remain inside host crates.
 
+Construct framework facades from one one-shot owner builder; never create
+independent parts that exchange built-in handles:
+
+```rust
+let mut runtime = engine_core::host::RuntimeBuilder::new()?;
+let mut assets = runtime.take_assets()?;
+let mut renderer = runtime.take_renderer(renderer_config)?;
+let mut audio = runtime.take_audio_with_backend(audio_config, backend)?;
+```
+
+Each part can be taken once, and both audio-taking methods share the same slot.
+Failed part construction leaves that slot available. The facades stay on the
+game thread; only load channels and `LoadDependencyRequester` cross to workers.
+
 The game-facing `HostAdapter` seam is internal. A custom host is framework
 integration work, not a trait ordinary games implement. Keep the public `Game`
 contract unchanged while adapting the environment around it.

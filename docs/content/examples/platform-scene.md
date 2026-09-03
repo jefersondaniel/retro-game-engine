@@ -284,7 +284,7 @@ impl Game for PlatformScene {
             && self
                 .music_start_timer
                 .is_some_and(|timer| timer >= AUDIO_START_DELAY_SECONDS)
-            && self.music.is_ready()
+            && ctx.audio.sound_status(self.music)? == ResourceStatus::Ready
         {
             self.start_music(ctx.audio)?;
             self.music_start_timer = None;
@@ -354,7 +354,7 @@ impl Game for PlatformScene {
 
 impl PlatformScene {
     fn start_music(&mut self, audio: &mut Audio) -> anyhow::Result<()> {
-        if !self.music.is_ready() {
+        if audio.sound_status(self.music)? != ResourceStatus::Ready {
             return Ok(());
         }
         let handle = audio.play(

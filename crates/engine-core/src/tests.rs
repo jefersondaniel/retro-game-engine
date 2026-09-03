@@ -151,9 +151,10 @@ impl AudioBackend for SpyAudioBackend {
 #[test]
 fn adapter_constructs_and_frames_game() -> Result<()> {
     let input = SampledInputs::default();
-    let mut assets = Assets::new();
-    let mut renderer = Renderer::new(RendererConfig::default())?;
-    let mut audio = Audio::new(AudioConfig::default())?;
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
+    let mut audio = runtime.take_audio(AudioConfig::default())?;
     let mut effects = Vec::new();
     let mut ctx = FrameContext {
         frame: 0,
@@ -182,7 +183,7 @@ fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
     assert_handle::<IndexedImage>();
     assert_handle::<PaletteVariant>();
 
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
     let atlas = renderer.create_atlas(image)?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
@@ -193,12 +194,13 @@ fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
 
 #[test]
 fn unloaded_path_backed_image_reloads_with_fresh_generation() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let image = assets.load_image("sprite.png");
     let first_request = channels.requests.recv().expect("first request");
 
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     renderer.unload_image(image)?;
     let reloaded = assets.load_image("sprite.png");
     let second_request = channels.requests.recv().expect("second request");
@@ -211,13 +213,14 @@ fn unloaded_path_backed_image_reloads_with_fresh_generation() -> Result<()> {
 
 #[test]
 fn play_on_loading_sound_starts_after_install() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("jump.ogg");
     let request = channels.requests.recv().expect("request");
     let backend = SpyAudioBackend::new();
     let spy = Rc::clone(&backend.state);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     audio.play(sound, PlayParams::default())?;
     assert!(spy.borrow().play_params.is_empty());
 
@@ -231,20 +234,21 @@ fn play_on_loading_sound_starts_after_install() -> Result<()> {
     assets.prepare()?;
     assets.prepare_audio(&mut audio)?;
     audio.prepare()?;
-    assert!(sound.is_ready());
+    assert_eq!(audio.sound_status(sound)?, ResourceStatus::Ready);
     assert_eq!(spy.borrow().play_params.len(), 1);
     Ok(())
 }
 
 #[test]
 fn failed_sound_play_is_silent_no_op() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("missing.ogg");
     let request = channels.requests.recv().expect("request");
     let backend = SpyAudioBackend::new();
     let spy = Rc::clone(&backend.state);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     audio.play(sound, PlayParams::default())?;
 
     channels
@@ -252,7 +256,7 @@ fn failed_sound_play_is_silent_no_op() -> Result<()> {
         .send(CompletedLoad::failed(&request, "missing"))?;
     assets.prepare()?;
     audio.prepare()?;
-    let error = sound.error().expect("sound should be failed");
+    let error = audio.sound_error(sound)?.expect("sound should be failed");
     assert!(error.contains("missing.ogg"));
     assert!(error.contains("missing"));
     assert!(spy.borrow().play_params.is_empty());
@@ -261,7 +265,7 @@ fn failed_sound_play_is_silent_no_op() -> Result<()> {
 
 #[test]
 fn stale_audio_group_rejects_play() -> Result<()> {
-    let mut audio = Audio::new(AudioConfig::default())?;
+    let mut audio = test_audio(AudioConfig::default())?;
     let sound = audio.create_sound(SoundPayload::Encoded {
         bytes: vec![1, 2, 3],
         mime: "audio/ogg",
@@ -286,7 +290,7 @@ fn stale_audio_group_rejects_play() -> Result<()> {
 fn looping_play_params_are_retained() -> Result<()> {
     let backend = SpyAudioBackend::new();
     let spy = Rc::clone(&backend.state);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Encoded {
         bytes: vec![1, 2, 3],
         mime: "audio/ogg",
@@ -304,7 +308,7 @@ fn looping_play_params_are_retained() -> Result<()> {
 
 #[test]
 fn play_params_builders_set_intent_without_allocations() -> Result<()> {
-    let mut audio = Audio::new(AudioConfig::default())?;
+    let mut audio = test_audio(AudioConfig::default())?;
     let group = audio.create_group()?;
     let params = PlayParams::default()
         .volume(0.5)
@@ -325,12 +329,13 @@ fn play_params_builders_set_intent_without_allocations() -> Result<()> {
 
 #[test]
 fn retained_text_from_loading_font_appears_after_renderer_install() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let font = assets.load_ttf("hud.ttf");
     let request = channels.requests.recv().expect("request");
 
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("Score").font_size_px(24))?;
     assert!(renderer.render_quads().is_empty());
@@ -342,14 +347,14 @@ fn retained_text_from_loading_font_appears_after_renderer_install() -> Result<()
     assets.prepare()?;
     assets.prepare_renderer(&mut renderer)?;
 
-    assert!(font.is_ready());
+    assert_eq!(renderer.font_status(font)?, ResourceStatus::Ready);
     assert!(!renderer.render_quads().is_empty());
     Ok(())
 }
 
 #[test]
 fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
 
@@ -385,7 +390,7 @@ fn text_alignment_offsets_lines_from_anchor() -> Result<()> {
 
 #[test]
 fn text_max_width_wraps_at_whitespace() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(
@@ -410,7 +415,7 @@ fn text_options_default_to_snapped_nearest_ttf_text() {
 
 #[test]
 fn text_filter_option_flows_to_glyph_quads_and_mutates() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let item = renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
@@ -436,7 +441,7 @@ fn text_filter_option_flows_to_glyph_quads_and_mutates() -> Result<()> {
 #[test]
 fn text_snap_auto_floors_extracted_glyph_origins() -> Result<()> {
     fn first_quad_position(snap: TextSnap) -> Result<Vec2> {
-        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let mut renderer = test_renderer(RendererConfig::default())?;
         let font = renderer.create_ttf_font(kenney_ttf())?;
         let layer = renderer.create_layer(LayerConfig::default())?;
         renderer.create_text(
@@ -469,7 +474,7 @@ fn text_kerning_uses_available_font_pairs_in_measurement_and_placement() -> Resu
     let expected_delta =
         left_metrics.advance_width + kerning + right_metrics.xmin as f32 - left_metrics.xmin as f32;
 
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(font_data)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(
@@ -499,7 +504,7 @@ fn text_kerning_uses_available_font_pairs_in_measurement_and_placement() -> Resu
 
 #[test]
 fn glyph_atlas_leaves_padding_around_glyphs() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
@@ -513,7 +518,7 @@ fn glyph_atlas_leaves_padding_around_glyphs() -> Result<()> {
 
 #[test]
 fn glyph_atlas_padding_is_transparent_white() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
@@ -533,12 +538,13 @@ fn glyph_atlas_padding_is_transparent_white() -> Result<()> {
 
 #[test]
 fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let image = assets.load_image("sprite.png");
     let request = channels.requests.recv().expect("request");
 
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
     assert!(renderer.render_sprites().is_empty());
@@ -561,7 +567,7 @@ fn sprite_from_loading_image_appears_after_prepare() -> Result<()> {
 
 #[test]
 fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
@@ -582,7 +588,7 @@ fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
 
 #[test]
 fn palette_variant_converts_indexed_pixels_for_sprite_quads() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 1, vec![0, 1])?)?;
     let palette = Palette::from_colors(vec![Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0)])?;
     let variant = renderer.palette_variant(indexed, palette, MaskPolicy::Index0Transparent)?;
@@ -608,7 +614,7 @@ fn palette_variant_converts_indexed_pixels_for_sprite_quads() -> Result<()> {
 
 #[test]
 fn palette_variant_dedupes_and_update_mutates_aliases() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
     let red = Palette::from_colors(vec![Color::rgb(1.0, 0.0, 0.0)])?;
     let blue = Palette::from_colors(vec![Color::rgb(0.0, 0.0, 1.0)])?;
@@ -616,27 +622,43 @@ fn palette_variant_dedupes_and_update_mutates_aliases() -> Result<()> {
     let first = renderer.palette_variant(indexed, red.clone(), MaskPolicy::Opaque)?;
     let second = renderer.palette_variant(indexed, red, MaskPolicy::Opaque)?;
     assert_eq!(first, second);
+    let original_id = renderer
+        .palette_variant_snapshot(first)
+        .expect("initial variant snapshot")
+        .0
+        .id;
 
     renderer.update_palette_variant(first, blue.clone())?;
-    let (snapshot, revision) = second.ready_snapshot().expect("updated variant snapshot");
+    let (snapshot, revision) = renderer
+        .palette_variant_snapshot(second)
+        .expect("updated variant snapshot");
     assert_eq!(revision, 2);
+    assert_eq!(snapshot.id, original_id);
     assert_eq!(snapshot.pixels.as_ref(), &[0, 0, 255, 255]);
 
     let third = renderer.palette_variant(indexed, blue, MaskPolicy::Opaque)?;
     assert_ne!(first, third);
+    assert_ne!(
+        renderer
+            .palette_variant_snapshot(third)
+            .expect("replacement variant snapshot")
+            .0
+            .id,
+        original_id
+    );
     Ok(())
 }
 
 #[test]
 fn palette_variant_rejects_invalid_source_indices_and_backend_caps() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![2])?)?;
     let palette = Palette::from_colors(vec![Color::WHITE])?;
     assert!(renderer
         .palette_variant(indexed, palette, MaskPolicy::Opaque)
         .is_err());
 
-    let mut capped = Renderer::new(RendererConfig {
+    let mut capped = test_renderer(RendererConfig {
         backend_caps: RendererBackendCaps {
             max_texture_size: uvec2(1, 1),
             ..RendererBackendCaps::default()
@@ -651,7 +673,7 @@ fn palette_variant_rejects_invalid_source_indices_and_backend_caps() -> Result<(
 
 #[test]
 fn indexed_unload_cascades_palette_variants_and_sprites() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
     let palette = Palette::from_colors(vec![Color::WHITE])?;
     let variant = renderer.palette_variant(indexed, palette, MaskPolicy::Opaque)?;
@@ -765,7 +787,7 @@ fn mesh_geometry_validates_shape_and_indices() -> Result<()> {
 
 #[test]
 fn mesh_extracts_textured_triangles_with_transform() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let item = renderer.create_mesh(
@@ -788,7 +810,7 @@ fn mesh_extracts_textured_triangles_with_transform() -> Result<()> {
 
 #[test]
 fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let atlas = renderer.create_atlas(image)?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
@@ -837,7 +859,7 @@ fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
 
 #[test]
 fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(4, 4, vec![255; 64])?)?;
     let atlas = renderer.create_atlas(image)?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(1, 2, 2, 1)?)?;
@@ -888,7 +910,7 @@ fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<(
 
 #[test]
 fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let variant = test_palette_variant(&mut renderer)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -948,7 +970,7 @@ fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Res
 
 #[test]
 fn color_transform_defaults_to_identity_for_sprite_mesh_and_text() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -986,7 +1008,7 @@ fn color_transform_defaults_to_identity_for_sprite_mesh_and_text() -> Result<()>
 
 #[test]
 fn color_transform_init_and_mutation_reach_extracted_primitives_without_reordering() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -1082,7 +1104,7 @@ fn color_transform_init_and_mutation_reach_extracted_primitives_without_reorderi
 
 #[test]
 fn meshes_render_in_layer_z_insertion_order_with_sprites_and_text() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -1102,7 +1124,7 @@ fn meshes_render_in_layer_z_insertion_order_with_sprites_and_text() -> Result<()
 
 #[test]
 fn mesh_cleanup_tracks_image_atlas_palette_and_indexed_lifetimes() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let atlas = renderer.create_atlas(image)?;
     let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
@@ -1144,7 +1166,7 @@ fn mesh_cleanup_tracks_image_atlas_palette_and_indexed_lifetimes() -> Result<()>
 
 #[test]
 fn text_glyphs_share_final_page_snapshot_across_items() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("AB").font_size_px(24))?;
@@ -1170,8 +1192,30 @@ fn text_glyphs_share_final_page_snapshot_across_items() -> Result<()> {
 }
 
 #[test]
+fn glyph_atlas_ids_do_not_alias_across_renderers() -> Result<()> {
+    fn first_glyph_page_id(renderer: &mut Renderer) -> Result<u64> {
+        let font = renderer.create_ttf_font(kenney_ttf())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;
+        let quads = renderer.render_quads();
+        let RenderTexture::GlyphAtlas { page, .. } = &quads[0].texture else {
+            panic!("text should render from a glyph atlas page");
+        };
+        Ok(page.id)
+    }
+
+    let mut first = test_renderer(RendererConfig::default())?;
+    let mut second = test_renderer(RendererConfig::default())?;
+    assert_ne!(
+        first_glyph_page_id(&mut first)?,
+        first_glyph_page_id(&mut second)?
+    );
+    Ok(())
+}
+
+#[test]
 fn sprite_source_mutates_between_atlas_regions() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(32, 16, vec![255; 32 * 16 * 4])?)?;
     let atlas = renderer.create_atlas(image)?;
@@ -1192,7 +1236,7 @@ fn sprite_source_mutates_between_atlas_regions() -> Result<()> {
 
 #[test]
 fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let back = renderer.create_layer(LayerConfig { priority: 0 })?;
     let front = renderer.create_layer(LayerConfig { priority: 10 })?;
     let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
@@ -1218,7 +1262,7 @@ fn sprites_render_in_layer_z_insertion_order() -> Result<()> {
 
 #[test]
 fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig {
+    let mut renderer = test_renderer(RendererConfig {
         viewport: ViewportConfig {
             size: uvec2(320, 240),
             ..ViewportConfig::default()
@@ -1246,7 +1290,7 @@ fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
 
 #[test]
 fn sprite_builders_and_flip_state_are_extracted() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(10, 20, vec![255; 10 * 20 * 4])?)?;
 
@@ -1281,7 +1325,7 @@ fn sprite_builders_and_flip_state_are_extracted() -> Result<()> {
 
 #[test]
 fn stale_layer_transform_returns_stale_handle() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.destroy_layer(layer)?;
     let error = renderer
@@ -1293,7 +1337,7 @@ fn stale_layer_transform_returns_stale_handle() -> Result<()> {
 
 #[test]
 fn unloaded_image_rejects_new_sprite_sources() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
 
@@ -1309,7 +1353,7 @@ fn unloaded_image_rejects_new_sprite_sources() -> Result<()> {
 
 #[test]
 fn unloaded_sound_rejects_play() -> Result<()> {
-    let mut audio = Audio::new(AudioConfig::default())?;
+    let mut audio = test_audio(AudioConfig::default())?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
 
     audio.unload_sound(sound)?;
@@ -1324,7 +1368,7 @@ fn unloaded_sound_rejects_play() -> Result<()> {
 
 #[test]
 fn destroy_layer_cascades_and_destroy_is_idempotent() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
     let item = renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;

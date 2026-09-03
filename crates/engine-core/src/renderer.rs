@@ -6,15 +6,12 @@
 //! GPU objects stay outside the core crate.
 
 use std::collections::HashMap;
-use std::marker::PhantomData;
-use std::rc::Rc;
 
 use glam::UVec2;
 
-use crate::resources::{with_resources, with_resources_mut, FontState, ImageState};
+use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner};
 use crate::text::{TextInit, TextItem, TextMutation, TtfGlyphCache};
-use crate::{BitmapFontData, Font, Image, ImageData, Result, Transform2D, TtfFontData};
-use indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
+use crate::{Image, Result, Transform2D};
 use mesh::{uv_in_unit_range, Mesh};
 
 mod atlas;
@@ -26,8 +23,10 @@ mod install;
 mod mesh;
 pub(crate) mod output_scale;
 mod primitives;
+mod resources;
 mod sprite;
 mod stats;
+pub(crate) mod texture_id;
 mod viewport;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
@@ -51,59 +50,23 @@ pub use viewport::{
     ScissorProjectionInput, ViewportConfig,
 };
 
-fn validate_sprite_source(source: &SpriteSource) -> Result<()> {
+fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
     match source {
-        SpriteSource::Image(image) if !image.is_alive() => Err(StaleHandle {
-            kind: HandleKind::Image,
-            id: image.debug_id(),
-        }
-        .into()),
-        SpriteSource::AtlasRegion(region)
-            if with_resources(|stores| stores.atlas_region(*region).is_none()) =>
-        {
-            Err(StaleHandle {
-                kind: HandleKind::AtlasRegion,
-                id: region.debug_id(),
-            }
-            .into())
-        }
-        SpriteSource::PaletteVariant(variant) if !variant.is_alive() => Err(StaleHandle {
-            kind: HandleKind::PaletteVariant,
-            id: variant.debug_id(),
-        }
-        .into()),
-        SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) | SpriteSource::PaletteVariant(_) => {
-            Ok(())
-        }
+        SpriteSource::Image(image) => renderer.ensure_image_live(*image),
+        SpriteSource::AtlasRegion(region) => renderer.ensure_region_live(*region),
+        SpriteSource::PaletteVariant(variant) => renderer.ensure_variant_live(*variant),
     }
 }
 
 fn validate_mesh_source(
+    renderer: &Renderer,
     source: MeshSource,
     geometry: &MeshGeometry,
     wrap: TextureWrap,
 ) -> Result<()> {
     match source {
-        MeshSource::Image(image) if !image.is_alive() => Err(StaleHandle {
-            kind: HandleKind::Image,
-            id: image.debug_id(),
-        }
-        .into()),
-        MeshSource::AtlasRegion(region)
-            if with_resources(|stores| stores.atlas_region(region).is_none()) =>
-        {
-            Err(StaleHandle {
-                kind: HandleKind::AtlasRegion,
-                id: region.debug_id(),
-            }
-            .into())
-        }
-        MeshSource::PaletteVariant(variant) if !variant.is_alive() => Err(StaleHandle {
-            kind: HandleKind::PaletteVariant,
-            id: variant.debug_id(),
-        }
-        .into()),
-        MeshSource::AtlasRegion(_) => {
+        MeshSource::AtlasRegion(region) => {
+            renderer.ensure_region_live(region)?;
             if wrap == TextureWrap::Repeat {
                 anyhow::bail!("atlas-region mesh sources do not support repeat wrap");
             }
@@ -116,30 +79,42 @@ fn validate_mesh_source(
             }
             Ok(())
         }
-        MeshSource::Image(_) | MeshSource::PaletteVariant(_) => Ok(()),
+        MeshSource::Image(image) => renderer.ensure_image_live(image),
+        MeshSource::PaletteVariant(variant) => renderer.ensure_variant_live(variant),
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LayerId(u64);
+pub struct LayerId(OwnedId);
 
 impl LayerId {
     pub fn raw(self) -> u64 {
-        self.0
+        self.0.id()
+    }
+
+    fn owner(self) -> crate::resources::ResourceOwnerId {
+        self.0.owner()
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ItemId(u64);
+pub struct ItemId(OwnedId);
 
 impl ItemId {
     pub fn raw(self) -> u64 {
-        self.0
+        self.0.id()
+    }
+
+    fn owner(self) -> crate::resources::ResourceOwnerId {
+        self.0.owner()
     }
 
     #[doc(hidden)]
     pub fn from_raw_for_tests(id: u64) -> Self {
-        Self(id)
+        // This testing escape hatch cannot name a live runtime owner. Give it a
+        // fresh owner so every facade correctly treats it as foreign/stale.
+        let owner = ResourceOwner::new().expect("test owner ID");
+        Self(OwnedId::new(owner.id(), id))
     }
 }
 
@@ -188,6 +163,7 @@ pub enum HandleKind {
 
 #[derive(Debug)]
 pub struct Renderer {
+    owner: ResourceOwner,
     viewport: ViewportConfig,
     backend_caps: RendererBackendCaps,
     clear_color: Color,
@@ -202,16 +178,16 @@ pub struct Renderer {
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
-    _not_send_sync: PhantomData<Rc<()>>,
 }
 
 impl Renderer {
-    pub fn new(config: RendererConfig) -> Result<Self> {
+    pub(crate) fn from_owner(owner: ResourceOwner, config: RendererConfig) -> Result<Self> {
         viewport::validate_logical_viewport(
             config.viewport,
             config.backend_caps.max_logical_viewport_size,
         )?;
         Ok(Self {
+            owner,
             viewport: config.viewport,
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
@@ -222,12 +198,15 @@ impl Renderer {
             sprites: HashMap::new(),
             texts: HashMap::new(),
             meshes: HashMap::new(),
-            ttf_glyph_cache: TtfGlyphCache::default(),
+            ttf_glyph_cache: TtfGlyphCache::new(),
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,
-            _not_send_sync: PhantomData,
         })
+    }
+
+    pub(crate) fn owner(&self) -> &ResourceOwner {
+        &self.owner
     }
 
     pub fn clear_color(&self) -> Color {
@@ -252,224 +231,8 @@ impl Renderer {
         self.clear_color = color;
     }
 
-    pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
-        self.validate_image_data(&data)?;
-        Ok(Image::ready(data))
-    }
-
-    pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
-        if data.width() > self.backend_caps.max_texture_size.x
-            || data.height() > self.backend_caps.max_texture_size.y
-        {
-            anyhow::bail!(
-                "indexed image dimensions {}x{} exceed backend max texture size {}x{}",
-                data.width(),
-                data.height(),
-                self.backend_caps.max_texture_size.x,
-                self.backend_caps.max_texture_size.y
-            );
-        }
-        Ok(with_resources_mut(|stores| {
-            stores.insert_indexed_image(data)
-        }))
-    }
-
-    pub fn palette_variant(
-        &mut self,
-        source: IndexedImage,
-        palette: Palette,
-        policy: MaskPolicy,
-    ) -> Result<PaletteVariant> {
-        if !source.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::IndexedImage,
-                id: source.debug_id(),
-            }
-            .into());
-        }
-        let key = PaletteVariantKey::new(source, palette, policy);
-        if let Some(variant) = with_resources(|stores| stores.cached_palette_variant(&key)) {
-            return Ok(variant);
-        }
-        let payload = with_resources(|stores| {
-            let indexed = stores
-                .indexed_image(source)
-                .ok_or_else(|| anyhow::anyhow!("indexed image handle is stale"))?;
-            convert_palette_variant(indexed, key.palette(), key.policy(), 1)
-        })?;
-        let variant = with_resources_mut(|stores| {
-            let state = PaletteVariantState {
-                source,
-                palette: key.palette().clone(),
-                policy: key.policy(),
-                cache_key: Some(key.clone()),
-                payload: Some(payload),
-            };
-            let variant = stores.insert_palette_variant(state);
-            stores.cache_palette_variant(key, variant);
-            variant
-        });
-        Ok(variant)
-    }
-
-    pub fn update_palette_variant(
-        &mut self,
-        variant: PaletteVariant,
-        palette: Palette,
-    ) -> Result<()> {
-        if !variant.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::PaletteVariant,
-                id: variant.debug_id(),
-            }
-            .into());
-        }
-        let (source, policy, revision) = with_resources(|stores| {
-            let state = stores
-                .palette_variant(variant)
-                .ok_or_else(|| anyhow::anyhow!("palette variant handle is stale"))?;
-            let revision = state
-                .payload
-                .as_ref()
-                .map(|payload| payload.revision + 1)
-                .unwrap_or(1);
-            Ok::<_, anyhow::Error>((state.source, state.policy, revision))
-        })?;
-        let payload = with_resources(|stores| {
-            let indexed = stores
-                .indexed_image(source)
-                .ok_or_else(|| anyhow::anyhow!("indexed image handle is stale"))?;
-            convert_palette_variant(indexed, &palette, policy, revision)
-        })?;
-        with_resources_mut(|stores| {
-            let old_key = stores
-                .palette_variant(variant)
-                .and_then(|state| state.cache_key.clone());
-            if let Some(key) = old_key {
-                stores.uncache_palette_variant(&key);
-            }
-            if let Some(state) = stores.palette_variant_mut(variant) {
-                state.palette = palette;
-                state.cache_key = None;
-                state.payload = Some(payload);
-            }
-        });
-        Ok(())
-    }
-
-    pub fn create_ttf_font(&mut self, data: TtfFontData) -> Result<Font> {
-        Ok(Font::ready_ttf(data))
-    }
-
-    pub fn create_bitmap_font(&mut self, data: BitmapFontData) -> Result<Font> {
-        self.validate_bitmap_font_data(&data)?;
-        Ok(Font::ready_bitmap(data))
-    }
-
-    pub fn image_status(&self, image: Image) -> Result<ResourceStatus> {
-        with_resources(|stores| match stores.image(image) {
-            Some(ImageState::Loading) => Ok(ResourceStatus::Loading),
-            Some(ImageState::Installing(_)) => Ok(ResourceStatus::Installing),
-            Some(ImageState::Ready(_)) => Ok(ResourceStatus::Ready),
-            Some(ImageState::Failed(_)) => Ok(ResourceStatus::Failed),
-            None => Err(StaleHandle {
-                kind: HandleKind::Image,
-                id: image.debug_id(),
-            }
-            .into()),
-        })
-    }
-
-    pub fn font_status(&self, font: Font) -> Result<ResourceStatus> {
-        with_resources(|stores| match stores.font(font) {
-            Some(FontState::Loading) => Ok(ResourceStatus::Loading),
-            Some(FontState::Installing(_)) => Ok(ResourceStatus::Installing),
-            Some(FontState::Ready(_)) => Ok(ResourceStatus::Ready),
-            Some(FontState::Failed(_)) => Ok(ResourceStatus::Failed),
-            None => Err(StaleHandle {
-                kind: HandleKind::Font,
-                id: font.debug_id(),
-            }
-            .into()),
-        })
-    }
-
-    pub fn image_dimensions(&self, image: Image) -> Result<Option<(u32, u32)>> {
-        if !image.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::Image,
-                id: image.debug_id(),
-            }
-            .into());
-        }
-        Ok(image.resource_dimensions())
-    }
-
-    pub fn image_error(&self, image: Image) -> Result<Option<String>> {
-        if !image.is_alive() {
-            return Err(StaleHandle {
-                kind: HandleKind::Image,
-                id: image.debug_id(),
-            }
-            .into());
-        }
-        Ok(image.resource_error())
-    }
-
-    pub fn unload_image(&mut self, image: Image) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_image(image)).is_some() {
-            self.remove_items_using_image(image);
-            self.remove_atlases_using_image(image);
-        }
-        Ok(())
-    }
-
-    pub fn unload_indexed_image(&mut self, image: IndexedImage) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_indexed_image(image)).is_some() {
-            let variants =
-                with_resources(|stores| stores.palette_variants_for_indexed_image(image));
-            for variant in variants {
-                self.destroy_palette_variant(variant)?;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn destroy_palette_variant(&mut self, variant: PaletteVariant) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_palette_variant(variant)).is_some() {
-            let before = self.sprites.len();
-            self.sprites.retain(|_, sprite| match sprite.source {
-                SpriteSource::PaletteVariant(source) => source != variant,
-                SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) => true,
-            });
-            if self.sprites.len() != before {
-                self.render_order_dirty = true;
-            }
-            let before = self.meshes.len();
-            self.meshes.retain(|_, mesh| match mesh.source {
-                MeshSource::PaletteVariant(source) => source != variant,
-                MeshSource::Image(_) | MeshSource::AtlasRegion(_) => true,
-            });
-            if self.meshes.len() != before {
-                self.render_order_dirty = true;
-            }
-        }
-        Ok(())
-    }
-
-    pub fn unload_font(&mut self, font: Font) -> Result<()> {
-        if with_resources_mut(|stores| stores.remove_font(font)).is_some() {
-            let before = self.texts.len();
-            self.texts.retain(|_, text| text.font != font);
-            if self.texts.len() != before {
-                self.render_order_dirty = true;
-            }
-        }
-        Ok(())
-    }
-
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
-        let id = LayerId(self.next_layer_id);
+        let id = LayerId(OwnedId::new(self.owner.id(), self.next_layer_id));
         self.next_layer_id += 1;
         self.layers.insert(
             id,
@@ -484,6 +247,7 @@ impl Renderer {
     }
 
     pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> Result<()> {
+        self.ensure_layer_owner(layer)?;
         let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
             kind: HandleKind::Layer,
             id: layer.raw(),
@@ -493,6 +257,7 @@ impl Renderer {
     }
 
     pub fn set_layer_clip(&mut self, layer: LayerId, clip: LayerClip) -> Result<()> {
+        self.ensure_layer_owner(layer)?;
         let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
             kind: HandleKind::Layer,
             id: layer.raw(),
@@ -502,6 +267,7 @@ impl Renderer {
     }
 
     pub fn clear_layer_clip(&mut self, layer: LayerId) -> Result<()> {
+        self.ensure_layer_owner(layer)?;
         let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
             kind: HandleKind::Layer,
             id: layer.raw(),
@@ -511,6 +277,9 @@ impl Renderer {
     }
 
     pub fn destroy_layer(&mut self, layer: LayerId) -> Result<()> {
+        if layer.owner() != self.owner.id() {
+            return Ok(());
+        }
         if self.layers.remove(&layer).is_some() {
             self.sprites.retain(|_, sprite| sprite.layer != layer);
             self.texts.retain(|_, text| text.layer != layer);
@@ -521,6 +290,7 @@ impl Renderer {
     }
 
     pub fn create_sprite(&mut self, source: SpriteSource, init: SpriteInit) -> Result<ItemId> {
+        self.ensure_layer_owner(init.layer)?;
         if !self.layers.contains_key(&init.layer) {
             return Err(StaleHandle {
                 kind: HandleKind::Layer,
@@ -528,9 +298,9 @@ impl Renderer {
             }
             .into());
         }
-        validate_sprite_source(&source)?;
+        validate_sprite_source(self, &source)?;
 
-        let id = ItemId(self.next_item_id);
+        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
         self.next_item_id += 1;
         let insertion_order = self.next_insertion_order;
         self.next_insertion_order += 1;
@@ -541,13 +311,23 @@ impl Renderer {
     }
 
     pub fn update_sprite(&mut self, item: ItemId, mutation: SpriteMutation) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        if !self.sprites.contains_key(&item) {
+            return Err(StaleHandle {
+                kind: HandleKind::Item,
+                id: item.raw(),
+            }
+            .into());
+        }
+        if let Some(source) = mutation.source.as_ref() {
+            validate_sprite_source(self, source)?;
+        }
         let sprite = self.sprites.get_mut(&item).ok_or(StaleHandle {
             kind: HandleKind::Item,
             id: item.raw(),
         })?;
 
         if let Some(source) = mutation.source {
-            validate_sprite_source(&source)?;
             sprite.source = source;
         }
         if let Some(z) = mutation.z {
@@ -588,6 +368,7 @@ impl Renderer {
     }
 
     pub fn create_mesh(&mut self, init: MeshInit) -> Result<ItemId> {
+        self.ensure_layer_owner(init.layer)?;
         if !self.layers.contains_key(&init.layer) {
             return Err(StaleHandle {
                 kind: HandleKind::Layer,
@@ -595,9 +376,9 @@ impl Renderer {
             }
             .into());
         }
-        validate_mesh_source(init.source, &init.geometry, init.wrap)?;
+        validate_mesh_source(self, init.source, &init.geometry, init.wrap)?;
 
-        let id = ItemId(self.next_item_id);
+        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
         self.next_item_id += 1;
         let insertion_order = self.next_insertion_order;
         self.next_insertion_order += 1;
@@ -608,15 +389,20 @@ impl Renderer {
     }
 
     pub fn update_mesh(&mut self, item: ItemId, mutation: MeshMutation) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        let existing = self.meshes.get(&item).ok_or(StaleHandle {
+            kind: HandleKind::Item,
+            id: item.raw(),
+        })?;
+        let next_source = mutation.source.unwrap_or(existing.source);
+        let next_wrap = mutation.wrap.unwrap_or(existing.wrap);
+        let next_geometry = mutation.geometry.as_ref().unwrap_or(&existing.geometry);
+        validate_mesh_source(self, next_source, next_geometry, next_wrap)?;
+
         let mesh = self.meshes.get_mut(&item).ok_or(StaleHandle {
             kind: HandleKind::Item,
             id: item.raw(),
         })?;
-
-        let next_source = mutation.source.unwrap_or(mesh.source);
-        let next_wrap = mutation.wrap.unwrap_or(mesh.wrap);
-        let next_geometry = mutation.geometry.as_ref().unwrap_or(&mesh.geometry);
-        validate_mesh_source(next_source, next_geometry, next_wrap)?;
 
         if let Some(source) = mutation.source {
             mesh.source = source;
@@ -662,6 +448,7 @@ impl Renderer {
         if init.font_size == 0 {
             anyhow::bail!("text font size must be non-zero");
         }
+        self.ensure_layer_owner(init.layer)?;
         if !self.layers.contains_key(&init.layer) {
             return Err(StaleHandle {
                 kind: HandleKind::Layer,
@@ -669,7 +456,11 @@ impl Renderer {
             }
             .into());
         }
-        if !init.font.is_alive() {
+        self.ensure_font_owner(init.font)?;
+        if self
+            .owner
+            .with_store(|stores| stores.font(init.font).is_none())
+        {
             return Err(StaleHandle {
                 kind: HandleKind::Font,
                 id: init.font.debug_id(),
@@ -677,7 +468,7 @@ impl Renderer {
             .into());
         }
 
-        let id = ItemId(self.next_item_id);
+        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
         self.next_item_id += 1;
         let insertion_order = self.next_insertion_order;
         self.next_insertion_order += 1;
@@ -688,6 +479,24 @@ impl Renderer {
     }
 
     pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        if !self.texts.contains_key(&item) {
+            return Err(StaleHandle {
+                kind: HandleKind::Item,
+                id: item.raw(),
+            }
+            .into());
+        }
+        if let Some(font) = mutation.font {
+            self.ensure_font_owner(font)?;
+            if self.owner.with_store(|stores| stores.font(font).is_none()) {
+                return Err(StaleHandle {
+                    kind: HandleKind::Font,
+                    id: font.debug_id(),
+                }
+                .into());
+            }
+        }
         let text = self.texts.get_mut(&item).ok_or(StaleHandle {
             kind: HandleKind::Item,
             id: item.raw(),
@@ -698,13 +507,6 @@ impl Renderer {
             text.mark_layout_dirty();
         }
         if let Some(font) = mutation.font {
-            if !font.is_alive() {
-                return Err(StaleHandle {
-                    kind: HandleKind::Font,
-                    id: font.debug_id(),
-                }
-                .into());
-            }
             text.font = font;
             text.mark_layout_dirty();
         }
@@ -742,6 +544,9 @@ impl Renderer {
     }
 
     pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
+        if item.owner() != self.owner.id() {
+            return Ok(());
+        }
         let removed = self.sprites.remove(&item).is_some()
             || self.texts.remove(&item).is_some()
             || self.meshes.remove(&item).is_some();
@@ -854,13 +659,23 @@ impl Renderer {
         let before = self.sprites.len();
         self.sprites.retain(|_, sprite| match sprite.source {
             SpriteSource::Image(source) => source != image,
-            SpriteSource::AtlasRegion(region) => region.source_image() != Some(image),
+            SpriteSource::AtlasRegion(region) => self.owner.with_store(|stores| {
+                stores
+                    .atlas_region(region)
+                    .and_then(|state| state.source_image)
+                    != Some(image)
+            }),
             SpriteSource::PaletteVariant(_) => true,
         });
         let before_meshes = self.meshes.len();
         self.meshes.retain(|_, mesh| match mesh.source {
             MeshSource::Image(source) => source != image,
-            MeshSource::AtlasRegion(region) => region.source_image() != Some(image),
+            MeshSource::AtlasRegion(region) => self.owner.with_store(|stores| {
+                stores
+                    .atlas_region(region)
+                    .and_then(|state| state.source_image)
+                    != Some(image)
+            }),
             MeshSource::PaletteVariant(_) => true,
         });
         if self.sprites.len() != before || self.meshes.len() != before_meshes {
@@ -869,7 +684,7 @@ impl Renderer {
     }
 
     fn remove_atlases_using_image(&mut self, image: Image) {
-        let atlases = with_resources(|stores| {
+        let atlases = self.owner.with_store(|stores| {
             stores
                 .atlas_handles()
                 .into_iter()
@@ -879,6 +694,30 @@ impl Renderer {
         for atlas in atlases {
             let _ = self.destroy_atlas(atlas);
         }
+    }
+
+    fn ensure_layer_owner(&self, layer: LayerId) -> Result<()> {
+        if layer.owner() != self.owner.id() {
+            return Err(foreign_handle_error(
+                HandleKind::Layer,
+                layer.raw(),
+                "LayerId",
+                "Renderer",
+            ));
+        }
+        Ok(())
+    }
+
+    fn ensure_item_owner(&self, item: ItemId) -> Result<()> {
+        if item.owner() != self.owner.id() {
+            return Err(foreign_handle_error(
+                HandleKind::Item,
+                item.raw(),
+                "ItemId",
+                "Renderer",
+            ));
+        }
+        Ok(())
     }
 }
 

@@ -51,8 +51,9 @@ gesture, play requests are suppressed, not queued for a later burst. Click,
 tap, or press a configured key and trigger the sound again.
 
 For casual sound effects, play-on-loading is convenient. For a timing-critical
-music cue, gate the first play on `sound.is_ready()` and surface `sound.error()`
-if it fails.
+music cue, gate the first play on
+`ctx.audio.sound_status(sound)? == ResourceStatus::Ready` and surface
+`ctx.audio.sound_error(sound)?` if it fails.
 
 ## Groups And Transport
 
@@ -105,9 +106,8 @@ should not branch on backend type or use playback completion timing as
 authoritative simulation input.
 
 `Audio::unload_sound` is idempotent and tears down backend state plus queued or
-active playbacks for that sound. Use `sound_status` for the full
-loading/installing/ready/failed state when tooling needs more than the handle's
-convenience methods.
+active playbacks for that sound. `Audio::sound_status` and `Audio::sound_error`
+are the authoritative queries for the owner-scoped handle.
 
 **Next:** browse [Platform Scene](/examples/platform-scene/) for streamed music,
 resident loop regions, pause/resume, and gameplay SFX. See

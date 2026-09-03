@@ -6,7 +6,7 @@
 //! while buffer-backed sources can use temporary Blob URLs.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
 use engine_core::{
@@ -21,10 +21,12 @@ use web_sys::{AudioBuffer, AudioContext, Blob, BlobPropertyBag, HtmlAudioElement
 use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
 
+mod decode;
 mod playback;
 mod transport_math;
 mod unlock;
 
+use decode::{run_decode_task, DecodeCompletion, PendingDecodeJobs};
 use playback::{WebAudioPlayback, WebAudioPlaybackCompletion};
 pub(crate) use unlock::WebAudioUnlock;
 
@@ -42,14 +44,11 @@ pub(crate) struct WebAudioBackend {
     context: AudioContext,
     unlock: WebAudioUnlock,
     diagnostics: Diagnostics,
-    decode_completions: Rc<RefCell<Vec<WebAudioDecodeCompletion>>>,
-    pending_decodes: HashMap<u64, usize>,
-    pending_decode_bytes: usize,
+    pending_decodes: Rc<RefCell<PendingDecodeJobs<AudioBuffer>>>,
     pending_media_installs: HashMap<u64, PendingMediaInstall>,
     resident_decoded_i16_bytes: usize,
     streamed_sounds: usize,
     sounds: HashMap<u64, WebAudioSound>,
-    cancelled_sounds: HashSet<u64>,
     playbacks: HashMap<u64, WebAudioPlayback>,
     playback_completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     next_playback_id: u64,
@@ -64,14 +63,14 @@ impl WebAudioBackend {
             context,
             unlock,
             diagnostics,
-            decode_completions: Rc::new(RefCell::new(Vec::new())),
-            pending_decodes: HashMap::new(),
-            pending_decode_bytes: 0,
+            pending_decodes: Rc::new(RefCell::new(PendingDecodeJobs::new(
+                MAX_PENDING_DECODE_JOBS,
+                MAX_PENDING_DECODE_BYTES,
+            ))),
             pending_media_installs: HashMap::new(),
             resident_decoded_i16_bytes: 0,
             streamed_sounds: 0,
             sounds: HashMap::new(),
-            cancelled_sounds: HashSet::new(),
             playbacks: HashMap::new(),
             playback_completions: Rc::new(RefCell::new(VecDeque::new())),
             next_playback_id: 1,
@@ -148,28 +147,10 @@ impl WebAudioBackend {
         bytes: usize,
         mime: &'static str,
     ) -> anyhow::Result<()> {
-        self.release_pending_decode(sound_id);
-        if self.pending_decodes.len() >= MAX_PENDING_DECODE_JOBS {
-            anyhow::bail!(
-                "WebAudio resident decode queue is full for sound #{sound_id} ({mime}); max pending jobs: {MAX_PENDING_DECODE_JOBS}"
-            );
-        }
-        let pending_bytes = checked_resource_total(
-            self.pending_decode_bytes,
-            bytes,
-            MAX_PENDING_DECODE_BYTES,
-            "WebAudio pending encoded decode bytes",
-        )
-        .map_err(|error| anyhow::anyhow!("{error} for sound #{sound_id} ({mime})"))?;
-        self.pending_decodes.insert(sound_id, bytes);
-        self.pending_decode_bytes = pending_bytes;
-        Ok(())
-    }
-
-    fn release_pending_decode(&mut self, sound_id: u64) {
-        if let Some(bytes) = self.pending_decodes.remove(&sound_id) {
-            self.pending_decode_bytes = self.pending_decode_bytes.saturating_sub(bytes);
-        }
+        self.pending_decodes
+            .borrow_mut()
+            .reserve(sound_id, bytes)
+            .map_err(|error| anyhow::anyhow!("{error} for sound #{sound_id} ({mime})"))
     }
 
     fn reserve_resident_bytes(&mut self, sound_id: u64, bytes: usize) -> anyhow::Result<()> {
@@ -222,7 +203,7 @@ impl WebAudioBackend {
         self.pending_media_installs.insert(
             sound_id,
             PendingMediaInstall {
-                sound: streamed,
+                sound: Some(streamed),
                 element,
                 mime,
             },
@@ -246,14 +227,21 @@ impl WebAudioBackend {
             .collect::<Vec<_>>();
         let mut results = Vec::with_capacity(completed.len());
         for (sound_id, result) in completed {
-            let Some(pending) = self.pending_media_installs.remove(&sound_id) else {
+            let Some(mut pending) = self.pending_media_installs.remove(&sound_id) else {
                 continue;
             };
             match result {
                 Ok(()) => {
                     self.streamed_sounds += 1;
-                    self.sounds
-                        .insert(sound_id, WebAudioSound::Streamed(pending.sound));
+                    self.sounds.insert(
+                        sound_id,
+                        WebAudioSound::Streamed(
+                            pending
+                                .sound
+                                .take()
+                                .expect("pending media sound is present"),
+                        ),
+                    );
                     results.push((sound_id, Ok(BackendSoundId::new(sound_id))));
                 }
                 Err(error) => {
@@ -296,19 +284,15 @@ impl AudioBackend for WebAudioBackend {
         sound_id: u64,
         payload: &SoundPayload,
     ) -> anyhow::Result<BackendInstall> {
-        self.cancelled_sounds.remove(&sound_id);
         match payload {
             SoundPayload::Encoded { bytes, mime } => {
                 self.reserve_pending_decode(sound_id, bytes.len(), mime)?;
                 let bytes = bytes.clone();
                 let context = self.context.clone();
-                let completions = Rc::clone(&self.decode_completions);
-                spawn_local(async move {
-                    let result = decode_web_audio_buffer(&context, &bytes).await;
-                    completions
-                        .borrow_mut()
-                        .push(WebAudioDecodeCompletion { sound_id, result });
-                });
+                let pending = Rc::clone(&self.pending_decodes);
+                spawn_local(run_decode_task(pending, sound_id, move || async move {
+                    decode_web_audio_buffer(&context, &bytes).await
+                }));
                 Ok(BackendInstall::Pending)
             }
             SoundPayload::Pcm(pcm) => {
@@ -327,39 +311,40 @@ impl AudioBackend for WebAudioBackend {
     }
 
     fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {
-        let decode_completions = {
-            let mut completions = self.decode_completions.borrow_mut();
-            let count = completions.len().min(MAX_INSTALL_COMPLETIONS_PER_PREPARE);
-            completions.drain(0..count).collect::<Vec<_>>()
-        };
+        let decode_completions = self
+            .pending_decodes
+            .borrow_mut()
+            .take_completions(MAX_INSTALL_COMPLETIONS_PER_PREPARE);
         let mut results = Vec::with_capacity(decode_completions.len());
         for completion in decode_completions {
-            self.release_pending_decode(completion.sound_id);
-            results.push(match completion.result {
-                Ok(buffer) => {
-                    if self.cancelled_sounds.remove(&completion.sound_id) {
-                        (completion.sound_id, Err("sound was unloaded".to_string()))
-                    } else {
-                        let i16_bytes = audio_buffer_i16_bytes(&buffer);
-                        match self.insert_buffer_sound(completion.sound_id, buffer, i16_bytes) {
-                            Ok(()) => (
-                                completion.sound_id,
-                                Ok(BackendSoundId::new(completion.sound_id)),
-                            ),
-                            Err(error) => (completion.sound_id, Err(error.to_string())),
-                        }
+            results.push(match completion {
+                DecodeCompletion::Ready {
+                    sound_id,
+                    value: buffer,
+                } => {
+                    let i16_bytes = audio_buffer_i16_bytes(&buffer);
+                    match self.insert_buffer_sound(sound_id, buffer, i16_bytes) {
+                        Ok(()) => (sound_id, Ok(BackendSoundId::new(sound_id))),
+                        Err(error) => (sound_id, Err(error.to_string())),
                     }
                 }
-                Err(error) => {
-                    self.diagnostics
-                        .web_audio_decode_failed(completion.sound_id, &error);
-                    (completion.sound_id, Err(error))
+                DecodeCompletion::Failed { sound_id, error } => {
+                    self.diagnostics.web_audio_decode_failed(sound_id, &error);
+                    (sound_id, Err(error))
+                }
+                DecodeCompletion::Cancelled { sound_id } => {
+                    (sound_id, Err("sound was unloaded".to_string()))
                 }
             });
         }
         let remaining_capacity = MAX_INSTALL_COMPLETIONS_PER_PREPARE.saturating_sub(results.len());
         results.extend(self.poll_media_installs(remaining_capacity));
         results
+    }
+
+    fn cancel_sound_install(&mut self, sound_id: u64) {
+        self.pending_decodes.borrow_mut().cancel(sound_id);
+        self.pending_media_installs.remove(&sound_id);
     }
 
     fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
@@ -450,9 +435,6 @@ impl AudioBackend for WebAudioBackend {
 
     fn drop_sound(&mut self, sound: BackendSoundId) {
         self.remove_installed_sound(sound.raw());
-        self.pending_media_installs.remove(&sound.raw());
-        self.release_pending_decode(sound.raw());
-        self.cancelled_sounds.insert(sound.raw());
     }
 }
 
@@ -471,7 +453,7 @@ struct WebStreamedSound {
 }
 
 struct PendingMediaInstall {
-    sound: WebStreamedSound,
+    sound: Option<WebStreamedSound>,
     element: HtmlAudioElement,
     mime: &'static str,
 }
@@ -493,6 +475,14 @@ impl PendingMediaInstall {
     }
 }
 
+impl Drop for PendingMediaInstall {
+    fn drop(&mut self) {
+        let _ = self.element.pause();
+        self.element.set_src("");
+        self.element.load();
+    }
+}
+
 impl Drop for WebStreamedSound {
     fn drop(&mut self) {
         if let Some(url) = &self.object_url {
@@ -501,11 +491,6 @@ impl Drop for WebStreamedSound {
             }
         }
     }
-}
-
-struct WebAudioDecodeCompletion {
-    sound_id: u64,
-    result: std::result::Result<AudioBuffer, String>,
 }
 
 async fn decode_web_audio_buffer(

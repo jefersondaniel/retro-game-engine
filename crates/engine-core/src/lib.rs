@@ -82,6 +82,32 @@ static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
     allocation_counter::CountingAllocator;
 
 #[cfg(test)]
+pub(crate) fn test_assets() -> Assets {
+    host::RuntimeBuilder::new()
+        .expect("test runtime owner")
+        .take_assets()
+        .expect("test assets")
+}
+
+#[cfg(test)]
+pub(crate) fn test_renderer(config: RendererConfig) -> Result<Renderer> {
+    host::RuntimeBuilder::new()?.take_renderer(config)
+}
+
+#[cfg(test)]
+pub(crate) fn test_audio(config: AudioConfig) -> Result<Audio> {
+    host::RuntimeBuilder::new()?.take_audio(config)
+}
+
+#[cfg(test)]
+pub(crate) fn test_audio_with_backend(
+    config: AudioConfig,
+    backend: Box<dyn AudioBackend>,
+) -> Result<Audio> {
+    host::RuntimeBuilder::new()?.take_audio_with_backend(config, backend)
+}
+
+#[cfg(test)]
 mod audio_decode_tests;
 #[cfg(test)]
 mod audio_tests;
@@ -91,5 +117,7 @@ mod image_readiness_tests;
 mod input_tests;
 #[cfg(test)]
 mod loading_tests;
+#[cfg(test)]
+mod resource_ownership_tests;
 #[cfg(test)]
 mod tests;

@@ -9,7 +9,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
-use engine_core::host::{refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter};
+use engine_core::host::{
+    refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter, RuntimeBuilder,
+};
 use engine_core::{
     Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputResolver,
     LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, UVec2,
@@ -228,7 +230,9 @@ impl<G: Game> NativeRuntime<G> {
             NativeGl::new(gl_context).context("native OpenGL renderer initialization failed")?;
         let backend_caps = gl.backend_caps();
 
-        let mut assets = Assets::new();
+        let mut runtime_builder =
+            RuntimeBuilder::new().context("native runtime failed to allocate resource owner")?;
+        let mut assets = runtime_builder.take_assets()?;
         for loader in G::loaders() {
             assets
                 .register_boxed(loader)
@@ -245,18 +249,20 @@ impl<G: Game> NativeRuntime<G> {
         )
         .context("native asset load worker startup failed")?;
 
-        let mut renderer = Renderer::new(RendererConfig {
-            viewport: ViewportConfig {
-                size,
-                projection: config.projection,
-            },
-            backend_caps,
-            ..RendererConfig::default()
-        })
-        .context("native renderer construction failed")?;
+        let mut renderer = runtime_builder
+            .take_renderer(RendererConfig {
+                viewport: ViewportConfig {
+                    size,
+                    projection: config.projection,
+                },
+                backend_caps,
+                ..RendererConfig::default()
+            })
+            .context("native renderer construction failed")?;
         let audio_config = config.audio;
-        let mut runtime_audio = create_audio(audio_config, options.audio_mode)
-            .context("native audio startup failed")?;
+        let mut runtime_audio =
+            create_audio(&mut runtime_builder, audio_config, options.audio_mode)
+                .context("native audio startup failed")?;
         let mut audio = runtime_audio.audio;
         let audio_output_buffer = Vec::new();
         let audio_pump = NativeAudioPump::new(audio_config);
@@ -573,6 +579,7 @@ fn validate_internal_resolution(size: UVec2) -> anyhow::Result<UVec2> {
 }
 
 fn create_audio(
+    runtime: &mut RuntimeBuilder,
     audio_config: engine_core::AudioConfig,
     mode: RuntimeAudioMode,
 ) -> anyhow::Result<NativeRuntimeAudio> {
@@ -583,14 +590,14 @@ fn create_audio(
             let diagnostics = audio_backend.diagnostics_reader();
             let initial_diagnostics = diagnostics.snapshot();
             Ok(NativeRuntimeAudio {
-                audio: Audio::with_backend(audio_config, Box::new(audio_backend))?,
+                audio: runtime.take_audio_with_backend(audio_config, Box::new(audio_backend))?,
                 diagnostics: Some(diagnostics),
                 initial_diagnostics,
             })
         }
         #[cfg(feature = "smoke")]
         RuntimeAudioMode::SilentForVisualSmoke => Ok(NativeRuntimeAudio {
-            audio: Audio::new(audio_config)?,
+            audio: runtime.take_audio(audio_config)?,
             diagnostics: None,
             initial_diagnostics: NativeAudioDiagnostics::default(),
         }),

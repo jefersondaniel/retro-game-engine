@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn renderer_exposes_and_updates_logical_viewport() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     assert_eq!(renderer.viewport(), ViewportConfig::default());
     assert_eq!(renderer.max_logical_viewport_size(), uvec2(16_384, 16_384));
 
@@ -17,7 +17,7 @@ fn renderer_exposes_and_updates_logical_viewport() -> Result<()> {
 
 #[test]
 fn renderer_rejects_invalid_construction_viewport() {
-    let error = Renderer::new(RendererConfig {
+    let error = test_renderer(RendererConfig {
         viewport: ViewportConfig::letterbox(uvec2(0, 240)),
         ..RendererConfig::default()
     })
@@ -34,7 +34,7 @@ fn renderer_rejects_invalid_construction_viewport() {
 
 #[test]
 fn runtime_validation_preserves_previous_viewport_on_error() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig {
+    let mut renderer = test_renderer(RendererConfig {
         backend_caps: RendererBackendCaps {
             max_logical_viewport_size: uvec2(640, 480),
             ..RendererBackendCaps::default()
@@ -62,7 +62,7 @@ fn runtime_validation_preserves_previous_viewport_on_error() -> Result<()> {
 
 #[test]
 fn projection_only_and_size_only_changes_are_valid() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
 
     renderer.set_logical_viewport(renderer.viewport().with_projection(Projection::Stretch))?;
     assert_eq!(renderer.viewport().projection, Projection::Stretch);
@@ -76,7 +76,7 @@ fn projection_only_and_size_only_changes_are_valid() -> Result<()> {
 
 #[test]
 fn reset_caps_reject_current_viewport_over_new_limit() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     renderer.set_logical_viewport(ViewportConfig::letterbox(uvec2(800, 600)))?;
 
     let error = crate::host::refresh_renderer_backend_caps_for_reset(

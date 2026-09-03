@@ -18,6 +18,10 @@ use engine_core::{
 use crate::{allocation_counter::count_allocations, Batch, BatchKey, BatchTexture, SubmissionPath};
 
 fn image_batch(id: u64, filter: TextureFilter) -> Batch {
+    image_batch_with_identity(id, filter)
+}
+
+fn image_batch_with_identity(id: u64, filter: TextureFilter) -> Batch {
     batch(
         BatchTexture::Image(ImageSnapshot {
             id,
@@ -27,6 +31,44 @@ fn image_batch(id: u64, filter: TextureFilter) -> Batch {
         }),
         filter,
     )
+}
+
+#[test]
+fn reused_residency_treats_equal_local_ids_from_new_owner_as_first_use() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let first_id = 7;
+    let second_id = 8;
+
+    let first = [image_batch_with_identity(first_id, TextureFilter::Nearest)];
+    let plan = residency
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(1), &first, &policy(), &mut scratch)
+        .expect("first owner plan");
+    let applied = plan.all_actions_applied();
+    drop(plan);
+    residency.commit_applied_texture_actions(&scratch, applied);
+    residency.commit_planned_frame(&scratch);
+
+    let second = [image_batch_with_identity(second_id, TextureFilter::Nearest)];
+    let plan = residency
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(2),
+            &second,
+            &policy(),
+            &mut scratch,
+        )
+        .expect("second owner plan");
+    assert!(matches!(
+        plan.actions().first(),
+        Some(TextureAction::CreateAndUpload {
+            reason: TextureUploadReason::FirstUse,
+            ..
+        })
+    ));
+    assert_ne!(
+        ResidentTextureKey::new(TextureIdentity::Image { id: first_id }),
+        ResidentTextureKey::new(TextureIdentity::Image { id: second_id })
+    );
 }
 
 fn palette_batch(id: u64, revision: u64, filter: TextureFilter) -> Batch {

@@ -61,7 +61,7 @@ impl Game for CustomLoaderAtlas {
         }
 
         if let Some(animation) = &mut self.atlas_animation {
-            animation.check_regions()?;
+            animation.check_regions(ctx.renderer)?;
             animation.frame_time += ctx.dt.min(Duration::from_millis(100));
             if animation.frame_time >= Duration::from_millis(160) {
                 animation.frame_time = Duration::ZERO;
@@ -134,17 +134,17 @@ fn create_atlas_animation(
 }
 
 impl AtlasAnimationResources {
-    fn check_regions(&mut self) -> anyhow::Result<()> {
+    fn check_regions(&mut self, renderer: &engine::Renderer) -> anyhow::Result<()> {
         if self.regions_ready {
             return Ok(());
         }
 
         let mut all_ready = true;
         for region in &self.frames {
-            if let Some(error) = region.error() {
+            if let Some(error) = renderer.atlas_region_error(*region)? {
                 anyhow::bail!("failed to create Kenney atlas region: {error}");
             }
-            all_ready &= region.is_ready();
+            all_ready &= renderer.atlas_region_status(*region)? == ResourceStatus::Ready;
         }
         self.regions_ready = all_ready;
         Ok(())

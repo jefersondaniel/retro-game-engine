@@ -10,7 +10,9 @@ use std::sync::mpsc::TryRecvError;
 use std::sync::Arc;
 use std::time::Duration;
 
-use engine_core::host::{refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter};
+use engine_core::host::{
+    refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter, RuntimeBuilder,
+};
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
     LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
@@ -44,7 +46,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let output_listeners = install_canvas_output_listeners(&canvas, Rc::clone(&output_state))?;
     let backend_caps = gl.backend_caps();
 
-    let mut assets = Assets::new();
+    let mut runtime_builder = RuntimeBuilder::new()?;
+    let mut assets = runtime_builder.take_assets()?;
     for loader in G::loaders() {
         assets.register_boxed(loader)?;
     }
@@ -52,7 +55,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let load_channels = assets
         .load_channels()
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
-    let mut renderer = Renderer::new(RendererConfig {
+    let mut renderer = runtime_builder.take_renderer(RendererConfig {
         viewport: ViewportConfig {
             size,
             projection: config.projection,
@@ -62,7 +65,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     })?;
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
-    let mut audio = Audio::with_backend(config.audio, Box::new(web_audio))?;
+    let mut audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
     let mut input_collector = BrowserInput::new(
         &canvas,
         ViewportConfig {

@@ -6,9 +6,11 @@
 //! before extraction emits backend-neutral quads.
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::sync::Arc;
 
 use crate::renderer::output_scale::QuantizedOutputScale;
+use crate::renderer::texture_id::allocate_texture_id;
 use crate::renderer::{AtlasRegionRect, GlyphAtlasTexture};
 use crate::TtfFontData;
 
@@ -19,26 +21,36 @@ const MAX_TOTAL_PAGES: usize = 16;
 const MAX_GLYPH_RASTERS_PER_FRAME: u16 = 128;
 const MAX_DIRTY_PAGES_PER_FRAME: u16 = 2;
 
-#[derive(Debug)]
 pub(crate) struct TtfGlyphCache {
     entries: HashMap<GlyphKey, CachedGlyph>,
     pages: HashMap<QuantizedOutputScale, Vec<GlyphAtlasPage>>,
     current_scale: QuantizedOutputScale,
     previous_scale: Option<QuantizedOutputScale>,
-    next_glyph_page_id: u64,
     atlas_supported: bool,
     budget: GlyphBuildBudget,
     diagnostics: TtfGlyphCacheDiagnostics,
 }
 
-impl Default for TtfGlyphCache {
-    fn default() -> Self {
+impl fmt::Debug for TtfGlyphCache {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TtfGlyphCache")
+            .field("entries", &self.entries.len())
+            .field("scale_pages", &self.pages.len())
+            .field("current_scale", &self.current_scale)
+            .field("previous_scale", &self.previous_scale)
+            .field("atlas_supported", &self.atlas_supported)
+            .field("diagnostics", &self.diagnostics)
+            .finish_non_exhaustive()
+    }
+}
+
+impl TtfGlyphCache {
+    pub(crate) fn new() -> Self {
         Self {
             entries: HashMap::new(),
             pages: HashMap::new(),
             current_scale: QuantizedOutputScale::ONE,
             previous_scale: None,
-            next_glyph_page_id: 1,
             atlas_supported: true,
             budget: GlyphBuildBudget::default(),
             diagnostics: TtfGlyphCacheDiagnostics::default(),
@@ -283,9 +295,11 @@ impl TtfGlyphCache {
             {
                 return None;
             }
-            let page =
-                GlyphAtlasPage::new(self.next_glyph_page_id, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE);
-            self.next_glyph_page_id += 1;
+            let page = GlyphAtlasPage::new(
+                allocate_texture_id().ok()?,
+                GLYPH_ATLAS_SIZE,
+                GLYPH_ATLAS_SIZE,
+            );
             let pages = self.pages.entry(scale).or_default();
             pages.push(page);
             let index = pages.len() - 1;

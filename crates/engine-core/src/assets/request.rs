@@ -7,12 +7,16 @@
 
 use std::any::TypeId;
 use std::collections::HashMap;
-use std::sync::mpsc::{self, Sender};
+#[cfg(test)]
+use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::Mutex;
 use std::thread::ThreadId;
 
 use crate::generic_assets::{self, GenericAssetStore, GenericHandleKey};
 use crate::loading::{resolve_asset_path, LoadDependencyRequester};
+use crate::resources::{with_registered_store_mut, ResourceOwner, ResourceOwnerId, ResourceStores};
 use crate::{
     Asset, AssetKind, AssetPath, BinaryAsset, BinaryAssetData, BoxedLoader, DecoderRegistry, Font,
     Handle, Image, LoadRequest, LoaderRoute, Result, Sound,
@@ -20,8 +24,12 @@ use crate::{
 
 pub(super) struct AssetLoadShared {
     request_tx: Sender<LoadRequest>,
-    reservation_tx: Sender<BuiltInDependencyReservation>,
+    reservation_tx: SyncSender<BuiltInDependencyReservation>,
+    owner_id: ResourceOwnerId,
     owner_thread_id: ThreadId,
+    closed: AtomicBool,
+    #[cfg(test)]
+    reservation_send_count: AtomicUsize,
     registry: DecoderRegistry,
     state: Mutex<AssetLoadState>,
     generic_store: Mutex<GenericAssetStore>,
@@ -31,7 +39,7 @@ pub(super) struct BuiltInDependencyReservation {
     pub(super) parent_path: String,
     pub(super) path: AssetPath,
     pub(super) kind: BuiltInDependencyKind,
-    pub(super) response_tx: Sender<Result<BuiltInDependencyHandle>>,
+    pub(super) response_tx: SyncSender<Result<BuiltInDependencyHandle>>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -54,6 +62,12 @@ pub(super) enum BuiltInDependencyHandle {
 pub(super) enum PendingImageReadiness {
     Install(Image),
     Failed(Image),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) enum PendingRendererHandle {
+    Image(Image),
+    Font(Font),
 }
 
 #[derive(Debug, Default)]
@@ -91,12 +105,17 @@ pub(super) struct GenericRequest {
 impl AssetLoadShared {
     pub(super) fn new(
         request_tx: Sender<LoadRequest>,
-        reservation_tx: Sender<BuiltInDependencyReservation>,
+        reservation_tx: SyncSender<BuiltInDependencyReservation>,
+        owner_id: ResourceOwnerId,
     ) -> Self {
         Self {
             request_tx,
             reservation_tx,
+            owner_id,
             owner_thread_id: std::thread::current().id(),
+            closed: AtomicBool::new(false),
+            #[cfg(test)]
+            reservation_send_count: AtomicUsize::new(0),
             registry: DecoderRegistry::default(),
             state: Mutex::new(AssetLoadState::new()),
             generic_store: Mutex::new(GenericAssetStore::default()),
@@ -113,16 +132,20 @@ impl AssetLoadShared {
         id
     }
 
-    pub(super) fn load_image_root(&self, path: &str) -> Image {
+    pub(super) fn load_image_root(&self, owner: &ResourceOwner, path: &str) -> Image {
+        owner.with_store_mut(|stores| self.load_image_root_in(stores, path))
+    }
+
+    fn load_image_root_in(&self, stores: &mut ResourceStores, path: &str) -> Image {
         let mut state = self.state.lock().expect("asset load state poisoned");
         if let Some(image) = state.images_by_path.get(path) {
-            if image.is_alive() {
+            if stores.image(*image).is_some() {
                 return *image;
             }
             state.images_by_path.remove(path);
         }
         let id = Self::next_id(&mut state);
-        let image = Image::loading();
+        let image = stores.insert_loading_image();
         state.images_by_path.insert(path.to_string(), image);
         state.images_by_request.insert(id, image);
         let request = LoadRequest {
@@ -136,21 +159,29 @@ impl AssetLoadShared {
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
-            image.set_failed(format!("failed to enqueue image load: {error}"));
+            if let Some(state) = stores.image_mut(image) {
+                *state = crate::resources::ImageState::Failed(format!(
+                    "failed to enqueue image load: {error}"
+                ));
+            }
         }
         image
     }
 
-    pub(super) fn load_audio_root(&self, path: &str) -> Sound {
+    pub(super) fn load_audio_root(&self, owner: &ResourceOwner, path: &str) -> Sound {
+        owner.with_store_mut(|stores| self.load_audio_root_in(stores, path))
+    }
+
+    fn load_audio_root_in(&self, stores: &mut ResourceStores, path: &str) -> Sound {
         let mut state = self.state.lock().expect("asset load state poisoned");
         if let Some(sound) = state.sounds_by_path.get(path) {
-            if sound.is_alive() {
+            if stores.sound(*sound).is_some() {
                 return *sound;
             }
             state.sounds_by_path.remove(path);
         }
         let id = Self::next_id(&mut state);
-        let sound = Sound::loading();
+        let sound = stores.insert_loading_sound();
         state.sounds_by_path.insert(path.to_string(), sound);
         state.sounds_by_request.insert(id, sound);
         let route = if path
@@ -173,21 +204,29 @@ impl AssetLoadShared {
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
-            sound.set_failed(format!("failed to enqueue audio load: {error}"));
+            if let Some(state) = stores.sound_mut(sound) {
+                *state = crate::resources::SoundState::Failed(format!(
+                    "failed to enqueue audio load: {error}"
+                ));
+            }
         }
         sound
     }
 
-    pub(super) fn load_ttf_root(&self, path: &str) -> Font {
+    pub(super) fn load_ttf_root(&self, owner: &ResourceOwner, path: &str) -> Font {
+        owner.with_store_mut(|stores| self.load_ttf_root_in(stores, path))
+    }
+
+    fn load_ttf_root_in(&self, stores: &mut ResourceStores, path: &str) -> Font {
         let mut state = self.state.lock().expect("asset load state poisoned");
         if let Some(font) = state.fonts_by_path.get(path) {
-            if font.is_alive() {
+            if stores.font(*font).is_some() {
                 return *font;
             }
             state.fonts_by_path.remove(path);
         }
         let id = Self::next_id(&mut state);
-        let font = Font::loading();
+        let font = stores.insert_loading_font();
         state.fonts_by_path.insert(path.to_string(), font);
         state.fonts_by_request.insert(id, font);
         let request = LoadRequest {
@@ -201,7 +240,11 @@ impl AssetLoadShared {
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
-            font.set_failed(format!("failed to enqueue font load: {error}"));
+            if let Some(state) = stores.font_mut(font) {
+                *state = crate::resources::FontState::Failed(format!(
+                    "failed to enqueue font load: {error}"
+                ));
+            }
         }
         font
     }
@@ -267,6 +310,7 @@ impl AssetLoadShared {
 
     pub(super) fn resolve_builtin_dependency_on_owner(
         &self,
+        stores: &mut ResourceStores,
         parent_path: &str,
         path: AssetPath,
         kind: BuiltInDependencyKind,
@@ -274,12 +318,14 @@ impl AssetLoadShared {
         let path = resolve_asset_path(parent_path, path)?;
         Ok(match kind {
             BuiltInDependencyKind::Image => {
-                BuiltInDependencyHandle::Image(self.load_image_root(&path))
+                BuiltInDependencyHandle::Image(self.load_image_root_in(stores, &path))
             }
             BuiltInDependencyKind::Sound => {
-                BuiltInDependencyHandle::Sound(self.load_audio_root(&path))
+                BuiltInDependencyHandle::Sound(self.load_audio_root_in(stores, &path))
             }
-            BuiltInDependencyKind::Font => BuiltInDependencyHandle::Font(self.load_ttf_root(&path)),
+            BuiltInDependencyKind::Font => {
+                BuiltInDependencyHandle::Font(self.load_ttf_root_in(stores, &path))
+            }
             BuiltInDependencyKind::Binary => {
                 BuiltInDependencyHandle::Binary(self.load_binary_root(&path))
             }
@@ -292,18 +338,35 @@ impl AssetLoadShared {
         path: AssetPath,
         kind: BuiltInDependencyKind,
     ) -> Result<BuiltInDependencyHandle> {
+        if self.closed.load(Ordering::Acquire) {
+            anyhow::bail!("asset dependency reservations are closed");
+        }
         if std::thread::current().id() == self.owner_thread_id {
-            return self.resolve_builtin_dependency_on_owner(parent_path, path, kind);
+            return with_registered_store_mut(self.owner_id, |stores| {
+                self.resolve_builtin_dependency_on_owner(stores, parent_path, path, kind)
+            })
+            .ok_or_else(|| anyhow::anyhow!("runtime resource owner is no longer available"))?;
         }
 
-        let (response_tx, response_rx) = mpsc::channel();
+        let (response_tx, response_rx) = mpsc::sync_channel(1);
         self.reservation_tx.send(BuiltInDependencyReservation {
             parent_path: parent_path.to_string(),
             path,
             kind,
             response_tx,
         })?;
+        #[cfg(test)]
+        self.reservation_send_count.fetch_add(1, Ordering::Relaxed);
         response_rx.recv()?
+    }
+
+    pub(super) fn close(&self) {
+        self.closed.store(true, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(super) fn reservation_send_count(&self) -> usize {
+        self.reservation_send_count.load(Ordering::Relaxed)
     }
 
     pub(super) fn take_image_for_request(&self, id: u64) -> Option<Image> {
@@ -393,6 +456,15 @@ impl AssetLoadShared {
         std::mem::take(&mut state.pending_sound_installs)
     }
 
+    pub(super) fn pending_audio_handle(&self) -> Option<Sound> {
+        let state = self.state.lock().expect("asset load state poisoned");
+        state
+            .pending_sound_installs
+            .first()
+            .or_else(|| state.pending_sound_failures.first())
+            .copied()
+    }
+
     pub(super) fn take_pending_sound_failures(&self) -> Vec<Sound> {
         let mut state = self.state.lock().expect("asset load state poisoned");
         std::mem::take(&mut state.pending_sound_failures)
@@ -406,6 +478,25 @@ impl AssetLoadShared {
     pub(super) fn take_pending_font_installs(&self) -> Vec<Font> {
         let mut state = self.state.lock().expect("asset load state poisoned");
         std::mem::take(&mut state.pending_font_installs)
+    }
+
+    pub(super) fn pending_renderer_handle(&self) -> Option<PendingRendererHandle> {
+        let state = self.state.lock().expect("asset load state poisoned");
+        state
+            .pending_image_readiness
+            .first()
+            .map(|readiness| match readiness {
+                PendingImageReadiness::Install(image) | PendingImageReadiness::Failed(image) => {
+                    PendingRendererHandle::Image(*image)
+                }
+            })
+            .or_else(|| {
+                state
+                    .pending_font_installs
+                    .first()
+                    .copied()
+                    .map(PendingRendererHandle::Font)
+            })
     }
 
     pub(super) fn remove_generic_handle(&self, key: GenericHandleKey) {

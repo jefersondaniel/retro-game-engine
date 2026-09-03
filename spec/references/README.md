@@ -30,8 +30,8 @@ Defines the user-facing `Game` trait (`config`, `loaders`, `new`, `frame`,
 `on_graphics_reset`), the `engine::run!` macro, the internal `HostAdapter`
 seam, and the four reference host runners (`engine::native`,
 `engine::mobile`, `engine::wasm`, `engine::libretro`). Encodes
-already-decided choices — `anyhow`/`thiserror` errors, refcounted asset
-handles vs. ID-based runtime items, retained-mode renderer, CPU-only
+already-decided choices — `anyhow`/`thiserror` errors, owner-scoped store-backed
+asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, CPU-only
 indexed→RGBA conversion, single-threaded game thread, no fixed-tick
 loop, no save-state support.
 

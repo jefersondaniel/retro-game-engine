@@ -17,7 +17,7 @@ mod mixer;
 mod output;
 mod stream;
 
-use decoder::{DecodePayload, DecodeRequest, DecodeWorker};
+use decoder::{DecodePayload, DecodeWorker};
 use mixer::{MixFormat, Playback, ResidentSound};
 use output::NativeAudioOutput;
 pub(super) use output::{NativeAudioDiagnostics, NativeAudioDiagnosticsReader};
@@ -26,7 +26,6 @@ use stream::{StreamedPlayback, StreamedSound};
 pub(super) struct NativeAudioBackend {
     output: NativeAudioOutput,
     worker: DecodeWorker,
-    pending_installs: HashMap<u64, PendingInstall>,
     sounds: HashMap<BackendSoundId, NativeSound>,
     playbacks: HashMap<BackendPlaybackId, NativePlayback>,
     next_playback_id: u64,
@@ -43,7 +42,6 @@ impl NativeAudioBackend {
         Ok(Self {
             output: NativeAudioOutput::new(mix_format)?,
             worker: DecodeWorker::start()?,
-            pending_installs: HashMap::new(),
             sounds: HashMap::new(),
             playbacks: HashMap::new(),
             next_playback_id: 1,
@@ -90,10 +88,7 @@ impl NativeAudioBackend {
 
     fn drain_worker(&mut self) -> Vec<(u64, Result<BackendSoundId, String>)> {
         let mut installs = Vec::new();
-        while let Ok(completed) = self.worker.completions.try_recv() {
-            let Some(_pending) = self.pending_installs.remove(&completed.sound_id) else {
-                continue;
-            };
+        for completed in self.worker.drain_completions() {
             match completed.result {
                 Ok(pcm) => {
                     let backend_id = self.install_pcm(completed.sound_id, pcm);
@@ -119,7 +114,6 @@ impl NativeAudioBackend {
             Self {
                 output,
                 worker: DecodeWorker::start().expect("test decode worker should start"),
-                pending_installs: HashMap::new(),
                 sounds: HashMap::new(),
                 playbacks: HashMap::new(),
                 next_playback_id: 1,
@@ -148,15 +142,7 @@ impl AudioBackend for NativeAudioBackend {
             }
             SoundPayload::Encoded { bytes, mime } if *mime == "audio/ogg" => {
                 self.worker
-                    .requests
-                    .send(DecodeRequest {
-                        sound_id,
-                        payload: DecodePayload::Ogg(bytes.clone()),
-                    })
-                    .map_err(|error| {
-                        anyhow::anyhow!("native audio decode worker stopped: {error}")
-                    })?;
-                self.pending_installs.insert(sound_id, PendingInstall);
+                    .enqueue(sound_id, DecodePayload::Ogg(bytes.clone()))?;
                 Ok(BackendInstall::Pending)
             }
             SoundPayload::Streamed {
@@ -179,6 +165,10 @@ impl AudioBackend for NativeAudioBackend {
 
     fn poll_installs(&mut self) -> Vec<(u64, Result<BackendSoundId, String>)> {
         self.drain_worker()
+    }
+
+    fn cancel_sound_install(&mut self, sound_id: u64) {
+        self.worker.cancel(sound_id);
     }
 
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
@@ -241,7 +231,6 @@ impl AudioBackend for NativeAudioBackend {
         self.sounds.remove(&sound);
         self.playbacks
             .retain(|_, playback| playback.sound_id() != sound);
-        self.pending_installs.remove(&sound.raw());
     }
 
     fn fill(&mut self, buffer: &mut [i16]) {
@@ -274,8 +263,6 @@ impl AudioBackend for NativeAudioBackend {
         self.output.push_samples(buffer);
     }
 }
-
-struct PendingInstall;
 
 enum NativeSound {
     Resident(ResidentSound),
@@ -339,7 +326,7 @@ mod tests {
     use engine_core::{
         decode_load_request, decode_sound_data, Assets, Audio, AudioBackend, ButtonState,
         DecodedPcm, FrameContext, Game, HostEffect, InputResolver, PlayerButton, PlayerId,
-        PlayerInputSet, RenderStats, Renderer, RendererConfig, SampledInputs, SoundPayload,
+        PlayerInputSet, RenderStats, RendererConfig, SampledInputs, SoundPayload,
         SystemInputSnapshot, TextInputSnapshot, ViewportConfig,
     };
     use ringbuf::traits::Consumer;
@@ -480,10 +467,7 @@ mod tests {
             channels: 2,
         };
         let (mut backend, _output_consumer) = NativeAudioBackend::new_for_test(config, 512);
-        let (dead_tx, dead_rx) = std::sync::mpsc::channel();
-        drop(dead_rx);
-        let original_tx = std::mem::replace(&mut backend.worker.requests, dead_tx);
-        drop(original_tx);
+        backend.worker.stop_accepting_for_test();
 
         let error = match backend.install_sound(
             13,
@@ -497,7 +481,6 @@ mod tests {
         };
 
         assert!(error.to_string().contains("decode worker stopped"));
-        assert!(!backend.pending_installs.contains_key(&13));
     }
 
     #[test]
@@ -536,19 +519,22 @@ mod tests {
     fn shared_platform_scene_audio_controls_reach_native_fake_output() {
         let config = platform_scene::PlatformScene::config();
         let input_config = config.input.validate().expect("example input config");
-        let mut assets = Assets::new();
+        let mut runtime = engine_core::host::RuntimeBuilder::new().expect("test runtime");
+        let mut assets = runtime.take_assets().expect("test assets");
         let channels = assets.load_channels().expect("asset channels");
-        let mut renderer = Renderer::new(RendererConfig {
-            viewport: ViewportConfig {
-                size: config.internal_resolution,
-                projection: config.projection,
-            },
-            ..RendererConfig::default()
-        })
-        .expect("renderer should construct");
+        let mut renderer = runtime
+            .take_renderer(RendererConfig {
+                viewport: ViewportConfig {
+                    size: config.internal_resolution,
+                    projection: config.projection,
+                },
+                ..RendererConfig::default()
+            })
+            .expect("renderer should construct");
         let (backend, mut output_consumer) = NativeAudioBackend::new_for_test(config.audio, 16_384);
-        let mut audio =
-            Audio::with_backend(config.audio, Box::new(backend)).expect("native test audio");
+        let mut audio = runtime
+            .take_audio_with_backend(config.audio, Box::new(backend))
+            .expect("native test audio");
         let mut host_effects = Vec::<HostEffect>::new();
         let mut resolver = InputResolver::new(&input_config);
         let mut raw_input = SampledInputs::empty_for_host_config(&input_config);

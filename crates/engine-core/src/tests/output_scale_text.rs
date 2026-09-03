@@ -31,7 +31,7 @@ fn text_quads(renderer: &mut Renderer, physical: UVec2) -> Vec<RenderQuad> {
 
 #[test]
 fn output_scale_rerasterizes_ttf_without_changing_logical_size() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(
@@ -56,7 +56,7 @@ fn output_scale_rerasterizes_ttf_without_changing_logical_size() -> Result<()> {
 #[test]
 fn physical_snap_uses_output_scale_instead_of_logical_flooring() -> Result<()> {
     fn snapped_position(snap: TextSnap) -> Result<Vec2> {
-        let mut renderer = Renderer::new(RendererConfig::default())?;
+        let mut renderer = test_renderer(RendererConfig::default())?;
         let font = renderer.create_ttf_font(kenney_ttf())?;
         let layer = renderer.create_layer(LayerConfig::default())?;
         renderer.create_text(
@@ -82,7 +82,7 @@ fn physical_snap_uses_output_scale_instead_of_logical_flooring() -> Result<()> {
 
 #[test]
 fn bitmap_font_page_identity_does_not_depend_on_output_scale() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_bitmap_font(simple_bitmap_font()?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(8))?;
@@ -105,7 +105,7 @@ fn bitmap_font_page_identity_does_not_depend_on_output_scale() -> Result<()> {
 
 #[test]
 fn reduced_texture_caps_prune_ttf_atlases_and_skip_text() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(24))?;

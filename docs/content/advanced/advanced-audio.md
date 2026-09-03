@@ -10,14 +10,14 @@ There are two valid policies, and the choice should follow gameplay intent.
 | Policy | Use it for | Trade-off |
 |---|---|---|
 | Play while loading | Casual SFX, ambience, non-critical startup music | Voice can begin late; browser pre-unlock request is suppressed |
-| Wait for `is_ready()` | Avoiding load-late starts, authored intro/loop fixtures | Game owns a pending state and must surface failure; start is not sample-scheduled |
+| Wait for `Audio::sound_status` | Avoiding load-late starts, authored intro/loop fixtures | Game owns a pending state and must surface failure; start is not sample-scheduled |
 
 ```rust
 if !self.music_started {
-    if let Some(error) = self.music.error() {
+    if let Some(error) = ctx.audio.sound_error(self.music)? {
         anyhow::bail!("music failed: {error}");
     }
-    if self.music.is_ready() {
+    if ctx.audio.sound_status(self.music)? == ResourceStatus::Ready {
         self.music_handle = Some(ctx.audio.play(
             self.music,
             PlayParams::default().volume(0.55).looped(),

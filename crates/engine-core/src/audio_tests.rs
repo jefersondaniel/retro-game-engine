@@ -128,18 +128,21 @@ fn loop_region_seconds_validates_and_reports_seconds() -> Result<()> {
 
 #[test]
 fn audio_config_rejects_zero_sample_rate_or_channels() {
-    let zero_sample_rate = Audio::new(AudioConfig {
-        sample_rate: 0,
-        channels: 2,
-    })
-    .expect_err("zero sample rate should fail");
+    let mut runtime = host::RuntimeBuilder::new().expect("test runtime");
+    let zero_sample_rate = runtime
+        .take_audio(AudioConfig {
+            sample_rate: 0,
+            channels: 2,
+        })
+        .expect_err("zero sample rate should fail");
     assert!(zero_sample_rate.to_string().contains("sample rate"));
 
-    let zero_channels = Audio::new(AudioConfig {
-        sample_rate: 48_000,
-        channels: 0,
-    })
-    .expect_err("zero channel count should fail");
+    let zero_channels = runtime
+        .take_audio(AudioConfig {
+            sample_rate: 48_000,
+            channels: 0,
+        })
+        .expect_err("zero channel count should fail");
     assert!(zero_channels.to_string().contains("channel count"));
 }
 
@@ -179,12 +182,13 @@ fn play_params_loop_builders_use_last_call_wins_precedence() -> Result<()> {
 
 #[test]
 fn queued_playback_captures_loop_region_before_set_params() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("intro-loop.ogg");
     let request = channels.requests.recv().expect("request");
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let original = LoopRegion::seconds(0.1..0.4)?;
     let replacement = LoopRegion::seconds(0.2..0.5)?;
     let handle = audio.play(sound, PlayParams::default().loop_region(original))?;
@@ -215,7 +219,7 @@ fn queued_playback_captures_loop_region_before_set_params() -> Result<()> {
 #[test]
 fn active_loop_region_survives_volume_only_set_params() -> Result<()> {
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
     let region = LoopRegion::seconds(0.0..0.25)?;
     let handle = audio.play(sound, PlayParams::default().loop_region(region))?;
@@ -234,7 +238,7 @@ fn active_loop_region_survives_volume_only_set_params() -> Result<()> {
 #[test]
 fn voices_without_loop_regions_keep_whole_clip_loop_toggles() -> Result<()> {
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
     let handle = audio.play(sound, PlayParams::default())?;
     let ignored_region = LoopRegion::seconds(0.0..0.25)?;
@@ -256,13 +260,14 @@ fn voices_without_loop_regions_keep_whole_clip_loop_toggles() -> Result<()> {
 
 #[test]
 fn queued_backend_start_failure_is_reported_once() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("too-short.ogg");
     let request = channels.requests.recv().expect("request");
     let (backend, state) = SpyAudioBackend::new();
     state.borrow().fail_next_play.set(true);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     audio.play(sound, PlayParams::default().looped())?;
 
     channels.completions.send(CompletedLoad {
@@ -288,13 +293,14 @@ fn queued_backend_start_failure_is_reported_once() -> Result<()> {
 
 #[test]
 fn queued_backend_start_failure_preserves_other_candidates() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("shared.ogg");
     let request = channels.requests.recv().expect("request");
     let (backend, state) = SpyAudioBackend::new();
     state.borrow().fail_next_play.set(true);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     audio.play(sound, PlayParams::default().volume(0.25))?;
     audio.play(sound, PlayParams::default().volume(0.75))?;
 
@@ -321,12 +327,13 @@ fn queued_backend_start_failure_preserves_other_candidates() -> Result<()> {
 
 #[test]
 fn stopped_queued_playbacks_do_not_start_when_sound_becomes_ready() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("shared.ogg");
     let request = channels.requests.recv().expect("request");
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let stopped = audio.play(sound, PlayParams::default().volume(0.25))?;
     audio.play(sound, PlayParams::default().volume(0.75))?;
     audio.stop(stopped);
@@ -351,12 +358,13 @@ fn stopped_queued_playbacks_do_not_start_when_sound_becomes_ready() -> Result<()
 
 #[test]
 fn failed_loading_sound_removes_waiting_playbacks() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("missing.ogg");
     let request = channels.requests.recv().expect("request");
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
 
     audio.play(sound, PlayParams::default().volume(0.25))?;
     audio.play(sound, PlayParams::default().volume(0.75))?;
@@ -377,7 +385,7 @@ fn failed_loading_sound_removes_waiting_playbacks() -> Result<()> {
 #[test]
 fn active_pause_resume_are_idempotent_backend_requests() -> Result<()> {
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
     let handle = audio.play(sound, PlayParams::default().looped())?;
 
@@ -402,7 +410,7 @@ fn active_pause_resume_are_idempotent_backend_requests() -> Result<()> {
 #[test]
 fn failed_pause_and_resume_leave_lifecycle_retryable() -> Result<()> {
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
     let handle = audio.play(sound, PlayParams::default())?;
 
@@ -421,12 +429,13 @@ fn failed_pause_and_resume_leave_lifecycle_retryable() -> Result<()> {
 
 #[test]
 fn queued_pause_gates_start_until_resume_with_latest_params() -> Result<()> {
-    let mut assets = Assets::new();
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
     let channels = assets.load_channels().expect("channels");
     let sound = assets.load_audio("bgm.ogg");
     let request = channels.requests.recv().expect("request");
     let (backend, state) = SpyAudioBackend::new();
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let handle = audio.play(sound, PlayParams::default().volume(0.5))?;
 
     audio.pause(handle)?;
@@ -458,7 +467,7 @@ fn queued_pause_gates_start_until_resume_with_latest_params() -> Result<()> {
 fn backend_start_gate_suppresses_submitted_playback_without_resume_revival() -> Result<()> {
     let (backend, state) = SpyAudioBackend::new();
     state.borrow().start_gate.set(BackendStartGate::Suppress);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
     let handle = audio.play(sound, PlayParams::default())?;
 
@@ -478,7 +487,7 @@ fn backend_start_gate_suppresses_submitted_playback_without_resume_revival() -> 
 fn pending_resume_events_resolve_without_scanning_or_duplicate_requests() -> Result<()> {
     let (backend, state) = SpyAudioBackend::new();
     state.borrow().resume_result.set(BackendResume::Pending);
-    let mut audio = Audio::with_backend(AudioConfig::default(), Box::new(backend))?;
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
     let handle = audio.play(sound, PlayParams::default())?;
 

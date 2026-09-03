@@ -54,7 +54,7 @@ fn tiny_bitmap_font() -> BitmapFontData {
 
 #[test]
 fn scratch_reuses_capacity_and_clear_drops_contents() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     for _ in 0..8 {
@@ -68,7 +68,7 @@ fn scratch_reuses_capacity_and_clear_drops_contents() -> Result<()> {
     assert!(!scratch.is_empty());
     let capacity = scratch.capacity();
 
-    let mut empty_renderer = Renderer::new(RendererConfig::default())?;
+    let mut empty_renderer = test_renderer(RendererConfig::default())?;
     let empty_context = output_context(&empty_renderer);
     extract_render_primitives_into(&mut empty_renderer, empty_context, &mut scratch);
     assert!(scratch.as_slice().is_empty());
@@ -84,7 +84,7 @@ fn scratch_reuses_capacity_and_clear_drops_contents() -> Result<()> {
 
 #[test]
 fn warmed_sprite_extraction_allocates_zero_after_capacity_is_reused() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     for _ in 0..1_024 {
@@ -106,7 +106,7 @@ fn warmed_sprite_extraction_allocates_zero_after_capacity_is_reused() -> Result<
 
 #[test]
 fn warmed_ttf_text_extraction_allocates_zero_after_glyphs_are_resident() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_ttf_font(super::kenney_ttf())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(
@@ -130,7 +130,7 @@ fn warmed_ttf_text_extraction_allocates_zero_after_glyphs_are_resident() -> Resu
 
 #[test]
 fn warmed_bitmap_text_extraction_allocates_zero_after_pages_are_resident() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A B").font_size_px(4))?;
@@ -150,7 +150,7 @@ fn warmed_bitmap_text_extraction_allocates_zero_after_pages_are_resident() -> Re
 
 #[test]
 fn mesh_extraction_residual_allocation_is_labeled() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_mesh(MeshInit::new(

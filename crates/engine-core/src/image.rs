@@ -1,154 +1,52 @@
 //! Copy image handles and CPU image payloads.
 //!
-//! Images are asset handles: copying an `Image` only copies a generational key.
-//! Loading/ready/failed state is centralized in the resource store so renderer
-//! internals can create, finish, unload, and query images without passing shared
+//! Images are asset handles: copying an `Image` only copies an owner-tagged
+//! generational key. Loading/ready/failed state lives in the runtime store so
+//! renderer internals can create, finish, unload, and query images without passing shared
 //! per-handle state through game code.
 
 use std::fmt;
 use std::sync::Arc;
 
-use thunderdome::Index;
-
-use crate::resources::{with_resources, with_resources_mut, ImagePayload, ImageState, StoreHandle};
+use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Image {
-    index: Index,
+    owned: OwnedIndex,
 }
 
 impl Image {
-    pub(crate) fn loading() -> Self {
-        with_resources_mut(|stores| stores.insert_loading_image())
-    }
-
-    pub(crate) fn ready(data: ImageData) -> Self {
-        with_resources_mut(|stores| stores.insert_ready_image(data))
-    }
-
     #[deprecated(note = "use debug_id(); image identifiers are not stable or persistable")]
     pub fn id(&self) -> u64 {
         self.debug_id()
     }
 
     pub fn debug_id(self) -> u64 {
-        self.index.to_bits()
+        self.owned.index().to_bits()
     }
 
-    #[deprecated(note = "use Renderer::image_status(image)? for owner-side readiness queries")]
-    pub fn is_ready(&self) -> bool {
-        self.is_ready_for_render()
-    }
-
-    pub(crate) fn is_ready_for_render(&self) -> bool {
-        with_resources(|stores| matches!(stores.image(*self), Some(ImageState::Ready(_))))
-    }
-
-    #[deprecated(note = "use Renderer::image_dimensions(image)? for owner-side dimension queries")]
-    pub fn dimensions(&self) -> Option<(u32, u32)> {
-        self.resource_dimensions()
-    }
-
-    pub(crate) fn resource_dimensions(&self) -> Option<(u32, u32)> {
-        with_resources(|stores| match stores.image(*self) {
-            Some(ImageState::Installing(data)) => Some(data.dimensions()),
-            Some(ImageState::Ready(payload)) => Some(payload.data.dimensions()),
-            Some(ImageState::Loading | ImageState::Failed(_)) | None => None,
-        })
-    }
-
-    pub(crate) fn ready_data(&self) -> Option<ImageData> {
-        with_resources(|stores| match stores.image(*self) {
-            Some(ImageState::Ready(payload)) => Some(payload.data.clone()),
-            Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_))
-            | None => None,
-        })
-    }
-
-    #[deprecated(note = "image snapshots are renderer internals; use Renderer APIs instead")]
-    pub fn ready_snapshot(&self) -> Option<ImageSnapshot> {
-        self.ready_snapshot_for_render()
-    }
-
-    pub(crate) fn ready_snapshot_for_render(&self) -> Option<ImageSnapshot> {
-        with_resources(|stores| match stores.image(*self) {
-            Some(ImageState::Ready(payload)) => Some(payload.snapshot.clone()),
-            Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Failed(_))
-            | None => None,
-        })
-    }
-
-    #[deprecated(note = "use Renderer::image_error(image)? for owner-side error queries")]
-    pub fn error(&self) -> Option<String> {
-        self.resource_error()
-    }
-
-    pub(crate) fn resource_error(&self) -> Option<String> {
-        with_resources(|stores| match stores.image(*self) {
-            Some(ImageState::Failed(error)) => Some(error.clone()),
-            Some(ImageState::Loading | ImageState::Installing(_) | ImageState::Ready(_)) | None => {
-                None
-            }
-        })
-    }
-
-    pub(crate) fn set_installing(&self, data: ImageData) {
-        with_resources_mut(|stores| {
-            if let Some(state) = stores.image_mut(*self) {
-                *state = ImageState::Installing(data);
-            }
-        });
-    }
-
-    pub(crate) fn take_installing(&self) -> Option<ImageData> {
-        with_resources_mut(|stores| {
-            let state = stores.image_mut(*self)?;
-            let ImageState::Installing(data) = &*state else {
-                return None;
-            };
-            let data = data.clone();
-            *state = ImageState::Loading;
-            Some(data)
-        })
-    }
-
-    pub(crate) fn set_ready(&self, data: ImageData) {
-        with_resources_mut(|stores| {
-            if let Some(state) = stores.image_mut(*self) {
-                *state = ImageState::Ready(ImagePayload::new(self.debug_id(), data));
-            }
-        });
-    }
-
-    pub(crate) fn set_failed(&self, error: String) {
-        with_resources_mut(|stores| {
-            if let Some(state) = stores.image_mut(*self) {
-                *state = ImageState::Failed(error);
-            }
-        });
-    }
-
-    pub(crate) fn is_alive(self) -> bool {
-        with_resources(|stores| stores.image(self).is_some())
+    pub(crate) fn owner(self) -> ResourceOwnerId {
+        self.owned.owner()
     }
 }
 
 impl fmt::Debug for Image {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Image")
+            .field("owner", &self.owner().debug_fingerprint())
             .field("debug_id", &self.debug_id())
             .finish_non_exhaustive()
     }
 }
 
 impl StoreHandle for Image {
-    fn from_index(index: Index) -> Self {
-        Self { index }
+    fn from_owned_index(owned: OwnedIndex) -> Self {
+        Self { owned }
     }
 
-    fn index(self) -> Index {
-        self.index
+    fn owned_index(self) -> OwnedIndex {
+        self.owned
     }
 }
 

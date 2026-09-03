@@ -46,7 +46,7 @@ fn tiny_bitmap_font() -> BitmapFontData {
 
 #[test]
 fn bitmap_text_uses_native_height_scale_pages_filter_and_missing_advance() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font_data = tiny_bitmap_font();
     let native_height = font_data.native_glyph_height_px();
     let font = renderer.create_bitmap_font(font_data)?;
@@ -81,7 +81,7 @@ fn bitmap_text_uses_native_height_scale_pages_filter_and_missing_advance() -> Re
 
 #[test]
 fn oversized_bitmap_font_page_rejects_against_backend_caps() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig {
+    let mut renderer = test_renderer(RendererConfig {
         backend_caps: RendererBackendCaps {
             max_texture_size: uvec2(3, 3),
             ..RendererBackendCaps::default()
@@ -101,7 +101,7 @@ fn oversized_bitmap_font_page_rejects_against_backend_caps() -> Result<()> {
 
 #[test]
 fn bitmap_font_reset_to_lower_caps_marks_failed_and_skips_text() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(2))?;
@@ -117,8 +117,8 @@ fn bitmap_font_reset_to_lower_caps_marks_failed_and_skips_text() -> Result<()> {
     )?;
 
     assert_eq!(renderer.font_status(font)?, ResourceStatus::Failed);
-    assert!(font
-        .error()
+    assert!(renderer
+        .font_error(font)?
         .expect("font should carry reset failure")
         .contains("not drawable after graphics reset"));
     assert!(renderer.render_quads().is_empty());
@@ -128,7 +128,7 @@ fn bitmap_font_reset_to_lower_caps_marks_failed_and_skips_text() -> Result<()> {
 
 #[test]
 fn bitmap_font_page_revision_is_stable_across_frames() -> Result<()> {
-    let mut renderer = Renderer::new(RendererConfig::default())?;
+    let mut renderer = test_renderer(RendererConfig::default())?;
     let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(2))?;
@@ -150,5 +150,24 @@ fn bitmap_font_page_revision_is_stable_across_frames() -> Result<()> {
 
     assert_eq!(first_page.revision, second_page.revision);
     assert!(Arc::ptr_eq(&first_page.pixels, &second_page.pixels));
+    Ok(())
+}
+
+#[test]
+fn bitmap_font_texture_ids_do_not_alias_across_renderers() -> Result<()> {
+    fn page_id(renderer: &mut Renderer) -> Result<u64> {
+        let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
+        let layer = renderer.create_layer(LayerConfig::default())?;
+        renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(2))?;
+        let quads = renderer.render_quads();
+        let RenderTexture::BitmapFontPage { page, .. } = &quads[0].texture else {
+            panic!("expected bitmap page texture");
+        };
+        Ok(page.font_id)
+    }
+
+    let mut first = test_renderer(RendererConfig::default())?;
+    let mut second = test_renderer(RendererConfig::default())?;
+    assert_ne!(page_id(&mut first)?, page_id(&mut second)?);
     Ok(())
 }

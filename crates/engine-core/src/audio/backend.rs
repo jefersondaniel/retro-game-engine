@@ -50,6 +50,15 @@ pub trait AudioBackend: 'static {
         Vec::new()
     }
 
+    /// Cancels backend work accepted as [`BackendInstall::Pending`].
+    ///
+    /// Backends without asynchronous install work may keep the default no-op.
+    /// Physically cancelable resources should be released promptly. Work with
+    /// no abort mechanism must remain accounted until settlement and discard
+    /// its result before install, or report a materialized backend object so
+    /// core can retire it exactly once.
+    fn cancel_sound_install(&mut self, _sound_id: u64) {}
+
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> Result<BackendPlay>;
 
     fn stop(&mut self, _playback: BackendPlaybackId) {}

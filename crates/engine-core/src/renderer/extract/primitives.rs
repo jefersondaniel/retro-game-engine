@@ -9,7 +9,8 @@
 
 use glam::vec2;
 
-use crate::text::{prepare_text_glyphs, render_text_primitives};
+use crate::resources::FontState;
+use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 use crate::{Image, ImageData, ImageSnapshot};
 
 use super::super::mesh::{mesh_transform, MeshSource};
@@ -26,7 +27,7 @@ pub(in crate::renderer) fn render_sprites(renderer: &Renderer) -> Vec<RenderSpri
         .iter()
         .filter_map(|(item, sprite)| {
             let layer = renderer.layers.get(&sprite.layer)?;
-            let (image, image_data, source_rect) = render_source(&sprite.source)?;
+            let (image, image_data, source_rect) = render_source(renderer, &sprite.source)?;
             Some((
                 layer.config.priority,
                 sprite.z,
@@ -88,6 +89,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     primitives.clear();
     renderer.rebuild_render_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
+    let owner = renderer.owner.clone();
 
     for index in 0..renderer.render_order.len() {
         let ordered = renderer.render_order[index];
@@ -105,6 +107,9 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 }) else {
                     continue;
                 };
+                let Some(font) = renderer.texts.get(&item).map(|text| text.font) else {
+                    continue;
+                };
                 let Renderer {
                     texts,
                     ttf_glyph_cache,
@@ -113,15 +118,24 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 let Some(text) = texts.get(&item) else {
                     continue;
                 };
-                render_text_primitives(
-                    item,
-                    text,
-                    ttf_glyph_cache,
-                    output_context,
-                    transform,
-                    state,
-                    primitives,
-                );
+                owner.with_store(|stores| {
+                    let Some(FontState::Ready(payload)) = stores.font(font) else {
+                        return;
+                    };
+                    render_text_primitives(
+                        text,
+                        payload,
+                        ttf_glyph_cache,
+                        primitives,
+                        TextRenderContext {
+                            item,
+                            output: output_context,
+                            transform,
+                            state,
+                            bitmap_font_id: stores.bitmap_font_texture_id(font),
+                        },
+                    );
+                });
             }
             OrderedItemKind::Mesh(item) => {
                 if let Some(mesh) = extract_mesh(renderer, item) {
@@ -142,6 +156,7 @@ fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererO
             .x
             .min(renderer.backend_caps.max_texture_size.y),
     );
+    let owner = renderer.owner.clone();
     for ordered in &renderer.render_order {
         let OrderedItemKind::Text(item) = ordered.kind else {
             continue;
@@ -155,7 +170,12 @@ fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererO
         if state::text_state(renderer, text, layer).is_none() {
             continue;
         }
-        prepare_text_glyphs(text, &mut renderer.ttf_glyph_cache);
+        owner.with_store(|stores| {
+            let Some(FontState::Ready(payload)) = stores.font(text.font) else {
+                return;
+            };
+            prepare_text_glyphs(text, payload, &mut renderer.ttf_glyph_cache);
+        });
     }
     renderer.ttf_glyph_cache.finish_frame();
 }
@@ -163,12 +183,12 @@ fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererO
 fn extract_sprite_quad(renderer: &Renderer, item: ItemId) -> Option<RenderQuad> {
     let sprite = renderer.sprites.get(&item)?;
     let layer = renderer.layers.get(&sprite.layer)?;
-    let (snapshot, source_rect) = render_source_snapshot(&sprite.source)?;
+    let (snapshot, source_rect) = render_source_snapshot(renderer, &sprite.source)?;
     let layer_transform = layer.transform;
     let state = state::sprite_state(renderer, sprite, layer)?;
     Some(RenderQuad {
         item,
-        texture: render_texture(&sprite.source, snapshot),
+        texture: render_texture(renderer, &sprite.source, snapshot),
         source_rect,
         positions: sprite_quad_positions(sprite, source_rect, layer_transform),
         color_mod: sprite.color_mod,
@@ -182,7 +202,7 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     let layer = renderer.layers.get(&mesh.layer)?;
     let layer_transform = layer.transform;
     let state = state::mesh_state(renderer, mesh, layer)?;
-    let (texture, uv_rect) = mesh_source_texture(mesh.source)?;
+    let (texture, uv_rect) = mesh_source_texture(renderer, mesh.source)?;
     let transform = mesh_transform(mesh, layer_transform);
     let mut vertices = Vec::new();
     vertices.try_reserve(mesh.geometry.vertices().len()).ok()?;
@@ -208,55 +228,64 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     })
 }
 
-fn render_source(source: &SpriteSource) -> Option<(Image, ImageData, AtlasRegionRect)> {
+fn render_source(
+    renderer: &Renderer,
+    source: &SpriteSource,
+) -> Option<(Image, ImageData, AtlasRegionRect)> {
     match source {
         SpriteSource::Image(image) => {
-            let image_data = image.ready_data()?;
+            let image_data = renderer.image_ready_data(*image)?;
             let (width, height) = image_data.dimensions();
             let source_rect = AtlasRegionRect::new(0, 0, width, height).ok()?;
             Some((*image, image_data, source_rect))
         }
         SpriteSource::AtlasRegion(region) => {
-            region.validate_if_possible();
-            if !region.is_ready() {
+            let (image, rect, readiness) = renderer.atlas_region_source(*region)?;
+            if !matches!(readiness, crate::resources::AtlasRegionReadiness::Ready) {
                 return None;
             }
-            let image = region.source_image()?;
-            let image_data = image.ready_data()?;
-            Some((image, image_data, region.rect()))
+            let image_data = renderer.image_ready_data(image)?;
+            Some((image, image_data, rect))
         }
         SpriteSource::PaletteVariant(_) => None,
     }
 }
 
-fn render_source_snapshot(source: &SpriteSource) -> Option<(ImageSnapshot, AtlasRegionRect)> {
+fn render_source_snapshot(
+    renderer: &Renderer,
+    source: &SpriteSource,
+) -> Option<(ImageSnapshot, AtlasRegionRect)> {
     match source {
         SpriteSource::Image(image) => {
-            let snapshot = image.ready_snapshot_for_render()?;
+            let snapshot = renderer.image_ready_snapshot(*image)?;
             let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
             Some((snapshot, source_rect))
         }
         SpriteSource::AtlasRegion(region) => {
-            region.validate_if_possible();
-            if !region.is_ready() {
+            let (image, rect, readiness) = renderer.atlas_region_source(*region)?;
+            if !matches!(readiness, crate::resources::AtlasRegionReadiness::Ready) {
                 return None;
             }
-            let snapshot = region.source_image()?.ready_snapshot_for_render()?;
-            Some((snapshot, region.rect()))
+            let snapshot = renderer.image_ready_snapshot(image)?;
+            Some((snapshot, rect))
         }
         SpriteSource::PaletteVariant(variant) => {
-            let (snapshot, _revision) = variant.ready_snapshot()?;
+            let (snapshot, _revision) = renderer.palette_variant_snapshot(*variant)?;
             let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
             Some((snapshot, source_rect))
         }
     }
 }
 
-fn render_texture(source: &SpriteSource, snapshot: ImageSnapshot) -> RenderTexture {
+fn render_texture(
+    renderer: &Renderer,
+    source: &SpriteSource,
+    snapshot: ImageSnapshot,
+) -> RenderTexture {
     match source {
         SpriteSource::PaletteVariant(variant) => RenderTexture::PaletteVariant {
-            revision: variant
-                .ready_snapshot()
+            revision: renderer
+                .palette_variant_snapshot(*variant)
                 .map(|(_, revision)| revision)
                 .unwrap_or_default(),
             snapshot,
@@ -277,10 +306,13 @@ struct SourceUvRect {
     height: f32,
 }
 
-fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRect)> {
+fn mesh_source_texture(
+    renderer: &Renderer,
+    source: MeshSource,
+) -> Option<(RenderTexture, SourceUvRect)> {
     match source {
         MeshSource::Image(image) => {
-            let snapshot = image.ready_snapshot_for_render()?;
+            let snapshot = renderer.image_ready_snapshot(image)?;
             Some((
                 RenderTexture::Image {
                     snapshot,
@@ -295,12 +327,11 @@ fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRec
             ))
         }
         MeshSource::AtlasRegion(region) => {
-            region.validate_if_possible();
-            if !region.is_ready() {
+            let (image, rect, readiness) = renderer.atlas_region_source(region)?;
+            if !matches!(readiness, crate::resources::AtlasRegionReadiness::Ready) {
                 return None;
             }
-            let snapshot = region.source_image()?.ready_snapshot_for_render()?;
-            let rect = region.rect();
+            let snapshot = renderer.image_ready_snapshot(image)?;
             let texture_width = snapshot.width as f32;
             let texture_height = snapshot.height as f32;
             Some((
@@ -317,7 +348,7 @@ fn mesh_source_texture(source: MeshSource) -> Option<(RenderTexture, SourceUvRec
             ))
         }
         MeshSource::PaletteVariant(variant) => {
-            let (snapshot, revision) = variant.ready_snapshot()?;
+            let (snapshot, revision) = renderer.palette_variant_snapshot(variant)?;
             Some((
                 RenderTexture::PaletteVariant {
                     snapshot,

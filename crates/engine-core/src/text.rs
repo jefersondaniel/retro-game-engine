@@ -12,7 +12,7 @@ mod glyph_cache;
 mod render;
 
 pub(crate) use glyph_cache::TtfGlyphCache;
-pub(crate) use render::{prepare_text_glyphs, render_text_primitives};
+pub(crate) use render::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 
 use crate::renderer::{BlendMode, Color, ColorTransform, ItemClip, LayerId, TextureFilter};
 use crate::{Font, FontPayload, TtfFontData};

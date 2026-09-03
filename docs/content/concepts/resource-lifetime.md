@@ -6,8 +6,15 @@ weight = 60
 ## Handles Are Keys, Not Owners
 
 Asset handles such as `Image`, `Sound`, `Font`, `AtlasRegion`, and `Handle<T>`
-are small `Copy` keys into centralized stores. Copying a handle does not clone
+are small `Copy` keys into runtime-owned stores. Copying a handle does not clone
 the resource or extend an ownership count. Dropping a copy does nothing.
+
+Built-in resource handles, renderer item/layer IDs, audio group IDs, and
+playback handles carry private process-local owner identity. Equal local debug
+IDs from independently built runtimes therefore cannot alias. Custom hosts must
+construct `Assets`, `Renderer`, and `Audio` from one
+`engine_core::host::RuntimeBuilder`; ordinary game code receives those facades
+through `FrameContext`.
 
 The subsystem owner controls lifetime explicitly:
 
@@ -36,7 +43,9 @@ ctx.audio.destroy_group(self.voice_group)?;
 
 `PlaybackHandle` is an event/transport handle rather than a retained resource
 ID. `stop`, `pause`, `resume`, and `set_params` accept a playback that has
-already stopped or finished as a no-op.
+already stopped or finished as a no-op. Those transport operations also treat a
+foreign playback handle as a no-op, so an equal local ID cannot affect another
+runtime's voice.
 
 ## Idempotence, Cascades, And Stale Access
 
@@ -46,6 +55,11 @@ than once. Operations that require a live entry return `StaleHandle` through
 
 Generation checks ensure an old key never resolves to an unrelated resource
 that later reused the same storage slot.
+
+Using a built-in resource handle or retained item/layer/group ID with the wrong
+runtime owner in a non-idempotent operation returns a context-wrapped,
+downcastable `StaleHandle` before mutation. Foreign unload/destroy calls and
+foreign playback transport remain no-ops and cannot affect the true owner.
 
 Cascades preserve the retained graph:
 

@@ -10,41 +10,40 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use thunderdome::Index;
-
-use crate::resources::{with_resources, StoreHandle};
-use crate::{Color, ImageSnapshot, Result};
+use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
+use crate::{Color, Result};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IndexedImage {
-    index: Index,
+    owned: OwnedIndex,
 }
 
 impl IndexedImage {
     pub fn debug_id(self) -> u64 {
-        self.index.to_bits()
+        self.owned.index().to_bits()
     }
 
-    pub(crate) fn is_alive(self) -> bool {
-        with_resources(|stores| stores.indexed_image(self).is_some())
+    pub(crate) fn owner(self) -> ResourceOwnerId {
+        self.owned.owner()
     }
 }
 
 impl fmt::Debug for IndexedImage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IndexedImage")
+            .field("owner", &self.owner().debug_fingerprint())
             .field("debug_id", &self.debug_id())
             .finish_non_exhaustive()
     }
 }
 
 impl StoreHandle for IndexedImage {
-    fn from_index(index: Index) -> Self {
-        Self { index }
+    fn from_owned_index(owned: OwnedIndex) -> Self {
+        Self { owned }
     }
 
-    fn index(self) -> Index {
-        self.index
+    fn owned_index(self) -> OwnedIndex {
+        self.owned
     }
 }
 
@@ -160,52 +159,35 @@ pub enum MaskPolicy {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PaletteVariant {
-    index: Index,
+    owned: OwnedIndex,
 }
 
 impl PaletteVariant {
     pub fn debug_id(self) -> u64 {
-        self.index.to_bits()
+        self.owned.index().to_bits()
     }
 
-    pub(crate) fn is_alive(self) -> bool {
-        with_resources(|stores| stores.palette_variant(self).is_some())
-    }
-
-    pub(crate) fn ready_snapshot(self) -> Option<(ImageSnapshot, u64)> {
-        with_resources(|stores| {
-            stores.palette_variant(self).and_then(|state| {
-                state.payload.as_ref().map(|payload| {
-                    (
-                        ImageSnapshot {
-                            id: self.debug_id(),
-                            width: payload.width,
-                            height: payload.height,
-                            pixels: payload.pixels.clone(),
-                        },
-                        payload.revision,
-                    )
-                })
-            })
-        })
+    pub(crate) fn owner(self) -> ResourceOwnerId {
+        self.owned.owner()
     }
 }
 
 impl fmt::Debug for PaletteVariant {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PaletteVariant")
+            .field("owner", &self.owner().debug_fingerprint())
             .field("debug_id", &self.debug_id())
             .finish_non_exhaustive()
     }
 }
 
 impl StoreHandle for PaletteVariant {
-    fn from_index(index: Index) -> Self {
-        Self { index }
+    fn from_owned_index(owned: OwnedIndex) -> Self {
+        Self { owned }
     }
 
-    fn index(self) -> Index {
-        self.index
+    fn owned_index(self) -> OwnedIndex {
+        self.owned
     }
 }
 
@@ -243,6 +225,7 @@ pub(crate) struct IndexedImageState {
 
 #[derive(Debug, Clone)]
 pub(crate) struct PaletteVariantState {
+    pub(crate) texture_id: u64,
     pub(crate) source: IndexedImage,
     pub(crate) palette: Palette,
     pub(crate) policy: MaskPolicy,
