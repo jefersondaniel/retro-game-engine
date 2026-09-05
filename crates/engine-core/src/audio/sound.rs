@@ -103,7 +103,12 @@ impl Audio {
         let sound = self
             .owner
             .with_store_mut(|stores| stores.insert_loading_sound());
-        self.install_sound(sound, SoundData { payload })?;
+        if let Err(error) = self.install_sound(sound, SoundData { payload }) {
+            self.owner
+                .with_store_mut(|stores| stores.remove_sound(sound));
+            self.pending_installs.remove(&sound.debug_id());
+            return Err(error);
+        }
         Ok(sound)
     }
 

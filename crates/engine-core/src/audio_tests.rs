@@ -20,6 +20,7 @@ struct SpyAudioState {
     stop_ids: Vec<BackendPlaybackId>,
     playback_events: Vec<(BackendPlaybackId, BackendPlaybackEvent)>,
     defer_play: Cell<bool>,
+    fail_next_install: Cell<bool>,
     fail_next_play: Cell<bool>,
     fail_next_pause: Cell<bool>,
     fail_next_resume: Cell<bool>,
@@ -38,6 +39,7 @@ impl Default for SpyAudioState {
             stop_ids: Vec::new(),
             playback_events: Vec::new(),
             defer_play: Cell::new(false),
+            fail_next_install: Cell::new(false),
             fail_next_play: Cell::new(false),
             fail_next_pause: Cell::new(false),
             fail_next_resume: Cell::new(false),
@@ -67,6 +69,9 @@ impl AudioBackend for SpyAudioBackend {
     }
 
     fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
+        if self.state.borrow().fail_next_install.replace(false) {
+            anyhow::bail!("spy backend rejected installation");
+        }
         Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
     }
 
@@ -139,6 +144,29 @@ fn deferred_ready_playback_returns_game_facing_error_directly() -> Result<()> {
     assert!(message.contains("call Audio::play again"));
     assert_eq!(audio.playback_count(), 0);
     assert_eq!(state.borrow().play_params.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn create_sound_immediate_failure_rolls_back_each_reservation() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+    let payload = || SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16]).unwrap());
+    let surviving_sound = audio.create_sound(payload())?;
+    for _ in 0..64 {
+        state.borrow().fail_next_install.set(true);
+        let error = audio
+            .create_sound(payload())
+            .expect_err("install should fail immediately");
+        assert_eq!(error.to_string(), "spy backend rejected installation");
+        assert_eq!(audio.owner().with_store(|stores| stores.sound_count()), 1);
+        assert_eq!(audio.sound_status(surviving_sound)?, ResourceStatus::Ready);
+    }
+    let replacement = audio.create_sound(payload())?;
+    assert_eq!(audio.sound_status(replacement)?, ResourceStatus::Ready);
+    assert_eq!(audio.owner().with_store(|stores| stores.sound_count()), 2);
+    audio.unload_sound(replacement)?;
+    assert_eq!(audio.owner().with_store(|stores| stores.sound_count()), 1);
     Ok(())
 }
 

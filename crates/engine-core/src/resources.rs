@@ -137,6 +137,11 @@ impl ResourceStores {
         self.sounds.remove(sound.index())
     }
 
+    #[cfg(test)]
+    pub(crate) fn sound_count(&self) -> usize {
+        self.sounds.len()
+    }
+
     pub(crate) fn insert_loading_font(&mut self) -> Font {
         Font::from_index(self.owner, self.fonts.insert(FontState::Loading))
     }
