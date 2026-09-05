@@ -424,11 +424,11 @@ impl Audio {
         let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };
-        playback.params = effective_play_params(params, playback.captured_loop_region);
+        let effective = effective_play_params(params, playback.captured_loop_region);
         if let Some(backend_playback) = playback.state.backend_playback() {
-            self.backend
-                .set_params(backend_playback, &playback.params)?;
+            self.backend.set_params(backend_playback, &effective)?;
         }
+        playback.params = effective;
         Ok(())
     }
 

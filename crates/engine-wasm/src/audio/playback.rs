@@ -16,7 +16,9 @@ use web_sys::{
     AudioBuffer, AudioBufferSourceNode, AudioContext, Event, GainNode, HtmlAudioElement,
 };
 
-use super::transport_math::{accumulate_elapsed_offset, normalize_resume_offset, ResumeOffset};
+use super::transport_math::{
+    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset, ResumeOffset,
+};
 use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
 
@@ -206,6 +208,13 @@ impl BufferPlayback {
         if !self.paused {
             self.fold_elapsed_offset();
         }
+        // Preserve the actual cursor before replacing the old loop mode, even
+        // when this update arrives while the source is paused.
+        self.accumulated_offset = normalize_playback_offset(
+            self.accumulated_offset,
+            self.buffer.duration(),
+            &self.params,
+        );
         self.params = *params;
         self.gain.gain().set_value(params.volume.max(0.0));
         if let Some(source) = &self.source {
@@ -226,6 +235,11 @@ impl BufferPlayback {
             self.started_at,
             self.context.current_time(),
             self.params.pitch,
+        );
+        self.accumulated_offset = normalize_playback_offset(
+            self.accumulated_offset,
+            self.buffer.duration(),
+            &self.params,
         );
         self.started_at = self.context.current_time();
     }

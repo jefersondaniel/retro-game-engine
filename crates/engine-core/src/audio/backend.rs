@@ -102,6 +102,11 @@ pub trait AudioBackend: 'static {
     fn resume(&mut self, playback: BackendPlaybackId, params: &PlayParams)
         -> Result<BackendResume>;
 
+    /// Applies a complete live parameter update atomically.
+    ///
+    /// On `Err`, preserve the voice's previous parameters and transport state.
+    /// Core commits its parameters (including group membership) only after
+    /// success; validate fallible host operations before mutating a live voice.
     fn set_params(&mut self, _playback: BackendPlaybackId, _params: &PlayParams) -> Result<()> {
         Ok(())
     }

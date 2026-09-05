@@ -4,7 +4,7 @@
 //! keeps offset normalization free of browser handles so loop and pitch behavior
 //! can be covered by ordinary unit tests.
 
-use engine_core::LoopRegion;
+use engine_core::{LoopRegion, PlayParams};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum ResumeOffset {
@@ -20,6 +20,15 @@ pub(super) fn accumulate_elapsed_offset(
 ) -> f64 {
     let elapsed = (current_time - started_at).max(0.0);
     accumulated_offset + elapsed * pitch.max(0.01) as f64
+}
+
+/// Captures the cursor under the parameters that governed the elapsed segment.
+/// A finished one-shot retains its elapsed offset so it cannot be resurrected.
+pub(super) fn normalize_playback_offset(offset: f64, duration: f64, params: &PlayParams) -> f64 {
+    match normalize_resume_offset(offset, duration, params.loop_region, params.looping) {
+        ResumeOffset::Start(position) => position,
+        ResumeOffset::Finished => offset,
+    }
 }
 
 pub(super) fn normalize_resume_offset(
@@ -101,5 +110,50 @@ mod tests {
     fn elapsed_accumulation_uses_pitch_in_effect_for_segment() {
         assert_eq!(accumulate_elapsed_offset(0.25, 10.0, 11.5, 2.0), 3.25);
         assert_eq!(accumulate_elapsed_offset(0.25, 10.0, 9.0, 2.0), 0.25);
+    }
+}
+
+#[cfg(test)]
+mod transition_tests {
+    use super::*;
+
+    #[test]
+    fn paused_loop_to_one_shot_resumes_the_remainder() {
+        let old = PlayParams::default().looped();
+        let elapsed = accumulate_elapsed_offset(0.0, 0.0, 2.25, old.pitch);
+        let paused = normalize_playback_offset(elapsed, 1.0, &old);
+        // Changing parameters while paused adds no wall-clock elapsed time.
+        let changed = normalize_playback_offset(paused, 1.0, &old);
+        assert_eq!(
+            normalize_resume_offset(changed, 1.0, None, false),
+            ResumeOffset::Start(0.25)
+        );
+    }
+
+    #[test]
+    fn live_loop_to_one_shot_then_pause_preserves_current_pass() {
+        let old = PlayParams::default().pitch(2.0).looped();
+        let elapsed = accumulate_elapsed_offset(0.0, 0.0, 1.125, old.pitch);
+        let changed = normalize_playback_offset(elapsed, 1.0, &old);
+        let new = PlayParams::default().pitch(0.5);
+        let after_change = accumulate_elapsed_offset(changed, 1.125, 1.625, new.pitch);
+        let paused = normalize_playback_offset(after_change, 1.0, &new);
+        assert_eq!(
+            normalize_resume_offset(paused, 1.0, None, false),
+            ResumeOffset::Start(0.5)
+        );
+        let end = accumulate_elapsed_offset(paused, 1.625, 2.625, new.pitch);
+        assert_eq!(
+            normalize_resume_offset(end, 1.0, None, false),
+            ResumeOffset::Finished
+        );
+    }
+
+    #[test]
+    fn capturing_finished_one_shot_does_not_wrap_it_back_to_start() {
+        assert_eq!(
+            normalize_playback_offset(1.25, 1.0, &PlayParams::default()),
+            1.25
+        );
     }
 }

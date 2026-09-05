@@ -23,6 +23,7 @@ struct SpyAudioState {
     fail_next_install: Cell<bool>,
     fail_next_play: Cell<bool>,
     fail_next_pause: Cell<bool>,
+    fail_next_set_params: Cell<bool>,
     fail_next_resume: Cell<bool>,
     resume_result: Cell<BackendResume>,
     start_gate: Cell<BackendStartGate>,
@@ -42,6 +43,7 @@ impl Default for SpyAudioState {
             fail_next_install: Cell::new(false),
             fail_next_play: Cell::new(false),
             fail_next_pause: Cell::new(false),
+            fail_next_set_params: Cell::new(false),
             fail_next_resume: Cell::new(false),
             resume_result: Cell::new(BackendResume::Resumed),
             start_gate: Cell::new(BackendStartGate::Open),
@@ -97,6 +99,9 @@ impl AudioBackend for SpyAudioBackend {
     }
 
     fn set_params(&mut self, _playback: BackendPlaybackId, params: &PlayParams) -> Result<()> {
+        if self.state.borrow().fail_next_set_params.replace(false) {
+            anyhow::bail!("spy backend rejected parameter update");
+        }
         self.state.borrow_mut().set_params.push(*params);
         Ok(())
     }
@@ -731,5 +736,42 @@ fn public_pcm_literals_are_validated_before_backend_install() -> Result<()> {
     state.borrow().fail_next_install.set(false);
     let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48000, 1, vec![1])?))?;
     assert_eq!(audio.sound_status(sound)?, ResourceStatus::Ready);
+    Ok(())
+}
+
+#[test]
+fn backend_parameter_rejection_preserves_group_and_resume_parameters() -> Result<()> {
+    for initially_paused in [false, true] {
+        let (backend, state) = SpyAudioBackend::new();
+        let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+        let sound =
+            audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+        let original_group = audio.create_group()?;
+        let rejected_group = audio.create_group()?;
+        let original = PlayParams::default()
+            .group(original_group)
+            .volume(0.5)
+            .pitch(1.25)
+            .looped();
+        let handle = audio.play(sound, original)?;
+        if initially_paused {
+            audio.pause(handle)?;
+        }
+        state.borrow().fail_next_set_params.set(true);
+        let rejected = PlayParams::default()
+            .group(rejected_group)
+            .volume(0.9)
+            .pitch(0.75);
+        assert!(audio.set_params(handle, rejected).is_err());
+        assert!(state.borrow().set_params.is_empty());
+        audio.destroy_group(rejected_group)?;
+        assert!(state.borrow().stop_ids.is_empty());
+        audio.pause(handle)?;
+        audio.resume(handle)?;
+        assert_eq!(state.borrow().resume_params, vec![original]);
+        audio.destroy_group(original_group)?;
+        assert_eq!(state.borrow().stop_ids.len(), 1);
+        assert_eq!(audio.playback_count(), 0);
+    }
     Ok(())
 }
