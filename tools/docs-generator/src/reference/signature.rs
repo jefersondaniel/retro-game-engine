@@ -6,6 +6,16 @@
 use super::{array, field, string, Result};
 use serde_json::Value;
 
+/// Preserve the generic self type of blanket implementations. Rustdoc attaches
+/// them to a concrete item but retains the original generic bounds.
+pub fn impl_target(body: &Value) -> Result<String> {
+    if body["blanket_impl"].is_null() {
+        ty(&body["for"])
+    } else {
+        ty(&body["blanket_impl"])
+    }
+}
+
 pub fn tagged(value: &Value) -> Result<(&str, &Value)> {
     let object = value.as_object().ok_or("expected tagged schema object")?;
     if object.len() != 1 {

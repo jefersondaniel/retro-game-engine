@@ -236,3 +236,11 @@ fn anchors_preserve_case_for_variant_constructor_and_type_function_pairs() {
         assert_ne!(content::anchor(left), content::anchor(right));
     }
 }
+
+#[test]
+fn blanket_impl_retains_generic_self_type_for_its_bounds() {
+    let mut body = json!({"for":{"resolved_path":{"path":"engine::Sound","args":null}},"blanket_impl":{"generic":"T"}});
+    assert_eq!(signature::impl_target(&body).unwrap(), "T");
+    body["blanket_impl"] = serde_json::Value::Null;
+    assert_eq!(signature::impl_target(&body).unwrap(), "engine::Sound");
+}

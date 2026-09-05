@@ -403,3 +403,12 @@ decoder before shutdown, then verifies exit after join. This is a narrow test-on
 correction in the existing 660-line decoder module; runtime behavior is unchanged.
 The focused five decoder tests and full `cargo test --workspace` passed locally.
 Documentation CI completed successfully on the initial revision.
+
+
+Completion audit follow-through: standard blanket trait declarations now retain
+rustdoc's `blanket_impl` self type (`T`, for example), rather than combining a
+concrete engine self type with unrelated original generic bounds. A regression
+covers both blanket and ordinary implementations; regenerated pages preserve
+all authored introductions and member details. This is documentation rendering
+only. The complete warm documentation check measured 4.61 seconds in the local
+completion audit (including fixture checks, snippets, Zola and source staging).

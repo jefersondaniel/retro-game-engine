@@ -348,7 +348,7 @@ fn construct(
                     signature::generics(&body["generics"])?,
                     if body["is_negative"] == true { "!" } else { "" },
                     signature::path(&body["trait"])?,
-                    signature::ty(&body["for"])?,
+                    signature::impl_target(body)?,
                     signature::where_clause(&body["generics"])?
                 );
                 let trait_path = public_standard_path(

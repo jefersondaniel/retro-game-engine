@@ -186,49 +186,49 @@ impl core::panic::UnwindSafe for engine::MeshGeometry
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
-impl<T, U> core::convert::Into<U> for engine::MeshGeometry where U: core::convert::From<T>
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
 
 ```rust
-impl<T, U> core::convert::TryFrom<U> for engine::MeshGeometry where U: core::convert::Into<T>
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
 
 ```rust
-impl<T, U> core::convert::TryInto<U> for engine::MeshGeometry where U: core::convert::TryFrom<T>
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
 
 ```rust
-impl<T> alloc::borrow::ToOwned for engine::MeshGeometry where T: core::clone::Clone
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
 
 ```rust
-impl<T> core::any::Any for engine::MeshGeometry where T: 'static + ?core::marker::Sized
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
 
 ```rust
-impl<T> core::borrow::Borrow<T> for engine::MeshGeometry where T: ?core::marker::Sized
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
 
 ```rust
-impl<T> core::borrow::BorrowMut<T> for engine::MeshGeometry where T: ?core::marker::Sized
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
 
 ```rust
-impl<T> core::convert::From<T> for engine::MeshGeometry
+impl<T> core::convert::From<T> for T
 ```
 
 </details>

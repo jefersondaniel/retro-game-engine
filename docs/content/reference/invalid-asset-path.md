@@ -144,63 +144,63 @@ impl core::panic::UnwindSafe for engine::InvalidAssetPath
 ```
 
 ```rust
-impl<'a, T> thiserror::aserror::AsDynError<'a> for engine::InvalidAssetPath where T: core::error::Error + 'a
+impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a
 ```
 
 ```rust
-impl<E> anyhow::kind::TraitKind for engine::InvalidAssetPath where E: core::convert::Into<anyhow::Error>
+impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
 
 ```rust
-impl<T, U> core::convert::Into<U> for engine::InvalidAssetPath where U: core::convert::From<T>
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
 
 ```rust
-impl<T, U> core::convert::TryFrom<U> for engine::InvalidAssetPath where U: core::convert::Into<T>
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
 
 ```rust
-impl<T, U> core::convert::TryInto<U> for engine::InvalidAssetPath where U: core::convert::TryFrom<T>
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/alloc/string/trait.ToString.html)
 
 ```rust
-impl<T> alloc::string::ToString for engine::InvalidAssetPath where T: core::fmt::Display + ?core::marker::Sized
+impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
 
 ```rust
-impl<T> core::any::Any for engine::InvalidAssetPath where T: 'static + ?core::marker::Sized
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
 
 ```rust
-impl<T> core::borrow::Borrow<T> for engine::InvalidAssetPath where T: ?core::marker::Sized
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
 
 ```rust
-impl<T> core::borrow::BorrowMut<T> for engine::InvalidAssetPath where T: ?core::marker::Sized
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
 
 ```rust
-impl<T> core::convert::From<T> for engine::InvalidAssetPath
+impl<T> core::convert::From<T> for T
 ```
 
 ```rust
-impl<T> thiserror::provide::ThiserrorProvide for engine::InvalidAssetPath where T: core::error::Error + ?core::marker::Sized
+impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized
 ```
 
 </details>
