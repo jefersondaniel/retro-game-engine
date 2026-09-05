@@ -48,9 +48,11 @@ let idle = ctx.renderer.atlas_region(
 
 If the image is ready, region bounds are validated immediately. If it is still
 loading, the region starts pending and validates when the image arrives. A
-failed/out-of-bounds region draws nothing; `is_ready`, `is_failed`, and `error`
-make that state inspectable. `atlas_regions` creates a batch from parsed
-spritesheet metadata with the same semantics.
+failed/out-of-bounds region draws nothing. Query
+`ctx.renderer.atlas_region_status(region)?` for its `ResourceStatus`, and
+`ctx.renderer.atlas_region_error(region)?` for an optional failure description.
+These queries belong to the renderer that owns the region. `atlas_regions`
+creates a batch from parsed spritesheet metadata with the same semantics.
 
 The framework does not parse a named atlas format by default. Helpers and custom
 loaders translate XML/JSON/legacy metadata into `AtlasRegionRect` values.
