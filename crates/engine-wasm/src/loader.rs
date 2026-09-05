@@ -142,7 +142,18 @@ fn asset_url(path: &str) -> anyhow::Result<String> {
     if path.split('/').any(|segment| segment == "..") {
         anyhow::bail!("asset paths may not contain '..', got {path:?}");
     }
-    Ok(format!("/{path}"))
+    // Virtual names are literal filenames, not pre-escaped URLs. Encode UTF-8
+    // bytes while preserving only path separators and URI-unreserved bytes.
+    let mut url = String::from("/");
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~') {
+            url.push(char::from(byte));
+        } else {
+            use std::fmt::Write;
+            write!(&mut url, "%{byte:02X}").expect("writing to String cannot fail");
+        }
+    }
+    Ok(url)
 }
 
 #[derive(Debug, Clone)]
@@ -286,6 +297,27 @@ fn fetch_action_hint(failure: &FetchFailure) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asset_urls_preserve_literal_virtual_names() {
+        assert_eq!(
+            asset_url("assets/icon#1?.png").unwrap(),
+            "/assets/icon%231%3F.png"
+        );
+        assert_eq!(
+            asset_url("assets/100% café.png").unwrap(),
+            "/assets/100%25%20caf%C3%A9.png"
+        );
+        assert_eq!(
+            asset_url("assets/%2e%2e/x.bin").unwrap(),
+            "/assets/%252e%252e/x.bin"
+        );
+        assert_eq!(
+            asset_url("assets/a-b_c.~.png").unwrap(),
+            "/assets/a-b_c.~.png"
+        );
+        assert!(asset_url("../escape.png").is_err());
+    }
 
     fn context(path: &str) -> LoadDiagnosticContext {
         LoadDiagnosticContext {

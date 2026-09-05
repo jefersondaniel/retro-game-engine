@@ -25,6 +25,19 @@ pub(crate) struct NativeLoadWorkerPool {
 }
 
 impl NativeLoadWorkerPool {
+    /// Finish game construction before starting any worker that can request an
+    /// owner-thread reservation. Queued asset requests remain unbounded here.
+    pub(crate) fn start_after<T>(
+        initialize: impl FnOnce() -> anyhow::Result<T>,
+        requests: LoadRequestRx,
+        completions: CompletedLoadTx,
+        deps: Arc<dyn LoadDependencyRequester>,
+    ) -> anyhow::Result<(T, Self)> {
+        let value = initialize()?;
+        let pool = Self::start(requests, completions, deps)?;
+        Ok((value, pool))
+    }
+
     pub(crate) fn start(
         requests: LoadRequestRx,
         completions: CompletedLoadTx,
@@ -36,6 +49,10 @@ impl NativeLoadWorkerPool {
         let requests = Arc::new(Mutex::new(requests));
         let stop = Arc::new(AtomicBool::new(false));
         let mut workers = Vec::with_capacity(DEFAULT_WORKERS);
+        // No worker may consume a queued request until every spawn succeeds.
+        // A partial startup failure must not join a loader blocked on an
+        // owner-thread dependency reservation.
+        let startup_guard = requests.lock().expect("new request receiver");
 
         for worker_index in 0..DEFAULT_WORKERS {
             let requests = Arc::clone(&requests);
@@ -51,6 +68,9 @@ impl NativeLoadWorkerPool {
                             let Ok(receiver) = requests.lock() else {
                                 break;
                             };
+                            if worker_stop.load(Ordering::Relaxed) {
+                                break;
+                            }
                             receiver.recv_timeout(Duration::from_millis(25))
                         };
                         let request = match request {
@@ -76,6 +96,7 @@ impl NativeLoadWorkerPool {
                 Ok(worker) => workers.push(worker),
                 Err(error) => {
                     stop.store(true, Ordering::Relaxed);
+                    drop(startup_guard);
                     for worker in workers {
                         join_worker_with_warning(worker);
                     }
@@ -86,6 +107,7 @@ impl NativeLoadWorkerPool {
             }
         }
 
+        drop(startup_guard);
         Ok(Self { stop, workers })
     }
 }
@@ -139,6 +161,51 @@ fn resolve_asset_path(root: &Path, path: &str) -> anyhow::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_game_initialization_never_starts_dependency_workers() {
+        use engine_core::{Asset, AssetPath, Loader, StreamPayload};
+        struct Data;
+        impl Asset for Data {}
+        struct DependencyLoader(Arc<AtomicBool>);
+        impl Loader for DependencyLoader {
+            type Output = Data;
+            fn extensions(&self) -> &'static [&'static str] {
+                &["toml"]
+            }
+            fn load(&self, _: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Data> {
+                self.0.store(true, Ordering::Relaxed);
+                deps.load_image(AssetPath::root("pending.png"))?;
+                Ok(Data)
+            }
+        }
+        let mut builder = engine_core::host::RuntimeBuilder::new().unwrap();
+        let mut assets = builder.take_assets().unwrap();
+        let entered = Arc::new(AtomicBool::new(false));
+        assets
+            .register_loader(DependencyLoader(entered.clone()))
+            .unwrap();
+        let channels = assets.load_channels().unwrap();
+        let requester = assets.dependency_requester();
+        let result = NativeLoadWorkerPool::start_after(
+            || -> anyhow::Result<()> {
+                assets.load::<Data>("Cargo.toml");
+                // Exceed the dependency broker capacity: root submission must
+                // still be safe before the worker pool exists.
+                for index in 0..128 {
+                    assets.load_image(&format!("queued-{index}.png"));
+                }
+                anyhow::bail!("game initialization failed")
+            },
+            channels.requests,
+            channels.completions,
+            requester,
+        );
+        assert!(matches!(result, Err(error) if error.to_string() == "game initialization failed"));
+        assert!(!entered.load(Ordering::Relaxed));
+        // Assets is intentionally alive until after the failed start returns.
+        drop(assets);
+    }
 
     #[test]
     fn resolves_workspace_relative_paths() {

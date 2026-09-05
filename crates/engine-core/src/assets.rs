@@ -194,6 +194,12 @@ impl Assets {
         Ok(())
     }
 
+    /// Release a binary asset, including pending, failed, or already taken data.
+    /// Copied handles become stale; unloading stale or foreign handles is a no-op.
+    pub fn unload_binary(&mut self, binary: BinaryAsset) -> Result<()> {
+        self.unload(binary.handle())
+    }
+
     pub fn prepare(&mut self) -> Result<()> {
         self.prepare_dependency_reservations();
         loop {

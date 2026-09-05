@@ -434,6 +434,88 @@ fn binary_asset_take_is_one_shot() {
 }
 
 #[test]
+fn binary_unload_releases_every_state_and_allows_reload() {
+    let mut assets = test_assets();
+    let channels = assets.load_channels().unwrap();
+    let pending = assets.load_binary("pending.bin");
+    let pending_request = channels.requests.recv().unwrap();
+    assets.unload_binary(pending).unwrap();
+    channels
+        .completions
+        .send(decode_load_request(&pending_request, vec![1]))
+        .unwrap();
+    assets.prepare().unwrap();
+    assert!(assets
+        .binary_status(pending)
+        .unwrap_err()
+        .is::<StaleHandle>());
+
+    let binary = assets.load_binary("ready.bin");
+    let request = channels.requests.recv().unwrap();
+    channels
+        .completions
+        .send(decode_load_request(&request, vec![1, 2]))
+        .unwrap();
+    assets.prepare().unwrap();
+    let copied = binary;
+    let mut foreign = test_assets();
+    foreign.unload_binary(binary).unwrap();
+    assert_eq!(assets.binary_status(binary).unwrap(), ResourceStatus::Ready);
+    drop(assets.take_binary(binary).unwrap());
+    assets.unload_binary(binary).unwrap();
+    assets.unload_binary(copied).unwrap();
+    assert!(assets
+        .binary_status(copied)
+        .unwrap_err()
+        .is::<StaleHandle>());
+    let reloaded = assets.load_binary("ready.bin");
+    assert_ne!(reloaded, copied);
+    let reloaded_request = channels.requests.recv().unwrap();
+    assert_eq!(reloaded_request.path, "ready.bin");
+    channels
+        .completions
+        .send(decode_load_request(&reloaded_request, vec![3, 4]))
+        .unwrap();
+    assets.prepare().unwrap();
+    assets.unload_binary(reloaded).unwrap();
+    assert!(assets
+        .binary_status(reloaded)
+        .unwrap_err()
+        .is::<StaleHandle>());
+
+    let failed = assets.load_binary("bad\\path");
+    assets.unload_binary(failed).unwrap();
+    assert!(assets
+        .binary_status(failed)
+        .unwrap_err()
+        .is::<StaleHandle>());
+}
+
+#[test]
+fn missing_custom_loader_is_deduplicated_until_explicit_unload() {
+    let mut assets = test_assets();
+    let channels = assets.load_channels().unwrap();
+    let first = assets.load::<TestAsset>("missing.txt");
+    let first_error = assets.error(first).unwrap().unwrap();
+    for _ in 0..128 {
+        let repeated = assets.load::<TestAsset>("./missing.txt");
+        assert_eq!(first, repeated);
+        assert!(std::sync::Arc::ptr_eq(
+            &first_error,
+            &assets.error(repeated).unwrap().unwrap()
+        ));
+    }
+    assets.register_loader(TextLoader).unwrap();
+    assert_eq!(first, assets.load::<TestAsset>("missing.txt"));
+    assert!(channels.requests.try_recv().is_err());
+    assets.unload(first).unwrap();
+    let retry = assets.load::<TestAsset>("missing.txt");
+    assert_ne!(retry, first);
+    assert_eq!(assets.status(retry).unwrap(), ResourceStatus::Loading);
+    assert_eq!(channels.requests.recv().unwrap().path, "missing.txt");
+}
+
+#[test]
 fn invalid_binary_path_reports_owner_side_error() {
     let mut assets = test_assets();
     let binary = assets.load_binary("bad\\path.bin");

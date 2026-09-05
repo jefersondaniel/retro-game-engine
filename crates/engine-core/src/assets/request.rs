@@ -250,11 +250,7 @@ impl AssetLoadShared {
     }
 
     pub(super) fn load_custom_root<T: Asset>(&self, path: &str) -> Handle<T> {
-        let loader = match self.registry.loader_for::<T>(path) {
-            Ok(loader) => loader,
-            Err(error) => return self.failed_handle::<T>(error),
-        };
-        self.reserve_generic::<T>(path, AssetKind::Custom, LoaderRoute::Custom, Some(loader))
+        self.reserve_generic::<T>(path, AssetKind::Custom, LoaderRoute::Custom, None)
     }
 
     pub(super) fn load_binary_root(&self, path: &str) -> BinaryAsset {
@@ -285,6 +281,20 @@ impl AssetLoadShared {
         let id = Self::next_id(&mut state);
         let handle = Handle::<T>::from_key(self.insert_generic_loading(type_id));
         state.generic_by_path.insert(path_key, handle.key());
+        // Cache missing-loader failures just like decode failures. Registering
+        // a loader later does not implicitly retry: callers unload first.
+        let loader = if kind == AssetKind::Custom && loader.is_none() {
+            match self.registry.loader_for::<T>(path) {
+                Ok(loader) => Some(loader),
+                Err(error) => {
+                    drop(state);
+                    self.set_generic_failed(handle, std::sync::Arc::new(error));
+                    return handle;
+                }
+            }
+        } else {
+            loader
+        };
         state.generic_by_request.insert(
             id,
             GenericRequest {

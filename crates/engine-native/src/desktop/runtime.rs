@@ -242,13 +242,6 @@ impl<G: Game> NativeRuntime<G> {
         let load_channels = assets
             .load_channels()
             .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
-        let loader_pool = NativeLoadWorkerPool::start(
-            load_channels.requests,
-            load_channels.completions,
-            dependency_requester,
-        )
-        .context("native asset load worker startup failed")?;
-
         let mut renderer = runtime_builder
             .take_renderer(RendererConfig {
                 viewport: ViewportConfig {
@@ -282,8 +275,16 @@ impl<G: Game> NativeRuntime<G> {
             audio: &mut audio,
             host_effects: &mut host_effects,
         };
-        let adapter =
-            GameAdapter::<G>::new(&mut first_ctx).context("native game construction failed")?;
+        // Requests submitted by Game::new remain queued until all fallible game
+        // construction is complete. Otherwise an error could join a worker
+        // waiting for an Assets reservation before Assets itself is dropped.
+        let (adapter, loader_pool) = NativeLoadWorkerPool::start_after(
+            || GameAdapter::<G>::new(&mut first_ctx).context("native game construction failed"),
+            load_channels.requests,
+            load_channels.completions,
+            dependency_requester,
+        )
+        .context("native asset load worker startup failed")?;
 
         // Schedule the first frame immediately; some desktop compositors do not
         // deliver an initial redraw without an explicit request after startup.
