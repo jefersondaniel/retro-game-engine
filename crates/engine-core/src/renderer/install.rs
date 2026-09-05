@@ -28,11 +28,20 @@ impl Renderer {
     pub(crate) fn validate_image_data(&self, data: &ImageData) -> Result<()> {
         data.validate()?;
         let (width, height) = data.dimensions();
+        self.validate_texture_dimensions(width, height, "image")
+    }
+
+    pub(crate) fn validate_texture_dimensions(
+        &self,
+        width: u32,
+        height: u32,
+        label: &str,
+    ) -> Result<()> {
         if width > self.backend_caps.max_texture_size.x
             || height > self.backend_caps.max_texture_size.y
         {
             anyhow::bail!(
-                "image dimensions {width}x{height} exceed backend max texture size {}x{}",
+                "{label} dimensions {width}x{height} exceed backend max texture size {}x{}",
                 self.backend_caps.max_texture_size.x,
                 self.backend_caps.max_texture_size.y
             );
@@ -50,6 +59,7 @@ impl Renderer {
     ) -> Result<()> {
         super::viewport::validate_logical_viewport(self.viewport, caps.max_logical_viewport_size)?;
         self.backend_caps = caps;
+        self.invalidate_oversized_images_and_variants();
         self.ttf_glyph_cache.begin_frame(
             self.ttf_glyph_cache.current_scale(),
             caps.max_texture_size.x.min(caps.max_texture_size.y),
@@ -89,6 +99,57 @@ impl Renderer {
             }
         });
         Ok(())
+    }
+
+    fn invalidate_oversized_images_and_variants(&self) {
+        self.owner.with_store_mut(|stores| {
+            for image in stores.image_handles() {
+                let dimensions = match stores.image(image) {
+                    Some(ImageState::Ready(payload)) => payload.data.dimensions(),
+                    Some(ImageState::Installing(data)) => data.dimensions(),
+                    _ => continue,
+                };
+                let Err(error) =
+                    self.validate_texture_dimensions(dimensions.0, dimensions.1, "image")
+                else {
+                    continue;
+                };
+                let error = format!("image is not drawable after graphics reset: {error}");
+                if let Some(state) = stores.image_mut(image) {
+                    *state = ImageState::Failed(error.clone());
+                }
+                // Ready atlas regions must not keep advertising readiness after
+                // their image fails. Pending installs must fail consistently too.
+                for region in stores.atlas_regions_for_image(image) {
+                    if let Some(state) = stores.atlas_region_mut(region) {
+                        if !matches!(state.readiness, AtlasRegionReadiness::Failed(_)) {
+                            state.readiness =
+                                AtlasRegionReadiness::Failed(format!("atlas source {error}"));
+                        }
+                    }
+                }
+            }
+            for variant in stores.palette_variant_handles() {
+                let Some(state) = stores.palette_variant_mut(variant) else {
+                    continue;
+                };
+                if state.failure.is_some() {
+                    continue;
+                }
+                let Some(payload) = &state.payload else {
+                    continue;
+                };
+                if let Err(error) = self.validate_texture_dimensions(
+                    payload.width,
+                    payload.height,
+                    "palette variant",
+                ) {
+                    state.failure = Some(format!(
+                        "palette variant is not drawable after graphics reset: {error}"
+                    ));
+                }
+            }
+        });
     }
 
     fn validate_bitmap_font_data_against_caps(

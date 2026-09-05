@@ -231,6 +231,7 @@ pub(crate) struct PaletteVariantState {
     pub(crate) policy: MaskPolicy,
     pub(crate) cache_key: Option<PaletteVariantKey>,
     pub(crate) payload: Option<PaletteVariantPayload>,
+    pub(crate) failure: Option<String>,
 }
 
 #[derive(Debug, Clone)]

@@ -30,17 +30,7 @@ impl Renderer {
     }
 
     pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
-        if data.width() > self.backend_caps.max_texture_size.x
-            || data.height() > self.backend_caps.max_texture_size.y
-        {
-            anyhow::bail!(
-                "indexed image dimensions {}x{} exceed backend max texture size {}x{}",
-                data.width(),
-                data.height(),
-                self.backend_caps.max_texture_size.x,
-                self.backend_caps.max_texture_size.y
-            );
-        }
+        self.validate_texture_dimensions(data.width(), data.height(), "indexed image")?;
         Ok(self
             .owner
             .with_store_mut(|stores| stores.insert_indexed_image(data)))
@@ -53,17 +43,26 @@ impl Renderer {
         policy: MaskPolicy,
     ) -> Result<PaletteVariant> {
         self.ensure_indexed_owner(source)?;
-        if self
-            .owner
-            .with_store(|stores| stores.indexed_image(source).is_none())
-        {
-            return Err(stale(HandleKind::IndexedImage, source.debug_id()));
-        }
+        self.owner.with_store(|stores| {
+            let indexed = stores
+                .indexed_image(source)
+                .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
+            self.validate_texture_dimensions(indexed.width, indexed.height, "palette variant")
+        })?;
         let key = PaletteVariantKey::new(source, palette, policy);
         if let Some(variant) = self
             .owner
             .with_store(|stores| stores.cached_palette_variant(&key))
         {
+            self.owner.with_store(|stores| {
+                if let Some(error) = stores
+                    .palette_variant(variant)
+                    .and_then(|state| state.failure.as_ref())
+                {
+                    anyhow::bail!("{error}");
+                }
+                Ok(())
+            })?;
             return Ok(variant);
         }
         let payload = self.owner.with_store(|stores| {
@@ -81,6 +80,7 @@ impl Renderer {
                 policy: key.policy(),
                 cache_key: Some(key.clone()),
                 payload: Some(payload),
+                failure: None,
             };
             let variant = stores.insert_palette_variant(state);
             stores.cache_palette_variant(key, variant);
@@ -99,6 +99,9 @@ impl Renderer {
             let state = stores
                 .palette_variant(variant)
                 .ok_or_else(|| stale(HandleKind::PaletteVariant, variant.debug_id()))?;
+            if let Some(error) = &state.failure {
+                anyhow::bail!("{error}");
+            }
             let revision = state
                 .payload
                 .as_ref()
@@ -110,6 +113,7 @@ impl Renderer {
             let indexed = stores
                 .indexed_image(source)
                 .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
+            self.validate_texture_dimensions(indexed.width, indexed.height, "palette variant")?;
             convert_palette_variant(indexed, &palette, policy, revision)
         })?;
         self.owner.with_store_mut(|stores| {
@@ -334,6 +338,9 @@ impl Renderer {
     ) -> Option<(ImageSnapshot, u64)> {
         self.owner.with_store(|stores| {
             stores.palette_variant(variant).and_then(|state| {
+                if state.failure.is_some() {
+                    return None;
+                }
                 state.payload.as_ref().map(|payload| {
                     (
                         ImageSnapshot {

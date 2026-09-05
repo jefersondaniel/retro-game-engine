@@ -15,6 +15,7 @@ mod atlas;
 mod bitmap_font_rendering;
 mod output_scale_text;
 mod render_extraction_scratch;
+mod reset_texture_caps;
 mod viewport_mutation;
 
 struct TestGame {
