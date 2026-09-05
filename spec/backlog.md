@@ -201,7 +201,7 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Docs Gallery and Example Metadata Generator
 
-- Status: Initial implementation present in PR #1 through 0031; learning paths and complete construct reference in progress under 0035
+- Status: Initial implementation present in PR #1 through 0031; learning paths and complete game-facing construct reference implemented for PR review under 0035
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md)
 - Deferred because: Early examples are maintained manually while the wasm shell and example metadata shape are still stabilizing.
 - Revisit when: Example count grows enough that manual `examples/README.md` updates become error-prone.

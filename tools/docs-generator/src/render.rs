@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use crate::coverage;
 use crate::fs_ops::GeneratedFile;
 use crate::metadata::{Example, WorkspaceModel};
-use crate::snippets;
 use crate::teaching;
 
 const MAX_EXAMPLE_SOURCE_BYTES: usize = 128 * 1024;
@@ -25,10 +24,6 @@ pub fn render_outputs(root: &Path, model: &WorkspaceModel) -> Result<Vec<Generat
     outputs.push(GeneratedFile {
         path: PathBuf::from("docs/content/advanced/coverage-matrix.md"),
         contents: normalize_eof(render_coverage_matrix()),
-    });
-    outputs.push(GeneratedFile {
-        path: PathBuf::from("docs/content/quick-start/_index.md"),
-        contents: normalize_eof(render_quick_start(root)?),
     });
     outputs.extend(render_example_pages(root, model)?);
     Ok(outputs)
@@ -246,22 +241,6 @@ fn public_evidence_label(status: &str) -> &'static str {
         "compiled snippet + prose/API checked" => "compiled tutorial + documented API",
         _ => "unrecognized evidence",
     }
-}
-
-fn render_quick_start(root: &Path) -> Result<String, String> {
-    let markdown_path = root.join("docs/content/quick-start/_index.md");
-    let markdown = fs::read_to_string(&markdown_path)
-        .map_err(|error| format!("failed to read {}: {error}", markdown_path.display()))?;
-    let source_path = root.join("docs/snippets/minimal-game/src/lib.rs");
-    let game = snippets::extracted_anchor(&source_path, "game")?;
-    let markdown =
-        snippets::replace_markdown_block(&markdown, "minimal-game::game", "rust", &game)?;
-    let native_main = snippets::extracted_anchor(
-        &root.join("docs/snippets/minimal-game/src/main.rs"),
-        "native-main",
-    )?
-    .replace("minimal_game_snippet", "my_game");
-    snippets::replace_markdown_block(&markdown, "minimal-game::native-main", "rust", &native_main)
 }
 
 fn append_source(

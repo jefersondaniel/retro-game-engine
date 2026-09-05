@@ -1,0 +1,171 @@
++++
+title = "BinaryAssetData"
+[extra]
+generated_by = "docs-generator"
++++
+
+`BinaryAssetData` is the stored raw-byte payload behind binary loading. Construct it with an owned Vec when implementing a typed loader that produces binary data; otherwise the default binary fallback preserves the bytes fetched by the host.
+
+Bytes are consumed through the owner's BinaryAsset operation rather than borrowed as a permanently shared slice. A registered loader for a binary output extension takes precedence over the raw fallback. Extensionless paths are also valid binary requests.
+
+## Use it
+
+The convenience handle and generic BinaryAssetData route refer to the same one-shot entry. This consumer uses the convenience facade.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-binary -->
+
+```rust
+pub fn read_binary(ctx: &mut FrameContext<'_>, binary: BinaryAsset) -> anyhow::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut stream = ctx.assets.take_binary(binary)?;
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes)?;
+    ctx.assets.unload_binary(binary)?;
+    Ok(bytes)
+}
+pub fn was_already_taken(error: &anyhow::Error) -> bool {
+    error.is::<engine::BinaryAssetTaken>()
+}
+```
+<!-- END COMPILED: reference-binary -->
+
+<a id="api-engine-3a-3aBinaryAssetData"></a>
+
+## API: `engine::BinaryAssetData`
+
+```rust
+struct BinaryAssetData
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L130)
+
+Available in the checked configurations: android, libretro, native, wasm.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::BinaryAssetData::new](#api-engine-3a-3aBinaryAssetData-3a-3anew) | <code>fn new(bytes: alloc::vec::Vec&lt;u8&gt;) -&gt; Self</code> | Takes ownership of a byte vector for later one-shot consumption through Assets::take_binary. This constructs data only; it does not reserve a loading handle. |
+
+<a id="api-engine-3a-3aBinaryAssetData-3a-3anew"></a>
+
+#### `engine::BinaryAssetData::new`
+
+```rust
+fn new(bytes: alloc::vec::Vec<u8>) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::BinaryAssetData
+```
+
+Takes ownership of a byte vector for later one-shot consumption through Assets::take_binary. This constructs data only; it does not reserve a loading handle.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L135)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::BinaryAssetData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::BinaryAssetData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::BinaryAssetData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::BinaryAssetData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::BinaryAssetData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::BinaryAssetData
+```
+
+[Trait documentation](/reference/asset/#api-engine-3a-3aAsset)
+
+```rust
+impl engine::Asset for engine::BinaryAssetData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for engine::BinaryAssetData where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for engine::BinaryAssetData where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for engine::BinaryAssetData where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for engine::BinaryAssetData where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for engine::BinaryAssetData where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for engine::BinaryAssetData where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for engine::BinaryAssetData
+```
+
+</details>
+
+
+
+## Continue
+
+Related types: [BinaryAsset](/reference/binary-asset/), [BinaryAssetTaken](/reference/binary-asset-taken/), [Loader](/reference/loader/).
+
+[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.

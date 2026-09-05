@@ -1,8 +1,11 @@
 {% extends "base.html" %}
-
 {% block content %}
-<article class="doc">
-  <h1>{{ section.title }}</h1>
-  {{ section.content | safe }}
-</article>
+<div class="docs-layout">
+  {% include "partials/docs-nav.html" %}
+  {% include "partials/page-toc.html" %}
+  <article class="doc">
+    <h1>{{ section.title }}</h1>
+    {{ section.content | safe }}
+  </article>
+</div>
 {% endblock content %}

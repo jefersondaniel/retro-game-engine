@@ -12,6 +12,7 @@ if ! rustup target list --installed | grep -qx "wasm32-unknown-unknown"; then
 fi
 
 zola --root docs build
+cargo run -p docs-generator -- reference-stage
 
 mkdir -p docs/public/wasm
 mkdir -p docs/public/examples

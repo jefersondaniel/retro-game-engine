@@ -343,3 +343,53 @@ in the pipeline child; no unpinned nightly and no `RUSTC_BOOTSTRAP` workaround.
   observations and unavailable device verification. Audit generated artifacts
   and run final clean-code, developer-ergonomics and docs-build performance
   reviews. Review cross-target claims inline; no portability agent is needed.
+
+
+## Implementation Review — 2026-09-05
+
+Implemented in the three child workstreams for PR #1; not yet merged.
+
+- Decision trace: new tutorial/reference roots preserve prior routes; 109 authored
+  construct pages introduce purpose and checked usage before compiler-derived
+  members. The catalog classifies 183 exports and supplies 651 supplemental
+  member descriptions. Host-author completeness remains explicitly in backlog.
+- Pipeline: docs-only dated nightly/schema extraction covers native, wasm,
+  libretro and Android; stable engine/tool builds remain unchanged. Complete
+  engine-defined members, owner operations, enum payloads, fields and stable
+  trait links remain discoverable. Compiler-only traits are recorded separately.
+- Learning experience: four incremental tutorials share checked Game code and
+  native packaging. Search loads on the first query. Desktop navigation and
+  closed native mobile navigation/contents work without JavaScript.
+- Final diff/clean-code/ergonomics review corrected synthetic impl-Trait syntax,
+  case-colliding anchors, private upstream paths, stale snippet mappings and the
+  BinaryAssetTaken demonstration. The docs importer is split by extraction,
+  inventory, signatures, content and validation; no engine runtime source changed.
+- Portability/performance review: all runtime changes are absent; native, wasm,
+  Android and libretro snippet seams compile. No full inventory or search index
+  is loaded on initial page navigation. Native/mobile audio-device and libretro
+  frontend runtime verification remain outside this documentation change.
+
+Verification evidence:
+
+| Surface | Result |
+| --- | --- |
+| `scripts/check_docs.sh` with Zola 0.22.1 | Passed: 28 tooling tests, compiled rustdoc fixture, freshness, all snippet crates/native bins, site build and revision staging |
+| Stable workspace native and wasm checks | Passed; wasm excludes the native-only docs generator |
+| New snippets on Android; tutorial libretro feature | Compile checks passed; no device/frontend runtime claim |
+| Four tutorial wasm games in local Chrome software WebGL | Started without exceptions or asset-load failures; movement, animation rendering, score update and scene replacement observed |
+| Audible playback | Not verified; browser unlock diagnostics observed |
+| Site at 1440 and 390 CSS pixels | No document overflow, intro before tables, local search and valid contents links |
+| JavaScript disabled and keyboard | Native navigation toggles, visible skip-link focus and main-content jump verified |
+| All 157 rendered HTML files | No broken local/same-origin hrefs, missing fragments, duplicate IDs or revision placeholders |
+| Formatting and diff whitespace | Passed |
+
+Cold full-matrix extraction took approximately 55 seconds; unchanged extraction
+reused the cache in under 0.01 seconds. The largest construct HTML is Renderer at
+132,606 bytes; reference index Markdown is 87,544 bytes. Search is 3,776,445 bytes
+raw (264,791 bytes gzip measured locally), fetched only after a query. Enforced
+limits are 512 KiB per construct Markdown, 256 KiB index Markdown and 2 MiB per
+rendered reference page; coverage must never be reduced to satisfy a size limit.
+
+Pattern review: compiler identity and authored context must remain separate;
+this is documented in the authoring README and regression fixtures. No new
+repository-wide engine pattern or constitutional amendment was needed.

@@ -1,0 +1,40 @@
+[package]
+name = "learning-paths-snippet"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+tutorial-animation = []
+tutorial-feedback = []
+tutorial-scene = []
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "move-a-sprite"
+path = "src/bin/move-a-sprite.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "animate-a-spritesheet"
+path = "src/bin/animate-a-spritesheet.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "add-text-and-sound"
+path = "src/bin/add-text-and-sound.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "release-a-scene"
+path = "src/bin/release-a-scene.rs"
+required-features = ["native"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../../crates/engine" }

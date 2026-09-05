@@ -19,6 +19,9 @@ members = [
     "examples/sprite-animation",
     "examples/text-hud",
     "docs/snippets/minimal-game",
+    "docs/snippets/learning-paths",
+    "docs/snippets/reference-audio-input",
+    "docs/snippets/reference-core",
     "tools/docs-generator",
 ]
 resolver = "2"

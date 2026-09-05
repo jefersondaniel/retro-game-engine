@@ -112,3 +112,10 @@ weakening the host-neutral boundary.
 loaders, construction, frames, and reset handling occur. Later,
 [Time And Simulation](/advanced/time-and-simulation/) explains how to layer a
 fixed simulation over the single frame callback.
+
+## Practice the model
+
+The [tutorial path](/tutorials/) connects these pieces in runnable steps: create a
+retained sprite, drive it from input, change its atlas region, add text and sound,
+and release a scene through its owners. Use the [API reference](/reference/)
+when you need the complete operations or configuration choices for a construct.

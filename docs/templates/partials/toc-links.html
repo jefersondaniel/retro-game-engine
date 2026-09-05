@@ -1,0 +1,5 @@
+  <ul>{% for heading in headings %}
+    <li><a href="#{{ heading.id }}">{{ heading.title }}</a>
+    {% if heading.children %}<ul>{% for child in heading.children %}<li><a href="#{{ child.id }}">{{ child.title }}</a></li>{% endfor %}</ul>{% endif %}
+    </li>
+  {% endfor %}</ul>

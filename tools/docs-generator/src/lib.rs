@@ -1,11 +1,12 @@
 //! Native-only documentation tooling for example metadata, gallery pages, and coverage checks.
 //!
-//! The crate intentionally avoids third-party dependencies so adding the docs
-//! tool does not smuggle a new engine dependency decision into the workspace.
+//! JSON parsing dependencies belong to this documentation tool only. Compiler
+//! extraction uses a pinned nightly; ordinary engine builds remain on stable.
 
 mod coverage;
 mod fs_ops;
 mod metadata;
+mod reference;
 mod render;
 mod snippets;
 mod teaching;
@@ -27,8 +28,17 @@ pub fn run() -> Result<(), String> {
     validate::validate_wasm_bindgen_pin(&root)?;
 
     match command.as_str() {
+        "reference-fixture" => reference::verify_fixture(&root),
+        "reference-extract" => reference::extraction::extract(&root),
+        "reference-stage" => reference::extraction::stage(&root),
+        "reference-inventory" => {
+            let output = reference::inventory_output(&root)?;
+            std::fs::write(root.join(&output.path), output.contents)
+                .map_err(|error| error.to_string())
+        }
         "generate" => {
-            let outputs = render::render_outputs(&root, &model)?;
+            let mut outputs = render::render_outputs(&root, &model)?;
+            merge_reference_outputs(&root, &mut outputs)?;
             validate::validate_generated_outputs_avoid_mugen_terms(&outputs)?;
             let orphans = fs_ops::orphan_example_pages(&root, &outputs)?;
             validate::validate_surviving_public_docs_avoid_mugen_terms(&root, &outputs, &orphans)?;
@@ -37,7 +47,8 @@ pub fn run() -> Result<(), String> {
             Ok(())
         }
         "check" => {
-            let outputs = render::render_outputs(&root, &model)?;
+            let mut outputs = render::render_outputs(&root, &model)?;
+            merge_reference_outputs(&root, &mut outputs)?;
             fs_ops::check_outputs(&root, &outputs)?;
             validate::validate_required_docs(&root)?;
             validate::validate_public_docs_avoid_mugen_terms(&root)
@@ -74,5 +85,22 @@ fn help(message: &str) -> String {
 }
 
 fn usage() -> &'static str {
-    "usage: cargo run -p docs-generator -- <generate|check|list-wasm>"
+    "usage: cargo run -p docs-generator -- <generate|check|list-wasm|reference-inventory|reference-extract|reference-stage|reference-fixture>"
+}
+
+fn merge_reference_outputs(
+    root: &std::path::Path,
+    outputs: &mut Vec<fs_ops::GeneratedFile>,
+) -> Result<(), String> {
+    for output in reference::snippet_outputs(root)?
+        .into_iter()
+        .chain(reference::outputs(root)?)
+    {
+        if let Some(existing) = outputs.iter_mut().find(|file| file.path == output.path) {
+            *existing = output;
+        } else {
+            outputs.push(output);
+        }
+    }
+    Ok(())
 }

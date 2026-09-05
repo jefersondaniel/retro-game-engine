@@ -1,0 +1,348 @@
+//! Checked reference examples: parameters identify resources supplied by a game.
+//!
+//! These functions teach the public facade without creating a host or device.
+//! Resource examples are called from an initialized Game callback; pure helpers
+//! may be used during loading. The documentation embeds complete anchored items.
+
+use engine::prelude::*;
+
+// ANCHOR: reference-lifecycle
+pub struct ReferenceGame;
+impl Game for ReferenceGame {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Reference",
+            internal_resolution: uvec2(320, 180),
+            ..GameConfig::default()
+        }
+    }
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.1, 0.15, 0.2));
+        Ok(Self)
+    }
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        if ctx.input.system().back().pressed() {
+            ctx.host_effects.push(engine::HostEffect::RequestQuit);
+        }
+        Ok(())
+    }
+}
+// ANCHOR_END: reference-lifecycle
+
+// ANCHOR: reference-sprite
+pub struct FlagResources {
+    pub image: Image,
+    pub layer: LayerId,
+    pub item: ItemId,
+}
+pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> {
+    let image = ctx.assets.load_image("game/flag.png");
+    let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+    let item = ctx.renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .position(vec2(32.0, 48.0))
+            .origin(vec2(8.0, 8.0)),
+    )?;
+    ctx.renderer
+        .update_sprite(item, SpriteMutation::new().flip_h(true).z(2))?;
+    Ok(FlagResources { image, layer, item })
+}
+// ANCHOR_END: reference-sprite
+
+// ANCHOR: reference-release
+pub fn release_scene(
+    ctx: &mut FrameContext<'_>,
+    layer: LayerId,
+    image: Image,
+) -> anyhow::Result<()> {
+    ctx.renderer.destroy_layer(layer)?;
+    ctx.renderer.unload_image(image)?;
+    // Other copies of these handles do not keep their resources alive.
+    Ok(())
+}
+// ANCHOR_END: reference-release
+
+// ANCHOR: reference-atlas
+pub struct AtlasFrame {
+    pub atlas: Atlas,
+    pub region: AtlasRegion,
+}
+pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<AtlasFrame> {
+    let atlas = ctx.renderer.create_atlas(sheet)?;
+    let region = ctx
+        .renderer
+        .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+    match ctx.renderer.atlas_region_status(region)? {
+        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.atlas_region_error(region)?),
+        _ => {} // Pending regions can already be assigned to retained sprites.
+    }
+    Ok(AtlasFrame { atlas, region })
+}
+// ANCHOR_END: reference-atlas
+
+// ANCHOR: reference-palette
+pub struct PaletteResources {
+    pub source: IndexedImage,
+    pub variant: PaletteVariant,
+}
+pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResources> {
+    let source = ctx
+        .renderer
+        .create_indexed_image(IndexedImageData::new(2, 1, vec![0, 1])?)?;
+    let palette = Palette::from_colors(vec![Color::BLACK, Color::WHITE])?;
+    let variant = ctx
+        .renderer
+        .palette_variant(source, palette, MaskPolicy::Index0Transparent)?;
+    Ok(PaletteResources { source, variant })
+}
+// ANCHOR_END: reference-palette
+
+// ANCHOR: reference-image-data
+pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
+    let data = ImageData::rgba8(1, 1, vec![255, 128, 0, 255])?;
+    assert_eq!(data.dimensions(), (1, 1));
+    ctx.renderer.create_image(data)
+}
+// ANCHOR_END: reference-image-data
+
+// ANCHOR: reference-assets
+pub fn inspect_pixels(ctx: &mut FrameContext<'_>, pixels: Handle<ImageData>) -> anyhow::Result<()> {
+    match ctx.assets.readiness(pixels)? {
+        AssetReadiness::Loading => {}
+        AssetReadiness::Ready(data) => {
+            println!("{:?}", data.dimensions());
+        }
+        AssetReadiness::Failed(error) => {
+            eprintln!("{error}");
+        }
+    }
+    Ok(())
+}
+pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
+    // Pure decoded data; load_image returns a different, renderer-installed handle.
+    ctx.assets.load::<ImageData>("game/flag.png")
+}
+// ANCHOR_END: reference-assets
+
+// ANCHOR: reference-binary
+pub fn read_binary(ctx: &mut FrameContext<'_>, binary: BinaryAsset) -> anyhow::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut stream = ctx.assets.take_binary(binary)?;
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes)?;
+    ctx.assets.unload_binary(binary)?;
+    Ok(bytes)
+}
+pub fn was_already_taken(error: &anyhow::Error) -> bool {
+    error.is::<engine::BinaryAssetTaken>()
+}
+// ANCHOR_END: reference-binary
+
+// ANCHOR: reference-binary-taken
+/// Shows the difference between consumed bytes and an unloaded asset entry.
+pub fn demonstrate_taken(
+    ctx: &mut FrameContext<'_>,
+    binary: BinaryAsset,
+) -> anyhow::Result<StreamPayload> {
+    let first_stream = ctx.assets.take_binary(binary)?;
+    // The entry still exists, but its bytes have moved into first_stream.
+    match ctx.assets.take_binary(binary) {
+        Err(error) if error.is::<engine::BinaryAssetTaken>() => {}
+        Err(error) => return Err(error),
+        Ok(_) => anyhow::bail!("the binary payload was unexpectedly available twice"),
+    }
+    ctx.assets.unload_binary(binary)?;
+    // After unload, another take would instead report StaleHandle.
+    Ok(first_stream)
+}
+// ANCHOR_END: reference-binary-taken
+
+// ANCHOR: reference-loader
+pub struct Caption(pub String);
+impl Asset for Caption {}
+pub struct CaptionLoader;
+impl Loader for CaptionLoader {
+    type Output = Caption;
+    fn extensions(&self) -> &'static [&'static str] {
+        &["caption"]
+    }
+    fn load(&self, mut stream: StreamPayload, _deps: &LoadDeps) -> anyhow::Result<Caption> {
+        use std::io::Read;
+        let mut text = String::new();
+        stream.read_to_string(&mut text)?;
+        Ok(Caption(text))
+    }
+}
+pub fn game_loaders() -> Vec<BoxedLoader> {
+    // Return this from Game::loaders, before Game::new submits loads.
+    vec![BoxedLoader::new(CaptionLoader)]
+}
+// ANCHOR_END: reference-loader
+
+// ANCHOR: reference-dependency
+pub fn child_image(deps: &LoadDeps) -> anyhow::Result<Image> {
+    // Relative to the parent metadata file; this reserves, rather than waits.
+    deps.load_image(AssetPath::relative("sheet.png"))
+}
+// ANCHOR_END: reference-dependency
+
+// ANCHOR: reference-mesh
+pub fn triangle(
+    ctx: &mut FrameContext<'_>,
+    layer: LayerId,
+    image: Image,
+) -> anyhow::Result<ItemId> {
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex {
+                position: vec2(0.0, 0.0),
+                uv: vec2(0.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(32.0, 0.0),
+                uv: vec2(1.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(0.0, 32.0),
+                uv: vec2(0.0, 1.0),
+                color: Color::WHITE,
+            },
+        ],
+        vec![0, 1, 2],
+    )?;
+    let item = ctx.renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(TextureWrap::ClampToEdge),
+    )?;
+    ctx.renderer
+        .update_mesh(item, MeshMutation::new().position(vec2(16.0, 16.0)))?;
+    Ok(item)
+}
+// ANCHOR_END: reference-mesh
+
+// ANCHOR: reference-draw-state
+pub fn highlight(ctx: &mut FrameContext<'_>, item: ItemId) -> anyhow::Result<()> {
+    ctx.renderer.update_sprite(
+        item,
+        SpriteMutation::new()
+            .color_mod(Color::rgba(1.0, 0.7, 0.7, 1.0))
+            .color_transform(ColorTransform::grayscale(0.5))
+            .blend(BlendMode::Alpha)
+            .clip(ItemClip::screen(ClipRect::xywh(0.0, 0.0, 160.0, 90.0)?)),
+    )
+}
+pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> {
+    ctx.renderer
+        .set_layer_transform(layer, Transform2D::translation(vec2(-32.0, 0.0)))?;
+    ctx.renderer
+        .set_layer_clip(layer, LayerClip::screen_xywh(0.0, 0.0, 320.0, 180.0)?)
+}
+// ANCHOR_END: reference-draw-state
+
+// ANCHOR: reference-viewport
+pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    ctx.renderer
+        .set_logical_viewport(ViewportConfig::integer_scale(uvec2(320, 180)))?;
+    // Input was sampled before this callback; the next frame uses the new fit.
+    Ok(())
+}
+// ANCHOR_END: reference-viewport
+
+// ANCHOR: reference-text
+pub struct LabelResources {
+    pub font: Font,
+    pub item: ItemId,
+}
+pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<LabelResources> {
+    let font = ctx.assets.load_ttf("game/hud.ttf");
+    let options = TextOptions::default()
+        .align(TextAlign::Left)
+        .snap(TextSnap::Always)
+        .filter(TextureFilter::Nearest);
+    let item = ctx.renderer.create_text(
+        TextInit::new(font, layer)
+            .text("Score: 0")
+            .font_size_px(16)
+            .position(vec2(8.0, 8.0))
+            .options(options),
+    )?;
+    ctx.renderer
+        .update_text(item, TextMutation::new().text("Score: 1"))?;
+    Ok(LabelResources { font, item })
+}
+// ANCHOR_END: reference-text
+
+// ANCHOR: reference-ttf-data
+pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_bytes(bytes)?;
+    ctx.renderer.create_ttf_font(data)
+}
+// ANCHOR_END: reference-ttf-data
+
+// ANCHOR: reference-bitmap-font
+pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
+    let page_id = BitmapFontPageId::new(0);
+    let page = BitmapFontPageData::indexed(
+        page_id,
+        uvec2(1, 1),
+        vec![1],
+        Palette::from_colors(vec![Color::BLACK, Color::WHITE])?,
+        BitmapFontColorMode::PreservePalette {
+            mask: MaskPolicy::Index0Transparent,
+            modulation: PaletteTextModulation::MultiplyTextColor,
+        },
+    )?;
+    let glyph = BitmapGlyph::new('!')
+        .page(page_id)
+        .source_rect(BitmapGlyphRect::xywh(0, 0, 1, 1)?)
+        .advance_px(2.0);
+    BitmapFontData::builder(BitmapFontMetrics::native_glyph_height_px(1).line_gap_px(1.0))
+        .page(page)
+        .glyph(glyph)
+        .duplicate_glyphs(DuplicateGlyphPolicy::Reject)
+        .build()
+}
+// ANCHOR_END: reference-bitmap-font
+
+// ANCHOR: reference-errors
+pub fn report_resource_error(error: &anyhow::Error) {
+    if let Some(stale) = error.downcast_ref::<engine::StaleHandle>() {
+        eprintln!(
+            "resource {:?} #{} is no longer usable",
+            stale.kind, stale.id
+        );
+    } else if let Some(path) = error.downcast_ref::<engine::InvalidAssetPath>() {
+        eprintln!("fix asset path {}: {}", path.path, path.reason);
+    } else if let Some(load) = error.downcast_ref::<engine::AssetLoadFailed>() {
+        eprintln!("{} failed: {}", load.path, load.source);
+    } else if let Some(missing) = error.downcast_ref::<engine::MissingLoader>() {
+        eprintln!("{} needs a loader for {}", missing.path, missing.output);
+    } else if let Some(duplicate) = error.downcast_ref::<engine::DuplicateLoaderRegistration>() {
+        eprintln!(
+            "duplicate .{} loader for {}",
+            duplicate.extension, duplicate.output
+        );
+    } else if let Some(viewport) = error.downcast_ref::<InvalidLogicalViewport>() {
+        eprintln!("keep the previous viewport: {viewport}");
+    } else {
+        eprintln!("{error}");
+    }
+}
+// ANCHOR_END: reference-errors
+
+// ANCHOR: reference-stats
+pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
+    let stats = ctx.render_stats;
+    let primitives: engine::RenderPrimitiveStats = stats.primitive_counts;
+    match stats.path {
+        engine::RenderPath::DynamicVertex => println!(
+            "{} primitives, {} draws",
+            primitives.total, stats.draw_calls
+        ),
+        engine::RenderPath::Advanced => println!("host selected another render path"),
+    }
+    stats
+}
+// ANCHOR_END: reference-stats

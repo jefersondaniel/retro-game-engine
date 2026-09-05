@@ -7,17 +7,28 @@
   <link rel="stylesheet" href="/site.css">
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <header class="site-header">
     <a class="brand" href="/">Retro Game Engine</a>
     <nav aria-label="Primary">
       <a href="/quick-start/">Quick Start</a>
+      <a href="/tutorials/">Tutorials</a>
       <a href="/concepts/">Concepts</a>
+      <a href="/reference/">Reference</a>
       <a href="/examples/">Examples</a>
       <a href="/advanced/">Advanced</a>
     </nav>
   </header>
-  <main class="page">
+  <div class="search-panel">
+    <label for="docs-search">Search documentation</label>
+    <input id="docs-search" type="search" placeholder="Types, methods, or tasks" autocomplete="off" aria-controls="search-results">
+    <p id="search-status" role="status"></p>
+    <ol id="search-results"></ol>
+    <noscript>Search requires JavaScript. Browse the documentation navigation below.</noscript>
+  </div>
+  <main class="page" id="main-content" tabindex="-1">
     {% block content %}{% endblock content %}
   </main>
+  <script src="/search.js" defer></script>
 </body>
 </html>

@@ -69,7 +69,7 @@ fn reject_orphan_example_pages(root: &Path, outputs: &[GeneratedFile]) -> Result
         return Ok(());
     }
     Err(format!(
-        "orphan generated example pages:\n{}\n\nrun `cargo run -p docs-generator -- generate`",
+        "orphan generated documentation pages:\n{}\n\nrun `cargo run -p docs-generator -- generate`",
         orphans
             .iter()
             .map(|path| format!("  - {}", path.display()))
@@ -82,30 +82,35 @@ pub(crate) fn orphan_example_pages(
     root: &Path,
     outputs: &[GeneratedFile],
 ) -> Result<Vec<PathBuf>, String> {
-    let directory = PathBuf::from("docs/content/examples");
-    let expected = outputs
-        .iter()
-        .filter(|output| output.path.parent() == Some(directory.as_path()))
-        .map(|output| output.path.clone())
-        .collect::<BTreeSet<_>>();
-    let absolute = root.join(&directory);
-    let entries = fs::read_dir(&absolute)
-        .map_err(|error| format!("failed to read {}: {error}", absolute.display()))?;
     let mut orphans = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("failed to read example page: {error}"))?;
-        let path = entry.path();
-        if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
+    for directory in ["docs/content/examples", "docs/content/reference"] {
+        let directory = PathBuf::from(directory);
+        let expected = outputs
+            .iter()
+            .filter(|output| output.path.parent() == Some(directory.as_path()))
+            .map(|output| output.path.clone())
+            .collect::<BTreeSet<_>>();
+        let absolute = root.join(&directory);
+        if !absolute.exists() {
             continue;
         }
-        let relative = directory.join(entry.file_name());
-        if expected.contains(&relative) {
-            continue;
-        }
-        let contents = fs::read_to_string(&path)
-            .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
-        if is_generator_owned_markdown(&contents) {
-            orphans.push(relative);
+        for entry in fs::read_dir(&absolute)
+            .map_err(|error| format!("failed to read {}: {error}", absolute.display()))?
+        {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let path = entry.path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("md") {
+                continue;
+            }
+            let relative = directory.join(entry.file_name());
+            if expected.contains(&relative) {
+                continue;
+            }
+            let contents = fs::read_to_string(&path)
+                .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+            if is_generator_owned_markdown(&contents) {
+                orphans.push(relative);
+            }
         }
     }
     orphans.sort();

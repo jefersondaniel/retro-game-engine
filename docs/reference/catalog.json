@@ -1,0 +1,1934 @@
+{
+  "schema_version": 1,
+  "exports": {
+    "engine::Audio": {
+      "audience": "game",
+      "page": "audio",
+      "family": "Audio"
+    },
+    "engine::AudioConfig": {
+      "audience": "game",
+      "page": "audio-config",
+      "family": "Audio"
+    },
+    "engine::AudioGroupId": {
+      "audience": "game",
+      "page": "audio-group-id",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::create_group",
+        "engine::Audio::stop_group",
+        "engine::Audio::destroy_group"
+      ]
+    },
+    "engine::DecodedPcm": {
+      "audience": "game",
+      "page": "decoded-pcm",
+      "family": "Audio"
+    },
+    "engine::LoopRegion": {
+      "audience": "game",
+      "page": "loop-region",
+      "family": "Audio"
+    },
+    "engine::PlayParams": {
+      "audience": "game",
+      "page": "play-params",
+      "family": "Audio"
+    },
+    "engine::PlaybackHandle": {
+      "audience": "game",
+      "page": "playback-handle",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::play",
+        "engine::Audio::stop",
+        "engine::Audio::pause",
+        "engine::Audio::resume",
+        "engine::Audio::set_params"
+      ]
+    },
+    "engine::Sound": {
+      "audience": "game",
+      "page": "sound",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::play",
+        "engine::Audio::sound_status",
+        "engine::Audio::sound_error",
+        "engine::Audio::unload_sound"
+      ]
+    },
+    "engine::SoundData": {
+      "audience": "game",
+      "page": "sound-data",
+      "family": "Audio"
+    },
+    "engine::SoundPayload": {
+      "audience": "game",
+      "page": "sound-payload",
+      "family": "Audio"
+    },
+    "engine::InputConfig": {
+      "audience": "game",
+      "page": "input-config",
+      "family": "Input"
+    },
+    "engine::KeyboardBinding": {
+      "audience": "game",
+      "page": "keyboard-binding",
+      "family": "Input"
+    },
+    "engine::ActionBinding": {
+      "audience": "game",
+      "page": "action-binding",
+      "family": "Input"
+    },
+    "engine::ButtonState": {
+      "audience": "game",
+      "page": "button-state",
+      "family": "Input"
+    },
+    "engine::SampledInputs": {
+      "audience": "game",
+      "page": "sampled-inputs",
+      "family": "Input"
+    },
+    "engine::PlayerId": {
+      "audience": "game",
+      "page": "player-id",
+      "family": "Input"
+    },
+    "engine::PlayerInputSet": {
+      "audience": "game",
+      "page": "player-input-set",
+      "family": "Input"
+    },
+    "engine::PlayerInputSnapshot": {
+      "audience": "game",
+      "page": "player-input-snapshot",
+      "family": "Input"
+    },
+    "engine::PointerInputSnapshot": {
+      "audience": "game",
+      "page": "pointer-input-snapshot",
+      "family": "Input"
+    },
+    "engine::SystemInputSnapshot": {
+      "audience": "game",
+      "page": "system-input-snapshot",
+      "family": "Input"
+    },
+    "engine::ActionInputSnapshot": {
+      "audience": "game",
+      "page": "action-input-snapshot",
+      "family": "Input"
+    },
+    "engine::TextInputSnapshot": {
+      "audience": "game",
+      "page": "text-input-snapshot",
+      "family": "Input"
+    },
+    "engine::KeyboardKey": {
+      "audience": "game",
+      "page": "keyboard-key",
+      "family": "Input"
+    },
+    "engine::PlayerButton": {
+      "audience": "game",
+      "page": "player-button",
+      "family": "Input"
+    },
+    "engine::PointerButton": {
+      "audience": "game",
+      "page": "pointer-button",
+      "family": "Input"
+    },
+    "engine::SystemButton": {
+      "audience": "game",
+      "page": "system-button",
+      "family": "Input"
+    },
+    "engine::PortableControl": {
+      "audience": "game",
+      "page": "portable-control",
+      "family": "Input"
+    },
+    "engine::StreamedAudioSource": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::MAX_PLAYERS": {
+      "audience": "game",
+      "page": "input-limits",
+      "family": "Input"
+    },
+    "engine::MAX_ACTIONS": {
+      "audience": "game",
+      "page": "input-limits",
+      "family": "Input"
+    },
+    "engine::MAX_KEYBOARD_BINDINGS": {
+      "audience": "game",
+      "page": "input-limits",
+      "family": "Input"
+    },
+    "engine::MAX_ACTION_BINDINGS": {
+      "audience": "game",
+      "page": "input-limits",
+      "family": "Input"
+    },
+    "engine::Game": {
+      "audience": "game",
+      "page": "game",
+      "family": "Lifecycle"
+    },
+    "engine::GameConfig": {
+      "audience": "game",
+      "page": "game-config",
+      "family": "Lifecycle"
+    },
+    "engine::FrameContext": {
+      "audience": "game",
+      "page": "frame-context",
+      "family": "Lifecycle"
+    },
+    "engine::HostEffect": {
+      "audience": "game",
+      "page": "host-effect",
+      "family": "Lifecycle"
+    },
+    "engine::Result": {
+      "audience": "game",
+      "page": "result",
+      "family": "Lifecycle"
+    },
+    "engine::run": {
+      "audience": "game",
+      "page": "run",
+      "family": "Lifecycle"
+    },
+    "engine::Assets": {
+      "audience": "game",
+      "page": "assets",
+      "family": "Loading"
+    },
+    "engine::Asset": {
+      "audience": "game",
+      "page": "asset",
+      "family": "Loading"
+    },
+    "engine::Handle": {
+      "audience": "game",
+      "page": "handle",
+      "family": "Loading",
+      "owner_operations": [
+        "engine::Assets::load",
+        "engine::Assets::readiness",
+        "engine::Assets::get",
+        "engine::Assets::unload"
+      ]
+    },
+    "engine::AssetRead": {
+      "audience": "game",
+      "page": "asset-read",
+      "family": "Loading"
+    },
+    "engine::AssetReadiness": {
+      "audience": "game",
+      "page": "asset-readiness",
+      "family": "Loading"
+    },
+    "engine::BinaryAsset": {
+      "audience": "game",
+      "page": "binary-asset",
+      "family": "Loading",
+      "owner_operations": [
+        "engine::Assets::load_binary",
+        "engine::Assets::binary_status",
+        "engine::Assets::take_binary",
+        "engine::Assets::unload_binary"
+      ]
+    },
+    "engine::BinaryAssetData": {
+      "audience": "game",
+      "page": "binary-asset-data",
+      "family": "Loading"
+    },
+    "engine::BinaryAssetTaken": {
+      "audience": "game",
+      "page": "binary-asset-taken",
+      "family": "Loading"
+    },
+    "engine::Loader": {
+      "audience": "game",
+      "page": "loader",
+      "family": "Loading"
+    },
+    "engine::BoxedLoader": {
+      "audience": "game",
+      "page": "boxed-loader",
+      "family": "Loading"
+    },
+    "engine::LoadDeps": {
+      "audience": "game",
+      "page": "load-deps",
+      "family": "Loading"
+    },
+    "engine::AssetPath": {
+      "audience": "game",
+      "page": "asset-path",
+      "family": "Loading"
+    },
+    "engine::StreamPayload": {
+      "audience": "game",
+      "page": "stream-payload",
+      "family": "Loading"
+    },
+    "engine::ReadSeek": {
+      "audience": "game",
+      "page": "read-seek",
+      "family": "Loading"
+    },
+    "engine::AssetLoadFailed": {
+      "audience": "game",
+      "page": "asset-load-failed",
+      "family": "Loading"
+    },
+    "engine::MissingLoader": {
+      "audience": "game",
+      "page": "missing-loader",
+      "family": "Loading"
+    },
+    "engine::DuplicateLoaderRegistration": {
+      "audience": "game",
+      "page": "duplicate-loader-registration",
+      "family": "Loading"
+    },
+    "engine::InvalidAssetPath": {
+      "audience": "game",
+      "page": "invalid-asset-path",
+      "family": "Loading"
+    },
+    "engine::Renderer": {
+      "audience": "game",
+      "page": "renderer",
+      "family": "Retained rendering"
+    },
+    "engine::Image": {
+      "audience": "game",
+      "page": "image",
+      "family": "Images",
+      "owner_operations": [
+        "engine::Renderer::image_status",
+        "engine::Renderer::image_error",
+        "engine::Renderer::image_dimensions",
+        "engine::Renderer::unload_image"
+      ]
+    },
+    "engine::ImageData": {
+      "audience": "game",
+      "page": "image-data",
+      "family": "Images"
+    },
+    "engine::IndexedImage": {
+      "audience": "game",
+      "page": "indexed-image",
+      "family": "Images",
+      "owner_operations": [
+        "engine::Renderer::palette_variant",
+        "engine::Renderer::unload_indexed_image"
+      ]
+    },
+    "engine::IndexedImageData": {
+      "audience": "game",
+      "page": "indexed-image-data",
+      "family": "Images"
+    },
+    "engine::Palette": {
+      "audience": "game",
+      "page": "palette",
+      "family": "Images"
+    },
+    "engine::PaletteVariant": {
+      "audience": "game",
+      "page": "palette-variant",
+      "family": "Images",
+      "owner_operations": [
+        "engine::Renderer::palette_variant",
+        "engine::Renderer::update_palette_variant",
+        "engine::Renderer::destroy_palette_variant"
+      ]
+    },
+    "engine::MaskPolicy": {
+      "audience": "game",
+      "page": "mask-policy",
+      "family": "Images"
+    },
+    "engine::LayerId": {
+      "audience": "game",
+      "page": "layer-id",
+      "family": "Retained rendering",
+      "owner_operations": [
+        "engine::Renderer::set_layer_transform",
+        "engine::Renderer::set_layer_clip",
+        "engine::Renderer::clear_layer_clip",
+        "engine::Renderer::destroy_layer"
+      ]
+    },
+    "engine::LayerConfig": {
+      "audience": "game",
+      "page": "layer-config",
+      "family": "Retained rendering"
+    },
+    "engine::ItemId": {
+      "audience": "game",
+      "page": "item-id",
+      "family": "Retained rendering",
+      "owner_operations": [
+        "engine::Renderer::update_sprite",
+        "engine::Renderer::update_mesh",
+        "engine::Renderer::update_text",
+        "engine::Renderer::destroy_item"
+      ]
+    },
+    "engine::SpriteInit": {
+      "audience": "game",
+      "page": "sprite-init",
+      "family": "Retained rendering"
+    },
+    "engine::SpriteMutation": {
+      "audience": "game",
+      "page": "sprite-mutation",
+      "family": "Retained rendering"
+    },
+    "engine::SpriteSource": {
+      "audience": "game",
+      "page": "sprite-source",
+      "family": "Retained rendering"
+    },
+    "engine::Atlas": {
+      "audience": "game",
+      "page": "atlas",
+      "family": "Retained rendering",
+      "owner_operations": [
+        "engine::Renderer::atlas_image",
+        "engine::Renderer::atlas_region",
+        "engine::Renderer::atlas_regions",
+        "engine::Renderer::destroy_atlas"
+      ]
+    },
+    "engine::AtlasRegion": {
+      "audience": "game",
+      "page": "atlas-region",
+      "family": "Retained rendering",
+      "owner_operations": [
+        "engine::Renderer::atlas_region_status",
+        "engine::Renderer::atlas_region_error",
+        "engine::Renderer::atlas_region_rect",
+        "engine::Renderer::destroy_atlas_region"
+      ]
+    },
+    "engine::AtlasRegionRect": {
+      "audience": "game",
+      "page": "atlas-region-rect",
+      "family": "Retained rendering"
+    },
+    "engine::MeshGeometry": {
+      "audience": "game",
+      "page": "mesh-geometry",
+      "family": "Geometry"
+    },
+    "engine::MeshVertex": {
+      "audience": "game",
+      "page": "mesh-vertex",
+      "family": "Geometry"
+    },
+    "engine::MeshSource": {
+      "audience": "game",
+      "page": "mesh-source",
+      "family": "Geometry"
+    },
+    "engine::MeshInit": {
+      "audience": "game",
+      "page": "mesh-init",
+      "family": "Geometry"
+    },
+    "engine::MeshMutation": {
+      "audience": "game",
+      "page": "mesh-mutation",
+      "family": "Geometry"
+    },
+    "engine::TextureWrap": {
+      "audience": "game",
+      "page": "texture-wrap",
+      "family": "Geometry"
+    },
+    "engine::Transform2D": {
+      "audience": "game",
+      "page": "transform2-d",
+      "family": "Geometry"
+    },
+    "engine::Color": {
+      "audience": "game",
+      "page": "color",
+      "family": "Draw state"
+    },
+    "engine::ColorTransform": {
+      "audience": "game",
+      "page": "color-transform",
+      "family": "Draw state"
+    },
+    "engine::BlendMode": {
+      "audience": "game",
+      "page": "blend-mode",
+      "family": "Draw state"
+    },
+    "engine::ClipRect": {
+      "audience": "game",
+      "page": "clip-rect",
+      "family": "Draw state"
+    },
+    "engine::ItemClip": {
+      "audience": "game",
+      "page": "item-clip",
+      "family": "Draw state"
+    },
+    "engine::LayerClip": {
+      "audience": "game",
+      "page": "layer-clip",
+      "family": "Draw state"
+    },
+    "engine::TextureFilter": {
+      "audience": "game",
+      "page": "texture-filter",
+      "family": "Draw state"
+    },
+    "engine::ViewportConfig": {
+      "audience": "game",
+      "page": "viewport-config",
+      "family": "Viewport"
+    },
+    "engine::Projection": {
+      "audience": "game",
+      "page": "projection",
+      "family": "Viewport"
+    },
+    "engine::InvalidLogicalViewport": {
+      "audience": "game",
+      "page": "invalid-logical-viewport",
+      "family": "Viewport"
+    },
+    "engine::Font": {
+      "audience": "game",
+      "page": "font",
+      "family": "Text",
+      "owner_operations": [
+        "engine::Renderer::font_status",
+        "engine::Renderer::font_error",
+        "engine::Renderer::unload_font"
+      ]
+    },
+    "engine::TtfFontData": {
+      "audience": "game",
+      "page": "ttf-font-data",
+      "family": "Text"
+    },
+    "engine::TextInit": {
+      "audience": "game",
+      "page": "text-init",
+      "family": "Text"
+    },
+    "engine::TextMutation": {
+      "audience": "game",
+      "page": "text-mutation",
+      "family": "Text"
+    },
+    "engine::TextOptions": {
+      "audience": "game",
+      "page": "text-options",
+      "family": "Text"
+    },
+    "engine::TextAlign": {
+      "audience": "game",
+      "page": "text-align",
+      "family": "Text"
+    },
+    "engine::TextSnap": {
+      "audience": "game",
+      "page": "text-snap",
+      "family": "Text"
+    },
+    "engine::BitmapFontData": {
+      "audience": "game",
+      "page": "bitmap-font-data",
+      "family": "Text"
+    },
+    "engine::BitmapFontDataBuilder": {
+      "audience": "game",
+      "page": "bitmap-font-data-builder",
+      "family": "Text"
+    },
+    "engine::BitmapFontMetrics": {
+      "audience": "game",
+      "page": "bitmap-font-metrics",
+      "family": "Text"
+    },
+    "engine::BitmapFontPageData": {
+      "audience": "game",
+      "page": "bitmap-font-page-data",
+      "family": "Text"
+    },
+    "engine::BitmapFontPageId": {
+      "audience": "game",
+      "page": "bitmap-font-page-id",
+      "family": "Text"
+    },
+    "engine::BitmapGlyph": {
+      "audience": "game",
+      "page": "bitmap-glyph",
+      "family": "Text"
+    },
+    "engine::BitmapGlyphRect": {
+      "audience": "game",
+      "page": "bitmap-glyph-rect",
+      "family": "Text"
+    },
+    "engine::DuplicateGlyphPolicy": {
+      "audience": "game",
+      "page": "duplicate-glyph-policy",
+      "family": "Text"
+    },
+    "engine::BitmapFontColorMode": {
+      "audience": "game",
+      "page": "bitmap-font-color-mode",
+      "family": "Text"
+    },
+    "engine::PaletteTextModulation": {
+      "audience": "game",
+      "page": "palette-text-modulation",
+      "family": "Text"
+    },
+    "engine::ResourceStatus": {
+      "audience": "game",
+      "page": "resource-status",
+      "family": "Diagnostics"
+    },
+    "engine::StaleHandle": {
+      "audience": "game",
+      "page": "stale-handle",
+      "family": "Diagnostics"
+    },
+    "engine::HandleKind": {
+      "audience": "game",
+      "page": "handle-kind",
+      "family": "Diagnostics"
+    },
+    "engine::RenderStats": {
+      "audience": "game",
+      "page": "render-stats",
+      "family": "Diagnostics"
+    },
+    "engine::RenderPrimitiveStats": {
+      "audience": "game",
+      "page": "render-primitive-stats",
+      "family": "Diagnostics"
+    },
+    "engine::RenderPath": {
+      "audience": "game",
+      "page": "render-path",
+      "family": "Diagnostics"
+    },
+    "engine::host": {
+      "audience": "host",
+      "reason": "Host startup/ownership seam; see /advanced/host-integration/."
+    },
+    "engine::RendererConfig": {
+      "audience": "host",
+      "reason": "Host startup/ownership seam; see /advanced/host-integration/."
+    },
+    "engine::RendererBackendCaps": {
+      "audience": "host",
+      "reason": "Host startup/ownership seam; see /advanced/host-integration/."
+    },
+    "engine::AudioBackend": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendInstall": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendPlay": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendPlayDeferredReason": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendPlaybackEvent": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendPlaybackId": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendResume": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendSoundId": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::BackendStartGate": {
+      "audience": "host",
+      "reason": "Host audio backend protocol; games use Audio and Sound."
+    },
+    "engine::AssetKind": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::CompletedLoad": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::CompletedLoadTx": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::DecoderRegistry": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::LoadChannels": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::LoadRequest": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::LoadRequestRx": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::LoadedAsset": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::LoaderRoute": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::decode_font_data": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::decode_image_data": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::decode_load_request": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::decode_load_request_with_deps": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::decode_sound_data": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::InputResolver": {
+      "audience": "host",
+      "reason": "Host input sampling/validation seam; games read snapshots and declare InputConfig."
+    },
+    "engine::ValidatedInputConfig": {
+      "audience": "host",
+      "reason": "Host input sampling/validation seam; games read snapshots and declare InputConfig."
+    },
+    "engine::BitmapFontPageTexture": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::GlyphAtlasTexture": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::ImageSnapshot": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::PhysicalScissorRect": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::PointerProjectionInput": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::PresentationRect": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::ProjectionFit": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderClipRect": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderMesh": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderPrimitive": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderPrimitiveState": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderQuad": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderSprite": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderTexture": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::RenderVertex": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::ScissorProjectionInput": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::project_logical_clip_to_physical_scissor": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::project_presentation_pointer": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::host::GameAdapter": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::HostAdapter": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::InputSource": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::RenderPrimitiveScratch": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::RendererOutputContext": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::RuntimeBuilder": {
+      "audience": "host",
+      "reason": "Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/."
+    },
+    "engine::host::RuntimePart": {
+      "audience": "host",
+      "reason": "Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/."
+    },
+    "engine::host::RuntimePartAlreadyTaken": {
+      "audience": "host",
+      "reason": "Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/."
+    },
+    "engine::host::controller": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::controller::HostControllerAxis": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::controller::HostControllerButton": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::controller::HostControllerFrame": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::controller::HostControllerInput": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::controller::HostControllerSlot": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::extract_render_primitives_into": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::refresh_renderer_backend_caps_for_reset": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::host::render_primitives_for_host": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::Vec2": {
+      "audience": "dependency",
+      "upstream_url": "https://docs.rs/glam/0.30.10/glam/struct.Vec2.html",
+      "reason": "Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig."
+    },
+    "engine::UVec2": {
+      "audience": "dependency",
+      "upstream_url": "https://docs.rs/glam/0.30.10/glam/struct.UVec2.html",
+      "reason": "Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig."
+    },
+    "engine::vec2": {
+      "audience": "dependency",
+      "upstream_url": "https://docs.rs/glam/0.30.10/glam/fn.vec2.html",
+      "reason": "Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig."
+    },
+    "engine::uvec2": {
+      "audience": "dependency",
+      "upstream_url": "https://docs.rs/glam/0.30.10/glam/fn.uvec2.html",
+      "reason": "Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig."
+    },
+    "engine::GenericHandleKey": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::ImageInstallStats": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::LoadDependencyRequester": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    }
+  },
+  "members": {
+    "engine::Audio::prepare": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::Audio::fill": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::SampledInputs::empty_for_host_config": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::SampledInputs::set_raw_snapshots_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::PlayerInputSet::empty_for_host_config": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::PlayerInputSet::player_mut_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::PlayerInputSet::reset_to_empty_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::PlayerInputSnapshot::with_button_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::PlayerInputSnapshot::set_button_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::PointerInputSnapshot::from_state_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::SystemInputSnapshot::from_buttons_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::TextInputSnapshot::empty_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::Assets::prepare_audio": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Assets::prepare_renderer": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Audio::install_sound": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::ImageInstallStats::field::installed_bytes": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::ImageInstallStats::field::installed_images": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::ItemId::from_raw_for_tests": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::LoadDependencyRequester::load_audio_dependency": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::LoadDependencyRequester::load_binary_dependency": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::LoadDependencyRequester::load_custom_dependency": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::LoadDependencyRequester::load_image_dependency": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::LoadDependencyRequester::load_ttf_dependency": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::LoadDeps::new": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::Renderer::image_install_stats": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::Renderer::render_primitives": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::render_primitives_into": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::render_quads": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::render_quads_into": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::render_sprites": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::SoundData::streamed_bytes": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::SoundData::streamed_url": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::SoundPayload::Streamed": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::StreamedAudioSource::Bytes": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::StreamedAudioSource::Bytes::field::0": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::StreamedAudioSource::Url": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::StreamedAudioSource::Url::field::0": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::GameAdapter::game": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::GameAdapter::game_mut": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::GameAdapter::impl::engine::host::HostAdapter::frame": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::GameAdapter::impl::engine::host::HostAdapter::on_graphics_reset": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::GameAdapter::new": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::HostAdapter::frame": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::HostAdapter::on_graphics_reset": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::InputSource::sample_into": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RenderPrimitiveScratch::as_slice": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RenderPrimitiveScratch::capacity": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RenderPrimitiveScratch::clear": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RenderPrimitiveScratch::is_empty": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RenderPrimitiveScratch::len": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RenderPrimitiveScratch::new": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::RendererOutputContext::from_projection_fit": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerAxis::LeftX": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerAxis::LeftY": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::DpadDown": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::DpadLeft": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::DpadRight": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::DpadUp": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::East": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::LeftShoulder": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::North": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::RightShoulder": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::Select": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::South": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::Start": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerButton::West": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerFrame::clear": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerFrame::impl::core::default::Default::default": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerFrame::new": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerFrame::set_button": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerFrame::set_normalized_axis": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::advance_frame": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::begin_frame": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::current_down": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::invalidate_current": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::new": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::previous_down": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerInput::set_slot_frame": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerSlot::from_index": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::host::controller::HostControllerSlot::index": {
+      "audience": "hidden",
+      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
+    },
+    "engine::Assets::load_channels": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Assets::dependency_requester": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Assets::prepare": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::AssetLoadFailed::for_request": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::prepare": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::rebuild_gpu_state_from_cpu_mirrors": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::Renderer::render": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    },
+    "engine::ViewportConfig::fit_to_physical_output": {
+      "audience": "host",
+      "reason": "Host preparation, transport or presentation operation; game callbacks use the initialized facade. See /advanced/host-integration/."
+    }
+  },
+  "member_docs": {
+    "engine::Audio::config": "Return the configured software-mixer output format. This is the requested AudioConfig, not a query of the physical device or browser AudioContext format.",
+    "engine::Audio::create_sound": "Install a pure sound payload and return its owner-scoped handle. Invalid PCM or backend installation failure returns an error without retaining a failed reservation. Some backend installs complete asynchronously; query sound_status before timing-critical use.",
+    "engine::Audio::sound_status": "Inspect Loading, Installing, Ready, or Failed through the owning audio service. A stale or foreign sound returns StaleHandle. Ready means the payload is installed; browser permission to start playback is a separate condition.",
+    "engine::Audio::sound_error": "Return the stored failure description for a failed sound, or None while loading, installing, or ready. A stale or foreign sound is an error rather than a failed resource state.",
+    "engine::Audio::unload_sound": "Release the sound and its backend data, stop queued and active playbacks, and invalidate copied aliases. Repeated or foreign unloads are accepted no-ops. Stop an individual PlaybackHandle instead when the asset will be reused.",
+    "engine::Audio::create_group": "Create an empty playback-membership group. Assign voices with PlayParams::group. A group does not supply volume, panning, effects, or ownership of its source sound assets.",
+    "engine::Audio::destroy_group": "Stop this group’s current members and release the group. Repeated destruction and foreign groups are accepted no-ops; later non-cleanup operations on the released group return StaleHandle.",
+    "engine::Audio::stop_group": "Stop every current playback assigned to a live group while retaining the group for later voices. A stale or foreign group returns StaleHandle; use destroy_group when the group itself is no longer needed.",
+    "engine::Audio::play": "Start an independent voice, or queue it while its sound is loading when the host permits starts. Returns a separate playback handle for each call. Before browser audio unlock, requests are suppressed rather than queued. Stale sounds/groups and synchronous backend rejection return errors; later loading failure removes a queued voice. A loop region is captured only by this original request. An already-failed sound returns an inactive handle successfully; inspect sound_status/sound_error to report asset failure.",
+    "engine::Audio::stop": "End one queued or active playback without unloading its Sound. Stopped, completed, failed, suppressed, or foreign handles are accepted no-ops. Resume does not resurrect a stopped voice; call play to start again.",
+    "engine::Audio::set_params": "Replace the live playback parameters, including group membership, after backend acceptance. Retain your PlayParams and change only intended values before calling. A captured loop region cannot be added, replaced, cleared, or disabled. Stopped or foreign playbacks are no-ops; invalid groups or backend rejection leave the previous parameters in place.",
+    "engine::AudioConfig::field::sample_rate": "Software-mixer output sample rate in frames per second; defaults to 48,000 and must be nonzero. Source sounds may use other rates.",
+    "engine::AudioConfig::field::channels": "Number of interleaved output channels; defaults to two and must be nonzero. This does not limit simultaneous voices.",
+    "engine::AudioGroupId::raw": "Return the group’s local diagnostic number. It omits owner identity, is not globally unique, and must not be persisted as a resource identity.",
+    "engine::PlaybackHandle::raw": "Return the playback’s local diagnostic number. The opaque handle also carries an owner identity; this raw value is not a cross-runtime or save-file identifier.",
+    "engine::Sound::id": "Deprecated diagnostic alias for debug_id. Use debug_id for logging; neither number is a stable or persistable sound identity.",
+    "engine::Sound::debug_id": "Return the store key’s diagnostic bits. The opaque Sound also carries runtime ownership; equal debug numbers do not make handles from different runtimes interchangeable.",
+    "engine::SoundData::pcm": "Wrap decoded sample data as a pure loader output. This does not install a Sound or start playback; use the dedicated audio loading route or Audio::create_sound for installation.",
+    "engine::SoundData::encoded": "Wrap nonempty encoded bytes and a MIME hint as a pure loader output. Empty bytes return an error. Construction does not decode the bytes or guarantee that every backend supports the codec.",
+    "engine::SoundData::field::payload": "Pure sample or encoded content to install later. Loader outputs hold no backend-native audio handle.",
+    "engine::SoundPayload::Pcm": "Decoded signed 16-bit interleaved audio with a declared source rate and channel count. Choose this for generated audio or a custom portable decoder.",
+    "engine::SoundPayload::Encoded": "Compressed audio bytes with a MIME hint. Decoding support is backend-specific; prefer the standard Assets::load_audio route for supported files.",
+    "engine::SoundPayload::Pcm::field::0": "Decoded PCM data, including source sample rate, channel count and interleaved samples.",
+    "engine::SoundPayload::Encoded::field::bytes": "Encoded file bytes retained until the backend has processed the sound. These must represent a codec accepted by that host.",
+    "engine::SoundPayload::Encoded::field::mime": "Static MIME hint describing the encoded content, such as audio/ogg. The hint does not validate the actual bytes.",
+    "engine::DecodedPcm::new": "Validate and construct interleaved signed 16-bit samples. Sample rate and channel count must be nonzero; sample length must be divisible by the channel count. An empty vector is valid zero-duration PCM.",
+    "engine::DecodedPcm::field::sample_rate": "Source frames per second, independent of the output AudioConfig rate. Must be nonzero when constructed or installed.",
+    "engine::DecodedPcm::field::channels": "Samples per interleaved frame. Mono uses one; stereo alternates left and right. Must be nonzero.",
+    "engine::DecodedPcm::field::samples": "Interleaved signed 16-bit samples. The vector must contain complete frames; duration is len / channels / sample_rate seconds.",
+    "engine::PlayParams::volume": "Return parameters with a new linear gain. One preserves source level, zero is silent; use finite nonnegative gains for ordinary playback. This builder does not mutate an already-playing voice until passed to Audio::set_params.",
+    "engine::PlayParams::pan": "Return parameters with a new stereo position: −1 left, 0 center, +1 right. This changes one value in the parameter set; submit the resulting set through play or set_params. The current reference browser backend does not apply pan.",
+    "engine::PlayParams::pitch": "Return parameters with a new playback-rate ratio. One is normal, two is twice the source rate; use finite positive values for portable playback. This changes duration as well as pitch, not independent time stretching. Native and resident browser playback apply pitch; streamed browser media currently does not.",
+    "engine::PlayParams::group": "Assign this parameter set to a live audio group. Audio validates group ownership when the parameters are submitted; constructing this value alone does not change an existing voice’s membership.",
+    "engine::PlayParams::field::volume": "Linear per-voice gain, default 1. A complete set_params replacement also replaces this value.",
+    "engine::PlayParams::field::pan": "Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The current reference browser backend does not apply pan.",
+    "engine::PlayParams::field::pitch": "Playback-rate multiplier, default 1. Increasing it raises pitch and shortens playback duration. Native and resident browser playback apply pitch; streamed browser media currently does not.",
+    "engine::PlayParams::field::looping": "Whole-sound looping flag, default false. A region captured by the original play request forces looping regardless of later replacements.",
+    "engine::PlayParams::field::loop_region": "Optional resident intro-to-loop bounds, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region.",
+    "engine::PlayParams::field::group": "Optional live group membership, default None. Later set_params replaces membership, so preserve this field when changing only gain or pitch.",
+    "engine::InputConfig::with_player_count": "Return configuration with the requested logical slot count. Validation requires 1 through MAX_PLAYERS; this builder does not connect controllers or validate immediately.",
+    "engine::InputConfig::player_count": "Return the declared logical player count. It is not the number of currently connected controllers.",
+    "engine::InputConfig::with_keyboard": "Replace the static keyboard-to-portable-control declarations. These are startup defaults, not a runtime rebinding operation.",
+    "engine::InputConfig::keyboard_bindings": "Return the configured static keyboard mappings for inspection. Empty by default.",
+    "engine::InputConfig::with_actions": "Replace the static named-action declarations. Multiple controls may contribute to one action name; their held states are combined.",
+    "engine::InputConfig::action_bindings": "Return the static action-name-to-control mappings. This inspects declarations rather than sampled button state.",
+    "engine::InputConfig::validate": "Check player count, binding counts, unique-action count and referenced player slots. Returns the validated configuration used during host startup, or an actionable error. This does not sample hardware.",
+    "engine::InputConfig::field::keyboard_bindings": "Static physical-key mappings, empty by default. The host uses these declarations before delivering input snapshots.",
+    "engine::InputConfig::field::action_bindings": "Static named-action mappings, empty by default. Action names must be declared here before snapshot queries can return a nonempty resolved state.",
+    "engine::KeyboardBinding::field::key": "Physical keyboard position to map, independent of the typed character or active text layout.",
+    "engine::KeyboardBinding::field::control": "Portable destination control. Player destinations include a logical slot that must exist in InputConfig.",
+    "engine::KeyboardBinding::new": "Bind the physical key to an explicitly constructed PortableControl. Startup validation checks the target player slot.",
+    "engine::KeyboardBinding::player": "Create a mapping to a particular logical player slot and button. Use engine arcade-style action names rather than assuming physical gamepad face labels.",
+    "engine::KeyboardBinding::system": "Create a mapping to Back or Menu without assigning a player slot. The game decides what the sampled system request does.",
+    "engine::ActionBinding::field::action": "Static game-facing action name, such as jump. Several bindings may share a name and combine their held state.",
+    "engine::ActionBinding::field::control": "Portable destination control. Player destinations include a logical slot that must exist in InputConfig.",
+    "engine::ActionBinding::new": "Bind a static action name to an explicitly constructed PortableControl. This does not assign a keyboard key by itself.",
+    "engine::ActionBinding::player": "Create a mapping to a particular logical player slot and button. Use engine arcade-style action names rather than assuming physical gamepad face labels.",
+    "engine::ActionBinding::system": "Create a mapping to Back or Menu without assigning a player slot. The game decides what the sampled system request does.",
+    "engine::ActionBinding::pointer": "Bind a named action to the primary portable pointer button. Query pointer position separately when the action needs a hit-test location.",
+    "engine::ButtonState::from_down_transition": "Build a state from previous/current held values: false→true is pressed, true→false is released, and an unchanged value has neither edge. Useful for pure input helpers and tests.",
+    "engine::ButtonState::is_down": "True while this button is held in the current sample, including its pressed frame. Use for continuous movement.",
+    "engine::ButtonState::pressed": "True only for an up-to-down transition in the delivered sample. Reading does not consume the edge; use for one-time actions.",
+    "engine::ButtonState::released": "True only for a down-to-up transition in the delivered sample. Reading does not consume the edge; use to end a hold interaction.",
+    "engine::SampledInputs::system": "Borrow the system Back/Menu snapshot for this frame. Handling those requests remains game policy.",
+    "engine::SampledInputs::players": "Borrow all configured logical player slots. Slot presence does not prove a controller is connected.",
+    "engine::SampledInputs::pointer": "Borrow the current primary pointer snapshot in logical game coordinates. Check its optional position before hit testing.",
+    "engine::SampledInputs::text": "Borrow the text-entry snapshot. It is currently always empty; text input and IME are deferred.",
+    "engine::SampledInputs::action": "Read the resolved state of a configured action name. Unknown names return an empty ButtonState; several bindings can contribute to one action.",
+    "engine::PlayerId::P1": "The first logical player slot, zero-based index 0. Every valid InputConfig includes this slot.",
+    "engine::PlayerId::P2": "The second logical player slot, zero-based index 1. Configure at least two players before binding to it.",
+    "engine::PlayerId::P3": "The third logical player slot, zero-based index 2. Configure at least three players before binding to it.",
+    "engine::PlayerId::P4": "The fourth logical player slot, zero-based index 3. Configure at least four players before binding to it.",
+    "engine::PlayerInputSet::player": "Look up a logical slot, returning None when its index is outside the configured count. A present but unavailable device slot still returns an empty snapshot.",
+    "engine::PlayerInputSet::p1": "Borrow player one, which exists in every valid input configuration. This does not assert that a device is connected.",
+    "engine::PlayerInputSet::p2": "Borrow player two when at least two slots were configured; otherwise return None.",
+    "engine::PlayerInputSet::p3": "Borrow player three when at least three slots were configured; otherwise return None.",
+    "engine::PlayerInputSet::p4": "Borrow player four when at least four slots were configured; otherwise return None.",
+    "engine::PlayerInputSet::len": "Return the number of configured logical slots, including slots with no active device.",
+    "engine::PlayerInputSet::iter": "Iterate slots in zero-based player order with both PlayerId and snapshot. Use this when the same gameplay rule applies to several players.",
+    "engine::PlayerInputSnapshot::button": "Query a portable button chosen at runtime. Returns the same ButtonState as the corresponding named accessor and does not consume edges.",
+    "engine::PlayerInputSnapshot::up": "Read the sampled direction up for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::down": "Read the sampled direction down for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::left": "Read the sampled direction left for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::right": "Read the sampled direction right for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::a": "Read the sampled arcade action A for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::b": "Read the sampled arcade action B for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::c": "Read the sampled arcade action C for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::x": "Read the sampled arcade action X for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::y": "Read the sampled arcade action Y for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::z": "Read the sampled arcade action Z for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::start": "Read the sampled Start control for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PlayerInputSnapshot::select": "Read the sampled Select control for this logical player. Inspect is_down for a hold or pressed/released for transition edges.",
+    "engine::PointerInputSnapshot::is_inside": "Report whether the tracked pointer is inside the presented logical game area. Letterbox bars are outside that area.",
+    "engine::PointerInputSnapshot::position": "Return the pointer’s logical coordinates when inside the game area, otherwise None. These are not browser CSS or framebuffer pixel coordinates.",
+    "engine::PointerInputSnapshot::delta": "Return the sampled movement in logical coordinates. Outside the game area it is zero; the API does not promise raw relative mouse motion.",
+    "engine::PointerInputSnapshot::primary": "Read the primary pointer ButtonState. Combine it with position for click/touch hit testing.",
+    "engine::PointerInputSnapshot::button": "Read the selected portable pointer button. Primary is currently the only supported variant.",
+    "engine::SystemInputSnapshot::button": "Read Back or Menu by enum. The state does not perform the action; game code chooses the response.",
+    "engine::SystemInputSnapshot::back": "Read the portable Back button state. A pressed edge can navigate to a previous game screen without automatically quitting the host.",
+    "engine::SystemInputSnapshot::menu": "Read the portable Menu button state. A pressed edge can toggle a game-owned pause menu.",
+    "engine::ActionInputSnapshot::action": "Return the resolved state for the named action, or an empty ButtonState for an unknown name. Ordinary game code accesses the current host-resolved value through FrameContext.input.action.",
+    "engine::TextInputSnapshot::is_empty": "Return true. The current text-input seam has no delivered characters or composition events; this method is not evidence of implemented text entry.",
+    "engine::KeyboardKey::COUNT": "Number of physical key positions supported by this vocabulary. It is not a platform scan-code range.",
+    "engine::KeyboardKey::ALL": "Every supported physical key position in dense index order, useful for inspecting declarations or building control help.",
+    "engine::KeyboardKey::index": "Return the dense zero-based position in ALL. Do not treat it as a native scan code or persisted cross-version binding format.",
+    "engine::KeyboardKey::ArrowUp": "The up arrow key position. Map it to a portable player direction or another declared control.",
+    "engine::KeyboardKey::ArrowDown": "The down arrow key position. Map it to a portable player direction or another declared control.",
+    "engine::KeyboardKey::ArrowLeft": "The left arrow key position. Map it to a portable player direction or another declared control.",
+    "engine::KeyboardKey::ArrowRight": "The right arrow key position. Map it to a portable player direction or another declared control.",
+    "engine::KeyboardKey::KeyA": "Physical position of the A letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyB": "Physical position of the B letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyC": "Physical position of the C letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyD": "Physical position of the D letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyE": "Physical position of the E letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyF": "Physical position of the F letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyG": "Physical position of the G letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyH": "Physical position of the H letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyI": "Physical position of the I letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyJ": "Physical position of the J letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyK": "Physical position of the K letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyL": "Physical position of the L letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyM": "Physical position of the M letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyN": "Physical position of the N letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyO": "Physical position of the O letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyP": "Physical position of the P letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyQ": "Physical position of the Q letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyR": "Physical position of the R letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyS": "Physical position of the S letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyT": "Physical position of the T letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyU": "Physical position of the U letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyV": "Physical position of the V letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyW": "Physical position of the W letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyX": "Physical position of the X letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyY": "Physical position of the Y letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::KeyZ": "Physical position of the Z letter key; it does not represent the character produced by the current layout.",
+    "engine::KeyboardKey::Digit0": "Physical position of the top-row 0 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit1": "Physical position of the top-row 1 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit2": "Physical position of the top-row 2 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit3": "Physical position of the top-row 3 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit4": "Physical position of the top-row 4 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit5": "Physical position of the top-row 5 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit6": "Physical position of the top-row 6 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit7": "Physical position of the top-row 7 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit8": "Physical position of the top-row 8 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Digit9": "Physical position of the top-row 9 digit key, not a numeric keypad key.",
+    "engine::KeyboardKey::Enter": "The Enter/Return key position, commonly bound to confirmation or Start.",
+    "engine::KeyboardKey::Escape": "The Escape key position, commonly bound to the system Back control.",
+    "engine::KeyboardKey::Space": "The spacebar position, commonly bound to a jump or confirmation action.",
+    "engine::KeyboardKey::ShiftLeft": "The left Shift key position. Left and right Shift can be bound separately.",
+    "engine::KeyboardKey::ShiftRight": "The right Shift key position. Left and right Shift can be bound separately.",
+    "engine::SystemButton::Back": "Portable navigation-back intent. The game decides whether it leaves a screen, closes a menu, or requests host quit.",
+    "engine::SystemButton::Menu": "Portable menu intent. The game owns menu visibility and any resulting pause policy.",
+    "engine::PointerButton::Primary": "The single supported primary pointer button, used for the common mouse-click or primary-touch interaction.",
+    "engine::PlayerButton::Up": "Portable up direction for a logical player.",
+    "engine::PlayerButton::Down": "Portable down direction for a logical player.",
+    "engine::PlayerButton::Left": "Portable left direction for a logical player.",
+    "engine::PlayerButton::Right": "Portable right direction for a logical player.",
+    "engine::PlayerButton::Start": "Portable Start control for a logical player; the game assigns its behavior.",
+    "engine::PlayerButton::Select": "Portable Select control for a logical player; the game assigns its behavior.",
+    "engine::PortableControl::System": "A system-wide Back or Menu control without a player slot.",
+    "engine::PortableControl::Player": "A logical player slot paired with one of its portable directional/action buttons.",
+    "engine::PortableControl::Pointer": "A primary pointer control without a player slot; query pointer position separately.",
+    "engine::PortableControl::System::field::0": "The portable Back/Menu control to bind.",
+    "engine::PortableControl::Player::field::player": "Logical player slot, which must fall inside the configured player count.",
+    "engine::PortableControl::Player::field::button": "Directional or arcade-style action button belonging to that slot.",
+    "engine::PortableControl::Pointer::field::0": "The portable primary pointer button to bind.",
+    "engine::Game::config": "Declares startup title, logical viewport, audio and input before subsystem construction. Override selected defaults rather than sending configuration effects from new.",
+    "engine::Game::loaders": "Returns application format loaders to register before new submits assets. Duplicate extension/output registrations reject startup instead of overriding formats by order.",
+    "engine::Game::new": "Constructs game state once with initialized facade services. Reserve assets and retain resource IDs here; return an error to reject startup. Host effects emitted here are unsupported.",
+    "engine::Game::frame": "Advances game state from the sampled input and elapsed dt, then mutates retained presentation. The callback is synchronous; request loads instead of doing host I/O or expensive parsing here.",
+    "engine::Game::on_graphics_reset": "Reasserts extra game-side state after host graphics recovery. Framework CPU mirrors support resource reconstruction; this hook is not a request to create a GPU context yourself.",
+    "engine::GameConfig::field::title": "Initial host window/title intent; defaults to retro-game-engine. Its static lifetime permits startup configuration without a runtime allocation.",
+    "engine::GameConfig::field::internal_resolution": "Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected.",
+    "engine::GameConfig::field::projection": "How logical content fits physical output; Letterbox is the default. Runtime changes use Renderer::set_logical_viewport.",
+    "engine::GameConfig::field::audio": "Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format.",
+    "engine::GameConfig::field::input": "Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.",
+    "engine::FrameContext::field::frame": "Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.",
+    "engine::FrameContext::field::dt": "Elapsed host frame duration. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.",
+    "engine::FrameContext::field::input": "Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value.",
+    "engine::FrameContext::field::render_stats": "Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.",
+    "engine::FrameContext::field::assets": "Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.",
+    "engine::FrameContext::field::renderer": "Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.",
+    "engine::FrameContext::field::audio": "Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request.",
+    "engine::HostEffect::RequestQuit": "Requests normal host shutdown after the callback. Game code need not close a native window or call a browser API.",
+    "engine::HostEffect::RequestOutputSize": "Requests a physical output width and height, subject to host capabilities. This does not mutate the renderer's logical viewport configuration.",
+    "engine::HostEffect::SetWindowTitle": "Requests a runtime title change with owned text. The host decides how a title is represented in its environment.",
+    "engine::HostEffect::ReportError": "Sends an owned diagnostic message to the host's reporting surface without prescribing a dialog or console implementation.",
+    "engine::HostEffect::RequestGraphicsReset": "Requests host graphics recovery where supported. It is an intent message, not evidence that every host currently implements context recreation.",
+    "engine::Assets::register_loader": "Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically.",
+    "engine::Assets::register_boxed": "Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection.",
+    "engine::Assets::load": "Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry.",
+    "engine::Assets::load_binary": "Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback.",
+    "engine::Assets::load_image": "Reserves a renderer Image that can be assigned to a pending sprite immediately. Decoder selection uses ImageData, but storage and readiness are separate from generic ImageData loads.",
+    "engine::Assets::load_audio": "Reserves an audio-owned Sound. It may be passed to play while loading; actual start also depends on the host's start gate and installation result.",
+    "engine::Assets::load_ttf": "Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation.",
+    "engine::Assets::status": "Reports the generic entry's coarse loading/ready/failed state. Foreign or unloaded handles return a query error instead of becoming valid through a repeated poll.",
+    "engine::Assets::get": "Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished.",
+    "engine::Assets::error": "Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself.",
+    "engine::Assets::binary_status": "Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation.",
+    "engine::Assets::binary_error": "Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.",
+    "engine::Assets::take_binary": "Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry.",
+    "engine::Assets::unload": "Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry.",
+    "engine::Handle::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::BinaryAsset::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::Image::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::IndexedImage::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::PaletteVariant::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::Atlas::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::AtlasRegion::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::Font::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
+    "engine::Image::id": "Deprecated diagnostic alias; use debug_id instead. Neither spelling is a stable or persistable resource identity.",
+    "engine::Font::id": "Deprecated diagnostic alias; use debug_id instead. Neither spelling is a stable or persistable resource identity.",
+    "engine::LayerId::raw": "Returns the runtime-local numeric ID for diagnostics. Ownership and item kind still matter; do not reconstruct resources or saved game state from this number.",
+    "engine::ItemId::raw": "Returns the runtime-local numeric ID for diagnostics. Ownership and item kind still matter; do not reconstruct resources or saved game state from this number.",
+    "engine::BinaryAssetData::new": "Takes ownership of a byte vector for later one-shot consumption through Assets::take_binary. This constructs data only; it does not reserve a loading handle.",
+    "engine::Loader::Output": "The pure Asset type produced by this loader. This associated type participates in dispatch alongside the file extension.",
+    "engine::Loader::extensions": "Lists supported format suffixes without requiring a particular case or leading dot. Registry normalization uses extension/output pairs and rejects collisions.",
+    "engine::Loader::load": "Parses the supplied seekable stream into Output. Request child handles through deps and return without waiting for their decoding; renderer/audio materialization belongs on the game thread.",
+    "engine::BoxedLoader::new": "Stores a concrete loader behind type erasure while capturing output type, format extensions and diagnostic implementation name. No asset is read during boxing.",
+    "engine::BoxedLoader::extensions": "Returns the loader's declared supported extensions. Registration normalizes these names for lookup and duplicate checks.",
+    "engine::BoxedLoader::output_type": "Returns the runtime TypeId of the loader output. This participates in dispatch and is not a serialized type identifier.",
+    "engine::BoxedLoader::output_name": "Returns a diagnostic Rust name for the output type. Use it to explain selection failures, not as an on-disk format tag.",
+    "engine::BoxedLoader::loader_name": "Returns the diagnostic implementation type name carried into load failures. This identifies the selected parser without exposing its concrete instance.",
+    "engine::LoadDeps::load": "Resolves the supplied root/relative path and reserves a typed pure-data handle. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.",
+    "engine::LoadDeps::load_image": "Resolves the supplied root/relative path and reserves a renderer Image. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.",
+    "engine::LoadDeps::load_audio": "Resolves the supplied root/relative path and reserves a audio Sound. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.",
+    "engine::LoadDeps::load_ttf": "Resolves the supplied root/relative path and reserves a renderer Font. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.",
+    "engine::LoadDeps::load_binary": "Resolves the supplied root/relative path and reserves a one-shot BinaryAsset. It does not wait for child bytes or decoding; retain the returned handle in parsed data and inspect readiness on the owner thread. Invalid paths return an error.",
+    "engine::AssetPath::relative": "Marks a dependency name as relative to its parent metadata directory. Resolution validates the virtual path when LoadDeps submits the request.",
+    "engine::AssetPath::root": "Marks a dependency name as relative to the mounted game-content root. This is not a host-absolute filesystem or URL path.",
+    "engine::AssetPath::Relative": "A child path resolved beside the parent asset. Parent traversal, empty components and host-specific separators remain invalid.",
+    "engine::AssetPath::Root": "A child path resolved from the virtual content root. The host maps this root to storage; game code keeps portable slash-separated names.",
+    "engine::MissingLoader::field::extension": "Normalized extension participating in the failed lookup or duplicate key. The requested output type is part of the same dispatch key.",
+    "engine::MissingLoader::field::output": "Diagnostic Rust name of the requested output type. A matching extension for another output type does not satisfy this request.",
+    "engine::DuplicateLoaderRegistration::field::extension": "Normalized extension participating in the failed lookup or duplicate key. The requested output type is part of the same dispatch key.",
+    "engine::DuplicateLoaderRegistration::field::output": "Diagnostic Rust name of the requested output type. A matching extension for another output type does not satisfy this request.",
+    "engine::MissingLoader::field::path": "The asset path associated with this failure. Use it to repair content or report context; it is not permission to bypass the portable asset root.",
+    "engine::InvalidAssetPath::field::path": "The asset path associated with this failure. Use it to repair content or report context; it is not permission to bypass the portable asset root.",
+    "engine::AssetLoadFailed::field::path": "The asset path associated with this failure. Use it to repair content or report context; it is not permission to bypass the portable asset root.",
+    "engine::InvalidAssetPath::field::reason": "The specific path-validation rule that failed, such as traversal, absolute naming or invalid separators.",
+    "engine::AssetLoadFailed::field::id": "Load request ID for correlating this error with host diagnostics in the current runtime. It is not a persistent asset identifier.",
+    "engine::AssetLoadFailed::field::kind": "The request's settlement category, distinguishing generic payloads from subsystem-installable resources.",
+    "engine::AssetLoadFailed::field::asset_type_name": "Diagnostic Rust name of the requested payload, useful when an extension is registered for more than one output type.",
+    "engine::AssetLoadFailed::field::route": "Selected loader routing class, including builtin, custom and binary cases. Browser MP3 optimization depends on selection identity rather than extension alone.",
+    "engine::AssetLoadFailed::field::loader_name": "Optional implementation name of the selected loader. It adds parser context without replacing the underlying source failure.",
+    "engine::AssetLoadFailed::field::source": "The original anyhow error from transport/decoding or installation context. Inspect its error chain when application-specific recovery is needed.",
+    "engine::Renderer::create_atlas": "Creates an atlas referencing a live or pending image owned by this renderer. It does not parse a file format or copy the image pixels.",
+    "engine::Renderer::atlas_region": "Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing.",
+    "engine::Renderer::destroy_atlas": "Removes the atlas, its regions and dependent retained items. The separately owned source image is not an implicit copy inside the atlas.",
+    "engine::Renderer::destroy_atlas_region": "Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same atlas remain independent.",
+    "engine::Renderer::create_image": "Installs validated CPU ImageData as an owner-managed ready image, checking current texture limits. Use for procedural data or a ready generic payload.",
+    "engine::Renderer::create_indexed_image": "Stores a validated indexed source under current dimension limits. The source is CPU data and must be converted to a PaletteVariant before drawing.",
+    "engine::Renderer::palette_variant": "Returns the cached or newly converted variant for source, palette and mask policy. Identical requests alias one entry; conversion and cap checks occur before insertion.",
+    "engine::Renderer::update_palette_variant": "Recolors an existing variant shared by all its aliases. Validation precedes mutation; failed reset-invalidated variants must be destroyed and recreated rather than revived by update.",
+    "engine::Renderer::create_ttf_font": "Creates a ready Font from pure validated TTF data. Glyph rasterization remains renderer-managed as text uses the font.",
+    "engine::Renderer::create_bitmap_font": "Installs built bitmap-font data after checking each page against current texture limits. It does not parse an external bitmap-font metadata format.",
+    "engine::Renderer::image_status": "Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query.",
+    "engine::Renderer::image_dimensions": "Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error.",
+    "engine::Renderer::image_error": "Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction.",
+    "engine::Renderer::font_status": "Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs.",
+    "engine::Renderer::font_error": "Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message.",
+    "engine::Renderer::atlas_image": "Returns the image associated with the atlas after owner/liveness validation. It is the same shared image handle, not newly loaded pixels.",
+    "engine::Renderer::atlas_region_status": "Maps pending region validation to Loading and completed validation to Ready or Failed. Use this owner query instead of invented methods on AtlasRegion.",
+    "engine::Renderer::atlas_region_error": "Returns the bounds/source failure of an atlas region. Pending validation has no error yet; stale handles fail the query.",
+    "engine::Renderer::atlas_region_rect": "Returns the region's source-pixel rectangle after owner/liveness validation. This is metadata, not a normalized UV transform.",
+    "engine::Renderer::unload_image": "Removes the owned image and cascades cleanup through dependent atlas resources and retained items. Copies of the handle do not retain the image.",
+    "engine::Renderer::unload_indexed_image": "Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants.",
+    "engine::Renderer::destroy_palette_variant": "Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent.",
+    "engine::Renderer::unload_font": "Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive.",
+    "engine::Renderer::clear_color": "Returns the current background clear color. This is independent of retained item color modulation and blending.",
+    "engine::Renderer::viewport": "Returns the current logical viewport configuration. It does not report the host's physical drawable dimensions.",
+    "engine::Renderer::max_logical_viewport_size": "Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit.",
+    "engine::Renderer::set_logical_viewport": "Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping.",
+    "engine::Renderer::set_clear_color": "Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites.",
+    "engine::Renderer::create_layer": "Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.",
+    "engine::Renderer::set_layer_transform": "Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.",
+    "engine::Renderer::set_layer_clip": "Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.",
+    "engine::Renderer::clear_layer_clip": "Removes the layer's clip without changing its transform or the clips of individual items.",
+    "engine::Renderer::destroy_layer": "Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.",
+    "engine::Renderer::create_sprite": "Creates a retained textured quad from source and initialization. Pending sources are allowed; the returned ItemId persists through later typed updates.",
+    "engine::Renderer::update_sprite": "Patches only the fields selected by SpriteMutation. Wrong-kind/stale IDs fail; unchanged source, transform and draw properties remain retained.",
+    "engine::Renderer::create_mesh": "Creates retained indexed geometry with its source, layer and draw state. Atlas-region UV/wrap restrictions are validated before insertion.",
+    "engine::Renderer::update_mesh": "Validates the resulting source/geometry/wrap combination and patches only selected fields. Invalid updates preserve the existing retained mesh.",
+    "engine::Renderer::create_text": "Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation.",
+    "engine::Renderer::update_text": "Patches the selected text fields. Content/font/size/options changes invalidate layout as needed without replacing the ItemId.",
+    "engine::Renderer::destroy_item": "Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale.",
+    "engine::ImageData::rgba8": "Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Renderer installation additionally validates device texture limits.",
+    "engine::ImageData::dimensions": "Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.",
+    "engine::ImageData::pixels": "Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.",
+    "engine::ImageData::Rgba8": "Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.",
+    "engine::IndexedImageData::new": "Checks nonzero dimensions and one byte per pixel. Each byte is a palette index; its palette bounds are validated during conversion.",
+    "engine::IndexedImageData::width": "Returns the source width in pixels, before any variant or retained-item transform.",
+    "engine::IndexedImageData::height": "Returns the source height in pixels, before any variant or retained-item transform.",
+    "engine::IndexedImageData::indices": "Borrows the row-major index bytes. Editing a copied buffer does not mutate an existing renderer-owned indexed source.",
+    "engine::Palette::from_colors": "Builds an ordered palette of one to 256 finite colors. Position determines the meaning of each indexed byte; invalid palette lengths or nonfinite channels return an error.",
+    "engine::Palette::len": "Returns the number of defined color entries, which bounds every unmasked palette lookup.",
+    "engine::Palette::is_empty": "Reports whether the palette has no entries. Validated public construction rejects empty palettes, so a successfully constructed palette is nonempty.",
+    "engine::Palette::colors": "Borrows the ordered color entries without modifying an existing variant. Rebuild or explicitly update a variant to change shared rendering.",
+    "engine::MaskPolicy::Opaque": "Converts every index through the palette, including zero. All referenced entries must exist.",
+    "engine::MaskPolicy::Index0Transparent": "Emits transparent pixels for index zero without a palette lookup. Every other index must still be within the palette.",
+    "engine::LayerConfig::field::priority": "Layer ordering priority, default zero. The renderer orders by layer priority before item z and insertion order; item z does not override another layer priority.",
+    "engine::SpriteSource::Image": "Uses the complete renderer-owned image. Pending images contribute no visible primitive until installation succeeds.",
+    "engine::SpriteSource::AtlasRegion": "Uses a region of a shared atlas image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.",
+    "engine::SpriteSource::PaletteVariant": "Uses CPU-converted indexed content with a selected palette/mask. Aliases share the variant's updates and owner lifetime.",
+    "engine::MeshSource::Image": "Uses the complete renderer-owned image. Pending images contribute no visible primitive until installation succeeds.",
+    "engine::MeshSource::AtlasRegion": "Uses a region of a shared atlas image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.",
+    "engine::MeshSource::PaletteVariant": "Uses CPU-converted indexed content with a selected palette/mask. Aliases share the variant's updates and owner lifetime.",
+    "engine::AtlasRegionRect::new": "Checks that source-pixel width and height are nonzero. Region creation later checks overflow and containment against the associated image.",
+    "engine::MeshGeometry::indexed_triangles": "Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Atlas-specific UV restrictions are checked with the source during item creation/update.",
+    "engine::MeshGeometry::vertices": "Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change.",
+    "engine::MeshGeometry::indices": "Borrows triangle indices in drawing order. Every consecutive group of three forms a triangle referencing the validated vertex array.",
+    "engine::MeshVertex::field::position": "Vertex position in mesh-local logical units, transformed by the mesh and then its layer. Values must be finite.",
+    "engine::MeshVertex::field::uv": "Normalized texture coordinate. Atlas sources require coordinates in zero through one; complete textures can use repeated sampling where configured.",
+    "engine::MeshVertex::field::color": "Per-vertex straight-alpha color modulation, combined with the mesh's item-wide modulation. White preserves the sampled texture color.",
+    "engine::TextureWrap::ClampToEdge": "Clamps sampling to texture edges; this is the default and the only supported atlas-region wrap behavior.",
+    "engine::TextureWrap::Repeat": "Repeats the complete source texture across UV intervals. Atlas-region meshes reject this mode to prevent sampling adjacent sheet content.",
+    "engine::SpriteInit::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::scale_uniform": "Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::flip_h": "Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::flip_v": "Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::clip": "Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::clear_clip": "Removes this item’s clip. A layer-level clip still applies if configured. The builder returns the updated initialization value for chaining.",
+    "engine::SpriteInit::new": "Starts complete sprite initialization with its owning layer and standard transform/draw defaults. The texture source is supplied separately to create_sprite.",
+    "engine::SpriteMutation::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::scale_uniform": "Sets the same local scale factor on both axes while preserving the other transform components. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::flip_h": "Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::flip_v": "Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::clip": "Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::clear_clip": "Removes this item’s clip. A layer-level clip still applies if configured. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::SpriteMutation::new": "Creates an empty partial update; applying it leaves the retained item unchanged.",
+    "engine::SpriteMutation::source": "Replaces the texture resource while retaining the item ID and unmentioned state. The owner validates liveness and source-specific restrictions before applying the patch.",
+    "engine::MeshInit::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::scale_uniform": "Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::clip": "Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::clear_clip": "Removes this item’s clip. A layer-level clip still applies if configured. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::wrap": "Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining.",
+    "engine::MeshInit::new": "Starts complete mesh initialization with a layer, source and validated geometry. Defaults include clamped wrap, unit scale and alpha blending.",
+    "engine::MeshMutation::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::scale_uniform": "Sets the same local scale factor on both axes while preserving the other transform components. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::clip": "Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::clear_clip": "Removes this item’s clip. A layer-level clip still applies if configured. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::wrap": "Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::geometry": "Replaces the validated indexed triangles. The resulting UVs are rechecked against the selected source and wrap mode. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::MeshMutation::new": "Creates an empty partial update; applying it leaves the retained item unchanged.",
+    "engine::MeshMutation::source": "Replaces the texture resource while retaining the item ID and unmentioned state. The owner validates liveness and source-specific restrictions before applying the patch.",
+    "engine::TextInit::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::clip": "Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::clear_clip": "Removes this item’s clip. A layer-level clip still applies if configured. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::options": "Replaces text alignment, width, snap and filter choices together. Layout-affecting changes invalidate retained text layout. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::font_size_px": "Sets the requested nonzero text size in logical pixels. Bitmap metrics are scaled from native glyph height; zero size is rejected. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::color": "Applies the text item’s straight-alpha tint. Preserved bitmap palette colors are multiplied by this color. The builder returns the updated initialization value for chaining.",
+    "engine::TextInit::new": "Starts complete text initialization from a Font followed by its layer. Defaults include empty text, 16px size, white color and alpha blending.",
+    "engine::TextInit::text": "Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame.",
+    "engine::TextMutation::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::color_transform": "Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::clear_color_transform": "Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::clip": "Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::clear_clip": "Removes this item’s clip. A layer-level clip still applies if configured. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::options": "Replaces text alignment, width, snap and filter choices together. Layout-affecting changes invalidate retained text layout. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::font_size_px": "Sets the requested nonzero text size in logical pixels. Bitmap metrics are scaled from native glyph height; zero size is rejected. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::font": "Changes the Font used for this label. Pending fonts are retained without drawing until usable, and the change invalidates text layout. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::color": "Applies the text item’s straight-alpha tint. Preserved bitmap palette colors are multiplied by this color. Only this selected patch property changes; unmentioned fields are preserved.",
+    "engine::TextMutation::new": "Creates an empty partial update; applying it leaves the retained item unchanged.",
+    "engine::TextMutation::text": "Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame.",
+    "engine::SpriteInit::field::layer": "The LayerId owning this item. Creation validates that it belongs to the current renderer.",
+    "engine::SpriteInit::field::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order.",
+    "engine::SpriteInit::field::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location.",
+    "engine::SpriteInit::field::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math.",
+    "engine::SpriteInit::field::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation.",
+    "engine::SpriteInit::field::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels.",
+    "engine::SpriteInit::field::flip_h": "Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs.",
+    "engine::SpriteInit::field::flip_v": "Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent.",
+    "engine::SpriteInit::field::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending.",
+    "engine::SpriteInit::field::color_transform": "Per-item color-transform data. Identity leaves sampled RGB unchanged apart from ordinary modulation.",
+    "engine::SpriteInit::field::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved.",
+    "engine::SpriteInit::field::clip": "Optional item-local or screen-space clip. None disables only the item clip, not a layer clip.",
+    "engine::MeshInit::field::layer": "The LayerId owning this item. Creation validates that it belongs to the current renderer.",
+    "engine::MeshInit::field::source": "Texture source retained by the item; pending sources can remain invisible until ready.",
+    "engine::MeshInit::field::geometry": "Validated triangle geometry retained by the mesh. Source-specific UV constraints are checked during creation.",
+    "engine::MeshInit::field::wrap": "Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation.",
+    "engine::MeshInit::field::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order.",
+    "engine::MeshInit::field::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location.",
+    "engine::MeshInit::field::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math.",
+    "engine::MeshInit::field::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation.",
+    "engine::MeshInit::field::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels.",
+    "engine::MeshInit::field::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending.",
+    "engine::MeshInit::field::color_transform": "Per-item color-transform data. Identity leaves sampled RGB unchanged apart from ordinary modulation.",
+    "engine::MeshInit::field::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved.",
+    "engine::MeshInit::field::clip": "Optional item-local or screen-space clip. None disables only the item clip, not a layer clip.",
+    "engine::TextInit::field::text": "Owned UTF-8 label content. Empty text is valid and contributes no glyphs.",
+    "engine::TextInit::field::font": "Changes the Font used for this label. Pending fonts are retained without drawing until usable, and the change invalidates text layout.",
+    "engine::TextInit::field::font_size": "Requested text size in logical pixels; zero is invalid.",
+    "engine::TextInit::field::layer": "The LayerId owning this item. Creation validates that it belongs to the current renderer.",
+    "engine::TextInit::field::z": "Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order.",
+    "engine::TextInit::field::position": "Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location.",
+    "engine::TextInit::field::color": "Applies the text item’s straight-alpha tint. Preserved bitmap palette colors are multiplied by this color.",
+    "engine::TextInit::field::color_transform": "Per-item color-transform data. Identity leaves sampled RGB unchanged apart from ordinary modulation.",
+    "engine::TextInit::field::options": "Replaces text alignment, width, snap and filter choices together. Layout-affecting changes invalidate retained text layout.",
+    "engine::TextInit::field::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved.",
+    "engine::TextInit::field::clip": "Optional item-local or screen-space clip. None disables only the item clip, not a layer clip.",
+    "engine::Transform2D::identity": "Creates a transform that preserves every point. Use it to remove a camera/group transform explicitly.",
+    "engine::Transform2D::translation": "Creates a transform that adds the given logical offset. Moving a world layer by the negative camera position implements a simple camera.",
+    "engine::Transform2D::scale": "Creates independent x/y scaling about the coordinate origin. Compose or position your geometry deliberately when a different pivot is required.",
+    "engine::Transform2D::scale_uniform": "Creates equal x/y scaling about the coordinate origin, preserving aspect ratio.",
+    "engine::Transform2D::rotation": "Creates a rotation in radians under the engine's y-down coordinate convention. This is an affine transform, not an animation clock.",
+    "engine::Transform2D::transform_point": "Applies the affine matrix and translation to a point. It produces logical transformed coordinates without performing viewport projection.",
+    "engine::Transform2D::field::m11": "First diagonal coefficient of the linear transform; identity uses one. Prefer named constructors when editing matrix coefficients is not the task.",
+    "engine::Transform2D::field::m12": "Cross-axis coefficient contributing input x to transformed y. It participates in rotation, shear or composed scaling.",
+    "engine::Transform2D::field::m21": "Cross-axis coefficient contributing input y to transformed x. It participates in rotation, shear or composed scaling.",
+    "engine::Transform2D::field::m22": "Second diagonal coefficient of the linear transform; identity uses one. Translation is stored separately.",
+    "engine::Transform2D::field::tx": "Translation added to the transformed x coordinate, in the coordinate space where this transform is applied.",
+    "engine::Transform2D::field::ty": "Translation added to the transformed y coordinate, in the coordinate space where this transform is applied.",
+    "engine::Color::BLACK": "Opaque black: RGB zero, alpha one. Useful for clear colors and a zero additive RGB component.",
+    "engine::Color::WHITE": "Opaque white: every channel one. It is the identity color for multiplicative item modulation.",
+    "engine::Color::rgba": "Constructs straight-alpha channel data directly. It does not allocate a texture or automatically premultiply RGB by alpha.",
+    "engine::Color::rgb": "Constructs opaque RGB by supplying alpha one. Use rgba when opacity must be explicit.",
+    "engine::Color::modulate": "Multiplies corresponding RGBA channels, including alpha. White is the identity; this is not additive color transformation.",
+    "engine::Color::field::r": "Red component of straight-alpha color data. Multiplicative item tint uses this channel against the sampled red value.",
+    "engine::Color::field::g": "Green component of straight-alpha color data. It is independent of alpha until the renderer applies blending.",
+    "engine::Color::field::b": "Blue component of straight-alpha color data. Palette construction requires finite channel values.",
+    "engine::Color::field::a": "Opacity component; RGB remains straight rather than premultiplied. Item modulation multiplies sampled alpha by this value.",
+    "engine::ColorTransform::identity": "Creates zero additive RGB, no inversion and zero desaturation. Ordinary item modulation still applies separately.",
+    "engine::ColorTransform::flash": "Creates an additive RGB flash while preserving sampled alpha. The supplied color's alpha does not become an opacity adjustment.",
+    "engine::ColorTransform::grayscale": "Creates a desaturation effect with amount clamped to zero through one. Other components start at identity.",
+    "engine::ColorTransform::inverted": "Creates inversion with no additive RGB or desaturation. Inversion affects RGB, not sampled alpha.",
+    "engine::ColorTransform::add_color": "Returns the additive RGB component. Its alpha is not used to modify opacity.",
+    "engine::ColorTransform::is_inverted": "Reports whether the inversion component is active, without evaluating a sampled pixel.",
+    "engine::ColorTransform::desaturate_amount": "Returns the clamped desaturation fraction, where zero preserves sampled color and one uses grayscale luminance.",
+    "engine::ColorTransform::add": "Replaces additive RGB while preserving inversion/desaturation. Input alpha is ignored for the additive operation.",
+    "engine::ColorTransform::desaturate": "Replaces desaturation with a value clamped to zero through one, preserving the other effect components.",
+    "engine::ColorTransform::with_invert": "Enables RGB inversion without discarding additive color or desaturation settings.",
+    "engine::ColorTransform::without_invert": "Disables inversion while preserving additive color and desaturation.",
+    "engine::BlendMode::alpha_src_dst_u8": "Builds weighted alpha composition using source and destination weights expressed as bytes. Weights normalize by 255 in the backend.",
+    "engine::BlendMode::add_src_dst_u8": "Builds weighted additive composition using byte source/destination weights. Item alpha and texture sampling remain separate from these explicit factors.",
+    "engine::BlendMode::None": "Disables blending so the drawn source replaces destination pixels. Transparent source texels are not an instruction to preserve the destination in this mode.",
+    "engine::BlendMode::Alpha": "Uses conventional source-alpha composition over the destination. This is the default for retained items.",
+    "engine::BlendMode::Add": "Adds the alpha-weighted source to the destination, useful for light-like effects. The current backend shares this behavior with AddAlpha.",
+    "engine::BlendMode::Subtract": "Subtracts alpha-weighted source color from the destination. Draw order still matters for overlapping items.",
+    "engine::BlendMode::Add1": "Adds the source directly with unit source and destination factors. Unlike Add, its RGB source factor is not source alpha.",
+    "engine::BlendMode::AddAlpha": "Adds alpha-weighted source to destination. It currently shares the backend composition used by Add.",
+    "engine::BlendMode::Multiply": "Uses destination color as the source RGB factor to darken or tint existing pixels. The backend defines separate alpha factors.",
+    "engine::BlendMode::AlphaSrcDst": "Alpha composition with explicit source/destination weights normalized from bytes. Use the named constructor to make weight intent clear.",
+    "engine::BlendMode::AddSrcDst": "Additive composition with explicit byte-normalized source/destination weights. This draw-state choice may split otherwise adjacent batches.",
+    "engine::ClipRect::xywh": "Validates finite coordinates and strictly positive width/height. Coordinate space is chosen later by the ItemClip or LayerClip wrapper.",
+    "engine::ClipRect::field::x": "Left coordinate in the coordinate space selected by its clip wrapper. It is not an already projected physical scissor coordinate.",
+    "engine::ClipRect::field::y": "Top coordinate in the coordinate space selected by its clip wrapper, increasing downward.",
+    "engine::ClipRect::field::width": "Positive horizontal extent in the coordinate space selected by its clip wrapper; zero-sized checked rectangles are rejected.",
+    "engine::ClipRect::field::height": "Positive vertical extent in the coordinate space selected by its clip wrapper; containment is checked against the owning resource where applicable.",
+    "engine::AtlasRegionRect::field::x": "Left coordinate in source-image pixels. It is not an already projected physical scissor coordinate.",
+    "engine::AtlasRegionRect::field::y": "Top coordinate in source-image pixels, increasing downward.",
+    "engine::AtlasRegionRect::field::width": "Positive horizontal extent in source-image pixels; zero-sized checked rectangles are rejected.",
+    "engine::AtlasRegionRect::field::height": "Positive vertical extent in source-image pixels; containment is checked against the owning resource where applicable.",
+    "engine::BitmapGlyphRect::field::x": "Left coordinate in bitmap-page pixels. It is not an already projected physical scissor coordinate.",
+    "engine::BitmapGlyphRect::field::y": "Top coordinate in bitmap-page pixels, increasing downward.",
+    "engine::BitmapGlyphRect::field::width": "Positive horizontal extent in bitmap-page pixels; zero-sized checked rectangles are rejected.",
+    "engine::BitmapGlyphRect::field::height": "Positive vertical extent in bitmap-page pixels; containment is checked against the owning resource where applicable.",
+    "engine::ItemClip::local": "Wraps a validated rectangle in local coordinates so it follows that transform before logical-to-physical projection.",
+    "engine::ItemClip::local_xywh": "Validates positive finite dimensions and constructs a local-space clip in one call. Invalid rectangle values return an error.",
+    "engine::ItemClip::screen": "Wraps a validated rectangle in logical screen coordinates; it stays fixed relative to the viewport rather than following the local transform.",
+    "engine::ItemClip::screen_xywh": "Validates positive finite dimensions and constructs a logical screen-space clip. These values are not physical window pixels.",
+    "engine::ItemClip::Screen": "A fixed logical screen rectangle combined with other applicable clips before backend scissoring.",
+    "engine::ItemClip::Local": "A rectangle transformed from local coordinates into logical screen bounds. Rotated clips use conservative axis-aligned bounds.",
+    "engine::LayerClip::layer": "Wraps a validated rectangle in layer coordinates so it follows that transform before logical-to-physical projection.",
+    "engine::LayerClip::layer_xywh": "Validates positive finite dimensions and constructs a layer-space clip in one call. Invalid rectangle values return an error.",
+    "engine::LayerClip::screen": "Wraps a validated rectangle in logical screen coordinates; it stays fixed relative to the viewport rather than following the local transform.",
+    "engine::LayerClip::screen_xywh": "Validates positive finite dimensions and constructs a logical screen-space clip. These values are not physical window pixels.",
+    "engine::LayerClip::Screen": "A fixed logical screen rectangle combined with other applicable clips before backend scissoring.",
+    "engine::LayerClip::Layer": "A rectangle transformed from layer coordinates into logical screen bounds. Rotated clips use conservative axis-aligned bounds.",
+    "engine::TextureFilter::Nearest": "Samples the nearest texel, preserving hard pixel-art edges. Fractional geometry positions can still move between physical pixels independently of filtering.",
+    "engine::TextureFilter::Linear": "Interpolates neighboring texels for smoother scaling. Choose text snapping separately when physical pixel alignment matters.",
+    "engine::ViewportConfig::letterbox": "Constructs aspect-preserving fitting with bars where output and logical aspect ratios differ. Pointer mapping rejects locations outside the content area.",
+    "engine::ViewportConfig::integer_scale": "Prefers the largest fitting whole-number scale; when output is smaller than the logical size it uses the documented fractional fallback.",
+    "engine::ViewportConfig::stretch": "Constructs independent horizontal/vertical fitting that fills the output. Shapes may appear stretched when aspect ratios differ.",
+    "engine::ViewportConfig::with_size": "Changes the requested logical dimensions while preserving projection. Applying it through Renderer validates nonzero size and active limits.",
+    "engine::ViewportConfig::with_projection": "Changes fitting policy while preserving logical size. Input mapping uses the applied viewport in later host samples.",
+    "engine::ViewportConfig::fit_to_physical_output": "Computes how this logical viewport fits a supplied physical size. This pure calculation does not resize host output or mutate Renderer.",
+    "engine::InvalidLogicalViewport::ZeroSize": "Reports a logical width or height of zero. The existing runtime viewport is preserved when a change is rejected.",
+    "engine::InvalidLogicalViewport::ExceedsMaximum": "Reports dimensions beyond the supported logical limit. Compare the requested and maximum payloads to choose an acceptable size.",
+    "engine::TtfFontData::from_bytes": "Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph.",
+    "engine::TextOptions::align": "Chooses horizontal text alignment while preserving width/snap/filter options. Layout uses the label's width context rather than a host window alignment API.",
+    "engine::TextOptions::max_width": "Selects a logical-pixel wrapping width. It is a layout limit, not a clip rectangle that hides overflowing glyph pixels.",
+    "engine::TextOptions::no_max_width": "Removes the wrapping width so lines are no longer constrained by this option. Explicit newline content still separates lines.",
+    "engine::TextOptions::snap": "Selects whether final glyph origins snap in physical output coordinates. Filtering remains an independent option.",
+    "engine::TextOptions::filter": "Selects texture sampling for text pages. Nearest preserves pixel edges; Linear interpolates adjacent texels.",
+    "engine::TextOptions::field::align": "Horizontal alignment mode, default Left. It affects layout positioning rather than changing the layer transform.",
+    "engine::TextOptions::field::max_width": "Optional logical-pixel line-width constraint. None disables wrapping by a width limit.",
+    "engine::TextOptions::field::snap": "Final glyph-origin pixel alignment policy, default Auto (currently Always). It is applied after projection.",
+    "engine::TextOptions::field::filter": "Text page sampling choice, default Nearest. It does not replace the independent snapping policy.",
+    "engine::TextAlign::Left": "Aligns lines to the left side of their layout context. This is the default.",
+    "engine::TextAlign::Center": "Centers each laid-out line horizontally in its layout context without changing glyph metrics.",
+    "engine::TextAlign::Right": "Aligns lines to the right side of their layout context. It does not reverse character order.",
+    "engine::BitmapFontData::builder": "Starts a font builder with native metrics and Reject duplicate policy. Supply pages and glyphs, then call build for cross-reference validation.",
+    "engine::BitmapFontData::metrics": "Returns the font's native height and line-gap data, before requested text-size scaling.",
+    "engine::BitmapFontData::native_glyph_height_px": "Returns the source-font glyph height used to scale bitmap text. This is not the current TextInit font size.",
+    "engine::BitmapFontDataBuilder::default_advance_px": "Specifies fallback horizontal advance in native font pixels for glyph spacing. The finished font validates finite spacing.",
+    "engine::BitmapFontDataBuilder::space_advance_px": "Sets explicit spacing for the space character independently of visible glyph rectangles.",
+    "engine::BitmapFontDataBuilder::page": "Adds a bitmap page for later glyph reference resolution. Validation at build catches duplicate or missing page relationships.",
+    "engine::BitmapFontDataBuilder::glyph": "Adds one character definition. The chosen duplicate policy resolves repeated characters during build.",
+    "engine::BitmapFontDataBuilder::duplicate_glyphs": "Chooses Reject, KeepFirst or Replace for repeated character definitions. This policy does not affect loader registry collisions.",
+    "engine::BitmapFontDataBuilder::build": "Validates native metrics, page identities, glyph bounds/references and spacing before returning immutable font data. Renderer installation still checks active texture caps.",
+    "engine::BitmapFontMetrics::native_glyph_height_px": "Starts native metrics with the source glyph height and default line gap. Finished font construction rejects zero height.",
+    "engine::BitmapFontMetrics::line_gap_px": "Sets the gap between lines in native font pixels. Finite values are validated when building the font.",
+    "engine::BitmapFontMetrics::native_height_px": "Returns the stored native glyph height before text-size or viewport scaling.",
+    "engine::BitmapFontMetrics::line_gap": "Returns the native-pixel line gap used alongside glyph height for layout.",
+    "engine::BitmapFontPageData::indexed": "Converts index bytes with the supplied palette and masking/modulation policy into retained RGBA data. Validates dimensions, buffer size and every unmasked palette reference.",
+    "engine::BitmapFontPageData::rgba": "Builds a page from exactly four RGBA bytes per pixel with nonzero dimensions. The page ID connects glyphs to this data inside a font.",
+    "engine::BitmapFontPageData::id": "Returns the font-local page key. It is distinct from a renderer texture identity.",
+    "engine::BitmapFontPageData::dimensions": "Returns source-page pixel dimensions used for glyph rectangle containment checks.",
+    "engine::BitmapFontPageData::rgba_pixels": "Borrows the immutable converted RGBA bytes without re-running indexed conversion.",
+    "engine::BitmapFontPageId::new": "Names a page with an application-chosen font-local number. This does not allocate or validate the existence of the page.",
+    "engine::BitmapFontPageId::raw": "Returns the page's metadata number, useful when translating a game-owned font format.",
+    "engine::BitmapGlyph::new": "Starts metadata for one Unicode character with zero offset and unset page/rectangle/advance. Add visible glyph data before font build validation.",
+    "engine::BitmapGlyph::page": "Selects the font-local bitmap page containing this glyph. Build rejects references to absent pages.",
+    "engine::BitmapGlyph::source_rect": "Selects the source-pixel rectangle containing glyph ink. Build verifies it fits the selected page without overflow.",
+    "engine::BitmapGlyph::offset_px": "Sets the native-font pixel offset of glyph ink relative to its layout position. It can differ from the advance to the next character.",
+    "engine::BitmapGlyph::advance_px": "Sets horizontal advance in native font pixels. It controls spacing, not the sampled rectangle width, and must be finite.",
+    "engine::BitmapGlyph::ch": "Returns the Unicode character mapped by this glyph definition.",
+    "engine::BitmapGlyphRect::xywh": "Builds a source-pixel glyph rectangle with nonzero size. Font build later checks overflow and containment against the referenced page.",
+    "engine::DuplicateGlyphPolicy::Reject": "Returns an error when a character is defined more than once. This is the builder default and makes conflicting metadata visible.",
+    "engine::DuplicateGlyphPolicy::KeepFirst": "Retains the earlier definition when later metadata repeats a character, giving the first source precedence.",
+    "engine::DuplicateGlyphPolicy::Replace": "Uses the later definition when metadata repeats a character, enabling explicit override precedence.",
+    "engine::BitmapFontColorMode::preserve_palette": "Keeps palette colors while applying the chosen index mask. Selects MultiplyTextColor modulation for the resulting text page.",
+    "engine::BitmapFontColorMode::PreservePalette": "Retains authored palette RGB with an explicit mask and text-color modulation policy. Conversion creates ordinary immutable RGBA page data.",
+    "engine::PaletteTextModulation::MultiplyTextColor": "Multiplies sampled preserved-palette glyph color by the text item color. White text preserves original page colors; tinting does not rewrite the shared page.",
+    "engine::ResourceStatus::Loading": "The resource has been reserved but its usable payload is not yet available. Pending retained construction may still be supported.",
+    "engine::ResourceStatus::Installing": "Bytes have decoded but the owning renderer/audio subsystem has not completed installation. Decoded data is not yet equivalent to a usable resource.",
+    "engine::ResourceStatus::Ready": "The owner considers the resource usable. A generic parent's Ready state does not imply all child handles are ready.",
+    "engine::ResourceStatus::Failed": "Loading, validation or installation failed; inspect the owner's error query for details before deciding to unload and retry.",
+    "engine::ResourceStatus::Stale": "Vocabulary for invalidated resources. Actual owner queries commonly return StaleHandle as an error rather than returning this variant; handle that error path explicitly.",
+    "engine::StaleHandle::field::kind": "Resource category involved in the invalid operation, useful for a specific diagnostic instead of a generic missing-object message.",
+    "engine::StaleHandle::field::id": "Diagnostic numeric ID of the invalid handle/item. It cannot be used to recreate the resource or bypass owner checks.",
+    "engine::HandleKind::Image": "Identifies an invalid renderer image in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::Sound": "Identifies an invalid audio sound resource in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::Font": "Identifies an invalid renderer font in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::GenericAsset": "Identifies an invalid typed generic asset entry in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::BinaryAsset": "Identifies an invalid one-shot binary asset entry in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::Atlas": "Identifies an invalid atlas image association in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::AtlasRegion": "Identifies an invalid atlas source rectangle in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::IndexedImage": "Identifies an invalid CPU indexed-image source in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::PaletteVariant": "Identifies an invalid converted palette variant in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::Layer": "Identifies an invalid retained layer in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::Item": "Identifies an invalid retained sprite, mesh or text item in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::AudioGroup": "Identifies an invalid audio playback group in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::ViewportConfig::field::size": "Logical coordinate width and height. Both must be nonzero and within the active renderer limit before a runtime change can apply.",
+    "engine::ViewportConfig::field::projection": "Policy fitting this logical rectangle into the host's physical output; the policy does not itself change the logical size.",
+    "engine::BlendMode::AlphaSrcDst::field::src": "Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha.",
+    "engine::BlendMode::AlphaSrcDst::field::dst": "Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition.",
+    "engine::BlendMode::AddSrcDst::field::src": "Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha.",
+    "engine::BlendMode::AddSrcDst::field::dst": "Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition.",
+    "engine::ImageData::Rgba8::field::width": "Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent.",
+    "engine::ImageData::Rgba8::field::height": "Source-pixel height; a zero dimension is rejected by validated construction or installation.",
+    "engine::ImageData::Rgba8::field::pixels": "Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.",
+    "engine::HostEffect::RequestOutputSize::field::width": "Requested physical output width. Host restrictions may prevent honoring it; this is not the renderer logical width.",
+    "engine::HostEffect::RequestOutputSize::field::height": "Requested physical output height. A logical coordinate change instead uses Renderer::set_logical_viewport.",
+    "engine::BitmapFontColorMode::PreservePalette::field::mask": "Controls whether index zero becomes transparent during CPU page conversion. Other indices must resolve through the supplied palette.",
+    "engine::BitmapFontColorMode::PreservePalette::field::modulation": "Declares how the resulting palette colors interact with retained text tint. MultiplyTextColor preserves authored colors when tint is white.",
+    "engine::InvalidLogicalViewport::ZeroSize::field::width": "Rejected requested logical width. A failed viewport change leaves the previous configuration active.",
+    "engine::InvalidLogicalViewport::ZeroSize::field::height": "Rejected requested logical height. This is a logical coordinate extent rather than physical window size.",
+    "engine::InvalidLogicalViewport::ExceedsMaximum::field::width": "Rejected requested logical width. A failed viewport change leaves the previous configuration active.",
+    "engine::InvalidLogicalViewport::ExceedsMaximum::field::height": "Rejected requested logical height. This is a logical coordinate extent rather than physical window size.",
+    "engine::InvalidLogicalViewport::ExceedsMaximum::field::max_width": "Maximum logical width allowed by the current renderer backend caps.",
+    "engine::InvalidLogicalViewport::ExceedsMaximum::field::max_height": "Maximum logical height allowed by the current renderer backend caps.",
+    "engine::SpriteSource::Image::field::0": "The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable.",
+    "engine::SpriteSource::AtlasRegion::field::0": "The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks.",
+    "engine::SpriteSource::PaletteVariant::field::0": "The converted palette variant shared by this item. Explicit variant updates affect every item holding an alias.",
+    "engine::MeshSource::Image::field::0": "The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable.",
+    "engine::MeshSource::AtlasRegion::field::0": "The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks.",
+    "engine::MeshSource::PaletteVariant::field::0": "The converted palette variant shared by this item. Explicit variant updates affect every item holding an alias.",
+    "engine::ItemClip::Local::field::0": "The validated clipping rectangle in the enclosing local coordinate space, transformed before projection.",
+    "engine::ItemClip::Screen::field::0": "The validated clipping rectangle in logical screen space, independent of the local transform.",
+    "engine::LayerClip::Layer::field::0": "The validated clipping rectangle in the enclosing layer coordinate space, transformed before projection.",
+    "engine::LayerClip::Screen::field::0": "The validated clipping rectangle in logical screen space, independent of the local transform.",
+    "engine::AssetPath::Relative::field::0": "Owned slash-separated virtual dependency name. Resolve beside the parent metadata file. Resolution rejects traversal and host-absolute names.",
+    "engine::AssetPath::Root::field::0": "Owned slash-separated virtual dependency name. Resolve inside the mounted asset root. Resolution rejects traversal and host-absolute names.",
+    "engine::AssetReadiness::Ready::field::0": "A retained read view of the loaded payload. It dereferences to T without keeping the generic store mutex locked.",
+    "engine::AssetReadiness::Failed::field::0": "The shared original anyhow failure. Repeated polls preserve the same error allocation and concrete downcast information.",
+    "engine::HostEffect::ReportError::field::0": "Owned diagnostic text for the host reporting surface. The host chooses its presentation rather than requiring a particular dialog API.",
+    "engine::HostEffect::SetWindowTitle::field::0": "Owned replacement title text for the host. This runtime request differs from GameConfig’s initial static title.",
+    "engine::AssetRead::impl::core::ops::Deref::Target": "The loaded asset type T viewed through this read guard. Dereferencing does not acquire a long-lived store mutex.",
+    "engine::AssetRead::impl::core::ops::Deref::deref": "Borrows the retained ready payload. End the facade borrow or copy needed metadata before mutable asset operations that conflict with it.",
+    "engine::AssetReadiness::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Assets::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Assets::impl::core::ops::Drop::drop": "Closes this facade’s dependency reservation coordinator as its owner is released. Do not rely on dropping copied asset handles to perform the same cleanup.",
+    "engine::Atlas::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::AtlasRegion::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Audio::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Audio::impl::core::ops::Drop::drop": "Releases backend playback sidecars when the owning audio facade is dropped. A copied Sound or PlaybackHandle does not own the backend device.",
+    "engine::BinaryAsset::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::BitmapFontPageData::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::BlendMode::impl::core::default::Default::default": "Chooses Alpha composition, the conventional source-over mode used by retained items.",
+    "engine::BoxedLoader::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::ColorTransform::impl::core::default::Default::default": "Produces identity color effects with zero desaturation/additive RGB and no inversion.",
+    "engine::Font::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::GameConfig::impl::core::default::Default::default": "Uses the default title, 640×480 logical size, Letterbox projection and default audio/input configurations. Override startup intent explicitly in Game::config.",
+    "engine::Handle::impl::core::clone::Clone::clone": "Copies the typed owner-tagged key without incrementing resource ownership. Explicit unload invalidates every copied alias.",
+    "engine::Handle::impl::core::cmp::PartialEq::eq": "Compares complete typed handle identity, including owner and generation, rather than just the displayed diagnostic number.",
+    "engine::Handle::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Handle::impl::core::hash::Hash::hash": "Hashes the typed key including its owner identity for use in game-side lookup collections. A hash value is not a persisted asset identifier.",
+    "engine::Image::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::IndexedImage::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::LayerConfig::impl::core::default::Default::default": "Creates priority zero; ordering within or across other layers still follows the retained draw-order contract.",
+    "engine::Palette::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Palette::impl::core::hash::Hash::hash": "Hashes the palette’s ordered channel-bit identity used by variant cache keys. Color order matters because indexed pixels select entries by position.",
+    "engine::PaletteVariant::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::Sound::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::TextAlign::impl::core::default::Default::default": "Chooses Left alignment without changing the text position or font metrics.",
+    "engine::TextOptions::impl::core::default::Default::default": "Uses left alignment, no wrapping-width constraint, Auto snapping and Nearest sampling.",
+    "engine::TextSnap::impl::core::default::Default::default": "Chooses Auto, currently equivalent to final physical-pixel snapping with Always.",
+    "engine::Transform2D::impl::core::default::Default::default": "Produces the identity affine transform, preserving point coordinates.",
+    "engine::Transform2D::impl::core::ops::Mul::Output": "A composed Transform2D rather than a transformed point; use transform_point to apply it to coordinates.",
+    "engine::Transform2D::impl::core::ops::Mul::mul": "Composes affine transforms with the right-hand transform applied first. The resulting translation includes the left transform’s effect on the right translation.",
+    "engine::TtfFontData::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
+    "engine::ViewportConfig::impl::core::default::Default::default": "Uses a 640×480 logical viewport with Letterbox fitting. Renderer application still validates its active dimension caps."
+  }
+}

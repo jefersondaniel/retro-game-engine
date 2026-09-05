@@ -1,0 +1,202 @@
++++
+title = "TtfFontData"
+[extra]
+generated_by = "docs-generator"
++++
+
+`TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route.
+
+Creating a Font from the data does not pre-rasterize every possible glyph. The renderer manages glyph work as text is used. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
+
+## Use it
+
+Supply bytes obtained through your loading pipeline. This helper validates them and creates the renderer-owned Font; it does not open a platform file.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-ttf-data -->
+
+```rust
+pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_bytes(bytes)?;
+    ctx.renderer.create_ttf_font(data)
+}
+```
+<!-- END COMPILED: reference-ttf-data -->
+
+<a id="api-engine-3a-3aTtfFontData"></a>
+
+## API: `engine::TtfFontData`
+
+```rust
+struct TtfFontData
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L13)
+
+Available in the checked configurations: android, libretro, native, wasm.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::TtfFontData::from_bytes](#api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes) | <code>fn from_bytes(bytes: impl core::convert::AsRef&lt;[u8]&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph. |
+
+<a id="api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes"></a>
+
+#### `engine::TtfFontData::from_bytes`
+
+```rust
+fn from_bytes(bytes: impl core::convert::AsRef<[u8]>) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::TtfFontData
+```
+
+Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L18)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::TtfFontData::impl::core::fmt::Debug::fmt](#api-engine-3a-3aTtfFontData-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt) | <code>fn fmt(&amp;self, f: &amp;mut core::fmt::Formatter&lt;'_&gt;) -&gt; core::fmt::Result</code> | Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership. |
+
+<a id="api-engine-3a-3aTtfFontData-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt"></a>
+
+#### `engine::TtfFontData::impl::core::fmt::Debug::fmt`
+
+```rust
+fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+```
+
+Implementation bounds:
+
+```rust
+impl core::fmt::Debug for engine::TtfFontData
+```
+
+Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.
+
+[Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L32)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::TtfFontData
+```
+
+[Trait documentation](/reference/asset/#api-engine-3a-3aAsset)
+
+```rust
+impl engine::Asset for engine::TtfFontData
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for engine::TtfFontData where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for engine::TtfFontData where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for engine::TtfFontData where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for engine::TtfFontData where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for engine::TtfFontData where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for engine::TtfFontData where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for engine::TtfFontData where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for engine::TtfFontData
+```
+
+</details>
+
+
+
+## Continue
+
+Related types: [Font](/reference/font/), [TextInit](/reference/text-init/), [BitmapFontData](/reference/bitmap-font-data/).
+
+[Text and fonts](/concepts/text-fonts/) connects fonts to retained labels. [Add text and sound](/tutorials/add-text-and-sound/) builds a changing score display.

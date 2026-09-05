@@ -20,6 +20,13 @@ the engine manages, and what happens during one frame.
 with Clear Color, then Bouncing Sprite. Each page explains the result and shows
 the shared game source.
 
+**Ready to build a feature?** Follow the [tutorials](/tutorials/) to move a sprite,
+animate a sheet, add feedback, and replace a scene. Each page includes the exact
+compiled game you can run and change.
+
+**Looking up a type or method?** Open the [API reference](/reference/) for
+construct introductions, complete operation tables, and enum choices.
+
 ## How You Build A Game
 
 Your game is a Rust type implementing `Game`. Its `new` method creates the
@@ -41,13 +48,13 @@ resource handles. Add your own scene or entity system when your game needs one.
 |---|---|---|
 | Understand startup and the frame callback | [Game lifecycle](/concepts/game-lifecycle/) | [Clear Color](/examples/clear-color/) |
 | Load an image and put it on screen | [Assets and loading](/concepts/assets-loading/), then [sprites](/concepts/atlases-sprites/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
-| Read controls and move something | [Input](/concepts/input/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
+| Read controls and move something | [Move a sprite tutorial](/tutorials/move-a-sprite/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
 | Animate a spritesheet | [Atlases and sprites](/concepts/atlases-sprites/#animation-is-source-mutation) | [Sprite Animation](/examples/sprite-animation/) |
 | Arrange backgrounds and a camera | [Layers and transforms](/concepts/layers-transforms/) | [Platform Scene](/examples/platform-scene/) |
 | Draw a score or label | [Text and fonts](/concepts/text-fonts/) | [Text HUD](/examples/text-hud/) |
 | Play sound effects or music | [Audio](/concepts/audio/) | [Platform Scene](/examples/platform-scene/) |
 | Fit the game to different screen sizes | [Viewport and projection](/concepts/viewport-projection/) | [Logical Viewport](/examples/logical-viewport/) |
-| Release a scene's resources | [Resource lifetime](/concepts/resource-lifetime/) | Follow the owner's release operations in that guide |
+| Release a scene's resources | [Release a scene tutorial](/tutorials/release-a-scene/) | Run and replace the tutorial scene with Space |
 
 ## Go Deeper When You Need To
 
