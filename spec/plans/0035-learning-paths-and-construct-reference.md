@@ -393,3 +393,13 @@ rendered reference page; coverage must never be reduced to satisfy a size limit.
 Pattern review: compiler identity and authored context must remain separate;
 this is documented in the authoring README and regression fixtures. No new
 repository-wide engine pattern or constitutional amendment was needed.
+
+
+CI follow-through: the first pushed revision exposed an existing race in
+`worker_shutdown_cancels_active_decode_and_joins`. Queue activation happens
+before the worker's cancellation check, so dropping immediately could correctly
+cancel before decoder entry. The test now waits for a channel message from the
+decoder before shutdown, then verifies exit after join. This is a narrow test-only
+correction in the existing 660-line decoder module; runtime behavior is unchanged.
+The focused five decoder tests and full `cargo test --workspace` passed locally.
+Documentation CI completed successfully on the initial revision.

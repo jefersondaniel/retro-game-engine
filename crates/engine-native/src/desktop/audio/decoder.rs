@@ -620,12 +620,11 @@ mod tests {
 
     #[test]
     fn worker_shutdown_cancels_active_decode_and_joins() -> anyhow::Result<()> {
-        let entered = Arc::new(AtomicBool::new(false));
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
         let exited = Arc::new(AtomicBool::new(false));
-        let decoder_entered = Arc::clone(&entered);
         let decoder_exited = Arc::clone(&exited);
         let worker = DecodeWorker::start_with_decoder(Arc::new(move |_, cancelled| {
-            decoder_entered.store(true, Ordering::Release);
+            entered_tx.send(())?;
             while !cancelled.load(Ordering::Acquire) {
                 std::thread::park_timeout(Duration::from_millis(1));
             }
@@ -633,11 +632,12 @@ mod tests {
             anyhow::bail!("cancelled test decode")
         }))?;
         worker.enqueue(1, DecodePayload::Ogg(vec![0; 1024]))?;
-        wait_for_state(&worker, |state| state.active.is_some());
+        // Queue activation precedes the cancellation check and decoder call.
+        // Wait for the decoder itself so shutdown exercises an in-flight decode.
+        entered_rx.recv_timeout(Duration::from_secs(2))?;
 
         drop(worker);
 
-        assert!(entered.load(Ordering::Acquire));
         assert!(exited.load(Ordering::Acquire));
         Ok(())
     }
