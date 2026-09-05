@@ -46,6 +46,13 @@ and may implement bounded streaming. Treat precise loop regions, pan, pitch, and
 streaming as capability/policy questions; choose a conservative content path for
 behavior that must be consistent across hosts.
 
+Native desktop permits at most 16 active-or-retiring streamed decoder workers.
+A direct `Audio::play` for a ready stream returns a contextual error at capacity.
+A stream accepted while loading instead remains queued and retries automatically
+after a worker join is acknowledged and frees a slot; host preparation does not
+fail for this temporary condition. Cancellation is cooperative at codec-operation
+and bounded transport-wait boundaries, not a hard wall-clock shutdown guarantee.
+
 ## Intro-To-Loop Playback
 
 ```rust

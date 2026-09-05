@@ -8,9 +8,9 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
 use engine_core::{
-    AudioBackend, AudioConfig, BackendInstall, BackendPlay, BackendPlaybackEvent,
-    BackendPlaybackId, BackendResume, BackendSoundId, BackendStartGate, DecodedPcm, PlayParams,
-    SoundPayload, StreamedAudioSource,
+    AudioBackend, AudioConfig, BackendInstall, BackendPlay, BackendPlayDeferredReason,
+    BackendPlaybackEvent, BackendPlaybackId, BackendResume, BackendSoundId, BackendStartGate,
+    DecodedPcm, PlayParams, SoundPayload, StreamedAudioSource,
 };
 
 mod decoder;
@@ -22,15 +22,20 @@ use decoder::{DecodePayload, DecodeWorker};
 use mixer::{MixFormat, Playback, ResidentSound};
 use output::NativeAudioOutput;
 pub(super) use output::{NativeAudioDiagnostics, NativeAudioDiagnosticsReader};
-use stream::{StreamedPlayback, StreamedSound};
+use stream::worker::{Retirement, MAX_STREAM_WORKERS};
+use stream::{StreamWorkerReaper, StreamedPlayback, StreamedSound};
 
 pub(super) struct NativeAudioBackend {
     output: NativeAudioOutput,
     worker: DecodeWorker,
+    stream_worker_reaper: StreamWorkerReaper,
+    stream_worker_slots: [bool; MAX_STREAM_WORKERS],
+    retiring_stream_workers: [Option<Retirement>; MAX_STREAM_WORKERS],
     sounds: HashMap<BackendSoundId, NativeSound>,
     playbacks: HashMap<BackendPlaybackId, NativePlayback>,
     next_playback_id: u64,
     playback_events: VecDeque<(BackendPlaybackId, BackendPlaybackEvent)>,
+    playback_scratch: Vec<BackendPlaybackId>,
     mix_format: MixFormat,
 }
 
@@ -43,10 +48,14 @@ impl NativeAudioBackend {
         Ok(Self {
             output: NativeAudioOutput::new(mix_format)?,
             worker: DecodeWorker::start()?,
+            stream_worker_reaper: StreamWorkerReaper::start()?,
+            stream_worker_slots: [false; MAX_STREAM_WORKERS],
+            retiring_stream_workers: std::array::from_fn(|_| None),
             sounds: HashMap::new(),
             playbacks: HashMap::new(),
             next_playback_id: 1,
             playback_events: VecDeque::new(),
+            playback_scratch: Vec::new(),
             mix_format,
         })
     }
@@ -118,14 +127,95 @@ impl NativeAudioBackend {
             Self {
                 output,
                 worker: DecodeWorker::start().expect("test decode worker should start"),
+                stream_worker_reaper: StreamWorkerReaper::start()
+                    .expect("test stream reaper should start"),
+                stream_worker_slots: [false; MAX_STREAM_WORKERS],
+                retiring_stream_workers: std::array::from_fn(|_| None),
                 sounds: HashMap::new(),
                 playbacks: HashMap::new(),
                 next_playback_id: 1,
                 playback_events: VecDeque::new(),
+                playback_scratch: Vec::new(),
                 mix_format,
             },
             output_consumer,
         )
+    }
+
+    fn reserve_playback_scratch(&mut self) {
+        let target = self.playbacks.len() + 1;
+        if self.playback_scratch.capacity() < target {
+            self.playback_scratch.reserve(target);
+        }
+        let event_target = self
+            .playback_events
+            .len()
+            .saturating_add(self.playbacks.len())
+            .saturating_add(1);
+        if self.playback_events.capacity() < event_target {
+            self.playback_events
+                .reserve(event_target.saturating_sub(self.playback_events.len()));
+        }
+    }
+
+    fn acquire_stream_worker_slot(&mut self) -> Option<usize> {
+        self.drain_stream_worker_acknowledgements();
+        let slot = self
+            .stream_worker_slots
+            .iter()
+            .position(|occupied| !occupied)?;
+        self.stream_worker_slots[slot] = true;
+        Some(slot)
+    }
+
+    fn drain_stream_worker_acknowledgements(&mut self) {
+        for _ in 0..MAX_STREAM_WORKERS {
+            let Some(slot) = self.stream_worker_reaper.try_recv_joined_slot() else {
+                return;
+            };
+            debug_assert!(slot < MAX_STREAM_WORKERS);
+            debug_assert!(self.stream_worker_slots[slot]);
+            debug_assert!(self.retiring_stream_workers[slot].is_none());
+            self.stream_worker_slots[slot] = false;
+        }
+    }
+
+    fn submit_stream_retirement(&mut self, retirement: Retirement) {
+        match self.stream_worker_reaper.try_retire(retirement) {
+            Ok(()) => {}
+            Err(retirement) => {
+                let slot = retirement.slot;
+                debug_assert!(slot < MAX_STREAM_WORKERS);
+                debug_assert!(self.stream_worker_slots[slot]);
+                debug_assert!(self.retiring_stream_workers[slot].is_none());
+                self.retiring_stream_workers[slot] = Some(retirement);
+            }
+        }
+    }
+
+    fn retire_playback(&mut self, playback: NativePlayback) {
+        let retirement = match playback {
+            NativePlayback::Resident(_) => return,
+            NativePlayback::Streamed(playback) => playback
+                .begin_retire()
+                .map(|(slot, worker)| Retirement { slot, worker }),
+        };
+        if let Some(retirement) = retirement {
+            self.submit_stream_retirement(retirement);
+        }
+    }
+
+    fn retry_retiring_playbacks(&mut self) {
+        self.drain_stream_worker_acknowledgements();
+        for slot in 0..MAX_STREAM_WORKERS {
+            let Some(retirement) = self.retiring_stream_workers[slot].take() else {
+                continue;
+            };
+            if let Err(retirement) = self.stream_worker_reaper.try_retire(retirement) {
+                self.retiring_stream_workers[slot] = Some(retirement);
+            }
+        }
+        self.drain_stream_worker_acknowledgements();
     }
 }
 
@@ -176,25 +266,55 @@ impl AudioBackend for NativeAudioBackend {
     }
 
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
+        self.reserve_playback_scratch();
         let Some(sound_data) = self.sounds.get(&sound) else {
             anyhow::bail!("native audio sound id {} is not installed", sound.raw());
         };
         let playback_id = BackendPlaybackId::new(self.next_playback_id);
         self.next_playback_id = self.next_playback_id.saturating_add(1);
-        let playback = match sound_data {
-            NativeSound::Resident(resident) => {
-                NativePlayback::Resident(Playback::new(sound, resident, *params))
+        let streamed = matches!(sound_data, NativeSound::StreamedMp3(_));
+        let playback = if streamed {
+            let Some(worker_slot) = self.acquire_stream_worker_slot() else {
+                return Ok(BackendPlay::Deferred(BackendPlayDeferredReason::Capacity {
+                    resource: "native streamed decoder workers",
+                    limit: MAX_STREAM_WORKERS,
+                }));
+            };
+            let NativeSound::StreamedMp3(streamed) = self
+                .sounds
+                .get(&sound)
+                .expect("streamed sound was validated before slot acquisition")
+            else {
+                unreachable!();
+            };
+            match streamed.play(sound, *params, worker_slot) {
+                Ok(playback) => NativePlayback::Streamed(playback),
+                Err(error) => {
+                    self.stream_worker_slots[worker_slot] = false;
+                    return Err(error.context(format!(
+                        "native streamed audio failed to start sound #{} in worker slot {worker_slot}",
+                        sound.raw()
+                    )));
+                }
             }
-            NativeSound::StreamedMp3(streamed) => {
-                NativePlayback::Streamed(streamed.play(sound, *params)?)
-            }
+        } else {
+            let NativeSound::Resident(resident) = self
+                .sounds
+                .get(&sound)
+                .expect("resident sound was validated before playback construction")
+            else {
+                unreachable!();
+            };
+            NativePlayback::Resident(Playback::new(sound, resident, *params))
         };
         self.playbacks.insert(playback_id, playback);
         Ok(BackendPlay::Started(playback_id))
     }
 
     fn stop(&mut self, playback: BackendPlaybackId) {
-        self.playbacks.remove(&playback);
+        if let Some(playback_state) = self.playbacks.remove(&playback) {
+            self.retire_playback(playback_state);
+        }
     }
 
     fn pause(&mut self, playback: BackendPlaybackId) -> anyhow::Result<()> {
@@ -228,13 +348,23 @@ impl AudioBackend for NativeAudioBackend {
     }
 
     fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
+        self.retry_retiring_playbacks();
         self.playback_events.drain(..).collect()
     }
 
     fn drop_sound(&mut self, sound: BackendSoundId) {
         self.sounds.remove(&sound);
-        self.playbacks
-            .retain(|_, playback| playback.sound_id() != sound);
+        self.playback_scratch.clear();
+        for (playback_id, playback) in &self.playbacks {
+            if playback.sound_id() == sound {
+                self.playback_scratch.push(*playback_id);
+            }
+        }
+        while let Some(playback_id) = self.playback_scratch.pop() {
+            if let Some(playback) = self.playbacks.remove(&playback_id) {
+                self.retire_playback(playback);
+            }
+        }
     }
 
     fn fill(&mut self, buffer: &mut [i16]) {
@@ -244,24 +374,28 @@ impl AudioBackend for NativeAudioBackend {
             return;
         }
 
-        let mut finished = Vec::new();
+        self.playback_scratch.clear();
         for (playback_id, playback) in self.playbacks.iter_mut() {
             if playback.paused() {
                 continue;
             }
             let Some(sound) = self.sounds.get(&playback.sound_id()) else {
-                finished.push(*playback_id);
+                self.playback_scratch.push(*playback_id);
                 continue;
             };
             if playback.mix_into(buffer, sound, self.mix_format) {
-                finished.push(*playback_id);
+                self.playback_scratch.push(*playback_id);
             }
         }
 
-        for playback_id in finished {
-            self.playbacks.remove(&playback_id);
+        while let Some(playback_id) = self.playback_scratch.pop() {
+            let playback = self
+                .playbacks
+                .remove(&playback_id)
+                .expect("finished native playback must remain present");
             self.playback_events
                 .push_back((playback_id, BackendPlaybackEvent::Finished));
+            self.retire_playback(playback);
         }
 
         self.output.push_samples(buffer);
@@ -317,6 +451,43 @@ impl NativePlayback {
             }
             _ => true,
         }
+    }
+}
+
+impl Drop for NativeAudioBackend {
+    fn drop(&mut self) {
+        for slot in 0..MAX_STREAM_WORKERS {
+            let Some(retirement) = self.retiring_stream_workers[slot].take() else {
+                continue;
+            };
+            if let Err(retirement) = self.stream_worker_reaper.retire_blocking(retirement) {
+                self.retiring_stream_workers[slot] = Some(retirement);
+            }
+        }
+        for (_, playback) in self.playbacks.drain() {
+            let retirement = match playback {
+                NativePlayback::Streamed(playback) => playback
+                    .begin_retire()
+                    .map(|(slot, worker)| Retirement { slot, worker }),
+                NativePlayback::Resident(_) => None,
+            };
+            if let Some(retirement) = retirement {
+                let slot = retirement.slot;
+                if let Err(retirement) = self.stream_worker_reaper.retire_blocking(retirement) {
+                    self.retiring_stream_workers[slot] = Some(retirement);
+                }
+            }
+        }
+        self.stream_worker_reaper.shutdown();
+        self.drain_stream_worker_acknowledgements();
+        debug_assert!(
+            self.retiring_stream_workers.iter().all(Option::is_none),
+            "backend shutdown retained stream workers after reaper closure"
+        );
+        debug_assert!(
+            self.stream_worker_slots.iter().all(|occupied| !occupied),
+            "backend shutdown completed without acknowledgements for every stream worker slot"
+        );
     }
 }
 

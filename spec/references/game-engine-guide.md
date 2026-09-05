@@ -315,7 +315,7 @@ let snd: SndArchive    = ctx.assets.load::<SndArchiveData>("chars/kfm/kfm.snd");
 let raw_sff: BinaryAsset = ctx.assets.load_binary("chars/kfm/kfm.sff");
 ```
 
-The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; WAV installs as resident PCM, OGG installs as resident encoded audio for browser decode on wasm, and wasm path-backed MP3 installs as streamed browser media. Future software-mixer work owns Rust OGG PCM decode and non-wasm streamed compressed music. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
+The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; WAV installs as resident PCM, native desktop decodes OGG to resident PCM while wasm delegates resident OGG decode to the browser, and MP3 routes to resident or streamed native playback and streamed browser media according to host policy and size. Mobile/libretro OGG and MP3 installation remain future backend work. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
 
 The wasm host runner includes request id, path, route/asset kind, URL/status where available, and an action hint in asset fetch/decode diagnostics. The common `404` hint is to serve the workspace root, not only `examples/wasm/`, so root-relative example asset paths resolve. These diagnostics do not change submit-and-forget loading: failed handles still settle through existing status/error APIs and `Game::frame` does not block on I/O or parsing.
 
@@ -601,7 +601,7 @@ Audio uses a retained, direct-call model with store-backed `Sound` handles. The 
 
 **Audio backend is host-runner-side.** `Audio` is constructed off-frame with the backend chosen by the active host runner. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backends are native desktop and wasm:
 
-- **`NativeAudioBackend`** — native desktop software mixer and `cpal` output bridge. Accepts resident `SoundPayload::Pcm`, decodes resident encoded OGG through a worker, routes WAV fixtures to resident PCM, and streams long MP3 payloads through a decoder worker without making game code platform-specific. Resident decode submission uses a nonblocking, job-and-encoded-byte-bounded removable queue. Canceling queued work drops its payload promptly; canceling active work signals an atomic token checked between OGG packets; completion storage is bounded by the same accepted-job cap. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. The native host runner calls `Audio::fill` between frames with sample counts derived from elapsed frame time to advance a bounded PCM ring without tying playback speed to redraw frequency; the OS audio callback drains that ring and records callback, drain, underrun, drop, non-zero sample, and stream-error diagnostics for smoke verification. Real-device audio smoke requires non-zero callback output with no dropped output samples or runtime stream errors. Startup failures for missing devices, permissions, unsupported formats, stream build, or stream start are actionable errors and do not fall back to silent playback.
+- **`NativeAudioBackend`** — native desktop software mixer and `cpal` output bridge. Accepts resident `SoundPayload::Pcm`, decodes resident encoded OGG through a worker, routes WAV fixtures to resident PCM, and streams long MP3 payloads through a decoder worker without making game code platform-specific. Resident decode submission uses a nonblocking, job-and-encoded-byte-bounded removable queue. Canceling queued work drops its payload promptly; canceling active work signals an atomic token checked between OGG packets; completion storage is bounded by the same accepted-job cap. Native streamed playback allows at most 16 active-or-retiring decoder workers. A direct `Audio::play` for a ready stream returns a contextual error at capacity with guidance to stop or wait for an existing stream before retrying. A playback already accepted while its sound was loading remains queued if host preparation encounters that capacity and retries through bounded preparation work; it starts after a worker join is acknowledged and frees a slot instead of failing host preparation. Stream cancellation is cooperative at codec-operation and bounded transport-wait boundaries; teardown joins accepted workers but does not promise a hard wall-clock shutdown deadline while a codec operation is in flight. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. The native host runner calls `Audio::fill` between frames with sample counts derived from elapsed frame time to advance a bounded PCM ring without tying playback speed to redraw frequency; the OS audio callback drains that ring and records callback, drain, underrun, drop, non-zero sample, and stream-error diagnostics for smoke verification. Real-device audio smoke requires non-zero callback output with no dropped output samples or runtime stream errors. Startup failures for missing devices, permissions, unsupported formats, stream build, or stream start are actionable errors and do not fall back to silent playback.
 - **Future mobile/libretro software mixers** — same Rust mixer contract on other callback/push hosts. They must accept resident `SoundPayload::Pcm` before those hosts become audible runtimes; additional encoded or streamed payload support is host-runner-specific.
 - **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). Resident pause/resume recreates one-shot `AudioBufferSourceNode`s from preserved logical offsets; streamed pause/resume uses `HTMLMediaElement.pause()` / `play()` and resolves asynchronous resume promises through backend playback events. Browser audio starts locked on many browsers; the wasm backend suppresses playback requested before unlock, logs an actionable console diagnostic, and does not queue those old requests for a later burst. Authors should trigger the sound action again after the page/canvas receives a user gesture and WebAudio unlock succeeds. `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
@@ -645,17 +645,19 @@ pub enum StreamedAudioSource {
 }
 ```
 
-`SoundPayload::Pcm` is the universal resident variant future backends must accept. Direct `Audio::create_sound(SoundPayload::Pcm(...))` returns a `Ready` `Sound` when the active backend supports synchronous PCM install; loaded PCM payloads become `Ready` on the `Audio::prepare` tick that installs them. `SoundPayload::Encoded` exists so a registered loader can skip a redundant decode when the active backend can do better natively (e.g. on wasm, hand OGG bytes straight to `decodeAudioData` instead of decoding to PCM in Rust). `SoundPayload::Streamed` is for compressed music that should avoid full PCM residency; byte-backed streams use one immutable `Arc<[u8]>`, so framework state and host backends clone only shared ownership rather than the compressed file. This is implemented today for wasm path-backed MP3 through browser media playback. Game code normally does not construct streamed payloads directly; it calls `ctx.assets.load_audio("level-theme.mp3")` and the loader/backend choose resident vs streamed storage. If the active backend rejects the variant, `create_sound` returns `Err` synchronously; if the variant is accepted but install is async, the `Sound` starts in `Loading` and flips to `Ready` once `Audio::prepare` drains the backend's `poll_installs`.
+`SoundPayload::Pcm` is the universal resident variant future backends must accept. Direct `Audio::create_sound(SoundPayload::Pcm(...))` returns a `Ready` `Sound` when the active backend supports synchronous PCM install; loaded PCM payloads become `Ready` on the `Audio::prepare` tick that installs them. `SoundPayload::Encoded` exists so a registered loader can skip a redundant decode when the active backend can do better natively (e.g. on wasm, hand OGG bytes straight to `decodeAudioData` instead of decoding to PCM in Rust). `SoundPayload::Streamed` is for compressed music that should avoid full PCM residency; byte-backed streams use one immutable `Arc<[u8]>`, so framework state and host backends clone only shared ownership rather than the compressed file. Byte-backed MP3 streaming is implemented today through native desktop decoder workers and wasm browser media playback. Game code normally does not construct streamed payloads directly; it calls `ctx.assets.load_audio("level-theme.mp3")` and the loader/backend choose resident vs streamed storage. If the active backend rejects the variant, `create_sound` returns `Err` synchronously; if the variant is accepted but install is async, the `Sound` starts in `Loading` and flips to `Ready` once `Audio::prepare` drains the backend's `poll_installs`.
 
 Built-in audio routing is predictable:
 
 | Asset | Installed form |
 |---|---|
 | WAV under the resident cap | Resident PCM `Sound` |
+| OGG on native desktop | Resident PCM `Sound` decoded by the native worker |
 | OGG on wasm | Resident encoded `Sound` decoded by browser `decodeAudioData` |
 | Path-backed MP3 on wasm | Streamed `Sound` through browser media playback |
-| Future non-wasm short MP3 under the resident cap | Resident PCM `Sound` when `puremp3` can decode it |
-| Future long compressed MP3/OGG support | Streamed `Sound` when the active backend supports streaming; otherwise a failed load with an action hint |
+| Short MP3 under the resident cap on native desktop | Resident PCM `Sound` decoded by `puremp3` |
+| Long MP3 on native desktop | Streamed `Sound` through a bounded decoder worker |
+| OGG/MP3 on mobile or libretro | Future backend work; currently unsupported by those compile-only host seams |
 | Long uncompressed WAV over the resident cap | Failed load; use short WAV for SFX or compressed MP3/OGG for music |
 
 **No `SoundPayload::Backend` variant.** Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend's private state, indexed by `BackendSoundId`. They are never embedded in `SoundPayload`, never carried across `LoadedAsset`, and never appear in framework-owned asset cells. This keeps the load pipeline pure Rust end-to-end.
@@ -852,7 +854,7 @@ engine::run!(MyGame);   // selects the provisional libretro branch today
 
 The future reference libretro host runner:
 - Converts libretro input into `SampledInputs`
-- Constructs `Assets`, `Renderer`, and software-mixer-backed `Audio` from one `engine_core::host::RuntimeBuilder`, then registers default loaders (PNG/JPEG via `image` → `ImageData`, WAV/OGG/MP3 via `hound`/future `lewton`/`puremp3` and streaming routing → `SoundData`, TTF via `fontdue`/`rusttype` → `TtfFontData`, raw bytes → `BinaryAssetData`)
+- Constructs `Assets`, `Renderer`, and software-mixer-backed `Audio` from one `engine_core::host::RuntimeBuilder`, then registers default loaders (PNG/JPEG via `image` → `ImageData`, WAV/OGG/MP3 via `hound`/`lewton`/`puremp3` and streaming routing → `SoundData`, TTF via `fontdue`/`rusttype` → `TtfFontData`, raw bytes → `BinaryAssetData`)
 - Wires `Assets::load_channels()` to a per-tick worker that drains requests, fetches bytes via libretro VFS, runs `Loader::load`, and pushes typed completions back
 - Calls `Assets::prepare`, `Assets::prepare_renderer`, `Assets::prepare_audio`, `Renderer::prepare`, and `Audio::prepare` between frames so completions and installs land before the next `frame(ctx)`
 - Calls `Audio::fill(&mut buf)` once per `retro_run` and submits the buffer via `audio_batch_cb(&buf, frames)`, even when nothing audible is queued (silence advances the frontend's audio clock — skipping submission causes pacing drift)
@@ -2410,10 +2412,12 @@ impl Audio {
     pub fn create_group(&mut self) -> anyhow::Result<AudioGroupId>;
     pub fn destroy_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>; // idempotent; stops members
 
-    /// Start playback. Does not fail because of the sound's load state — see
-    /// "Play-on-loading semantics" in §1. Returns `Err(StaleHandle)` if
-    /// `params.group` names a destroyed/unknown group.
-    /// Returns a fresh `PlaybackHandle` valid until the voice finishes.
+    /// Start playback. Does not fail solely because of the sound's load state —
+    /// see "Play-on-loading semantics" in §1. A ready sound can return an
+    /// actionable error when its backend has no temporary playback capacity;
+    /// a voice accepted while loading remains queued at that same boundary.
+    /// Returns `Err(StaleHandle)` if `params.group` names a destroyed/unknown
+    /// group. Returns a fresh `PlaybackHandle` valid until the voice finishes.
     pub fn play(&mut self, sound: Sound, params: PlayParams) -> anyhow::Result<PlaybackHandle>;
 
     /// Stop one playback instance. No-op if the voice has already finished
@@ -2501,7 +2505,12 @@ pub enum BackendInstall {
 
 pub enum BackendPlay {
     Started(BackendPlaybackId),
+    Deferred(BackendPlayDeferredReason),
     Suppressed,
+}
+
+pub enum BackendPlayDeferredReason {
+    Capacity { resource: &'static str, limit: usize },
 }
 
 pub enum BackendStartGate {
@@ -2563,6 +2572,9 @@ pub trait AudioBackend: 'static {
     /// reported despite cancellation.
     fn drop_sound(&mut self, sound: BackendSoundId) {}
 
+    /// `Deferred` is temporary: core returns it as a direct `Audio::play`
+    /// error for a ready sound, but keeps a previously accepted loading voice
+    /// queued and retries it through bounded `Audio::prepare` work.
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay>;
     fn stop(&mut self, playback: BackendPlaybackId) {}
     fn pause(&mut self, playback: BackendPlaybackId) -> anyhow::Result<()>;

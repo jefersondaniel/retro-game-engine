@@ -5,6 +5,14 @@
 //! this crate as an honest unsupported seam so workspace cross-target checks do
 //! not pull desktop windowing dependencies into wasm/mobile builds.
 
+#[cfg(test)]
+mod allocation_counter;
+
+#[cfg(test)]
+#[global_allocator]
+static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
+    allocation_counter::CountingAllocator;
+
 #[cfg(all(
     not(target_arch = "wasm32"),
     not(target_os = "android"),

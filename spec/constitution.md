@@ -42,7 +42,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 - **Completions arrive out of order.** Parent loaders store child handles via `LoadDeps::load`; game code gates pure data dependencies through owner-side status/borrow APIs, while renderer-backed image dependencies that support pending creation should be built into pending renderer resources instead of being waited on first.
 - A `Loader` has one parsing method (`fn load(&self, stream, deps) -> anyhow::Result<Self::Output>`) plus `fn extensions(&self) -> &'static [&'static str]`. Loaders do **not** receive `&mut Renderer` / `&mut Audio`.
 - `Assets::prepare()` owns completion settling; hidden host-runner prepare bridges hand parsed image/font/sound payloads to `Renderer` and `Audio` for subsystem-owned install. Reference host runners call these between frames; game code never calls them directly.
-- Loaders are extensible via `Assets::register_loader<L: Loader>(loader)`. Default coverage: WAV (`hound`), OGG (browser audio paths on wasm; Rust PCM decode deferred for future software mixers), MP3 (`puremp3` off wasm and browser audio paths on wasm), PNG and JPEG (`image`), TTF (`fontdue` or `rusttype`), raw bytes. Anything else is opt-in via `Game::loaders()`.
+- Loaders are extensible via `Assets::register_loader<L: Loader>(loader)`. Default coverage: WAV (`hound`), OGG (native desktop worker decode and browser audio paths on wasm; mobile/libretro support remains future work), MP3 (`puremp3` and streamed decode on native desktop, browser audio paths on wasm; mobile/libretro support remains future work), PNG and JPEG (`image`), TTF (`fontdue` or `rusttype`), raw bytes. Anything else is opt-in via `Game::loaders()`.
 - Content loading uses seekable streams: `Box<dyn ReadSeek + Send + 'static>`.
 
 ## 6. Renderer model
@@ -59,7 +59,7 @@ The body of these decisions originates in `spec/references/game-engine-guide.md`
 
 - The game-facing API is **direct-call**: `audio.play(sound, params)?`, `audio.stop(handle)`, `audio.set_params(handle, ...)`. There is no event queue.
 - `AudioBackend` is a **host-runner seam**, not a game concern. Game code never imports a backend type.
-- The wasm reference backend is `WebAudioBackend`, which consumes resident `Pcm`/`Encoded` and streamed browser-media payloads; `fill` is a no-op. Native, mobile, and libretro software-mixer backends are future host-runner work and must consume resident `SoundPayload::Pcm` at minimum before becoming audible runtimes.
+- The wasm reference backend is `WebAudioBackend`, which consumes resident `Pcm`/`Encoded` and streamed browser-media payloads; `fill` is a no-op. The native reference backend is a software mixer that consumes resident PCM and streamed encoded payloads. Mobile and libretro software-mixer backends are future host-runner work and must consume resident `SoundPayload::Pcm` at minimum before becoming audible runtimes.
 - Backend-native handles never cross into framework-owned types.
 - On software-mixer backends, the host runner drives `Audio::fill` per platform's audio model (callback shim on native/mobile; push from `retro_run` on libretro). Libretro submits silence when nothing is playing so the frontend's audio clock advances.
 - `AudioConfig { sample_rate, channels }` is consumed by software-mixer backends at construction; graph backends ignore it.

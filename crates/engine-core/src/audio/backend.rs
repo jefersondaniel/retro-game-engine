@@ -4,6 +4,8 @@
 //! payloads, start/stop/pause/resume backend-private playbacks, report async
 //! install/playback events, and optionally fill software-mixer PCM buffers.
 
+use std::fmt;
+
 use super::{BackendPlaybackId, BackendSoundId, PlayParams, SoundPayload};
 use crate::Result;
 
@@ -12,9 +14,35 @@ pub enum BackendInstall {
     Pending,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendPlay {
     Started(BackendPlaybackId),
+    /// The backend can start this voice later if the facade keeps it queued.
+    Deferred(BackendPlayDeferredReason),
     Suppressed,
+}
+
+/// A temporary backend condition that can be retried for an accepted voice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackendPlayDeferredReason {
+    /// A bounded backend resource has no available slot yet.
+    Capacity {
+        resource: &'static str,
+        limit: usize,
+    },
+}
+
+impl fmt::Display for BackendPlayDeferredReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Capacity { resource, limit } => {
+                write!(
+                    formatter,
+                    "all {limit} {resource} are active or shutting down"
+                )
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +87,12 @@ pub trait AudioBackend: 'static {
     /// core can retire it exactly once.
     fn cancel_sound_install(&mut self, _sound_id: u64) {}
 
+    /// Attempts to start one backend voice.
+    ///
+    /// Return [`BackendPlay::Deferred`] only for a temporary condition. The
+    /// facade turns it into an actionable error for direct play of a ready
+    /// sound, while a voice accepted during loading remains queued for bounded
+    /// prepare-time retries.
     fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> Result<BackendPlay>;
 
     fn stop(&mut self, _playback: BackendPlaybackId) {}

@@ -17,8 +17,8 @@ mod sound;
 
 use backend::SilentAudioBackend;
 pub use backend::{
-    AudioBackend, BackendInstall, BackendPlay, BackendPlaybackEvent, BackendResume,
-    BackendStartGate,
+    AudioBackend, BackendInstall, BackendPlay, BackendPlayDeferredReason, BackendPlaybackEvent,
+    BackendResume, BackendStartGate,
 };
 use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
 pub use sound::{DecodedPcm, Sound, SoundData, SoundPayload, StreamedAudioSource};
@@ -234,6 +234,14 @@ pub struct Audio {
     backend_sounds: HashMap<Sound, BackendSoundId>,
 }
 
+pub(crate) const MAX_START_ATTEMPTS_PER_PREPARE: usize = 64;
+
+#[derive(Clone, Copy)]
+enum DeferredStartPolicy {
+    ReturnError,
+    KeepQueued,
+}
+
 impl Audio {
     pub(crate) fn from_owner(owner: ResourceOwner, config: AudioConfig) -> Result<Self> {
         Self::from_owner_with_backend(owner, config, Box::new(SilentAudioBackend::default()))
@@ -389,7 +397,7 @@ impl Audio {
                 state: PlaybackState::Queued { paused: false },
             },
         );
-        if let Err(error) = self.try_start_candidate(handle) {
+        if let Err(error) = self.try_start_candidate(handle, DeferredStartPolicy::ReturnError) {
             self.remove_playback(handle, false);
             return Err(error);
         }
@@ -497,9 +505,10 @@ impl Audio {
             return Ok(());
         }
 
-        self.try_start_candidate(handle).inspect_err(|_| {
-            self.remove_playback(handle, false);
-        })
+        self.try_start_candidate(handle, DeferredStartPolicy::KeepQueued)
+            .inspect_err(|_| {
+                self.remove_playback(handle, false);
+            })
     }
 
     fn process_playback_events(&mut self) {
@@ -542,8 +551,15 @@ impl Audio {
     }
 
     fn process_start_candidates(&mut self) -> Result<()> {
-        while let Some(handle) = self.playbacks.pop_start_candidate() {
-            if let Err(error) = self.try_start_candidate(handle) {
+        let attempts = self
+            .playbacks
+            .start_candidate_count()
+            .min(MAX_START_ATTEMPTS_PER_PREPARE);
+        for _ in 0..attempts {
+            let Some(handle) = self.playbacks.pop_start_candidate() else {
+                break;
+            };
+            if let Err(error) = self.try_start_candidate(handle, DeferredStartPolicy::KeepQueued) {
                 self.remove_playback(handle, false);
                 return Err(error);
             }
@@ -558,7 +574,11 @@ impl Audio {
         }
     }
 
-    fn try_start_candidate(&mut self, handle: PlaybackHandle) -> Result<()> {
+    fn try_start_candidate(
+        &mut self,
+        handle: PlaybackHandle,
+        deferred_policy: DeferredStartPolicy,
+    ) -> Result<()> {
         let Some(playback) = self.playbacks.get(handle) else {
             return Ok(());
         };
@@ -586,6 +606,16 @@ impl Audio {
                     self.playbacks
                         .insert_backend_playback(backend_playback, handle);
                 }
+                Ok(BackendPlay::Deferred(reason)) => match deferred_policy {
+                    DeferredStartPolicy::ReturnError => {
+                        anyhow::bail!(
+                            "audio playback cannot start because {reason}; stop an existing playback that uses this resource or wait for one to finish, then call Audio::play again"
+                        );
+                    }
+                    DeferredStartPolicy::KeepQueued => {
+                        self.playbacks.mark_start_candidate(handle);
+                    }
+                },
                 Ok(BackendPlay::Suppressed) => self.remove_playback(handle, false),
             }
             return Ok(());

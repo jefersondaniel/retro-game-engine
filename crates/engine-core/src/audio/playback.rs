@@ -117,6 +117,10 @@ impl PlaybackRegistry {
         Some(handle)
     }
 
+    pub(super) fn start_candidate_count(&self) -> usize {
+        self.start_candidates.len()
+    }
+
     pub(super) fn queue_waiting_playback(&mut self, handle: PlaybackHandle) {
         let Some(playback) = self.instances.get(&handle) else {
             return;

@@ -8,6 +8,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::*;
+use crate::allocation_counter::count_allocations;
+use crate::audio::MAX_START_ATTEMPTS_PER_PREPARE;
 
 struct SpyAudioState {
     play_params: Vec<PlayParams>,
@@ -16,6 +18,7 @@ struct SpyAudioState {
     resume_ids: Vec<BackendPlaybackId>,
     stop_ids: Vec<BackendPlaybackId>,
     playback_events: Vec<(BackendPlaybackId, BackendPlaybackEvent)>,
+    defer_play: Cell<bool>,
     fail_next_play: Cell<bool>,
     fail_next_pause: Cell<bool>,
     fail_next_resume: Cell<bool>,
@@ -32,6 +35,7 @@ impl Default for SpyAudioState {
             resume_ids: Vec::new(),
             stop_ids: Vec::new(),
             playback_events: Vec::new(),
+            defer_play: Cell::new(false),
             fail_next_play: Cell::new(false),
             fail_next_pause: Cell::new(false),
             fail_next_resume: Cell::new(false),
@@ -68,6 +72,12 @@ impl AudioBackend for SpyAudioBackend {
         self.state.borrow_mut().play_params.push(*params);
         if self.state.borrow().fail_next_play.replace(false) {
             anyhow::bail!("spy backend rejected playback");
+        }
+        if self.state.borrow().defer_play.get() {
+            return Ok(BackendPlay::Deferred(BackendPlayDeferredReason::Capacity {
+                resource: "test streamed decoder workers",
+                limit: 16,
+            }));
         }
         self.next_playback_id += 1;
         Ok(BackendPlay::Started(BackendPlaybackId::new(
@@ -107,6 +117,103 @@ impl AudioBackend for SpyAudioBackend {
     fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
         self.state.borrow_mut().playback_events.drain(..).collect()
     }
+}
+
+#[test]
+fn deferred_ready_playback_returns_game_facing_error_directly() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    state.borrow().defer_play.set(true);
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+
+    let error = audio
+        .play(sound, PlayParams::default())
+        .expect_err("a ready playback should return deferred capacity as a direct error");
+
+    let message = error.to_string();
+    assert!(message.contains("all 16 test streamed decoder workers"));
+    assert!(message.contains("stop an existing playback that uses this resource"));
+    assert!(message.contains("call Audio::play again"));
+    assert_eq!(audio.playback_count(), 0);
+    assert_eq!(state.borrow().play_params.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn deferred_loading_playback_stays_queued_and_retries_without_prepare_failure_or_allocation(
+) -> Result<()> {
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("deferred-stream.mp3");
+    let request = channels.requests.recv().expect("request");
+    let (backend, state) = SpyAudioBackend::new();
+    state.borrow().defer_play.set(true);
+    state.borrow_mut().play_params.reserve(4);
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+    let handle = audio.play(sound, PlayParams::default().looped())?;
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::encoded(
+            vec![1, 2, 3],
+            "audio/mpeg",
+        )?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+
+    audio.prepare()?;
+    assert_eq!(audio.playback_count(), 1);
+    assert_eq!(state.borrow().play_params.len(), 1);
+
+    let mut retry_result = Ok(());
+    let allocations = count_allocations(|| {
+        retry_result = audio.prepare();
+    });
+    retry_result?;
+    assert_eq!(allocations, 0);
+    assert_eq!(state.borrow().play_params.len(), 2);
+
+    state.borrow().defer_play.set(false);
+    audio.prepare()?;
+    audio.pause(handle)?;
+    assert_eq!(state.borrow().play_params.len(), 3);
+    assert_eq!(state.borrow().pause_ids.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn deferred_prepare_start_attempts_are_bounded() -> Result<()> {
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let channels = assets.load_channels().expect("channels");
+    let sound = assets.load_audio("many-deferred-streams.mp3");
+    let request = channels.requests.recv().expect("request");
+    let (backend, state) = SpyAudioBackend::new();
+    state.borrow().defer_play.set(true);
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+    for _ in 0..MAX_START_ATTEMPTS_PER_PREPARE + 1 {
+        audio.play(sound, PlayParams::default())?;
+    }
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::encoded(
+            vec![1, 2, 3],
+            "audio/mpeg",
+        )?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_audio(&mut audio)?;
+    audio.prepare()?;
+
+    assert_eq!(
+        state.borrow().play_params.len(),
+        MAX_START_ATTEMPTS_PER_PREPARE
+    );
+    assert_eq!(audio.playback_count(), MAX_START_ATTEMPTS_PER_PREPARE + 1);
+    Ok(())
 }
 
 #[test]

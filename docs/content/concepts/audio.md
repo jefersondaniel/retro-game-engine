@@ -46,6 +46,11 @@ ignore it because the host graph owns its device format.
 playback queues and starts after installation. If loading fails, the queued
 playback is removed.
 
+Native streamed playback has a 16-worker active-or-retiring budget. A direct
+`play` of a ready stream returns an actionable capacity error when that budget is
+full. A stream accepted while loading stays queued if installation reaches the
+same limit and retries automatically after an existing worker finishes shutdown.
+
 Browser autoplay policy is different: before WebAudio is unlocked by a user
 gesture, play requests are suppressed, not queued for a later burst. Click,
 tap, or press a configured key and trigger the sound again.
