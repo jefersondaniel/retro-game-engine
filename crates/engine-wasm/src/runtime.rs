@@ -208,13 +208,6 @@ impl<G: Game> WasmRuntime<G> {
             .render(&mut self.renderer, output_snapshot.physical_output_size)?;
         self.apply_host_effects()?;
 
-        if self
-            .host_effects
-            .iter()
-            .any(|effect| matches!(effect, HostEffect::RequestQuit))
-        {
-            self.stopped = true;
-        }
         self.frame += 1;
         Ok(())
     }
@@ -264,27 +257,50 @@ impl<G: Game> WasmRuntime<G> {
     }
 
     fn apply_host_effects(&mut self) -> anyhow::Result<()> {
-        let mut requested_size = None;
-        let mut requested_graphics_reset = false;
-        for effect in &self.host_effects {
+        let mut effects = std::mem::take(&mut self.host_effects);
+        let result = crate::host_effects::drain_host_effects(&mut effects, |effect, queue| {
             match effect {
-                HostEffect::RequestOutputSize { width, height } => {
-                    requested_size = Some(normalize_size(UVec2::new(*width, *height)));
-                }
                 HostEffect::SetWindowTitle(title) => {
-                    if let Err(error) = set_document_title(title) {
+                    if let Err(error) = set_document_title(&title) {
                         self.diagnostics.window_title_failed(&error);
                     }
                 }
-                HostEffect::ReportError(message) => self.diagnostics.host_report_error(message),
+                HostEffect::ReportError(message) => self.diagnostics.host_report_error(&message),
                 HostEffect::RequestGraphicsReset => {
-                    requested_graphics_reset = true;
+                    self.gl.reset_cached_gpu_state();
+                    self.output_state
+                        .borrow_mut()
+                        .set_limits(self.gl.output_limits());
+                    refresh_renderer_backend_caps_for_reset(
+                        &mut self.renderer,
+                        self.gl.backend_caps(),
+                    )?;
+                    let mut ctx = FrameContext {
+                        frame: self.frame,
+                        dt: Duration::ZERO,
+                        input: &self.input,
+                        render_stats: self.render_stats,
+                        assets: &mut self.assets,
+                        renderer: &mut self.renderer,
+                        audio: &mut self.audio,
+                        host_effects: queue,
+                    };
+                    self.adapter.on_graphics_reset(&mut ctx)?;
+                    drop(ctx);
+                    self.input_collector.set_viewport(self.renderer.viewport());
                 }
-                HostEffect::RequestQuit => {}
+                HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
+                    unreachable!("coordinator consumes quit and output size")
+                }
             }
-        }
+            Ok(())
+        });
+        self.host_effects = effects;
+        let outcome = result?;
+        self.stopped |= outcome.quit;
 
-        if let Some(size) = requested_size {
+        if let Some((width, height)) = outcome.requested_size {
+            let size = normalize_size(UVec2::new(width, height));
             if size != self.presentation_size {
                 if let Err(error) = self
                     .output_state
@@ -296,26 +312,6 @@ impl<G: Game> WasmRuntime<G> {
                     self.presentation_size = size;
                 }
             }
-        }
-        if requested_graphics_reset {
-            self.gl.reset_cached_gpu_state();
-            self.output_state
-                .borrow_mut()
-                .set_limits(self.gl.output_limits());
-            refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())?;
-            let mut ctx = FrameContext {
-                frame: self.frame,
-                dt: Duration::ZERO,
-                input: &self.input,
-                render_stats: self.render_stats,
-                assets: &mut self.assets,
-                renderer: &mut self.renderer,
-                audio: &mut self.audio,
-                host_effects: &mut self.host_effects,
-            };
-            self.adapter.on_graphics_reset(&mut ctx)?;
-            drop(ctx);
-            self.input_collector.set_viewport(self.renderer.viewport());
         }
         Ok(())
     }
