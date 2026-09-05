@@ -348,19 +348,8 @@ impl Audio {
         Ok(())
     }
 
-    pub fn play(&mut self, sound: Sound, params: PlayParams) -> Result<PlaybackHandle> {
-        self.validate_sound_owner(sound)?;
-        if self
-            .owner
-            .with_store(|stores| stores.sound(sound).is_none())
-        {
-            return Err(StaleHandle {
-                kind: HandleKind::Sound,
-                id: sound.debug_id(),
-            }
-            .into());
-        }
-        if let Some(group) = params.group {
+    fn validate_playback_group(&self, group: Option<AudioGroupId>) -> Result<()> {
+        if let Some(group) = group {
             if group.owner() != self.owner.id() {
                 return Err(foreign_handle_error(
                     HandleKind::AudioGroup,
@@ -377,6 +366,22 @@ impl Audio {
                 .into());
             }
         }
+        Ok(())
+    }
+
+    pub fn play(&mut self, sound: Sound, params: PlayParams) -> Result<PlaybackHandle> {
+        self.validate_sound_owner(sound)?;
+        if self
+            .owner
+            .with_store(|stores| stores.sound(sound).is_none())
+        {
+            return Err(StaleHandle {
+                kind: HandleKind::Sound,
+                id: sound.debug_id(),
+            }
+            .into());
+        }
+        self.validate_playback_group(params.group)?;
 
         let handle = PlaybackHandle(OwnedId::new(self.owner.id(), self.next_playback_id));
         self.next_playback_id += 1;
@@ -412,9 +417,10 @@ impl Audio {
     }
 
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {
-        if handle.owner() != self.owner.id() {
+        if handle.owner() != self.owner.id() || self.playbacks.get(handle).is_none() {
             return Ok(());
         }
+        self.validate_playback_group(params.group)?;
         let Some(playback) = self.playbacks.get_mut(handle) else {
             return Ok(());
         };

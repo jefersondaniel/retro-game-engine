@@ -16,6 +16,7 @@ struct SpyAudioState {
     set_params: Vec<PlayParams>,
     pause_ids: Vec<BackendPlaybackId>,
     resume_ids: Vec<BackendPlaybackId>,
+    resume_params: Vec<PlayParams>,
     stop_ids: Vec<BackendPlaybackId>,
     playback_events: Vec<(BackendPlaybackId, BackendPlaybackEvent)>,
     defer_play: Cell<bool>,
@@ -33,6 +34,7 @@ impl Default for SpyAudioState {
             set_params: Vec::new(),
             pause_ids: Vec::new(),
             resume_ids: Vec::new(),
+            resume_params: Vec::new(),
             stop_ids: Vec::new(),
             playback_events: Vec::new(),
             defer_play: Cell::new(false),
@@ -105,9 +107,10 @@ impl AudioBackend for SpyAudioBackend {
     fn resume(
         &mut self,
         playback: BackendPlaybackId,
-        _params: &PlayParams,
+        params: &PlayParams,
     ) -> Result<BackendResume> {
         self.state.borrow_mut().resume_ids.push(playback);
+        self.state.borrow_mut().resume_params.push(*params);
         if self.state.borrow().fail_next_resume.replace(false) {
             anyhow::bail!("spy backend rejected resume");
         }
@@ -136,6 +139,48 @@ fn deferred_ready_playback_returns_game_facing_error_directly() -> Result<()> {
     assert!(message.contains("call Audio::play again"));
     assert_eq!(audio.playback_count(), 0);
     assert_eq!(state.borrow().play_params.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn set_params_rejects_stale_or_foreign_group_without_mutation() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    let mut audio = test_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48_000, 1, vec![0; 16])?))?;
+    let original_group = audio.create_group()?;
+    let stale_group = audio.create_group()?;
+    audio.destroy_group(stale_group)?;
+    let mut foreign_audio = test_audio(AudioConfig::default())?;
+    let foreign_group = foreign_audio.create_group()?;
+    let handle = audio.play(
+        sound,
+        PlayParams::default().group(original_group).volume(0.5),
+    )?;
+
+    for invalid_group in [stale_group, foreign_group] {
+        let error = audio
+            .set_params(
+                handle,
+                PlayParams::default().group(invalid_group).volume(0.9),
+            )
+            .expect_err("live playback must reject invalid groups before mutation");
+        assert_eq!(
+            error.downcast_ref::<StaleHandle>().unwrap().kind,
+            HandleKind::AudioGroup
+        );
+        assert!(state.borrow().set_params.is_empty());
+    }
+    audio.pause(handle)?;
+    audio.resume(handle)?;
+    assert_eq!(state.borrow().resume_params[0].volume, 0.5);
+    assert_eq!(state.borrow().resume_params[0].group, Some(original_group));
+    // The rejected update must preserve membership in the original group.
+    audio.destroy_group(original_group)?;
+    assert_eq!(state.borrow().stop_ids.len(), 1);
+    assert_eq!(audio.playback_count(), 0);
+    // Finished updates remain no-ops even with a stale group.
+    audio.set_params(handle, PlayParams::default().group(stale_group))?;
+    assert!(state.borrow().set_params.is_empty());
     Ok(())
 }
 
