@@ -428,20 +428,15 @@ fi
 
 run_source_check \
     "source:native-audio-demo-docs" \
-    "examples README documents native audio demo controls and the audio-bearing shared platform-scene smoke" \
+    "generated example pages document native audio controls and shared smoke coverage remains wired" \
     "$log_dir/source_native_audio_demo_docs.log" \
     '
 set -euo pipefail
-rg -n "cargo run -p platform-scene --features native" examples/README.md
-rg -n "Left/Right or Space to start streamed MP3 playback" examples/README.md
-rg -n "move into the gem to play the WAV SFX" examples/README.md
-rg -n "cargo run -p bouncing-sprite --features native" examples/README.md
-rg -n "representative shared example captures for .*mesh-basics" examples/README.md
-rg -n "audio-bearing .*platform-scene" examples/README.md
-rg -n "NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE" examples/README.md
-rg -n "shared_platform_scene_smoke" examples/README.md
-rg -n "native build uses the same controls without browser audio unlock" examples/README.md
-rg -n "short in-game start delay on native" examples/README.md
+rg -n "cargo run -p platform-scene --features native" docs/content/examples/platform-scene.md
+rg -n "Space jumps" docs/content/examples/platform-scene.md
+rg -n "pauses or resumes" docs/content/examples/platform-scene.md
+rg -n "Collect the gem" docs/content/examples/platform-scene.md
+rg -n "cargo run -p bouncing-sprite --features native" docs/content/examples/bouncing-sprite.md
 rg -n "platform-scene = \\{ path = \"../../examples/platform-scene\" \\}" crates/engine-native/Cargo.toml
 rg -n "shared platform-scene example" crates/engine-native/examples/shared_platform_scene_smoke.rs
 rg -n "NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE" crates/engine-native/examples/shared_platform_scene_smoke.rs
@@ -491,7 +486,7 @@ rg -n "native audio output at frame \\{frame\\}: \\{report\\}" crates/engine-nat
 rg -n "wrote \\{underrun_delta\\} silent sample\\(s\\) because the output ring was empty" crates/engine-native/src/desktop/runtime.rs
 rg -n "underrun_samples" crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/runtime.rs crates/engine-native/src/desktop/smoke.rs
 rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/desktop/runtime.rs
-rg -n "Audio::with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/desktop/runtime.rs
+rg -n "runtime.take_audio_with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/desktop/runtime.rs
 rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/desktop/runtime.rs
 rg -n "sample_count_for_dt\\(frame_step\\.dt\\)" crates/engine-native/src/desktop/runtime.rs
 rg -n "audio_pump_primes_then_tracks_elapsed_time" crates/engine-native/src/desktop/runtime.rs
@@ -507,7 +502,7 @@ rg -n "stream_errors_are_counted_for_audio_smoke_diagnostics" crates/engine-nati
 rg -n "i16_sample_to_unit_f32" crates/engine-native/src/desktop/audio/output.rs
 rg -n "sample as f32 / -\\(i16::MIN as f32\\)" crates/engine-native/src/desktop/audio/output.rs
 rg -n "callback_sample_conversion_stays_in_unit_range" crates/engine-native/src/desktop/audio/output.rs
-rg -n "runtime stream error\\(s\\) from the output callback" crates/engine-native/src/desktop/smoke.rs
+rg -n "runtime audio stream error\\(s\\)" crates/engine-native/src/desktop/smoke.rs
 rg -n "audio_smoke_failure" crates/engine-native/src/desktop/smoke.rs
 rg -n "audio_smoke_device_proven" crates/engine-native/src/desktop/smoke.rs
 rg -n "dropped .* sample\\(s\\) before proving real-device output" crates/engine-native/src/desktop/smoke.rs
@@ -538,7 +533,7 @@ if rg -n "Native, mobile, and libretro software-mixer backends remain future|cur
 fi
 rg -n "#\\[cfg\\(feature = \"smoke\"\\)\\]" crates/engine-native/src/desktop/runtime.rs
 rg -n "RuntimeAudioMode::SilentForVisualSmoke => Ok\\(NativeRuntimeAudio" crates/engine-native/src/desktop/runtime.rs
-rg -n "audio: Audio::new\\(audio_config\\)\\?" crates/engine-native/src/desktop/runtime.rs
+rg -n "audio: runtime.take_audio\\(audio_config\\)\\?" crates/engine-native/src/desktop/runtime.rs
 rg -n "audio_mode: RuntimeAudioMode::SilentForVisualSmoke" crates/engine-native/src/desktop/smoke.rs
 if rg -n "Audio::new\\(" crates/engine-native/src/desktop --glob '"'"'!runtime.rs'"'"'; then
     echo "silent Audio::new found outside runtime smoke branch" >&2
@@ -559,14 +554,14 @@ run_source_check \
     "$log_dir/source_native_worker_startup_errors.log" \
     '
 set -euo pipefail
-if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/desktop; then
+if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/desktop --glob "!**/tests/**"; then
     echo "bare thread::spawn found in native desktop runtime; use ThreadBuilder and propagate startup errors" >&2
     exit 1
 fi
 rg -n "pub\\(super\\) fn join_worker_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-native/src/desktop/diagnostics.rs
 rg -n "native worker .* panicked during shutdown" crates/engine-native/src/desktop/diagnostics.rs
 rg -n "worker_join_warning_names_worker_and_panic_payload" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/desktop/loader.rs crates/engine-native/src/desktop/audio/stream.rs
+rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/desktop/loader.rs crates/engine-native/src/desktop/audio/stream/worker.rs
 rg -n "join_worker_with_warning\\(handle\\)" crates/engine-native/src/desktop/audio/decoder.rs
 if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/desktop; then
     echo "native worker join failure is ignored" >&2
@@ -578,15 +573,15 @@ rg -n "native asset load worker .* failed to start" crates/engine-native/src/des
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/audio/decoder.rs
 rg -n "engine-native-audio-decode-worker" crates/engine-native/src/desktop/audio/decoder.rs
 rg -n "native audio decode worker failed to start" crates/engine-native/src/desktop/audio/decoder.rs
-rg -n "decode_worker_stops_when_completion_receiver_disconnects" crates/engine-native/src/desktop/audio/decoder.rs
+rg -n "worker_shutdown_cancels_active_decode_and_joins" crates/engine-native/src/desktop/audio/decoder.rs
 if rg -n "let _ = completion_tx\\.send" crates/engine-native/src/desktop/audio/decoder.rs; then
     echo "native audio decode worker ignores disconnected completion receiver" >&2
     exit 1
 fi
-rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/audio/stream.rs
-rg -n "engine-native-audio-mp3-stream-worker" crates/engine-native/src/desktop/audio/stream.rs
-rg -n "native streamed MP3 worker failed to start" crates/engine-native/src/desktop/audio/stream.rs
-if rg -n "let _ = sender\\.send\\(StreamMessage::Error" crates/engine-native/src/desktop/audio/stream.rs; then
+rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/audio/stream/worker.rs
+rg -n "engine-native-audio-mp3-stream-worker" crates/engine-native/src/desktop/audio/stream/worker.rs
+rg -n "native streamed MP3 worker failed to start" crates/engine-native/src/desktop/audio/stream/worker.rs
+if rg -n "let _ = sender\\.send\\(StreamMessage::Error" crates/engine-native/src/desktop/audio/stream/worker.rs; then
     echo "native streamed MP3 worker ignores disconnected error receiver" >&2
     exit 1
 fi

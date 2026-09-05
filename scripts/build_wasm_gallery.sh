@@ -23,7 +23,15 @@ printf "example\tpage_html_bytes\tsource_markdown_bytes\traw_wasm_bytes\twasm_gz
 
 examples=("$@")
 if [ "${#examples[@]}" -eq 0 ]; then
-  mapfile -t examples < <(cargo run -p docs-generator -- list-wasm)
+  # Process substitution hides the producer's exit status from `set -e`.
+  # Capture successfully before splitting so a failed generator cannot deploy
+  # a site with a header-only report and no runnable wasm artifacts.
+  discovered_examples="$(cargo run -p docs-generator -- list-wasm)"
+  if [[ -z "$discovered_examples" ]]; then
+    echo "No wasm gallery examples were discovered." >&2
+    exit 1
+  fi
+  mapfile -t examples <<< "$discovered_examples"
 fi
 
 for package in "${examples[@]}"; do
