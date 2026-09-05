@@ -157,3 +157,23 @@ fn failed_source_image_fails_dependent_region_without_sprite_scan() -> Result<()
     assert!(error.contains("missing"));
     Ok(())
 }
+
+#[test]
+fn public_rgba_variant_is_validated_at_direct_and_async_acceptance() -> Result<()> {
+    for (width, height, bytes) in [(0, 1, 0), (1, 0, 0), (2, 2, 4), (1, 1, 8)] {
+        let data = ImageData::Rgba8 {
+            width,
+            height,
+            pixels: Arc::from(vec![0; bytes]),
+        };
+        let mut runtime = host::RuntimeBuilder::new()?;
+        let mut assets = runtime.take_assets()?;
+        let mut renderer = runtime.take_renderer(RendererConfig::default())?;
+        assert!(renderer.create_image(data.clone()).is_err());
+        let image = complete_image_load(&mut assets, &mut renderer, "invalid.png", data)?;
+        assert_eq!(renderer.image_status(image)?, ResourceStatus::Failed);
+        assert!(renderer.image_error(image)?.is_some());
+        assert_eq!(renderer.image_install_stats().installed_images, 0);
+    }
+    Ok(())
+}

@@ -40,34 +40,53 @@ impl StandardProgram {
         let vertex_shader =
             compile_shader(gl, WebGlRenderingContext::VERTEX_SHADER, source.vertex)?;
         let fragment_shader =
-            compile_shader(gl, WebGlRenderingContext::FRAGMENT_SHADER, source.fragment)?;
+            match compile_shader(gl, WebGlRenderingContext::FRAGMENT_SHADER, source.fragment) {
+                Ok(shader) => shader,
+                Err(error) => {
+                    gl.delete_shader(Some(&vertex_shader));
+                    return Err(error);
+                }
+            };
         let program = link_program(gl, &vertex_shader, &fragment_shader)?;
-        let attributes = STANDARD_VERTEX_LAYOUT
-            .attributes()
-            .iter()
-            .copied()
-            .map(|descriptor| {
-                let location = attrib_location(gl, &program, descriptor.name)?;
-                Ok(BoundAttribute {
-                    descriptor,
-                    location,
+        let result = (|| -> anyhow::Result<Self> {
+            let attributes = STANDARD_VERTEX_LAYOUT
+                .attributes()
+                .iter()
+                .copied()
+                .map(|descriptor| {
+                    let location = attrib_location(gl, &program, descriptor.name)?;
+                    Ok(BoundAttribute {
+                        descriptor,
+                        location,
+                    })
                 })
-            })
-            .collect::<anyhow::Result<Vec<_>>>()?;
-        let uniforms = StandardUniforms {
-            texture: uniform_location(gl, &program, uniform_name("u_texture")?)?,
-            resolution: uniform_location(gl, &program, uniform_name("u_resolution")?)?,
-            repeat: uniform_location(gl, &program, uniform_name("u_repeat")?)?,
-            source_scale: uniform_location(gl, &program, uniform_name("u_source_scale")?)?,
-        };
+                .collect::<anyhow::Result<Vec<_>>>()?;
+            let uniforms = StandardUniforms {
+                texture: uniform_location(gl, &program, uniform_name("u_texture")?)?,
+                resolution: uniform_location(gl, &program, uniform_name("u_resolution")?)?,
+                repeat: uniform_location(gl, &program, uniform_name("u_repeat")?)?,
+                source_scale: uniform_location(gl, &program, uniform_name("u_source_scale")?)?,
+            };
 
-        Ok(Self {
-            program,
-            attributes,
-            uniforms,
-            last_vertex_base: None,
-            frame_attribute_applications: 0,
-        })
+            Ok(Self {
+                program: program.clone(),
+                attributes,
+                uniforms,
+                last_vertex_base: None,
+                frame_attribute_applications: 0,
+            })
+        })();
+        if result.is_err() {
+            gl.delete_program(Some(&program));
+        }
+        result
+    }
+
+    pub(super) fn delete_with_current_context(&mut self, gl: &WebGlRenderingContext) {
+        gl.use_program(None);
+        gl.delete_program(Some(&self.program));
+        self.attributes.clear();
+        self.last_vertex_base = None;
     }
 
     pub(super) fn program(&self) -> &WebGlProgram {
@@ -205,11 +224,11 @@ fn compile_shader(
     {
         Ok(shader)
     } else {
-        anyhow::bail!(
-            "shader compile failed: {}",
-            gl.get_shader_info_log(&shader)
-                .unwrap_or_else(|| "unknown error".to_string())
-        )
+        let log = gl
+            .get_shader_info_log(&shader)
+            .unwrap_or_else(|| "unknown error".to_string());
+        gl.delete_shader(Some(&shader));
+        anyhow::bail!("shader compile failed: {log}")
     }
 }
 
@@ -218,12 +237,18 @@ fn link_program(
     vertex_shader: &WebGlShader,
     fragment_shader: &WebGlShader,
 ) -> anyhow::Result<WebGlProgram> {
-    let program = gl
-        .create_program()
-        .ok_or_else(|| anyhow::anyhow!("failed to create shader program"))?;
+    let Some(program) = gl.create_program() else {
+        gl.delete_shader(Some(vertex_shader));
+        gl.delete_shader(Some(fragment_shader));
+        anyhow::bail!("failed to create shader program");
+    };
     gl.attach_shader(&program, vertex_shader);
     gl.attach_shader(&program, fragment_shader);
     gl.link_program(&program);
+    gl.detach_shader(&program, vertex_shader);
+    gl.detach_shader(&program, fragment_shader);
+    gl.delete_shader(Some(vertex_shader));
+    gl.delete_shader(Some(fragment_shader));
     if gl
         .get_program_parameter(&program, WebGlRenderingContext::LINK_STATUS)
         .as_bool()
@@ -231,11 +256,11 @@ fn link_program(
     {
         Ok(program)
     } else {
-        anyhow::bail!(
-            "shader program link failed: {}",
-            gl.get_program_info_log(&program)
-                .unwrap_or_else(|| "unknown error".to_string())
-        )
+        let log = gl
+            .get_program_info_log(&program)
+            .unwrap_or_else(|| "unknown error".to_string());
+        gl.delete_program(Some(&program));
+        anyhow::bail!("shader program link failed: {log}")
     }
 }
 

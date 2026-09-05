@@ -316,20 +316,16 @@ impl TtfGlyphCache {
                 GLYPH_ATLAS_SIZE,
                 GLYPH_ATLAS_SIZE,
             );
+            let rect = page.next_allocation(width, height)?;
             let pages = self.pages.entry(scale).or_default();
             pages.push(page);
             let index = pages.len() - 1;
-            let rect = pages[index]
-                .next_allocation(width, height)
-                .expect("new glyph page should fit preflighted glyph");
             selected = Some((index, rect, true));
         }
 
         let (index, rect, needs_dirty_budget) = selected?;
         let pages = self.pages.get_mut(&scale)?;
-        let allocated = pages[index]
-            .allocate(width, height)
-            .expect("reserved glyph rect should still allocate");
+        let allocated = pages[index].allocate(width, height)?;
         debug_assert_eq!(rect, allocated);
         if needs_dirty_budget {
             self.budget.remaining_dirty_pages -= 1;
@@ -440,7 +436,7 @@ impl GlyphAtlasPage {
     fn next_allocation(&self, width: u32, height: u32) -> Option<AtlasRegionRect> {
         let padded_width = width.checked_add(GLYPH_PADDING * 2)?;
         let padded_height = height.checked_add(GLYPH_PADDING * 2)?;
-        if padded_width > self.width || padded_height > self.height {
+        if !glyph_fits_page(width, height, self.width, self.height) {
             return None;
         }
 
@@ -513,12 +509,18 @@ impl GlyphAtlasPage {
 }
 
 fn glyph_fits_atlas(width: u32, height: u32) -> bool {
+    glyph_fits_page(width, height, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE)
+}
+
+fn glyph_fits_page(width: u32, height: u32, page_width: u32, page_height: u32) -> bool {
+    // Cursors start at the leading padding; allocation also reserves padding
+    // around each glyph. Include both in the empty-page preflight.
     width
-        .checked_add(GLYPH_PADDING * 2)
-        .is_some_and(|padded_width| padded_width <= GLYPH_ATLAS_SIZE)
+        .checked_add(GLYPH_PADDING * 3)
+        .is_some_and(|extent| extent <= page_width)
         && height
-            .checked_add(GLYPH_PADDING * 2)
-            .is_some_and(|padded_height| padded_height <= GLYPH_ATLAS_SIZE)
+            .checked_add(GLYPH_PADDING * 3)
+            .is_some_and(|extent| extent <= page_height)
 }
 
 #[cfg(test)]

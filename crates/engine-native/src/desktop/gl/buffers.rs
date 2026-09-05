@@ -48,14 +48,20 @@ impl NativeGlBuffers {
         plan: &BufferUploadPlan<'_>,
         vertices: &[f32],
         indices: &[u16],
-    ) -> anyhow::Result<AppliedBufferActionPrefix> {
+    ) -> (AppliedBufferActionPrefix, anyhow::Result<()>) {
         self.bind_for_draw(gl);
-        for action in plan.actions() {
+        let (applied, result) = super::upload::apply_checked_actions(plan.actions(), |action| {
             match *action {
                 BufferAction::Grow {
                     kind, new_capacity, ..
                 } => unsafe {
-                    gl.buffer_data_size(target(kind), new_capacity.get() as i32, glow::STREAM_DRAW);
+                    gl.buffer_data_size(
+                        target(kind),
+                        i32::try_from(new_capacity.get()).map_err(|_| {
+                            anyhow::anyhow!("buffer capacity exceeds GL signed size limit")
+                        })?,
+                        glow::STREAM_DRAW,
+                    );
                     self.diagnostics.buffer_data_calls += 1;
                 },
                 BufferAction::UploadSubData { kind, bytes } => unsafe {
@@ -79,8 +85,9 @@ impl NativeGlBuffers {
                     self.diagnostics.buffer_sub_data_bytes += bytes.get();
                 },
             }
-        }
-        Ok(plan.all_actions_applied())
+            super::upload::check_error(unsafe { gl.get_error() }, "buffer allocation/upload")
+        });
+        (plan.applied_prefix(applied), result)
     }
 
     pub(super) fn forget_after_context_loss(&mut self) {

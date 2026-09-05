@@ -208,3 +208,55 @@ fn unload_font_churn_does_not_exhaust_scale_page_limit() -> crate::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn empty_page_placement_agrees_with_boundary_preflight() {
+    let page = GlyphAtlasPage::new(1, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE);
+    for width in 500..=513 {
+        for height in 500..=513 {
+            assert_eq!(
+                glyph_fits_atlas(width, height),
+                page.next_allocation(width, height).is_some(),
+                "glyph {width}x{height}",
+            );
+        }
+    }
+    let mut cache = TtfGlyphCache::new();
+    for height in [507, 508, u32::MAX] {
+        assert!(cache
+            .reserve_glyph_rect(QuantizedOutputScale::ONE, 10, height)
+            .is_none());
+        assert_eq!(cache.total_page_count(), 0);
+    }
+}
+
+#[test]
+fn rejected_text_mutation_preserves_text_font_and_layout() -> crate::Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let replacement = renderer.create_bitmap_font(bitmap_font())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let item = renderer.create_text(TextInit::new(font, layer).text("A"))?;
+    let before = renderer.render_quads();
+
+    assert!(renderer
+        .update_text(
+            item,
+            crate::TextMutation::new()
+                .text("B")
+                .font(replacement)
+                .font_size_px(0)
+        )
+        .is_err());
+
+    renderer.unload_font(replacement)?;
+    let after = renderer.render_quads();
+    assert_eq!(after.len(), before.len());
+    assert_eq!(after[0].positions, before[0].positions);
+    assert_eq!(after[0].source_rect, before[0].source_rect);
+    assert_eq!(
+        glyph_page_for_item(&after, item).id,
+        glyph_page_for_item(&before, item).id
+    );
+    Ok(())
+}

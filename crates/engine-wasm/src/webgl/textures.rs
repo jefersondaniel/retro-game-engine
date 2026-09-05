@@ -194,6 +194,8 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         action: &TextureAction,
     ) -> anyhow::Result<TextureDiagnostics> {
+        // Upload helpers may change GL binding before failing.
+        self.bound = None;
         match action {
             TextureAction::CreateAndUpload { key, upload, .. } => {
                 let texture = create_texture(gl)?;
@@ -313,7 +315,7 @@ fn upload_texture(
         Some(upload.pixels()),
     )
     .map_err(|error| js_error(&format!("failed to upload {label}"), error))?;
-    Ok(())
+    super::upload::check_error(gl.get_error(), "texture upload")
 }
 
 fn apply_sampler(gl: &WebGlRenderingContext, texture: &WebGlTexture, sampler: SamplerKey) {

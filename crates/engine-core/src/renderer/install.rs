@@ -26,6 +26,7 @@ impl Renderer {
     }
 
     pub(crate) fn validate_image_data(&self, data: &ImageData) -> Result<()> {
+        data.validate()?;
         let (width, height) = data.dimensions();
         if width > self.backend_caps.max_texture_size.x
             || height > self.backend_caps.max_texture_size.y

@@ -497,6 +497,9 @@ impl Renderer {
                 .into());
             }
         }
+        if mutation.font_size == Some(0) {
+            anyhow::bail!("text font size must be non-zero");
+        }
         let text = self.texts.get_mut(&item).ok_or(StaleHandle {
             kind: HandleKind::Item,
             id: item.raw(),
@@ -511,9 +514,6 @@ impl Renderer {
             text.mark_layout_dirty();
         }
         if let Some(font_size) = mutation.font_size {
-            if font_size == 0 {
-                anyhow::bail!("text font size must be non-zero");
-            }
             text.font_size = font_size;
             text.mark_layout_dirty();
         }

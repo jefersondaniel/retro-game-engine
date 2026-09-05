@@ -27,9 +27,10 @@ impl WebGlBuffers {
         let vertex = gl
             .create_buffer()
             .ok_or_else(|| anyhow::anyhow!("failed to create sprite vertex buffer"))?;
-        let index = gl
-            .create_buffer()
-            .ok_or_else(|| anyhow::anyhow!("failed to create sprite index buffer"))?;
+        let Some(index) = gl.create_buffer() else {
+            gl.delete_buffer(Some(&vertex));
+            anyhow::bail!("failed to create sprite index buffer");
+        };
         Ok(Self {
             vertex,
             index,
@@ -51,16 +52,18 @@ impl WebGlBuffers {
         plan: &BufferUploadPlan<'_>,
         vertices: &[f32],
         indices: &[u16],
-    ) -> anyhow::Result<AppliedBufferActionPrefix> {
+    ) -> (AppliedBufferActionPrefix, anyhow::Result<()>) {
         self.bind_for_draw(gl);
-        for action in plan.actions() {
+        let (applied, result) = super::upload::apply_checked_actions(plan.actions(), |action| {
             match *action {
                 BufferAction::Grow {
                     kind, new_capacity, ..
                 } => {
                     gl.buffer_data_with_i32(
                         target(kind),
-                        new_capacity.get() as i32,
+                        i32::try_from(new_capacity.get()).map_err(|_| {
+                            anyhow::anyhow!("buffer capacity exceeds GL signed size limit")
+                        })?,
                         WebGlRenderingContext::STREAM_DRAW,
                     );
                     self.diagnostics.buffer_data_calls += 1;
@@ -80,8 +83,15 @@ impl WebGlBuffers {
                     }
                 },
             }
-        }
-        Ok(plan.all_actions_applied())
+            super::upload::check_error(gl.get_error(), "buffer allocation/upload")
+        });
+        (plan.applied_prefix(applied), result)
+    }
+
+    pub(super) fn delete_with_current_context(&mut self, gl: &WebGlRenderingContext) {
+        gl.delete_buffer(Some(&self.vertex));
+        gl.delete_buffer(Some(&self.index));
+        self.diagnostics = BufferDiagnostics::default();
     }
 
     pub(super) fn forget_after_context_loss(&mut self) {

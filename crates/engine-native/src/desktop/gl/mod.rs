@@ -20,6 +20,7 @@ mod context;
 mod shader;
 mod state;
 mod textures;
+mod upload;
 
 use buffers::NativeGlBuffers;
 pub(crate) use context::create_windowed_context;
@@ -181,14 +182,15 @@ impl NativeGl {
                 &mut self.texture_scratch,
             )?;
 
-        let applied_buffer_actions = self.buffers.apply_actions(
+        let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
             &self.gl,
             &buffer_plan,
             batch_frame.vertices(),
             batch_frame.indices(),
-        )?;
+        );
         self.buffer_capacity
             .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
+        buffer_result?;
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
         self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
         self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
@@ -349,6 +351,11 @@ fn submit_commands(
                 outcome.texture_uploads += texture_outcome.texture_uploads;
                 outcome.texture_upload_bytes += texture_outcome.texture_upload_bytes;
                 outcome.sampler_changes += texture_outcome.sampler_changes;
+                if let Some(error) = texture_outcome.error {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
 
                 let Some(batch) = batch_frame.batches().get(draw.batch_index().get()) else {
                     outcome.applied_texture_actions = next_texture_action;
@@ -396,6 +403,10 @@ fn submit_commands(
     outcome.texture_uploads += trailing.texture_uploads;
     outcome.texture_upload_bytes += trailing.texture_upload_bytes;
     outcome.sampler_changes += trailing.sampler_changes;
+    if let Some(error) = trailing.error {
+        outcome.error = Some(error);
+        return outcome;
+    }
     outcome.full_frame_applied = outcome.applied_texture_actions == texture_actions.len();
     outcome
 }

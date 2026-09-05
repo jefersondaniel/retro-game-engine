@@ -26,6 +26,7 @@ pub(super) struct TextureApplyOutcome {
     pub(super) texture_uploads: u32,
     pub(super) texture_upload_bytes: u64,
     pub(super) sampler_changes: u32,
+    pub(super) error: Option<anyhow::Error>,
 }
 
 impl NativeGlTextures {
@@ -87,22 +88,24 @@ impl NativeGlTextures {
         start: usize,
         should_apply: impl Fn(&TextureAction) -> bool,
     ) -> anyhow::Result<TextureApplyOutcome> {
-        let mut index = start;
         let mut outcome = TextureApplyOutcome {
             applied_actions: start,
             ..TextureApplyOutcome::default()
         };
-        while let Some(action) = actions.get(index) {
-            if !should_apply(action) {
-                break;
-            }
+        let pending = &actions[start..];
+        let count = pending
+            .iter()
+            .take_while(|action| should_apply(action))
+            .count();
+        let (applied, result) = super::upload::apply_checked_actions(&pending[..count], |action| {
             let stats = self.apply_one(gl, action)?;
             outcome.texture_uploads += stats.texture_uploads;
             outcome.texture_upload_bytes += stats.texture_upload_bytes;
             outcome.sampler_changes += stats.sampler_changes;
-            index += 1;
-            outcome.applied_actions = index;
-        }
+            Ok(())
+        });
+        outcome.applied_actions += applied;
+        outcome.error = result.err();
         Ok(outcome)
     }
 
@@ -111,6 +114,9 @@ impl NativeGlTextures {
         gl: &glow::Context,
         action: &TextureAction,
     ) -> anyhow::Result<TextureDiagnostics> {
+        // Upload helpers may change GL binding before failing. Never retain a
+        // stale binding cache when the action did not complete.
+        self.bound = None;
         match action {
             TextureAction::CreateAndUpload { key, upload, .. } => {
                 let texture = create_texture(gl)?;
@@ -215,7 +221,7 @@ fn upload_texture(
             glow::PixelUnpackData::Slice(Some(upload.pixels())),
         );
     }
-    Ok(())
+    super::upload::check_error(unsafe { gl.get_error() }, "texture upload")
 }
 
 fn apply_sampler(gl: &glow::Context, texture: glow::NativeTexture, sampler: SamplerKey) {

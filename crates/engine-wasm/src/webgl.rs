@@ -25,6 +25,7 @@ mod frame_target;
 mod shader;
 mod state;
 mod textures;
+mod upload;
 
 use buffers::WebGlBuffers;
 use context::WebGlContext;
@@ -83,8 +84,15 @@ impl BrowserGl {
 
     fn new_from_context(context: WebGlContext) -> anyhow::Result<Self> {
         let capabilities = context.capabilities;
-        let program = StandardProgram::new(&context.gl)?;
-        let buffers = WebGlBuffers::new(&context.gl)?;
+        let batch_planner = engine_gl::BatchPlanner::new(capabilities)?;
+        let mut program = StandardProgram::new(&context.gl)?;
+        let buffers = match WebGlBuffers::new(&context.gl) {
+            Ok(buffers) => buffers,
+            Err(error) => {
+                program.delete_with_current_context(&context.gl);
+                return Err(error);
+            }
+        };
         context.gl.use_program(Some(program.program()));
         context
             .gl
@@ -97,7 +105,7 @@ impl BrowserGl {
             state: WebGlState::default(),
             textures: WebGlTextures::default(),
             primitive_scratch: RenderPrimitiveScratch::new(),
-            batch_planner: engine_gl::BatchPlanner::new(capabilities)?,
+            batch_planner,
             batch_scratch: BatchScratch::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
@@ -192,14 +200,15 @@ impl BrowserGl {
             )?;
         let texture_plan_stats = texture_plan.stats();
 
-        let applied_buffer_actions = self.buffers.apply_actions(
+        let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
             &self.context.gl,
             &buffer_plan,
             batch_frame.vertices(),
             batch_frame.indices(),
-        )?;
+        );
         self.buffer_capacity
             .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
+        buffer_result?;
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
         self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
         self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
@@ -328,6 +337,21 @@ impl BrowserGl {
             webgl_limit_queries: self.diagnostics.webgl_limit_queries,
             ..BrowserGlDiagnostics::default()
         };
+    }
+}
+
+impl Drop for BrowserGl {
+    fn drop(&mut self) {
+        if self.context.gl.is_context_lost() {
+            self.textures.forget_all_after_context_loss();
+            return;
+        }
+        // Teardown must not allocate a residency plan or depend on a frame
+        // completing. These maps contain only this renderer's GPU objects.
+        self.textures
+            .delete_all_with_current_context(&self.context.gl);
+        self.buffers.delete_with_current_context(&self.context.gl);
+        self.program.delete_with_current_context(&self.context.gl);
     }
 }
 

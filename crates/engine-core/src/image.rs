@@ -69,26 +69,17 @@ pub enum ImageData {
 
 impl ImageData {
     pub fn rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self> {
-        if width == 0 || height == 0 {
-            anyhow::bail!("RGBA8 image dimensions must be non-zero, got {width}x{height}");
-        }
-        let expected_len = (width as usize)
-            .checked_mul(height as usize)
-            .and_then(|pixels| pixels.checked_mul(4))
-            .ok_or_else(|| {
-                anyhow::anyhow!("RGBA8 image byte length overflows for {width}x{height}")
-            })?;
-        if pixels.len() != expected_len {
-            anyhow::bail!(
-                "RGBA8 image buffer has {} bytes, expected {expected_len} for {width}x{height}",
-                pixels.len()
-            );
-        }
+        validate_rgba8(width, height, pixels.len())?;
         Ok(Self::Rgba8 {
             width,
             height,
             pixels: Arc::from(pixels.into_boxed_slice()),
         })
+    }
+
+    pub(crate) fn validate(&self) -> Result<()> {
+        let (width, height) = self.dimensions();
+        validate_rgba8(width, height, self.pixels().len())
     }
 
     pub fn dimensions(&self) -> (u32, u32) {
@@ -108,4 +99,21 @@ impl ImageData {
             Self::Rgba8 { pixels, .. } => pixels.clone(),
         }
     }
+}
+
+fn validate_rgba8(width: u32, height: u32, pixel_len: usize) -> Result<()> {
+    if width == 0 || height == 0 {
+        anyhow::bail!("RGBA8 image dimensions must be non-zero, got {width}x{height}");
+    }
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixels| pixels.checked_mul(4))
+        .ok_or_else(|| anyhow::anyhow!("RGBA8 image byte length overflows for {width}x{height}"))?;
+    if pixel_len != expected_len {
+        anyhow::bail!(
+            "RGBA8 image buffer has {} bytes, expected {expected_len} for {width}x{height}",
+            pixel_len
+        );
+    }
+    Ok(())
 }
