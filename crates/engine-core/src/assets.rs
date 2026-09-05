@@ -11,10 +11,9 @@ use std::sync::Arc;
 use crate::loading::{normalize_root_path, LoadDependencyRequester};
 use crate::resources::{foreign_facade_error, FontState, ImageState, ResourceOwner, SoundState};
 use crate::{
-    Asset, AssetKind, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BoxedLoader,
+    Asset, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BoxedLoader,
     CompletedLoad, CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels, LoadRequestRx,
-    LoadedAsset, Loader, LoaderRoute, Renderer, ResourceStatus, Result, Sound, SoundData,
-    TtfFontData,
+    LoadedAsset, Loader, Renderer, ResourceStatus, Result, Sound, SoundData, TtfFontData,
 };
 
 mod request;
@@ -77,15 +76,6 @@ impl Assets {
 
     pub fn load<T: Asset>(&mut self, path: &str) -> Handle<T> {
         match normalize_root_path(path) {
-            Ok(path) if TypeId::of::<T>() == TypeId::of::<BinaryAssetData>() => {
-                let binary = self.shared.reserve_generic::<BinaryAssetData>(
-                    &path,
-                    AssetKind::Binary,
-                    LoaderRoute::Binary,
-                    None,
-                );
-                Handle::from_key(binary.key())
-            }
             Ok(path) => self.shared.load_custom_root::<T>(&path),
             Err(error) => self.shared.failed_handle::<T>(error),
         }

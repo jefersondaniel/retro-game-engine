@@ -16,6 +16,7 @@ use crate::{
 };
 
 mod builtin;
+mod defaults;
 mod path;
 mod registry;
 

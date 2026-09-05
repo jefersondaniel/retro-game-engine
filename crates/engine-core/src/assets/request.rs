@@ -5,6 +5,8 @@
 //! implementation. It deliberately does not expose game-facing APIs; callers go
 //! through `Assets`, while host runners consume `LoadChannels`.
 
+mod generic_request;
+
 use std::any::TypeId;
 use std::collections::HashMap;
 #[cfg(test)]
@@ -19,7 +21,7 @@ use crate::loading::{resolve_asset_path, LoadDependencyRequester};
 use crate::resources::{with_registered_store_mut, ResourceOwner, ResourceOwnerId, ResourceStores};
 use crate::{
     Asset, AssetKind, AssetPath, BinaryAsset, BinaryAssetData, BoxedLoader, DecoderRegistry, Font,
-    Handle, Image, LoadRequest, LoaderRoute, Result, Sound,
+    Handle, Image, LoadRequest, Result, Sound,
 };
 
 pub(super) struct AssetLoadShared {
@@ -147,6 +149,17 @@ impl AssetLoadShared {
         let id = Self::next_id(&mut state);
         let image = stores.insert_loading_image();
         state.images_by_path.insert(path.to_string(), image);
+        let loader = match self.registry.loader_for::<crate::ImageData>(path) {
+            Ok(loader) => loader,
+            Err(error) => {
+                *stores.image_mut(image).expect("new loading handle") =
+                    crate::resources::ImageState::Failed(error.to_string());
+                state
+                    .pending_image_readiness
+                    .push(PendingImageReadiness::Failed(image));
+                return image;
+            }
+        };
         state.images_by_request.insert(id, image);
         let request = LoadRequest {
             id,
@@ -154,8 +167,8 @@ impl AssetLoadShared {
             kind: AssetKind::Image,
             asset_type: TypeId::of::<crate::ImageData>(),
             asset_type_name: std::any::type_name::<crate::ImageData>(),
-            route: LoaderRoute::BuiltIn,
-            loader: None,
+            route: loader.route(AssetKind::Image),
+            loader: Some(loader),
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
@@ -183,24 +196,24 @@ impl AssetLoadShared {
         let id = Self::next_id(&mut state);
         let sound = stores.insert_loading_sound();
         state.sounds_by_path.insert(path.to_string(), sound);
-        state.sounds_by_request.insert(id, sound);
-        let route = if path
-            .rsplit('.')
-            .next()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
-        {
-            LoaderRoute::BuiltInWasmStreamedMp3
-        } else {
-            LoaderRoute::BuiltIn
+        let loader = match self.registry.loader_for::<crate::SoundData>(path) {
+            Ok(loader) => loader,
+            Err(error) => {
+                *stores.sound_mut(sound).expect("new loading handle") =
+                    crate::resources::SoundState::Failed(error.to_string());
+                state.pending_sound_failures.push(sound);
+                return sound;
+            }
         };
+        state.sounds_by_request.insert(id, sound);
         let request = LoadRequest {
             id,
             path: path.to_string(),
             kind: AssetKind::Sound,
             asset_type: TypeId::of::<crate::SoundData>(),
             asset_type_name: std::any::type_name::<crate::SoundData>(),
-            route,
-            loader: None,
+            route: loader.route(AssetKind::Sound),
+            loader: Some(loader),
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
@@ -228,6 +241,14 @@ impl AssetLoadShared {
         let id = Self::next_id(&mut state);
         let font = stores.insert_loading_font();
         state.fonts_by_path.insert(path.to_string(), font);
+        let loader = match self.registry.loader_for::<crate::TtfFontData>(path) {
+            Ok(loader) => loader,
+            Err(error) => {
+                *stores.font_mut(font).expect("new loading handle") =
+                    crate::resources::FontState::Failed(error.to_string());
+                return font;
+            }
+        };
         state.fonts_by_request.insert(id, font);
         let request = LoadRequest {
             id,
@@ -235,8 +256,8 @@ impl AssetLoadShared {
             kind: AssetKind::Font,
             asset_type: TypeId::of::<crate::TtfFontData>(),
             asset_type_name: std::any::type_name::<crate::TtfFontData>(),
-            route: LoaderRoute::BuiltIn,
-            loader: None,
+            route: loader.route(AssetKind::Font),
+            loader: Some(loader),
         };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
@@ -250,72 +271,15 @@ impl AssetLoadShared {
     }
 
     pub(super) fn load_custom_root<T: Asset>(&self, path: &str) -> Handle<T> {
-        self.reserve_generic::<T>(path, AssetKind::Custom, LoaderRoute::Custom, None)
-    }
-
-    pub(super) fn load_binary_root(&self, path: &str) -> BinaryAsset {
-        BinaryAsset::from_handle(self.reserve_generic::<BinaryAssetData>(
+        Handle::from_key(self.reserve_generic_type(
             path,
-            AssetKind::Binary,
-            LoaderRoute::Binary,
-            None,
+            TypeId::of::<T>(),
+            std::any::type_name::<T>(),
         ))
     }
 
-    pub(super) fn reserve_generic<T: Asset>(
-        &self,
-        path: &str,
-        kind: AssetKind,
-        route: LoaderRoute,
-        loader: Option<BoxedLoader>,
-    ) -> Handle<T> {
-        let type_id = TypeId::of::<T>();
-        let mut state = self.state.lock().expect("asset load state poisoned");
-        let path_key = (path.to_string(), type_id);
-        if let Some(key) = state.generic_by_path.get(&path_key) {
-            if self.contains_generic_key(*key) {
-                return Handle::from_key(*key);
-            }
-            state.generic_by_path.remove(&path_key);
-        }
-        let id = Self::next_id(&mut state);
-        let handle = Handle::<T>::from_key(self.insert_generic_loading(type_id));
-        state.generic_by_path.insert(path_key, handle.key());
-        // Cache missing-loader failures just like decode failures. Registering
-        // a loader later does not implicitly retry: callers unload first.
-        let loader = if kind == AssetKind::Custom && loader.is_none() {
-            match self.registry.loader_for::<T>(path) {
-                Ok(loader) => Some(loader),
-                Err(error) => {
-                    drop(state);
-                    self.set_generic_failed(handle, std::sync::Arc::new(error));
-                    return handle;
-                }
-            }
-        } else {
-            loader
-        };
-        state.generic_by_request.insert(
-            id,
-            GenericRequest {
-                key: handle.key(),
-                type_id,
-            },
-        );
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind,
-            asset_type: type_id,
-            asset_type_name: std::any::type_name::<T>(),
-            route,
-            loader,
-        };
-        drop(state);
-        if let Err(error) = self.request_tx.send(request) {
-            self.set_generic_failed(handle, std::sync::Arc::new(anyhow::anyhow!(error)));
-        }
-        handle
+    pub(super) fn load_binary_root(&self, path: &str) -> BinaryAsset {
+        BinaryAsset::from_handle(self.load_custom_root::<BinaryAssetData>(path))
     }
 
     pub(super) fn resolve_builtin_dependency_on_owner(
@@ -527,39 +491,7 @@ impl LoadDependencyRequester for AssetLoadShared {
         output_name: &'static str,
     ) -> Result<GenericHandleKey> {
         let path = resolve_asset_path(parent_path, path)?;
-        let loader = self
-            .registry
-            .loader_for_type(&path, output_type, output_name)?;
-        let mut state = self.state.lock().expect("asset load state poisoned");
-        let path_key = (path.clone(), output_type);
-        if let Some(key) = state.generic_by_path.get(&path_key) {
-            if self.contains_generic_key(*key) {
-                return Ok(*key);
-            }
-            state.generic_by_path.remove(&path_key);
-        }
-        let id = Self::next_id(&mut state);
-        let key = self.insert_generic_loading(output_type);
-        state.generic_by_path.insert(path_key, key);
-        state.generic_by_request.insert(
-            id,
-            GenericRequest {
-                key,
-                type_id: output_type,
-            },
-        );
-        let request = LoadRequest {
-            id,
-            path,
-            kind: AssetKind::Custom,
-            asset_type: output_type,
-            asset_type_name: output_name,
-            route: LoaderRoute::Custom,
-            loader: Some(loader),
-        };
-        drop(state);
-        self.request_tx.send(request)?;
-        Ok(key)
+        Ok(self.reserve_generic_type(&path, output_type, output_name))
     }
 
     fn load_image_dependency(&self, parent_path: &str, path: AssetPath) -> Result<Image> {
@@ -608,14 +540,6 @@ impl AssetLoadShared {
         generic_assets::with_store_mut(&self.generic_store, |store| {
             store.set_ready_erased(key, value);
         });
-    }
-
-    pub(super) fn set_generic_failed<T: Asset>(
-        &self,
-        handle: Handle<T>,
-        error: std::sync::Arc<anyhow::Error>,
-    ) {
-        generic_assets::set_failed(&self.generic_store, handle, error);
     }
 
     pub(super) fn set_generic_failed_key(

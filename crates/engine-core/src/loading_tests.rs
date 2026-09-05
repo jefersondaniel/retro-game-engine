@@ -1,5 +1,7 @@
 //! Focused tests for generic assets and custom loader dispatch.
 
+mod defaults;
+
 use std::{io::Read, thread};
 
 use crate::{
@@ -98,7 +100,7 @@ fn built_in_loads_are_deduplicated_by_path_and_kind() {
 }
 
 #[test]
-fn built_in_loads_with_same_path_are_distinct_by_kind() {
+fn built_in_loader_selection_is_sensitive_to_output_type() {
     let mut assets = test_assets();
     let channels = assets.load_channels().expect("channels");
     let _image = assets.load_image("shared.ttf");
@@ -106,10 +108,11 @@ fn built_in_loads_with_same_path_are_distinct_by_kind() {
     let _font = assets.load_ttf("shared.ttf");
 
     let requests = channels.requests.try_iter().collect::<Vec<_>>();
-    assert_eq!(requests.len(), 3);
-    assert_eq!(requests[0].kind, AssetKind::Image);
-    assert_eq!(requests[1].kind, AssetKind::Sound);
-    assert_eq!(requests[2].kind, AssetKind::Font);
+    // Only TTF's output type is registered for this extension. The other
+    // helpers reserve failed handles without submitting unresolvable work.
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].kind, AssetKind::Font);
+    assert_eq!(assets.built_in_request_counts(), (0, 0, 1));
 }
 
 #[test]
@@ -198,7 +201,7 @@ fn invalid_png_completion_marks_image_failed() {
 }
 
 #[test]
-fn unsupported_font_completion_marks_font_failed() {
+fn missing_font_loader_marks_font_failed_without_enqueueing() {
     let mut runtime = host::RuntimeBuilder::new().expect("test runtime");
     let mut assets = runtime.take_assets().expect("test assets");
     let renderer = runtime
@@ -206,17 +209,13 @@ fn unsupported_font_completion_marks_font_failed() {
         .expect("test renderer");
     let channels = assets.load_channels().expect("channels");
     let font = assets.load_ttf("bad.otf");
-    let request = channels.requests.recv().expect("request");
-    channels
-        .completions
-        .send(decode_load_request(&request, b"not a ttf".to_vec()))
-        .expect("completion");
+    assert!(channels.requests.try_recv().is_err());
     assets.prepare().expect("prepare");
     assert!(renderer
         .font_error(font)
         .expect("font lookup")
         .expect("font should be failed")
-        .contains("unsupported font format"));
+        .contains("no loader registered"));
 }
 
 #[test]

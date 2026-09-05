@@ -21,23 +21,7 @@ pub fn decode_load_request_with_deps(
     bytes: Vec<u8>,
     deps: LoadDeps,
 ) -> CompletedLoad {
-    let result = match request.kind {
-        AssetKind::Image => decode_image_data(&request.path, &bytes).map(LoadedAsset::Image),
-        AssetKind::Sound => decode_sound_data(&request.path, bytes).map(LoadedAsset::Sound),
-        AssetKind::Font => decode_font_data(&request.path, bytes).map(LoadedAsset::Font),
-        AssetKind::Binary => Ok(LoadedAsset::Binary(BinaryAssetData::new(bytes))),
-        AssetKind::Custom => match &request.loader {
-            Some(loader) => loader
-                .load(Box::new(std::io::Cursor::new(bytes)), &deps)
-                .map(|value| LoadedAsset::Custom {
-                    type_id: loader.output_type(),
-                    value,
-                }),
-            None => Err(anyhow::anyhow!(
-                "custom load request has no selected loader"
-            )),
-        },
-    };
+    let result = decode_selected(request, bytes, &deps);
 
     match result {
         Ok(asset) => CompletedLoad {
@@ -46,6 +30,44 @@ pub fn decode_load_request_with_deps(
         },
         Err(error) => CompletedLoad::failed_error(request, error),
     }
+}
+
+fn decode_selected(request: &LoadRequest, bytes: Vec<u8>, deps: &LoadDeps) -> Result<LoadedAsset> {
+    // Requests constructed by hosts may omit selection; resolve through the same
+    // defaults rather than maintaining a second extension-dispatch policy.
+    let fallback;
+    let loader = match &request.loader {
+        Some(loader) => loader,
+        None => {
+            fallback = super::DecoderRegistry::default().loader_for_type(
+                &request.path,
+                request.asset_type,
+                request.asset_type_name,
+            )?;
+            &fallback
+        }
+    };
+    let value = loader.load_bytes(bytes, deps)?;
+    Ok(match request.kind {
+        AssetKind::Custom => LoadedAsset::Custom {
+            type_id: loader.output_type(),
+            value,
+        },
+        AssetKind::Image => LoadedAsset::Image(*value.downcast::<ImageData>().map_err(|_| {
+            anyhow::anyhow!("selected image loader returned the wrong payload type")
+        })?),
+        AssetKind::Sound => LoadedAsset::Sound(*value.downcast::<SoundData>().map_err(|_| {
+            anyhow::anyhow!("selected sound loader returned the wrong payload type")
+        })?),
+        AssetKind::Font => LoadedAsset::Font(*value.downcast::<TtfFontData>().map_err(|_| {
+            anyhow::anyhow!("selected font loader returned the wrong payload type")
+        })?),
+        AssetKind::Binary => {
+            LoadedAsset::Binary(*value.downcast::<BinaryAssetData>().map_err(|_| {
+                anyhow::anyhow!("selected binary loader returned the wrong payload type")
+            })?)
+        }
+    })
 }
 
 pub fn decode_image_data(path: &str, bytes: &[u8]) -> Result<ImageData> {

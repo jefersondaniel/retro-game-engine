@@ -1,6 +1,6 @@
 //! Custom loader trait objects and extension/type dispatch registry.
 //!
-//! This module owns only game/plugin supplied loaders: type erasure,
+//! This module owns built-in and game/plugin supplied loaders: type erasure,
 //! `(extension, output TypeId)` duplicate checks, and lookup for request
 //! construction. It does not fetch bytes, normalize asset paths, or settle
 //! completions into asset stores.
@@ -9,7 +9,7 @@ use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use super::{LoadDeps, StreamPayload};
+use super::{LoadDeps, LoaderRoute, StreamPayload};
 use crate::{Asset, Result};
 
 pub trait Loader: Send + Sync + 'static {
@@ -44,6 +44,8 @@ pub struct BoxedLoader {
     output_name: &'static str,
     loader_name: &'static str,
     extensions: &'static [&'static str],
+    route: LoaderRoute,
+    decode_bytes: Option<super::defaults::ByteDecoder>,
 }
 
 impl BoxedLoader {
@@ -55,6 +57,28 @@ impl BoxedLoader {
             output_name: std::any::type_name::<L::Output>(),
             loader_name: std::any::type_name::<L>(),
             extensions,
+            route: LoaderRoute::Custom,
+            decode_bytes: None,
+        }
+    }
+
+    pub(super) fn built_in<L: Loader>(
+        loader: L,
+        route: LoaderRoute,
+        decode_bytes: super::defaults::ByteDecoder,
+    ) -> Self {
+        Self {
+            route,
+            decode_bytes: Some(decode_bytes),
+            ..Self::new(loader)
+        }
+    }
+
+    pub(crate) fn route(&self, kind: super::AssetKind) -> LoaderRoute {
+        if self.route == LoaderRoute::BuiltInWasmStreamedMp3 && kind != super::AssetKind::Sound {
+            LoaderRoute::BuiltIn
+        } else {
+            self.route
         }
     }
 
@@ -74,12 +98,17 @@ impl BoxedLoader {
         self.loader_name
     }
 
-    pub(super) fn load(
+    pub(super) fn load_bytes(
         &self,
-        stream: StreamPayload,
+        bytes: Vec<u8>,
         deps: &LoadDeps,
     ) -> Result<Box<dyn Any + Send + Sync>> {
-        self.inner.load_erased(stream, deps)
+        match self.decode_bytes {
+            Some(decode) => decode(&deps.parent_path, bytes),
+            None => self
+                .inner
+                .load_erased(Box::new(std::io::Cursor::new(bytes)), deps),
+        }
     }
 }
 
@@ -93,9 +122,23 @@ impl std::fmt::Debug for BoxedLoader {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct DecoderRegistry {
     loaders: Arc<RwLock<HashMap<LoaderKey, BoxedLoader>>>,
+}
+
+impl Default for DecoderRegistry {
+    fn default() -> Self {
+        let registry = Self {
+            loaders: Arc::new(RwLock::new(HashMap::new())),
+        };
+        for loader in super::defaults::loaders() {
+            registry
+                .register_boxed(loader)
+                .expect("built-in loader keys are distinct");
+        }
+        registry
+    }
 }
 
 impl DecoderRegistry {
@@ -132,7 +175,7 @@ impl DecoderRegistry {
         output_type: TypeId,
         output_name: &'static str,
     ) -> Result<BoxedLoader> {
-        let extension = path_extension(path)?;
+        let extension = path_extension(path).unwrap_or_default();
         let loaders = self.loaders.read().expect("decoder registry poisoned");
         loaders
             .get(&LoaderKey {
@@ -140,6 +183,10 @@ impl DecoderRegistry {
                 output_type,
             })
             .cloned()
+            .or_else(|| {
+                (output_type == TypeId::of::<crate::BinaryAssetData>())
+                    .then(super::defaults::binary_loader)
+            })
             .ok_or_else(|| {
                 MissingLoader {
                     path: path.to_string(),
