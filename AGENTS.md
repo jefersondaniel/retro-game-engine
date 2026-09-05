@@ -4,7 +4,23 @@ This file is the workflow contract for `retro-game-engine`. Any coding assistant
 
 ## Purpose
 
-We split large changes into a tree of plans before writing code. Every plan is a markdown file under `spec/plans/`. Decisions that are expensive to reverse (scope, public API, dependencies, on-disk formats, cross-cutting invariants) are gated through the user with the available user-question capability; reversible decisions live in the plan body and are reviewed before implementation.
+We split large changes into a tree of plans before writing code. Every plan is a markdown file under `spec/plans/`. Decisions that are expensive to reverse (scope, public API, dependencies, on-disk formats, cross-cutting invariants) are recorded explicitly with their rationale; reversible decisions live in the plan body and are reviewed before implementation.
+
+## Decision Authority
+
+The user has delegated plan decisions to the main assistant: **do not gate plan
+decisions; choose wisely**. Explore alternatives, review the plan, select the
+best-supported choice, and record its rationale before implementing. Do not ask
+for confirmation merely because a decision is expensive to reverse. Ask only
+for genuinely missing user information that cannot be established from context.
+
+This instruction supersedes user-approval requirements in older plans, planning
+templates, skills, and references to Phase 4 below. It does not remove planning,
+review, verification, or the requirement to keep specifications consistent. A
+change to an established decision must name the conflict and deliberately update
+the relevant plan/specification; constitutional amendments remain explicit
+documented amendments. This delegation concerns plan decisions, not unrelated
+external publication or destructive operations.
 
 The engine itself is a generic 2D Rust framework that compiles to four host targets — native, mobile, wasm, and libretro — with a single `Game` impl per project. Six repository-wide artifacts anchor every plan:
 
@@ -154,7 +170,7 @@ Execute these in order for the full planning path. The main assistant owns the w
 1. **Explore** — map alternatives for each anticipated locked decision. This phase is read-only. Use fast repository discovery first; use a separate task or subagent when the search is broad enough to benefit from an isolated context. Parallelize independent research. Always check `spec/constitution.md`, `spec/roadmap.md`, `spec/backlog.md`, `spec/patterns/`, `spec/references/README.md`, and `spec/references/game-engine-guide.md` before going to the web. When the plan touches engine architecture, public API, host-runner behavior, renderer/audio/loading internals, examples infrastructure, or another area where existing engines can provide useful precedent, run an external engine reference research pass before drafting. That pass consults existing `spec/references/` first, then may clone or reuse upstream repositories such as Godot, macroquad, miniquad, quad-snd, or Bevy under `/tmp/opencode/retro-game-engine-references/`; its output must cite upstream commits and concrete source paths, include relevant naming/API ergonomics patterns, and remains advisory rather than authoritative.
 2. **Draft** — write the draft to `spec/plans/` using the brief plus exploration results, including external engine reference research when it was run. `locked_decisions` is populated; the decision table is `TBD`. Use the next free id by scanning sibling plan files. If the plan consumes or supersedes a backlog item, cite it in the context or proposed approach. If the plan intentionally defers meaningful work, name the expected backlog entry in `Out of scope` or the proposed approach so review can validate it.
 3. **Review** — critique the draft before gating. Always run a general review against this workflow, the constitution, the guide, the backlog, and applicable patterns. Always run a clean-code review before gating: for code-neutral plans it may explicitly return no code impact after checking scope; for plans that add or materially change Rust source, it must inspect the affected files and nearby modules for organization, readability, testability, module boundaries, and cheap refactor opportunities that should be folded into the plan. If `layer` is `framework` or `host-runner`, also run platform-portability and performance review passes: portability checks native, mobile, wasm, and libretro impact; performance checks frame-time, memory, batching, loading, audio, and GPU risks. Run developer-ergonomics review for every plan that changes public APIs, game-facing types, examples, guide snippets, or common authoring patterns; this is expected for most `framework` and `helper` plans. Run the performance review for `helper` plans too when the helper is on a hot path or affects retained resources, asset processing, rendering, audio, or examples intended for performance-sensitive teaching. Review may be done inline by the main assistant or delegated to read-only tasks; blocking fixes are applied by the main assistant. The review must validate backlog handling: relevant existing entries are cited, implemented/superseded entries are planned for update, and newly deferred meaningful work has a proposed backlog entry.
-4. **Gate** — for each entry in `locked_decisions`, ask the user with concrete options drawn from the exploration and review. Update the plan's decision table with the user's pick + one-line rationale.
+4. **Decide** — for each entry in `locked_decisions`, the main assistant selects an option supported by exploration and review, then records the choice and one-line rationale. Proceed under the user's delegated decision authority; no confirmation exchange is required.
 5. **Implement** — for each leaf plan (no children), implement the approved plan directly or delegate implementation to an available coding task. For a plan with children, this phase delegates: each child runs the full workflow (phases 0-6) of its own. The parent itself is never directly implemented — its `Status` section is populated after all children merge. Before final verification, update `spec/backlog.md` for any backlog item this implementation completes, narrows, supersedes, or creates through intentional deferral.
 
 6. **Post-implementation review** — before reporting completion for any non-trivial planned implementation, the main assistant audits the final diff against the approved plan and runs the role-specific final reviews that match the plan's layer and impact. This phase is mandatory even when implementation was delegated. It has three required outputs held in the main assistant's context and summarized to the user:

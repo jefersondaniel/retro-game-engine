@@ -29,8 +29,9 @@ the implemented region query is `Renderer::atlas_region_status`.
 Plan `0031` already approves complete implemented-feature coverage, Zola,
 blocking docs checks, and a separate manual gallery/deployment build. It locks
 the public roots to `/quick-start`, `/concepts`, `/examples`, and `/advanced`.
-This draft does not silently change that decision or add a toolchain. Phase 4
-must choose the architecture and reference-generation strategy first.
+The user subsequently delegated all plan decisions to the main assistant. The
+choices below deliberately extend that URL decision and introduce docs-only
+extraction tooling; they do not change engine toolchains or runtime contracts.
 
 Reference anchors: constitution §§2–8; guide §1 (lifecycle, ownership, loading,
 audio), §§3.1–3.12 (tasks), §6 (API groups), and Appendix B (host authors).
@@ -73,11 +74,11 @@ inventory for generating custom Zola member tables. These are distinct options.
 
 | # | Decision | Choice | Rationale |
 |---|---|---|---|
-| 1 | Public information architecture: add `/tutorials` and `/reference`, or nest them under `/quick-start` and `/concepts`? | TBD | — |
-| 2 | Reference presentation and tooling: custom Zola tables from pinned docs-only rustdoc JSON, or stable rustdoc member pages? | TBD | — |
-| 3 | Reference completeness: all implemented game-facing constructs/members, separate classification for host APIs, upstream links for dependency APIs? | TBD | — |
+| 1 | Public information architecture: add `/tutorials` and `/reference`, or nest them under `/quick-start` and `/concepts`? | Add `/tutorials` and `/reference`; preserve existing routes | Separate learning by task from lookup by construct, using the user's delegated decision authority. |
+| 2 | Reference presentation and tooling: custom Zola tables from pinned docs-only rustdoc JSON, or stable rustdoc member pages? | Integrated Zola tables from pinned docs-only rustdoc JSON | Meets the requested complete, readable tables while deriving signatures from compiler output; engine builds remain stable Rust. |
+| 3 | Reference completeness: all implemented game-facing constructs/members, separate classification for host APIs, upstream links for dependency APIs? | Complete game-facing coverage with explicit host/dependency classifications | Covers what game authors can use, including non-prelude types, without presenting host plumbing as game setup. |
 
-### Concrete options for gating
+### Alternatives considered
 
 1. **Recommend separate `/tutorials/` and `/reference/` sections.** Readers can
    choose learning by task or lookup by name directly. Preserve all existing
@@ -105,9 +106,9 @@ inventory for generating custom Zola member tables. These are distinct options.
 
 ## Proposed Approach
 
-This is a parent plan. After gating, draft and review three leaf plans using the
-chosen options; this parent itself is not implemented. Paths below show the
-recommended separate-section option and must be adjusted if nested roots win.
+This is a parent plan. Draft and review three leaf plans using the selected
+options; this parent itself is not implemented. The decision table supersedes
+the earlier alternative discussion wherever that discussion remains conditional.
 
 ### Reading paths and intermediate tutorials
 
@@ -293,14 +294,14 @@ need. Preserve the current advanced host guide and existing public URLs.
 
 ## Child Plans
 
-Create these after parent gating; each runs phases 0–6 and uses the chosen
-reference strategy. They are intended scopes, not approved child implementations.
+Each child runs phases 0–6 under the delegated decision policy and uses the
+selected reference strategy.
 
-- `0035.01` — Reference generation, coverage inventory, checked-snippet pipeline,
+- [`0035.01-reference-generation.md`](0035.01-reference-generation.md) — Reference generation, coverage inventory, checked-snippet pipeline,
   fixture tests, CI integration and static artifact packaging.
-- `0035.02` — Overview, navigation, intermediate tutorials and responsive page
+- [`0035.02-learning-experience.md`](0035.02-learning-experience.md) — Overview, navigation, intermediate tutorials and responsive page
   templates, using the pipeline and existing platform-neutral example sources.
-- `0035.03` — Complete construct prose/member descriptions, owner-operation
+- [`0035.03-construct-documentation.md`](0035.03-construct-documentation.md) — Complete construct prose/member descriptions, owner-operation
   mappings, semantic audit, links, coverage completion and backlog updates.
 
 The first child validates representative `Game`, sprite, audio and enum cases;

@@ -25,12 +25,18 @@ Consult those plans and the code before proposing the same work again.
    transport, GPU failure reporting and developer-facing guidance. Use PR
    threads as the issue/fix registry and re-review after fixes. Require concrete
    regression evidence and keep deterministic engine tests in PR CI.
-2. **Shape the remaining platform plans.** Once prerequisite blockers are
+2. **Make the documentation useful for learning and lookup.** Plan `0035`
+   connects introductory concepts and progressive tutorials to a complete
+   game-facing construct reference. Each construct page must introduce its
+   purpose and usage before the compiler-derived member tables and detailed
+   descriptions. Finish and verify the reading experience before returning to
+   the remaining platform implementations.
+3. **Shape the remaining platform plans.** Once prerequisite blockers are
    closed, choose mobile or libretro through the planning workflow. Preserve the
    shared Game contract while deciding each host's context/lifecycle, asset I/O,
    frame/audio scheduling, controls and packaging. No platform-specific game
    examples or silent changes to the approved framework contract.
-3. **Evaluate shared implementation before copying it.** Consult the backlog's
+4. **Evaluate shared implementation before copying it.** Consult the backlog's
    Host Conformance and Shared Execution Internals entry. Reuse tested pure
    behavior where it improves the next host; do not require a speculative broad
    backend rewrite before a concrete platform plan establishes the need.

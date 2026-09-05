@@ -5,7 +5,7 @@ title: Short imperative title
 layer: framework      # framework | host-runner | helper
 locked_decisions:
   - "Restate each locked decision as a short question or assertion"
-  - "One entry per user question the main assistant must ask in Phase 4"
+  - "One entry per consequential choice the main assistant records in Phase 4"
 ---
 
 # {{title}}
@@ -21,7 +21,7 @@ Why this plan exists. The problem or need it addresses, what prompted it, the in
 | 1 | (mirror first entry from frontmatter `locked_decisions`) | TBD | — |
 | 2 | (mirror second entry) | TBD | — |
 
-Draft plans leave `Choice` as `TBD` and `Rationale` as `—`. Phase 4 (Gate) fills them in with the user's pick + one-line reason.
+Draft plans leave `Choice` as `TBD` and `Rationale` as `—`. Phase 4 (Decide) fills them in with the main assistant's selected option and one-line reason under the user's delegated decision authority in `AGENTS.md`.
 
 For amendments to `spec/constitution.md`, prefix the Decision text with `[amendment]` (e.g. `[amendment] Replace anyhow with eyre`). The tag is what authorizes implementation to edit the constitution as Step 0.
 

@@ -1,7 +1,8 @@
 # Documentation Site
 
 The public documentation is a Zola site. Public content lives under the approved
-roots only: `/quick-start`, `/concepts`, `/examples`, and `/advanced`.
+roots: `/quick-start`, `/concepts`, `/examples`, `/advanced`, `/tutorials`, and
+`/reference`. Plan `0035` adds the last two while preserving existing routes.
 
 Useful commands:
 

@@ -201,11 +201,19 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Docs Gallery and Example Metadata Generator
 
-- Status: Planned in 0031
+- Status: Initial implementation present in PR #1 through 0031; learning paths and complete construct reference in progress under 0035
 - Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md)
 - Deferred because: Early examples are maintained manually while the wasm shell and example metadata shape are still stabilizing.
 - Revisit when: Example count grows enough that manual `examples/README.md` updates become error-prone.
-- Notes: Plan [`0031-online-documentation-site.md`](plans/0031-online-documentation-site.md) owns the complete first public docs release, including Zola docs, Cloudflare Workers deployment, metadata-driven examples/docs generation, runnable wasm gallery artifacts outside source control, and blocking synchronization checks. Use `spec/references/bevy-examples.md` before planning docs/example infrastructure.
+- Notes: Plan [`0031-online-documentation-site.md`](plans/0031-online-documentation-site.md) owns the initial Zola site, Cloudflare Workers deployment, metadata-driven examples/docs generation, runnable wasm gallery artifacts outside source control, and blocking synchronization checks. [`0035-learning-paths-and-construct-reference.md`](plans/0035-learning-paths-and-construct-reference.md) extends this with progressive tutorials and complete game-facing member coverage: authored introductions and examples remain on the same pages as compiler-derived tables and detailed explanations. Use `spec/references/bevy-examples.md` before planning docs/example infrastructure.
+
+### Complete Host-Author API Reference
+
+- Status: Open
+- Source: [`0035-learning-paths-and-construct-reference.md`](plans/0035-learning-paths-and-construct-reference.md), decision 3
+- Deferred because: The current documentation work prioritizes game authors; host exports are explicitly classified and linked to the existing advanced host guide rather than presented as required game setup.
+- Revisit when: Mobile/libretro host implementation or external custom-host authors need exhaustive backend, transport, and extraction member explanations.
+- Notes: Preserve the existing guide Appendix B and advanced host integration page. Do not hide mixed-purpose game methods by classifying their whole owning type as host-only.
 
 ### Host Conformance and Shared Execution Internals
 
