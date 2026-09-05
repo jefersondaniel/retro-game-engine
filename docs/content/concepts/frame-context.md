@@ -86,6 +86,10 @@ reporting, and graphics reset. They express intent; a host may apply them
 differently or be unable to honor them. In particular, an output-size request is
 not a replacement for changing the renderer's logical viewport.
 
+Emit host requests from `frame` or `on_graphics_reset`. Requests made during
+`new` are not supported. Set initial options through `Game::config()` and return
+an error from `new` if startup cannot proceed.
+
 **Next:** [Host Targets](/concepts/host-targets/) explains which runtime owns
 these services on each platform. [Input](/concepts/input/) then shows how the
 immutable snapshot is declared and read.

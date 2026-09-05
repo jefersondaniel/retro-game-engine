@@ -21,6 +21,7 @@ The subsystem owner controls lifetime explicitly:
 | Resource | Release operation |
 |---|---|
 | Generic custom asset | `Assets::unload(handle)` |
+| Binary asset | `Assets::unload_binary(asset)` |
 | Image / indexed image | `Renderer::unload_image` / `unload_indexed_image` |
 | Palette variant | `Renderer::destroy_palette_variant` |
 | Atlas / region | `Renderer::destroy_atlas` / `destroy_atlas_region` |

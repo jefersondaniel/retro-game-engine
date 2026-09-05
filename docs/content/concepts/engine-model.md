@@ -3,6 +3,52 @@ title = "Engine Model"
 weight = 5
 +++
 
+## A Game Is State That Changes Over Time
+
+Imagine a player walking across the screen. Your game stores the player's
+position, decides whether a wall blocks movement, and chooses the animation
+frame. The engine displays a sprite at the position you supply and plays sounds
+when you ask it to.
+
+That division is enough to begin. You do not need to build an entity system,
+scene manager, or asset pipeline before drawing your first sprite. This page
+introduces the terms you will meet in the rest of the documentation.
+
+## The Main Pieces
+
+| Construct | Why you use it | Where to learn more |
+|---|---|---|
+| `Game` | Store your game state and implement startup and frame logic. | [Game lifecycle](/concepts/game-lifecycle/) |
+| `FrameContext` | Access this frame's input, elapsed time, and engine services. | [FrameContext](/concepts/frame-context/) |
+| `Assets` | Request files without waiting for them inside your frame callback. | [Assets and loading](/concepts/assets-loading/) |
+| `Renderer` | Create and update sprites, layers, meshes, and text. | [Layers and transforms](/concepts/layers-transforms/) |
+| `Audio` | Play sounds and control individual playbacks or groups. | [Audio](/concepts/audio/) |
+| Input snapshots | Read the controls sampled for the current frame. | [Input](/concepts/input/) |
+
+You receive these services through the context passed to `Game::new` and
+`Game::frame`. Ordinary game code does not construct a renderer or open an audio
+device. The **host runner** connects the same game code to a desktop window,
+browser canvas, or another platform.
+
+## Vocabulary You Will See
+
+| Term | Meaning | Example |
+|---|---|---|
+| Asset | Content used by the game, such as an image, font, or sound. | A player's spritesheet. |
+| Handle | A small key referring to a resource stored by the engine. Copying the key does not copy the resource. | `Image`, `Sound`, `Font`. |
+| Retained item | Something the renderer remembers between frames until you change or destroy it. | A sprite identified by `ItemId`. |
+| Owner | The subsystem responsible for a resource's operations and lifetime. | Query or unload a sound through `Audio`. |
+| Initialization | Values used when creating an item. | `SpriteInit` supplies a layer and an initial position. |
+| Mutation | A patch changing selected properties of an existing item. | `SpriteMutation` moves a sprite while keeping its other properties. |
+| Logical coordinates | The game's coordinate space, independent of the physical window size. | A 320 × 180 game can be displayed in a larger window. |
+| Ready | The owner has finished preparing the resource for use. | An image has been decoded and installed into renderer-owned state. |
+
+A handle can exist before its resource is ready. For example, a sprite created
+from a loading image remains invisible until the image becomes available. A
+handle can also become **stale** after explicit release. Keeping another copy
+does not keep the resource alive; [resource lifetime](/concepts/resource-lifetime/)
+explains how to manage that deliberately.
+
 ## Start With Three Owners
 
 A game built with this framework has three cooperating layers. Your `Game` type
