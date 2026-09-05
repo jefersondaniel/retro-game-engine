@@ -37,7 +37,20 @@ case "$use_xvfb" in
         ;;
 esac
 
-run_step() {
+run_build_step() {
+    local name="$1"
+    local log="$2"
+    shift 2
+
+    echo "== $name =="
+    "$@" >"$log" 2>&1
+    local status=$?
+    cat "$log"
+    echo
+    return "$status"
+}
+
+run_runtime_step() {
     local name="$1"
     local log="$2"
     shift 2
@@ -52,6 +65,110 @@ run_step() {
     cat "$log"
     echo
     return "$status"
+}
+
+# Read Cargo's compiler-artifact JSON structurally: diagnostics can contain the
+# same field names, and dependencies can have targets with the requested name.
+# Cargo serializes non-ASCII paths directly; reject unsupported JSON escapes
+# rather than executing a path that was decoded incorrectly.
+extract_artifact() {
+    local log="$1" target="$2" kind="$3"
+    awk -v manifest="$repo_root/crates/engine-native/Cargo.toml" \
+        -v wanted_target="$target" -v wanted_kind="$kind" '
+        function quoted(    c, out) {
+            out = ""
+            while (++pos <= length($0)) {
+                c = substr($0, pos, 1)
+                if (c == "\"") return out
+                if (c == "\\") {
+                    c = substr($0, ++pos, 1)
+                    if (c == "n") c = "\n"
+                    else if (c == "r") c = "\r"
+                    else if (c == "t") c = "\t"
+                    else if (c != "\\" && c != "\"" && c != "/") invalid = 1
+                }
+                out = out c
+            }
+            invalid = 1
+            return out
+        }
+        function value(path,    c, key, item, start) {
+            while (substr($0, pos, 1) ~ /[[:space:]]/) pos++
+            c = substr($0, pos, 1)
+            if (c == "{") {
+                pos++
+                while (pos <= length($0)) {
+                    while (substr($0, pos, 1) ~ /[[:space:],]/) pos++
+                    if (substr($0, pos, 1) == "}") { pos++; return }
+                    if (substr($0, pos, 1) != "\"") { invalid = 1; return }
+                    key = quoted(); pos++
+                    while (substr($0, pos, 1) ~ /[[:space:]]/) pos++
+                    if (substr($0, pos++, 1) != ":") { invalid = 1; return }
+                    value(path "." key)
+                    if (invalid) return
+                }
+            } else if (c == "[") {
+                pos++; item = 0
+                while (pos <= length($0)) {
+                    while (substr($0, pos, 1) ~ /[[:space:],]/) pos++
+                    if (substr($0, pos, 1) == "]") { pos++; return }
+                    value(path "." item++)
+                    if (invalid) return
+                }
+            } else if (c == "\"") {
+                fields[path] = quoted(); pos++
+            } else {
+                start = pos
+                while (pos <= length($0) && substr($0, pos, 1) !~ /[[:space:],}\]]/) pos++
+                if (pos == start) { invalid = 1; return }
+                fields[path] = substr($0, start, pos - start)
+            }
+        }
+        /^\{/ {
+            delete fields
+            pos = 1; invalid = 0
+            value("")
+            if (!invalid && fields[".reason"] == "compiler-artifact" &&
+                fields[".manifest_path"] == manifest &&
+                fields[".target.name"] == wanted_target &&
+                fields[".target.kind.0"] == wanted_kind &&
+                (wanted_kind != "lib" || fields[".profile.test"] == "true") &&
+                fields[".executable"] != "" && fields[".executable"] != "null") {
+                artifact = fields[".executable"]
+                matches++
+            }
+        }
+        END {
+            if (matches == 1) print artifact
+            else exit 1
+        }
+    ' "$log"
+}
+
+build_artifact() {
+    local target="$1" kind="$2" log="$3"
+    shift 3
+    if ! run_build_step "build native smoke: $target" "$log" "$@"; then
+        return 1
+    fi
+    if ! built_artifact="$(extract_artifact "$log" "$target" "$kind")" || \
+        [[ ! -x "$built_artifact" ]]; then
+        echo "Expected exactly one executable Cargo artifact for engine-native $kind $target." | tee -a "$log"
+        return 1
+    fi
+}
+
+run_native_example() {
+    local name="$1" log="$2" target="$3"
+    shift 3
+    example_build_failed=0
+    if ! build_artifact "$target" example "$log.build" \
+        "$cargo_bin" build -p engine-native --features smoke --example "$target" --message-format=json; then
+        printf 'native smoke example build or artifact selection failed; see %s\n' "$log.build" >"$log"
+        example_build_failed=1
+        return 1
+    fi
+    run_runtime_step "$name" "$log" "$@" "$built_artifact"
 }
 
 record_result() {
@@ -117,6 +234,12 @@ record_visual_result() {
     elif (( command_status == 0 )); then
         record_result "$surface" "failed" "visual capture file missing or empty: $capture" "$log"
         failed=1
+    elif (( example_build_failed )); then
+        record_result "$surface" "failed" "native smoke example build or artifact selection failed" "$log.build"
+        failed=1
+    elif (( command_status == 124 )); then
+        record_result "$surface" "failed" "runtime timed out after $timeout_duration" "$log"
+        failed=1
     elif display_unavailable "$log"; then
         record_result "$surface" "not_available" "display unavailable" "$log"
         unavailable=1
@@ -133,7 +256,7 @@ example_count=0
 while IFS= read -r package; do
     (( example_count += 1 ))
     example_log="$log_dir/check_${package}.log"
-    run_step \
+    run_build_step \
         "native launcher check: $package" \
         "$example_log" \
         "$cargo_bin" check -p "$package" --features native
@@ -152,19 +275,34 @@ if (( example_count == 0 )); then
     failed=1
 fi
 
+test_build_log="$log_dir/native_test_build.log"
+test_artifact=""
+if build_artifact engine_native lib "$test_build_log" \
+    "$cargo_bin" test -p engine-native --features smoke --lib --no-run --message-format=json; then
+    test_artifact="$built_artifact"
+fi
+
 run_native_test_filter() {
     local surface="$1"
     local detail="$2"
     local filter="$3"
     local log="$4"
 
-    run_step \
+    if [[ -z "$test_artifact" ]]; then
+        record_result "$surface" "failed" "native smoke test build or artifact selection failed" "$test_build_log"
+        failed=1
+        return
+    fi
+    run_runtime_step \
         "$surface" \
         "$log" \
-        "$cargo_bin" test -p engine-native --features smoke "$filter"
+        "$test_artifact" "$filter"
     local test_status=$?
     if (( test_status == 0 )); then
         record_result "$surface" "checked" "$detail" "$log"
+    elif (( test_status == 124 )); then
+        record_result "$surface" "failed" "runtime timed out after $timeout_duration" "$log"
+        failed=1
     else
         record_result "$surface" "failed" "$detail failed" "$log"
         failed=1
@@ -189,127 +327,109 @@ run_native_test_filter \
     "runtime" \
     "$log_dir/runtime_checks.log"
 
-audio_bridge_log="$log_dir/audio_fake_callback_bridge.log"
-run_step \
-    "native audio fake callback bridge check" \
-    "$audio_bridge_log" \
-    "$cargo_bin" test -p engine-native --features smoke \
-    backend_fill_reaches_fake_output_callback_with_non_zero_samples
-audio_bridge_status=$?
-if (( audio_bridge_status == 0 )); then
-    record_result "audio:fake-callback-bridge" "checked" "generated PCM reaches deterministic fake output callback bridge" "$audio_bridge_log"
-else
-    record_result "audio:fake-callback-bridge" "failed" "generated PCM fake callback bridge check failed" "$audio_bridge_log"
-    failed=1
-fi
+run_native_test_filter \
+    "audio:fake-callback-bridge" \
+    "generated PCM reaches deterministic fake output callback bridge" \
+    "backend_fill_reaches_fake_output_callback_with_non_zero_samples" \
+    "$log_dir/audio_fake_callback_bridge.log"
 
-audio_routes_log="$log_dir/audio_fixture_routes.log"
-run_step \
-    "native audio fixture route check" \
-    "$audio_routes_log" \
-    "$cargo_bin" test -p engine-native --features smoke \
-    committed_audio_fixture_routes_install_play_and_reach_fake_output
-audio_routes_status=$?
-if (( audio_routes_status == 0 )); then
-    record_result "audio:fixture-routes" "checked" "WAV/OGG/MP3 fixture routes each install/play through fake output" "$audio_routes_log"
-else
-    record_result "audio:fixture-routes" "failed" "WAV/OGG/MP3 per-route fixture check failed" "$audio_routes_log"
-    failed=1
-fi
+run_native_test_filter \
+    "audio:fixture-routes" \
+    "WAV/OGG/MP3 fixture routes each install/play through fake output" \
+    "committed_audio_fixture_routes_install_play_and_reach_fake_output" \
+    "$log_dir/audio_fixture_routes.log"
 
-shared_audio_log="$log_dir/audio_shared_platform_scene.log"
-run_step \
-    "native shared platform-scene audio controls check" \
-    "$shared_audio_log" \
-    "$cargo_bin" test -p engine-native --features smoke \
-    shared_platform_scene_audio_controls_reach_native_fake_output
-shared_audio_status=$?
-if (( shared_audio_status == 0 )); then
-    record_result "audio:shared-platform-scene-controls" "checked" "shared platform-scene controls reach native fake output" "$shared_audio_log"
-else
-    record_result "audio:shared-platform-scene-controls" "failed" "shared platform-scene native audio control check failed" "$shared_audio_log"
-    failed=1
-fi
+run_native_test_filter \
+    "audio:shared-platform-scene-controls" \
+    "shared platform-scene controls reach native fake output" \
+    "shared_platform_scene_audio_controls_reach_native_fake_output" \
+    "$log_dir/audio_shared_platform_scene.log"
 
 clear_log="$log_dir/clear_color_smoke.log"
 clear_capture="$capture_dir/retro-game-engine-native-smoke.ppm"
 prepare_capture "$clear_capture"
-run_step \
+run_native_example \
     "native clear-color visual capture" \
     "$clear_log" \
+    clear_color_smoke \
     env NATIVE_SMOKE_CAPTURE="$clear_capture" \
-    "${visual_prefix[@]}" \
-    "$cargo_bin" run -p engine-native --features smoke --example clear_color_smoke
+    "${visual_prefix[@]}"
 clear_status=$?
 record_visual_result "visual:clear-color" "$clear_capture" "$clear_log" "$clear_status" "visual capture failed"
 
 textured_log="$log_dir/textured_smoke.log"
 textured_capture="$capture_dir/retro-game-engine-native-textured-smoke.ppm"
 prepare_capture "$textured_capture"
-run_step \
+run_native_example \
     "native textured visual capture" \
     "$textured_log" \
+    textured_smoke \
     env NATIVE_TEXTURED_SMOKE_CAPTURE="$textured_capture" \
-    "${visual_prefix[@]}" \
-    "$cargo_bin" run -p engine-native --features smoke --example textured_smoke
+    "${visual_prefix[@]}"
 textured_status=$?
 record_visual_result "visual:textured" "$textured_capture" "$textured_log" "$textured_status" "visual capture failed"
 
 visual_feature_log="$log_dir/visual_feature_smoke.log"
 visual_feature_capture="$capture_dir/retro-game-engine-native-visual-feature-smoke.ppm"
 prepare_capture "$visual_feature_capture"
-run_step \
+run_native_example \
     "native retained-renderer visual feature capture" \
     "$visual_feature_log" \
+    visual_feature_smoke \
     env NATIVE_VISUAL_FEATURE_SMOKE_CAPTURE="$visual_feature_capture" \
-    "${visual_prefix[@]}" \
-    "$cargo_bin" run -p engine-native --features smoke --example visual_feature_smoke
+    "${visual_prefix[@]}"
 visual_feature_status=$?
 record_visual_result "visual:retained-renderer-features" "$visual_feature_capture" "$visual_feature_log" "$visual_feature_status" "visual feature capture failed"
 
 shared_clear_log="$log_dir/shared_clear_color_smoke.log"
 shared_clear_capture="$capture_dir/retro-game-engine-native-shared-clear-color-smoke.ppm"
 prepare_capture "$shared_clear_capture"
-run_step \
+run_native_example \
     "native shared clear-color example capture" \
     "$shared_clear_log" \
+    shared_clear_color_smoke \
     env NATIVE_SHARED_CLEAR_COLOR_SMOKE_CAPTURE="$shared_clear_capture" \
-    "${visual_prefix[@]}" \
-    "$cargo_bin" run -p engine-native --features smoke --example shared_clear_color_smoke
+    "${visual_prefix[@]}"
 shared_clear_status=$?
 record_visual_result "visual:shared-clear-color-example" "$shared_clear_capture" "$shared_clear_log" "$shared_clear_status" "shared clear-color example capture failed"
 
 shared_mesh_log="$log_dir/shared_mesh_basics_smoke.log"
 shared_mesh_capture="$capture_dir/retro-game-engine-native-shared-mesh-basics-smoke.ppm"
 prepare_capture "$shared_mesh_capture"
-run_step \
+run_native_example \
     "native shared mesh-basics example capture" \
     "$shared_mesh_log" \
+    shared_mesh_basics_smoke \
     env NATIVE_SHARED_MESH_BASICS_SMOKE_CAPTURE="$shared_mesh_capture" \
-    "${visual_prefix[@]}" \
-    "$cargo_bin" run -p engine-native --features smoke --example shared_mesh_basics_smoke
+    "${visual_prefix[@]}"
 shared_mesh_status=$?
 record_visual_result "visual:shared-mesh-basics-example" "$shared_mesh_capture" "$shared_mesh_log" "$shared_mesh_status" "shared mesh-basics example capture failed"
 
 shared_platform_log="$log_dir/shared_platform_scene_smoke.log"
 shared_platform_capture="$capture_dir/retro-game-engine-native-shared-platform-scene-smoke.ppm"
 prepare_capture "$shared_platform_capture"
-run_step \
+run_native_example \
     "native shared platform-scene example capture" \
     "$shared_platform_log" \
+    shared_platform_scene_smoke \
     env NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE="$shared_platform_capture" \
-    "${visual_prefix[@]}" \
-    "$cargo_bin" run -p engine-native --features smoke --example shared_platform_scene_smoke
+    "${visual_prefix[@]}"
 shared_platform_status=$?
 record_visual_result "visual:shared-platform-scene-example" "$shared_platform_capture" "$shared_platform_log" "$shared_platform_status" "shared platform-scene example capture failed"
 
 audio_log="$log_dir/audio_smoke.log"
-run_step \
+run_native_example \
     "native audio callback smoke" \
     "$audio_log" \
-    "$cargo_bin" run -p engine-native --features smoke --example audio_smoke
+    audio_smoke
 audio_status=$?
-if audio_unavailable "$audio_log"; then
+if (( example_build_failed )); then
+    record_result "audio:callback" "failed" "native smoke example build or artifact selection failed" "$audio_log.build"
+    failed=1
+elif (( audio_status == 124 )); then
+    record_result "audio:callback" "failed" "runtime timed out after $timeout_duration" "$audio_log"
+    failed=1
+elif audio_unavailable "$audio_log"; then
     record_result "audio:callback" "not_available" "real output device unavailable" "$audio_log"
     unavailable=1
 elif (( audio_status != 0 )); then
