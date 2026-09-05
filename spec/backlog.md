@@ -206,3 +206,11 @@ This file indexes meaningful work that was intentionally deferred by an approved
 - Deferred because: Early examples are maintained manually while the wasm shell and example metadata shape are still stabilizing.
 - Revisit when: Example count grows enough that manual `examples/README.md` updates become error-prone.
 - Notes: Plan [`0031-online-documentation-site.md`](plans/0031-online-documentation-site.md) owns the complete first public docs release, including Zola docs, Cloudflare Workers deployment, metadata-driven examples/docs generation, runnable wasm gallery artifacts outside source control, and blocking synchronization checks. Use `spec/references/bevy-examples.md` before planning docs/example infrastructure.
+
+### Host Conformance and Shared Execution Internals
+
+- Status: Open; targeted correctness regressions and deterministic PR CI consumed by 0033
+- Source: [`0033-pre-platform-correctness.md`](plans/0033-pre-platform-correctness.md), PR #1 review `5122553257`
+- Deferred because: Repairing concrete defects does not require a new cross-host test framework or moving mixer/GL orchestration across crate boundaries.
+- Revisit when: Planning mobile/libretro runtime implementation, before duplicating software mixing or GL command execution.
+- Notes: Plan shared conformance cases for startup failure, shutdown, loop duration/wrapping, asset paths, and partial GPU failures. Evaluate extracting pure software mixing and a reusable GL executor while keeping contexts, device I/O, and frontend framebuffers host-owned. Browser audio automation remains separately tracked.
