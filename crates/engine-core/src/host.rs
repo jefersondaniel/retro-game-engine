@@ -269,3 +269,6 @@ impl<G: Game> HostAdapter for GameAdapter<G> {
         self.game.on_graphics_reset(ctx)
     }
 }
+
+#[cfg(test)]
+mod tests;

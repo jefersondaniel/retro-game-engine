@@ -63,5 +63,8 @@ pub struct FrameContext<'a> {
     pub assets: &'a mut Assets,
     pub renderer: &'a mut Renderer,
     pub audio: &'a mut Audio,
+    /// Requests emitted during `frame` or `on_graphics_reset` for the host to
+    /// apply. Requests emitted during `new` are not supported; use `GameConfig`
+    /// for initial configuration and return an error to reject startup.
     pub host_effects: &'a mut Vec<HostEffect>,
 }

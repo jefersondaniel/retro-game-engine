@@ -292,10 +292,21 @@ fn parse_string_value(path: &Path, key: &str, raw: &str) -> Result<String, Strin
 }
 
 fn split_comment(raw: &str) -> (&str, Option<&str>) {
-    match raw.split_once('#') {
-        Some((left, right)) => (left, Some(right)),
-        None => (raw, None),
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, ch) in raw.char_indices() {
+        if quoted && escaped {
+            escaped = false;
+            continue;
+        }
+        match ch {
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '#' if !quoted => return (&raw[..index], Some(&raw[index + 1..])),
+            _ => {}
+        }
     }
+    (raw, None)
 }
 
 fn read_to_string(path: &Path) -> Result<String, String> {
@@ -311,6 +322,27 @@ fn relative_to(root: &Path, path: &Path) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_hashes_and_escaped_quotes_do_not_start_comments() {
+        let raw = r#""Palette #1 and \"quoted #2\"" # rationale"#;
+        let (value, comment) = split_comment(raw);
+        assert_eq!(value, r#""Palette #1 and \"quoted #2\"" "#);
+        assert_eq!(comment, Some(" rationale"));
+        assert_eq!(
+            parse_string_value(
+                Path::new("Cargo.toml"),
+                "description",
+                r#""Palette #1" # note"#
+            )
+            .unwrap(),
+            "Palette #1"
+        );
+        assert_eq!(
+            split_comment(r#""a\\" # real comment"#).1,
+            Some(" real comment")
+        );
+    }
 
     #[test]
     fn parses_false_reason_comment() {

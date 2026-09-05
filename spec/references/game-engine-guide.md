@@ -2042,6 +2042,17 @@ pub struct BinaryAsset(Handle<BinaryAssetData>);
 
 All asset I/O lives here. The game calls the `load_*` / `load::<T>` methods; the host runner registers loaders at startup, drains the load channel onto its worker, and pushes typed completions back.
 
+Choose the handle for the job: `load_image` returns a renderer-owned `Image` ready
+for pending sprite creation; `load::<ImageData>` returns pure decoded pixels
+borrowed through `Assets::get`. They share decoder selection, but have different
+handle types, stores, readiness and unload lifetimes; they are not aliases and
+using both may perform two loads. Each path is deduplicated within its requested
+asset identity. The same distinction applies to `Sound`/`SoundData` and
+`Font`/`TtfFontData`. `BinaryAsset` is specifically a wrapper over the same
+`Handle<BinaryAssetData>` reservation. A registered payload loader participates
+in both generic loading and its corresponding dedicated helper.
+
+
 ```rust
 pub struct Assets { /* ... */ }
 
@@ -2082,18 +2093,19 @@ impl Assets {
     // Repeat calls return clones of the same handle and do not enqueue
     // a second LoadRequest — calling load_image every frame is safe.
 
-    pub fn load_audio(&mut self, path: &str)                  -> Sound;       // shortcut for load::<SoundData>
-    pub fn load_image(&mut self, path: &str)                  -> Image;       // shortcut for load::<ImageData>
+    pub fn load_audio(&mut self, path: &str)                  -> Sound;       // SoundData decoder, audio-owned installed handle
+    pub fn load_image(&mut self, path: &str)                  -> Image;       // ImageData decoder, renderer-owned installed handle
     pub fn load_ttf(&mut self,   path: &str)                   -> Font;        // loads font outlines; size is per-text-item
     pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // wraps load::<BinaryAssetData> in the BinaryAsset newtype
 
     /// Generic dispatch. Looks up the loader registered for the path's
     /// extension and asset value type `T`. Returns a `Loading` handle
     /// immediately; completion runs the loader on the host runner's
-    /// worker/load pump. `Assets::prepare` settles pure data directly and
-    /// routes image/font/sound payloads to the matching subsystem's
-    /// `prepare` step before the next `frame(ctx)`. If no loader matches,
-    /// the handle resolves to a failed asset state.
+    /// worker/load pump. `Assets::prepare` settles the requested pure data T
+    /// directly, including ImageData, SoundData, and TtfFontData. Dedicated
+    /// load_image/load_audio/load_ttf use the same decoder selection but return
+    /// subsystem-owned handles with the installation sequence described above.
+    /// If no loader matches, the handle resolves to a failed asset state.
     pub fn load<T: Asset>(&mut self, path: &str) -> Handle<T>;
 
     pub fn status<T: Asset>(&self, handle: Handle<T>) -> anyhow::Result<ResourceStatus>;
@@ -3428,197 +3440,112 @@ a downcastable `RuntimePartAlreadyTaken` source naming the consumed
 three slots succeed, the builder releases its owner reference; facade lifetimes
 then determine deterministic shared-store teardown.
 
+The following is a **host integration sketch**, not a complete launcher. Names
+starting with `platform_`, `MyPlatformBackend`, and `start_load_pump` are host-owned
+placeholders. The framework calls and their order are exercised by
+`crates/engine-core/src/host/tests.rs`. Native and wasm runtime modules are the
+complete reference implementations; copy their checked driver execution when
+implementing GL rather than inventing a renderer-owned GPU rebuild method.
+
 ```rust
 pub fn run<G: Game>() -> anyhow::Result<()> {
-    let cfg     = G::config();
-    let loaders = G::loaders();
+    let cfg = G::config();
     let input_config = cfg.input.validate()?;
-
-    // Build subsystems from one owner. Each part can be taken exactly once.
+    let backend_caps = platform_renderer_caps()?;
     let mut runtime = engine_core::host::RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;
+    for loader in G::loaders() {
+        assets.register_boxed(loader)?;
+    }
     let mut renderer = runtime.take_renderer(RendererConfig {
-        viewport: ViewportConfig::letterbox(cfg.internal_resolution),
+        viewport: ViewportConfig {
+            size: cfg.internal_resolution,
+            projection: cfg.projection,
+        },
+        backend_caps,
         ..RendererConfig::default()
     })?;
     let mut audio = runtime.take_audio_with_backend(
-        cfg.audio,
-        Box::new(MyPlatformBackend::new(cfg.audio)?),
+        cfg.audio, Box::new(MyPlatformBackend::new(cfg.audio)?),
     )?;
-
-    for loader in loaders {
-        assets.register_boxed(loader)?;
-    }
-
-    // Take the load channels and spawn the worker.
-    let LoadChannels { requests, completions } = assets.load_channels().unwrap();
+    let LoadChannels { requests, completions } = assets.load_channels()
+        .ok_or_else(|| anyhow::anyhow!("load channels already taken"))?;
     let deps = assets.dependency_requester();
-    spawn_loader_worker(requests, completions, deps);
-
     let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
     let mut input = SampledInputs::empty_for_host_config(&input_config);
     let mut input_resolver = InputResolver::new(&input_config);
-    let mut render_primitives = engine_core::host::RenderPrimitiveScratch::default();
-    let gl_capabilities = normalize_gl_capabilities_for_this_host()?;
-    let batch_planner = engine_gl::BatchPlanner::new(gl_capabilities)?;
-    let mut batch_scratch = engine_gl::BatchScratch::default();
-    let submission_planner = engine_gl::SubmissionPlanner::new();
-    let mut submission_scratch = engine_gl::SubmissionScratch::default();
-    let mut buffer_capacity = engine_gl::BufferCapacityState::new();
-    let mut texture_residency = engine_gl::TextureResidency::new();
-    let texture_policy = engine_gl::TextureResidencyPolicy::default();
-    let mut texture_scratch = engine_gl::TextureResidencyScratch::default();
-    let mut render_stats = RenderStats::default();
-    let mut drawable_frame = 0u64;
-
-    // First-frame ctx uses the same configured player count that frames will see.
-    let mut adapter = GameAdapter::<G>::new(
-        &mut first_frame_ctx(&input, &mut assets, &mut renderer, &mut audio),
-    )?;
+    let mut host_effects = Vec::new();
+    let mut adapter = GameAdapter::<G>::new(&mut FrameContext {
+        frame: 0, dt: std::time::Duration::ZERO, input: &input,
+        render_stats: RenderStats::default(), assets: &mut assets,
+        renderer: &mut renderer, audio: &mut audio, host_effects: &mut host_effects,
+    })?;
+    // Game construction may enqueue requests. Start workers only after it
+    // succeeds; partial pump startup must cancel/join without consuming work.
+    let load_pump = start_load_pump(requests, completions, deps)?;
     let mut frame = 0u64;
+    let mut render_stats = RenderStats::default();
+    let result = (|| -> anyhow::Result<()> {
+        loop {
+            // Constructor effects are unsupported; use GameConfig for startup.
+            host_effects.clear();
+            platform_sample_input(&mut raw_input);
+            input_resolver.resolve_into(&raw_input, &mut input);
+            let dt = platform_frame_delta();
 
-    loop {
-        input_source.sample_into(&mut raw_input);
-        input_resolver.resolve_into(&raw_input, &mut input);
-        let dt    = pacing.tick();
+            // A synchronous host advances queued I/O here; a worker/async host
+            // has its own pump. Never recursively wait for child dependencies.
+            platform_advance_load_pump(&load_pump)?;
+            assets.prepare()?;
+            assets.prepare_renderer(&mut renderer)?;
+            assets.prepare_audio(&mut audio)?;
+            renderer.prepare()?;
+            audio.prepare()?;
 
-        // Between-frame: settle completed loads, handle graphics reset if one
-        // is pending, install subsystem payloads, then run game logic through
-        // the adapter.
-        assets.prepare()?;
-
-        let mut host_effects = Vec::new();
-        let mut ctx = FrameContext {
-            frame, dt,
-            input: &input,
-            render_stats,
-            assets:       &mut assets,
-            renderer:     &mut renderer,
-            audio:        &mut audio,
-            host_effects: &mut host_effects,
-        };
-
-        if platform_graphics_reset_pending() {
-            ctx.renderer.rebuild_gpu_state_from_cpu_mirrors()?;
-            adapter.on_graphics_reset(&mut ctx)?;
-        }
-
-        ctx.renderer.prepare()?;
-        ctx.audio.prepare()?;
-
-        adapter.frame(&mut ctx)?;
-        drop(ctx);
-
-        // Software-mixer backends: drive `Audio::fill` here (or inside
-        // `retro_run`) to keep the host-runner shim buffered. Graph backends
-        // may leave `fill` as a no-op.
-        pump_audio_output(&mut audio);
-
-        if !platform_surface_available() {
-            submission_planner.skip_surface_unavailable(&mut submission_scratch);
-            texture_residency.skip_surface_unavailable(&mut texture_scratch);
-            render_stats = RenderStats::default();
-            batch_scratch.clear();
-            render_primitives.clear();
-            apply_host_effects(host_effects);
-            frame += 1;
-            continue;
-        }
-
-        let physical_output_size = platform_physical_output_size();
-        let fit = renderer.viewport().fit_to_physical_output(physical_output_size);
-        let Some(frame_target) = engine_gl::GlFrameTarget::drawable(
-            fit,
-            engine_gl::GlLogicalResolution::from_uvec2(renderer.viewport().size),
-            engine_gl::FramebufferIntent::UseCurrentDrawable,
-            engine_gl::ScissorOrigin::UpperLeft,
-        ) else {
-            submission_planner.skip_surface_unavailable(&mut submission_scratch);
-            texture_residency.skip_surface_unavailable(&mut texture_scratch);
-            render_stats = RenderStats::default();
-            batch_scratch.clear();
-            render_primitives.clear();
-            apply_host_effects(host_effects);
-            frame += 1;
-            continue;
-        };
-        let drawable_index = engine_gl::DrawableFrameIndex::new(drawable_frame);
-        drawable_frame += 1;
-        let output_context = engine_core::host::RendererOutputContext::from_projection_fit(fit);
-        engine_core::host::extract_render_primitives_into(
-            &mut renderer,
-            output_context,
-            &mut render_primitives,
-        );
-        let draw_result = match batch_planner.build_frame_into(
-            render_primitives.as_slice(),
-            &mut batch_scratch,
-        ) {
-            Ok(batch_frame) => {
-                let mut applied_actions = engine_gl::AppliedTextureActionPrefix::none();
-                let mut applied_buffer_actions = engine_gl::AppliedBufferActionPrefix::none();
-                let texture_result = match submission_planner.plan_frame_into(
-                    frame_target,
-                    engine_gl::GlClearColor::from(renderer.clear_color()),
-                    batch_frame,
-                    &buffer_capacity,
-                    &mut submission_scratch,
-                ) {
-                    Ok(submission_plan) => {
-                        let buffer_plan = submission_plan.buffer_upload_plan();
-                        let result = match texture_residency.plan_submission_drawable_batches_into(
-                            drawable_index,
-                            batch_frame.batches(),
-                            submission_plan.drawable_batches(),
-                            &texture_policy,
-                            &mut texture_scratch,
-                        ) {
-                            Ok(texture_plan) => match apply_submission_texture_actions_and_draw(
-                                submission_plan,
-                                texture_plan,
-                                batch_frame,
-                            ) {
-                                Ok((buffer_prefix, texture_prefix)) => {
-                                    applied_buffer_actions = buffer_prefix;
-                                    applied_actions = texture_prefix;
-                                    Ok(())
-                                }
-                                Err(error) => Err(error),
-                            },
-                            Err(error) => Err(error),
-                        };
-                        buffer_capacity.commit_applied_buffer_actions(
-                            buffer_plan.actions(),
-                            applied_buffer_actions,
-                        );
-                        result
-                    }
-                    Err(error) => Err(error),
-                };
-                texture_residency.commit_applied_texture_actions(
-                    &texture_scratch,
-                    applied_actions,
-                );
-                if texture_result.is_ok() {
-                    texture_residency.commit_planned_frame(&texture_scratch);
-                }
-                texture_residency.discard_unapplied_texture_actions(&mut texture_scratch);
-                texture_scratch.clear();
-                submission_scratch.clear();
-                texture_result
+            if platform_graphics_reset_pending() {
+                // Host owns GPU handles: forget lost-context objects, or delete
+                // live-context objects, then recreate host buffers/programs.
+                platform_reset_gpu_objects()?;
+                engine_core::host::refresh_renderer_backend_caps_for_reset(
+                    &mut renderer, platform_renderer_caps()?,
+                )?;
+                adapter.on_graphics_reset(&mut FrameContext {
+                    frame, dt, input: &input, render_stats, assets: &mut assets,
+                    renderer: &mut renderer, audio: &mut audio,
+                    host_effects: &mut host_effects,
+                })?;
             }
-            Err(error) => Err(error),
-        };
-        batch_scratch.clear();
-        render_primitives.clear();
-        draw_result?;
-        render_stats = collect_host_render_stats_for_completed_frame();
-        apply_host_effects(host_effects);
-
-        frame += 1;
-    }
+            adapter.frame(&mut FrameContext {
+                frame, dt, input: &input, render_stats, assets: &mut assets,
+                renderer: &mut renderer, audio: &mut audio,
+                host_effects: &mut host_effects,
+            })?;
+            platform_pump_audio(&mut audio, dt)?;
+            render_stats = platform_draw_and_present(&mut renderer)?;
+            // Drain callback-emitted effects too, with bounded reset handling.
+            if platform_apply_host_effects(&mut host_effects)? {
+                break Ok(()); // quit
+            }
+            frame += 1;
+        }
+    })();
+    // Close dependency reservations before joining a worker that could be
+    // waiting for an owner-thread response. Preserve this order on errors too.
+    drop(assets);
+    drop(load_pump);
+    result
 }
 ```
+
+`platform_draw_and_present` owns extraction scratch, GL batching, submission,
+residency, and the active framebuffer. See `engine_core::host` and `engine_gl`,
+and the native/wasm GL adapters. On a skipped surface it clears scratch without
+advancing residency history. On a failed GPU operation it commits only confirmed
+buffer/texture action prefixes before propagating the error; never discard a
+successful prefix merely because a later action failed. Reset and shutdown must
+release driver objects while their context is valid, and close audio/listener
+resources when the frame loop terminates.
+
 
 The worker/load pump pulls from `requests`, fetches bytes through the platform's I/O, runs `decode_load_request_with_deps` to invoke the built-in decoder or request-carried custom loader, and pushes typed completions back through `completions`. Threaded targets use a worker pool; wasm-like async targets use an async task/event-loop pump; non-async single-threaded targets such as libretro use a synchronous loop drained between ticks.
 

@@ -65,11 +65,11 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Full Default Loader Coverage
 
-- Status: Planned in 0015
-- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0004-audio-runtime-wasm.md`](plans/0004-audio-runtime-wasm.md), [`0006-text-hud-ttf-wasm.md`](plans/0006-text-hud-ttf-wasm.md), [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md)
-- Deferred because: Early asset slices exercised PNG, OGG, and TTF only; plan `0012` consumes WAV and MP3 audio coverage, but binary assets, JPEG, custom loader registration, generic typed loaders, and non-TTF font formats remain incomplete.
-- Revisit when: Examples or tests need binary assets, JPEG, custom loader registration, generic typed loaders, or non-TTF font formats.
-- Notes: Plan `0006` consumes the TTF default-loader slice; plan `0012` consumes the WAV and MP3 default-audio slice and adds streamed compressed music routing; plan `0015` consumes binary assets, JPEG, custom loader registration, and generic typed loaders. Plan `0017.03` intentionally keeps FNT v1 parsing example-owned rather than adding a framework default loader. Keep any remaining non-TTF font format coverage explicit instead of assuming the broad constitution text is fully implemented.
+- Status: Built-in and generic registry implementation present in PR #1 through 0015 and 0034; broader non-TTF formats remain deferred
+- Source: [`0002-bouncing-sprite.md`](plans/0002-bouncing-sprite.md), [`0012-mp3-wav-audio-loaders.md`](plans/0012-mp3-wav-audio-loaders.md), [`0015-custom-loaders-and-kenney-atlas-example.md`](plans/0015-custom-loaders-and-kenney-atlas-example.md), [`0034-host-contract-stabilization.md`](plans/0034-host-contract-stabilization.md)
+- Deferred because: The initial loader slice did not include broad font/asset formats. Default PNG/JPEG, WAV/OGG/MP3, TTF, binary fallback, custom registration and generic payload dispatch are now implemented; this entry no longer defers those existing surfaces.
+- Revisit when: A helper requires another asset/font format or a new platform needs its host-specific decoding/I/O policy.
+- Notes: Generic payload handles and installed renderer/audio handles share decoder selection but retain distinct typed ownership/readiness. Binary root/dependency wrappers share one reservation. Default loader registration rejects duplicate extension/output-type pairs. Plan `0017.03` keeps FNT v1 parsing example-owned; consult Broad Bitmap Font Format Coverage before adding a new default parser.
 
 ### Advanced 2D Renderer Features
 
@@ -209,7 +209,7 @@ This file indexes meaningful work that was intentionally deferred by an approved
 
 ### Host Conformance and Shared Execution Internals
 
-- Status: Open; targeted correctness regressions and deterministic PR CI consumed by 0033
+- Status: Open; targeted correctness regressions, a checked host recipe, and deterministic PR CI consumed by 0033–0034
 - Source: [`0033-pre-platform-correctness.md`](plans/0033-pre-platform-correctness.md), PR #1 review `5122553257`
 - Deferred because: Repairing concrete defects does not require a new cross-host test framework or moving mixer/GL orchestration across crate boundaries.
 - Revisit when: Planning mobile/libretro runtime implementation, before duplicating software mixing or GL command execution.
