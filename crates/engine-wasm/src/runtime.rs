@@ -343,31 +343,69 @@ fn start_animation_loop<G: Game>(runtime: Rc<RefCell<WasmRuntime<G>>>) -> anyhow
             }
         };
 
-        if should_continue {
-            if let Some(callback) = callback_cell_for_closure.borrow().as_ref() {
-                if let Err(error) = request_animation_frame(callback) {
+        let scheduled = if should_continue {
+            let callback_ref = callback_cell_for_closure.borrow();
+            match callback_ref.as_ref().map(request_animation_frame) {
+                Some(Ok(_)) => true,
+                Some(Err(error)) => {
                     runtime.borrow().diagnostics.raf_failed(&error);
+                    false
                 }
+                None => false,
             }
+        } else {
+            false
+        };
+        if !scheduled {
+            // Drop the self-owned callback only after its RefCell borrow ends.
+            // wasm-bindgen keeps an executing closure alive until it returns.
+            release_animation_callback(&callback_cell_for_closure);
         }
     }) as Box<dyn FnMut(f64)>));
 
-    {
+    let scheduled = {
         let callback_ref = callback_cell.borrow();
         let callback = callback_ref
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("animation callback was not installed"))?;
-        request_animation_frame(callback)?;
+        request_animation_frame(callback)
+    };
+    if scheduled.is_err() {
+        release_animation_callback(&callback_cell);
     }
+    // The callback owns the cell while scheduled; every termination path breaks
+    // that one cycle. No leaked raw Rc keeps a stopped runtime alive.
+    scheduled.map(|_| ())
+}
 
-    // The browser owns the frame loop after `run` returns. Keep the closure alive.
-    let _ = Rc::into_raw(callback_cell);
-    Ok(())
+fn release_animation_callback<T>(cell: &RefCell<Option<T>>) {
+    cell.borrow_mut().take();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminating_animation_releases_self_owned_callback_and_runtime() {
+        type Callback = Box<dyn FnMut()>;
+        let runtime = Rc::new(());
+        let runtime_weak = Rc::downgrade(&runtime);
+        let cell: Rc<RefCell<Option<Callback>>> = Rc::new(RefCell::new(None));
+        let weak = Rc::downgrade(&cell);
+        let callback_cell = cell.clone();
+        *cell.borrow_mut() = Some(Box::new(move || {
+            let _keep_runtime_alive = &runtime;
+            release_animation_callback(&callback_cell);
+        }));
+        drop(cell);
+        let retained = weak.upgrade().expect("scheduled callback owns the loop");
+        assert!(runtime_weak.upgrade().is_some());
+        release_animation_callback(&retained);
+        assert!(runtime_weak.upgrade().is_none());
+        drop(retained);
+        assert!(weak.upgrade().is_none());
+    }
 
     #[test]
     fn internal_resolution_rejects_zero_axes() {

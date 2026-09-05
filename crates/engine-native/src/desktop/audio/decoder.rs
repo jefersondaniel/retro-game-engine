@@ -337,6 +337,8 @@ fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedP
     let sample_rate = reader.ident_hdr.audio_sample_rate;
     let channels = reader.ident_hdr.audio_channels as u16;
     let mut samples = Vec::new();
+    let sample_limit =
+        (sample_rate as u64 * channels as u64 * 30).min(8 * 1024 * 1024 / 2) as usize;
     loop {
         if cancelled.load(Ordering::Acquire) {
             anyhow::bail!("native audio decode was cancelled");
@@ -347,9 +349,31 @@ fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedP
         else {
             break;
         };
-        samples.extend(packet);
+        append_resident_packet(&mut samples, &packet, sample_limit)?;
     }
     DecodedPcm::new(sample_rate, channels, samples)
+}
+
+// Reject before allocation so compressed OGG cannot escape the resident policy.
+fn append_resident_packet(
+    samples: &mut Vec<i16>,
+    packet: &[i16],
+    limit: usize,
+) -> anyhow::Result<()> {
+    if packet.len() > limit.saturating_sub(samples.len()) {
+        anyhow::bail!("OGG exceeds resident sound budget of 30s or 8388608 bytes; use streamed MP3 for long music");
+    }
+    let required = samples.len() + packet.len();
+    if required > samples.capacity() {
+        let capacity = samples
+            .capacity()
+            .saturating_mul(2)
+            .max(required)
+            .min(limit);
+        samples.reserve_exact(capacity - samples.len());
+    }
+    samples.extend_from_slice(packet);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -616,5 +640,23 @@ mod tests {
         assert!(entered.load(Ordering::Acquire));
         assert!(exited.load(Ordering::Acquire));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod resident_budget_regressions {
+    use super::append_resident_packet;
+
+    #[test]
+    fn ogg_packet_crossing_budget_is_rejected_before_growth() {
+        let mut samples = Vec::new();
+        append_resident_packet(&mut samples, &[1, 2, 3], 5).unwrap();
+        append_resident_packet(&mut samples, &[4, 5], 5).unwrap();
+        let capacity = samples.capacity();
+        assert!(capacity <= 5);
+        let error = append_resident_packet(&mut samples, &[6, 7], 5).unwrap_err();
+        assert!(error.to_string().contains("resident sound budget"));
+        assert_eq!(samples, [1, 2, 3, 4, 5]);
+        assert_eq!(samples.capacity(), capacity);
     }
 }

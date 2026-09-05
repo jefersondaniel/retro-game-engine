@@ -262,3 +262,30 @@ fn with_recognized_mp3_metadata(audio: Vec<u8>) -> Vec<u8> {
     bytes.extend_from_slice(&[0_u8; 64]);
     bytes
 }
+
+#[test]
+fn integer_wav_widths_normalize_to_i16_full_scale() {
+    for (bits, values) in [
+        (8, vec![-128, 0, 127]),
+        (16, vec![-32768, 0, 32512]),
+        (24, vec![-8388608, 0, 8323072]),
+    ] {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 8000,
+            bits_per_sample: bits,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::new(&mut bytes, spec).unwrap();
+        for value in values {
+            writer.write_sample(value).unwrap();
+        }
+        writer.finalize().unwrap();
+        let sound = decode_sound_data("width.wav", bytes.into_inner()).unwrap();
+        let SoundPayload::Pcm(pcm) = sound.payload else {
+            panic!("expected PCM")
+        };
+        assert_eq!(pcm.samples, [-32768, 0, 32512], "{bits}-bit WAV");
+    }
+}

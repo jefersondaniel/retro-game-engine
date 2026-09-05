@@ -136,7 +136,7 @@ impl StreamedPlayback {
         }
     }
 
-    pub(super) fn mix_into(&mut self, output: &mut [i16], mix_format: MixFormat) -> bool {
+    pub(super) fn mix_into(&mut self, output: &mut [i64], mix_format: MixFormat) -> bool {
         let mut message_budget = worker::MAX_STREAM_MESSAGES_PER_MIX;
         #[cfg(test)]
         {

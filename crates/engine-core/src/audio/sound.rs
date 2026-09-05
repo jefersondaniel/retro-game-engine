@@ -66,6 +66,9 @@ impl Audio {
             }
             .into());
         }
+        if let SoundPayload::Pcm(pcm) = &data.payload {
+            pcm.validate()?;
+        }
         match self
             .backend
             .install_sound(sound.debug_id(), &data.payload)?
@@ -285,22 +288,33 @@ pub struct DecodedPcm {
 
 impl DecodedPcm {
     pub fn new(sample_rate: u32, channels: u16, samples: Vec<i16>) -> Result<Self> {
-        if sample_rate == 0 {
+        let pcm = Self {
+            sample_rate,
+            channels,
+            samples,
+        };
+        pcm.validate()?;
+        Ok(pcm)
+    }
+
+    fn validate(&self) -> Result<()> {
+        let Self {
+            sample_rate,
+            channels,
+            samples,
+        } = self;
+        if *sample_rate == 0 {
             anyhow::bail!("PCM sample rate must be non-zero");
         }
-        if channels == 0 {
+        if *channels == 0 {
             anyhow::bail!("PCM channel count must be non-zero");
         }
-        if samples.len() % channels as usize != 0 {
+        if samples.len() % *channels as usize != 0 {
             anyhow::bail!(
                 "PCM sample count {} is not divisible by channel count {channels}",
                 samples.len()
             );
         }
-        Ok(Self {
-            sample_rate,
-            channels,
-            samples,
-        })
+        Ok(())
     }
 }

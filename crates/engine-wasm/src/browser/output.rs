@@ -14,7 +14,7 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, ResizeObserver};
 
-use super::{js_error, set_canvas_presentation_size};
+use super::set_canvas_presentation_size;
 
 pub(crate) const DEFAULT_MAX_CANVAS_PIXELS: u32 = 16_777_216;
 const CLAMP_TRANSITION_COOLDOWN_FRAMES: u8 = 4;
@@ -327,9 +327,17 @@ impl CanvasOutputState {
 }
 
 pub(crate) struct CanvasOutputListeners {
-    _window_resize: Closure<dyn FnMut(Event)>,
+    _window_resize: super::EventListener,
     _resize_observer: Option<ResizeObserver>,
     _resize_observer_callback: Option<Closure<dyn FnMut(Array, ResizeObserver)>>,
+}
+
+impl Drop for CanvasOutputListeners {
+    fn drop(&mut self) {
+        if let Some(observer) = &self._resize_observer {
+            observer.disconnect();
+        }
+    }
 }
 
 pub(crate) fn install_canvas_output_listeners(
@@ -338,15 +346,12 @@ pub(crate) fn install_canvas_output_listeners(
 ) -> anyhow::Result<CanvasOutputListeners> {
     let window = web_sys::window().ok_or_else(|| anyhow::anyhow!("window is unavailable"))?;
     let target: EventTarget = window.unchecked_into();
-    let window_resize = Closure::wrap(Box::new({
+    let window_resize = super::EventListener::new(&target, "resize", {
         let output_state = Rc::clone(&output_state);
         move |_event: Event| {
             output_state.borrow_mut().mark_layout_dirty();
         }
-    }) as Box<dyn FnMut(Event)>);
-    target
-        .add_event_listener_with_callback("resize", window_resize.as_ref().unchecked_ref())
-        .map_err(|error| js_error("failed to register canvas resize listener", error))?;
+    })?;
 
     let resize_observer_callback =
         Closure::wrap(Box::new(move |_entries: Array, _observer: ResizeObserver| {

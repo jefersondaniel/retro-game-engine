@@ -190,7 +190,7 @@ fn stream_state_producer_faster_than_consumer_stays_bounded_without_stale_output
             assert!(playback.source_samples.len() <= MAX_STREAM_CHUNK_SAMPLES * STREAM_RING_CHUNKS);
             assert!(output
                 .iter()
-                .all(|sample| *sample == 0 || *sample == generation));
+                .all(|sample| *sample == 0 || *sample == generation as i64));
             if finished {
                 break;
             }
@@ -220,4 +220,25 @@ fn streamed_playback_applies_volume_and_pan() {
     };
     assert!(!playback.mix_into(&mut output, format));
     assert_eq!(output, [0, 500, 0, 500, 0, 500, 0, 500]);
+}
+
+#[test]
+fn streamed_and_resident_voices_share_unclipped_accumulation() -> anyhow::Result<()> {
+    use super::super::super::mixer::{output_sample, Playback, ResidentSound};
+    use engine_core::{BackendSoundId, DecodedPcm};
+
+    let (mut streamed, transport) = synthetic(PlayParams::default());
+    transport.chunk(48_000, 1, vec![30_000]);
+    transport.end();
+    let positive = ResidentSound::from_pcm(DecodedPcm::new(48_000, 1, vec![30_000])?);
+    let negative = ResidentSound::from_pcm(DecodedPcm::new(48_000, 1, vec![-30_000])?);
+    let mut first = Playback::new(BackendSoundId::new(2), &positive, PlayParams::default())?;
+    let mut last = Playback::new(BackendSoundId::new(3), &negative, PlayParams::default())?;
+    let mut accumulator = [0];
+    streamed.mix_into(&mut accumulator, MONO_FORMAT);
+    first.mix_into(&mut accumulator, &positive, MONO_FORMAT);
+    assert_eq!(accumulator, [60_000]);
+    last.mix_into(&mut accumulator, &negative, MONO_FORMAT);
+    assert_eq!(output_sample(accumulator[0]), 30_000);
+    Ok(())
 }

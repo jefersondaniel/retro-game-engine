@@ -166,6 +166,7 @@ impl BufferPlayback {
 
     fn stop(&mut self) {
         self.stop_source();
+        let _ = self.gain.disconnect();
     }
 
     fn pause(&mut self) -> anyhow::Result<()> {
@@ -235,6 +236,7 @@ impl BufferPlayback {
             self.remove_source_listener(&source);
             #[allow(deprecated)]
             let _ = source.stop_with_when(0.0);
+            let _ = source.disconnect();
         }
     }
 
@@ -290,6 +292,12 @@ impl BufferPlayback {
     }
 }
 
+impl Drop for BufferPlayback {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 pub(super) struct MediaPlayback {
     playback: BackendPlaybackId,
     element: HtmlAudioElement,
@@ -307,7 +315,8 @@ impl MediaPlayback {
         self.resume_pending = false;
         self.remove_listeners();
         let _ = self.element.pause();
-        self.element.set_current_time(0.0);
+        self.element.set_src("");
+        self.element.load();
     }
 
     fn pause(&mut self) {
@@ -395,6 +404,12 @@ impl MediaPlayback {
     }
 }
 
+impl Drop for MediaPlayback {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
 pub(super) struct WebAudioPlaybackCompletion {
     pub(super) playback: BackendPlaybackId,
     generation: Option<u64>,
@@ -477,7 +492,10 @@ fn validate_loop_region_duration(
 ) -> anyhow::Result<(f64, f64)> {
     let start = region.start_seconds() as f64;
     let end = region.end_seconds() as f64;
-    if start >= duration_seconds || end > duration_seconds {
+    // LoopRegion uses f32 seconds, so an exact endpoint such as 0.1 must
+    // compare at that precision even though WebAudio reports an f64 duration.
+    let public_duration = duration_seconds as f32;
+    if region.start_seconds() >= public_duration || region.end_seconds() > public_duration {
         anyhow::bail!(
             "loop region {:.3}..{:.3}s exceeds resident sound duration {:.3}s",
             start,
@@ -485,12 +503,23 @@ fn validate_loop_region_duration(
             duration_seconds
         );
     }
-    Ok((start, end))
+    Ok((start, end.min(duration_seconds)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_clip_endpoints_accept_f32_rounding_and_clamp_browser_end() {
+        for duration in [0.1_f64, 0.2] {
+            let region = LoopRegion::seconds(0.0..duration as f32).unwrap();
+            assert_eq!(
+                validate_loop_region_duration(region, duration).unwrap(),
+                (0.0, duration)
+            );
+        }
+    }
 
     #[test]
     fn validates_loop_region_against_resident_duration() {

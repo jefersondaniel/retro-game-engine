@@ -8,6 +8,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::browser::EventListener;
 use engine_core::host::controller::HostControllerInput;
 #[cfg(test)]
 use engine_core::host::controller::{HostControllerFrame, HostControllerSlot};
@@ -17,7 +18,6 @@ use engine_core::{
     SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, Vec2,
     ViewportConfig,
 };
-use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent};
 
@@ -59,7 +59,7 @@ pub(super) fn player_button_index(button: PlayerButton) -> Option<usize> {
 pub(crate) struct BrowserInput {
     state: Rc<RefCell<BrowserInputState>>,
     _audio_unlock: WebAudioUnlock,
-    _listeners: Vec<Closure<dyn FnMut(Event)>>,
+    _listeners: Vec<EventListener>,
 }
 
 #[derive(Clone)]
@@ -496,15 +496,11 @@ fn add_event_listener<F>(
     target: &EventTarget,
     event_name: &'static str,
     handler: F,
-) -> anyhow::Result<Closure<dyn FnMut(Event)>>
+) -> anyhow::Result<EventListener>
 where
     F: 'static + FnMut(Event),
 {
-    let closure = Closure::wrap(Box::new(handler) as Box<dyn FnMut(Event)>);
-    target
-        .add_event_listener_with_callback(event_name, closure.as_ref().unchecked_ref())
-        .map_err(|error| js_error("failed to register browser input listener", error))?;
-    Ok(closure)
+    EventListener::new(target, event_name, handler)
 }
 
 fn pointer_projection_context(

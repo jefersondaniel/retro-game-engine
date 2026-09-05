@@ -2,7 +2,8 @@
 //!
 //! This module owns backend-private resident sound and playback cursors. It has
 //! no cpal, thread, or decoder dependencies, which keeps transport behavior
-//! unit-testable without opening an OS audio device.
+//! unit-testable without opening an OS audio device. Voices add to wide sample
+//! accumulators; the backend clamps once when publishing final i16 output.
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
@@ -42,21 +43,25 @@ pub(super) struct Playback {
 }
 
 impl Playback {
-    pub(super) fn new(sound_id: BackendSoundId, sound: &ResidentSound, params: PlayParams) -> Self {
-        let (loop_start_frame, loop_end_frame) = loop_region_frames(params.loop_region, sound);
-        Self {
+    pub(super) fn new(
+        sound_id: BackendSoundId,
+        sound: &ResidentSound,
+        params: PlayParams,
+    ) -> anyhow::Result<Self> {
+        let (loop_start_frame, loop_end_frame) = loop_region_frames(params.loop_region, sound)?;
+        Ok(Self {
             sound_id,
             position_frames: 0.0,
             params,
             paused: false,
             loop_start_frame,
             loop_end_frame,
-        }
+        })
     }
 
     pub(super) fn mix_into(
         &mut self,
-        output: &mut [i16],
+        output: &mut [i64],
         sound: &ResidentSound,
         mix_format: MixFormat,
     ) -> bool {
@@ -119,8 +124,8 @@ impl Playback {
     fn rewind_if_loop_end(&mut self, sound_frames: usize) -> bool {
         if let (Some(start), Some(end)) = (self.loop_start_frame, self.loop_end_frame) {
             if start < end && end <= sound_frames && self.position_frames >= end as f64 {
-                let overshoot = self.position_frames - end as f64;
-                self.position_frames = start as f64 + overshoot.max(0.0);
+                self.position_frames = start as f64
+                    + (self.position_frames - start as f64).rem_euclid((end - start) as f64);
                 return false;
             }
         }
@@ -130,8 +135,8 @@ impl Playback {
     fn advance_past_end(&mut self, sound_frames: usize) -> bool {
         if let (Some(start), Some(end)) = (self.loop_start_frame, self.loop_end_frame) {
             if start < end && end <= sound_frames {
-                let overshoot = self.position_frames - end as f64;
-                self.position_frames = start as f64 + overshoot.max(0.0);
+                self.position_frames = start as f64
+                    + (self.position_frames - start as f64).rem_euclid((end - start) as f64);
                 return false;
             }
         }
@@ -146,17 +151,22 @@ impl Playback {
 fn loop_region_frames(
     region: Option<LoopRegion>,
     sound: &ResidentSound,
-) -> (Option<usize>, Option<usize>) {
+) -> anyhow::Result<(Option<usize>, Option<usize>)> {
     let Some(region) = region else {
-        return (None, None);
+        return Ok((None, None));
     };
+    // Bounds are public f32 seconds: compare at that precision before checking
+    // the rounded sample-frame interval below.
+    let duration = (sound.frames as f64 / sound.sample_rate as f64) as f32;
+    if region.start_seconds() >= duration || region.end_seconds() > duration {
+        anyhow::bail!("loop region exceeds resident sound duration {duration}s");
+    }
     let start = (region.start_seconds() * sound.sample_rate as f32).round() as usize;
     let end = (region.end_seconds() * sound.sample_rate as f32).round() as usize;
-    if start < end && end <= sound.frames {
-        (Some(start), Some(end))
-    } else {
-        (None, None)
+    if start >= end || end > sound.frames {
+        anyhow::bail!("loop region is empty or out of range after conversion to sample frames");
     }
+    Ok((Some(start), Some(end)))
 }
 
 pub(super) fn stereo_gains(params: PlayParams) -> (f32, f32) {
@@ -184,9 +194,12 @@ pub(super) fn remix_sample(
     samples[frame_start + source_channel]
 }
 
-pub(super) fn mix_sample(current: i16, incoming: i16, gain: f32) -> i16 {
-    let mixed = current as i32 + (incoming as f32 * gain).round() as i32;
-    mixed.clamp(i16::MIN as i32, i16::MAX as i32) as i16
+pub(super) fn mix_sample(current: i64, incoming: i16, gain: f32) -> i64 {
+    current.saturating_add((incoming as f64 * gain as f64).round() as i64)
+}
+
+pub(super) fn output_sample(sample: i64) -> i16 {
+    sample.clamp(i16::MIN as i64, i16::MAX as i64) as i16
 }
 
 #[cfg(test)]
@@ -212,7 +225,7 @@ mod tests {
             2,
             vec![0, 20_000, -20_000, 19_999],
         )?);
-        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default());
+        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default())?;
         let mut output = vec![0; 3];
 
         assert!(playback.mix_into(&mut output, &sound, format));
@@ -227,7 +240,7 @@ mod tests {
             channels: 2,
         };
         let sound = ResidentSound::from_pcm(DecodedPcm::new(48_000, 1, vec![10, 20])?);
-        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default());
+        let mut playback = Playback::new(BackendSoundId::new(1), &sound, PlayParams::default())?;
         let mut output = vec![0; 8];
 
         assert!(playback.mix_into(&mut output, &sound, format));
@@ -246,7 +259,7 @@ mod tests {
         };
         let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![1, 2, 3, 4])?);
         let params = PlayParams::default().loop_region(LoopRegion::seconds(0.1..0.3)?);
-        let mut playback = Playback::new(BackendSoundId::new(1), &sound, params);
+        let mut playback = Playback::new(BackendSoundId::new(1), &sound, params)?;
         let mut output = vec![0; 6];
 
         assert!(!playback.mix_into(&mut output, &sound, format));
@@ -260,5 +273,78 @@ mod tests {
 
         assert_eq!(left, 0.0);
         assert_eq!(right, 0.5);
+    }
+}
+
+#[cfg(test)]
+mod regressions {
+    use super::*;
+
+    #[test]
+    fn narrow_region_wraps_multiple_spans_at_changed_pitch() -> anyhow::Result<()> {
+        let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![1, 2, 3, 4])?);
+        for pitch in [2.0, 5.0] {
+            let params = PlayParams::default()
+                .loop_region(LoopRegion::seconds(0.1..0.2)?)
+                .pitch(pitch);
+            let mut playback = Playback::new(BackendSoundId::new(1), &sound, params)?;
+            let mut output = [0; 8];
+            assert!(!playback.mix_into(
+                &mut output,
+                &sound,
+                MixFormat {
+                    sample_rate: 10,
+                    channels: 1
+                }
+            ));
+            assert_eq!(output, [1, 2, 2, 2, 2, 2, 2, 2]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn representable_clip_endpoints_are_valid_loop_bounds() -> anyhow::Result<()> {
+        for (frames, end) in [(1, 0.1), (2, 0.2)] {
+            let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![7; frames])?);
+            let params = PlayParams::default().loop_region(LoopRegion::seconds(0.0..end)?);
+            let mut playback = Playback::new(BackendSoundId::new(1), &sound, params)?;
+            let mut output = [0; 8];
+            assert!(!playback.mix_into(
+                &mut output,
+                &sound,
+                MixFormat {
+                    sample_rate: 10,
+                    channels: 1
+                }
+            ));
+            assert_eq!(output, [7; 8]);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_duration_and_rounded_empty_regions_are_rejected() -> anyhow::Result<()> {
+        let sound = ResidentSound::from_pcm(DecodedPcm::new(10, 1, vec![1; 10])?);
+        for range in [2.0..3.0, 0.5..1.1, 0.01..0.02] {
+            let params = PlayParams::default().loop_region(LoopRegion::seconds(range)?);
+            assert!(Playback::new(BackendSoundId::new(1), &sound, params).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn wide_mix_cancels_before_clipping_independent_of_voice_order() {
+        for voices in [
+            [30_000, 30_000, -30_000],
+            [30_000, -30_000, 30_000],
+            [-30_000, 30_000, 30_000],
+        ] {
+            let mixed = voices
+                .into_iter()
+                .fold(0, |sum, sample| mix_sample(sum, sample, 1.0));
+            assert_eq!(output_sample(mixed), 30_000);
+        }
+        assert_eq!(output_sample(mix_sample(30_000, 30_000, 1.0)), i16::MAX);
+        assert_eq!(output_sample(mix_sample(-30_000, -30_000, 1.0)), i16::MIN);
     }
 }

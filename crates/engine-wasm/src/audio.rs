@@ -438,6 +438,21 @@ impl AudioBackend for WebAudioBackend {
     }
 }
 
+impl Drop for WebAudioBackend {
+    fn drop(&mut self) {
+        // Browser sources keep playing independently of RAF and Rust handles.
+        for (_, playback) in self.playbacks.drain() {
+            playback.stop();
+        }
+        self.pending_media_installs.clear();
+        self.sounds.clear();
+        // Closing is asynchronous, but invocation immediately starts teardown.
+        // Pending decode promises may still finish; their private job owner is
+        // released when those tasks finish and can no longer install resources.
+        let _ = self.context.close();
+    }
+}
+
 enum WebAudioSound {
     Buffer {
         buffer: AudioBuffer,

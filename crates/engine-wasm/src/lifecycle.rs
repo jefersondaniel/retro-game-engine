@@ -8,11 +8,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use wasm_bindgen::prelude::Closure;
+use crate::browser::EventListener;
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Event, EventTarget, HtmlCanvasElement};
 
-use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInputLifecycleHandle;
 
@@ -108,10 +107,10 @@ impl Default for FrameClock {
 }
 
 pub(crate) struct LifecycleListeners {
-    _canvas_blur: Closure<dyn FnMut(Event)>,
-    _window_blur: Option<Closure<dyn FnMut(Event)>>,
-    _pagehide: Option<Closure<dyn FnMut(Event)>>,
-    _visibilitychange: Option<Closure<dyn FnMut(Event)>>,
+    _canvas_blur: EventListener,
+    _window_blur: Option<EventListener>,
+    _pagehide: Option<EventListener>,
+    _visibilitychange: Option<EventListener>,
 }
 
 pub(crate) fn install_lifecycle_listeners(
@@ -181,7 +180,7 @@ fn install_visibility_listener(
     input: BrowserInputLifecycleHandle,
     clock: FrameClockResetHandle,
     diagnostics: Diagnostics,
-) -> anyhow::Result<Closure<dyn FnMut(Event)>> {
+) -> anyhow::Result<EventListener> {
     let target: EventTarget = document.clone().unchecked_into();
     add_event_listener(&target, "visibilitychange", move |_event| {
         if document.hidden() {
@@ -224,15 +223,11 @@ fn add_event_listener<F>(
     target: &EventTarget,
     event_name: &'static str,
     handler: F,
-) -> anyhow::Result<Closure<dyn FnMut(Event)>>
+) -> anyhow::Result<EventListener>
 where
     F: 'static + FnMut(Event),
 {
-    let closure = Closure::wrap(Box::new(handler) as Box<dyn FnMut(Event)>);
-    target
-        .add_event_listener_with_callback(event_name, closure.as_ref().unchecked_ref())
-        .map_err(|error| js_error("failed to register browser lifecycle listener", error))?;
-    Ok(closure)
+    EventListener::new(target, event_name, handler)
 }
 
 #[cfg(test)]

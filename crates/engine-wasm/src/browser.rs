@@ -9,7 +9,9 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlCanvasElement;
 
+mod listener;
 mod output;
+pub(crate) use listener::EventListener;
 
 pub(crate) use output::{
     install_canvas_output_listeners, CanvasOutputClampReason, CanvasOutputClampTransition,

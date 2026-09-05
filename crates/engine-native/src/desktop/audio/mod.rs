@@ -19,7 +19,7 @@ mod output;
 mod stream;
 
 use decoder::{DecodePayload, DecodeWorker};
-use mixer::{MixFormat, Playback, ResidentSound};
+use mixer::{output_sample, MixFormat, Playback, ResidentSound};
 use output::NativeAudioOutput;
 pub(super) use output::{NativeAudioDiagnostics, NativeAudioDiagnosticsReader};
 use stream::worker::{Retirement, MAX_STREAM_WORKERS};
@@ -37,6 +37,8 @@ pub(super) struct NativeAudioBackend {
     playback_events: VecDeque<(BackendPlaybackId, BackendPlaybackEvent)>,
     playback_scratch: Vec<BackendPlaybackId>,
     mix_format: MixFormat,
+    // One maximum 250 ms host tick plus rounding headroom; larger fills use chunks.
+    mix_scratch: Vec<i64>,
 }
 
 impl NativeAudioBackend {
@@ -56,6 +58,11 @@ impl NativeAudioBackend {
             next_playback_id: 1,
             playback_events: VecDeque::new(),
             playback_scratch: Vec::new(),
+            mix_scratch: vec![
+                0;
+                (mix_format.sample_rate as usize / 4 + 1)
+                    * mix_format.channels as usize
+            ],
             mix_format,
         })
     }
@@ -136,6 +143,11 @@ impl NativeAudioBackend {
                 next_playback_id: 1,
                 playback_events: VecDeque::new(),
                 playback_scratch: Vec::new(),
+                mix_scratch: vec![
+                    0;
+                    (mix_format.sample_rate as usize / 4 + 1)
+                        * mix_format.channels as usize
+                ],
                 mix_format,
             },
             output_consumer,
@@ -305,7 +317,7 @@ impl AudioBackend for NativeAudioBackend {
             else {
                 unreachable!();
             };
-            NativePlayback::Resident(Playback::new(sound, resident, *params))
+            NativePlayback::Resident(Playback::new(sound, resident, *params)?)
         };
         self.playbacks.insert(playback_id, playback);
         Ok(BackendPlay::Started(playback_id))
@@ -374,28 +386,36 @@ impl AudioBackend for NativeAudioBackend {
             return;
         }
 
-        self.playback_scratch.clear();
-        for (playback_id, playback) in self.playbacks.iter_mut() {
-            if playback.paused() {
-                continue;
+        for chunk in buffer.chunks_mut(self.mix_scratch.len()) {
+            let scratch = &mut self.mix_scratch[..chunk.len()];
+            scratch.fill(0);
+            self.playback_scratch.clear();
+            for (playback_id, playback) in self.playbacks.iter_mut() {
+                if playback.paused() {
+                    continue;
+                }
+                let Some(sound) = self.sounds.get(&playback.sound_id()) else {
+                    self.playback_scratch.push(*playback_id);
+                    continue;
+                };
+                if playback.mix_into(scratch, sound, self.mix_format) {
+                    self.playback_scratch.push(*playback_id);
+                }
             }
-            let Some(sound) = self.sounds.get(&playback.sound_id()) else {
-                self.playback_scratch.push(*playback_id);
-                continue;
-            };
-            if playback.mix_into(buffer, sound, self.mix_format) {
-                self.playback_scratch.push(*playback_id);
-            }
-        }
 
-        while let Some(playback_id) = self.playback_scratch.pop() {
-            let playback = self
-                .playbacks
-                .remove(&playback_id)
-                .expect("finished native playback must remain present");
-            self.playback_events
-                .push_back((playback_id, BackendPlaybackEvent::Finished));
-            self.retire_playback(playback);
+            while let Some(playback_id) = self.playback_scratch.pop() {
+                let playback = self
+                    .playbacks
+                    .remove(&playback_id)
+                    .expect("finished native playback must remain present");
+                self.playback_events
+                    .push_back((playback_id, BackendPlaybackEvent::Finished));
+                self.retire_playback(playback);
+            }
+
+            for (sample, mixed) in chunk.iter_mut().zip(self.mix_scratch.iter()) {
+                *sample = output_sample(*mixed);
+            }
         }
 
         self.output.push_samples(buffer);
@@ -441,7 +461,7 @@ impl NativePlayback {
         }
     }
 
-    fn mix_into(&mut self, buffer: &mut [i16], sound: &NativeSound, mix_format: MixFormat) -> bool {
+    fn mix_into(&mut self, buffer: &mut [i64], sound: &NativeSound, mix_format: MixFormat) -> bool {
         match (self, sound) {
             (Self::Resident(playback), NativeSound::Resident(sound)) => {
                 playback.mix_into(buffer, sound, mix_format)
@@ -946,3 +966,6 @@ mod tests {
         observed_non_zero
     }
 }
+
+#[cfg(test)]
+mod mix_output_tests;

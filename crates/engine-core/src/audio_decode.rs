@@ -32,7 +32,8 @@ pub(crate) fn decode_wav(path: &str, bytes: &[u8]) -> Result<SoundData> {
     match spec.sample_format {
         hound::SampleFormat::Int if spec.bits_per_sample <= 16 => {
             for sample in reader.samples::<i16>() {
-                push_capped_sample(path, &mut samples, sample?, max_samples)?;
+                let sample = sample? << (16 - spec.bits_per_sample);
+                push_capped_sample(path, &mut samples, sample, max_samples)?;
             }
         }
         hound::SampleFormat::Int => {

@@ -686,3 +686,50 @@ fn pending_resume_events_resolve_without_scanning_or_duplicate_requests() -> Res
     assert_eq!(state.resume_ids.len(), 1);
     Ok(())
 }
+
+#[test]
+fn public_pcm_literals_are_validated_before_backend_install() -> Result<()> {
+    let (backend, state) = SpyAudioBackend::new();
+    let mut runtime = crate::host::RuntimeBuilder::new()?;
+    let mut audio = runtime.take_audio_with_backend(AudioConfig::default(), Box::new(backend))?;
+    for pcm in [
+        DecodedPcm {
+            sample_rate: 0,
+            channels: 1,
+            samples: vec![1],
+        },
+        DecodedPcm {
+            sample_rate: 48000,
+            channels: 0,
+            samples: vec![1],
+        },
+        DecodedPcm {
+            sample_rate: 48000,
+            channels: 2,
+            samples: vec![1],
+        },
+    ] {
+        // A failing backend would consume this flag if the invalid payload reached it.
+        state.borrow().fail_next_install.set(true);
+        assert!(audio.create_sound(SoundPayload::Pcm(pcm)).is_err());
+        assert!(state.borrow().fail_next_install.get());
+    }
+    let mut assets = runtime.take_assets()?;
+    let pending = assets.load_audio("invalid-pcm.wav");
+    assert!(audio
+        .install_sound(
+            pending,
+            SoundData::pcm(DecodedPcm {
+                sample_rate: 48000,
+                channels: 0,
+                samples: vec![1],
+            })
+        )
+        .is_err());
+    assert!(state.borrow().fail_next_install.get());
+    assert_eq!(audio.sound_status(pending)?, ResourceStatus::Loading);
+    state.borrow().fail_next_install.set(false);
+    let sound = audio.create_sound(SoundPayload::Pcm(DecodedPcm::new(48000, 1, vec![1])?))?;
+    assert_eq!(audio.sound_status(sound)?, ResourceStatus::Ready);
+    Ok(())
+}
