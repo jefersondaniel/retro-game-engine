@@ -60,6 +60,31 @@ fn player_id_constants_and_indexes_are_explicit() {
 }
 
 #[test]
+fn extreme_player_id_returns_diagnostic_without_overflow() {
+    const ACTIONS: &[ActionBinding] = &[ActionBinding::player(
+        "extreme",
+        PlayerId::from_index(usize::MAX),
+        PlayerButton::A,
+    )];
+    let error = InputConfig::default()
+        .with_actions(ACTIONS)
+        .validate()
+        .unwrap_err();
+    let message = format!("{error:#}");
+    assert!(message.contains(&format!("zero-based index {}", usize::MAX)));
+    assert!(message.contains("outside configured player count 1"));
+    assert!(!message.contains("P0"));
+
+    const ORDINARY: &[ActionBinding] =
+        &[ActionBinding::player("p2", PlayerId::P2, PlayerButton::A)];
+    let ordinary = InputConfig::default()
+        .with_actions(ORDINARY)
+        .validate()
+        .unwrap_err();
+    assert!(format!("{ordinary:#}").contains("player id P2 is outside configured player count 1"));
+}
+
+#[test]
 fn input_config_defaults_and_bounds_player_count() {
     assert_eq!(InputConfig::default().player_count(), 1);
     assert_eq!(InputConfig::default().validate().unwrap().player_count(), 1);

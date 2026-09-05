@@ -371,9 +371,16 @@ pub(crate) fn validate_player_count(player_count: usize) -> anyhow::Result<()> {
 fn validate_control(control: PortableControl, player_count: usize) -> anyhow::Result<()> {
     if let PortableControl::Player { player, .. } = control {
         if player.index() >= player_count {
+            let Some(one_based) = player.index().checked_add(1) else {
+                bail!(
+                    "player id with zero-based index {} is outside configured player count {}",
+                    player.index(),
+                    player_count
+                );
+            };
             bail!(
                 "player id P{} is outside configured player count {}",
-                player.index() + 1,
+                one_based,
                 player_count
             );
         }
