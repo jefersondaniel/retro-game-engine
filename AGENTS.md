@@ -33,6 +33,32 @@ The engine itself is a generic 2D Rust framework that compiles to four host targ
 
 Directory-level `README.md` files are local instructions. Before creating, editing, or implementing work in a spec subdirectory, read that directory's README first and follow its conventions. If a new long-lived spec subdirectory is added, include a `README.md` in the same change.
 
+## Commit messages
+
+All new commits must follow Conventional Commits. Before committing, check the
+message against this format:
+
+```text
+type(scope): concise description
+```
+
+- Use a lowercase type: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`,
+  `ci`, `chore`, or `revert`. Use `feat` for new functionality and `fix` for bug fixes.
+- Scope is optional; when useful, name the affected area, such as `renderer`,
+  `audio`, `docs`, or `workflow`.
+- Write a short, imperative description without a trailing period.
+- Mark breaking changes with `!` before the colon (for example,
+  `feat(renderer)!: replace sprite initialization`) and explain the change and
+  migration in a `BREAKING CHANGE:` footer.
+- Use the body when needed to explain why the change exists and relevant
+  verification. Apply the same format to PR titles used as squash commit messages.
+- Fix a nonconforming message before creating the commit. Do not rewrite published
+  history solely to apply this convention unless the user requests it.
+
+Examples: `docs(workflow): require conventional commits`,
+`fix(audio): wait for decoder entry before shutdown`, and
+`feat(renderer): add sprite batching`.
+
 ## Two paths
 
 Use the smallest workflow that protects the project from expensive mistakes.
