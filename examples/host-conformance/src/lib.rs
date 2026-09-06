@@ -9,6 +9,7 @@ use engine::prelude::*;
 const MOVE_RIGHT: &str = "move_right";
 const CHANGE_COLOR: &str = "change_color";
 const ACTIONS: &[ActionBinding] = &[
+    ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
     ActionBinding::player(MOVE_RIGHT, PlayerId::P1, PlayerButton::Right),
     ActionBinding::player(CHANGE_COLOR, PlayerId::P1, PlayerButton::A),
@@ -92,6 +93,10 @@ impl Game for HostConformance {
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        if ctx.input.action("graphics_reset").pressed() {
+            ctx.host_effects
+                .push(engine::HostEffect::RequestGraphicsReset);
+        }
         if ctx.input.action("resize").pressed() {
             ctx.renderer.set_logical_viewport(ViewportConfig {
                 size: uvec2(400, 200),

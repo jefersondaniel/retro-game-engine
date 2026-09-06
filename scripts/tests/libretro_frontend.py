@@ -123,6 +123,13 @@ class Frontend:
         self.egl = Egl(args.gles, width, height)
         self.version = self.egl.gl("glGetString", C.c_char_p, U)(0x1F02).decode()
         assert self.version.startswith(f"OpenGL ES {args.gles}.0"), self.version
+        extensions = self.egl.gl("glGetString", C.c_char_p, U)(0x1F03).decode().split()
+        self.unpack_subimage = args.gles >= 3 or "GL_EXT_unpack_subimage" in extensions
+        self.divisor_entry = "glVertexAttribDivisor" if args.gles >= 3 else next((symbol for extension, symbol in (
+            ("GL_EXT_instanced_arrays", "glVertexAttribDivisorEXT"),
+            ("GL_ANGLE_instanced_arrays", "glVertexAttribDivisorANGLE"),
+            ("GL_ARB_instanced_arrays", "glVertexAttribDivisorARB"),
+        ) if extension in extensions), None)
         self.callbacks = []
         self.errors, self.messages, self.framebuffers, self.snapshots = [], [], [], {}
         self.video_count = self.audio_frames = self.nonzero_samples = 0
@@ -175,18 +182,34 @@ class Frontend:
             self.api("retro_set_" + name, None, type(cb))(cb)
         self.get_fbo = self.callback(S, [], self.framebuffer, 0)
         self.get_proc = self.callback(P, [C.c_char_p], self.proc, None)
-        self.delete_wrappers = {}
+        self.proc_wrappers = {}
         for name in ("glDeleteBuffers", "glDeleteTextures", "glDeleteProgram"):
             arguments = [U] if name.endswith("Program") else [I, C.POINTER(U)]
             actual = self.egl.gl(name, None, *arguments)
             def delete(*values, actual=actual, single=name.endswith("Program")):
                 self.deletions += 1 if single else values[0]
                 actual(*values)
-            self.delete_wrappers[name.encode()] = self.callback(None, arguments, delete)
+            self.proc_wrappers[name.encode()] = self.callback(None, arguments, delete)
+        # Reject unsafe inherited pixel-store state before a driver can read
+        # outside the core's packed pixel allocation. Frontend allocations use
+        # EGL entry points directly and do not pass through these wrappers.
+        for name, arguments in [
+            ("glTexImage2D", [U, I, I, I, I, I, U, U, P]),
+            ("glTexSubImage2D", [U, I, I, I, I, I, U, U, P]),
+        ]:
+            actual = self.egl.gl(name, None, *arguments)
+            def upload(*values, actual=actual):
+                if values[-1] and self.unpack_subimage:
+                    for parameter in (0x0CF2, 0x0CF3, 0x0CF4):
+                        value = I(-1)
+                        self.gl("glGetIntegerv", None, [U, C.POINTER(I)], parameter, C.byref(value))
+                        assert value.value == 0, f"Unsafe texture unpack state 0x{parameter:x}={value.value}"
+                actual(*values)
+            self.proc_wrappers[name.encode()] = self.callback(None, arguments, upload)
 
     def proc(self, name):
-        if name in self.delete_wrappers:
-            return C.cast(self.delete_wrappers[name], P).value
+        if name in self.proc_wrappers:
+            return C.cast(self.proc_wrappers[name], P).value
         return self.egl.get_proc(name)
 
     def environment(self, command, data):
@@ -233,6 +256,8 @@ class Frontend:
             value = I(-1)
             self.gl("glGetIntegerv", None, [U, C.POINTER(I)], parameter, C.byref(value))
             assert value.value == 0, f"Core left GL binding 0x{parameter:x}={value.value} at video handoff"
+        if self.args.gles == 3:
+            assert not self.gl("glIsEnabled", B, [U], 0x8D69), "Core retained primitive restart state"
         self.submitted = (width, height)
         self.video_count += 1
 
@@ -290,6 +315,13 @@ class Frontend:
 
     def contaminate(self):
         if self.args.gles == 3:
+            # The core uses VAO0. Poison its divisors before selecting a
+            # different frontend VAO; restoring pointers alone is insufficient.
+            self.gl("glBindVertexArray", None, [U], 0)
+        if self.divisor_entry:
+            for location in range(4):
+                self.gl(self.divisor_entry, None, [U, U], location, 1)
+        if self.args.gles == 3:
             self.gl("glBindVertexArray", None, [U], self.junk_vao.value)
             self.gl("glBindSampler", None, [U, U], 0, self.junk_sampler.value)
             self.gl("glBindBuffer", None, [U, U], 0x88EC, self.junk_buffer.value)  # unpack PBO
@@ -310,9 +342,12 @@ class Frontend:
         self.gl("glEnable", None, [U], 0x0B71)  # depth test
         self.gl("glDisable", None, [U], 0x0BE2)  # blending
         self.gl("glPixelStorei", None, [U, I], 0x0CF5, 8)
+        if self.unpack_subimage:
+            for parameter, value in ((0x0CF2, 17), (0x0CF3, 1), (0x0CF4, 2)):
+                self.gl("glPixelStorei", None, [U, I], parameter, value)
         if self.args.gles == 3:
-            self.gl("glPixelStorei", None, [U, I], 0x0CF2, 17)
             self.gl("glEnable", None, [U], 0x8C89)  # rasterizer discard
+            self.gl("glEnable", None, [U], 0x8D69)  # fixed-index primitive restart
         self.check()
 
     def check(self):
@@ -328,7 +363,13 @@ class Frontend:
         previous = self.video_count
         self.core.retro_run()
         self.check()
+        self.assert_program_released()
         assert self.video_count == previous + 1, "Core did not submit exactly one video frame"
+
+    def assert_program_released(self):
+        value = I(-1)
+        self.gl("glGetIntegerv", None, [U, C.POINTER(I)], 0x8B8D, C.byref(value))
+        assert value.value == 0, "Core left its shader bound after a callback returned"
 
     def pixels(self):
         assert self.submitted
@@ -363,6 +404,7 @@ class Frontend:
         assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
 
     def run(self):
+        self.assert_program_released()
         for _ in range(self.args.warmup):
             self.frame()
         before = self.capture("before")
@@ -406,6 +448,7 @@ class Frontend:
             before_deletions = self.deletions
             self.hw_reset()
             self.check()
+            self.assert_program_released()
             assert self.deletions == before_deletions, "Reset deleted resources from the lost context"
             for _ in range(3):
                 self.frame(contaminated=True)
@@ -434,6 +477,13 @@ class Frontend:
             self.hw_reset()
             self.frame()
             self.assert_fixture(self.capture("soft-reset-after-loss"))
+            self.input_mask = 1 << 3  # RetroPad Start requests a graphics reset
+            before_deletions = self.deletions
+            self.frame()
+            self.input_mask = 0
+            self.frame(contaminated=True)
+            self.assert_fixture(self.capture("game-graphics-reset"), resets=1)
+            assert self.deletions > before_deletions, "Game graphics reset leaked live GPU objects"
         expected_audio = int(self.video_count * self.av.timing.sample_rate / self.av.timing.fps)
         assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
         assert self.poll_count == self.video_count, "Input was not polled once per frame"
@@ -451,6 +501,8 @@ class Frontend:
                       input_polls=self.poll_count, input_queries=self.input_queries,
                       input_response_asserted=self.args.assert_input_change,
                       fixture_geometry_and_reset_asserted=self.args.host_conformance,
+                      unpack_subimage_asserted=self.unpack_subimage,
+                      divisor_state_asserted=self.divisor_entry,
                       framebuffer_queries=self.framebuffer_queries,
                       framebuffer_ids=sorted(set(self.framebuffers)), captures=self.snapshots,
                       controlled_reset=True, loss_without_destroy=True, messages=self.messages)

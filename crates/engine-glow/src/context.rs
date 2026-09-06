@@ -1,7 +1,7 @@
 //! Validate driver capabilities and reestablish state at host handoff boundaries.
 //!
 //! No window, frontend callback, or framebuffer ownership lives here. GLES2 is
-//! the minimum embedded path; newer state is touched only when core-supported.
+//! the minimum embedded path; newer state requires core or advertised extension support.
 use engine_core::{RendererBackendCaps, UVec2};
 use engine_gl::{LibretroGlContext, ShaderDialect};
 use glow::HasContext;
@@ -20,10 +20,12 @@ pub(super) struct DriverContext {
     caps: RendererBackendCaps,
     embedded: bool,
     modern_buffers: bool,
+    unpack_subimage: bool,
     vertex_arrays: bool,
     rasterizer_discard: bool,
     sampler_objects: bool,
     framebuffer_srgb: bool,
+    vertex_input: VertexInputFeatures,
 }
 
 impl DriverContext {
@@ -57,8 +59,18 @@ impl DriverContext {
             ownership,
             dialect,
             caps,
+            vertex_input: VertexInputFeatures::new(
+                (version.major, version.minor),
+                version.is_embedded,
+                |name| gl.supported_extensions().contains(name),
+            ),
             embedded: version.is_embedded,
             modern_buffers: !version.is_embedded || version.major >= 3,
+            unpack_subimage: supports_unpack_subimage(
+                version.major,
+                version.is_embedded,
+                gl.supported_extensions().contains("GL_EXT_unpack_subimage"),
+            ),
             vertex_arrays: version.major >= 3
                 || gl
                     .supported_extensions()
@@ -88,6 +100,10 @@ impl DriverContext {
     }
     pub(super) fn is_shared(&self) -> bool {
         self.ownership == ContextOwnership::Shared
+    }
+
+    pub(super) fn has_attribute_divisors(&self) -> bool {
+        self.vertex_input.divisors
     }
 
     pub(super) fn validate_frame(
@@ -141,6 +157,11 @@ impl DriverContext {
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             if self.modern_buffers {
                 gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
+            }
+            // ES2 can expose row/skip unpack state without pixel buffer objects.
+            // Restore packed CPU-slice layout before any texture upload: stale
+            // frontend strides or offsets can read beyond that slice.
+            if self.unpack_subimage {
                 gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
                 gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, 0);
                 gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, 0);
@@ -150,6 +171,12 @@ impl DriverContext {
                 // ES2 VAO support only when advertised: a frontend may bind
                 // an extension VAO, but the baseline does not require one.
                 gl.bind_vertex_array(None);
+            }
+            if self.vertex_input.programmable_restart {
+                gl.disable(glow::PRIMITIVE_RESTART);
+            }
+            if self.vertex_input.fixed_restart {
+                gl.disable(glow::PRIMITIVE_RESTART_FIXED_INDEX);
             }
             if self.rasterizer_discard {
                 gl.disable(glow::RASTERIZER_DISCARD);
@@ -167,6 +194,38 @@ impl DriverContext {
                 gl.disable(glow::COLOR_LOGIC_OP);
                 gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
             }
+        }
+    }
+}
+
+fn supports_unpack_subimage(major: u32, embedded: bool, extension: bool) -> bool {
+    !embedded || major >= 3 || extension
+}
+
+// Vertex divisors are VAO state; restart is context state. Neither may retain
+// frontend values when submitting the engine's ordinary indexed triangles.
+struct VertexInputFeatures {
+    divisors: bool,
+    programmable_restart: bool,
+    fixed_restart: bool,
+}
+
+impl VertexInputFeatures {
+    fn new(version: (u32, u32), embedded: bool, extension: impl Fn(&str) -> bool) -> Self {
+        Self {
+            divisors: (if embedded {
+                version >= (3, 0)
+            } else {
+                version >= (3, 3)
+            }) || extension("GL_ARB_instanced_arrays")
+                || extension("GL_EXT_instanced_arrays")
+                || extension("GL_ANGLE_instanced_arrays"),
+            programmable_restart: !embedded && version >= (3, 1),
+            fixed_restart: if embedded {
+                version >= (3, 0)
+            } else {
+                version >= (4, 3) || extension("GL_ARB_ES3_compatibility")
+            },
         }
     }
 }
@@ -237,6 +296,45 @@ fn validate_frame(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn es2_unpack_subimage_does_not_require_pixel_buffers() {
+        assert!(!supports_unpack_subimage(2, true, false));
+        assert!(supports_unpack_subimage(2, true, true));
+        assert!(supports_unpack_subimage(3, true, false));
+        assert!(supports_unpack_subimage(2, false, false));
+    }
+
+    #[test]
+    fn vertex_input_cleanup_only_uses_supported_features() {
+        for (version, embedded) in [((2, 0), true), ((2, 1), false)] {
+            let baseline = VertexInputFeatures::new(version, embedded, |_| false);
+            assert!(!baseline.divisors);
+            assert!(!baseline.programmable_restart);
+            assert!(!baseline.fixed_restart);
+            for name in [
+                "GL_ARB_instanced_arrays",
+                "GL_EXT_instanced_arrays",
+                "GL_ANGLE_instanced_arrays",
+            ] {
+                let extended = VertexInputFeatures::new(version, embedded, |query| query == name);
+                assert!(extended.divisors);
+                assert!(!extended.programmable_restart);
+                assert!(!extended.fixed_restart);
+            }
+        }
+        let es3 = VertexInputFeatures::new((3, 0), true, |_| false);
+        assert!(es3.divisors && es3.fixed_restart && !es3.programmable_restart);
+        let gl31 = VertexInputFeatures::new((3, 1), false, |_| false);
+        assert!(gl31.programmable_restart && !gl31.divisors && !gl31.fixed_restart);
+        let gl33 = VertexInputFeatures::new((3, 3), false, |_| false);
+        assert!(gl33.divisors && gl33.programmable_restart && !gl33.fixed_restart);
+        let gl43 = VertexInputFeatures::new((4, 3), false, |_| false);
+        assert!(gl43.divisors && gl43.programmable_restart && gl43.fixed_restart);
+        let gl_compat =
+            VertexInputFeatures::new((3, 3), false, |name| name == "GL_ARB_ES3_compatibility");
+        assert!(gl_compat.fixed_restart);
+    }
+
     #[test]
     fn profiles_require_real_baseline_and_reject_desktop_core() {
         assert_eq!(

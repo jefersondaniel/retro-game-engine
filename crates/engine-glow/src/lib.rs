@@ -17,7 +17,6 @@ use engine_gl::{
     SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
     TextureResidencyScratch,
 };
-use glow::HasContext;
 
 mod buffers;
 mod capture;
@@ -82,7 +81,10 @@ impl GlowRenderer {
     ///
     /// # Safety
     /// `gl` must resolve functions from the current context on this thread.
-    /// The caller must keep that context current for every unsafe method below.
+    /// For shared contexts with ARB/EXT/ANGLE instanced-array support, the loader
+    /// must resolve `glVertexAttribDivisor` to the supported core or extension
+    /// entry point. The caller must keep this context current for every unsafe
+    /// method below.
     pub unsafe fn new(
         gl: glow::Context,
         context: LibretroGlContext,
@@ -107,10 +109,6 @@ impl GlowRenderer {
                 return Err(error);
             }
         };
-        unsafe {
-            gl.use_program(Some(program.program()));
-            gl.disable(glow::SCISSOR_TEST);
-        }
         Ok(Self {
             gl,
             program,
@@ -164,6 +162,9 @@ impl GlowRenderer {
             self.program.invalidate_attribute_cache();
         }
         self.driver.begin_frame(&self.gl, framebuffer);
+        if self.driver.is_shared() && self.driver.has_attribute_divisors() {
+            self.program.reset_attribute_divisors(&self.gl);
+        }
         let result = self.render_inner(renderer, physical_output_size);
         // Libretro's video callback resumes the frontend renderer in this same
         // context. Release our bindings on success and on fallible upload paths.

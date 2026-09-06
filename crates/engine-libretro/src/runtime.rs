@@ -222,11 +222,32 @@ impl<G: Game> Session<G> {
     }
 }
 pub(crate) fn create_graphics(rt: &mut Runtime<'_>) -> anyhow::Result<GlowRenderer> {
-    let gl = unsafe {
+    let mut gl = unsafe {
         glow::Context::from_loader_function(|name| {
             rt.hw_proc_address(name).unwrap_or(std::ptr::null())
         })
     };
+    let version = gl.version();
+    if let Some(alias) = divisor_alias(
+        version.major,
+        version.minor,
+        version.is_embedded,
+        |extension| gl.supported_extensions().contains(extension),
+    ) {
+        // EGL may return a non-null unsupported core symbol. Select the
+        // advertised extension explicitly, rather than falling back on null.
+        let address = rt.hw_proc_address(alias).map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(!address.is_null(), "advertised GL extension lacks {alias}");
+        gl = unsafe {
+            glow::Context::from_loader_function(|name| {
+                if name == "glVertexAttribDivisor" {
+                    address
+                } else {
+                    rt.hw_proc_address(name).unwrap_or(std::ptr::null())
+                }
+            })
+        };
+    }
     let version = gl.version();
     let context = if version.is_embedded {
         if version.major >= 3 {
@@ -246,5 +267,51 @@ pub(crate) fn create_graphics(rt: &mut Runtime<'_>) -> anyhow::Result<GlowRender
             ContextOwnership::Shared,
             UVec2::splat(MAX_GEOMETRY),
         )
+    }
+}
+
+// Glow calls the unsuffixed divisor entry point even on extension-only GL.
+// A baseline context without instancing keeps this entry point unused.
+fn divisor_alias(
+    major: u32,
+    minor: u32,
+    embedded: bool,
+    has_extension: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    if (embedded && major >= 3) || (!embedded && (major, minor) >= (3, 3)) {
+        return None;
+    }
+    [
+        ("GL_ARB_instanced_arrays", "glVertexAttribDivisorARB"),
+        ("GL_EXT_instanced_arrays", "glVertexAttribDivisorEXT"),
+        ("GL_ANGLE_instanced_arrays", "glVertexAttribDivisorANGLE"),
+    ]
+    .into_iter()
+    .find_map(|(extension, symbol)| has_extension(extension).then_some(symbol))
+}
+
+#[cfg(test)]
+mod graphics_proc_tests {
+    use super::divisor_alias;
+
+    #[test]
+    fn extension_entry_point_is_selected_by_capability_not_pointer_availability() {
+        for (extension, symbol) in [
+            ("GL_ARB_instanced_arrays", "glVertexAttribDivisorARB"),
+            ("GL_EXT_instanced_arrays", "glVertexAttribDivisorEXT"),
+            ("GL_ANGLE_instanced_arrays", "glVertexAttribDivisorANGLE"),
+        ] {
+            assert_eq!(
+                divisor_alias(2, 0, true, |name| name == extension),
+                Some(symbol)
+            );
+            assert_eq!(
+                divisor_alias(2, 1, false, |name| name == extension),
+                Some(symbol)
+            );
+            assert_eq!(divisor_alias(3, 0, true, |name| name == extension), None);
+            assert_eq!(divisor_alias(3, 3, false, |name| name == extension), None);
+        }
+        assert_eq!(divisor_alias(2, 0, true, |_| false), None);
     }
 }

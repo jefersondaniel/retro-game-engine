@@ -116,3 +116,40 @@ time-bounded; individual decoding can delay a frontend tick. Captures and logs
 live in ignored build output or `/tmp/libretro-validation/`, not source control.
 The reusable graphics lifetime lesson is captured in
 `spec/patterns/frontend-owned-graphics-context.md`.
+
+### Post-PR adversarial review loops
+
+Three independent review loops covered the PR's graphics, audio, lifecycle/FFI,
+loading, input, and host integration. Two high-severity graphics defects were
+reproduced and fixed:
+
+- Default-VAO instancing divisors could collapse ordinary game triangles.
+  The strict GLES3 pixel regression failed before the fix; the strengthened
+  harness also exercises GLES2 EXT-instanced-array divisors when available.
+- GLES2 EXT_unpack_subimage row/skip state could make the driver read past a
+  packed texture allocation. The pre-fix upload interceptor rejected stale
+  row length 17 before forwarding any unsafe driver read.
+
+Related fixes remove constructor shader binding across reset callbacks and
+clear supported primitive-restart state. The final independent pass found no
+remaining proven high/critical issue in the reviewed paths. This is a bounded
+review result, not a guarantee that the engine has no undiscovered defects.
+
+Regression evidence: workspace tests and strict GLES2/GLES3 conformance pass;
+57 frames each include input, nonzero audio, contaminated state, context loss,
+soft reset, and game-requested graphics reset. Wasm, ARMv7, AArch64, and Android
+compile checks and documentation checks pass. ARM device/link limitations remain
+as recorded above.
+
+Native revalidation exposed an existing smoke assertion error: its Sky color
+range excluded the actual clear color (26,41,61); the former passing capture
+matched only 21 antialiased HUD pixels. The check now matches the scene's actual
+background with rounding tolerance and saves captures before validation for
+diagnosis. No scene rendering behavior was changed for that assertion.
+
+The native readiness regression captured the complete scene at frame569 in one
+run, confirming that frame8 was not a valid loading boundary. The helper now
+uses a 6000-frame fallback bound plus the smoke script's wall-clock timeout and
+exits immediately when ready. All six visual surfaces and real audio output
+have passing checks; the platform scene's final targeted capture validates its
+actual sky, ground, gem, 55 quads, and settled uploads.

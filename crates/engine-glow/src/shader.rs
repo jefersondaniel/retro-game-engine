@@ -57,10 +57,6 @@ impl StandardProgram {
         })
     }
 
-    pub(super) fn program(&self) -> glow::NativeProgram {
-        self.program
-    }
-
     pub(super) fn uniforms(&self) -> &StandardUniforms {
         &self.uniforms
     }
@@ -78,6 +74,14 @@ impl StandardProgram {
                 logical_size.x as f32,
                 logical_size.y as f32,
             );
+        }
+    }
+
+    // Call after selecting our default vertex array. Pointer updates do not
+    // reset divisors, and even non-instanced draws consume divisor state.
+    pub(super) fn reset_attribute_divisors(&self, gl: &glow::Context) {
+        for attribute in &self.attributes {
+            unsafe { gl.vertex_attrib_divisor(attribute.location, 0) };
         }
     }
 

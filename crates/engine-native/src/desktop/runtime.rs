@@ -30,6 +30,9 @@ use super::input::NativeInput;
 use super::loader::NativeLoadWorkerPool;
 use engine_audio::SoftwareAudioBackend;
 
+#[path = "runtime_capture.rs"]
+mod capture_policy;
+
 const MAX_NATIVE_FRAME_DT: Duration = Duration::from_millis(250);
 const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
 const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
@@ -67,6 +70,7 @@ fn event_loop_exited_before_runtime_started() -> anyhow::Error {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct RuntimeOptions {
     pub(crate) capture_frame: Option<u64>,
+    pub(crate) capture_ready: Option<fn(RenderStats) -> bool>,
     pub(crate) max_frames: Option<u64>,
     pub(crate) audio_mode: RuntimeAudioMode,
 }
@@ -417,7 +421,7 @@ impl<G: Game> NativeRuntime<G> {
             .render(&mut self.renderer, physical_output_size)
             .with_context(|| format!("native frame {} OpenGL render failed", frame_step.frame))?;
         let capture =
-            if options.capture_frame == Some(frame_step.frame) {
+            if options.should_capture(frame_step.frame, self.render_stats) {
                 Some(FrameCapture {
                     frame: frame_step.frame,
                     size: physical_output_size,
@@ -435,10 +439,8 @@ impl<G: Game> NativeRuntime<G> {
             .with_context(|| format!("native frame {} buffer swap failed", frame_step.frame))?;
         self.apply_host_effects(event_loop, frame_step.frame)
             .with_context(|| format!("native frame {} host effects failed", frame_step.frame))?;
-        if let Some(max_frames) = options.max_frames {
-            if frame_step.frame.saturating_add(1) >= max_frames {
-                self.stopped = true;
-            }
+        if options.should_stop_after_frame(frame_step.frame, capture.is_some()) {
+            self.stopped = true;
         }
         Ok(capture)
     }

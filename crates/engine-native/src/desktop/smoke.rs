@@ -126,6 +126,24 @@ pub struct GlCaptureStats {
 }
 
 pub fn run_capture<G: Game>(options: SmokeOptions) -> anyhow::Result<Capture> {
+    run_capture_with_predicate::<G>(options, None)
+}
+
+/// Capture the first ready frame at or after `capture_frame`, then exit.
+///
+/// The predicate sees submitted render statistics without reading pixels on
+/// rejected frames. `max_frames` still bounds the run if readiness never arrives.
+pub fn run_capture_when<G: Game>(
+    options: SmokeOptions,
+    ready: fn(RenderStats) -> bool,
+) -> anyhow::Result<Capture> {
+    run_capture_with_predicate::<G>(options, Some(ready))
+}
+
+fn run_capture_with_predicate<G: Game>(
+    options: SmokeOptions,
+    capture_ready: Option<fn(RenderStats) -> bool>,
+) -> anyhow::Result<Capture> {
     if options.max_frames == 0 {
         anyhow::bail!("native smoke max_frames must be non-zero");
     }
@@ -138,6 +156,7 @@ pub fn run_capture<G: Game>(options: SmokeOptions) -> anyhow::Result<Capture> {
     }
     let capture = runtime::run_with_options::<G>(RuntimeOptions {
         capture_frame: Some(options.capture_frame),
+        capture_ready,
         max_frames: Some(options.max_frames),
         audio_mode: RuntimeAudioMode::SilentForVisualSmoke,
     })?

@@ -36,3 +36,7 @@ Run the native game with `cargo run -p host-conformance --features native`.
 Generated libraries and capture files belong under ignored build output.
 
 Select changes the logical viewport to 400×200. Soft reset must restore both the game and frontend geometry to 320×180.
+
+Start requests a live graphics reset through the shared `HostEffect` API. The
+next frame must retain gameplay and move the reset indicator once; the core
+must release its shader before returning from the requesting frame as well.
