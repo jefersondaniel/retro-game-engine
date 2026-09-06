@@ -1,0 +1,57 @@
+[workspace]
+members = [
+    "crates/engine-core",
+    "crates/engine-gl",
+    "crates/engine",
+    "crates/engine-wasm",
+    "crates/engine-native",
+    "crates/engine-mobile",
+    "crates/engine-libretro",
+    "examples/bouncing-sprite",
+    "examples/blend-clip",
+    "examples/bitmap-font-mugen",
+    "examples/clear-color",
+    "examples/custom-loader-atlas",
+    "examples/mesh-basics",
+    "examples/logical-viewport",
+    "examples/palette-sprite",
+    "examples/platform-scene",
+    "examples/sprite-animation",
+    "examples/text-hud",
+    "docs/snippets/minimal-game",
+    "docs/snippets/learning-paths",
+    "docs/snippets/reference-audio-input",
+    "docs/snippets/reference-core",
+    "tools/docs-generator",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "MIT OR Apache-2.0"
+version = "0.1.0"
+
+[workspace.dependencies]
+anyhow = "1.0"
+engine-core = { path = "crates/engine-core" }
+engine-gl = { path = "crates/engine-gl" }
+fontdue = "0.9"
+glam = { version = "0.30", default-features = false, features = ["std", "scalar-math"] }
+glow = "0.17"
+glutin = "0.32"
+glutin-winit = "0.5"
+hound = "3.5"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+puremp3 = "0.1"
+quick-xml = { version = "0.38", default-features = false }
+raw-window-handle = "0.6"
+thiserror = "1.0"
+thunderdome = "0.6"
+winit = "0.30"
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+[workspace.metadata.example-category.basics]
+name = "Basics"
+description = "Small examples that introduce one engine concept at a time."

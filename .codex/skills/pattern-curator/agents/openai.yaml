@@ -1,0 +1,4 @@
+interface:
+  display_name: "Pattern Curator"
+  short_description: "Capture recurring plan lessons as patterns"
+  default_prompt: "Use $pattern-curator to review completed retro-game-engine work and decide whether a recurring lesson should become a spec pattern."

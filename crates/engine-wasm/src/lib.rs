@@ -1,0 +1,59 @@
+//! Browser host-runner public seam for wasm builds.
+//!
+//! This crate exposes only the wasm entry macro, `run`, logging, and the hidden
+//! wasm-bindgen re-export used by `engine::run!`. Browser subsystems live in
+//! private modules so WebAudio, WebGL, DOM, input, and loading details do not
+//! become game-facing API.
+
+use engine_core::Game;
+
+#[cfg(test)]
+mod allocation_counter;
+mod audio;
+mod browser;
+mod diagnostics;
+mod host_effects;
+mod input;
+mod lifecycle;
+mod loader;
+mod runtime;
+mod webgl;
+
+#[cfg(test)]
+#[global_allocator]
+static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
+    allocation_counter::CountingAllocator;
+
+pub use wasm_bindgen as __wasm_bindgen;
+
+#[macro_export]
+macro_rules! export_start {
+    ($game:ty) => {
+        #[allow(unused_imports)]
+        use $crate::__wasm_bindgen as wasm_bindgen;
+
+        #[wasm_bindgen::prelude::wasm_bindgen(start)]
+        pub fn __engine_start() {
+            if let Err(error) = $crate::run::<$game>() {
+                $crate::__engine_wasm_log_error(&format!("engine wasm startup failed: {error:#}"));
+                panic!("engine wasm startup failed: {error:#}");
+            }
+        }
+    };
+}
+
+pub fn run<G: Game>() -> anyhow::Result<()> {
+    install_panic_hook();
+    runtime::run::<G>()
+}
+
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        diagnostics::Diagnostics::new().panic(info);
+    }));
+}
+
+#[doc(hidden)]
+pub fn __engine_wasm_log_error(message: &str) {
+    diagnostics::Diagnostics::shell_init_failed(message);
+}

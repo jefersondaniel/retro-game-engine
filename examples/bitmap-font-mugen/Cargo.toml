@@ -1,0 +1,27 @@
+[package]
+name = "bitmap-font-mugen"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+
+[package.metadata.example]
+name = "Bitmap Font MUGEN"
+description = "Loads a M.U.G.E.N FNT v1 bitmap font through an example-owned custom loader."
+category = "Basics"
+public_docs = false # Format-specific compatibility example; generic docs teach the reusable bitmap-font boundary.
+wasm = true
+native = true
+mobile = false   # The mobile host runner is compile-only for this font-format slice.
+libretro = false # The libretro host runner is compile-only for this font-format slice.

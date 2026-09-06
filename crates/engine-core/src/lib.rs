@@ -1,0 +1,123 @@
+//! Public framework surface for the portable engine core.
+//!
+//! This root stays as the compatibility import surface for game code and host
+//! runners. Implementation lives in private modules split by subsystem so the
+//! public API can remain easy to find without growing one monolithic file.
+
+pub mod host;
+
+mod assets;
+mod audio;
+mod audio_decode;
+mod effects;
+mod font;
+mod game;
+mod generic_assets;
+mod image;
+mod input;
+mod loading;
+mod renderer;
+mod resources;
+mod text;
+mod transform;
+
+pub use assets::Assets;
+pub use audio::{
+    Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay,
+    BackendPlayDeferredReason, BackendPlaybackEvent, BackendPlaybackId, BackendResume,
+    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle, Sound,
+    SoundData, SoundPayload, StreamedAudioSource,
+};
+pub use effects::HostEffect;
+pub(crate) use font::FontPayload;
+pub use font::{
+    BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
+    BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, DuplicateGlyphPolicy, Font,
+    PaletteTextModulation, TtfFontData,
+};
+pub use game::{FrameContext, Game, GameConfig, Result};
+#[doc(hidden)]
+pub use generic_assets::GenericHandleKey;
+pub use generic_assets::{
+    Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
+};
+pub use glam::{uvec2, vec2, UVec2, Vec2};
+pub use image::{Image, ImageData, ImageSnapshot};
+pub use input::{
+    ActionBinding, ActionInputSnapshot, ButtonState, InputConfig, InputResolver, KeyboardBinding,
+    KeyboardKey, PlayerButton, PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton,
+    PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
+    TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
+    MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+};
+pub use loading::{
+    decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
+    decode_sound_data, AssetKind, AssetLoadFailed, AssetPath, BoxedLoader, CompletedLoad,
+    CompletedLoadTx, DecoderRegistry, DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels,
+    LoadDependencyRequester, LoadDeps, LoadRequest, LoadRequestRx, LoadedAsset, Loader,
+    LoaderRoute, MissingLoader, ReadSeek, StreamPayload,
+};
+pub use renderer::{
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasRegion,
+    AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform,
+    GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexedImage, IndexedImageData,
+    InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerConfig, LayerId, MaskPolicy,
+    MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette, PaletteVariant,
+    PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
+    RenderClipRect, RenderMesh, RenderPath, RenderPrimitive, RenderPrimitiveState,
+    RenderPrimitiveStats, RenderQuad, RenderSprite, RenderStats, RenderTexture, RenderVertex,
+    Renderer, RendererBackendCaps, RendererConfig, ResourceStatus, ScissorProjectionInput,
+    SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter, TextureWrap,
+    ViewportConfig,
+};
+pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
+pub use transform::Transform2D;
+
+#[cfg(test)]
+mod allocation_counter;
+
+#[cfg(test)]
+#[global_allocator]
+static TEST_ALLOCATOR: allocation_counter::CountingAllocator =
+    allocation_counter::CountingAllocator;
+
+#[cfg(test)]
+pub(crate) fn test_assets() -> Assets {
+    host::RuntimeBuilder::new()
+        .expect("test runtime owner")
+        .take_assets()
+        .expect("test assets")
+}
+
+#[cfg(test)]
+pub(crate) fn test_renderer(config: RendererConfig) -> Result<Renderer> {
+    host::RuntimeBuilder::new()?.take_renderer(config)
+}
+
+#[cfg(test)]
+pub(crate) fn test_audio(config: AudioConfig) -> Result<Audio> {
+    host::RuntimeBuilder::new()?.take_audio(config)
+}
+
+#[cfg(test)]
+pub(crate) fn test_audio_with_backend(
+    config: AudioConfig,
+    backend: Box<dyn AudioBackend>,
+) -> Result<Audio> {
+    host::RuntimeBuilder::new()?.take_audio_with_backend(config, backend)
+}
+
+#[cfg(test)]
+mod audio_decode_tests;
+#[cfg(test)]
+mod audio_tests;
+#[cfg(test)]
+mod image_readiness_tests;
+#[cfg(test)]
+mod input_tests;
+#[cfg(test)]
+mod loading_tests;
+#[cfg(test)]
+mod resource_ownership_tests;
+#[cfg(test)]
+mod tests;

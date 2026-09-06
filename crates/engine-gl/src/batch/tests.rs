@@ -1,0 +1,615 @@
+//! Batch planner behavior, scratch reuse, and geometry-limit regression tests.
+//!
+//! The tests keep fixtures close to assertions for now because many cases tweak
+//! individual primitive fields. If this module grows again, extract shared
+//! primitive builders into a focused `test_support` module before adding more
+//! scenarios.
+
+#![allow(deprecated)]
+
+use super::*;
+
+use std::sync::Arc;
+
+use engine_core::{
+    vec2, AtlasRegionRect, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot,
+    ItemId, RenderClipRect, RenderMesh, RenderPrimitiveState, RenderTexture, RenderVertex,
+};
+
+use crate::{
+    allocation_counter::count_allocations, DEFAULT_MAX_QUADS_PER_BATCH, INDICES_PER_QUAD,
+    STANDARD_VERTEX_LAYOUT, VERTICES_PER_QUAD,
+};
+
+fn capabilities() -> GlCapabilities {
+    GlCapabilities::webgl1(GlLimits::baseline_2d())
+}
+
+fn image_quad(id_offset: u64, x: f32) -> RenderQuad {
+    image_quad_with(
+        id_offset,
+        x,
+        TextureFilter::Nearest,
+        Color::WHITE,
+        ColorTransform::identity(),
+    )
+}
+
+fn image_quad_with(
+    id_offset: u64,
+    x: f32,
+    filter: TextureFilter,
+    color: Color,
+    color_transform: ColorTransform,
+) -> RenderQuad {
+    RenderQuad {
+        item: ItemId::from_raw_for_tests(id_offset),
+        texture: RenderTexture::Image {
+            snapshot: ImageSnapshot {
+                id: 10 + id_offset,
+                width: 2,
+                height: 2,
+                pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+            },
+            filter,
+        },
+        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+        positions: [
+            vec2(x, 0.0),
+            vec2(x + 2.0, 0.0),
+            vec2(x, 2.0),
+            vec2(x + 2.0, 2.0),
+        ],
+        color_mod: color,
+        color_transform,
+        state: RenderPrimitiveState::default(),
+    }
+}
+
+fn bitmap_font_quad(
+    font_id: u64,
+    page_id: u32,
+    revision: u64,
+    x: f32,
+    source_x: u32,
+    color: Color,
+) -> RenderQuad {
+    RenderQuad {
+        item: ItemId::from_raw_for_tests(font_id + page_id as u64),
+        texture: RenderTexture::BitmapFontPage {
+            page: BitmapFontPageTexture {
+                font_id,
+                page_id,
+                revision,
+                width: 8,
+                height: 4,
+                pixels: Arc::from(vec![255; 8 * 4 * 4].into_boxed_slice()),
+            },
+            filter: TextureFilter::Nearest,
+        },
+        source_rect: AtlasRegionRect::new(source_x, 0, 2, 2).expect("rect"),
+        positions: [
+            vec2(x, 0.0),
+            vec2(x + 2.0, 0.0),
+            vec2(x, 2.0),
+            vec2(x + 2.0, 2.0),
+        ],
+        color_mod: color,
+        color_transform: ColorTransform::identity(),
+        state: RenderPrimitiveState::default(),
+    }
+}
+
+fn build_quads(quads: &[RenderQuad]) -> BatchFrame {
+    build_quad_batches(quads, capabilities()).expect("batch frame")
+}
+
+#[test]
+fn contiguous_compatible_quads_merge() {
+    let quads = vec![image_quad(1, 0.0), image_quad(1, 2.0)];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    assert_eq!(frame.batches()[0].quad_count, 2);
+}
+
+#[test]
+fn interleaved_textures_preserve_order() {
+    let quads = vec![image_quad(1, 0.0), image_quad(2, 2.0), image_quad(1, 4.0)];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 3);
+}
+
+#[test]
+fn chunk_limit_splits_large_runs() {
+    let quads = vec![image_quad(1, 0.0); 3];
+    let frame = build_quad_batches(
+        &quads,
+        GlCapabilities::webgl1(GlLimits::baseline_2d().with_max_quads_per_batch(2)),
+    )
+    .expect("frame");
+    assert_eq!(frame.batches().len(), 2);
+    assert_eq!(frame.batches()[0].quad_count, 2);
+    assert_eq!(frame.batches()[1].quad_count, 1);
+}
+
+#[test]
+fn four_thousand_ninety_five_quads_stay_one_batch() {
+    let quads = vec![image_quad(1, 0.0); DEFAULT_MAX_QUADS_PER_BATCH - 1];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    assert_eq!(
+        frame.batches()[0].quad_count,
+        DEFAULT_MAX_QUADS_PER_BATCH - 1
+    );
+}
+
+#[test]
+fn full_default_quad_run_stays_one_batch_at_new_stride() {
+    let quads = vec![image_quad(1, 0.0); DEFAULT_MAX_QUADS_PER_BATCH];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    assert_eq!(frame.batches()[0].quad_count, DEFAULT_MAX_QUADS_PER_BATCH);
+    assert_eq!(
+        frame.stats().total_geometry_bytes as usize,
+        DEFAULT_MAX_QUADS_PER_BATCH
+            * VERTICES_PER_QUAD
+            * FLOATS_PER_VERTEX
+            * std::mem::size_of::<f32>()
+            + DEFAULT_MAX_QUADS_PER_BATCH * INDICES_PER_QUAD * std::mem::size_of::<u16>()
+    );
+    assert_eq!(frame.stats().total_geometry_bytes, 901_120);
+}
+
+#[test]
+fn four_thousand_ninety_seven_quads_split_by_quad_cap() {
+    let quads = vec![image_quad(1, 0.0); DEFAULT_MAX_QUADS_PER_BATCH + 1];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 2);
+    assert_eq!(frame.batches()[0].quad_count, DEFAULT_MAX_QUADS_PER_BATCH);
+    assert_eq!(frame.batches()[1].quad_count, 1);
+}
+
+#[test]
+fn filter_changes_split_batches() {
+    let quads = vec![
+        image_quad_with(
+            1,
+            0.0,
+            TextureFilter::Nearest,
+            Color::WHITE,
+            ColorTransform::identity(),
+        ),
+        image_quad_with(
+            1,
+            2.0,
+            TextureFilter::Linear,
+            Color::WHITE,
+            ColorTransform::identity(),
+        ),
+    ];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 2);
+}
+
+#[test]
+fn color_and_transform_are_vertex_data_not_batch_keys() {
+    let flash = ColorTransform::flash(Color::rgba(0.2, 0.3, 0.4, 0.5))
+        .desaturate(0.6)
+        .with_invert();
+    let quads = vec![
+        image_quad_with(
+            1,
+            0.0,
+            TextureFilter::Nearest,
+            Color::rgba(0.7, 0.8, 0.9, 1.0),
+            flash,
+        ),
+        image_quad_with(
+            1,
+            2.0,
+            TextureFilter::Nearest,
+            Color::WHITE,
+            ColorTransform::identity(),
+        ),
+    ];
+
+    let frame = build_quads(&quads);
+
+    assert_eq!(frame.batches().len(), 1);
+    assert_eq!(frame.vertices()[4..8], [0.7, 0.8, 0.9, 1.0]);
+    assert_eq!(frame.vertices()[8..13], [0.2, 0.3, 0.4, 1.0, 0.6]);
+}
+
+#[test]
+fn vertex_stride_and_transform_offsets_match_layout_contract() {
+    let quad = image_quad(1, 0.0);
+    let frame = build_quads(&[quad]);
+
+    assert_eq!(FLOATS_PER_VERTEX, 13);
+    assert_eq!(STANDARD_VERTEX_LAYOUT.stride_bytes(), FLOATS_PER_VERTEX * 4);
+    assert_eq!(
+        frame.vertices().len(),
+        VERTICES_PER_QUAD * FLOATS_PER_VERTEX
+    );
+    assert_eq!(frame.vertices()[0..2], [0.0, 0.0]);
+    assert_eq!(frame.vertices()[2..4], [0.0, 0.0]);
+    assert_eq!(frame.vertices()[4..8], [1.0, 1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn bitmap_font_source_rect_and_color_do_not_split_batches() {
+    let quads = vec![
+        bitmap_font_quad(7, 0, 1, 0.0, 0, Color::WHITE),
+        bitmap_font_quad(7, 0, 1, 2.0, 2, Color::rgba(1.0, 0.0, 0.0, 0.5)),
+    ];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    assert_eq!(frame.batches()[0].quad_count, 2);
+}
+
+#[test]
+fn bitmap_font_page_identity_and_revision_split_batches() {
+    let quads = vec![
+        bitmap_font_quad(7, 0, 1, 0.0, 0, Color::WHITE),
+        bitmap_font_quad(7, 1, 1, 2.0, 0, Color::WHITE),
+        bitmap_font_quad(7, 1, 2, 4.0, 0, Color::WHITE),
+    ];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 3);
+}
+
+#[test]
+fn transformed_positions_are_emitted_as_vertex_data_not_batch_keys() {
+    let mut first = image_quad(1, 0.0);
+    first.positions = [
+        vec2(0.0, 0.0),
+        vec2(2.0, 1.0),
+        vec2(-1.0, 2.0),
+        vec2(1.0, 3.0),
+    ];
+    let mut second = image_quad(1, 4.0);
+    second.positions = [
+        vec2(4.0, 0.0),
+        vec2(6.0, -1.0),
+        vec2(5.0, 2.0),
+        vec2(7.0, 1.0),
+    ];
+
+    let frame = build_quads(&[first, second]);
+
+    assert_eq!(frame.batches().len(), 1);
+    assert_eq!(&frame.vertices()[0..2], &[0.0, 0.0]);
+    let second_quad_first_vertex = VERTICES_PER_QUAD * FLOATS_PER_VERTEX;
+    assert_eq!(
+        &frame.vertices()[second_quad_first_vertex..second_quad_first_vertex + 2],
+        &[4.0, 0.0]
+    );
+}
+
+#[test]
+fn compatibility_wrapper_matches_planner_scratch_path() {
+    let primitives = vec![RenderPrimitive::Quad(image_quad(1, 0.0))];
+    let wrapper = build_render_batches(&primitives, capabilities()).expect("wrapper frame");
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch = BatchScratch::default();
+    let planned = planner
+        .build_frame_into(&primitives, &mut scratch)
+        .expect("planned frame");
+    assert_eq!(wrapper.vertices(), planned.vertices());
+    assert_eq!(wrapper.indices(), planned.indices());
+    assert_eq!(wrapper.batches().len(), planned.batches().len());
+}
+
+#[test]
+fn primitive_stats_distinguish_quads_meshes_and_total() {
+    let primitives = vec![
+        RenderPrimitive::Quad(image_quad(1, 0.0)),
+        RenderPrimitive::Quad(image_quad(2, 2.0)),
+        render_mesh(3, 4),
+    ];
+
+    let frame = build_render_batches(&primitives, capabilities()).expect("frame");
+    let stats = frame.stats();
+
+    assert_eq!(stats.extracted_primitives.quads, 2);
+    assert_eq!(stats.extracted_primitives.meshes, 1);
+    assert_eq!(stats.extracted_primitives.total, 3);
+    assert_eq!(
+        stats.extracted_primitives.total,
+        stats.extracted_primitives.quads + stats.extracted_primitives.meshes
+    );
+    assert_eq!(stats.extracted_quads, stats.extracted_primitives.quads);
+}
+
+#[test]
+fn palette_variant_revision_splits_texture_keys() {
+    let mut first = image_quad(1, 0.0);
+    let snapshot = ImageSnapshot {
+        id: 77,
+        width: 2,
+        height: 2,
+        pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+    };
+    first.texture = RenderTexture::PaletteVariant {
+        snapshot: snapshot.clone(),
+        revision: 1,
+        filter: TextureFilter::Nearest,
+    };
+    let mut second = image_quad(1, 2.0);
+    second.texture = RenderTexture::PaletteVariant {
+        snapshot,
+        revision: 2,
+        filter: TextureFilter::Nearest,
+    };
+
+    let frame = build_quads(&[first, second]);
+
+    assert_eq!(frame.batches().len(), 2);
+}
+
+fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
+    let vertices = (0..vertex_count)
+        .map(|index| RenderVertex {
+            position: vec2(index as f32, 0.0),
+            uv: vec2(0.0, 0.0),
+            color: Color::WHITE,
+            color_transform: ColorTransform::identity(),
+        })
+        .collect::<Vec<_>>();
+    RenderPrimitive::Mesh(RenderMesh {
+        item: ItemId::from_raw_for_tests(id),
+        texture: RenderTexture::Image {
+            snapshot: ImageSnapshot {
+                id: 99,
+                width: 2,
+                height: 2,
+                pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+            },
+            filter: TextureFilter::Nearest,
+        },
+        wrap: TextureWrap::ClampToEdge,
+        vertices,
+        indices: vec![0, (vertex_count / 2) as u32, (vertex_count - 1) as u32],
+        state: RenderPrimitiveState::default(),
+    })
+}
+
+#[test]
+fn mesh_indices_are_rebased_and_split_before_u16_overflow() {
+    let first = render_mesh(1, 40_000);
+    let second = render_mesh(2, 40_000);
+    let caps = GlCapabilities::webgl1(
+        GlLimits::baseline_2d().with_max_geometry_bytes_per_batch(10_000_000),
+    );
+    let frame = build_render_batches(&[first, second], caps).expect("frame");
+    assert_eq!(frame.batches().len(), 2);
+    assert_eq!(frame.indices()[0], 0);
+    assert_eq!(frame.indices()[2], 39_999);
+    assert_eq!(frame.indices()[3], 0);
+    assert_eq!(frame.indices()[5], 39_999);
+}
+
+#[test]
+fn oversized_mesh_returns_error_instead_of_truncating_indices() {
+    let oversized = render_mesh(1, u16::MAX as usize + 2);
+    let error = build_render_batches(&[oversized], capabilities()).expect_err("oversized mesh");
+    assert!(
+        error
+            .downcast_ref::<GlPlanError>()
+            .is_some_and(|error| matches!(error, GlPlanError::PrimitiveTooLarge(_))),
+        "expected GlPlanError::PrimitiveTooLarge, got {error:?}"
+    );
+}
+
+#[test]
+fn primitive_exceeding_geometry_cap_returns_error() {
+    let caps = GlCapabilities::webgl1(
+        GlLimits::baseline_2d().with_max_geometry_bytes_per_batch(INDICES_PER_QUAD),
+    );
+    let error = build_quad_batches(&[image_quad(1, 0.0)], caps).expect_err("tiny geometry cap");
+    assert!(
+        error
+            .downcast_ref::<GlPlanError>()
+            .is_some_and(|error| matches!(error, GlPlanError::PrimitiveTooLarge(_))),
+        "expected GlPlanError::PrimitiveTooLarge, got {error:?}"
+    );
+}
+
+#[test]
+fn failed_build_clears_partial_frame_contents() {
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch = BatchScratch::default();
+    let primitives = [
+        RenderPrimitive::Quad(image_quad(1, 0.0)),
+        render_mesh(2, u16::MAX as usize + 2),
+    ];
+
+    let error = planner
+        .build_frame_into(&primitives, &mut scratch)
+        .expect_err("second primitive exceeds baseline");
+
+    assert!(error.downcast_ref::<GlPlanError>().is_some());
+    assert!(scratch.frame().vertices().is_empty());
+    assert!(scratch.frame().indices().is_empty());
+    assert!(scratch.frame().batches().is_empty());
+    assert_eq!(scratch.frame().stats(), BatchStats::default());
+}
+
+#[test]
+fn reserve_ensures_minimum_capacity_without_repeated_growth() {
+    let mut scratch = BatchScratch::default();
+    let capacities = BatchScratchCapacities::for_quads(4).with_batch_capacity(2);
+    scratch.reserve(capacities).expect("reserve");
+    let first = scratch.capacities();
+    scratch.reserve(capacities).expect("reserve again");
+    assert_eq!(scratch.capacities(), first);
+}
+
+#[test]
+fn reserve_ensures_minimum_capacity_with_live_frame_contents() {
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch =
+        BatchScratch::with_capacities(BatchScratchCapacities::for_quads(1)).expect("scratch");
+    planner
+        .build_frame_into(&[RenderPrimitive::Quad(image_quad(1, 0.0))], &mut scratch)
+        .expect("frame");
+
+    let desired = BatchScratchCapacities::for_quads(64).with_batch_capacity(8);
+    scratch.reserve(desired).expect("grow live frame reserve");
+
+    assert!(scratch.capacities().vertex_floats >= desired.vertex_floats);
+    assert!(scratch.capacities().indices >= desired.indices);
+    assert!(scratch.capacities().batches >= desired.batches);
+}
+
+#[test]
+fn reserved_same_texture_stream_builds_without_allocations() {
+    let primitives = (0..10_000)
+        .map(|index| RenderPrimitive::Quad(image_quad(1, index as f32 * 2.0)))
+        .collect::<Vec<_>>();
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch = BatchScratch::with_capacities(
+        BatchScratchCapacities::for_quads(10_000).with_batch_capacity(3),
+    )
+    .expect("scratch");
+
+    let allocations = count_allocations(|| {
+        planner
+            .build_frame_into(&primitives, &mut scratch)
+            .expect("frame");
+    });
+
+    assert_eq!(allocations, 0);
+    assert_eq!(scratch.frame().batches().len(), 3);
+}
+
+#[test]
+fn reserved_alternating_texture_stream_builds_without_allocations() {
+    let primitives = (0..1_000)
+        .map(|index| RenderPrimitive::Quad(image_quad(index as u64, index as f32 * 2.0)))
+        .collect::<Vec<_>>();
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch = BatchScratch::with_capacities(
+        BatchScratchCapacities::for_quads(1_000).with_batch_capacity(1_000),
+    )
+    .expect("scratch");
+
+    let allocations = count_allocations(|| {
+        planner
+            .build_frame_into(&primitives, &mut scratch)
+            .expect("frame");
+    });
+
+    assert_eq!(allocations, 0);
+    assert_eq!(scratch.frame().batches().len(), 1_000);
+}
+
+#[test]
+fn wrap_state_splits_batches() {
+    let first = render_mesh(1, 4);
+    let mut second = render_mesh(2, 4);
+    if let RenderPrimitive::Mesh(mesh) = &mut second {
+        mesh.wrap = TextureWrap::Repeat;
+    }
+    let frame = build_render_batches(&[first, second], capabilities()).expect("frame");
+    assert_eq!(frame.batches().len(), 2);
+}
+
+#[test]
+fn blend_and_clip_state_split_batches() {
+    let first = image_quad(1, 0.0);
+    let mut second = image_quad(1, 2.0);
+    second.state.blend = BlendMode::Add;
+    let mut third = image_quad(1, 4.0);
+    third.state.clip = Some(RenderClipRect {
+        x: 0,
+        y: 0,
+        width: 8,
+        height: 8,
+    });
+
+    let frame = build_quads(&[first, second, third]);
+    assert_eq!(frame.batches().len(), 3);
+}
+
+#[test]
+fn scratch_reuses_and_releases_capacity_and_snapshots() {
+    let pixels: Arc<[u8]> = Arc::from(vec![255; 16].into_boxed_slice());
+    let primitive = RenderPrimitive::Quad(RenderQuad {
+        item: ItemId::from_raw_for_tests(1),
+        texture: RenderTexture::Image {
+            snapshot: ImageSnapshot {
+                id: 10,
+                width: 2,
+                height: 2,
+                pixels: pixels.clone(),
+            },
+            filter: TextureFilter::Nearest,
+        },
+        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+        positions: [
+            vec2(0.0, 0.0),
+            vec2(2.0, 0.0),
+            vec2(0.0, 2.0),
+            vec2(2.0, 2.0),
+        ],
+        color_mod: Color::WHITE,
+        color_transform: ColorTransform::identity(),
+        state: RenderPrimitiveState::default(),
+    });
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch =
+        BatchScratch::with_capacities(BatchScratchCapacities::for_quads(1)).expect("scratch");
+
+    planner
+        .build_frame_into(&[primitive], &mut scratch)
+        .expect("frame");
+    let capacities = scratch.capacities();
+    assert!(Arc::strong_count(&pixels) > 1);
+
+    scratch.clear();
+    assert_eq!(scratch.frame().batches().len(), 0);
+    assert_eq!(scratch.capacities(), capacities);
+    assert_eq!(Arc::strong_count(&pixels), 1);
+
+    scratch.release_capacity();
+    assert_eq!(scratch.capacities(), BatchScratchCapacities::default());
+}
+
+#[test]
+fn same_texture_primitives_retain_one_batch_snapshot() {
+    let pixels: Arc<[u8]> = Arc::from(vec![255; 16].into_boxed_slice());
+    let make_primitive = |x| {
+        RenderPrimitive::Quad(RenderQuad {
+            item: ItemId::from_raw_for_tests(x as u64 + 1),
+            texture: RenderTexture::Image {
+                snapshot: ImageSnapshot {
+                    id: 500,
+                    width: 2,
+                    height: 2,
+                    pixels: pixels.clone(),
+                },
+                filter: TextureFilter::Nearest,
+            },
+            source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+            positions: [
+                vec2(x as f32, 0.0),
+                vec2(x as f32 + 2.0, 0.0),
+                vec2(x as f32, 2.0),
+                vec2(x as f32 + 2.0, 2.0),
+            ],
+            color_mod: Color::WHITE,
+            color_transform: ColorTransform::identity(),
+            state: RenderPrimitiveState::default(),
+        })
+    };
+    let primitives = (0..10).map(make_primitive).collect::<Vec<_>>();
+    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    let mut scratch = BatchScratch::default();
+    planner
+        .build_frame_into(&primitives, &mut scratch)
+        .expect("frame");
+
+    assert_eq!(scratch.frame().batches().len(), 1);
+    assert_eq!(Arc::strong_count(&pixels), 12);
+}

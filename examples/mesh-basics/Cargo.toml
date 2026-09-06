@@ -1,0 +1,26 @@
+[package]
+name = "mesh-basics"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+
+[package.metadata.example]
+name = "Mesh Basics"
+description = "Draws textured meshes from image, atlas-region, and palette-variant sources."
+category = "Basics"
+wasm = true
+native = true
+mobile = false   # The mobile host runner is compile-only in plan 0013.02.
+libretro = false # The libretro host runner is compile-only in plan 0013.02.

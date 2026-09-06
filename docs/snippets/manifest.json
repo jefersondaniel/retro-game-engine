@@ -1,0 +1,734 @@
+[
+  {
+    "page": "docs/content/tutorials/move-a-sprite.md",
+    "source": "docs/snippets/learning-paths/src/moving.rs",
+    "anchor": "moving-create",
+    "block": "moving-create"
+  },
+  {
+    "page": "docs/content/tutorials/move-a-sprite.md",
+    "source": "docs/snippets/learning-paths/src/moving.rs",
+    "anchor": "moving-update",
+    "block": "moving-update"
+  },
+  {
+    "page": "docs/content/tutorials/move-a-sprite.md",
+    "source": "docs/snippets/learning-paths/src/moving.rs",
+    "anchor": "moving-game",
+    "block": "moving-game"
+  },
+  {
+    "page": "docs/content/tutorials/animate-a-spritesheet.md",
+    "source": "docs/snippets/learning-paths/src/animation.rs",
+    "anchor": "animation-create",
+    "block": "animation-create"
+  },
+  {
+    "page": "docs/content/tutorials/animate-a-spritesheet.md",
+    "source": "docs/snippets/learning-paths/src/animation.rs",
+    "anchor": "animation-update",
+    "block": "animation-update"
+  },
+  {
+    "page": "docs/content/tutorials/animate-a-spritesheet.md",
+    "source": "docs/snippets/learning-paths/src/animation.rs",
+    "anchor": "animation-game",
+    "block": "animation-game"
+  },
+  {
+    "page": "docs/content/tutorials/add-text-and-sound.md",
+    "source": "docs/snippets/learning-paths/src/feedback.rs",
+    "anchor": "feedback-update",
+    "block": "feedback-update"
+  },
+  {
+    "page": "docs/content/tutorials/add-text-and-sound.md",
+    "source": "docs/snippets/learning-paths/src/feedback.rs",
+    "anchor": "feedback-game",
+    "block": "feedback-game"
+  },
+  {
+    "page": "docs/content/tutorials/release-a-scene.md",
+    "source": "docs/snippets/learning-paths/src/scene.rs",
+    "anchor": "scene-release",
+    "block": "scene-release"
+  },
+  {
+    "page": "docs/content/tutorials/release-a-scene.md",
+    "source": "docs/snippets/learning-paths/src/scene.rs",
+    "anchor": "scene-replace",
+    "block": "scene-replace"
+  },
+  {
+    "page": "docs/content/tutorials/release-a-scene.md",
+    "source": "docs/snippets/learning-paths/src/scene.rs",
+    "anchor": "scene-game",
+    "block": "scene-game"
+  },
+  {
+    "page": "docs/content/quick-start/_index.md",
+    "source": "docs/snippets/minimal-game/src/lib.rs",
+    "anchor": "game",
+    "block": "minimal-game::game"
+  },
+  {
+    "page": "docs/content/quick-start/_index.md",
+    "source": "docs/snippets/minimal-game/src/main.rs",
+    "anchor": "native-main",
+    "block": "minimal-game::native-main"
+  },
+  {
+    "page": "docs/reference/ttf-font-data.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-ttf-data",
+    "block": "reference-ttf-data"
+  },
+  {
+    "page": "docs/reference/game.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-lifecycle",
+    "block": "reference-lifecycle"
+  },
+  {
+    "page": "docs/reference/game-config.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-lifecycle",
+    "block": "reference-lifecycle"
+  },
+  {
+    "page": "docs/reference/frame-context.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-lifecycle",
+    "block": "reference-lifecycle"
+  },
+  {
+    "page": "docs/reference/host-effect.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-lifecycle",
+    "block": "reference-lifecycle"
+  },
+  {
+    "page": "docs/reference/result.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-lifecycle",
+    "block": "reference-lifecycle"
+  },
+  {
+    "page": "docs/reference/run.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-lifecycle",
+    "block": "reference-lifecycle"
+  },
+  {
+    "page": "docs/reference/assets.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-assets",
+    "block": "reference-assets"
+  },
+  {
+    "page": "docs/reference/asset.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-loader",
+    "block": "reference-loader"
+  },
+  {
+    "page": "docs/reference/handle.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-assets",
+    "block": "reference-assets"
+  },
+  {
+    "page": "docs/reference/asset-read.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-assets",
+    "block": "reference-assets"
+  },
+  {
+    "page": "docs/reference/asset-readiness.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-assets",
+    "block": "reference-assets"
+  },
+  {
+    "page": "docs/reference/binary-asset.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-binary",
+    "block": "reference-binary"
+  },
+  {
+    "page": "docs/reference/binary-asset-data.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-binary",
+    "block": "reference-binary"
+  },
+  {
+    "page": "docs/reference/binary-asset-taken.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-binary-taken",
+    "block": "reference-binary-taken"
+  },
+  {
+    "page": "docs/reference/loader.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-loader",
+    "block": "reference-loader"
+  },
+  {
+    "page": "docs/reference/boxed-loader.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-loader",
+    "block": "reference-loader"
+  },
+  {
+    "page": "docs/reference/load-deps.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-dependency",
+    "block": "reference-dependency"
+  },
+  {
+    "page": "docs/reference/asset-path.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-dependency",
+    "block": "reference-dependency"
+  },
+  {
+    "page": "docs/reference/stream-payload.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-loader",
+    "block": "reference-loader"
+  },
+  {
+    "page": "docs/reference/read-seek.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-loader",
+    "block": "reference-loader"
+  },
+  {
+    "page": "docs/reference/asset-load-failed.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-errors",
+    "block": "reference-errors"
+  },
+  {
+    "page": "docs/reference/missing-loader.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-errors",
+    "block": "reference-errors"
+  },
+  {
+    "page": "docs/reference/duplicate-loader-registration.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-errors",
+    "block": "reference-errors"
+  },
+  {
+    "page": "docs/reference/invalid-asset-path.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-errors",
+    "block": "reference-errors"
+  },
+  {
+    "page": "docs/reference/renderer.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/image.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/image-data.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-image-data",
+    "block": "reference-image-data"
+  },
+  {
+    "page": "docs/reference/indexed-image.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette",
+    "block": "reference-palette"
+  },
+  {
+    "page": "docs/reference/indexed-image-data.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette",
+    "block": "reference-palette"
+  },
+  {
+    "page": "docs/reference/palette.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette",
+    "block": "reference-palette"
+  },
+  {
+    "page": "docs/reference/palette-variant.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette",
+    "block": "reference-palette"
+  },
+  {
+    "page": "docs/reference/mask-policy.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette",
+    "block": "reference-palette"
+  },
+  {
+    "page": "docs/reference/layer-id.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-release",
+    "block": "reference-release"
+  },
+  {
+    "page": "docs/reference/layer-config.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/item-id.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/sprite-init.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/sprite-mutation.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/sprite-source.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite",
+    "block": "reference-sprite"
+  },
+  {
+    "page": "docs/reference/atlas.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-atlas",
+    "block": "reference-atlas"
+  },
+  {
+    "page": "docs/reference/atlas-region.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-atlas",
+    "block": "reference-atlas"
+  },
+  {
+    "page": "docs/reference/atlas-region-rect.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-atlas",
+    "block": "reference-atlas"
+  },
+  {
+    "page": "docs/reference/mesh-geometry.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh",
+    "block": "reference-mesh"
+  },
+  {
+    "page": "docs/reference/mesh-vertex.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh",
+    "block": "reference-mesh"
+  },
+  {
+    "page": "docs/reference/mesh-source.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh",
+    "block": "reference-mesh"
+  },
+  {
+    "page": "docs/reference/mesh-init.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh",
+    "block": "reference-mesh"
+  },
+  {
+    "page": "docs/reference/mesh-mutation.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh",
+    "block": "reference-mesh"
+  },
+  {
+    "page": "docs/reference/texture-wrap.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh",
+    "block": "reference-mesh"
+  },
+  {
+    "page": "docs/reference/transform2-d.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/color.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/color-transform.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/blend-mode.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/clip-rect.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/item-clip.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/layer-clip.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-draw-state",
+    "block": "reference-draw-state"
+  },
+  {
+    "page": "docs/reference/texture-filter.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/viewport-config.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-viewport",
+    "block": "reference-viewport"
+  },
+  {
+    "page": "docs/reference/projection.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-viewport",
+    "block": "reference-viewport"
+  },
+  {
+    "page": "docs/reference/invalid-logical-viewport.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-viewport",
+    "block": "reference-viewport"
+  },
+  {
+    "page": "docs/reference/font.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/text-init.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/text-mutation.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/text-options.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/text-align.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/text-snap.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text",
+    "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/bitmap-font-data.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-font-data-builder.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-font-metrics.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-font-page-data.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-font-page-id.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-glyph.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-glyph-rect.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/duplicate-glyph-policy.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/bitmap-font-color-mode.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/palette-text-modulation.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-bitmap-font",
+    "block": "reference-bitmap-font"
+  },
+  {
+    "page": "docs/reference/resource-status.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-atlas",
+    "block": "reference-atlas"
+  },
+  {
+    "page": "docs/reference/stale-handle.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-errors",
+    "block": "reference-errors"
+  },
+  {
+    "page": "docs/reference/handle-kind.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-errors",
+    "block": "reference-errors"
+  },
+  {
+    "page": "docs/reference/render-stats.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-stats",
+    "block": "reference-stats"
+  },
+  {
+    "page": "docs/reference/render-primitive-stats.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-stats",
+    "block": "reference-stats"
+  },
+  {
+    "page": "docs/reference/render-path.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-stats",
+    "block": "reference-stats"
+  },
+  {
+    "page": "docs/reference/audio.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "audio_voice",
+    "block": "audio_voice"
+  },
+  {
+    "page": "docs/reference/audio-config.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "audio_config",
+    "block": "audio_config"
+  },
+  {
+    "page": "docs/reference/audio-group-id.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "audio_group",
+    "block": "audio_group"
+  },
+  {
+    "page": "docs/reference/decoded-pcm.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "decoded_pcm",
+    "block": "decoded_pcm"
+  },
+  {
+    "page": "docs/reference/loop-region.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "loop_region",
+    "block": "loop_region"
+  },
+  {
+    "page": "docs/reference/play-params.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "play_params",
+    "block": "play_params"
+  },
+  {
+    "page": "docs/reference/playback-handle.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "playback_handle",
+    "block": "playback_handle"
+  },
+  {
+    "page": "docs/reference/sound.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "sound",
+    "block": "sound"
+  },
+  {
+    "page": "docs/reference/sound-data.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "sound_data",
+    "block": "sound_data"
+  },
+  {
+    "page": "docs/reference/sound-payload.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "sound_payload",
+    "block": "sound_payload"
+  },
+  {
+    "page": "docs/reference/input-config.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_config",
+    "block": "input_config"
+  },
+  {
+    "page": "docs/reference/keyboard-binding.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "keyboard_binding",
+    "block": "keyboard_binding"
+  },
+  {
+    "page": "docs/reference/action-binding.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "action_binding",
+    "block": "action_binding"
+  },
+  {
+    "page": "docs/reference/button-state.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "button_state",
+    "block": "button_state"
+  },
+  {
+    "page": "docs/reference/sampled-inputs.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "sampled_inputs",
+    "block": "sampled_inputs"
+  },
+  {
+    "page": "docs/reference/player-id.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "player_id",
+    "block": "player_id"
+  },
+  {
+    "page": "docs/reference/player-input-set.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "player_input_set",
+    "block": "player_input_set"
+  },
+  {
+    "page": "docs/reference/player-input-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "player_input_snapshot",
+    "block": "player_input_snapshot"
+  },
+  {
+    "page": "docs/reference/pointer-input-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "pointer_input_snapshot",
+    "block": "pointer_input_snapshot"
+  },
+  {
+    "page": "docs/reference/system-input-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "system_input_snapshot",
+    "block": "system_input_snapshot"
+  },
+  {
+    "page": "docs/reference/action-input-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "action_input_snapshot",
+    "block": "action_input_snapshot"
+  },
+  {
+    "page": "docs/reference/text-input-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "text_input_snapshot",
+    "block": "text_input_snapshot"
+  },
+  {
+    "page": "docs/reference/keyboard-key.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "keyboard_key",
+    "block": "keyboard_key"
+  },
+  {
+    "page": "docs/reference/player-button.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "player_button",
+    "block": "player_button"
+  },
+  {
+    "page": "docs/reference/pointer-button.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "pointer_button",
+    "block": "pointer_button"
+  },
+  {
+    "page": "docs/reference/system-button.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "system_button",
+    "block": "system_button"
+  },
+  {
+    "page": "docs/reference/portable-control.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "portable_control",
+    "block": "portable_control"
+  },
+  {
+    "page": "docs/reference/input-limits.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_limits",
+    "block": "input_limits"
+  }
+]

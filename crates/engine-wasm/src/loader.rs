@@ -1,0 +1,385 @@
+//! Browser asset fetching for the wasm host runner.
+//!
+//! The framework owns load channels and decoding contracts. This module fetches
+//! workspace-relative asset bytes through browser APIs, then returns decoded
+//! completions to `Assets` without blocking the game frame.
+
+use engine_core::{
+    decode_load_request_with_deps, CompletedLoad, CompletedLoadTx, LoadDependencyRequester,
+    LoadDeps, LoadRequest, LoadedAsset, LoaderRoute, SoundData,
+};
+use js_sys::Uint8Array;
+use wasm_bindgen::JsCast;
+use wasm_bindgen_futures::{spawn_local, JsFuture};
+use web_sys::Response;
+
+use crate::diagnostics::Diagnostics;
+
+const MAX_DIAGNOSTIC_FIELD_CHARS: usize = 192;
+
+pub(crate) fn spawn_load(
+    request: LoadRequest,
+    completions: CompletedLoadTx,
+    dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
+    diagnostics: Diagnostics,
+) {
+    spawn_local(async move {
+        let context = LoadDiagnosticContext::from_request(&request);
+        let completed = if should_stream_from_url(&request) {
+            match streamed_sound_completion(&request) {
+                Ok(completed) => completed,
+                Err(error) => {
+                    diagnostics.asset_decode_failed(format_load_stage_failure(
+                        &context,
+                        "streamed URL creation",
+                        &error,
+                    ));
+                    CompletedLoad::failed_error(&request, error)
+                }
+            }
+        } else {
+            match fetch_asset_bytes(&context).await {
+                Ok(bytes) => {
+                    let completed = decode_load_request_with_deps(
+                        &request,
+                        bytes,
+                        LoadDeps::new(request.path.clone(), dependency_requester),
+                    );
+                    diagnose_decode_failure(&diagnostics, &context, &completed);
+                    completed
+                }
+                Err(error) => {
+                    diagnostics.asset_fetch_failed(format_fetch_failure(&context, &error));
+                    CompletedLoad::failed_error(&request, error.into())
+                }
+            }
+        };
+
+        if let Err(error) = completions.send(completed) {
+            diagnostics.load_completion_delivery_failed(error);
+        }
+    });
+}
+
+fn should_stream_from_url(request: &LoadRequest) -> bool {
+    request.route == LoaderRoute::BuiltInWasmStreamedMp3
+        && request
+            .path
+            .rsplit('.')
+            .next()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
+}
+
+fn streamed_sound_completion(request: &LoadRequest) -> anyhow::Result<CompletedLoad> {
+    Ok(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Sound(SoundData::streamed_url(
+            asset_url(&request.path)?,
+            "audio/mpeg",
+        )?)),
+    })
+}
+
+async fn fetch_asset_bytes(context: &LoadDiagnosticContext) -> Result<Vec<u8>, FetchFailure> {
+    let url = asset_url(&context.path).map_err(|error| FetchFailure {
+        stage: FetchFailureStage::UrlValidation,
+        url: None,
+        status: None,
+        error: error.to_string(),
+    })?;
+    let window = web_sys::window().ok_or_else(|| FetchFailure {
+        stage: FetchFailureStage::FetchPromise,
+        url: Some(url.clone()),
+        status: None,
+        error: "window is unavailable".to_string(),
+    })?;
+    let response_value = JsFuture::from(window.fetch_with_str(&url))
+        .await
+        .map_err(|error| FetchFailure {
+            stage: FetchFailureStage::FetchPromise,
+            url: Some(url.clone()),
+            status: None,
+            error: format!("{error:?}"),
+        })?;
+    let response = response_value
+        .dyn_into::<Response>()
+        .map_err(|_| FetchFailure {
+            stage: FetchFailureStage::ResponseType,
+            url: Some(url.clone()),
+            status: None,
+            error: "asset fetch did not return a Response".to_string(),
+        })?;
+
+    if !response.ok() {
+        return Err(FetchFailure {
+            stage: FetchFailureStage::HttpStatus,
+            url: Some(url),
+            status: Some(response.status()),
+            error: format!("HTTP {}", response.status()),
+        });
+    }
+
+    let buffer = JsFuture::from(response.array_buffer().map_err(|error| FetchFailure {
+        stage: FetchFailureStage::ResponseBodyStart,
+        url: Some(url.clone()),
+        status: Some(response.status()),
+        error: format!("{error:?}"),
+    })?)
+    .await
+    .map_err(|error| FetchFailure {
+        stage: FetchFailureStage::ResponseBuffer,
+        url: Some(url),
+        status: Some(response.status()),
+        error: format!("{error:?}"),
+    })?;
+    Ok(Uint8Array::new(&buffer).to_vec())
+}
+
+fn asset_url(path: &str) -> anyhow::Result<String> {
+    if path.starts_with('/') || path.contains("://") {
+        anyhow::bail!("asset paths must be workspace-relative, got {path:?}");
+    }
+    if path.split('/').any(|segment| segment == "..") {
+        anyhow::bail!("asset paths may not contain '..', got {path:?}");
+    }
+    // Virtual names are literal filenames, not pre-escaped URLs. Encode UTF-8
+    // bytes while preserving only path separators and URI-unreserved bytes.
+    let mut url = String::from("/");
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~') {
+            url.push(char::from(byte));
+        } else {
+            use std::fmt::Write;
+            write!(&mut url, "%{byte:02X}").expect("writing to String cannot fail");
+        }
+    }
+    Ok(url)
+}
+
+#[derive(Debug, Clone)]
+struct LoadDiagnosticContext {
+    request_id: u64,
+    path: String,
+    kind: engine_core::AssetKind,
+    asset_type_name: &'static str,
+    route: LoaderRoute,
+}
+
+impl LoadDiagnosticContext {
+    fn from_request(request: &LoadRequest) -> Self {
+        Self {
+            request_id: request.id,
+            path: request.path.clone(),
+            kind: request.kind,
+            asset_type_name: request.asset_type_name,
+            route: request.route,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FetchFailureStage {
+    UrlValidation,
+    FetchPromise,
+    ResponseType,
+    HttpStatus,
+    ResponseBodyStart,
+    ResponseBuffer,
+}
+
+impl FetchFailureStage {
+    fn label(self) -> &'static str {
+        match self {
+            Self::UrlValidation => "url validation",
+            Self::FetchPromise => "fetch promise",
+            Self::ResponseType => "response type",
+            Self::HttpStatus => "http status",
+            Self::ResponseBodyStart => "response body start",
+            Self::ResponseBuffer => "response buffer",
+        }
+    }
+}
+
+#[derive(Debug)]
+struct FetchFailure {
+    stage: FetchFailureStage,
+    url: Option<String>,
+    status: Option<u16>,
+    error: String,
+}
+
+impl std::fmt::Display for FetchFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "asset fetch failed at {:?}: {}", self.stage, self.error)
+    }
+}
+
+impl std::error::Error for FetchFailure {}
+
+fn diagnose_decode_failure(
+    diagnostics: &Diagnostics,
+    context: &LoadDiagnosticContext,
+    completed: &CompletedLoad,
+) {
+    if let Err(error) = &completed.result {
+        diagnostics.asset_decode_failed(format_load_stage_failure(
+            context,
+            "decode/custom loader",
+            error,
+        ));
+    }
+}
+
+fn format_fetch_failure(context: &LoadDiagnosticContext, failure: &FetchFailure) -> String {
+    let path = diagnostic_snippet(&context.path);
+    let error = diagnostic_snippet(&failure.error);
+    let mut message = format!(
+        "asset request #{} failed during {}. {} Details: path {:?} ({:?}, {}, route {:?})",
+        context.request_id,
+        failure.stage.label(),
+        fetch_action_hint(failure),
+        path,
+        context.kind,
+        context.asset_type_name,
+        context.route,
+    );
+    if let Some(url) = &failure.url {
+        message.push_str(&format!("; URL {}", diagnostic_snippet(url)));
+    }
+    if let Some(status) = failure.status {
+        message.push_str(&format!("; HTTP status {status}"));
+    }
+    message.push_str(&format!("; error {error}"));
+    message
+}
+
+fn format_load_stage_failure(
+    context: &LoadDiagnosticContext,
+    stage: &str,
+    error: &dyn std::fmt::Display,
+) -> String {
+    let path = diagnostic_snippet(&context.path);
+    let error = diagnostic_snippet(&error.to_string());
+    format!(
+        "asset request #{} failed during {stage} for path {:?} ({:?}, {}, route {:?}): {error}",
+        context.request_id, path, context.kind, context.asset_type_name, context.route
+    )
+}
+
+fn diagnostic_snippet(value: &str) -> String {
+    let mut chars = value.chars();
+    let snippet = chars
+        .by_ref()
+        .take(MAX_DIAGNOSTIC_FIELD_CHARS)
+        .collect::<String>();
+    if chars.next().is_some() {
+        format!("{snippet}...")
+    } else {
+        snippet
+    }
+}
+
+fn fetch_action_hint(failure: &FetchFailure) -> &'static str {
+    match (failure.stage, failure.status) {
+        (FetchFailureStage::UrlValidation, _) => {
+            "Use a workspace-relative logical asset path without a leading slash, URL scheme, or '..'."
+        }
+        (FetchFailureStage::HttpStatus, Some(404)) => {
+            "Asset not found at that URL; serve the workspace root with `python3 -m http.server 3000 --bind 0.0.0.0 --directory .` and verify the committed asset path."
+        }
+        (FetchFailureStage::FetchPromise, _) => {
+            "Check that the page is served from the workspace root and that browser CORS/path restrictions are not blocking the request."
+        }
+        _ => "Check the serving directory, asset path, and browser console network details.",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asset_urls_preserve_literal_virtual_names() {
+        assert_eq!(
+            asset_url("assets/icon#1?.png").unwrap(),
+            "/assets/icon%231%3F.png"
+        );
+        assert_eq!(
+            asset_url("assets/100% café.png").unwrap(),
+            "/assets/100%25%20caf%C3%A9.png"
+        );
+        assert_eq!(
+            asset_url("assets/%2e%2e/x.bin").unwrap(),
+            "/assets/%252e%252e/x.bin"
+        );
+        assert_eq!(
+            asset_url("assets/a-b_c.~.png").unwrap(),
+            "/assets/a-b_c.~.png"
+        );
+        assert!(asset_url("../escape.png").is_err());
+    }
+
+    fn context(path: &str) -> LoadDiagnosticContext {
+        LoadDiagnosticContext {
+            request_id: 7,
+            path: path.to_string(),
+            kind: engine_core::AssetKind::Image,
+            asset_type_name: "engine_core::ImageData",
+            route: LoaderRoute::BuiltIn,
+        }
+    }
+
+    #[test]
+    fn fetch_404_diagnostic_includes_action_hint() {
+        let failure = FetchFailure {
+            stage: FetchFailureStage::HttpStatus,
+            url: Some("/examples/assets/missing.png".to_string()),
+            status: Some(404),
+            error: "HTTP 404".to_string(),
+        };
+        let message = format_fetch_failure(&context("examples/assets/missing.png"), &failure);
+        assert!(message.contains("request #7"));
+        assert!(message.contains("HTTP status 404"));
+        assert!(message.contains("serve the workspace root"));
+    }
+
+    #[test]
+    fn url_validation_diagnostic_teaches_logical_paths() {
+        let failure = FetchFailure {
+            stage: FetchFailureStage::UrlValidation,
+            url: None,
+            status: None,
+            error: "asset paths must be workspace-relative".to_string(),
+        };
+        let message = format_fetch_failure(&context("/bad.png"), &failure);
+        assert!(message.contains("workspace-relative logical asset path"));
+    }
+
+    #[test]
+    fn long_fetch_diagnostic_preserves_hint() {
+        let long = "x".repeat(2_000);
+        let failure = FetchFailure {
+            stage: FetchFailureStage::HttpStatus,
+            url: Some(format!("/examples/assets/{long}.png")),
+            status: Some(404),
+            error: long,
+        };
+        let message = format_fetch_failure(&context("examples/assets/missing.png"), &failure);
+        assert!(message.contains("serve the workspace root"));
+        assert!(message.len() < 900);
+    }
+
+    #[test]
+    fn stream_detection_keeps_path_backed_mp3s_on_browser_media_route() {
+        let request = LoadRequest {
+            id: 1,
+            path: "examples/assets/music.mp3".to_string(),
+            kind: engine_core::AssetKind::Sound,
+            asset_type: std::any::TypeId::of::<SoundData>(),
+            asset_type_name: "engine_core::SoundData",
+            route: LoaderRoute::BuiltInWasmStreamedMp3,
+            loader: None,
+        };
+        assert!(should_stream_from_url(&request));
+    }
+}

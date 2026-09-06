@@ -1,0 +1,557 @@
+//! WebGL renderer orchestration for the browser host runner.
+//!
+//! `BrowserGl` owns wasm-local WebGL handles and interprets the pure planning
+//! contracts from `engine-core` and `engine-gl`. The render path is intentionally
+//! a phase coordinator: extract primitives into retained host scratch, build
+//! shared batches/submission/texture plans, apply those plans to WebGL, and then
+//! clear scratch before returning. Game-facing APIs never see this module.
+
+use engine_core::{
+    host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
+    RenderPath, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps, UVec2,
+};
+use engine_gl::{
+    BatchScratch, BufferCapacityState, DrawableFrameIndex, RenderPathStats, SubmissionCommand,
+    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    TextureResidencyScratch,
+};
+use web_sys::HtmlCanvasElement;
+
+use crate::browser::CanvasOutputLimits;
+
+mod buffers;
+mod context;
+mod frame_target;
+mod shader;
+mod state;
+mod textures;
+mod upload;
+
+use buffers::WebGlBuffers;
+use context::WebGlContext;
+use shader::StandardProgram;
+use state::WebGlState;
+use textures::WebGlTextures;
+
+const MAX_LOGICAL_VIEWPORT_SIDE: u32 = 16_384;
+
+pub(crate) struct BrowserGl {
+    context: WebGlContext,
+    program: StandardProgram,
+    buffers: WebGlBuffers,
+    state: WebGlState,
+    textures: WebGlTextures,
+    primitive_scratch: RenderPrimitiveScratch,
+    batch_planner: engine_gl::BatchPlanner,
+    batch_scratch: BatchScratch,
+    submission_planner: SubmissionPlanner,
+    submission_scratch: SubmissionScratch,
+    buffer_capacity: BufferCapacityState,
+    texture_residency: TextureResidency,
+    texture_policy: TextureResidencyPolicy,
+    texture_scratch: TextureResidencyScratch,
+    next_drawable_frame: u64,
+    diagnostics: BrowserGlDiagnostics,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(dead_code)]
+pub(crate) struct BrowserGlDiagnostics {
+    pub webgl_limit_queries: u32,
+    pub effective_scissor_changes: u32,
+    pub render_batches: u32,
+    pub draw_calls: u32,
+    pub texture_binds: u32,
+    pub texture_uploads: u32,
+    pub texture_upload_bytes: u64,
+    pub planned_texture_uploads: u32,
+    pub planned_texture_upload_bytes: u64,
+    pub deferred_texture_actions: u32,
+    pub sampler_changes: u32,
+    pub resident_textures: u32,
+    pub buffer_data_calls: u32,
+    pub buffer_sub_data_calls: u32,
+    pub buffer_sub_data_bytes: u64,
+    pub state_commands: u32,
+    pub effective_state_changes: u32,
+    pub attribute_pointer_applications: u32,
+}
+
+impl BrowserGl {
+    pub(crate) fn new(canvas: &HtmlCanvasElement) -> anyhow::Result<Self> {
+        Self::new_from_context(WebGlContext::acquire(canvas)?)
+    }
+
+    fn new_from_context(context: WebGlContext) -> anyhow::Result<Self> {
+        let capabilities = context.capabilities;
+        let batch_planner = engine_gl::BatchPlanner::new(capabilities)?;
+        let mut program = StandardProgram::new(&context.gl)?;
+        let buffers = match WebGlBuffers::new(&context.gl) {
+            Ok(buffers) => buffers,
+            Err(error) => {
+                program.delete_with_current_context(&context.gl);
+                return Err(error);
+            }
+        };
+        context.gl.use_program(Some(program.program()));
+        context
+            .gl
+            .disable(web_sys::WebGlRenderingContext::SCISSOR_TEST);
+
+        Ok(Self {
+            context,
+            program,
+            buffers,
+            state: WebGlState::default(),
+            textures: WebGlTextures::default(),
+            primitive_scratch: RenderPrimitiveScratch::new(),
+            batch_planner,
+            batch_scratch: BatchScratch::new(),
+            submission_planner: SubmissionPlanner::new(),
+            submission_scratch: SubmissionScratch::new(),
+            buffer_capacity: BufferCapacityState::new(),
+            texture_residency: TextureResidency::new(),
+            texture_policy: TextureResidencyPolicy::default(),
+            texture_scratch: TextureResidencyScratch::new(),
+            next_drawable_frame: 0,
+            diagnostics: BrowserGlDiagnostics {
+                webgl_limit_queries: 1,
+                ..BrowserGlDiagnostics::default()
+            },
+        })
+    }
+
+    pub(crate) fn backend_caps(&self) -> RendererBackendCaps {
+        RendererBackendCaps {
+            max_texture_size: engine_core::uvec2(
+                self.context.max_texture_size,
+                self.context.max_texture_size,
+            ),
+            max_logical_viewport_size: engine_core::uvec2(
+                MAX_LOGICAL_VIEWPORT_SIDE,
+                MAX_LOGICAL_VIEWPORT_SIDE,
+            ),
+        }
+    }
+
+    pub(crate) fn output_limits(&self) -> CanvasOutputLimits {
+        self.context.output_limits
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn diagnostics(&self) -> BrowserGlDiagnostics {
+        self.diagnostics
+    }
+
+    pub(crate) fn render(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        let result = self.render_inner(renderer, physical_output_size);
+        self.clear_frame_scratch();
+        result
+    }
+
+    fn render_inner(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        self.reset_frame_diagnostics();
+        let viewport = renderer.viewport();
+        let fit = viewport.fit_to_physical_output(physical_output_size);
+        let Some(frame_target) = frame_target::drawable_frame_target(viewport, fit) else {
+            self.submission_planner
+                .skip_surface_unavailable(&mut self.submission_scratch);
+            self.texture_residency
+                .skip_surface_unavailable(&mut self.texture_scratch);
+            return Ok(RenderStats::default());
+        };
+
+        extract_render_primitives_into(
+            renderer,
+            RendererOutputContext::from_projection_fit(fit),
+            &mut self.primitive_scratch,
+        );
+        let batch_frame = self
+            .batch_planner
+            .build_frame_into(self.primitive_scratch.as_slice(), &mut self.batch_scratch)?;
+        let batch_stats = batch_frame.stats();
+        self.diagnostics.render_batches = batch_stats.batches;
+
+        let submission_plan = self.submission_planner.plan_frame_into(
+            frame_target,
+            renderer.clear_color().into(),
+            batch_frame,
+            &self.buffer_capacity,
+            &mut self.submission_scratch,
+        )?;
+        let buffer_plan = submission_plan.buffer_upload_plan();
+        let drawable_frame = DrawableFrameIndex::new(self.next_drawable_frame);
+        let texture_plan = self
+            .texture_residency
+            .plan_submission_drawable_batches_into(
+                drawable_frame,
+                batch_frame.batches(),
+                submission_plan.drawable_batches(),
+                &self.texture_policy,
+                &mut self.texture_scratch,
+            )?;
+        let texture_plan_stats = texture_plan.stats();
+
+        let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
+            &self.context.gl,
+            &buffer_plan,
+            batch_frame.vertices(),
+            batch_frame.indices(),
+        );
+        self.buffer_capacity
+            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
+        buffer_result?;
+        self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
+        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
+        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
+        let public_buffer_uploads = applied_buffer_actions.get() as u32;
+
+        self.program.bind_for_frame(
+            &self.context.gl,
+            frame_target.logical_resolution().as_uvec2(),
+        );
+        self.buffers.bind_for_draw(&self.context.gl);
+        let outcome = submit_commands(
+            &self.context.gl,
+            &mut self.program,
+            &mut self.state,
+            &mut self.textures,
+            submission_plan.commands(),
+            texture_plan.actions(),
+            batch_frame,
+        );
+
+        let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
+        drop(texture_plan);
+        self.texture_residency
+            .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
+        if outcome.full_frame_applied {
+            self.texture_residency
+                .commit_planned_frame(&self.texture_scratch);
+            self.next_drawable_frame = self.next_drawable_frame.saturating_add(1);
+        }
+        self.texture_residency
+            .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        if let Some(error) = outcome.error {
+            return Err(error);
+        }
+
+        self.diagnostics.draw_calls = outcome.draw_calls;
+        self.diagnostics.texture_uploads = outcome.texture_uploads;
+        self.diagnostics.texture_upload_bytes = outcome.texture_upload_bytes;
+        self.diagnostics.planned_texture_uploads = texture_plan_stats.uploads.planned_uploads;
+        self.diagnostics.planned_texture_upload_bytes =
+            texture_plan_stats.uploads.planned_upload_bytes.get();
+        self.diagnostics.deferred_texture_actions = texture_plan_stats
+            .uploads
+            .planned_uploads
+            .saturating_sub(outcome.texture_uploads);
+        self.diagnostics.texture_binds = outcome.texture_binds;
+        self.diagnostics.sampler_changes = outcome.sampler_changes;
+        self.diagnostics.resident_textures = self.textures.len() as u32;
+        self.diagnostics.state_commands = submission_plan.stats().state_commands;
+        self.diagnostics.effective_state_changes = self.state.effective_change_count();
+        self.diagnostics.effective_scissor_changes = self.state.scissor_change_count();
+        self.diagnostics.attribute_pointer_applications = self.program.attribute_applications();
+
+        Ok(map_render_stats(
+            batch_stats,
+            &outcome,
+            public_buffer_uploads,
+        ))
+    }
+
+    pub(crate) fn reset_cached_gpu_state(&mut self) {
+        self.reset_after_diagnostic_request();
+    }
+
+    fn reset_after_diagnostic_request(&mut self) {
+        self.textures
+            .delete_all_with_current_context(&self.context.gl);
+        self.texture_residency
+            .forget_all_after_context_loss(&mut self.texture_scratch);
+        self.buffer_capacity.forget_after_context_loss();
+        self.buffers.forget_after_context_loss();
+        self.state.invalidate();
+        self.program.invalidate_attribute_cache();
+        self.clear_frame_scratch();
+        self.context.refresh_limits();
+        self.diagnostics.webgl_limit_queries += 1;
+    }
+
+    #[allow(dead_code)]
+    fn delete_all_with_current_context(&mut self) -> anyhow::Result<()> {
+        let plan = self
+            .texture_residency
+            .plan_destroy_with_context_into(&mut self.texture_scratch)?;
+        let outcome = self.textures.apply_trailing_actions(
+            &self.context.gl,
+            plan.actions(),
+            0,
+            textures::GlyphUploadBudget::uncapped(),
+        )?;
+        let applied = plan.applied_prefix(outcome.applied_actions);
+        drop(plan);
+        self.texture_residency
+            .commit_applied_texture_actions(&self.texture_scratch, applied);
+        self.texture_residency
+            .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        self.buffer_capacity.clear_after_valid_context_destroy();
+        self.buffers.forget_after_context_loss();
+        Ok(())
+    }
+
+    #[allow(dead_code)]
+    fn forget_all_after_context_loss(&mut self) {
+        self.textures.forget_all_after_context_loss();
+        self.texture_residency
+            .forget_all_after_context_loss(&mut self.texture_scratch);
+        self.buffer_capacity.forget_after_context_loss();
+        self.buffers.forget_after_context_loss();
+        self.state.invalidate();
+        self.program.invalidate_attribute_cache();
+        self.clear_frame_scratch();
+    }
+
+    fn clear_frame_scratch(&mut self) {
+        self.texture_scratch.clear();
+        self.submission_scratch.clear();
+        self.batch_scratch.clear();
+        self.primitive_scratch.clear();
+    }
+
+    fn reset_frame_diagnostics(&mut self) {
+        self.buffers.reset_frame_diagnostics();
+        self.textures.reset_frame_diagnostics();
+        self.state.reset_frame_diagnostics();
+        self.program.reset_frame_diagnostics();
+        self.diagnostics = BrowserGlDiagnostics {
+            webgl_limit_queries: self.diagnostics.webgl_limit_queries,
+            ..BrowserGlDiagnostics::default()
+        };
+    }
+}
+
+impl Drop for BrowserGl {
+    fn drop(&mut self) {
+        if self.context.gl.is_context_lost() {
+            self.textures.forget_all_after_context_loss();
+            return;
+        }
+        // Teardown must not allocate a residency plan or depend on a frame
+        // completing. These maps contain only this renderer's GPU objects.
+        self.textures
+            .delete_all_with_current_context(&self.context.gl);
+        self.buffers.delete_with_current_context(&self.context.gl);
+        self.program.delete_with_current_context(&self.context.gl);
+    }
+}
+
+#[derive(Debug, Default)]
+struct SubmitOutcome {
+    applied_texture_actions: usize,
+    full_frame_applied: bool,
+    draw_calls: u32,
+    texture_binds: u32,
+    texture_uploads: u32,
+    texture_upload_bytes: u64,
+    sampler_changes: u32,
+    error: Option<anyhow::Error>,
+}
+
+fn submit_commands(
+    gl: &web_sys::WebGlRenderingContext,
+    program: &mut StandardProgram,
+    state: &mut WebGlState,
+    textures: &mut WebGlTextures,
+    commands: &[SubmissionCommand],
+    texture_actions: &[engine_gl::TextureAction],
+    batch_frame: &engine_gl::BatchFrame,
+) -> SubmitOutcome {
+    let mut budget = textures::GlyphUploadBudget::glyph_atlas_uploads(2);
+    let mut next_texture_action = 0usize;
+    let mut outcome = SubmitOutcome::default();
+
+    for command in commands {
+        match *command {
+            SubmissionCommand::State(command) => {
+                if let Err(error) = state.apply(gl, program.uniforms(), command) {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
+            }
+            SubmissionCommand::Draw(draw) => {
+                let texture_outcome = textures.apply_actions_until_ordinal(
+                    gl,
+                    texture_actions,
+                    next_texture_action,
+                    draw.draw_ordinal(),
+                    budget,
+                );
+                let texture_outcome = match texture_outcome {
+                    Ok(outcome) => outcome,
+                    Err(error) => {
+                        outcome.applied_texture_actions = next_texture_action;
+                        outcome.error = Some(error);
+                        return outcome;
+                    }
+                };
+                next_texture_action = texture_outcome.applied_actions;
+                budget = texture_outcome.remaining_budget;
+                outcome.texture_uploads += texture_outcome.texture_uploads;
+                outcome.texture_upload_bytes += texture_outcome.texture_upload_bytes;
+                outcome.sampler_changes += texture_outcome.sampler_changes;
+                if let Some(error) = texture_outcome.error {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
+                if texture_outcome.stopped_at_prefix {
+                    outcome.applied_texture_actions = next_texture_action;
+                    return outcome;
+                }
+
+                let Some(batch) = batch_frame.batches().get(draw.batch_index().get()) else {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error =
+                        Some(anyhow::anyhow!("draw command referenced a missing batch"));
+                    return outcome;
+                };
+                let key = engine_gl::ResidentTextureKey::new(batch.texture.identity());
+                match textures.bind_for_draw(gl, key) {
+                    Ok(true) => {
+                        outcome.texture_binds += 1;
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        outcome.applied_texture_actions = next_texture_action;
+                        outcome.error = Some(error);
+                        return outcome;
+                    }
+                }
+                if let Err(error) = program.apply_vertex_layout(gl, draw.vertex_base()) {
+                    outcome.applied_texture_actions = next_texture_action;
+                    outcome.error = Some(error);
+                    return outcome;
+                }
+                gl.draw_elements_with_i32(
+                    web_sys::WebGlRenderingContext::TRIANGLES,
+                    draw.index_count().get() as i32,
+                    web_sys::WebGlRenderingContext::UNSIGNED_SHORT,
+                    draw.index_offset().get() as i32,
+                );
+                outcome.draw_calls += 1;
+            }
+        }
+    }
+
+    let trailing =
+        match textures.apply_trailing_actions(gl, texture_actions, next_texture_action, budget) {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                outcome.applied_texture_actions = next_texture_action;
+                outcome.error = Some(error);
+                return outcome;
+            }
+        };
+    outcome.applied_texture_actions = trailing.applied_actions;
+    outcome.texture_uploads += trailing.texture_uploads;
+    outcome.texture_upload_bytes += trailing.texture_upload_bytes;
+    outcome.sampler_changes += trailing.sampler_changes;
+    if let Some(error) = trailing.error {
+        outcome.error = Some(error);
+        return outcome;
+    }
+    outcome.full_frame_applied =
+        !trailing.stopped_at_prefix && outcome.applied_texture_actions == texture_actions.len();
+    outcome
+}
+
+fn map_render_stats(
+    batch_stats: engine_gl::BatchStats,
+    outcome: &SubmitOutcome,
+    buffer_uploads: u32,
+) -> RenderStats {
+    RenderStats {
+        primitive_counts: RenderPrimitiveStats {
+            quads: batch_stats.extracted_primitives.quads,
+            meshes: batch_stats.extracted_primitives.meshes,
+            total: batch_stats.extracted_primitives.total,
+        },
+        batches: batch_stats.batches,
+        draw_calls: outcome.draw_calls,
+        texture_uploads: outcome.texture_uploads,
+        buffer_uploads,
+        uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
+        path: match batch_stats.path {
+            RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::context::query_webgl_limits;
+    use super::{map_render_stats, SubmitOutcome};
+
+    #[test]
+    fn render_source_does_not_use_allocating_transitional_hot_path_helpers() {
+        let source = include_str!("webgl.rs");
+        let primitive_helper = concat!("render_primitives", "_for_host", "(");
+        let batch_helper = concat!("build_render", "_batches", "(");
+        let fallback_helper = concat!("GlCapabilities", "::fallback", "(");
+        assert!(!source.contains(primitive_helper));
+        assert!(!source.contains(batch_helper));
+        assert!(!source.contains(fallback_helper));
+    }
+
+    #[test]
+    fn webgl_limits_are_queried_through_context_module() {
+        let _ = query_webgl_limits;
+    }
+
+    #[test]
+    fn render_stats_mapping_uses_nested_primitive_counts() {
+        let batch_stats = engine_gl::BatchStats {
+            extracted_quads: 99,
+            extracted_primitives: engine_gl::PrimitiveStats {
+                quads: 3,
+                meshes: 2,
+                total: 5,
+            },
+            batches: 4,
+            buffer_uploads: 1,
+            uploaded_vertex_bytes: 256,
+            ..engine_gl::BatchStats::default()
+        };
+        let outcome = SubmitOutcome {
+            draw_calls: 4,
+            texture_uploads: 2,
+            ..SubmitOutcome::default()
+        };
+
+        let stats = map_render_stats(batch_stats, &outcome, 2);
+
+        assert_eq!(stats.primitive_counts.quads, 3);
+        assert_eq!(stats.primitive_counts.meshes, 2);
+        assert_eq!(stats.primitive_counts.total, 5);
+        assert_eq!(
+            stats.primitive_counts.total,
+            stats.primitive_counts.quads + stats.primitive_counts.meshes
+        );
+        assert_eq!(stats.batches, 4);
+        assert_eq!(stats.draw_calls, 4);
+        assert_eq!(stats.texture_uploads, 2);
+        assert_eq!(stats.buffer_uploads, 2);
+        assert_eq!(stats.uploaded_vertex_bytes, 256);
+    }
+}

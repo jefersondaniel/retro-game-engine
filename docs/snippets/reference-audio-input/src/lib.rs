@@ -1,0 +1,217 @@
+//! Checked audio and input examples for the construct reference.
+//! These helpers use the public game facade; host device setup belongs elsewhere.
+
+use engine::prelude::*;
+
+// ANCHOR: audio_voice
+pub fn audio_voice(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<PlaybackHandle> {
+    ctx.audio.play(sound, PlayParams::default().volume(0.7))
+}
+// ANCHOR_END: audio_voice
+
+// ANCHOR: audio_config
+pub fn audio_config() -> AudioConfig {
+    AudioConfig {
+        sample_rate: 48_000,
+        channels: 2,
+    }
+}
+// ANCHOR_END: audio_config
+
+// ANCHOR: audio_group
+pub fn audio_group(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<AudioGroupId> {
+    let group = ctx.audio.create_group()?;
+    ctx.audio.play(sound, PlayParams::default().group(group))?;
+    Ok(group)
+}
+// ANCHOR_END: audio_group
+
+// ANCHOR: decoded_pcm
+pub fn decoded_pcm() -> anyhow::Result<DecodedPcm> {
+    // One tenth of a second of stereo silence.
+    DecodedPcm::new(48_000, 2, vec![0; 4_800 * 2])
+}
+// ANCHOR_END: decoded_pcm
+
+// ANCHOR: loop_region
+pub fn loop_region() -> anyhow::Result<PlayParams> {
+    let region = LoopRegion::seconds(0.25..2.40)?;
+    Ok(PlayParams::default().loop_region(region))
+}
+// ANCHOR_END: loop_region
+
+// ANCHOR: play_params
+pub fn play_params() -> PlayParams {
+    PlayParams::default().volume(0.6).pan(-0.25).pitch(1.05)
+}
+// ANCHOR_END: play_params
+
+// ANCHOR: playback_handle
+pub fn pause_voice(ctx: &mut FrameContext<'_>, voice: PlaybackHandle) -> anyhow::Result<()> {
+    ctx.audio.pause(voice)?;
+    Ok(())
+}
+// ANCHOR_END: playback_handle
+
+// ANCHOR: sound
+pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
+    Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)
+}
+// ANCHOR_END: sound
+
+// ANCHOR: sound_data
+pub fn sound_data() -> anyhow::Result<engine::SoundData> {
+    let pcm = DecodedPcm::new(48_000, 1, vec![0; 4_800])?;
+    Ok(engine::SoundData::pcm(pcm))
+}
+// ANCHOR_END: sound_data
+
+// ANCHOR: sound_payload
+pub fn sound_payload(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
+    let pcm = DecodedPcm::new(48_000, 1, vec![0; 4_800])?;
+    ctx.audio.create_sound(SoundPayload::Pcm(pcm))
+}
+// ANCHOR_END: sound_payload
+
+// ANCHOR: input_config
+pub fn input_config() -> InputConfig {
+    const KEYS: &[KeyboardBinding] = &[KeyboardBinding::player(
+        KeyboardKey::Space,
+        PlayerId::P1,
+        PlayerButton::A,
+    )];
+    const ACTIONS: &[ActionBinding] =
+        &[ActionBinding::player("jump", PlayerId::P1, PlayerButton::A)];
+    InputConfig::default()
+        .with_keyboard(KEYS)
+        .with_actions(ACTIONS)
+}
+// ANCHOR_END: input_config
+
+// ANCHOR: keyboard_binding
+pub fn keyboard_binding() -> KeyboardBinding {
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A)
+}
+// ANCHOR_END: keyboard_binding
+
+// ANCHOR: action_binding
+pub fn action_binding() -> ActionBinding {
+    ActionBinding::player("jump", PlayerId::P1, PlayerButton::A)
+}
+// ANCHOR_END: action_binding
+
+// ANCHOR: button_state
+pub fn button_state(ctx: &FrameContext<'_>) -> bool {
+    ctx.input.players().p1().a().pressed()
+}
+// ANCHOR_END: button_state
+
+// ANCHOR: sampled_inputs
+pub fn sampled_inputs(ctx: &FrameContext<'_>) -> bool {
+    let moving_right = ctx.input.players().p1().right().is_down();
+    let back_pressed = ctx.input.system().back().pressed();
+    moving_right && !back_pressed
+}
+// ANCHOR_END: sampled_inputs
+
+// ANCHOR: player_id
+pub fn player_id(ctx: &FrameContext<'_>, slot: usize) -> bool {
+    ctx.input
+        .players()
+        .player(PlayerId::from_index(slot))
+        .is_some_and(|player| player.start().pressed())
+}
+// ANCHOR_END: player_id
+
+// ANCHOR: player_input_set
+pub fn player_input_set(ctx: &FrameContext<'_>) -> usize {
+    ctx.input
+        .players()
+        .iter()
+        .filter(|(_, player)| player.start().pressed())
+        .count()
+}
+// ANCHOR_END: player_input_set
+
+// ANCHOR: player_input_snapshot
+pub fn player_input_snapshot(ctx: &FrameContext<'_>) -> f32 {
+    let player = ctx.input.players().p1();
+    f32::from(player.right().is_down()) - f32::from(player.left().is_down())
+}
+// ANCHOR_END: player_input_snapshot
+
+// ANCHOR: pointer_input_snapshot
+pub fn pointer_input_snapshot(ctx: &FrameContext<'_>) -> Option<Vec2> {
+    let pointer = ctx.input.pointer();
+    if pointer.primary().pressed() {
+        pointer.position()
+    } else {
+        None
+    }
+}
+// ANCHOR_END: pointer_input_snapshot
+
+// ANCHOR: system_input_snapshot
+pub fn system_input_snapshot(ctx: &FrameContext<'_>) -> bool {
+    ctx.input.system().menu().pressed()
+}
+// ANCHOR_END: system_input_snapshot
+
+// ANCHOR: action_input_snapshot
+pub fn action_input_snapshot(actions: &engine::ActionInputSnapshot) -> bool {
+    actions.action("confirm").pressed()
+}
+// ANCHOR_END: action_input_snapshot
+
+// ANCHOR: text_input_snapshot
+pub fn text_input_snapshot(ctx: &FrameContext<'_>) -> bool {
+    ctx.input.text().is_empty()
+}
+// ANCHOR_END: text_input_snapshot
+
+// ANCHOR: keyboard_key
+pub fn keyboard_key() -> KeyboardBinding {
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right)
+}
+// ANCHOR_END: keyboard_key
+
+// ANCHOR: player_button
+pub fn player_button(ctx: &FrameContext<'_>, button: PlayerButton) -> bool {
+    ctx.input.players().p1().button(button).pressed()
+}
+// ANCHOR_END: player_button
+
+// ANCHOR: pointer_button
+pub fn pointer_button() -> ActionBinding {
+    ActionBinding::pointer("select", PointerButton::Primary)
+}
+// ANCHOR_END: pointer_button
+
+// ANCHOR: system_button
+pub fn system_button() -> KeyboardBinding {
+    KeyboardBinding::system(KeyboardKey::Escape, SystemButton::Back)
+}
+// ANCHOR_END: system_button
+
+// ANCHOR: portable_control
+pub fn portable_control() -> ActionBinding {
+    ActionBinding::new(
+        "jump",
+        PortableControl::Player {
+            player: PlayerId::P1,
+            button: PlayerButton::A,
+        },
+    )
+}
+// ANCHOR_END: portable_control
+
+// ANCHOR: input_limits
+pub fn input_limits() -> (usize, usize, usize, usize) {
+    (
+        MAX_PLAYERS,
+        MAX_ACTIONS,
+        MAX_KEYBOARD_BINDINGS,
+        MAX_ACTION_BINDINGS,
+    )
+}
+// ANCHOR_END: input_limits

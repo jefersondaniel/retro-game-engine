@@ -1,0 +1,938 @@
++++
+title = "Renderer"
+[extra]
+generated_by = "docs-generator"
++++
+
+`Renderer` owns retained presentation state: layers, sprites, meshes, text and their renderable resources. Create items once and patch them when game state changes; the host extracts the resulting scene after the callback rather than asking the game to replay a draw list.
+
+Resource handles and item IDs are scoped to this owner. Methods validate type, ownership and resource availability. A pending image can already back a sprite: the item exists but contributes no visible primitive until installation succeeds.
+
+## Use it
+
+Call this helper from Game::new or a scene-construction phase. Keep the returned FlagResources in game-owned scene state for later mutation and cleanup.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-sprite -->
+
+```rust
+pub struct FlagResources {
+    pub image: Image,
+    pub layer: LayerId,
+    pub item: ItemId,
+}
+pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> {
+    let image = ctx.assets.load_image("game/flag.png");
+    let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+    let item = ctx.renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .position(vec2(32.0, 48.0))
+            .origin(vec2(8.0, 8.0)),
+    )?;
+    ctx.renderer
+        .update_sprite(item, SpriteMutation::new().flip_h(true).z(2))?;
+    Ok(FlagResources { image, layer, item })
+}
+```
+<!-- END COMPILED: reference-sprite -->
+
+<a id="api-engine-3a-3aRenderer"></a>
+
+## API: `engine::Renderer`
+
+```rust
+struct Renderer
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L165)
+
+Available in the checked configurations: android, libretro, native, wasm.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::Renderer::atlas_image](#api-engine-3a-3aRenderer-3a-3aatlas-5fimage) | <code>fn atlas_image(&amp;self, atlas: engine::Atlas) -&gt; engine::Result&lt;engine::Image&gt;</code> | Returns the image associated with the atlas after owner/liveness validation. It is the same shared image handle, not newly loaded pixels. |
+| [engine::Renderer::atlas_region](#api-engine-3a-3aRenderer-3a-3aatlas-5fregion) | <code>fn atlas_region(&amp;mut self, atlas: &amp;engine::Atlas, rect: engine::AtlasRegionRect) -&gt; engine::Result&lt;engine::AtlasRegion&gt;</code> | Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing. |
+| [engine::Renderer::atlas_region_error](#api-engine-3a-3aRenderer-3a-3aatlas-5fregion-5ferror) | <code>fn atlas_region_error(&amp;self, region: engine::AtlasRegion) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the bounds/source failure of an atlas region. Pending validation has no error yet; stale handles fail the query. |
+| [engine::Renderer::atlas_region_rect](#api-engine-3a-3aRenderer-3a-3aatlas-5fregion-5frect) | <code>fn atlas_region_rect(&amp;self, region: engine::AtlasRegion) -&gt; engine::Result&lt;engine::AtlasRegionRect&gt;</code> | Returns the region's source-pixel rectangle after owner/liveness validation. This is metadata, not a normalized UV transform. |
+| [engine::Renderer::atlas_region_status](#api-engine-3a-3aRenderer-3a-3aatlas-5fregion-5fstatus) | <code>fn atlas_region_status(&amp;self, region: engine::AtlasRegion) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Maps pending region validation to Loading and completed validation to Ready or Failed. Use this owner query instead of invented methods on AtlasRegion. |
+| [engine::Renderer::atlas_regions](#api-engine-3a-3aRenderer-3a-3aatlas-5fregions) | <code>fn atlas_regions(&amp;mut self, atlas: &amp;engine::Atlas, rects: impl core::iter::IntoIterator&lt;Item = engine::AtlasRegionRect&gt;) -&gt; engine::Result&lt;alloc::vec::Vec&lt;engine::AtlasRegion&gt;&gt;</code> | Create multiple atlas regions during loading/setup. |
+| [engine::Renderer::clear_color](#api-engine-3a-3aRenderer-3a-3aclear-5fcolor) | <code>fn clear_color(&amp;self) -&gt; engine::Color</code> | Returns the current background clear color. This is independent of retained item color modulation and blending. |
+| [engine::Renderer::clear_layer_clip](#api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip) | <code>fn clear_layer_clip(&amp;mut self, layer: engine::LayerId) -&gt; engine::Result&lt;()&gt;</code> | Removes the layer's clip without changing its transform or the clips of individual items. |
+| [engine::Renderer::create_atlas](#api-engine-3a-3aRenderer-3a-3acreate-5fatlas) | <code>fn create_atlas(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;engine::Atlas&gt;</code> | Creates an atlas referencing a live or pending image owned by this renderer. It does not parse a file format or copy the image pixels. |
+| [engine::Renderer::create_bitmap_font](#api-engine-3a-3aRenderer-3a-3acreate-5fbitmap-5ffont) | <code>fn create_bitmap_font(&amp;mut self, data: engine::BitmapFontData) -&gt; engine::Result&lt;engine::Font&gt;</code> | Installs built bitmap-font data after checking each page against current texture limits. It does not parse an external bitmap-font metadata format. |
+| [engine::Renderer::create_image](#api-engine-3a-3aRenderer-3a-3acreate-5fimage) | <code>fn create_image(&amp;mut self, data: engine::ImageData) -&gt; engine::Result&lt;engine::Image&gt;</code> | Installs validated CPU ImageData as an owner-managed ready image, checking current texture limits. Use for procedural data or a ready generic payload. |
+| [engine::Renderer::create_indexed_image](#api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage) | <code>fn create_indexed_image(&amp;mut self, data: engine::IndexedImageData) -&gt; engine::Result&lt;engine::IndexedImage&gt;</code> | Stores a validated indexed source under current dimension limits. The source is CPU data and must be converted to a PaletteVariant before drawing. |
+| [engine::Renderer::create_layer](#api-engine-3a-3aRenderer-3a-3acreate-5flayer) | <code>fn create_layer(&amp;mut self, config: engine::LayerConfig) -&gt; engine::Result&lt;engine::LayerId&gt;</code> | Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup. |
+| [engine::Renderer::create_mesh](#api-engine-3a-3aRenderer-3a-3acreate-5fmesh) | <code>fn create_mesh(&amp;mut self, init: engine::MeshInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates retained indexed geometry with its source, layer and draw state. Atlas-region UV/wrap restrictions are validated before insertion. |
+| [engine::Renderer::create_sprite](#api-engine-3a-3aRenderer-3a-3acreate-5fsprite) | <code>fn create_sprite(&amp;mut self, source: engine::SpriteSource, init: engine::SpriteInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates a retained textured quad from source and initialization. Pending sources are allowed; the returned ItemId persists through later typed updates. |
+| [engine::Renderer::create_text](#api-engine-3a-3aRenderer-3a-3acreate-5ftext) | <code>fn create_text(&amp;mut self, init: engine::TextInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation. |
+| [engine::Renderer::create_ttf_font](#api-engine-3a-3aRenderer-3a-3acreate-5fttf-5ffont) | <code>fn create_ttf_font(&amp;mut self, data: engine::TtfFontData) -&gt; engine::Result&lt;engine::Font&gt;</code> | Creates a ready Font from pure validated TTF data. Glyph rasterization remains renderer-managed as text uses the font. |
+| [engine::Renderer::destroy_atlas](#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas) | <code>fn destroy_atlas(&amp;mut self, atlas: engine::Atlas) -&gt; engine::Result&lt;()&gt;</code> | Removes the atlas, its regions and dependent retained items. The separately owned source image is not an implicit copy inside the atlas. |
+| [engine::Renderer::destroy_atlas_region](#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas-5fregion) | <code>fn destroy_atlas_region(&amp;mut self, region: engine::AtlasRegion) -&gt; engine::Result&lt;()&gt;</code> | Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same atlas remain independent. |
+| [engine::Renderer::destroy_item](#api-engine-3a-3aRenderer-3a-3adestroy-5fitem) | <code>fn destroy_item(&amp;mut self, item: engine::ItemId) -&gt; engine::Result&lt;()&gt;</code> | Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale. |
+| [engine::Renderer::destroy_layer](#api-engine-3a-3aRenderer-3a-3adestroy-5flayer) | <code>fn destroy_layer(&amp;mut self, layer: engine::LayerId) -&gt; engine::Result&lt;()&gt;</code> | Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup. |
+| [engine::Renderer::destroy_palette_variant](#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant) | <code>fn destroy_palette_variant(&amp;mut self, variant: engine::PaletteVariant) -&gt; engine::Result&lt;()&gt;</code> | Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent. |
+| [engine::Renderer::font_error](#api-engine-3a-3aRenderer-3a-3afont-5ferror) | <code>fn font_error(&amp;self, font: engine::Font) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message. |
+| [engine::Renderer::font_status](#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
+| [engine::Renderer::image_dimensions](#api-engine-3a-3aRenderer-3a-3aimage-5fdimensions) | <code>fn image_dimensions(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;(u32, u32)&gt;&gt;</code> | Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error. |
+| [engine::Renderer::image_error](#api-engine-3a-3aRenderer-3a-3aimage-5ferror) | <code>fn image_error(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction. |
+| [engine::Renderer::image_status](#api-engine-3a-3aRenderer-3a-3aimage-5fstatus) | <code>fn image_status(&amp;self, image: engine::Image) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query. |
+| [engine::Renderer::max_logical_viewport_size](#api-engine-3a-3aRenderer-3a-3amax-5flogical-5fviewport-5fsize) | <code>fn max_logical_viewport_size(&amp;self) -&gt; engine::UVec2</code> | Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit. |
+| [engine::Renderer::palette_variant](#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or newly converted variant for source, palette and mask policy. Identical requests alias one entry; conversion and cap checks occur before insertion. |
+| [engine::Renderer::set_clear_color](#api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor) | <code>fn set_clear_color(&amp;mut self, color: engine::Color)</code> | Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites. |
+| [engine::Renderer::set_layer_clip](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip) | <code>fn set_layer_clip(&amp;mut self, layer: engine::LayerId, clip: engine::LayerClip) -&gt; engine::Result&lt;()&gt;</code> | Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved. |
+| [engine::Renderer::set_layer_transform](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform) | <code>fn set_layer_transform(&amp;mut self, layer: engine::LayerId, transform: engine::Transform2D) -&gt; engine::Result&lt;()&gt;</code> | Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item. |
+| [engine::Renderer::set_logical_viewport](#api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport) | <code>fn set_logical_viewport(&amp;mut self, viewport: engine::ViewportConfig) -&gt; engine::Result&lt;()&gt;</code> | Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping. |
+| [engine::Renderer::unload_font](#api-engine-3a-3aRenderer-3a-3aunload-5ffont) | <code>fn unload_font(&amp;mut self, font: engine::Font) -&gt; engine::Result&lt;()&gt;</code> | Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive. |
+| [engine::Renderer::unload_image](#api-engine-3a-3aRenderer-3a-3aunload-5fimage) | <code>fn unload_image(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;()&gt;</code> | Removes the owned image and cascades cleanup through dependent atlas resources and retained items. Copies of the handle do not retain the image. |
+| [engine::Renderer::unload_indexed_image](#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage) | <code>fn unload_indexed_image(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;()&gt;</code> | Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants. |
+| [engine::Renderer::update_mesh](#api-engine-3a-3aRenderer-3a-3aupdate-5fmesh) | <code>fn update_mesh(&amp;mut self, item: engine::ItemId, mutation: engine::MeshMutation) -&gt; engine::Result&lt;()&gt;</code> | Validates the resulting source/geometry/wrap combination and patches only selected fields. Invalid updates preserve the existing retained mesh. |
+| [engine::Renderer::update_palette_variant](#api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant) | <code>fn update_palette_variant(&amp;mut self, variant: engine::PaletteVariant, palette: engine::Palette) -&gt; engine::Result&lt;()&gt;</code> | Recolors an existing variant shared by all its aliases. Validation precedes mutation; failed reset-invalidated variants must be destroyed and recreated rather than revived by update. |
+| [engine::Renderer::update_sprite](#api-engine-3a-3aRenderer-3a-3aupdate-5fsprite) | <code>fn update_sprite(&amp;mut self, item: engine::ItemId, mutation: engine::SpriteMutation) -&gt; engine::Result&lt;()&gt;</code> | Patches only the fields selected by SpriteMutation. Wrong-kind/stale IDs fail; unchanged source, transform and draw properties remain retained. |
+| [engine::Renderer::update_text](#api-engine-3a-3aRenderer-3a-3aupdate-5ftext) | <code>fn update_text(&amp;mut self, item: engine::ItemId, mutation: engine::TextMutation) -&gt; engine::Result&lt;()&gt;</code> | Patches the selected text fields. Content/font/size/options changes invalidate layout as needed without replacing the ItemId. |
+| [engine::Renderer::viewport](#api-engine-3a-3aRenderer-3a-3aviewport) | <code>fn viewport(&amp;self) -&gt; engine::ViewportConfig</code> | Returns the current logical viewport configuration. It does not report the host's physical drawable dimensions. |
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fimage"></a>
+
+#### `engine::Renderer::atlas_image`
+
+```rust
+fn atlas_image(&self, atlas: engine::Atlas) -> engine::Result<engine::Image>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the image associated with the atlas after owner/liveness validation. It is the same shared image handle, not newly loaded pixels.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L201)
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fregion"></a>
+
+#### `engine::Renderer::atlas_region`
+
+```rust
+fn atlas_region(&mut self, atlas: &engine::Atlas, rect: engine::AtlasRegionRect) -> engine::Result<engine::AtlasRegion>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L105)
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fregion-5ferror"></a>
+
+#### `engine::Renderer::atlas_region_error`
+
+```rust
+fn atlas_region_error(&self, region: engine::AtlasRegion) -> engine::Result<core::option::Option<alloc::string::String>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the bounds/source failure of an atlas region. Pending validation has no error yet; stale handles fail the query.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L222)
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fregion-5frect"></a>
+
+#### `engine::Renderer::atlas_region_rect`
+
+```rust
+fn atlas_region_rect(&self, region: engine::AtlasRegion) -> engine::Result<engine::AtlasRegionRect>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the region's source-pixel rectangle after owner/liveness validation. This is metadata, not a normalized UV transform.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L235)
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fregion-5fstatus"></a>
+
+#### `engine::Renderer::atlas_region_status`
+
+```rust
+fn atlas_region_status(&self, region: engine::AtlasRegion) -> engine::Result<engine::ResourceStatus>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Maps pending region validation to Loading and completed validation to Ready or Failed. Use this owner query instead of invented methods on AtlasRegion.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L208)
+
+<a id="api-engine-3a-3aRenderer-3a-3aatlas-5fregions"></a>
+
+#### `engine::Renderer::atlas_regions`
+
+```rust
+fn atlas_regions(&mut self, atlas: &engine::Atlas, rects: impl core::iter::IntoIterator<Item = engine::AtlasRegionRect>) -> engine::Result<alloc::vec::Vec<engine::AtlasRegion>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Create multiple atlas regions during loading/setup.
+
+This is a convenience wrapper for sprite-sheet metadata that already has
+a list of rectangles. It keeps the same pending-image semantics as
+[`Renderer::atlas_region`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aatlas-5fregion): regions backed by a loading image become
+drawable after the host-owned prepare path installs and validates the
+image.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L139)
+
+<a id="api-engine-3a-3aRenderer-3a-3aclear-5fcolor"></a>
+
+#### `engine::Renderer::clear_color`
+
+```rust
+fn clear_color(&self) -> engine::Color
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the current background clear color. This is independent of retained item color modulation and blending.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L212)
+
+<a id="api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip"></a>
+
+#### `engine::Renderer::clear_layer_clip`
+
+```rust
+fn clear_layer_clip(&mut self, layer: engine::LayerId) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes the layer's clip without changing its transform or the clips of individual items.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L269)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fatlas"></a>
+
+#### `engine::Renderer::create_atlas`
+
+```rust
+fn create_atlas(&mut self, image: engine::Image) -> engine::Result<engine::Atlas>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates an atlas referencing a live or pending image owned by this renderer. It does not parse a file format or copy the image pixels.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L88)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fbitmap-5ffont"></a>
+
+#### `engine::Renderer::create_bitmap_font`
+
+```rust
+fn create_bitmap_font(&mut self, data: engine::BitmapFontData) -> engine::Result<engine::Font>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Installs built bitmap-font data after checking each page against current texture limits. It does not parse an external bitmap-font metadata format.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L141)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fimage"></a>
+
+#### `engine::Renderer::create_image`
+
+```rust
+fn create_image(&mut self, data: engine::ImageData) -> engine::Result<engine::Image>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Installs validated CPU ImageData as an owner-managed ready image, checking current texture limits. Use for procedural data or a ready generic payload.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L24)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage"></a>
+
+#### `engine::Renderer::create_indexed_image`
+
+```rust
+fn create_indexed_image(&mut self, data: engine::IndexedImageData) -> engine::Result<engine::IndexedImage>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Stores a validated indexed source under current dimension limits. The source is CPU data and must be converted to a PaletteVariant before drawing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L32)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5flayer"></a>
+
+#### `engine::Renderer::create_layer`
+
+```rust
+fn create_layer(&mut self, config: engine::LayerConfig) -> engine::Result<engine::LayerId>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L234)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fmesh"></a>
+
+#### `engine::Renderer::create_mesh`
+
+```rust
+fn create_mesh(&mut self, init: engine::MeshInit) -> engine::Result<engine::ItemId>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates retained indexed geometry with its source, layer and draw state. Atlas-region UV/wrap restrictions are validated before insertion.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L370)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fsprite"></a>
+
+#### `engine::Renderer::create_sprite`
+
+```rust
+fn create_sprite(&mut self, source: engine::SpriteSource, init: engine::SpriteInit) -> engine::Result<engine::ItemId>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates a retained textured quad from source and initialization. Pending sources are allowed; the returned ItemId persists through later typed updates.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L292)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5ftext"></a>
+
+#### `engine::Renderer::create_text`
+
+```rust
+fn create_text(&mut self, init: engine::TextInit) -> engine::Result<engine::ItemId>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L447)
+
+<a id="api-engine-3a-3aRenderer-3a-3acreate-5fttf-5ffont"></a>
+
+#### `engine::Renderer::create_ttf_font`
+
+```rust
+fn create_ttf_font(&mut self, data: engine::TtfFontData) -> engine::Result<engine::Font>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Creates a ready Font from pure validated TTF data. Glyph rasterization remains renderer-managed as text uses the font.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L135)
+
+<a id="api-engine-3a-3aRenderer-3a-3adestroy-5fatlas"></a>
+
+#### `engine::Renderer::destroy_atlas`
+
+```rust
+fn destroy_atlas(&mut self, atlas: engine::Atlas) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes the atlas, its regions and dependent retained items. The separately owned source image is not an implicit copy inside the atlas.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L198)
+
+<a id="api-engine-3a-3aRenderer-3a-3adestroy-5fatlas-5fregion"></a>
+
+#### `engine::Renderer::destroy_atlas_region`
+
+```rust
+fn destroy_atlas_region(&mut self, region: engine::AtlasRegion) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same atlas remain independent.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L215)
+
+<a id="api-engine-3a-3aRenderer-3a-3adestroy-5fitem"></a>
+
+#### `engine::Renderer::destroy_item`
+
+```rust
+fn destroy_item(&mut self, item: engine::ItemId) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L546)
+
+<a id="api-engine-3a-3aRenderer-3a-3adestroy-5flayer"></a>
+
+#### `engine::Renderer::destroy_layer`
+
+```rust
+fn destroy_layer(&mut self, layer: engine::LayerId) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L279)
+
+<a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
+
+#### `engine::Renderer::destroy_palette_variant`
+
+```rust
+fn destroy_palette_variant(&mut self, variant: engine::PaletteVariant) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L276)
+
+<a id="api-engine-3a-3aRenderer-3a-3afont-5ferror"></a>
+
+#### `engine::Renderer::font_error`
+
+```rust
+fn font_error(&self, font: engine::Font) -> engine::Result<core::option::Option<alloc::string::String>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L192)
+
+<a id="api-engine-3a-3aRenderer-3a-3afont-5fstatus"></a>
+
+#### `engine::Renderer::font_status`
+
+```rust
+fn font_status(&self, font: engine::Font) -> engine::Result<engine::ResourceStatus>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L181)
+
+<a id="api-engine-3a-3aRenderer-3a-3aimage-5fdimensions"></a>
+
+#### `engine::Renderer::image_dimensions`
+
+```rust
+fn image_dimensions(&self, image: engine::Image) -> engine::Result<core::option::Option<(u32, u32)>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L160)
+
+<a id="api-engine-3a-3aRenderer-3a-3aimage-5ferror"></a>
+
+#### `engine::Renderer::image_error`
+
+```rust
+fn image_error(&self, image: engine::Image) -> engine::Result<core::option::Option<alloc::string::String>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L170)
+
+<a id="api-engine-3a-3aRenderer-3a-3aimage-5fstatus"></a>
+
+#### `engine::Renderer::image_status`
+
+```rust
+fn image_status(&self, image: engine::Image) -> engine::Result<engine::ResourceStatus>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L149)
+
+<a id="api-engine-3a-3aRenderer-3a-3amax-5flogical-5fviewport-5fsize"></a>
+
+#### `engine::Renderer::max_logical_viewport_size`
+
+```rust
+fn max_logical_viewport_size(&self) -> engine::UVec2
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L220)
+
+<a id="api-engine-3a-3aRenderer-3a-3apalette-5fvariant"></a>
+
+#### `engine::Renderer::palette_variant`
+
+```rust
+fn palette_variant(&mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -> engine::Result<engine::PaletteVariant>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the cached or newly converted variant for source, palette and mask policy. Identical requests alias one entry; conversion and cap checks occur before insertion.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L39)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor"></a>
+
+#### `engine::Renderer::set_clear_color`
+
+```rust
+fn set_clear_color(&mut self, color: engine::Color)
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L230)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip"></a>
+
+#### `engine::Renderer::set_layer_clip`
+
+```rust
+fn set_layer_clip(&mut self, layer: engine::LayerId, clip: engine::LayerClip) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L259)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
+
+#### `engine::Renderer::set_layer_transform`
+
+```rust
+fn set_layer_transform(&mut self, layer: engine::LayerId, transform: engine::Transform2D) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L249)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
+
+#### `engine::Renderer::set_logical_viewport`
+
+```rust
+fn set_logical_viewport(&mut self, viewport: engine::ViewportConfig) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L224)
+
+<a id="api-engine-3a-3aRenderer-3a-3aunload-5ffont"></a>
+
+#### `engine::Renderer::unload_font`
+
+```rust
+fn unload_font(&mut self, font: engine::Font) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L302)
+
+<a id="api-engine-3a-3aRenderer-3a-3aunload-5fimage"></a>
+
+#### `engine::Renderer::unload_image`
+
+```rust
+fn unload_image(&mut self, image: engine::Image) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes the owned image and cascades cleanup through dependent atlas resources and retained items. Copies of the handle do not retain the image.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L242)
+
+<a id="api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage"></a>
+
+#### `engine::Renderer::unload_indexed_image`
+
+```rust
+fn unload_indexed_image(&mut self, image: engine::IndexedImage) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L257)
+
+<a id="api-engine-3a-3aRenderer-3a-3aupdate-5fmesh"></a>
+
+#### `engine::Renderer::update_mesh`
+
+```rust
+fn update_mesh(&mut self, item: engine::ItemId, mutation: engine::MeshMutation) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Validates the resulting source/geometry/wrap combination and patches only selected fields. Invalid updates preserve the existing retained mesh.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L391)
+
+<a id="api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant"></a>
+
+#### `engine::Renderer::update_palette_variant`
+
+```rust
+fn update_palette_variant(&mut self, variant: engine::PaletteVariant, palette: engine::Palette) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Recolors an existing variant shared by all its aliases. Validation precedes mutation; failed reset-invalidated variants must be destroyed and recreated rather than revived by update.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L92)
+
+<a id="api-engine-3a-3aRenderer-3a-3aupdate-5fsprite"></a>
+
+#### `engine::Renderer::update_sprite`
+
+```rust
+fn update_sprite(&mut self, item: engine::ItemId, mutation: engine::SpriteMutation) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Patches only the fields selected by SpriteMutation. Wrong-kind/stale IDs fail; unchanged source, transform and draw properties remain retained.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L313)
+
+<a id="api-engine-3a-3aRenderer-3a-3aupdate-5ftext"></a>
+
+#### `engine::Renderer::update_text`
+
+```rust
+fn update_text(&mut self, item: engine::ItemId, mutation: engine::TextMutation) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Patches the selected text fields. Content/font/size/options changes invalidate layout as needed without replacing the ItemId.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L481)
+
+<a id="api-engine-3a-3aRenderer-3a-3aviewport"></a>
+
+#### `engine::Renderer::viewport`
+
+```rust
+fn viewport(&self) -> engine::ViewportConfig
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Returns the current logical viewport configuration. It does not report the host's physical drawable dimensions.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L216)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl !core::marker::Send for engine::Renderer
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl !core::marker::Sync for engine::Renderer
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl !core::panic::RefUnwindSafe for engine::Renderer
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl !core::panic::UnwindSafe for engine::Renderer
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::Renderer
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::Renderer
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+## Continue
+
+Related types: [SpriteInit](/reference/sprite-init/), [MeshInit](/reference/mesh-init/), [TextInit](/reference/text-init/), [ItemId](/reference/item-id/).
+
+[Move a sprite](/tutorials/move-a-sprite/) builds retained items step by step. [Layers and transforms](/concepts/layers-transforms/) explains ordering and cameras.

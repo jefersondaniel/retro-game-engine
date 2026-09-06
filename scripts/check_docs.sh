@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "extracting compiler API inventory (cached for unchanged API inputs)"
+./scripts/extract_reference.sh
+cargo run -p docs-generator -- reference-fixture
+
+echo "checking generated docs freshness"
+cargo run -p docs-generator -- check
+
+echo "testing docs tooling and compiled snippets"
+cargo test -p docs-generator
+# Check every crate that supplies published Rust blocks, then compile both
+# runnable snippet packages with their native launchers (including all tutorials).
+cargo check -p minimal-game-snippet -p learning-paths-snippet \
+  -p reference-core-snippet -p reference-audio-input-snippet
+cargo check -p minimal-game-snippet -p learning-paths-snippet --features native --all-targets
+
+echo "building Zola docs"
+zola --root docs build
+cargo run -p docs-generator -- reference-stage
+
+if rg -q "Welcome to Zola" docs/public/examples/index.html; then
+  echo "examples index rendered Zola's fallback page; set its section template" >&2
+  exit 1
+fi
+
+if ! rg -q '<span style="color:' docs/public/examples/clear-color/index.html; then
+  echo "syntax highlighting is missing from generated example source" >&2
+  exit 1
+fi
+
+echo "docs checks passed"

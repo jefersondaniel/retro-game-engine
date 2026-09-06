@@ -1,0 +1,119 @@
++++
+title = "Audio"
+weight = 150
++++
+
+## Three Audio Identities
+
+- `Sound` is a store-backed asset handle for decoded, encoded, or streamed
+  source data.
+- `PlaybackHandle` identifies one queued/active playback event for transport
+  control.
+- `AudioGroupId` is a retained runtime bucket for controlling related voices.
+
+The game-facing API is direct-call. There is no event queue to construct and
+drain:
+
+```rust
+let jump = ctx.assets.load_audio("game/jump.ogg");
+let handle = ctx.audio.play(
+    jump,
+    PlayParams::default().volume(0.7).pitch(1.05),
+)?;
+```
+
+Default parameters are volume 1, center pan 0, pitch 1, one-shot playback, no
+loop region, and no group.
+
+Generated/helper audio can bypass file loading with validated PCM:
+
+```rust
+let pcm = DecodedPcm::new(sample_rate, channels, interleaved_i16_samples)?;
+let sound = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;
+```
+
+The audio subsystem still owns installation and backend state; game code keeps
+the returned `Sound` handle rather than a device-native object.
+
+`GameConfig::audio` configures software-mixer output. Its default is 48,000 Hz,
+two channels, and both values must be non-zero. Software-mixer hosts consume
+that format when constructing output; graph-style backends such as WebAudio can
+ignore it because the host graph owns its device format.
+
+## Loading And Start Behavior
+
+`play` accepts a still-loading sound. On hosts whose start gate is open, the
+playback queues and starts after installation. If loading fails, the queued
+playback is removed.
+
+Native streamed playback has a 16-worker active-or-retiring budget. A direct
+`play` of a ready stream returns an actionable capacity error when that budget is
+full. A stream accepted while loading stays queued if installation reaches the
+same limit and retries automatically after an existing worker finishes shutdown.
+
+Browser autoplay policy is different: before WebAudio is unlocked by a user
+gesture, play requests are suppressed, not queued for a later burst. Click,
+tap, or press a configured key and trigger the sound again.
+
+For casual sound effects, play-on-loading is convenient. For a timing-critical
+music cue, gate the first play on
+`ctx.audio.sound_status(sound)? == ResourceStatus::Ready` and surface
+`ctx.audio.sound_error(sound)?` if it fails.
+
+## Groups And Transport
+
+```rust
+let voices = ctx.audio.create_group()?;
+let speech = ctx.audio.play(
+    voice_line,
+    PlayParams::default().group(voices),
+)?;
+
+ctx.audio.pause(speech)?;
+ctx.audio.resume(speech)?;
+ctx.audio.set_params(speech, PlayParams::default().volume(0.4))?;
+ctx.audio.stop(speech);
+ctx.audio.stop_group(voices)?;
+ctx.audio.destroy_group(voices)?;
+```
+
+Pausing a queued sound prevents it from starting until resumed. Operations on a
+stopped, finished, failed, or host-suppressed playback are accepted no-ops.
+Destroying a group stops members and makes later group operations stale.
+
+`play(); pause();` is not a guaranteed initial-paused constructor: an already
+ready sound may start briefly. Initial-paused playback is not implemented.
+
+## Looping
+
+`PlayParams::looped()` loops the whole sound. Resident audio can capture a
+precise intro-to-loop region at play time:
+
+```rust
+let region = LoopRegion::seconds(0.25..2.40)?;
+let music = ctx.audio.play(
+    sound,
+    PlayParams::default().volume(0.5).loop_region(region),
+)?;
+```
+
+The range is seconds from the sound start and must be finite, non-negative, and
+non-empty. It is captured by the original `play` call. A later `set_params`
+cannot add, replace, or clear that region. Streamed browser media supports
+whole-file looping but not the same precise region semantics.
+
+## Backend Policy And Cleanup
+
+Hosts may implement audio through a software mixer, an audio graph, streamed
+media, or another environment service. `GameConfig::audio` defines the format
+software mixers consume; graph backends may adapt to their device format. Games
+should not branch on backend type or use playback completion timing as
+authoritative simulation input.
+
+`Audio::unload_sound` is idempotent and tears down backend state plus queued or
+active playbacks for that sound. `Audio::sound_status` and `Audio::sound_error`
+are the authoritative queries for the owner-scoped handle.
+
+**Next:** browse [Platform Scene](/examples/platform-scene/) for streamed music,
+resident loop regions, pause/resume, and gameplay SFX. See
+[Advanced Audio](/advanced/advanced-audio/) for readiness and format trade-offs.

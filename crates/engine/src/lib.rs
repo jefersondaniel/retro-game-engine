@@ -1,0 +1,108 @@
+pub use engine_core::*;
+
+#[cfg(feature = "libretro")]
+#[doc(hidden)]
+pub use engine_libretro as __engine_libretro;
+
+#[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
+#[doc(hidden)]
+pub use engine_wasm as __engine_wasm;
+
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    any(target_os = "android", target_os = "ios"),
+    not(feature = "libretro")
+))]
+#[doc(hidden)]
+pub use engine_mobile as __engine_mobile;
+
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    not(target_os = "android"),
+    not(target_os = "ios"),
+    not(feature = "libretro"),
+    feature = "native"
+))]
+#[doc(hidden)]
+pub use engine_native as __engine_native;
+
+#[macro_export]
+macro_rules! run {
+    ($game:ty) => {
+        #[cfg(feature = "libretro")]
+        $crate::__engine_libretro::export_core!($game);
+
+        #[cfg(feature = "libretro")]
+        #[allow(dead_code)]
+        fn main() {}
+
+        #[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
+        $crate::__engine_wasm::export_start!($game);
+
+        #[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
+        #[allow(dead_code)]
+        fn main() {}
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            any(target_os = "android", target_os = "ios"),
+            not(feature = "libretro")
+        ))]
+        $crate::__engine_mobile::export_app!($game);
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            any(target_os = "android", target_os = "ios"),
+            not(feature = "libretro")
+        ))]
+        #[allow(dead_code)]
+        fn main() {}
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            not(target_os = "android"),
+            not(target_os = "ios"),
+            not(feature = "libretro"),
+            feature = "native"
+        ))]
+        #[allow(dead_code)]
+        fn main() -> ::anyhow::Result<()> {
+            $crate::__engine_native::run::<$game>()
+        }
+
+        #[cfg(all(
+            not(target_arch = "wasm32"),
+            not(target_os = "android"),
+            not(target_os = "ios"),
+            not(feature = "libretro"),
+            not(feature = "native")
+        ))]
+        #[allow(dead_code)]
+        fn main() -> ::anyhow::Result<()> {
+            ::anyhow::bail!(
+                "desktop launch requires the local `native` Cargo feature, which must enable \
+                 `engine/native`"
+            )
+        }
+    };
+}
+
+pub mod prelude {
+    pub use crate::{
+        run, uvec2, vec2, ActionBinding, Asset, AssetLoadFailed, AssetPath, AssetReadiness, Assets,
+        Atlas, AtlasRegion, AtlasRegionRect, Audio, AudioConfig, AudioGroupId, BinaryAsset,
+        BinaryAssetData, BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder,
+        BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect,
+        BlendMode, BoxedLoader, ButtonState, ClipRect, Color, ColorTransform, DecodedPcm,
+        DuplicateGlyphPolicy, Font, FrameContext, Game, GameConfig, Handle, Image, ImageData,
+        IndexedImage, IndexedImageData, InputConfig, InvalidLogicalViewport, ItemClip, ItemId,
+        KeyboardBinding, KeyboardKey, LayerClip, LayerConfig, LayerId, LoadDeps, Loader,
+        LoopRegion, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex,
+        Palette, PaletteTextModulation, PaletteVariant, PlayParams, PlaybackHandle, PlayerButton,
+        PlayerId, PointerButton, PortableControl, Projection, RendererBackendCaps, ResourceStatus,
+        Sound, SoundPayload, SpriteInit, SpriteMutation, SpriteSource, StreamPayload, SystemButton,
+        TextAlign, TextInit, TextMutation, TextOptions, TextSnap, TextureFilter, TextureWrap,
+        Transform2D, TtfFontData, UVec2, Vec2, ViewportConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
+        MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+    };
+}

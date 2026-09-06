@@ -1,0 +1,48 @@
++++
+title = "ReadSeek"
++++
+
+`ReadSeek` combines Rust's Read and Seek traits for the StreamPayload trait object. It exists because custom parsers often need both sequential reads and repositioning; loader authors normally use StreamPayload instead of naming the helper bound.
+
+Types implementing both standard traits receive the blanket implementation. This capability describes navigation within already supplied bytes, not permission for a game callback to open host files or wait for dependencies.
+
+## Use it
+
+ReadSeek is used behind the loader's StreamPayload parameter. The example exercises its Read capability without requiring a particular concrete stream.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-loader -->
+
+```rust
+pub struct Caption(pub String);
+impl Asset for Caption {}
+pub struct CaptionLoader;
+impl Loader for CaptionLoader {
+    type Output = Caption;
+    fn extensions(&self) -> &'static [&'static str] {
+        &["caption"]
+    }
+    fn load(&self, mut stream: StreamPayload, _deps: &LoadDeps) -> anyhow::Result<Caption> {
+        use std::io::Read;
+        let mut text = String::new();
+        stream.read_to_string(&mut text)?;
+        Ok(Caption(text))
+    }
+}
+pub fn game_loaders() -> Vec<BoxedLoader> {
+    // Return this from Game::loaders, before Game::new submits loads.
+    vec![BoxedLoader::new(CaptionLoader)]
+}
+```
+<!-- END COMPILED: reference-loader -->
+
+<!-- API: engine::ReadSeek -->
+
+## Continue
+
+Related types: [StreamPayload](/reference/stream-payload/), [Loader](/reference/loader/), [BinaryAsset](/reference/binary-asset/).
+
+[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.

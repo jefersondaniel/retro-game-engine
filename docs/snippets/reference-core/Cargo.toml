@@ -1,0 +1,9 @@
+[package]
+name = "reference-core-snippet"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+engine = { path = "../../../crates/engine" }
+anyhow.workspace = true

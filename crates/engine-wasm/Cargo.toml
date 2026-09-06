@@ -1,0 +1,63 @@
+[package]
+name = "engine-wasm"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+anyhow.workspace = true
+engine-core.workspace = true
+engine-gl.workspace = true
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "AudioBuffer",
+    "AudioBufferSourceNode",
+    "AudioContext",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "AudioScheduledSourceNode",
+    "BaseAudioContext",
+    "Blob",
+    "BlobPropertyBag",
+    "CssStyleDeclaration",
+    "Document",
+    "DomRect",
+    "Element",
+    "Event",
+    "EventTarget",
+    "GainNode",
+    "Gamepad",
+    "GamepadButton",
+    "GamepadMappingType",
+    "HtmlAudioElement",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlMediaElement",
+    "KeyboardEvent",
+    "MediaError",
+    "Navigator",
+    "Node",
+    "PointerEvent",
+    "Response",
+    "ResizeObserver",
+    "ResizeObserverEntry",
+    "Url",
+    "WebGlBuffer",
+    "WebGl2RenderingContext",
+    "WebGlProgram",
+    "WebGlRenderingContext",
+    "WebGlShader",
+    "WebGlTexture",
+    "WebGlUniformLocation",
+    "Window",
+    "console",
+]

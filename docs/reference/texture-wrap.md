@@ -1,0 +1,61 @@
++++
+title = "TextureWrap"
++++
+
+`TextureWrap` controls what mesh sampling does at texture-coordinate edges. ClampToEdge uses the edge texel; Repeat tiles a complete texture for repeated surfaces. This is sampling policy rather than geometry clipping.
+
+Atlas regions cannot repeat because sampling beyond the region could select neighboring sheet content. The renderer rejects that source/wrap combination instead of presenting it as a portable feature.
+
+## Use it
+
+The triangle uses a complete image with clamped UVs. Supply an existing layer and image from this runtime; the helper returns a retained ItemId.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-mesh -->
+
+```rust
+pub fn triangle(
+    ctx: &mut FrameContext<'_>,
+    layer: LayerId,
+    image: Image,
+) -> anyhow::Result<ItemId> {
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex {
+                position: vec2(0.0, 0.0),
+                uv: vec2(0.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(32.0, 0.0),
+                uv: vec2(1.0, 0.0),
+                color: Color::WHITE,
+            },
+            MeshVertex {
+                position: vec2(0.0, 32.0),
+                uv: vec2(0.0, 1.0),
+                color: Color::WHITE,
+            },
+        ],
+        vec![0, 1, 2],
+    )?;
+    let item = ctx.renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(TextureWrap::ClampToEdge),
+    )?;
+    ctx.renderer
+        .update_mesh(item, MeshMutation::new().position(vec2(16.0, 16.0)))?;
+    Ok(item)
+}
+```
+<!-- END COMPILED: reference-mesh -->
+
+<!-- API: engine::TextureWrap -->
+
+## Continue
+
+Related types: [MeshSource](/reference/mesh-source/), [MeshGeometry](/reference/mesh-geometry/), [AtlasRegion](/reference/atlas-region/).
+
+[Meshes](/concepts/meshes/) connects geometry, UVs and retained sources. [Layers and transforms](/concepts/layers-transforms/) explains coordinate composition.

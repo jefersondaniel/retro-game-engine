@@ -1,0 +1,514 @@
++++
+title = "Assets"
+[extra]
+generated_by = "docs-generator"
++++
+
+`Assets` reserves and owns typed loading entries so a game can request content without opening platform files. Calls return handles immediately; the host fetches bytes and invokes the selected loader, then the framework settles completed data between callbacks.
+
+Generic `Handle<T>` values expose pure data through `get` or `readiness`. Dedicated image, sound and font handles proceed through their subsystem's installation stage. These routes share decoder selection but have separate stores and identities; loading a PNG generically does not create a drawable Image.
+
+## Use it
+
+Retain the handle returned by `request_pixels` and call `inspect_pixels` on later frames. Do not resubmit or reconstruct a scene on every Ready poll.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-assets -->
+
+```rust
+pub fn inspect_pixels(ctx: &mut FrameContext<'_>, pixels: Handle<ImageData>) -> anyhow::Result<()> {
+    match ctx.assets.readiness(pixels)? {
+        AssetReadiness::Loading => {}
+        AssetReadiness::Ready(data) => {
+            println!("{:?}", data.dimensions());
+        }
+        AssetReadiness::Failed(error) => {
+            eprintln!("{error}");
+        }
+    }
+    Ok(())
+}
+pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
+    // Pure decoded data; load_image returns a different, renderer-installed handle.
+    ctx.assets.load::<ImageData>("game/flag.png")
+}
+```
+<!-- END COMPILED: reference-assets -->
+
+<a id="api-engine-3a-3aAssets"></a>
+
+## API: `engine::Assets`
+
+```rust
+struct Assets
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L25)
+
+Available in the checked configurations: android, libretro, native, wasm.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::Assets::binary_error](#api-engine-3a-3aAssets-3a-3abinary-5ferror) | <code>fn binary_error(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result. |
+| [engine::Assets::binary_status](#api-engine-3a-3aAssets-3a-3abinary-5fstatus) | <code>fn binary_status(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation. |
+| [engine::Assets::error](#api-engine-3a-3aAssets-3a-3aerror) | <code>fn error&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself. |
+| [engine::Assets::get](#api-engine-3a-3aAssets-3a-3aget) | <code>fn get&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetRead&lt;'_, T&gt;&gt;&gt;</code> | Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished. |
+| [engine::Assets::load](#api-engine-3a-3aAssets-3a-3aload) | <code>fn load&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry. |
+| [engine::Assets::load_audio](#api-engine-3a-3aAssets-3a-3aload-5faudio) | <code>fn load_audio(&amp;mut self, path: &amp;str) -&gt; engine::Sound</code> | Reserves an audio-owned Sound. It may be passed to play while loading; actual start also depends on the host's start gate and installation result. |
+| [engine::Assets::load_binary](#api-engine-3a-3aAssets-3a-3aload-5fbinary) | <code>fn load_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback. |
+| [engine::Assets::load_image](#api-engine-3a-3aAssets-3a-3aload-5fimage) | <code>fn load_image(&amp;mut self, path: &amp;str) -&gt; engine::Image</code> | Reserves a renderer Image that can be assigned to a pending sprite immediately. Decoder selection uses ImageData, but storage and readiness are separate from generic ImageData loads. |
+| [engine::Assets::load_ttf](#api-engine-3a-3aAssets-3a-3aload-5fttf) | <code>fn load_ttf(&amp;mut self, path: &amp;str) -&gt; engine::Font</code> | Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation. |
+| [engine::Assets::readiness](#api-engine-3a-3aAssets-3a-3areadiness) | <code>fn readiness&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;engine::AssetReadiness&lt;'_, T&gt;&gt;</code> | Return the current state of a custom asset handle with one store lookup. |
+| [engine::Assets::register_boxed](#api-engine-3a-3aAssets-3a-3aregister-5fboxed) | <code>fn register_boxed(&amp;mut self, loader: engine::BoxedLoader) -&gt; engine::Result&lt;()&gt;</code> | Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection. |
+| [engine::Assets::register_loader](#api-engine-3a-3aAssets-3a-3aregister-5floader) | <code>fn register_loader&lt;L: engine::Loader&gt;(&amp;mut self, loader: L) -&gt; engine::Result&lt;()&gt;</code> | Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically. |
+| [engine::Assets::status](#api-engine-3a-3aAssets-3a-3astatus) | <code>fn status&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports the generic entry's coarse loading/ready/failed state. Foreign or unloaded handles return a query error instead of becoming valid through a repeated poll. |
+| [engine::Assets::take_binary](#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::StreamPayload&gt;</code> | Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry. |
+| [engine::Assets::unload](#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
+| [engine::Assets::unload_binary](#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
+
+<a id="api-engine-3a-3aAssets-3a-3abinary-5ferror"></a>
+
+#### `engine::Assets::binary_error`
+
+```rust
+fn binary_error(&self, binary: engine::BinaryAsset) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L170)
+
+<a id="api-engine-3a-3aAssets-3a-3abinary-5fstatus"></a>
+
+#### `engine::Assets::binary_status`
+
+```rust
+fn binary_status(&self, binary: engine::BinaryAsset) -> engine::Result<engine::ResourceStatus>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L166)
+
+<a id="api-engine-3a-3aAssets-3a-3aerror"></a>
+
+#### `engine::Assets::error`
+
+```rust
+fn error<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L149)
+
+<a id="api-engine-3a-3aAssets-3a-3aget"></a>
+
+#### `engine::Assets::get`
+
+```rust
+fn get<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<engine::AssetRead<'_, T>>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L145)
+
+<a id="api-engine-3a-3aAssets-3a-3aload"></a>
+
+#### `engine::Assets::load`
+
+```rust
+fn load<T: engine::Asset>(&mut self, path: &str) -> engine::Handle<T>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L77)
+
+<a id="api-engine-3a-3aAssets-3a-3aload-5faudio"></a>
+
+#### `engine::Assets::load_audio`
+
+```rust
+fn load_audio(&mut self, path: &str) -> engine::Sound
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Reserves an audio-owned Sound. It may be passed to play while loading; actual start also depends on the host's start gate and installation result.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L109)
+
+<a id="api-engine-3a-3aAssets-3a-3aload-5fbinary"></a>
+
+#### `engine::Assets::load_binary`
+
+```rust
+fn load_binary(&mut self, path: &str) -> engine::BinaryAsset
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L84)
+
+<a id="api-engine-3a-3aAssets-3a-3aload-5fimage"></a>
+
+#### `engine::Assets::load_image`
+
+```rust
+fn load_image(&mut self, path: &str) -> engine::Image
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Reserves a renderer Image that can be assigned to a pending sprite immediately. Decoder selection uses ImageData, but storage and readiness are separate from generic ImageData loads.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L93)
+
+<a id="api-engine-3a-3aAssets-3a-3aload-5fttf"></a>
+
+#### `engine::Assets::load_ttf`
+
+```rust
+fn load_ttf(&mut self, path: &str) -> engine::Font
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L125)
+
+<a id="api-engine-3a-3aAssets-3a-3areadiness"></a>
+
+#### `engine::Assets::readiness`
+
+```rust
+fn readiness<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::AssetReadiness<'_, T>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Return the current state of a custom asset handle with one store lookup.
+
+`AssetReadiness::Ready` carries an [`AssetRead`](/reference/asset-read/#api-engine-3a-3aAssetRead) that keeps the ready value
+alive without holding the generic asset-store lock. `AssetReadiness::Failed`
+returns the original loader error behind an `Arc`, preserving downcasts
+and identity across repeated polls.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L162)
+
+<a id="api-engine-3a-3aAssets-3a-3aregister-5fboxed"></a>
+
+#### `engine::Assets::register_boxed`
+
+```rust
+fn register_boxed(&mut self, loader: engine::BoxedLoader) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L62)
+
+<a id="api-engine-3a-3aAssets-3a-3aregister-5floader"></a>
+
+#### `engine::Assets::register_loader`
+
+```rust
+fn register_loader<L: engine::Loader>(&mut self, loader: L) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L58)
+
+<a id="api-engine-3a-3aAssets-3a-3astatus"></a>
+
+#### `engine::Assets::status`
+
+```rust
+fn status<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::ResourceStatus>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Reports the generic entry's coarse loading/ready/failed state. Foreign or unloaded handles return a query error instead of becoming valid through a repeated poll.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L141)
+
+<a id="api-engine-3a-3aAssets-3a-3atake-5fbinary"></a>
+
+#### `engine::Assets::take_binary`
+
+```rust
+fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<engine::StreamPayload>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L177)
+
+<a id="api-engine-3a-3aAssets-3a-3aunload"></a>
+
+#### `engine::Assets::unload`
+
+```rust
+fn unload<T: engine::Asset>(&mut self, handle: engine::Handle<T>) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L181)
+
+<a id="api-engine-3a-3aAssets-3a-3aunload-5fbinary"></a>
+
+#### `engine::Assets::unload_binary`
+
+```rust
+fn unload_binary(&mut self, binary: engine::BinaryAsset) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Release a binary asset, including pending, failed, or already taken data.
+Copied handles become stale; unloading stale or foreign handles is a no-op.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L189)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::Assets::impl::core::fmt::Debug::fmt](#api-engine-3a-3aAssets-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt) | <code>fn fmt(&amp;self, f: &amp;mut core::fmt::Formatter&lt;'_&gt;) -&gt; core::fmt::Result</code> | Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership. |
+| [engine::Assets::impl::core::ops::Drop::drop](#api-engine-3a-3aAssets-3a-3aimpl-3a-3acore-3a-3aops-3a-3aDrop-3a-3adrop) | <code>fn drop(&amp;mut self)</code> | Closes this facade’s dependency reservation coordinator as its owner is released. Do not rely on dropping copied asset handles to perform the same cleanup. |
+
+<a id="api-engine-3a-3aAssets-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt"></a>
+
+#### `engine::Assets::impl::core::fmt::Debug::fmt`
+
+```rust
+fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+```
+
+Implementation bounds:
+
+```rust
+impl core::fmt::Debug for engine::Assets
+```
+
+Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.
+
+[Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L37)
+
+<a id="api-engine-3a-3aAssets-3a-3aimpl-3a-3acore-3a-3aops-3a-3aDrop-3a-3adrop"></a>
+
+#### `engine::Assets::impl::core::ops::Drop::drop`
+
+```rust
+fn drop(&mut self)
+```
+
+Implementation bounds:
+
+```rust
+impl core::ops::Drop for engine::Assets
+```
+
+Closes this facade’s dependency reservation coordinator as its owner is released. Do not rely on dropping copied asset handles to perform the same cleanup.
+
+[Trait documentation: `core::ops::Drop`](https://doc.rust-lang.org/stable/core/ops/trait.Drop.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L437)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl !core::marker::Send for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl !core::marker::Sync for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl !core::panic::RefUnwindSafe for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl !core::panic::UnwindSafe for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/ops/trait.Drop.html)
+
+```rust
+impl core::ops::Drop for engine::Assets
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+## Continue
+
+Related types: [Handle](/reference/handle/), [AssetReadiness](/reference/asset-readiness/), [Loader](/reference/loader/), [LoadDeps](/reference/load-deps/).
+
+[Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.

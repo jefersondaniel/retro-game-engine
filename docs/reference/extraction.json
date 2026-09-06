@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "toolchain": "nightly-2026-09-01",
+  "rustdoc_format": 61,
+  "configurations": [
+    {"name": "native", "target": "", "features": "native", "output": "target/reference-build/doc"},
+    {"name": "wasm", "target": "wasm32-unknown-unknown", "features": "", "output": "target/reference-wasm/wasm32-unknown-unknown/doc"},
+    {"name": "libretro", "target": "", "features": "libretro", "output": "target/reference-libretro/doc"},
+    {"name": "android", "target": "aarch64-linux-android", "features": "", "output": "target/reference-android/aarch64-linux-android/doc"}
+  ]
+}

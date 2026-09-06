@@ -1,0 +1,1074 @@
+//! Native desktop frame loop.
+//!
+//! This module wires the shared `Game` contract to winit events, filesystem
+//! loading, the native audio backend, portable input resolution, and the native
+//! OpenGL renderer. Keep the per-frame ordering aligned with the wasm runtime:
+//! sample input, prepare loads/subsystems, call `Game::frame`, then draw.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use anyhow::Context as _;
+use engine_core::host::{
+    refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter, RuntimeBuilder,
+};
+use engine_core::{
+    Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputResolver,
+    LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, UVec2,
+    ViewportConfig,
+};
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow};
+use winit::window::WindowId;
+
+use super::audio::{NativeAudioBackend, NativeAudioDiagnostics, NativeAudioDiagnosticsReader};
+use super::diagnostics::{should_request_redraw, HostReportLimiter};
+use super::event_loop::create_event_loop;
+use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
+use super::input::NativeInput;
+use super::loader::NativeLoadWorkerPool;
+
+const MAX_NATIVE_FRAME_DT: Duration = Duration::from_millis(250);
+const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
+const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
+const NATIVE_AUDIO_PRIME_HZ: u32 = 60;
+const MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES: usize =
+    (MAX_NATIVE_AUDIO_SAMPLE_RATE as usize / 4) * MAX_NATIVE_AUDIO_CHANNELS as usize;
+
+pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
+    run_with_options::<G>(RuntimeOptions::default()).map(|_| ())
+}
+
+pub(crate) fn run_with_options<G: Game>(
+    options: RuntimeOptions,
+) -> anyhow::Result<Option<FrameCapture>> {
+    let event_loop = create_event_loop()?;
+    event_loop.set_control_flow(ControlFlow::Poll);
+    let mut app = NativeApp::<G>::new(options);
+    let event_result = event_loop.run_app(&mut app);
+    if let Err(error) = event_result {
+        return Err(anyhow::anyhow!("native event loop failed: {error}"));
+    }
+    if let Some(error) = app.error.take() {
+        return Err(error);
+    }
+    if app.state.is_none() {
+        return Err(event_loop_exited_before_runtime_started());
+    }
+    Ok(app.capture.take())
+}
+
+fn event_loop_exited_before_runtime_started() -> anyhow::Error {
+    anyhow::anyhow!("native event loop exited before desktop runtime started")
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RuntimeOptions {
+    pub(crate) capture_frame: Option<u64>,
+    pub(crate) max_frames: Option<u64>,
+    pub(crate) audio_mode: RuntimeAudioMode,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum RuntimeAudioMode {
+    #[default]
+    RealDevice,
+    #[cfg(feature = "smoke")]
+    SilentForVisualSmoke,
+}
+
+#[derive(Debug)]
+#[cfg_attr(not(feature = "smoke"), allow(dead_code))]
+pub(crate) struct FrameCapture {
+    pub(crate) frame: u64,
+    pub(crate) size: UVec2,
+    pub(crate) pixels_rgba8: Vec<u8>,
+    pub(crate) render_stats: RenderStats,
+    pub(crate) diagnostics: NativeGlDiagnostics,
+}
+
+struct NativeApp<G: Game> {
+    options: RuntimeOptions,
+    config: GameConfig,
+    state: Option<NativeRuntime<G>>,
+    error: Option<anyhow::Error>,
+    capture: Option<FrameCapture>,
+}
+
+impl<G: Game> NativeApp<G> {
+    fn new(options: RuntimeOptions) -> Self {
+        Self {
+            options,
+            config: G::config(),
+            state: None,
+            error: None,
+            capture: None,
+        }
+    }
+
+    fn fail(&mut self, event_loop: &ActiveEventLoop, error: anyhow::Error) {
+        self.error = Some(error);
+        event_loop.exit();
+    }
+}
+
+impl<G: Game> ApplicationHandler for NativeApp<G> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.error.is_some() {
+            return;
+        }
+        if let Some(state) = self.state.as_mut() {
+            state.frame_driver.reset_next_dt();
+            return;
+        }
+        match NativeRuntime::<G>::new(event_loop, self.config, self.options) {
+            Ok(state) => self.state = Some(state),
+            Err(error) => self.fail(event_loop, error),
+        }
+    }
+
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(state) = self.state.as_mut() {
+            state.frame_driver.reset_next_dt();
+        }
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        window_id: WindowId,
+        event: WindowEvent,
+    ) {
+        let Some(state) = self.state.as_mut() else {
+            return;
+        };
+        if state.window_id() != window_id {
+            return;
+        }
+        state.input_collector.handle_window_event(&event);
+        if matches!(event, WindowEvent::Focused(false)) {
+            state.frame_driver.reset_next_dt();
+        }
+        match event {
+            WindowEvent::CloseRequested => {
+                state.stopped = true;
+                event_loop.exit();
+            }
+            event if should_resize_surface_for_window_event(&event) => {
+                state.windowed.resize();
+            }
+            WindowEvent::RedrawRequested => match state.tick(event_loop, self.options) {
+                Ok(capture) => {
+                    if self.capture.is_none() {
+                        self.capture = capture;
+                    }
+                    if state.stopped {
+                        event_loop.exit();
+                    }
+                }
+                Err(error) => self.fail(event_loop, error),
+            },
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(state) = self.state.as_ref() {
+            if should_request_redraw(self.error.is_some(), state.stopped) {
+                state.windowed.request_redraw();
+            }
+        }
+    }
+}
+
+fn should_resize_surface_for_window_event(event: &WindowEvent) -> bool {
+    matches!(
+        event,
+        WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+    )
+}
+
+struct NativeRuntime<G: Game> {
+    adapter: GameAdapter<G>,
+    assets: Assets,
+    _loader_pool: NativeLoadWorkerPool,
+    renderer: Renderer,
+    audio: Audio,
+    audio_diagnostics: Option<NativeAudioDiagnosticsReader>,
+    last_audio_diagnostics: NativeAudioDiagnostics,
+    audio_output_buffer: Vec<i16>,
+    audio_pump: NativeAudioPump,
+    input_collector: NativeInput,
+    input_resolver: InputResolver,
+    raw_input: SampledInputs,
+    input: SampledInputs,
+    host_effects: Vec<HostEffect>,
+    render_stats: RenderStats,
+    gl: NativeGl,
+    windowed: WindowedContext,
+    frame_driver: NativeFrameDriver,
+    pending_graphics_reset: bool,
+    stopped: bool,
+}
+
+impl<G: Game> NativeRuntime<G> {
+    fn new(
+        event_loop: &ActiveEventLoop,
+        config: GameConfig,
+        options: RuntimeOptions,
+    ) -> anyhow::Result<Self> {
+        let size = validate_internal_resolution(config.internal_resolution)
+            .context("native runtime rejected game internal resolution")?;
+        let input_config = config
+            .input
+            .validate()
+            .context("native runtime rejected input config")?;
+        let (windowed, gl_context) = create_windowed_context(event_loop, config.title, size)
+            .context("native desktop window/OpenGL startup failed")?;
+        let gl =
+            NativeGl::new(gl_context).context("native OpenGL renderer initialization failed")?;
+        let backend_caps = gl.backend_caps();
+
+        let mut runtime_builder =
+            RuntimeBuilder::new().context("native runtime failed to allocate resource owner")?;
+        let mut assets = runtime_builder.take_assets()?;
+        for loader in G::loaders() {
+            assets
+                .register_boxed(loader)
+                .context("native runtime failed to register a game loader")?;
+        }
+        let dependency_requester: Arc<dyn LoadDependencyRequester> = assets.dependency_requester();
+        let load_channels = assets
+            .load_channels()
+            .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
+        let mut renderer = runtime_builder
+            .take_renderer(RendererConfig {
+                viewport: ViewportConfig {
+                    size,
+                    projection: config.projection,
+                },
+                backend_caps,
+                ..RendererConfig::default()
+            })
+            .context("native renderer construction failed")?;
+        let audio_config = config.audio;
+        let mut runtime_audio =
+            create_audio(&mut runtime_builder, audio_config, options.audio_mode)
+                .context("native audio startup failed")?;
+        let mut audio = runtime_audio.audio;
+        let audio_output_buffer = Vec::new();
+        let audio_pump = NativeAudioPump::new(audio_config);
+        let input_collector =
+            NativeInput::new(&input_config).context("native input startup failed")?;
+        let input_resolver = InputResolver::new(&input_config);
+        let raw_input = SampledInputs::empty_for_host_config(&input_config);
+        let input = SampledInputs::empty_for_host_config(&input_config);
+        let mut host_effects = Vec::new();
+        let mut first_ctx = FrameContext {
+            frame: 0,
+            dt: Duration::ZERO,
+            input: &input,
+            render_stats: RenderStats::default(),
+            assets: &mut assets,
+            renderer: &mut renderer,
+            audio: &mut audio,
+            host_effects: &mut host_effects,
+        };
+        // Requests submitted by Game::new remain queued until all fallible game
+        // construction is complete. Otherwise an error could join a worker
+        // waiting for an Assets reservation before Assets itself is dropped.
+        let (adapter, loader_pool) = NativeLoadWorkerPool::start_after(
+            || GameAdapter::<G>::new(&mut first_ctx).context("native game construction failed"),
+            load_channels.requests,
+            load_channels.completions,
+            dependency_requester,
+        )
+        .context("native asset load worker startup failed")?;
+
+        // Schedule the first frame immediately; some desktop compositors do not
+        // deliver an initial redraw without an explicit request after startup.
+        windowed.request_redraw();
+
+        Ok(Self {
+            adapter,
+            assets,
+            _loader_pool: loader_pool,
+            renderer,
+            audio,
+            audio_diagnostics: runtime_audio.diagnostics.take(),
+            last_audio_diagnostics: runtime_audio.initial_diagnostics,
+            audio_output_buffer,
+            audio_pump,
+            input_collector,
+            input_resolver,
+            raw_input,
+            input,
+            host_effects,
+            render_stats: RenderStats::default(),
+            gl,
+            windowed,
+            frame_driver: NativeFrameDriver::new(),
+            pending_graphics_reset: false,
+            stopped: false,
+        })
+    }
+
+    fn window_id(&self) -> WindowId {
+        self.windowed.window_id()
+    }
+
+    fn tick(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        options: RuntimeOptions,
+    ) -> anyhow::Result<Option<FrameCapture>> {
+        if self.stopped {
+            return Ok(None);
+        }
+
+        let frame_step = self.frame_driver.begin_frame();
+        self.host_effects.clear();
+        if self.pending_graphics_reset {
+            self.pending_graphics_reset = false;
+            self.perform_graphics_reset(event_loop, frame_step.frame)
+                .with_context(|| {
+                    format!(
+                        "native frame {} graphics reset handling failed",
+                        frame_step.frame
+                    )
+                })?;
+            self.host_effects.clear();
+            if self.stopped {
+                return Ok(None);
+            }
+        }
+
+        let physical_output_size = self.windowed.physical_size();
+        self.input_collector.sample_into_for_viewport(
+            self.renderer.viewport(),
+            physical_output_size,
+            &mut self.raw_input,
+        );
+        self.input_resolver
+            .resolve_into(&self.raw_input, &mut self.input);
+
+        self.assets.prepare().with_context(|| {
+            format!(
+                "native frame {} asset completion prepare failed",
+                frame_step.frame
+            )
+        })?;
+        self.assets
+            .prepare_renderer(&mut self.renderer)
+            .with_context(|| {
+                format!(
+                    "native frame {} renderer asset prepare failed",
+                    frame_step.frame
+                )
+            })?;
+        self.assets
+            .prepare_audio(&mut self.audio)
+            .with_context(|| {
+                format!(
+                    "native frame {} audio asset prepare failed",
+                    frame_step.frame
+                )
+            })?;
+        self.renderer.prepare().with_context(|| {
+            format!("native frame {} renderer prepare failed", frame_step.frame)
+        })?;
+        self.audio
+            .prepare()
+            .with_context(|| format!("native frame {} audio prepare failed", frame_step.frame))?;
+
+        let mut ctx = FrameContext {
+            frame: frame_step.frame,
+            dt: frame_step.dt,
+            input: &self.input,
+            render_stats: self.render_stats,
+            assets: &mut self.assets,
+            renderer: &mut self.renderer,
+            audio: &mut self.audio,
+            host_effects: &mut self.host_effects,
+        };
+        self.adapter
+            .frame(&mut ctx)
+            .with_context(|| format!("native frame {} game frame failed", frame_step.frame))?;
+        drop(ctx);
+
+        let audio_sample_count = self
+            .audio_pump
+            .sample_count_for_dt(frame_step.dt)
+            .with_context(|| format!("native frame {} audio pump failed", frame_step.frame))?;
+        if audio_sample_count > 0 {
+            self.audio_output_buffer.resize(audio_sample_count, 0);
+            self.audio.fill(&mut self.audio_output_buffer);
+        }
+        self.report_audio_output_diagnostics(frame_step.frame);
+        self.render_stats = self
+            .gl
+            .render(&mut self.renderer, physical_output_size)
+            .with_context(|| format!("native frame {} OpenGL render failed", frame_step.frame))?;
+        let capture =
+            if options.capture_frame == Some(frame_step.frame) {
+                Some(FrameCapture {
+                    frame: frame_step.frame,
+                    size: physical_output_size,
+                    pixels_rgba8: self.gl.capture_rgba8(physical_output_size).with_context(
+                        || format!("native frame {} OpenGL capture failed", frame_step.frame),
+                    )?,
+                    render_stats: self.render_stats,
+                    diagnostics: self.gl.diagnostics(),
+                })
+            } else {
+                None
+            };
+        self.windowed
+            .swap_buffers()
+            .with_context(|| format!("native frame {} buffer swap failed", frame_step.frame))?;
+        self.apply_host_effects(event_loop, frame_step.frame)
+            .with_context(|| format!("native frame {} host effects failed", frame_step.frame))?;
+        if let Some(max_frames) = options.max_frames {
+            if frame_step.frame.saturating_add(1) >= max_frames {
+                self.stopped = true;
+            }
+        }
+        Ok(capture)
+    }
+
+    fn apply_host_effects(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        frame: u64,
+    ) -> anyhow::Result<()> {
+        let actions = collect_host_effect_actions(&self.host_effects);
+        let mut report_limiter = HostReportLimiter::default();
+        for action in actions {
+            match action {
+                NativeHostEffectAction::RequestQuit => {
+                    self.stopped = true;
+                }
+                NativeHostEffectAction::RequestOutputSize(size) => {
+                    if let Some(applied) = self.windowed.request_inner_size(size) {
+                        if let Some(message) = output_size_request_report(size, applied) {
+                            if report_limiter.record() {
+                                eprintln!("native host report at frame {frame}: {message}");
+                            }
+                        }
+                    }
+                }
+                NativeHostEffectAction::SetWindowTitle(title) => {
+                    self.windowed.set_title(&title);
+                }
+                NativeHostEffectAction::ReportError(message) => {
+                    if report_limiter.record() {
+                        eprintln!("native host report at frame {frame}: {message}");
+                    }
+                }
+                NativeHostEffectAction::RequestGraphicsReset => {
+                    self.pending_graphics_reset = true;
+                }
+            }
+        }
+        if report_limiter.suppressed() > 0 {
+            eprintln!(
+                "native host report at frame {frame}: suppressed {} additional report(s) this frame",
+                report_limiter.suppressed()
+            );
+        }
+
+        if self.stopped {
+            event_loop.exit();
+        }
+        Ok(())
+    }
+
+    fn perform_graphics_reset(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        frame: u64,
+    ) -> anyhow::Result<()> {
+        self.gl.reset_cached_gpu_state();
+        refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())
+            .context("native graphics reset rejected refreshed renderer capabilities")?;
+        self.host_effects.clear();
+        let mut ctx = FrameContext {
+            frame,
+            dt: Duration::ZERO,
+            input: &self.input,
+            render_stats: self.render_stats,
+            assets: &mut self.assets,
+            renderer: &mut self.renderer,
+            audio: &mut self.audio,
+            host_effects: &mut self.host_effects,
+        };
+        self.adapter
+            .on_graphics_reset(&mut ctx)
+            .context("native game graphics-reset callback failed")?;
+        drop(ctx);
+        self.apply_host_effects(event_loop, frame)
+            .context("native graphics-reset host effects failed")
+    }
+
+    fn report_audio_output_diagnostics(&mut self, frame: u64) {
+        let Some(reader) = &self.audio_diagnostics else {
+            return;
+        };
+        let current = reader.snapshot();
+        for report in audio_output_diagnostic_reports(self.last_audio_diagnostics, current) {
+            eprintln!("native audio output at frame {frame}: {report}");
+        }
+        self.last_audio_diagnostics = current;
+    }
+}
+
+#[derive(Debug)]
+struct NativeFrameDriver {
+    next_frame: u64,
+    previous_frame_started: Instant,
+    reset_next_dt: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct NativeFrameStep {
+    frame: u64,
+    dt: Duration,
+}
+
+impl NativeFrameDriver {
+    fn new() -> Self {
+        Self {
+            next_frame: 0,
+            previous_frame_started: Instant::now(),
+            reset_next_dt: false,
+        }
+    }
+
+    fn reset_next_dt(&mut self) {
+        self.reset_next_dt = true;
+    }
+
+    fn begin_frame(&mut self) -> NativeFrameStep {
+        self.begin_frame_at(Instant::now())
+    }
+
+    fn begin_frame_at(&mut self, now: Instant) -> NativeFrameStep {
+        let frame = self.next_frame;
+        let reset_dt = std::mem::take(&mut self.reset_next_dt);
+        let dt = if frame == 0 || reset_dt {
+            Duration::ZERO
+        } else {
+            now.saturating_duration_since(self.previous_frame_started)
+                .min(MAX_NATIVE_FRAME_DT)
+        };
+        self.previous_frame_started = now;
+        self.next_frame = self.next_frame.saturating_add(1);
+        NativeFrameStep { frame, dt }
+    }
+}
+
+fn validate_internal_resolution(size: UVec2) -> anyhow::Result<UVec2> {
+    if size.x == 0 || size.y == 0 {
+        anyhow::bail!(
+            "game internal resolution must be non-zero, got {}x{}",
+            size.x,
+            size.y
+        );
+    }
+    Ok(size)
+}
+
+fn create_audio(
+    runtime: &mut RuntimeBuilder,
+    audio_config: engine_core::AudioConfig,
+    mode: RuntimeAudioMode,
+) -> anyhow::Result<NativeRuntimeAudio> {
+    validate_native_audio_config(audio_config)?;
+    match mode {
+        RuntimeAudioMode::RealDevice => {
+            let audio_backend = NativeAudioBackend::new(audio_config)?;
+            let diagnostics = audio_backend.diagnostics_reader();
+            let initial_diagnostics = diagnostics.snapshot();
+            Ok(NativeRuntimeAudio {
+                audio: runtime.take_audio_with_backend(audio_config, Box::new(audio_backend))?,
+                diagnostics: Some(diagnostics),
+                initial_diagnostics,
+            })
+        }
+        #[cfg(feature = "smoke")]
+        RuntimeAudioMode::SilentForVisualSmoke => Ok(NativeRuntimeAudio {
+            audio: runtime.take_audio(audio_config)?,
+            diagnostics: None,
+            initial_diagnostics: NativeAudioDiagnostics::default(),
+        }),
+    }
+}
+
+struct NativeRuntimeAudio {
+    audio: Audio,
+    diagnostics: Option<NativeAudioDiagnosticsReader>,
+    initial_diagnostics: NativeAudioDiagnostics,
+}
+
+fn audio_output_diagnostic_reports(
+    previous: NativeAudioDiagnostics,
+    current: NativeAudioDiagnostics,
+) -> Vec<String> {
+    let dropped_delta = current
+        .dropped_samples
+        .saturating_sub(previous.dropped_samples);
+    let underrun_delta = current
+        .underrun_samples
+        .saturating_sub(previous.underrun_samples);
+    let stream_error_delta = current.stream_errors.saturating_sub(previous.stream_errors);
+
+    let mut reports = Vec::new();
+    if underrun_delta > 0 {
+        reports.push(format!(
+            "wrote {underrun_delta} silent sample(s) because the output ring was empty"
+        ));
+    }
+    if dropped_delta > 0 {
+        reports.push(format!(
+            "dropped {dropped_delta} sample(s) because the output ring was full"
+        ));
+    }
+    if stream_error_delta > 0 {
+        reports.push(format!(
+            "observed {stream_error_delta} stream error callback(s)"
+        ));
+    }
+    reports
+}
+
+fn validate_native_audio_config(config: engine_core::AudioConfig) -> anyhow::Result<()> {
+    if config.sample_rate == 0 {
+        anyhow::bail!("native desktop audio sample rate must be non-zero");
+    }
+    if config.channels == 0 {
+        anyhow::bail!("native desktop audio channel count must be non-zero");
+    }
+    if config.sample_rate > MAX_NATIVE_AUDIO_SAMPLE_RATE {
+        anyhow::bail!(
+            "native desktop audio sample rate {} exceeds supported maximum {}",
+            config.sample_rate,
+            MAX_NATIVE_AUDIO_SAMPLE_RATE
+        );
+    }
+    if config.channels > MAX_NATIVE_AUDIO_CHANNELS {
+        anyhow::bail!(
+            "native desktop audio channel count {} exceeds supported maximum {}",
+            config.channels,
+            MAX_NATIVE_AUDIO_CHANNELS
+        );
+    }
+    native_audio_max_frame_buffer_samples(config)?;
+    Ok(())
+}
+
+fn native_audio_max_frame_buffer_samples(
+    config: engine_core::AudioConfig,
+) -> anyhow::Result<usize> {
+    let frames = (config.sample_rate / 4).max(1) as usize;
+    let samples = frames
+        .checked_mul(config.channels.max(1) as usize)
+        .ok_or_else(|| {
+            anyhow::anyhow!("native desktop audio maximum frame buffer size overflowed")
+        })?;
+    if samples > MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES {
+        anyhow::bail!(
+            "native desktop audio maximum frame buffer requires {samples} samples, exceeding maximum {MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES}"
+        );
+    }
+    Ok(samples)
+}
+
+#[derive(Debug)]
+struct NativeAudioPump {
+    sample_rate: u32,
+    channels: u16,
+    fractional_frames: f64,
+    primed: bool,
+}
+
+impl NativeAudioPump {
+    fn new(config: engine_core::AudioConfig) -> Self {
+        Self {
+            sample_rate: config.sample_rate,
+            channels: config.channels,
+            fractional_frames: 0.0,
+            primed: false,
+        }
+    }
+
+    fn sample_count_for_dt(&mut self, dt: Duration) -> anyhow::Result<usize> {
+        let frames = dt.as_secs_f64() * self.sample_rate as f64 + self.fractional_frames;
+        let mut whole_frames = frames.floor() as usize;
+        self.fractional_frames = frames - whole_frames as f64;
+
+        if !self.primed {
+            self.primed = true;
+            whole_frames = whole_frames.max(audio_prime_frames(self.sample_rate));
+            self.fractional_frames = 0.0;
+        }
+
+        let sample_count = whole_frames
+            .checked_mul(self.channels.max(1) as usize)
+            .ok_or_else(|| anyhow::anyhow!("native desktop audio pump sample count overflowed"))?;
+        if sample_count > MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES {
+            anyhow::bail!(
+                "native desktop audio pump requested {sample_count} samples, exceeding maximum {MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES}"
+            );
+        }
+        Ok(sample_count)
+    }
+}
+
+fn audio_prime_frames(sample_rate: u32) -> usize {
+    ((sample_rate / NATIVE_AUDIO_PRIME_HZ).max(1)) as usize
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NativeHostEffectAction {
+    RequestQuit,
+    RequestOutputSize(UVec2),
+    SetWindowTitle(String),
+    ReportError(String),
+    RequestGraphicsReset,
+}
+
+fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAction> {
+    let mut actions = Vec::with_capacity(effects.len());
+    for effect in effects {
+        match effect {
+            HostEffect::RequestQuit => {
+                actions.push(NativeHostEffectAction::RequestQuit);
+            }
+            HostEffect::RequestOutputSize { width, height } => {
+                actions.push(NativeHostEffectAction::RequestOutputSize(UVec2::new(
+                    (*width).max(1),
+                    (*height).max(1),
+                )));
+            }
+            HostEffect::SetWindowTitle(title) => {
+                actions.push(NativeHostEffectAction::SetWindowTitle(title.clone()));
+            }
+            HostEffect::ReportError(message) => {
+                actions.push(NativeHostEffectAction::ReportError(message.clone()));
+            }
+            HostEffect::RequestGraphicsReset => {
+                actions.push(NativeHostEffectAction::RequestGraphicsReset);
+            }
+        }
+    }
+    actions
+}
+
+fn output_size_request_report(requested: UVec2, applied: UVec2) -> Option<String> {
+    if requested == applied {
+        return None;
+    }
+    Some(format!(
+        "native output size request was adjusted by the platform: requested {}x{}, applied {}x{}",
+        requested.x, requested.y, applied.x, applied.y
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winit::dpi::PhysicalSize;
+
+    #[test]
+    fn internal_resolution_rejects_zero_axes() {
+        assert!(validate_internal_resolution(UVec2::new(320, 240)).is_ok());
+        assert!(validate_internal_resolution(UVec2::new(0, 240)).is_err());
+        assert!(validate_internal_resolution(UVec2::new(320, 0)).is_err());
+    }
+
+    #[test]
+    fn frame_driver_reports_zero_then_elapsed_dt() {
+        let start = Instant::now();
+        let mut driver = NativeFrameDriver {
+            next_frame: 0,
+            previous_frame_started: start,
+            reset_next_dt: false,
+        };
+
+        let first = driver.begin_frame_at(start + Duration::from_millis(5));
+        assert_eq!(first.frame, 0);
+        assert_eq!(first.dt, Duration::ZERO);
+
+        let second = driver.begin_frame_at(start + Duration::from_millis(21));
+        assert_eq!(second.frame, 1);
+        assert_eq!(second.dt, Duration::from_millis(16));
+    }
+
+    #[test]
+    fn frame_driver_saturates_frame_counter() {
+        let start = Instant::now();
+        let mut driver = NativeFrameDriver {
+            next_frame: u64::MAX,
+            previous_frame_started: start,
+            reset_next_dt: false,
+        };
+
+        let step = driver.begin_frame_at(start + Duration::from_millis(1));
+        assert_eq!(step.frame, u64::MAX);
+        assert_eq!(driver.next_frame, u64::MAX);
+    }
+
+    #[test]
+    fn frame_driver_caps_long_stalls() {
+        let start = Instant::now();
+        let mut driver = NativeFrameDriver {
+            next_frame: 0,
+            previous_frame_started: start,
+            reset_next_dt: false,
+        };
+
+        assert_eq!(driver.begin_frame_at(start).dt, Duration::ZERO);
+        let stalled = driver.begin_frame_at(start + Duration::from_secs(5));
+
+        assert_eq!(stalled.dt, MAX_NATIVE_FRAME_DT);
+    }
+
+    #[test]
+    fn frame_driver_resets_lifecycle_gap_once() {
+        let start = Instant::now();
+        let mut driver = NativeFrameDriver {
+            next_frame: 0,
+            previous_frame_started: start,
+            reset_next_dt: false,
+        };
+
+        assert_eq!(driver.begin_frame_at(start).dt, Duration::ZERO);
+        assert_eq!(
+            driver.begin_frame_at(start + Duration::from_millis(16)).dt,
+            Duration::from_millis(16)
+        );
+
+        driver.reset_next_dt();
+        assert_eq!(
+            driver.begin_frame_at(start + Duration::from_secs(10)).dt,
+            Duration::ZERO
+        );
+        assert_eq!(
+            driver
+                .begin_frame_at(start + Duration::from_secs(10) + Duration::from_millis(16))
+                .dt,
+            Duration::from_millis(16)
+        );
+    }
+
+    #[test]
+    fn audio_pump_primes_then_tracks_elapsed_time() {
+        let mut pump = NativeAudioPump::new(engine_core::AudioConfig {
+            sample_rate: 48_000,
+            channels: 2,
+        });
+
+        assert_eq!(
+            pump.sample_count_for_dt(Duration::ZERO)
+                .expect("prime sample count should fit"),
+            1_600
+        );
+        assert_eq!(
+            pump.sample_count_for_dt(Duration::from_millis(16))
+                .expect("elapsed sample count should fit"),
+            1_536
+        );
+        assert_eq!(
+            pump.sample_count_for_dt(Duration::from_millis(17))
+                .expect("elapsed sample count should fit"),
+            1_632
+        );
+    }
+
+    #[test]
+    fn audio_pump_preserves_fractional_frames() {
+        let mut pump = NativeAudioPump::new(engine_core::AudioConfig {
+            sample_rate: 44_100,
+            channels: 2,
+        });
+
+        assert_eq!(
+            pump.sample_count_for_dt(Duration::ZERO)
+                .expect("prime sample count should fit"),
+            1_470
+        );
+        let sample_counts = (0..10)
+            .map(|_| {
+                pump.sample_count_for_dt(Duration::from_micros(1_000))
+                    .expect("fractional sample count should fit")
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(sample_counts.iter().sum::<usize>(), 882);
+        assert!(sample_counts.contains(&88));
+        assert!(sample_counts.contains(&90));
+    }
+
+    #[test]
+    fn native_audio_config_validation_rejects_zero_values_before_device_setup() {
+        assert!(validate_native_audio_config(engine_core::AudioConfig {
+            sample_rate: 48_000,
+            channels: 2,
+        })
+        .is_ok());
+
+        let sample_rate_error = validate_native_audio_config(engine_core::AudioConfig {
+            sample_rate: 0,
+            channels: 2,
+        })
+        .expect_err("zero sample rate should fail");
+        assert!(sample_rate_error.to_string().contains("sample rate"));
+
+        let channel_error = validate_native_audio_config(engine_core::AudioConfig {
+            sample_rate: 48_000,
+            channels: 0,
+        })
+        .expect_err("zero channels should fail");
+        assert!(channel_error.to_string().contains("channel count"));
+    }
+
+    #[test]
+    fn native_audio_config_validation_rejects_unbounded_allocations() {
+        let sample_rate_error = validate_native_audio_config(engine_core::AudioConfig {
+            sample_rate: MAX_NATIVE_AUDIO_SAMPLE_RATE + 1,
+            channels: 2,
+        })
+        .expect_err("oversized sample rate should fail");
+        assert!(sample_rate_error.to_string().contains("sample rate"));
+        assert!(sample_rate_error.to_string().contains("maximum"));
+
+        let channel_error = validate_native_audio_config(engine_core::AudioConfig {
+            sample_rate: 48_000,
+            channels: MAX_NATIVE_AUDIO_CHANNELS + 1,
+        })
+        .expect_err("oversized channel count should fail");
+        assert!(channel_error.to_string().contains("channel count"));
+        assert!(channel_error.to_string().contains("maximum"));
+    }
+
+    #[test]
+    fn native_audio_max_frame_buffer_sample_count_is_checked() {
+        assert_eq!(
+            native_audio_max_frame_buffer_samples(engine_core::AudioConfig {
+                sample_rate: 48_000,
+                channels: 2,
+            })
+            .expect("default config should fit"),
+            24_000
+        );
+
+        let max_samples = native_audio_max_frame_buffer_samples(engine_core::AudioConfig {
+            sample_rate: MAX_NATIVE_AUDIO_SAMPLE_RATE,
+            channels: MAX_NATIVE_AUDIO_CHANNELS,
+        })
+        .expect("maximum native config should fit");
+        assert_eq!(max_samples, MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES);
+    }
+
+    #[test]
+    fn audio_output_diagnostic_reports_only_new_failures() {
+        let previous = NativeAudioDiagnostics {
+            underrun_samples: 4,
+            dropped_samples: 8,
+            stream_errors: 1,
+            ..NativeAudioDiagnostics::default()
+        };
+        let current = NativeAudioDiagnostics {
+            callbacks: 10,
+            drained_samples: 2_048,
+            non_zero_samples: 1_024,
+            underrun_samples: 7,
+            dropped_samples: 13,
+            stream_errors: 3,
+            ..NativeAudioDiagnostics::default()
+        };
+
+        let reports = audio_output_diagnostic_reports(previous, current);
+
+        assert_eq!(reports.len(), 3);
+        assert!(reports[0].contains("3 silent sample"));
+        assert!(reports[1].contains("dropped 5 sample"));
+        assert!(reports[2].contains("2 stream error callback"));
+    }
+
+    #[test]
+    fn audio_output_diagnostic_reports_ignore_unchanged_counters() {
+        let diagnostics = NativeAudioDiagnostics {
+            underrun_samples: 4,
+            dropped_samples: 8,
+            stream_errors: 1,
+            ..NativeAudioDiagnostics::default()
+        };
+
+        assert!(audio_output_diagnostic_reports(diagnostics, diagnostics).is_empty());
+    }
+
+    #[test]
+    fn event_loop_exit_before_runtime_start_is_an_error() {
+        let error = event_loop_exited_before_runtime_started();
+
+        assert!(error
+            .to_string()
+            .contains("native event loop exited before desktop runtime started"));
+    }
+
+    #[test]
+    fn surface_resize_predicate_tracks_window_resize_events() {
+        assert!(should_resize_surface_for_window_event(
+            &WindowEvent::Resized(PhysicalSize::new(640, 360))
+        ));
+        assert!(!should_resize_surface_for_window_event(
+            &WindowEvent::CloseRequested
+        ));
+    }
+
+    #[test]
+    fn host_effect_actions_preserve_order_and_cover_all_native_effects() {
+        let effects = vec![
+            HostEffect::RequestOutputSize {
+                width: 640,
+                height: 360,
+            },
+            HostEffect::SetWindowTitle("first".to_owned()),
+            HostEffect::RequestOutputSize {
+                width: 0,
+                height: 0,
+            },
+            HostEffect::ReportError("diagnostic".to_owned()),
+            HostEffect::RequestGraphicsReset,
+            HostEffect::SetWindowTitle("second".to_owned()),
+            HostEffect::RequestQuit,
+        ];
+
+        let actions = collect_host_effect_actions(&effects);
+
+        assert_eq!(
+            actions,
+            vec![
+                NativeHostEffectAction::RequestOutputSize(UVec2::new(640, 360)),
+                NativeHostEffectAction::SetWindowTitle("first".to_owned()),
+                NativeHostEffectAction::RequestOutputSize(UVec2::new(1, 1)),
+                NativeHostEffectAction::ReportError("diagnostic".to_owned()),
+                NativeHostEffectAction::RequestGraphicsReset,
+                NativeHostEffectAction::SetWindowTitle("second".to_owned()),
+                NativeHostEffectAction::RequestQuit,
+            ]
+        );
+    }
+
+    #[test]
+    fn output_size_request_report_names_platform_adjustments() {
+        assert!(output_size_request_report(UVec2::new(640, 360), UVec2::new(640, 360)).is_none());
+
+        let report = output_size_request_report(UVec2::new(640, 360), UVec2::new(642, 361))
+            .expect("platform-adjusted output size should be reported");
+        assert!(report.contains("requested 640x360"));
+        assert!(report.contains("applied 642x361"));
+    }
+}

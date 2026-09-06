@@ -1,0 +1,11 @@
+{% if page %}{% set headings = page.toc %}{% elif section %}{% set headings = section.toc %}{% endif %}
+{% if headings %}
+<aside class="page-toc page-toc-desktop" aria-label="On this page">
+  <p class="sidebar-title">On this page</p>
+  {% include "partials/toc-links.html" %}
+</aside>
+<details class="page-toc page-toc-mobile">
+  <summary>On this page</summary>
+  {% include "partials/toc-links.html" %}
+</details>
+{% endif %}

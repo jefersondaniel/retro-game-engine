@@ -1,0 +1,41 @@
+name: Docs Worker Deploy
+
+on:
+  workflow_dispatch:
+
+env:
+  CARGO_BUILD_JOBS: 2
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux docs dependencies
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev ripgrep
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install pinned reference toolchain
+        run: rustup toolchain install nightly-2026-09-01 --profile minimal --target wasm32-unknown-unknown --target aarch64-linux-android
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/reference-*
+          key: reference-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/**/*.rs', 'crates/**/Cargo.toml', 'docs/reference/extraction.json', 'tools/docs-generator/src/reference/**', 'tools/docs-generator/tests/fixtures/**') }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: zola@0.22.1
+      - run: cargo install wasm-bindgen-cli --version 0.2.122 --locked
+      - run: ./scripts/extract_reference.sh
+      - run: cargo run -p docs-generator -- check
+      - run: ./scripts/build_wasm_gallery.sh
+      - run: cat docs/public/wasm/gallery-size-report.tsv
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

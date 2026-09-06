@@ -1,0 +1,9 @@
+[package]
+name = "reference-audio-input-snippet"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+engine = { path = "../../../crates/engine" }
+anyhow.workspace = true
