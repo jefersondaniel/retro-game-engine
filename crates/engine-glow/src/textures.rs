@@ -1,4 +1,4 @@
-//! Native OpenGL texture residency handle map.
+//! Shared OpenGL/GLES texture residency handle map.
 
 use std::collections::HashMap;
 
@@ -7,7 +7,7 @@ use engine_gl::{DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, Text
 use glow::HasContext;
 
 #[derive(Default)]
-pub(super) struct NativeGlTextures {
+pub(super) struct GlTextures {
     handles: HashMap<ResidentTextureKey, glow::NativeTexture>,
     bound: Option<ResidentTextureKey>,
     diagnostics: TextureDiagnostics,
@@ -29,7 +29,11 @@ pub(super) struct TextureApplyOutcome {
     pub(super) error: Option<anyhow::Error>,
 }
 
-impl NativeGlTextures {
+impl GlTextures {
+    pub(super) fn invalidate_binding(&mut self) {
+        self.bound = None;
+    }
+
     pub(super) fn apply_actions_until_ordinal(
         &mut self,
         gl: &glow::Context,
@@ -61,7 +65,7 @@ impl NativeGlTextures {
         let texture = self
             .handles
             .get(&key)
-            .ok_or_else(|| anyhow::anyhow!("missing resident native texture for draw"))?;
+            .ok_or_else(|| anyhow::anyhow!("missing resident GPU texture for draw"))?;
         if self.bound == Some(key) {
             return Ok(false);
         }

@@ -14,8 +14,9 @@ use engine_core::{
     DecodedPcm, Game, PlayParams, RenderStats, SoundPayload, UVec2,
 };
 
-use super::audio::NativeAudioBackend;
+use super::audio::{NativeAudioDiagnostics, NativeAudioOutput};
 use super::runtime::{self, RuntimeAudioMode, RuntimeOptions};
+use engine_audio::SoftwareAudioBackend;
 
 #[derive(Debug, Clone, Copy)]
 pub struct SmokeOptions {
@@ -276,8 +277,9 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
         sample_rate: options.sample_rate,
         channels: options.channels,
     };
-    let mut backend = match NativeAudioBackend::new(config) {
-        Ok(backend) => backend,
+    let mut backend = SoftwareAudioBackend::new(config)?;
+    let mut output = match NativeAudioOutput::new(config, backend.stream_diagnostics_reader()) {
+        Ok(output) => output,
         Err(error) => {
             if let Some(reason) = audio_backend_startup_unavailable_reason(&error) {
                 return Ok(AudioSmokeOutcome::Unavailable { reason });
@@ -285,6 +287,7 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
             return Err(error.context("native audio smoke backend startup failed"));
         }
     };
+    let diagnostics_reader = output.diagnostics_reader();
     let routes =
         install_and_start_audio_smoke_routes(&mut backend, config, options.sleep_per_fill)?;
 
@@ -292,8 +295,9 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
     let mut mix_buffer = vec![0; samples_per_fill];
     for fill in 1..=options.max_fills {
         backend.fill(&mut mix_buffer);
+        output.push_samples(&mix_buffer);
         thread::sleep(options.sleep_per_fill);
-        let diagnostics = audio_smoke_diagnostics(backend.diagnostic_counts());
+        let diagnostics = audio_smoke_diagnostics(diagnostics_reader.snapshot());
         if let Some(failure) = audio_smoke_failure(&diagnostics) {
             anyhow::bail!("{failure}");
         }
@@ -306,7 +310,7 @@ pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeO
         }
     }
 
-    let diagnostics = audio_smoke_diagnostics(backend.diagnostic_counts());
+    let diagnostics = audio_smoke_diagnostics(diagnostics_reader.snapshot());
     anyhow::bail!(
         "native audio smoke did not observe non-zero samples in the output callback after {} fills: callbacks={}, drained_samples={}, non_zero_samples={}, underrun_samples={}, dropped_samples={}, stream_errors={}",
         options.max_fills,
@@ -357,7 +361,7 @@ fn generated_tone(config: AudioConfig) -> anyhow::Result<DecodedPcm> {
 }
 
 fn install_and_start_audio_smoke_routes(
-    backend: &mut NativeAudioBackend,
+    backend: &mut SoftwareAudioBackend,
     config: AudioConfig,
     poll_sleep: Duration,
 ) -> anyhow::Result<AudioSmokeRoutes> {
@@ -423,7 +427,7 @@ fn install_and_start_audio_smoke_routes(
 }
 
 fn install_ready_sound(
-    backend: &mut NativeAudioBackend,
+    backend: &mut SoftwareAudioBackend,
     sound_id: u64,
     payload: &SoundPayload,
     label: &str,
@@ -450,7 +454,7 @@ fn install_ready_sound(
 }
 
 fn start_smoke_playback(
-    backend: &mut NativeAudioBackend,
+    backend: &mut SoftwareAudioBackend,
     sound: BackendSoundId,
     label: &str,
 ) -> anyhow::Result<()> {
@@ -460,14 +464,14 @@ fn start_smoke_playback(
     Ok(())
 }
 
-fn audio_smoke_diagnostics(diagnostics: (u64, u64, u64, u64, u64, u64)) -> AudioSmokeDiagnostics {
+fn audio_smoke_diagnostics(diagnostics: NativeAudioDiagnostics) -> AudioSmokeDiagnostics {
     AudioSmokeDiagnostics {
-        callbacks: diagnostics.0,
-        drained_samples: diagnostics.1,
-        underrun_samples: diagnostics.2,
-        non_zero_samples: diagnostics.3,
-        dropped_samples: diagnostics.4,
-        stream_errors: diagnostics.5,
+        callbacks: diagnostics.callbacks,
+        drained_samples: diagnostics.drained_samples,
+        underrun_samples: diagnostics.underrun_samples,
+        non_zero_samples: diagnostics.non_zero_samples,
+        dropped_samples: diagnostics.dropped_samples,
+        stream_errors: diagnostics.stream_errors,
     }
 }
 
@@ -590,6 +594,6 @@ mod tests {
         assert!(!audio_smoke_device_proven(&stream_error));
         assert!(audio_smoke_failure(&stream_error)
             .expect("stream errors should fail smoke")
-            .contains("2 runtime stream error"));
+            .contains("2 runtime audio stream error"));
     }
 }

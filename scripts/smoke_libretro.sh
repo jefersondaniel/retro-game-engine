@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Build and validate a shared game core using installed RetroArch and Mesa.
+set -euo pipefail
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$repo_root"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+output="${LIBRETRO_SMOKE_OUTPUT:-$repo_root/target/libretro-smoke}"
+mkdir -p "$output/content"
+output="$(cd "$output" && pwd)"
+ln -sfn "$repo_root/examples" "$output/content/examples"
+touch "$output/content/game.rge"
+cargo build -p host-conformance -p platform-scene --features libretro --lib
+for version in 2 3; do
+    python3 scripts/tests/libretro_frontend.py \
+        --core target/debug/libhost_conformance.so --content "$output/content/game.rge" \
+        --gles "$version" --output "$output/gles$version" --host-conformance
+ done
+cat > "$output/retroarch.cfg" <<CFG
+video_driver = "gl"
+video_fullscreen = "false"
+audio_driver = "pulse"
+config_save_on_exit = "false"
+video_shader_enable = "false"
+video_smooth = "false"
+pause_nonactive = "false"
+pause_on_disconnect = "false"
+video_vsync = "false"
+audio_sync = "false"
+history_list_enable = "false"
+CFG
+frontend=()
+if command -v retroarch >/dev/null 2>&1; then
+    frontend=(retroarch)
+elif command -v flatpak >/dev/null 2>&1 && flatpak info org.libretro.RetroArch >/dev/null 2>&1; then
+    frontend=(flatpak run --filesystem="$repo_root":ro --filesystem="$output" org.libretro.RetroArch)
+else
+    echo "RetroArch is not installed; GLES harness completed, frontend runtime unavailable." >&2
+    exit 1
+fi
+for example in host_conformance platform_scene; do
+    timeout -k 3s 30s "${frontend[@]}" -v -c "$output/retroarch.cfg" \
+        -L "$repo_root/target/debug/lib${example}.so" "$output/content/game.rge" \
+        --max-frames=180 --max-frames-ss --max-frames-ss-path="$output/$example.png" \
+        > "$output/$example.log" 2>&1
+    test -s "$output/$example.png"
+    if rg -i 'panicked|retro-game-engine:.*(error|failed)|\[libretro ERROR\]' "$output/$example.log"; then
+        echo "Core error in $output/$example.log" >&2
+        exit 1
+    fi
+done
+printf 'Libretro smoke passed; inspect screenshots and logs in %s\n' "$output"

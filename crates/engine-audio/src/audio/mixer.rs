@@ -1,4 +1,4 @@
-//! Software mixer state for native desktop audio.
+//! Software mixer state for software host audio.
 //!
 //! This module owns backend-private resident sound and playback cursors. It has
 //! no cpal, thread, or decoder dependencies, which keeps transport behavior

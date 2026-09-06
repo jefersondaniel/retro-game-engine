@@ -1,4 +1,4 @@
-//! Native OpenGL shader program and vertex layout binding.
+//! Shared OpenGL/GLES shader program and vertex layout binding.
 
 use engine_core::UVec2;
 use engine_gl::{
@@ -29,8 +29,8 @@ pub(super) struct StandardUniforms {
 }
 
 impl StandardProgram {
-    pub(super) fn new(gl: &glow::Context) -> anyhow::Result<Self> {
-        let source = shader_source(ShaderDialect::Glsl120Compat);
+    pub(super) fn new(gl: &glow::Context, dialect: ShaderDialect) -> anyhow::Result<Self> {
+        let source = shader_source(dialect);
         let vertex_shader = compile_shader(gl, glow::VERTEX_SHADER, source.vertex)?;
         let fragment_shader = match compile_shader(gl, glow::FRAGMENT_SHADER, source.fragment) {
             Ok(shader) => shader,
@@ -78,6 +78,14 @@ impl StandardProgram {
                 logical_size.x as f32,
                 logical_size.y as f32,
             );
+        }
+    }
+
+    pub(super) fn unbind_attributes(&self, gl: &glow::Context) {
+        for attribute in &self.attributes {
+            unsafe {
+                gl.disable_vertex_attrib_array(attribute.location);
+            }
         }
     }
 
@@ -190,7 +198,14 @@ fn link_program(
     fragment_shader: glow::NativeShader,
 ) -> anyhow::Result<glow::NativeProgram> {
     unsafe {
-        let program = gl.create_program().map_err(anyhow::Error::msg)?;
+        let program = match gl.create_program() {
+            Ok(program) => program,
+            Err(error) => {
+                gl.delete_shader(vertex_shader);
+                gl.delete_shader(fragment_shader);
+                return Err(anyhow::Error::msg(error));
+            }
+        };
         gl.attach_shader(program, vertex_shader);
         gl.attach_shader(program, fragment_shader);
         gl.link_program(program);

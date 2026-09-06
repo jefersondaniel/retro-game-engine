@@ -43,12 +43,15 @@ Click or focus the canvas before testing controls or audio. Runtime diagnostics 
 
 ```bash
 cargo run -p bouncing-sprite --features native
+cargo build -p bouncing-sprite --features libretro --lib
 cargo build --target wasm32-unknown-unknown -p bouncing-sprite --lib
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/bouncing_sprite.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
 For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.
+
+For libretro, load `target/debug/libbouncing_sprite.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
 
 ## Troubleshooting
 

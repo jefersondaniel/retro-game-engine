@@ -1,6 +1,6 @@
 //! Backend slot-budget, retirement retry, and warmed-allocation regressions.
 //!
-//! These tests exercise `NativeAudioBackend` integration while keeping device
+//! These tests exercise `SoftwareAudioBackend` integration while keeping device
 //! output fake. Consumer ordering and standalone reaper behavior live elsewhere.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,8 +16,8 @@ use super::super::worker::{StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES, MAX_STR
 use super::super::StreamedSound;
 use super::{synthetic, test_retirement};
 use crate::allocation_counter::count_allocations;
-use crate::desktop::audio::output::NativeAudioDiagnosticsRecorder;
-use crate::desktop::audio::{NativeAudioBackend, NativePlayback, NativeSound};
+use crate::audio::{SoftwareAudioBackend, SoftwarePlayback, SoftwareSound};
+use crate::diagnostics::StreamDiagnosticsRecorder;
 
 #[test]
 fn stream_backend_retiring_state_retries_after_reaper_saturation() {
@@ -25,7 +25,7 @@ fn stream_backend_retiring_state_retries_after_reaper_saturation() {
         sample_rate: 48_000,
         channels: 1,
     };
-    let (mut backend, _output_consumer) = NativeAudioBackend::new_for_test(config, 64);
+    let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
     backend.stream_worker_reaper =
         StreamWorkerReaper::start_for_test(1).expect("test reaper should start");
     let release = Arc::new(AtomicBool::new(false));
@@ -84,7 +84,7 @@ fn stream_backend_caps_active_plus_retiring_workers_at_sixteen_until_join_ack() 
         sample_rate: 48_000,
         channels: 1,
     };
-    let (mut backend, _output_consumer) = NativeAudioBackend::new_for_test(config, 64);
+    let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
     backend.stream_worker_reaper =
         StreamWorkerReaper::start_for_test(1).expect("test reaper should start");
     let release = Arc::new(AtomicBool::new(false));
@@ -108,9 +108,8 @@ fn stream_backend_caps_active_plus_retiring_workers_at_sixteen_until_join_ack() 
         thread::yield_now();
     }
 
-    let bytes = include_bytes!(
-        "../../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3"
-    );
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
     let sound_id = backend.install_streamed_mp3(200, Arc::from(&bytes[..]));
     let mut playbacks = Vec::new();
     for _ in 1..MAX_STREAM_WORKERS {
@@ -118,7 +117,7 @@ fn stream_backend_caps_active_plus_retiring_workers_at_sixteen_until_join_ack() 
             .play(sound_id, &PlayParams::default())
             .expect("first fifteen streamed workers should fit beside one retiree")
         else {
-            panic!("native streamed playback should start");
+            panic!("software streamed playback should start");
         };
         playbacks.push(playback);
     }
@@ -158,8 +157,8 @@ fn stream_backend_caps_active_plus_retiring_workers_at_sixteen_until_join_ack() 
                 );
                 thread::yield_now();
             }
-            Ok(BackendPlay::Suppressed) => panic!("native playback cannot be suppressed"),
-            Err(error) => panic!("native backend unexpectedly failed playback: {error}"),
+            Ok(BackendPlay::Suppressed) => panic!("software playback cannot be suppressed"),
+            Err(error) => panic!("software backend unexpectedly failed playback: {error}"),
         }
     };
 
@@ -175,12 +174,12 @@ fn stream_backend_warmed_fill_recycles_and_completes_without_allocating() {
         sample_rate: 48_000,
         channels: 1,
     };
-    let (mut backend, _output_consumer) = NativeAudioBackend::new_for_test(config, 256);
+    let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
     backend.sounds.insert(
         BackendSoundId::new(1),
-        NativeSound::StreamedMp3(StreamedSound::mp3(
+        SoftwareSound::StreamedMp3(StreamedSound::mp3(
             Arc::from([]),
-            NativeAudioDiagnosticsRecorder::default(),
+            StreamDiagnosticsRecorder::default(),
         )),
     );
     let mut transports = Vec::new();
@@ -190,7 +189,7 @@ fn stream_backend_warmed_fill_recycles_and_completes_without_allocating() {
         backend.reserve_playback_scratch();
         backend
             .playbacks
-            .insert(playback_id, NativePlayback::Streamed(playback));
+            .insert(playback_id, SoftwarePlayback::Streamed(playback));
         let mut chunk = Vec::with_capacity(MAX_STREAM_CHUNK_SAMPLES);
         chunk.resize(64, 5);
         transport.chunk(48_000, 1, chunk);

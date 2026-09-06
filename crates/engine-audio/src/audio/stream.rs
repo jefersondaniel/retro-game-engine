@@ -1,4 +1,4 @@
-//! Memory-bounded streamed MP3 playback state for native desktop audio.
+//! Memory-bounded streamed MP3 playback state for software host audio.
 //!
 //! `StreamedPlayback` consumes bounded worker messages into a fixed PCM ring and
 //! performs only remix/resample work on the game thread. Worker ownership,
@@ -17,18 +17,18 @@ use std::sync::Arc;
 use engine_core::{BackendSoundId, PlayParams};
 
 use super::mixer::{mix_sample, remix_sample, stereo_gains, MixFormat};
-use super::output::NativeAudioDiagnosticsRecorder;
+use crate::diagnostics::StreamDiagnosticsRecorder;
 use worker::{
     RetiredStreamWorker, StreamMessage, StreamWorker, MAX_STREAM_CHUNK_SAMPLES, STREAM_RING_CHUNKS,
 };
 
 pub(super) struct StreamedSound {
     bytes: Arc<[u8]>,
-    diagnostics: NativeAudioDiagnosticsRecorder,
+    diagnostics: StreamDiagnosticsRecorder,
 }
 
 impl StreamedSound {
-    pub(super) fn mp3(bytes: Arc<[u8]>, diagnostics: NativeAudioDiagnosticsRecorder) -> Self {
+    pub(super) fn mp3(bytes: Arc<[u8]>, diagnostics: StreamDiagnosticsRecorder) -> Self {
         Self { bytes, diagnostics }
     }
 
@@ -78,7 +78,7 @@ impl StreamedPlayback {
         bytes: Arc<[u8]>,
         params: PlayParams,
         worker_slot: usize,
-        diagnostics: NativeAudioDiagnosticsRecorder,
+        diagnostics: StreamDiagnosticsRecorder,
     ) -> anyhow::Result<Self> {
         let worker = StreamWorker::start(bytes, params.looping, diagnostics)?;
         Ok(Self::with_worker(sound_id, params, worker_slot, worker))

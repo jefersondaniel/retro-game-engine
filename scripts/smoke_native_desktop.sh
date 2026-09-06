@@ -73,7 +73,8 @@ run_runtime_step() {
 # rather than executing a path that was decoded incorrectly.
 extract_artifact() {
     local log="$1" target="$2" kind="$3"
-    awk -v manifest="$repo_root/crates/engine-native/Cargo.toml" \
+    local package="${artifact_package:-engine-native}"
+    awk -v manifest="$repo_root/crates/$package/Cargo.toml" \
         -v wanted_target="$target" -v wanted_kind="$kind" '
         function quoted(    c, out) {
             out = ""
@@ -153,7 +154,7 @@ build_artifact() {
     fi
     if ! built_artifact="$(extract_artifact "$log" "$target" "$kind")" || \
         [[ ! -x "$built_artifact" ]]; then
-        echo "Expected exactly one executable Cargo artifact for engine-native $kind $target." | tee -a "$log"
+        echo "Expected exactly one executable Cargo artifact for ${artifact_package:-engine-native} $kind $target." | tee -a "$log"
         return 1
     fi
 }
@@ -282,23 +283,35 @@ if build_artifact engine_native lib "$test_build_log" \
     test_artifact="$built_artifact"
 fi
 
+audio_test_build_log="$log_dir/shared_audio_test_build.log"
+audio_test_artifact=""
+if artifact_package=engine-audio build_artifact engine_audio lib "$audio_test_build_log" \
+    "$cargo_bin" test -p engine-audio --lib --no-run --message-format=json; then
+    audio_test_artifact="$built_artifact"
+fi
+
 run_native_test_filter() {
     local surface="$1"
     local detail="$2"
     local filter="$3"
     local log="$4"
+    local artifact="$test_artifact" build_log="$test_build_log"
+    if [[ "${5:-engine-native}" == "engine-audio" ]]; then
+        artifact="$audio_test_artifact"
+        build_log="$audio_test_build_log"
+    fi
 
-    if [[ -z "$test_artifact" ]]; then
-        record_result "$surface" "failed" "native smoke test build or artifact selection failed" "$test_build_log"
+    if [[ -z "$artifact" ]]; then
+        record_result "$surface" "failed" "smoke test build or artifact selection failed" "$build_log"
         failed=1
         return
     fi
     run_runtime_step \
         "$surface" \
         "$log" \
-        "$test_artifact" "$filter"
+        "$artifact" "$filter"
     local test_status=$?
-    if (( test_status == 0 )); then
+    if (( test_status == 0 )) && grep -Eq "test result: ok\. [1-9][0-9]* passed" "$log"; then
         record_result "$surface" "checked" "$detail" "$log"
     elif (( test_status == 124 )); then
         record_result "$surface" "failed" "runtime timed out after $timeout_duration" "$log"
@@ -335,15 +348,15 @@ run_native_test_filter \
 
 run_native_test_filter \
     "audio:fixture-routes" \
-    "WAV/OGG/MP3 fixture routes each install/play through fake output" \
-    "committed_audio_fixture_routes_install_play_and_reach_fake_output" \
-    "$log_dir/audio_fixture_routes.log"
+    "WAV/OGG/MP3 fixture routes each install/play through shared mixing" \
+    "committed_audio_fixture_routes_install_play_and_reach_mixed_samples" \
+    "$log_dir/audio_fixture_routes.log" engine-audio
 
 run_native_test_filter \
     "audio:shared-platform-scene-controls" \
-    "shared platform-scene controls reach native fake output" \
-    "shared_platform_scene_audio_controls_reach_native_fake_output" \
-    "$log_dir/audio_shared_platform_scene.log"
+    "shared platform-scene controls reach the native shared mixer" \
+    "shared_platform_scene_audio_controls_reach_software_mixed_samples" \
+    "$log_dir/audio_shared_platform_scene.log" engine-audio
 
 clear_log="$log_dir/clear_color_smoke.log"
 clear_capture="$capture_dir/retro-game-engine-native-smoke.ppm"

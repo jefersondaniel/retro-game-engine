@@ -79,3 +79,7 @@ policy/state seam rather than branching on a target name.
 See [Host Contract](/concepts/host-targets/) for stable responsibilities and
 [Host Integration](/advanced/host-integration/) for content roots, source, and
 artifact boundaries.
+
+[Libretro platform support](/advanced/libretro/) describes its std-host
+requirements and ARM build commands. A portable frontend API does not remove
+the need for an OS-compatible shared library, filesystem access and threads.

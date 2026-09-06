@@ -1,4 +1,4 @@
-//! Persistent decoder worker and bounded transport for streamed native audio.
+//! Persistent decoder worker and bounded transport for streamed software audio.
 //!
 //! One worker owns every decode pass for one streamed playback. Authoritative
 //! loop/cancel atomics plus a coalescing wake channel restart it after EOF.
@@ -23,8 +23,8 @@ use symphonia::core::formats::{FormatOptions, TrackType};
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-use super::super::super::diagnostics::join_worker_with_warning;
-use super::super::output::NativeAudioDiagnosticsRecorder;
+use crate::diagnostics::join_worker_with_warning;
+use crate::diagnostics::StreamDiagnosticsRecorder;
 
 pub(super) const STREAM_MESSAGE_CAPACITY: usize = 4;
 pub(super) const STREAM_CHUNK_BUFFER_COUNT: usize = 4;
@@ -32,7 +32,7 @@ pub(super) const MAX_STREAM_CHUNK_SAMPLES: usize = 1152 * 2;
 pub(super) const STREAM_RING_CHUNKS: usize = 8;
 pub(super) const MAX_STREAM_MESSAGES_PER_MIX: usize = 4;
 pub(super) const STREAM_REAPER_CAPACITY: usize = 64;
-pub(in crate::desktop::audio) const MAX_STREAM_WORKERS: usize = 16;
+pub(in crate::audio) const MAX_STREAM_WORKERS: usize = 16;
 const RECYCLE_WAIT: Duration = Duration::from_millis(10);
 
 pub(super) enum StreamMessage {
@@ -97,7 +97,7 @@ impl StreamWorker {
     pub(super) fn start(
         bytes: Arc<[u8]>,
         looping: bool,
-        diagnostics: NativeAudioDiagnosticsRecorder,
+        diagnostics: StreamDiagnosticsRecorder,
     ) -> anyhow::Result<Self> {
         Self::start_with_driver(bytes, looping, diagnostics, Arc::new(stream_mp3_once))
     }
@@ -105,7 +105,7 @@ impl StreamWorker {
     pub(super) fn start_with_driver(
         bytes: Arc<[u8]>,
         looping: bool,
-        diagnostics: NativeAudioDiagnosticsRecorder,
+        diagnostics: StreamDiagnosticsRecorder,
         driver: Arc<DecodePassDriver>,
     ) -> anyhow::Result<Self> {
         let (message_tx, message_rx) = mpsc::sync_channel(STREAM_MESSAGE_CAPACITY);
@@ -128,7 +128,7 @@ impl StreamWorker {
         #[cfg(test)]
         let worker_counts = Arc::clone(&counts);
         let handle = ThreadBuilder::new()
-            .name("engine-native-audio-mp3-stream-worker".to_owned())
+            .name("engine-audio-audio-mp3-stream-worker".to_owned())
             .spawn(move || {
                 #[cfg(test)]
                 let _live = LiveWorkerGuard::started(worker_counts);
@@ -143,7 +143,7 @@ impl StreamWorker {
                 );
             })
             .map_err(|error| {
-                anyhow::anyhow!("native streamed MP3 worker failed to start: {error}")
+                anyhow::anyhow!("software streamed MP3 worker failed to start: {error}")
             })?;
         Ok(Self {
             control,
@@ -242,7 +242,7 @@ fn run_mp3_stream_worker(
     wake: Receiver<()>,
     messages: SyncSender<StreamMessage>,
     recycle: Receiver<Vec<i16>>,
-    diagnostics: NativeAudioDiagnosticsRecorder,
+    diagnostics: StreamDiagnosticsRecorder,
     driver: Arc<DecodePassDriver>,
 ) {
     loop {
@@ -396,7 +396,7 @@ fn stream_mp3_once(
                 ));
             }
             Err(SymphoniaError::ResetRequired) => {
-                anyhow::bail!("streamed MP3 decoder reset is not supported in native audio");
+                anyhow::bail!("streamed MP3 decoder reset is not supported in software audio");
             }
             Err(error) => {
                 return Err(anyhow::anyhow!(
@@ -431,7 +431,7 @@ fn copy_symphonia_samples(samples: &mut Vec<i16>, buffer: GenericAudioBufferRef<
     buffer.copy_to_slice_interleaved(samples.as_mut_slice());
 }
 
-pub(in crate::desktop::audio) struct RetiredStreamWorker {
+pub(in crate::audio) struct RetiredStreamWorker {
     handle: Option<JoinHandle<()>>,
 }
 
@@ -463,9 +463,9 @@ impl Drop for RetiredStreamWorker {
     }
 }
 
-pub(in crate::desktop::audio) struct Retirement {
-    pub(in crate::desktop::audio) slot: usize,
-    pub(in crate::desktop::audio) worker: RetiredStreamWorker,
+pub(in crate::audio) struct Retirement {
+    pub(in crate::audio) slot: usize,
+    pub(in crate::audio) worker: RetiredStreamWorker,
 }
 
 pub(super) enum ReaperCommand {
@@ -473,14 +473,14 @@ pub(super) enum ReaperCommand {
     Barrier(Sender<()>),
 }
 
-pub(in crate::desktop::audio) struct StreamWorkerReaper {
+pub(in crate::audio) struct StreamWorkerReaper {
     commands: Option<SyncSender<ReaperCommand>>,
     joined_slots: Receiver<usize>,
     handle: Option<JoinHandle<()>>,
 }
 
 impl StreamWorkerReaper {
-    pub(in crate::desktop::audio) fn start() -> anyhow::Result<Self> {
+    pub(in crate::audio) fn start() -> anyhow::Result<Self> {
         Self::start_with_capacity(STREAM_REAPER_CAPACITY)
     }
 
@@ -493,10 +493,10 @@ impl StreamWorkerReaper {
         let (commands, receiver) = mpsc::sync_channel(capacity);
         let (joined_slot_tx, joined_slots) = mpsc::sync_channel(MAX_STREAM_WORKERS);
         let handle = ThreadBuilder::new()
-            .name("engine-native-audio-stream-reaper".to_owned())
+            .name("engine-audio-audio-stream-reaper".to_owned())
             .spawn(move || run_reaper(receiver, joined_slot_tx))
             .map_err(|error| {
-                anyhow::anyhow!("native audio stream reaper failed to start: {error}")
+                anyhow::anyhow!("software audio stream reaper failed to start: {error}")
             })?;
         Ok(Self {
             commands: Some(commands),
@@ -505,10 +505,7 @@ impl StreamWorkerReaper {
         })
     }
 
-    pub(in crate::desktop::audio) fn try_retire(
-        &self,
-        retirement: Retirement,
-    ) -> Result<(), Retirement> {
+    pub(in crate::audio) fn try_retire(&self, retirement: Retirement) -> Result<(), Retirement> {
         let Some(commands) = self.commands.as_ref() else {
             return Err(retirement);
         };
@@ -525,7 +522,7 @@ impl StreamWorkerReaper {
         }
     }
 
-    pub(in crate::desktop::audio) fn retire_blocking(
+    pub(in crate::audio) fn retire_blocking(
         &self,
         retirement: Retirement,
     ) -> Result<(), Retirement> {
@@ -539,11 +536,11 @@ impl StreamWorkerReaper {
         }
     }
 
-    pub(in crate::desktop::audio) fn try_recv_joined_slot(&self) -> Option<usize> {
+    pub(in crate::audio) fn try_recv_joined_slot(&self) -> Option<usize> {
         self.joined_slots.try_recv().ok()
     }
 
-    pub(in crate::desktop::audio) fn shutdown(&mut self) {
+    pub(in crate::audio) fn shutdown(&mut self) {
         let Some(commands) = self.commands.take() else {
             return;
         };

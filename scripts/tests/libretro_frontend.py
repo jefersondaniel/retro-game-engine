@@ -1,0 +1,485 @@
+#!/usr/bin/env python3
+"""Exercise an engine core against a real, strict GLES2/3 Mesa EGL frontend.
+
+This is an ABI/driver integration harness, not RetroArch. It uses only Python's
+stdlib and system libEGL/libGLESv2. Artifacts belong in an ignored output folder.
+Pixel input assertions require --assert-input-change and a deterministic fixture;
+ordinary animated examples cannot establish causality from frame differences.
+"""
+import argparse
+import ctypes as C
+import ctypes.util
+import hashlib
+import json
+import os
+from pathlib import Path
+
+U = C.c_uint
+I = C.c_int
+P = C.c_void_p
+B = C.c_bool
+S = C.c_size_t
+F = C.c_float
+D = C.c_double
+CB = C.CFUNCTYPE
+
+
+class Geometry(C.Structure):
+    _fields_ = [("width", U), ("height", U), ("max_width", U),
+                ("max_height", U), ("aspect", F)]
+
+
+class Timing(C.Structure):
+    _fields_ = [("fps", D), ("sample_rate", D)]
+
+
+class AvInfo(C.Structure):
+    _fields_ = [("geometry", Geometry), ("timing", Timing)]
+
+
+class GameInfo(C.Structure):
+    _fields_ = [("path", C.c_char_p), ("data", P), ("size", S), ("meta", C.c_char_p)]
+
+
+class HwRender(C.Structure):
+    _fields_ = [("context", I), ("reset", P), ("framebuffer", P), ("proc", P),
+                ("depth", B), ("stencil", B), ("bottom_left", B),
+                ("major", U), ("minor", U), ("cache", B), ("destroy", P), ("debug", B)]
+
+
+class Message(C.Structure):
+    _fields_ = [("text", C.c_char_p), ("frames", U)]
+
+
+def bind(library, name, result, *arguments):
+    function = getattr(library, name)
+    function.restype = result
+    function.argtypes = arguments
+    return function
+
+
+class Egl:
+    def __init__(self, version, width, height):
+        self.version, self.width, self.height = version, width, height
+        self.lib = C.CDLL(ctypes_library("EGL"))
+        self.get_proc = bind(self.lib, "eglGetProcAddress", P, C.c_char_p)
+        platform_address = self.get_proc(b"eglGetPlatformDisplayEXT")
+        assert platform_address, "EGL platform display extension unavailable"
+        platform = CB(P, U, P, C.POINTER(I))(platform_address)
+        self.display = platform(0x31DD, None, None)  # EGL_PLATFORM_SURFACELESS_MESA
+        self.initialize = bind(self.lib, "eglInitialize", U, P, C.POINTER(I), C.POINTER(I))
+        major, minor = I(), I()
+        assert self.initialize(self.display, C.byref(major), C.byref(minor)), "eglInitialize failed"
+        assert bind(self.lib, "eglBindAPI", U, U)(0x30A0), "eglBindAPI ES failed"
+        attributes = (I * 15)(0x3033, 1, 0x3040, 4, 0x3024, 8, 0x3023, 8,
+                              0x3022, 8, 0x3021, 8, 0x3025, 0, 0x3038)
+        config, count = P(), I()
+        choose = bind(self.lib, "eglChooseConfig", U, P, C.POINTER(I), C.POINTER(P), I, C.POINTER(I))
+        assert choose(self.display, attributes, C.byref(config), 1, C.byref(count)) and count.value, "No EGL pbuffer ES config"
+        self.config = config
+        self.create_context = bind(self.lib, "eglCreateContext", P, P, P, P, C.POINTER(I))
+        self.create_surface = bind(self.lib, "eglCreatePbufferSurface", P, P, P, C.POINTER(I))
+        self.make_current = bind(self.lib, "eglMakeCurrent", U, P, P, P, P)
+        self.destroy_context = bind(self.lib, "eglDestroyContext", U, P, P)
+        self.destroy_surface = bind(self.lib, "eglDestroySurface", U, P, P)
+        self.context = self.surface = None
+        self.recreate()
+
+    def recreate(self):
+        if self.context:
+            assert self.make_current(self.display, None, None, None)
+            assert self.destroy_context(self.display, self.context)
+            assert self.destroy_surface(self.display, self.surface)
+        context_attributes = (I * 3)(0x3098, self.version, 0x3038)
+        surface_attributes = (I * 5)(0x3057, self.width, 0x3056, self.height, 0x3038)
+        self.context = self.create_context(self.display, self.config, None, context_attributes)
+        self.surface = self.create_surface(self.display, self.config, surface_attributes)
+        assert self.context and self.surface, "EGL context/pbuffer creation failed"
+        assert self.make_current(self.display, self.surface, self.surface, self.context), "eglMakeCurrent failed"
+
+    def gl(self, name, result, *arguments):
+        address = self.get_proc(name.encode())
+        assert address, f"Missing GL function {name}"
+        return CB(result, *arguments)(address)
+
+
+def ctypes_library(name):
+    path = C.util.find_library(name)
+    assert path, f"System lib{name} is unavailable"
+    return path
+
+
+class Frontend:
+    def __init__(self, args):
+        self.args = args
+        self.output = Path(args.output)
+        self.output.mkdir(parents=True, exist_ok=True)
+        self.core = C.CDLL(str(Path(args.core).resolve()))
+        self.api("retro_get_system_av_info", None, C.POINTER(AvInfo))
+        self.av = AvInfo()
+        self.core.retro_get_system_av_info(C.byref(self.av))
+        width, height = self.av.geometry.max_width, self.av.geometry.max_height
+        assert 0 < width <= 4096 and 0 < height <= 4096, "Unexpected advertised geometry"
+        self.egl = Egl(args.gles, width, height)
+        self.version = self.egl.gl("glGetString", C.c_char_p, U)(0x1F02).decode()
+        assert self.version.startswith(f"OpenGL ES {args.gles}.0"), self.version
+        self.callbacks = []
+        self.errors, self.messages, self.framebuffers, self.snapshots = [], [], [], {}
+        self.video_count = self.audio_frames = self.nonzero_samples = 0
+        self.poll_count = self.input_queries = self.framebuffer_queries = 0
+        self.deletions = self.input_mask = self.current_fbo = 0
+        self.submitted = None
+        self.geometry_updates = []
+        self.shutdown = False
+        self.hw_reset = self.hw_destroy = None
+        self.install_callbacks()
+        self.api("retro_init", None)()
+        self.api("retro_load_game", B, C.POINTER(GameInfo))
+        self.api("retro_run", None)
+        self.api("retro_reset", None)
+        self.api("retro_unload_game", None)
+        self.api("retro_deinit", None)
+        self.api("retro_set_controller_port_device", None, U, U)(0, 1)
+        content = os.fsencode(str(Path(args.content).resolve()))
+        game = GameInfo(content, None, 0, None)
+        assert self.core.retro_load_game(C.byref(game)), f"Core rejected content: {self.messages}"
+        assert self.hw_reset and self.hw_destroy, "Core did not negotiate hardware callbacks"
+        self.hw_reset()
+        self.check()
+        self.prepare_targets()
+
+    def api(self, name, result, *arguments):
+        return bind(self.core, name, result, *arguments)
+
+    def callback(self, result, arguments, function, fallback=None):
+        def guarded(*args):
+            try:
+                return function(*args)
+            except BaseException as error:
+                self.errors.append(f"{function.__name__}: {error}")
+                return fallback
+        callback = CB(result, *arguments)(guarded)
+        self.callbacks.append(callback)
+        return callback
+
+    def install_callbacks(self):
+        environment = self.callback(B, [U, P], self.environment, False)
+        video = self.callback(None, [P, U, U, S], self.video)
+        audio = self.callback(S, [C.POINTER(C.c_int16), S], self.audio, 0)
+        poll = self.callback(None, [], self.poll)
+        state = self.callback(C.c_int16, [U, U, U, U], self.input, 0)
+        sample = self.callback(None, [C.c_int16, C.c_int16], self.audio_sample)
+        for name, cb in [("environment", environment), ("video_refresh", video),
+                         ("audio_sample_batch", audio), ("input_poll", poll),
+                         ("input_state", state), ("audio_sample", sample)]:
+            self.api("retro_set_" + name, None, type(cb))(cb)
+        self.get_fbo = self.callback(S, [], self.framebuffer, 0)
+        self.get_proc = self.callback(P, [C.c_char_p], self.proc, None)
+        self.delete_wrappers = {}
+        for name in ("glDeleteBuffers", "glDeleteTextures", "glDeleteProgram"):
+            arguments = [U] if name.endswith("Program") else [I, C.POINTER(U)]
+            actual = self.egl.gl(name, None, *arguments)
+            def delete(*values, actual=actual, single=name.endswith("Program")):
+                self.deletions += 1 if single else values[0]
+                actual(*values)
+            self.delete_wrappers[name.encode()] = self.callback(None, arguments, delete)
+
+    def proc(self, name):
+        if name in self.delete_wrappers:
+            return C.cast(self.delete_wrappers[name], P).value
+        return self.egl.get_proc(name)
+
+    def environment(self, command, data):
+        command &= 0xFFFF
+        if command == 14:
+            hw = C.cast(data, C.POINTER(HwRender)).contents
+            wanted = 2 if self.args.gles == 2 else 4
+            if hw.context != wanted:
+                return False
+            self.hw_reset = CB(None)(hw.reset)
+            self.hw_destroy = CB(None)(hw.destroy)
+            hw.framebuffer = C.cast(self.get_fbo, P).value
+            hw.proc = C.cast(self.get_proc, P).value
+            assert hw.bottom_left, "Harness expects bottom-left GL origin"
+            return True
+        if command == 56:
+            C.cast(data, C.POINTER(U))[0] = 2 if self.args.gles == 2 else 4
+            return True
+        if command == 37:
+            geometry = C.cast(data, C.POINTER(Geometry)).contents
+            assert geometry.width <= self.egl.width and geometry.height <= self.egl.height
+            self.geometry_updates.append((geometry.width, geometry.height))
+            return True
+        if command == 6:
+            message = C.cast(data, C.POINTER(Message)).contents
+            self.messages.append(message.text.decode(errors="replace"))
+            return True
+        if command == 7:
+            self.shutdown = True
+            return True
+        if command == 61:  # GET_INPUT_MAX_USERS
+            C.cast(data, C.POINTER(U))[0] = 1
+            return True
+        if command in (10, 11, 18, 35):
+            return True
+        return False
+
+    def video(self, data, width, height, pitch):
+        assert data == C.c_void_p(-1).value, "Expected hardware video sentinel"
+        assert 0 < width <= self.egl.width and 0 < height <= self.egl.height
+        # A real frontend renders immediately after this callback. The core
+        # must release bindings before giving control back to us.
+        for parameter in (0x8B8D, 0x8894, 0x8895, 0x8069, 0x8CA6):
+            value = I(-1)
+            self.gl("glGetIntegerv", None, [U, C.POINTER(I)], parameter, C.byref(value))
+            assert value.value == 0, f"Core left GL binding 0x{parameter:x}={value.value} at video handoff"
+        self.submitted = (width, height)
+        self.video_count += 1
+
+    def audio(self, data, frames):
+        self.audio_frames += frames
+        self.nonzero_samples += sum(data[i] != 0 for i in range(frames * 2))
+        return frames
+
+    def audio_sample(self, left, right):
+        self.audio_frames += 1
+        self.nonzero_samples += int(left != 0) + int(right != 0)
+
+    def poll(self):
+        self.poll_count += 1
+
+    def input(self, port, device, index, button):
+        self.input_queries += 1
+        if port == 0 and device == 1:
+            return (self.input_mask if button == 256 else bool(self.input_mask & (1 << button)))
+        return 0
+
+    def framebuffer(self):
+        self.framebuffer_queries += 1
+        self.framebuffers.append(self.current_fbo)
+        return self.current_fbo
+
+    def gl(self, name, result, arguments, *values):
+        return self.egl.gl(name, result, *arguments)(*values)
+
+    def prepare_targets(self):
+        self.current_fbo = 0
+        self.targets = [0]
+        self.junk_buffer = U()
+        self.gl("glGenBuffers", None, [I, C.POINTER(U)], 1, C.byref(self.junk_buffer))
+        self.gl("glBindBuffer", None, [U, U], 0x8892, self.junk_buffer.value)
+        self.gl("glBufferData", None, [U, C.c_ssize_t, P, U], 0x8892, 64, None, 0x88E4)
+        if self.args.gles == 3:
+            self.junk_vao, self.junk_sampler = U(), U()
+            self.gl("glGenVertexArrays", None, [I, C.POINTER(U)], 1, C.byref(self.junk_vao))
+            self.gl("glGenSamplers", None, [I, C.POINTER(U)], 1, C.byref(self.junk_sampler))
+        for _ in range(2):
+            texture, framebuffer = U(), U()
+            self.gl("glGenTextures", None, [I, C.POINTER(U)], 1, C.byref(texture))
+            self.gl("glBindTexture", None, [U, U], 0x0DE1, texture.value)
+            for key in (0x2801, 0x2800):
+                self.gl("glTexParameteri", None, [U, U, I], 0x0DE1, key, 0x2600)
+            self.gl("glTexImage2D", None, [U, I, I, I, I, I, U, U, P],
+                    0x0DE1, 0, 0x1908, self.egl.width, self.egl.height, 0, 0x1908, 0x1401, None)
+            self.gl("glGenFramebuffers", None, [I, C.POINTER(U)], 1, C.byref(framebuffer))
+            self.gl("glBindFramebuffer", None, [U, U], 0x8D40, framebuffer.value)
+            self.gl("glFramebufferTexture2D", None, [U, U, U, U, I], 0x8D40, 0x8CE0, 0x0DE1, texture.value, 0)
+            assert self.gl("glCheckFramebufferStatus", U, [U], 0x8D40) == 0x8CD5
+            self.targets.append(framebuffer.value)
+        self.check()
+
+    def contaminate(self):
+        if self.args.gles == 3:
+            self.gl("glBindVertexArray", None, [U], self.junk_vao.value)
+            self.gl("glBindSampler", None, [U, U], 0, self.junk_sampler.value)
+            self.gl("glBindBuffer", None, [U, U], 0x88EC, self.junk_buffer.value)  # unpack PBO
+        self.gl("glBindBuffer", None, [U, U], 0x8892, self.junk_buffer.value)
+        self.gl("glBindBuffer", None, [U, U], 0x8893, self.junk_buffer.value)
+        for location in range(5):
+            self.gl("glDisableVertexAttribArray", None, [U], location)
+            self.gl("glVertexAttribPointer", None, [U, I, U, B, I, P], location, 2, 0x1406, False, 8, None)
+        self.gl("glBindFramebuffer", None, [U, U], 0x8D40, 0)
+        self.gl("glUseProgram", None, [U], 0)
+        self.gl("glActiveTexture", None, [U], 0x84C0)
+        self.gl("glBindTexture", None, [U, U], 0x0DE1, 0)
+        self.gl("glActiveTexture", None, [U], 0x84C1)
+        self.gl("glEnable", None, [U], 0x0C11)
+        self.gl("glScissor", None, [I, I, I, I], 0, 0, 0, 0)
+        self.gl("glColorMask", None, [B, B, B, B], False, False, False, False)
+        self.gl("glEnable", None, [U], 0x0B90)  # stencil test
+        self.gl("glEnable", None, [U], 0x0B71)  # depth test
+        self.gl("glDisable", None, [U], 0x0BE2)  # blending
+        self.gl("glPixelStorei", None, [U, I], 0x0CF5, 8)
+        if self.args.gles == 3:
+            self.gl("glPixelStorei", None, [U, I], 0x0CF2, 17)
+            self.gl("glEnable", None, [U], 0x8C89)  # rasterizer discard
+        self.check()
+
+    def check(self):
+        assert not self.errors, self.errors
+        assert not self.shutdown, f"Core requested shutdown: {self.messages}"
+        error = self.gl("glGetError", U, [])
+        assert error == 0, f"GL error 0x{error:04x}: {self.messages}"
+
+    def frame(self, contaminated=False):
+        self.current_fbo = self.targets[self.video_count % len(self.targets)]
+        if contaminated:
+            self.contaminate()
+        previous = self.video_count
+        self.core.retro_run()
+        self.check()
+        assert self.video_count == previous + 1, "Core did not submit exactly one video frame"
+
+    def pixels(self):
+        assert self.submitted
+        width, height = self.submitted
+        self.gl("glBindFramebuffer", None, [U, U], 0x8D40, self.current_fbo)
+        self.gl("glPixelStorei", None, [U, I], 0x0D05, 1)
+        data = (C.c_ubyte * (width * height * 4))()
+        self.gl("glReadPixels", None, [I, I, I, I, U, U, P], 0, 0, width, height, 0x1908, 0x1401, data)
+        self.check()
+        return bytes(data)
+
+    def capture(self, name):
+        pixels = self.pixels()
+        width, height = self.submitted
+        rows = [pixels[y*width*4:(y+1)*width*4] for y in reversed(range(height))]
+        rgb = bytes(channel for row in rows for i, channel in enumerate(row) if i % 4 != 3)
+        (self.output / f"{name}.ppm").write_bytes(f"P6\n{width} {height}\n255\n".encode() + rgb)
+        self.snapshots[name] = hashlib.sha256(pixels).hexdigest()
+        return pixels
+
+    def assert_fixture(self, pixels, sprite_x=16, green=False, resets=0):
+        width, height = self.submitted
+        assert (width, height) == (320, 180), "Host conformance geometry changed"
+        def sample(x, y):
+            offset = ((height - 1 - y) * width + x) * 4
+            return tuple(pixels[offset:offset+3])
+        sprite_color = (0, 255, 0) if green else (255, 0, 0)
+        assert sample(sprite_x + 2, 42) == sprite_color, "Missing NPOT sprite or lost gameplay color"
+        assert sample(sprite_x + 23, 79) == sprite_color, "NPOT sprite extent/sampling mismatch"
+        assert sample(105, 45) == (0, 255, 0), "Indexed mesh is missing"
+        assert sample(17 + 16 * resets, 121) == (0, 0, 255), "Graphics reset callback/state was not preserved"
+        assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
+
+    def run(self):
+        for _ in range(self.args.warmup):
+            self.frame()
+        before = self.capture("before")
+        assert any(before[i] for i in range(len(before)) if i % 4 != 3), "All-black RGB output"
+        if self.args.host_conformance:
+            self.assert_fixture(before)
+        for _ in range(6):
+            self.frame(contaminated=True)
+        stable = self.capture("contaminated")
+        if self.args.assert_input_change:
+            assert stable == before, "Fixture changes without input; input causality cannot be established"
+        self.input_mask = 1 << self.args.button
+        for _ in range(4):
+            self.frame(contaminated=True)
+        pressed = self.capture("pressed")
+        self.input_mask = 0
+        if self.args.assert_input_change:
+            assert pressed != stable, "RetroPad input did not change deterministic fixture output"
+        if self.args.host_conformance:
+            self.assert_fixture(pressed, green=True)
+            self.input_mask = 1 << 7  # RetroPad Right
+            for _ in range(3):
+                self.frame(contaminated=True)
+            moved = self.capture("moved")
+            self.assert_fixture(moved, sprite_x=19, green=True)
+            assert moved != pressed, "Directional input did not move the sprite"
+            self.input_mask = 0
+        for _ in range(3):
+            self.frame()
+        for resets, lost in enumerate((False, True), 1):
+            before_deletions = self.deletions
+            if not lost:
+                self.hw_destroy()
+                assert self.deletions > before_deletions, "Controlled destroy deleted no GPU resources"
+                callbacks = (self.video_count, self.audio_frames, self.poll_count)
+                self.core.retro_run()
+                self.check()
+                assert (self.video_count, self.audio_frames, self.poll_count) == callbacks, "Destroyed context continued submitting frames"
+            self.egl.recreate()
+            self.prepare_targets()
+            before_deletions = self.deletions
+            self.hw_reset()
+            self.check()
+            assert self.deletions == before_deletions, "Reset deleted resources from the lost context"
+            for _ in range(3):
+                self.frame(contaminated=True)
+            restored = self.capture("loss-reset" if lost else "controlled-reset")
+            if self.args.host_conformance:
+                self.assert_fixture(restored, sprite_x=19, green=True, resets=resets)
+        if self.args.host_conformance:
+            self.input_mask = 1 << 2  # RetroPad Select resizes fixture
+            self.frame()
+            self.input_mask = 0
+            assert self.geometry_updates[-1] == (400, 200)
+            before_deletions = self.deletions
+            self.core.retro_reset()
+            self.frame()
+            self.assert_fixture(self.capture("soft-reset"))
+            assert self.geometry_updates[-1] == (320, 180), "Soft reset did not restore frontend aspect/geometry"
+            assert self.deletions > before_deletions, "Soft reset leaked live GPU objects"
+            self.hw_destroy()
+            self.core.retro_reset()
+            callbacks = (self.video_count, self.audio_frames, self.poll_count)
+            self.core.retro_run()
+            self.check()
+            assert (self.video_count, self.audio_frames, self.poll_count) == callbacks
+            self.egl.recreate()
+            self.prepare_targets()
+            self.hw_reset()
+            self.frame()
+            self.assert_fixture(self.capture("soft-reset-after-loss"))
+        expected_audio = int(self.video_count * self.av.timing.sample_rate / self.av.timing.fps)
+        assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
+        assert self.poll_count == self.video_count, "Input was not polled once per frame"
+        assert self.input_queries > 0 and self.framebuffer_queries >= self.video_count
+        assert 0 in self.framebuffers and len(set(self.framebuffers)) >= 3
+        if self.args.require_audio:
+            assert self.nonzero_samples > 0, "No nonzero audio samples received"
+        self.hw_destroy()
+        self.core.retro_unload_game()
+        self.core.retro_deinit()
+        assert not self.errors, self.errors
+        report = dict(api="GLES" + str(self.args.gles), actual_version=self.version,
+                      core=str(Path(self.args.core).resolve()), frames=self.video_count,
+                      audio_frames=self.audio_frames, nonzero_audio_samples=self.nonzero_samples,
+                      input_polls=self.poll_count, input_queries=self.input_queries,
+                      input_response_asserted=self.args.assert_input_change,
+                      fixture_geometry_and_reset_asserted=self.args.host_conformance,
+                      framebuffer_queries=self.framebuffer_queries,
+                      framebuffer_ids=sorted(set(self.framebuffers)), captures=self.snapshots,
+                      controlled_reset=True, loss_without_destroy=True, messages=self.messages)
+        (self.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps(report, indent=2))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--core", required=True)
+    parser.add_argument("--content", required=True)
+    parser.add_argument("--gles", required=True, type=int, choices=(2, 3))
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--warmup", type=int, default=30)
+    parser.add_argument("--assert-input-change", action="store_true")
+    parser.add_argument("--button", type=int, choices=range(16), default=0, help="RetroPad button ID (default B=0)")
+    parser.add_argument("--require-audio", action="store_true")
+    parser.add_argument("--host-conformance", action="store_true", help="Assert known fixture geometry, held-button edges, movement, reset state and audio")
+    args = parser.parse_args()
+    if args.host_conformance:
+        args.assert_input_change = args.require_audio = True
+        assert args.button == 0, "Host conformance requires RetroPad B (button0)"
+    os.environ["MESA_GLES_VERSION_OVERRIDE"] = f"{args.gles}.0"
+    os.environ.setdefault("LIBGL_ALWAYS_SOFTWARE", "1")
+    mesa_vendor = Path("/usr/share/glvnd/egl_vendor.d/50_mesa.json")
+    if mesa_vendor.exists():
+        os.environ.setdefault("__EGL_VENDOR_LIBRARY_FILENAMES", str(mesa_vendor))
+    Frontend(args).run()
+
+
+if __name__ == "__main__":
+    main()

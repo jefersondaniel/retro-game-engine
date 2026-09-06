@@ -70,6 +70,7 @@ fn render_examples_readme(model: &WorkspaceModel) -> String {
     }
     out.push_str(native_usage());
     out.push_str(wasm_usage());
+    out.push_str(libretro_usage());
     out
 }
 
@@ -156,6 +157,12 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
             example.package
         ));
     }
+    if example.hosts.libretro {
+        out.push_str(&format!(
+            "cargo build -p {} --features libretro --lib\n",
+            example.package
+        ));
+    }
     if example.hosts.wasm {
         out.push_str(&format!(
             "cargo build --target wasm32-unknown-unknown -p {} --lib\nwasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/{}.wasm\npython3 -m http.server 3000 --bind 0.0.0.0 --directory .\n",
@@ -164,6 +171,12 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     out.push_str("```\n\n");
     out.push_str("For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.\n\n");
+    if example.hosts.libretro {
+        out.push_str(&format!(
+            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
+            example.crate_name
+        ));
+    }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(
         "- Missing `wasm_example.js`: run the wasm build and `wasm-bindgen` commands above.\n",
@@ -336,6 +349,22 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 Open `http://localhost:3000/examples/wasm/`.
 
 The shared shell imports generated `examples/wasm/target/wasm_example.js`, which is ignored build output. Serve the workspace root so root-relative asset paths such as `/examples/assets/...` resolve. Browser runtime diagnostics are written to the developer console.
+"#
+}
+
+fn libretro_usage() -> &'static str {
+    r#"
+## Libretro Cores
+
+Build a libretro-capable example from its shared game library:
+
+```bash
+cargo build -p clear-color --features libretro --lib
+```
+
+Load the generated core with an `.rge` marker at the workspace root so example
+asset paths resolve. Follow [Libretro packaging](./libretro/README.md) for
+RetroArch launch commands, Flatpak access, controls and architecture requirements.
 "#
 }
 

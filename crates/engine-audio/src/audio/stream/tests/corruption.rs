@@ -11,7 +11,7 @@ use engine_core::{BackendSoundId, PlayParams, SoundPayload, StreamedAudioSource}
 
 use super::super::{MixFormat, StreamWorkerReaper, StreamedSound};
 use super::retirement;
-use crate::desktop::audio::output::NativeAudioDiagnosticsRecorder;
+use crate::diagnostics::StreamDiagnosticsRecorder;
 
 #[test]
 fn streamed_corruption_surfaces_as_worker_diagnostic() {
@@ -42,7 +42,7 @@ fn streamed_corruption_surfaces_as_worker_diagnostic() {
 }
 
 fn decode_stream(bytes: Arc<[u8]>) -> (Option<String>, u64) {
-    let diagnostics = NativeAudioDiagnosticsRecorder::default();
+    let diagnostics = StreamDiagnosticsRecorder::default();
     let reader = diagnostics.reader();
     let sound = StreamedSound::mp3(bytes, diagnostics);
     let mut playback = sound

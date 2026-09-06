@@ -1,9 +1,9 @@
-//! Native OpenGL dynamic vertex/index buffer actions.
+//! Shared OpenGL/GLES dynamic vertex/index buffer actions.
 
 use engine_gl::{AppliedBufferActionPrefix, BufferAction, BufferKind, BufferUploadPlan};
 use glow::HasContext;
 
-pub(super) struct NativeGlBuffers {
+pub(super) struct GlBuffers {
     vertex: glow::NativeBuffer,
     index: glow::NativeBuffer,
     diagnostics: BufferDiagnostics,
@@ -16,7 +16,7 @@ pub(super) struct BufferDiagnostics {
     pub(super) buffer_sub_data_bytes: u64,
 }
 
-impl NativeGlBuffers {
+impl GlBuffers {
     pub(super) fn new(gl: &glow::Context) -> anyhow::Result<Self> {
         unsafe {
             let vertex = gl.create_buffer().map_err(anyhow::Error::msg)?;

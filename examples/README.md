@@ -53,3 +53,15 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 Open `http://localhost:3000/examples/wasm/`.
 
 The shared shell imports generated `examples/wasm/target/wasm_example.js`, which is ignored build output. Serve the workspace root so root-relative asset paths such as `/examples/assets/...` resolve. Browser runtime diagnostics are written to the developer console.
+
+## Libretro Cores
+
+Build a libretro-capable example from its shared game library:
+
+```bash
+cargo build -p clear-color --features libretro --lib
+```
+
+Load the generated core with an `.rge` marker at the workspace root so example
+asset paths resolve. Follow [Libretro packaging](./libretro/README.md) for
+RetroArch launch commands, Flatpak access, controls and architecture requirements.

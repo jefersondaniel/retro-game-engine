@@ -441,9 +441,9 @@ rg -n "platform-scene = \\{ path = \"../../examples/platform-scene\" \\}" crates
 rg -n "shared platform-scene example" crates/engine-native/examples/shared_platform_scene_smoke.rs
 rg -n "NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE" crates/engine-native/examples/shared_platform_scene_smoke.rs
 rg -n "platform_scene::PlatformScene" crates/engine-native/examples/shared_platform_scene_smoke.rs
-rg -n "shared_platform_scene_audio_controls_reach_native_fake_output" crates/engine-native/src/desktop/audio/mod.rs scripts/smoke_native_desktop.sh
+rg -n "shared_platform_scene_audio_controls_reach_software_mixed_samples" crates/engine-audio/src/audio/tests.rs scripts/smoke_native_desktop.sh
 rg -n "audio:shared-platform-scene-controls" scripts/smoke_native_desktop.sh scripts/verify_production_desktop.sh
-rg -n "shared platform-scene controls reach native fake output" scripts/smoke_native_desktop.sh
+rg -n "shared platform-scene controls reach the native shared mixer" scripts/smoke_native_desktop.sh
 '
 
 run_source_check \
@@ -478,7 +478,15 @@ rg -n "pub\\(crate\\) fn run<G: Game>\\(\\) -> anyhow::Result<\\(\\)>" crates/en
 rg -n "run_with_options::<G>\\(RuntimeOptions::default\\(\\)\\)" crates/engine-native/src/desktop/runtime.rs
 rg -n "#\\[default\\]" crates/engine-native/src/desktop/runtime.rs
 rg -n "RealDevice" crates/engine-native/src/desktop/runtime.rs
-rg -n "NativeAudioBackend::new\\(audio_config\\)" crates/engine-native/src/desktop/runtime.rs
+rg -n "SoftwareAudioBackend::new\\(audio_config\\)" crates/engine-native/src/desktop/runtime.rs
+rg -n "NativeAudioOutput::new" crates/engine-native/src/desktop/runtime.rs
+rg -n -F "output.push_samples(&self.audio_output_buffer)" crates/engine-native/src/desktop/runtime.rs
+rg -n "output_reader_aggregates_device_and_decoder_failures" crates/engine-native/src/desktop/audio/output.rs
+rg -n "oversized_fill_preserves_stereo_continuity_without_scratch_growth" crates/engine-audio/src/audio/mix_output_tests.rs
+if rg -n "^(cpal|ringbuf|gilrs|winit|glutin)" crates/engine-audio/Cargo.toml; then
+    echo "shared mixer depends on device or window transport" >&2
+    exit 1
+fi
 rg -n "diagnostics_reader\\(\\)" crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/runtime.rs
 rg -n "NativeAudioDiagnosticsReader" crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/runtime.rs
 rg -n "audio_output_diagnostic_reports" crates/engine-native/src/desktop/runtime.rs
@@ -524,7 +532,7 @@ rg -n "native audio failed to start output stream" crates/engine-native/src/desk
 rg -n "audio_backend_startup_classification_only_marks_device_output_unavailable" crates/engine-native/src/desktop/smoke.rs
 rg -n "native audio decode worker failed to start" crates/engine-native/src/desktop/smoke.rs
 rg -n "output ring requires" crates/engine-native/src/desktop/smoke.rs
-rg -n "NativeAudioBackend" spec/references/game-engine-guide.md
+rg -n "SoftwareAudioBackend" spec/references/game-engine-guide.md
 rg -n "cpal" spec/references/game-engine-guide.md
 rg -n "do not fall back to silent playback" spec/references/game-engine-guide.md
 if rg -n "Native, mobile, and libretro software-mixer backends remain future|current implemented audible backend is wasm|future native / libretro / mobile|native / libretro / mobile.*future work|future software-mixer backends only|future software mixers only|native backends\\)" spec/references/game-engine-guide.md; then
@@ -554,38 +562,38 @@ run_source_check \
     "$log_dir/source_native_worker_startup_errors.log" \
     '
 set -euo pipefail
-if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/desktop --glob "!**/tests/**"; then
+if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/desktop crates/engine-audio/src --glob "!**/tests/**"; then
     echo "bare thread::spawn found in native desktop runtime; use ThreadBuilder and propagate startup errors" >&2
     exit 1
 fi
 rg -n "pub\\(super\\) fn join_worker_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-native/src/desktop/diagnostics.rs
 rg -n "native worker .* panicked during shutdown" crates/engine-native/src/desktop/diagnostics.rs
 rg -n "worker_join_warning_names_worker_and_panic_payload" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/desktop/loader.rs crates/engine-native/src/desktop/audio/stream/worker.rs
-rg -n "join_worker_with_warning\\(handle\\)" crates/engine-native/src/desktop/audio/decoder.rs
-if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/desktop; then
+rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/desktop/loader.rs crates/engine-audio/src/audio/stream/worker.rs
+rg -n "join_worker_with_warning\\(handle\\)" crates/engine-audio/src/audio/decoder.rs
+if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/desktop crates/engine-audio/src; then
     echo "native worker join failure is ignored" >&2
     exit 1
 fi
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/loader.rs
 rg -n "engine-native-load-worker-" crates/engine-native/src/desktop/loader.rs
 rg -n "native asset load worker .* failed to start" crates/engine-native/src/desktop/loader.rs
-rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/audio/decoder.rs
-rg -n "engine-native-audio-decode-worker" crates/engine-native/src/desktop/audio/decoder.rs
-rg -n "native audio decode worker failed to start" crates/engine-native/src/desktop/audio/decoder.rs
-rg -n "worker_shutdown_cancels_active_decode_and_joins" crates/engine-native/src/desktop/audio/decoder.rs
-if rg -n "let _ = completion_tx\\.send" crates/engine-native/src/desktop/audio/decoder.rs; then
+rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/decoder.rs
+rg -n "engine-audio-audio-decode-worker" crates/engine-audio/src/audio/decoder.rs
+rg -n "software audio decode worker failed to start" crates/engine-audio/src/audio/decoder.rs
+rg -n "worker_shutdown_cancels_active_decode_and_joins" crates/engine-audio/src/audio/decoder.rs
+if rg -n "let _ = completion_tx\\.send" crates/engine-audio/src/audio/decoder.rs; then
     echo "native audio decode worker ignores disconnected completion receiver" >&2
     exit 1
 fi
-rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/audio/stream/worker.rs
-rg -n "engine-native-audio-mp3-stream-worker" crates/engine-native/src/desktop/audio/stream/worker.rs
-rg -n "native streamed MP3 worker failed to start" crates/engine-native/src/desktop/audio/stream/worker.rs
-if rg -n "let _ = sender\\.send\\(StreamMessage::Error" crates/engine-native/src/desktop/audio/stream/worker.rs; then
+rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/stream/worker.rs
+rg -n "engine-audio-audio-mp3-stream-worker" crates/engine-audio/src/audio/stream/worker.rs
+rg -n "software streamed MP3 worker failed to start" crates/engine-audio/src/audio/stream/worker.rs
+if rg -n "let _ = sender\\.send\\(StreamMessage::Error" crates/engine-audio/src/audio/stream/worker.rs; then
     echo "native streamed MP3 worker ignores disconnected error receiver" >&2
     exit 1
 fi
-if rg -n "let _ = mix_format" crates/engine-native/src/desktop/audio/mixer.rs; then
+if rg -n "let _ = mix_format" crates/engine-audio/src/audio/mixer.rs; then
     echo "native resident audio playback constructor ignores mix format" >&2
     exit 1
 fi
@@ -598,15 +606,16 @@ run_source_check \
     '
 set -euo pipefail
 rg -n "impl Drop for NativeGl" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "textures\\.delete_all_with_current_context\\(&self\\.gl\\)" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "buffers\\.delete_with_current_context\\(&self\\.gl\\)" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "program\\.delete_with_current_context\\(&self\\.gl\\)" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "fn delete_with_current_context\\(&mut self, gl: &glow::Context\\)" crates/engine-native/src/desktop/gl/buffers.rs
-rg -n "gl\\.delete_buffer\\(self\\.vertex\\)" crates/engine-native/src/desktop/gl/buffers.rs
-rg -n "gl\\.delete_buffer\\(self\\.index\\)" crates/engine-native/src/desktop/gl/buffers.rs
-rg -n "fn delete_with_current_context\\(&mut self, gl: &glow::Context\\)" crates/engine-native/src/desktop/gl/shader.rs
-rg -n "gl\\.delete_program\\(self\\.program\\)" crates/engine-native/src/desktop/gl/shader.rs
-rg -n "gl\\.delete_program\\(program\\)" crates/engine-native/src/desktop/gl/shader.rs
+rg -n -F "renderer.delete_with_current_context()" crates/engine-native/src/desktop/gl/mod.rs
+rg -n "textures\\.delete_all_with_current_context\\(&self\\.gl\\)" crates/engine-glow/src/lib.rs
+rg -n "buffers\\.delete_with_current_context\\(&self\\.gl\\)" crates/engine-glow/src/lib.rs
+rg -n "program\\.delete_with_current_context\\(&self\\.gl\\)" crates/engine-glow/src/lib.rs
+rg -n "fn delete_with_current_context\\(&mut self, gl: &glow::Context\\)" crates/engine-glow/src/buffers.rs
+rg -n "gl\\.delete_buffer\\(self\\.vertex\\)" crates/engine-glow/src/buffers.rs
+rg -n "gl\\.delete_buffer\\(self\\.index\\)" crates/engine-glow/src/buffers.rs
+rg -n "fn delete_with_current_context\\(&mut self, gl: &glow::Context\\)" crates/engine-glow/src/shader.rs
+rg -n "gl\\.delete_program\\(self\\.program\\)" crates/engine-glow/src/shader.rs
+rg -n "gl\\.delete_program\\(program\\)" crates/engine-glow/src/shader.rs
 '
 
 run_source_check \
@@ -689,14 +698,14 @@ rg -n "fn capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/en
 rg -n "fn capture_rgb8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-native/src/desktop/smoke.rs
 rg -n "checked_capture_byte_len" crates/engine-native/src/desktop/smoke.rs
 rg -n "pub\\(crate\\) fn capture_rgba8\\(&self, size: UVec2\\) -> anyhow::Result<Vec<u8>>" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "fn checked_capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "native OpenGL capture read_pixels failed" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "flip_rgba8_rows_to_top_left_origin\\(&mut pixels, size\\)\\?" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "fn flip_rgba8_rows_to_top_left_origin\\(pixels: &mut \\[u8\\], size: UVec2\\) -> anyhow::Result<\\(\\)>" crates/engine-native/src/desktop/gl/mod.rs
+rg -n "fn checked_capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-glow/src/capture.rs
+rg -n "OpenGL capture read_pixels" crates/engine-glow/src/capture.rs
+rg -n "flip_rgba8_rows_to_top_left_origin\\(&mut pixels, size\\)\\?" crates/engine-glow/src/capture.rs
+rg -n "fn flip_rgba8_rows_to_top_left_origin\\(pixels: &mut \\[u8\\], size: UVec2\\) -> anyhow::Result<\\(\\)>" crates/engine-glow/src/capture.rs
 rg -n "native frame \\{\\} OpenGL capture failed" crates/engine-native/src/desktop/runtime.rs
 rg -n "capture_byte_lengths_are_checked" crates/engine-native/src/desktop/smoke.rs
-rg -n "capture_rgba8_byte_length_is_checked" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "capture_rgba8_rows_are_flipped_to_top_left_origin" crates/engine-native/src/desktop/gl/mod.rs
+rg -n "capture_rgba8_byte_length_is_checked" crates/engine-glow/src/capture.rs
+rg -n "capture_rgba8_rows_are_flipped_to_top_left_origin" crates/engine-glow/src/capture.rs
 rg -n "capture_validates_exact_rgba8_length" crates/engine-native/src/desktop/smoke.rs
 rg -n "capture\\.validate_rgba8_len\\(\\)" crates/engine-native/src/desktop/smoke.rs
 rg -n "capture\\.validate_rgba8_len\\(\\)\\?" crates/engine-native/examples/clear_color_smoke.rs
@@ -710,8 +719,8 @@ run_source_check \
 set -euo pipefail
 rg -n "let physical_output_size = self\\.windowed\\.physical_size\\(\\)" crates/engine-native/src/desktop/runtime.rs
 rg -n "render\\(&mut self\\.renderer, physical_output_size\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "let fit = viewport\\.fit_to_physical_output\\(physical_output_size\\)" crates/engine-native/src/desktop/gl/mod.rs
-rg -n "RendererOutputContext::from_projection_fit\\(fit\\)" crates/engine-native/src/desktop/gl/mod.rs
+rg -n "let fit = viewport\\.fit_to_physical_output\\(physical_output_size\\)" crates/engine-glow/src/lib.rs
+rg -n "RendererOutputContext::from_projection_fit\\(fit\\)" crates/engine-glow/src/lib.rs
 rg -n "output_context\\.ttf_raster_scale" crates/engine-core/src/renderer/extract/primitives.rs
 rg -n "output_context\\.snap_quad_origin" crates/engine-core/src/text/render.rs
 rg -n "Native desktop derives the same .* current window drawable size" spec/references/game-engine-guide.md
@@ -724,14 +733,14 @@ fi
 
 run_source_check \
     "source:backlog-desktop-scope-alignment" \
-    "backlog treats native desktop runtime/audio/controller/output-scale as consumed by current desktop plans while keeping mobile/libretro open" \
+    "backlog treats native desktop runtime/audio/controller/output-scale as consumed by current desktop plans while keeping mobile and unverified frontend/device coverage explicit" \
     "$log_dir/source_backlog_desktop_scope_alignment.log" \
     '
 set -euo pipefail
 rg -n "### Mobile and Libretro Runtime Host Implementations" spec/backlog.md
 rg -n "native desktop rendering, loading, lifecycle, audio, controller input, diagnostics, and production-verifier coverage are now owned by plans .*0028.*, .*0029.*, and .*0030" spec/backlog.md
 rg -n "Plans .*0028.*, .*0029.*, and .*0030.*consume native desktop visible runtime, audible output, and controller coverage" spec/backlog.md
-rg -n "hardware-backed desktop display/audio proof" spec/backlog.md
+rg -n "hardware-backed desktop evidence" spec/backlog.md
 rg -n "native desktop output-scale routing consumed by 0026\\.02, 0026\\.03, and 0028" spec/backlog.md
 rg -n "plan .*0028.* routes native desktop drawable size through .*ProjectionFit.* renderer output context" spec/backlog.md
 rg -n "native desktop audible output for PCM, resident WAV/OGG, and memory-bounded streamed MP3 byte sources" spec/backlog.md

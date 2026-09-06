@@ -2,6 +2,8 @@
 members = [
     "crates/engine-core",
     "crates/engine-gl",
+    "crates/engine-glow",
+    "crates/engine-audio",
     "crates/engine",
     "crates/engine-wasm",
     "crates/engine-native",
@@ -11,6 +13,7 @@ members = [
     "examples/blend-clip",
     "examples/bitmap-font-mugen",
     "examples/clear-color",
+    "examples/host-conformance",
     "examples/custom-loader-atlas",
     "examples/mesh-basics",
     "examples/logical-viewport",
@@ -35,6 +38,8 @@ version = "0.1.0"
 anyhow = "1.0"
 engine-core = { path = "crates/engine-core" }
 engine-gl = { path = "crates/engine-gl" }
+engine-glow = { path = "crates/engine-glow" }
+engine-audio = { path = "crates/engine-audio" }
 fontdue = "0.9"
 glam = { version = "0.30", default-features = false, features = ["std", "scalar-math"] }
 glow = "0.17"

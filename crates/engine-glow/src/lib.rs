@@ -1,0 +1,353 @@
+//! Driver execution shared by native and libretro OpenGL-family hosts.
+//!
+//! `GlowRenderer` owns GPU names, upload/residency bookkeeping and retained
+//! frame scratch. Window/context creation and presentation belong to callers;
+//! pure rendering plans belong to `engine-gl`. All driver entry points require
+//! the creating context to be current on this thread. Dropping this value makes
+//! no GL calls: explicitly destroy it while current, or abandon it after loss.
+#![cfg(not(target_arch = "wasm32"))]
+
+use engine_core::{
+    host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
+    RenderStats, Renderer, RendererBackendCaps, UVec2,
+};
+use engine_gl::{
+    BatchScratch, BufferCapacityState, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
+    GlFrameTarget, GlLimits, GlLogicalResolution, LibretroGlContext, ScissorOrigin,
+    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    TextureResidencyScratch,
+};
+use glow::HasContext;
+
+mod buffers;
+mod capture;
+mod context;
+mod shader;
+mod state;
+mod submission;
+mod textures;
+mod upload;
+
+use buffers::GlBuffers;
+use shader::StandardProgram;
+use state::GlState;
+use textures::GlTextures;
+
+pub use context::ContextOwnership;
+use context::DriverContext;
+use submission::{map_render_stats, submit_commands};
+
+pub struct GlowRenderer {
+    gl: glow::Context,
+    program: StandardProgram,
+    buffers: GlBuffers,
+    state: GlState,
+    textures: GlTextures,
+    primitive_scratch: RenderPrimitiveScratch,
+    batch_planner: engine_gl::BatchPlanner,
+    batch_scratch: BatchScratch,
+    submission_planner: SubmissionPlanner,
+    submission_scratch: SubmissionScratch,
+    buffer_capacity: BufferCapacityState,
+    texture_residency: TextureResidency,
+    texture_policy: TextureResidencyPolicy,
+    texture_scratch: TextureResidencyScratch,
+    next_drawable_frame: u64,
+    diagnostics: GlDiagnostics,
+    driver: DriverContext,
+    _thread_affinity: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GlDiagnostics {
+    pub draw_calls: u32,
+    pub render_batches: u32,
+    pub texture_uploads: u32,
+    pub texture_upload_bytes: u64,
+    pub buffer_data_calls: u32,
+    pub buffer_sub_data_calls: u32,
+    pub buffer_sub_data_bytes: u64,
+    pub texture_binds: u32,
+    pub sampler_changes: u32,
+    pub state_commands: u32,
+    pub effective_state_changes: u32,
+    pub attribute_pointer_applications: u32,
+}
+
+impl GlowRenderer {
+    /// Create GPU objects for a current, validated desktop GL/GLES context.
+    ///
+    /// `max_output_size` is the host's advertised maximum drawable geometry.
+    /// Pass `UVec2::splat(u32::MAX)` when the host has no additional limit.
+    ///
+    /// # Safety
+    /// `gl` must resolve functions from the current context on this thread.
+    /// The caller must keep that context current for every unsafe method below.
+    pub unsafe fn new(
+        gl: glow::Context,
+        context: LibretroGlContext,
+        ownership: ContextOwnership,
+        max_output_size: UVec2,
+    ) -> anyhow::Result<Self> {
+        let driver = DriverContext::new(&gl, context, ownership, max_output_size)?;
+        let capabilities = GlCapabilities::libretro(context, GlLimits::baseline_2d());
+        let mut program = StandardProgram::new(&gl, driver.dialect())?;
+        let mut buffers = match GlBuffers::new(&gl) {
+            Ok(buffers) => buffers,
+            Err(error) => {
+                program.delete_with_current_context(&gl);
+                return Err(error);
+            }
+        };
+        let batch_planner = match engine_gl::BatchPlanner::new(capabilities) {
+            Ok(batch_planner) => batch_planner,
+            Err(error) => {
+                buffers.delete_with_current_context(&gl);
+                program.delete_with_current_context(&gl);
+                return Err(error);
+            }
+        };
+        unsafe {
+            gl.use_program(Some(program.program()));
+            gl.disable(glow::SCISSOR_TEST);
+        }
+        Ok(Self {
+            gl,
+            program,
+            buffers,
+            state: GlState::default(),
+            textures: GlTextures::default(),
+            primitive_scratch: RenderPrimitiveScratch::new(),
+            batch_planner,
+            batch_scratch: BatchScratch::new(),
+            submission_planner: SubmissionPlanner::new(),
+            submission_scratch: SubmissionScratch::new(),
+            buffer_capacity: BufferCapacityState::new(),
+            texture_residency: TextureResidency::new(),
+            texture_policy: TextureResidencyPolicy::default(),
+            texture_scratch: TextureResidencyScratch::new(),
+            next_drawable_frame: 0,
+            diagnostics: GlDiagnostics::default(),
+            driver,
+            _thread_affinity: std::marker::PhantomData,
+        })
+    }
+
+    pub fn backend_caps(&self) -> RendererBackendCaps {
+        self.driver.backend_caps()
+    }
+
+    /// Submit a frame; shared contexts require the frontend's current FBO.
+    /// Framebuffer zero is valid. `None` preserves an exclusive host's drawable.
+    ///
+    /// # Safety
+    /// The context supplied to `new` must be alive and current on this thread.
+    /// A supplied framebuffer must belong to that context and fit the output.
+    pub unsafe fn render(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+        framebuffer: Option<u32>,
+    ) -> anyhow::Result<RenderStats> {
+        // Unavailable surfaces do not enter the driver, acquire framebuffer
+        // handles, or age texture residency. Still release per-frame scratch.
+        if physical_output_size.x == 0 || physical_output_size.y == 0 {
+            let result = self.render_inner(renderer, physical_output_size);
+            self.clear_frame_scratch();
+            return result;
+        }
+        self.driver
+            .validate_frame(physical_output_size, framebuffer)?;
+        if self.driver.is_shared() {
+            self.state.invalidate();
+            self.textures.invalidate_binding();
+            self.program.invalidate_attribute_cache();
+        }
+        self.driver.begin_frame(&self.gl, framebuffer);
+        let result = self.render_inner(renderer, physical_output_size);
+        // Libretro's video callback resumes the frontend renderer in this same
+        // context. Release our bindings on success and on fallible upload paths.
+        if self.driver.is_shared() {
+            self.program.unbind_attributes(&self.gl);
+            self.driver.finish_frame(&self.gl);
+        }
+        self.clear_frame_scratch();
+        result
+    }
+
+    fn render_inner(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        self.reset_frame_diagnostics();
+        let viewport = renderer.viewport();
+        let fit = viewport.fit_to_physical_output(physical_output_size);
+        let Some(frame_target) = GlFrameTarget::drawable(
+            fit,
+            GlLogicalResolution::from_uvec2(viewport.size),
+            if self.driver.is_shared() {
+                FramebufferIntent::FrontendCurrentDrawable
+            } else {
+                FramebufferIntent::UseCurrentDrawable
+            },
+            ScissorOrigin::UpperLeft,
+        ) else {
+            self.submission_planner
+                .skip_surface_unavailable(&mut self.submission_scratch);
+            self.texture_residency
+                .skip_surface_unavailable(&mut self.texture_scratch);
+            return Ok(RenderStats::default());
+        };
+
+        extract_render_primitives_into(
+            renderer,
+            RendererOutputContext::from_projection_fit(fit),
+            &mut self.primitive_scratch,
+        );
+        let batch_frame = self
+            .batch_planner
+            .build_frame_into(self.primitive_scratch.as_slice(), &mut self.batch_scratch)?;
+        let batch_stats = batch_frame.stats();
+        self.diagnostics.render_batches = batch_stats.batches;
+
+        let submission_plan = self.submission_planner.plan_frame_into(
+            frame_target,
+            renderer.clear_color().into(),
+            batch_frame,
+            &self.buffer_capacity,
+            &mut self.submission_scratch,
+        )?;
+        let buffer_plan = submission_plan.buffer_upload_plan();
+        let drawable_frame = DrawableFrameIndex::new(self.next_drawable_frame);
+        let texture_plan = self
+            .texture_residency
+            .plan_submission_drawable_batches_into(
+                drawable_frame,
+                batch_frame.batches(),
+                submission_plan.drawable_batches(),
+                &self.texture_policy,
+                &mut self.texture_scratch,
+            )?;
+
+        let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
+            &self.gl,
+            &buffer_plan,
+            batch_frame.vertices(),
+            batch_frame.indices(),
+        );
+        self.buffer_capacity
+            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
+        buffer_result?;
+        self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
+        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
+        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
+        let public_buffer_uploads = applied_buffer_actions.get() as u32;
+
+        self.program
+            .bind_for_frame(&self.gl, frame_target.logical_resolution().as_uvec2());
+        self.buffers.bind_for_draw(&self.gl);
+        let outcome = submit_commands(
+            &self.gl,
+            &mut self.program,
+            &mut self.state,
+            &mut self.textures,
+            submission_plan.commands(),
+            texture_plan.actions(),
+            batch_frame,
+        );
+
+        let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
+        drop(texture_plan);
+        self.texture_residency
+            .commit_applied_texture_actions(&self.texture_scratch, applied_texture_actions);
+        if outcome.full_frame_applied {
+            self.texture_residency
+                .commit_planned_frame(&self.texture_scratch);
+            self.next_drawable_frame = self.next_drawable_frame.saturating_add(1);
+        }
+        self.texture_residency
+            .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        if let Some(error) = outcome.error {
+            return Err(error);
+        }
+
+        self.diagnostics.draw_calls = outcome.draw_calls;
+        self.diagnostics.texture_uploads = outcome.texture_uploads;
+        self.diagnostics.texture_upload_bytes = outcome.texture_upload_bytes;
+        self.diagnostics.texture_binds = outcome.texture_binds;
+        self.diagnostics.sampler_changes = outcome.sampler_changes;
+        self.diagnostics.state_commands = submission_plan.stats().state_commands;
+        self.diagnostics.effective_state_changes = self.state.effective_change_count();
+        self.diagnostics.attribute_pointer_applications = self.program.attribute_applications();
+
+        Ok(map_render_stats(
+            batch_stats,
+            &outcome,
+            public_buffer_uploads,
+        ))
+    }
+
+    /// Read the current framebuffer into top-left-origin RGBA8 pixels.
+    ///
+    /// # Safety
+    /// The creating context and requested readable framebuffer must be current.
+    pub unsafe fn capture_rgba8(&self, size: UVec2) -> anyhow::Result<Vec<u8>> {
+        capture::capture_rgba8(&self.gl, size)
+    }
+
+    /// Clear caches for a diagnostic reset in the same live context.
+    /// This does not handle actual context loss; recreate the executor for that.
+    ///
+    /// # Safety
+    /// The creating context must be alive and current on this thread.
+    pub unsafe fn reset_cached_gpu_state(&mut self) {
+        self.textures.delete_all_with_current_context(&self.gl);
+        self.texture_residency
+            .forget_all_after_context_loss(&mut self.texture_scratch);
+        self.buffer_capacity.forget_after_context_loss();
+        self.buffers.forget_after_context_loss();
+        self.state.invalidate();
+        self.program.invalidate_attribute_cache();
+        self.clear_frame_scratch();
+    }
+
+    pub fn diagnostics(&self) -> GlDiagnostics {
+        self.diagnostics
+    }
+
+    fn clear_frame_scratch(&mut self) {
+        self.texture_scratch.clear();
+        self.submission_scratch.clear();
+        self.batch_scratch.clear();
+        self.primitive_scratch.clear();
+    }
+
+    fn reset_frame_diagnostics(&mut self) {
+        self.buffers.reset_frame_diagnostics();
+        self.textures.reset_frame_diagnostics();
+        self.state.reset_frame_diagnostics();
+        self.program.reset_frame_diagnostics();
+        self.diagnostics = GlDiagnostics::default();
+    }
+}
+
+impl GlowRenderer {
+    /// Delete GPU objects before the frontend destroys the context.
+    ///
+    /// # Safety
+    /// The creating context must be alive and current on this thread.
+    pub unsafe fn delete_with_current_context(mut self) {
+        self.textures.delete_all_with_current_context(&self.gl);
+        self.buffers.delete_with_current_context(&self.gl);
+        self.program.delete_with_current_context(&self.gl);
+    }
+
+    /// Forget invalid GPU names after context loss, without any driver calls.
+    pub fn abandon_after_context_loss(self) {
+        drop(self);
+    }
+}
+
+#[cfg(test)]
+mod lifecycle_tests;

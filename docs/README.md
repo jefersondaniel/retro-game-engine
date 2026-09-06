@@ -54,8 +54,9 @@ zola --root docs build
 cargo run -p docs-generator -- reference-stage
 ```
 
-Extraction covers native, wasm, libretro and Android configurations; mobile and
-libretro remain API/compile evidence. Its ignored cache compares exact source,
+Extraction covers native, wasm, libretro and Android configurations. This
+compiler pass establishes API compatibility; libretro frontend runtime evidence
+is recorded separately, and mobile remains a compile seam. Its ignored cache compares exact source,
 manifest, lockfile, toolchain and configuration inputs; prose-only changes reuse
 the compiler output. A stale cache reports the extraction command rather than
 publishing outdated signatures. Stable remains the ordinary engine/tool compiler.
@@ -72,3 +73,12 @@ Reference Markdown is limited to 512 KiB per construct and 256 KiB for the index
 rendered reference pages are limited to 2 MiB. Standard/blanket trait listings
 are collapsed after game operations. The generator fails oversized output with
 the affected path; do not hide API members to fit a budget.
+
+## Libretro authoring pages
+
+`content/tutorials/create-a-libretro-core.md` teaches the shared-game cdylib
+packaging workflow. `content/advanced/libretro.md` documents content roots,
+context compatibility, lifecycle, input/audio and ARM build requirements. Keep
+these aligned with `examples/libretro/README.md`; generated example support
+metadata is maintained through the ordinary generator workflow. Runtime reports
+must distinguish actual frontend/context evidence from cross-target checks.

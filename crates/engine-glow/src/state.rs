@@ -1,4 +1,4 @@
-//! Native OpenGL adapter for shared semantic state commands.
+//! Shared OpenGL/GLES adapter for shared semantic state commands.
 
 use engine_gl::{
     BlendCommand, BlendEquation, BlendFactor, ClearCommand, FramebufferIntent, RepeatCommand,
@@ -9,7 +9,7 @@ use glow::HasContext;
 use super::shader::StandardUniforms;
 
 #[derive(Debug, Default)]
-pub(super) struct NativeGlState {
+pub(super) struct GlState {
     blend: Option<BlendCommand>,
     scissor: Option<ScissorCommand>,
     viewport: Option<engine_gl::GlViewport>,
@@ -18,7 +18,7 @@ pub(super) struct NativeGlState {
     effective_changes: u32,
 }
 
-impl NativeGlState {
+impl GlState {
     pub(super) fn apply(
         &mut self,
         gl: &glow::Context,
@@ -141,12 +141,10 @@ impl NativeGlState {
 }
 
 fn apply_framebuffer_intent(intent: FramebufferIntent) -> anyhow::Result<()> {
-    match intent {
-        FramebufferIntent::UseCurrentDrawable | FramebufferIntent::DefaultDrawableSurface => Ok(()),
-        FramebufferIntent::FrontendCurrentDrawable => {
-            anyhow::bail!("libretro frontend drawable intent is not valid for native desktop")
-        }
-    }
+    // The host/executor binds the concrete framebuffer before plan execution.
+    // The pure command only records intent and never owns a driver handle.
+    let _ = intent;
+    Ok(())
 }
 
 fn apply_clear(gl: &glow::Context, _command: ClearCommand) {

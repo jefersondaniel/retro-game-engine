@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::allocation_counter::count_allocations;
-use ringbuf::traits::Consumer;
 
 #[test]
 fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow::Result<()> {
@@ -13,7 +12,7 @@ fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow
         sample_rate: 100,
         channels: 2,
     };
-    let (mut backend, mut consumer) = NativeAudioBackend::new_for_test(config, 2048);
+    let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
     let samples: Vec<i16> = (0..7)
         .flat_map(|frame| [10 + frame * 100, -10 - frame * 100])
         .collect();
@@ -29,9 +28,6 @@ fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow
     // Advance by three source frames before the measured multi-chunk call.
     let mut warm = [0; 6];
     backend.fill(&mut warm);
-    let mut drained_warm = [0; 6];
-    assert_eq!(consumer.pop_slice(&mut drained_warm), warm.len());
-    assert_eq!(drained_warm, warm);
 
     let capacity = backend.mix_scratch.capacity();
     let scratch_len = backend.mix_scratch.len();
@@ -47,8 +43,5 @@ fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow
             "sample {index}"
         );
     }
-    let mut drained = vec![0; output.len()];
-    assert_eq!(consumer.pop_slice(&mut drained), output.len());
-    assert_eq!(drained, output);
     Ok(())
 }

@@ -23,4 +23,4 @@ category = "Basics"
 wasm = true
 native = true
 mobile = false   # The mobile host runner is compile-only in plan 0021.
-libretro = false # The libretro host runner is compile-only in plan 0021.
+libretro = true

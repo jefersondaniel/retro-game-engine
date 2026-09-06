@@ -24,4 +24,4 @@ public_docs = false # Format-specific compatibility example; generic docs teach 
 wasm = true
 native = true
 mobile = false   # The mobile host runner is compile-only for this font-format slice.
-libretro = false # The libretro host runner is compile-only for this font-format slice.
+libretro = true

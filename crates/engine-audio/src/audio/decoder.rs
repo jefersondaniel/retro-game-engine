@@ -1,4 +1,4 @@
-//! Background decoder worker for native desktop audio installs.
+//! Background decoder worker for software host audio installs.
 //!
 //! The `AudioBackend` install path can return `Pending`; this worker keeps OGG
 //! resident decoding off the game thread. A bounded shared queue owns queued,
@@ -30,7 +30,7 @@ use symphonia::core::io::MediaSourceStream;
 #[cfg(test)]
 use symphonia::core::meta::MetadataOptions;
 
-use super::super::diagnostics::join_worker_with_warning;
+use crate::diagnostics::join_worker_with_warning;
 
 pub(super) const MAX_PENDING_DECODE_JOBS: usize = 8;
 pub(super) const MAX_PENDING_DECODE_BYTES: usize = 16 * 1024 * 1024;
@@ -51,10 +51,10 @@ impl DecodeWorker {
         let shared = Arc::new((Mutex::new(DecodeQueueState::new()), Condvar::new()));
         let worker_shared = Arc::clone(&shared);
         let handle = ThreadBuilder::new()
-            .name("engine-native-audio-decode-worker".to_owned())
+            .name("engine-audio-audio-decode-worker".to_owned())
             .spawn(move || run_worker(worker_shared, decoder))
             .map_err(|error| {
-                anyhow::anyhow!("native audio decode worker failed to start: {error}")
+                anyhow::anyhow!("software audio decode worker failed to start: {error}")
             })?;
         Ok(Self {
             shared,
@@ -65,9 +65,9 @@ impl DecodeWorker {
     pub(super) fn enqueue(&self, sound_id: u64, payload: DecodePayload) -> anyhow::Result<()> {
         let encoded_bytes = payload.encoded_bytes();
         let (state, wake) = &*self.shared;
-        let mut state = state.lock().expect("native decode queue poisoned");
+        let mut state = state.lock().expect("software decode queue poisoned");
         if state.shutdown {
-            anyhow::bail!("native audio decode worker stopped before sound #{sound_id} enqueue");
+            anyhow::bail!("software audio decode worker stopped before sound #{sound_id} enqueue");
         }
         if state
             .queued
@@ -82,20 +82,20 @@ impl DecodeWorker {
                 .iter()
                 .any(|completion| completion.sound_id == sound_id)
         {
-            anyhow::bail!("native audio decode job already exists for sound #{sound_id}");
+            anyhow::bail!("software audio decode job already exists for sound #{sound_id}");
         }
         if state.accepted_jobs() >= MAX_PENDING_DECODE_JOBS {
             anyhow::bail!(
-                "native audio decode queue is full for sound #{sound_id}: max in-flight jobs {MAX_PENDING_DECODE_JOBS}"
+                "software audio decode queue is full for sound #{sound_id}: max in-flight jobs {MAX_PENDING_DECODE_JOBS}"
             );
         }
         let total_bytes = state
             .encoded_bytes
             .checked_add(encoded_bytes)
-            .ok_or_else(|| anyhow::anyhow!("native audio decode byte accounting overflow"))?;
+            .ok_or_else(|| anyhow::anyhow!("software audio decode byte accounting overflow"))?;
         if total_bytes > MAX_PENDING_DECODE_BYTES {
             anyhow::bail!(
-                "native audio decode byte budget exceeded for sound #{sound_id}: current {} + requested {encoded_bytes} > max {MAX_PENDING_DECODE_BYTES}",
+                "software audio decode byte budget exceeded for sound #{sound_id}: current {} + requested {encoded_bytes} > max {MAX_PENDING_DECODE_BYTES}",
                 state.encoded_bytes
             );
         }
@@ -117,7 +117,7 @@ impl DecodeWorker {
 
     pub(super) fn cancel(&self, sound_id: u64) -> bool {
         let (state, wake) = &*self.shared;
-        let mut state = state.lock().expect("native decode queue poisoned");
+        let mut state = state.lock().expect("software decode queue poisoned");
         if let Some(index) = state
             .queued
             .iter()
@@ -153,7 +153,7 @@ impl DecodeWorker {
 
     pub(super) fn drain_completions(&self) -> Vec<DecodeCompletion> {
         let (state, wake) = &*self.shared;
-        let mut state = state.lock().expect("native decode queue poisoned");
+        let mut state = state.lock().expect("software decode queue poisoned");
         let mut completions = Vec::with_capacity(state.completions.len());
         while let Some(completion) = state.completions.pop_front() {
             completions.push(completion);
@@ -165,7 +165,10 @@ impl DecodeWorker {
     #[cfg(test)]
     pub(super) fn stop_accepting_for_test(&self) {
         let (state, wake) = &*self.shared;
-        state.lock().expect("native decode queue poisoned").shutdown = true;
+        state
+            .lock()
+            .expect("software decode queue poisoned")
+            .shutdown = true;
         wake.notify_all();
     }
 }
@@ -174,7 +177,7 @@ impl Drop for DecodeWorker {
     fn drop(&mut self) {
         let (state, wake) = &*self.shared;
         {
-            let mut state = state.lock().expect("native decode queue poisoned");
+            let mut state = state.lock().expect("software decode queue poisoned");
             state.shutdown = true;
             for request in state.queued.drain(..) {
                 request.cancelled.store(true, Ordering::Release);
@@ -272,9 +275,9 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
     loop {
         let request = {
             let (state, wake) = &*shared;
-            let mut state = state.lock().expect("native decode queue poisoned");
+            let mut state = state.lock().expect("software decode queue poisoned");
             while state.queued.is_empty() && !state.shutdown {
-                state = wake.wait(state).expect("native decode queue poisoned");
+                state = wake.wait(state).expect("software decode queue poisoned");
             }
             if state.shutdown {
                 return;
@@ -297,14 +300,14 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
         };
 
         let result = if request.cancelled.load(Ordering::Acquire) {
-            Err(anyhow::anyhow!("native audio decode was cancelled"))
+            Err(anyhow::anyhow!("software audio decode was cancelled"))
         } else {
             decoder(request.payload, &request.cancelled)
         }
         .map_err(|error| error.to_string());
 
         let (state, wake) = &*shared;
-        let mut state = state.lock().expect("native decode queue poisoned");
+        let mut state = state.lock().expect("software decode queue poisoned");
         let active = state
             .active
             .take()
@@ -330,7 +333,7 @@ fn run_worker(shared: Arc<(Mutex<DecodeQueueState>, Condvar)>, decoder: Arc<Deco
 
 fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedPcm> {
     if cancelled.load(Ordering::Acquire) {
-        anyhow::bail!("native audio decode was cancelled");
+        anyhow::bail!("software audio decode was cancelled");
     }
     let mut reader = OggStreamReader::new(Cursor::new(bytes))
         .map_err(|error| anyhow::anyhow!("failed to decode OGG audio: {error}"))?;
@@ -341,7 +344,7 @@ fn decode_ogg(bytes: Vec<u8>, cancelled: &AtomicBool) -> anyhow::Result<DecodedP
         (sample_rate as u64 * channels as u64 * 30).min(8 * 1024 * 1024 / 2) as usize;
     loop {
         if cancelled.load(Ordering::Acquire) {
-            anyhow::bail!("native audio decode was cancelled");
+            anyhow::bail!("software audio decode was cancelled");
         }
         let Some(packet) = reader
             .read_dec_packet_itl()
@@ -425,7 +428,7 @@ fn decode_mp3(bytes: Vec<u8>) -> anyhow::Result<DecodedPcm> {
             Ok(buffer) => push_symphonia_samples(&mut samples, buffer),
             Err(SymphoniaError::DecodeError(_)) => continue,
             Err(SymphoniaError::ResetRequired) => {
-                anyhow::bail!("MP3 decoder reset is not supported in native audio")
+                anyhow::bail!("MP3 decoder reset is not supported in software audio")
             }
             Err(error) => return Err(anyhow::anyhow!("failed to decode MP3 packet: {error}")),
         }
@@ -448,14 +451,14 @@ mod tests {
     fn wait_for_state(worker: &DecodeWorker, predicate: impl Fn(&DecodeQueueState) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(2);
         let (state, wake) = &*worker.shared;
-        let mut state = state.lock().expect("native decode queue poisoned");
+        let mut state = state.lock().expect("software decode queue poisoned");
         while !predicate(&state) {
             let remaining = deadline
                 .checked_duration_since(Instant::now())
                 .expect("timed out waiting for deterministic decode state");
             let (next, timeout) = wake
                 .wait_timeout(state, remaining)
-                .expect("native decode queue poisoned");
+                .expect("software decode queue poisoned");
             state = next;
             if timeout.timed_out() && !predicate(&state) {
                 panic!("timed out waiting for decode state");
@@ -470,7 +473,7 @@ mod tests {
     #[test]
     fn decodes_committed_ogg_fixture() -> anyhow::Result<()> {
         let bytes = include_bytes!(
-            "../../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg"
+            "../../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg"
         );
         let pcm = decode_ogg(bytes.to_vec(), &AtomicBool::new(false))?;
 
@@ -484,7 +487,7 @@ mod tests {
     #[test]
     fn decodes_committed_mp3_fixture() -> anyhow::Result<()> {
         let bytes =
-            include_bytes!("../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+            include_bytes!("../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
         let pcm = decode_mp3(bytes.to_vec())?;
 
         assert!(pcm.sample_rate > 0);
@@ -551,7 +554,7 @@ mod tests {
                 .shared
                 .0
                 .lock()
-                .expect("native decode queue poisoned");
+                .expect("software decode queue poisoned");
             assert_eq!(state.encoded_bytes, half_budget);
             assert_eq!(state.queued.len(), MAX_PENDING_DECODE_JOBS - 2);
             assert_eq!(state.job_high_water, MAX_PENDING_DECODE_JOBS);
@@ -571,7 +574,7 @@ mod tests {
                 .shared
                 .0
                 .lock()
-                .expect("native decode queue poisoned");
+                .expect("software decode queue poisoned");
             assert_eq!(state.encoded_bytes, half_budget);
             assert!(state
                 .active
@@ -586,7 +589,7 @@ mod tests {
                 .shared
                 .0
                 .lock()
-                .expect("native decode queue poisoned")
+                .expect("software decode queue poisoned")
                 .actual_starts,
             1
         );
@@ -607,7 +610,7 @@ mod tests {
                 .shared
                 .0
                 .lock()
-                .expect("native decode queue poisoned");
+                .expect("software decode queue poisoned");
             assert_eq!(state.actual_starts, MAX_PENDING_DECODE_JOBS);
             assert_eq!(state.completion_high_water, MAX_PENDING_DECODE_JOBS);
             assert_eq!(state.accepted_jobs(), MAX_PENDING_DECODE_JOBS);

@@ -17,7 +17,7 @@ use super::super::worker::{
 };
 use super::super::{StreamConsumerState, StreamedPlayback, StreamedSound};
 use super::{emit_driver_chunk, retirement, synthetic, MONO_FORMAT};
-use crate::desktop::audio::output::NativeAudioDiagnosticsRecorder;
+use crate::diagnostics::StreamDiagnosticsRecorder;
 
 #[test]
 fn late_loop_real_worker_restarts_the_injected_driver_on_the_same_thread() {
@@ -43,7 +43,7 @@ fn late_loop_real_worker_restarts_the_injected_driver_on_the_same_thread() {
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
-        NativeAudioDiagnosticsRecorder::default(),
+        StreamDiagnosticsRecorder::default(),
         driver,
     )
     .expect("injected stream worker should start");
@@ -112,7 +112,7 @@ fn late_loop_disable_after_restart_begins_discards_restart_pcm() {
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
-        NativeAudioDiagnosticsRecorder::default(),
+        StreamDiagnosticsRecorder::default(),
         driver,
     )
     .expect("injected stream worker should start");
@@ -219,7 +219,7 @@ fn stream_worker_real_thread_cancel_escapes_after_four_in_flight_buffers() {
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
-        NativeAudioDiagnosticsRecorder::default(),
+        StreamDiagnosticsRecorder::default(),
         driver,
     )
     .expect("injected stream worker should start");
@@ -264,7 +264,7 @@ fn stream_worker_zero_output_loop_pass_is_terminal_without_spin() {
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         true,
-        NativeAudioDiagnosticsRecorder::default(),
+        StreamDiagnosticsRecorder::default(),
         driver,
     )
     .expect("injected stream worker should start");
@@ -315,7 +315,7 @@ fn stream_worker_drop_fallback_cancels_and_reports_unmoved_ownership() {
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
-        NativeAudioDiagnosticsRecorder::default(),
+        StreamDiagnosticsRecorder::default(),
         driver,
     )
     .expect("injected stream worker should start");
@@ -347,13 +347,9 @@ fn stream_worker_drop_fallback_cancels_and_reports_unmoved_ownership() {
 
 #[test]
 fn stream_worker_real_playback_keeps_one_worker_across_loop_updates() {
-    let bytes = include_bytes!(
-        "../../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3"
-    );
-    let sound = StreamedSound::mp3(
-        Arc::from(&bytes[..]),
-        NativeAudioDiagnosticsRecorder::default(),
-    );
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
     let mut playback = sound
         .play(BackendSoundId::new(9), PlayParams::default(), 0)
         .expect("stream worker should start");
@@ -380,13 +376,9 @@ fn stream_worker_real_playback_keeps_one_worker_across_loop_updates() {
 
 #[test]
 fn stream_worker_repeated_loop_stop_play_leaves_no_live_workers() {
-    let bytes = include_bytes!(
-        "../../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3"
-    );
-    let sound = StreamedSound::mp3(
-        Arc::from(&bytes[..]),
-        NativeAudioDiagnosticsRecorder::default(),
-    );
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
     let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
     let mut counts = Vec::new();
 
@@ -417,7 +409,7 @@ fn stream_worker_repeated_loop_stop_play_leaves_no_live_workers() {
 
 #[test]
 fn stream_worker_decode_failure_is_terminal_and_updates_diagnostics() {
-    let diagnostics = NativeAudioDiagnosticsRecorder::default();
+    let diagnostics = StreamDiagnosticsRecorder::default();
     let reader = diagnostics.reader();
     let sound = StreamedSound::mp3(Arc::from([0_u8; 4]), diagnostics);
     let mut playback = sound
@@ -439,13 +431,9 @@ fn stream_worker_decode_failure_is_terminal_and_updates_diagnostics() {
 
 #[test]
 fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
-    let bytes = include_bytes!(
-        "../../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3"
-    );
-    let sound = StreamedSound::mp3(
-        Arc::from(&bytes[..]),
-        NativeAudioDiagnosticsRecorder::default(),
-    );
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
     let mut playback = sound
         .play(BackendSoundId::new(1), PlayParams::default(), 0)
         .expect("stream worker should start");

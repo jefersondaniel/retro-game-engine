@@ -1,0 +1,487 @@
+//! Device-independent software audio coordinator.
+//!
+//! The backend owns resident voices and bounded decoder workers. Hosts drive
+//! `AudioBackend::fill` on the game thread and transport the returned samples
+//! to their own device or frontend; no device handles belong here.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+
+use engine_core::{
+    AudioBackend, AudioConfig, BackendInstall, BackendPlay, BackendPlayDeferredReason,
+    BackendPlaybackEvent, BackendPlaybackId, BackendResume, BackendSoundId, BackendStartGate,
+    DecodedPcm, PlayParams, SoundPayload, StreamedAudioSource,
+};
+
+mod decoder;
+mod mixer;
+mod stream;
+
+use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
+use decoder::{DecodePayload, DecodeWorker};
+use mixer::{output_sample, MixFormat, Playback, ResidentSound};
+use stream::worker::{Retirement, MAX_STREAM_WORKERS};
+use stream::{StreamWorkerReaper, StreamedPlayback, StreamedSound};
+
+/// Resident PCM and bounded streamed MP3 mixer for thread-capable std hosts.
+///
+/// Mixing writes into the caller buffer; the host owns playback transport.
+pub struct SoftwareAudioBackend {
+    diagnostics: StreamDiagnosticsRecorder,
+    worker: DecodeWorker,
+    stream_worker_reaper: StreamWorkerReaper,
+    stream_worker_slots: [bool; MAX_STREAM_WORKERS],
+    retiring_stream_workers: [Option<Retirement>; MAX_STREAM_WORKERS],
+    sounds: HashMap<BackendSoundId, SoftwareSound>,
+    playbacks: HashMap<BackendPlaybackId, SoftwarePlayback>,
+    next_playback_id: u64,
+    playback_events: VecDeque<(BackendPlaybackId, BackendPlaybackEvent)>,
+    playback_scratch: Vec<BackendPlaybackId>,
+    mix_format: MixFormat,
+    // One maximum 250 ms host tick plus rounding headroom; larger fills use chunks.
+    mix_scratch: Vec<i64>,
+}
+
+impl SoftwareAudioBackend {
+    /// Construct a device-free mixer and its compressed decode workers.
+    ///
+    /// Sample rates must be in 1..=384000 and channels in 1..=32. Frontends
+    /// may impose a narrower channel contract (libretro uses mono/stereo).
+    pub fn new(config: AudioConfig) -> anyhow::Result<Self> {
+        validate_config(config)?;
+        let mix_format = MixFormat {
+            sample_rate: config.sample_rate,
+            channels: config.channels,
+        };
+        Ok(Self {
+            diagnostics: StreamDiagnosticsRecorder::default(),
+            worker: DecodeWorker::start()?,
+            stream_worker_reaper: StreamWorkerReaper::start()?,
+            stream_worker_slots: [false; MAX_STREAM_WORKERS],
+            retiring_stream_workers: std::array::from_fn(|_| None),
+            sounds: HashMap::new(),
+            playbacks: HashMap::new(),
+            next_playback_id: 1,
+            playback_events: VecDeque::new(),
+            playback_scratch: Vec::new(),
+            mix_scratch: vec![
+                0;
+                (mix_format.sample_rate as usize / 4 + 1)
+                    * mix_format.channels as usize
+            ],
+            mix_format,
+        })
+    }
+
+    /// Read worker decode failures without exposing host audio devices.
+    pub fn stream_diagnostics_reader(&self) -> StreamDiagnosticsReader {
+        self.diagnostics.reader()
+    }
+
+    fn install_pcm(&mut self, sound_id: u64, pcm: DecodedPcm) -> BackendSoundId {
+        let backend_id = BackendSoundId::new(sound_id);
+        self.sounds.insert(
+            backend_id,
+            SoftwareSound::Resident(ResidentSound::from_pcm(pcm)),
+        );
+        backend_id
+    }
+
+    fn install_streamed_mp3(&mut self, sound_id: u64, bytes: Arc<[u8]>) -> BackendSoundId {
+        let backend_id = BackendSoundId::new(sound_id);
+        self.sounds.insert(
+            backend_id,
+            SoftwareSound::StreamedMp3(StreamedSound::mp3(bytes, self.diagnostics.clone())),
+        );
+        backend_id
+    }
+
+    fn drain_worker(&mut self) -> Vec<(u64, Result<BackendSoundId, String>)> {
+        let mut installs = Vec::new();
+        for completed in self.worker.drain_completions() {
+            match completed.result {
+                Ok(pcm) => {
+                    let backend_id = self.install_pcm(completed.sound_id, pcm);
+                    installs.push((completed.sound_id, Ok(backend_id)));
+                }
+                Err(error) => installs.push((completed.sound_id, Err(error))),
+            }
+        }
+        installs
+    }
+
+    fn reserve_playback_scratch(&mut self) {
+        let target = self.playbacks.len() + 1;
+        if self.playback_scratch.capacity() < target {
+            self.playback_scratch.reserve(target);
+        }
+        let event_target = self
+            .playback_events
+            .len()
+            .saturating_add(self.playbacks.len())
+            .saturating_add(1);
+        if self.playback_events.capacity() < event_target {
+            self.playback_events
+                .reserve(event_target.saturating_sub(self.playback_events.len()));
+        }
+    }
+
+    fn acquire_stream_worker_slot(&mut self) -> Option<usize> {
+        self.drain_stream_worker_acknowledgements();
+        let slot = self
+            .stream_worker_slots
+            .iter()
+            .position(|occupied| !occupied)?;
+        self.stream_worker_slots[slot] = true;
+        Some(slot)
+    }
+
+    fn drain_stream_worker_acknowledgements(&mut self) {
+        for _ in 0..MAX_STREAM_WORKERS {
+            let Some(slot) = self.stream_worker_reaper.try_recv_joined_slot() else {
+                return;
+            };
+            debug_assert!(slot < MAX_STREAM_WORKERS);
+            debug_assert!(self.stream_worker_slots[slot]);
+            debug_assert!(self.retiring_stream_workers[slot].is_none());
+            self.stream_worker_slots[slot] = false;
+        }
+    }
+
+    fn submit_stream_retirement(&mut self, retirement: Retirement) {
+        match self.stream_worker_reaper.try_retire(retirement) {
+            Ok(()) => {}
+            Err(retirement) => {
+                let slot = retirement.slot;
+                debug_assert!(slot < MAX_STREAM_WORKERS);
+                debug_assert!(self.stream_worker_slots[slot]);
+                debug_assert!(self.retiring_stream_workers[slot].is_none());
+                self.retiring_stream_workers[slot] = Some(retirement);
+            }
+        }
+    }
+
+    fn retire_playback(&mut self, playback: SoftwarePlayback) {
+        let retirement = match playback {
+            SoftwarePlayback::Resident(_) => return,
+            SoftwarePlayback::Streamed(playback) => playback
+                .begin_retire()
+                .map(|(slot, worker)| Retirement { slot, worker }),
+        };
+        if let Some(retirement) = retirement {
+            self.submit_stream_retirement(retirement);
+        }
+    }
+
+    fn retry_retiring_playbacks(&mut self) {
+        self.drain_stream_worker_acknowledgements();
+        for slot in 0..MAX_STREAM_WORKERS {
+            let Some(retirement) = self.retiring_stream_workers[slot].take() else {
+                continue;
+            };
+            if let Err(retirement) = self.stream_worker_reaper.try_retire(retirement) {
+                self.retiring_stream_workers[slot] = Some(retirement);
+            }
+        }
+        self.drain_stream_worker_acknowledgements();
+    }
+}
+
+impl AudioBackend for SoftwareAudioBackend {
+    fn playback_start_gate(&self) -> BackendStartGate {
+        BackendStartGate::Open
+    }
+
+    fn install_sound(
+        &mut self,
+        sound_id: u64,
+        payload: &SoundPayload,
+    ) -> anyhow::Result<BackendInstall> {
+        match payload {
+            SoundPayload::Pcm(pcm) => {
+                let backend_id = self.install_pcm(sound_id, pcm.clone());
+                Ok(BackendInstall::Ready(backend_id))
+            }
+            SoundPayload::Encoded { bytes, mime } if *mime == "audio/ogg" => {
+                self.worker
+                    .enqueue(sound_id, DecodePayload::Ogg(bytes.clone()))?;
+                Ok(BackendInstall::Pending)
+            }
+            SoundPayload::Streamed {
+                source: StreamedAudioSource::Bytes(bytes),
+                mime,
+            } if *mime == "audio/mpeg" => {
+                let backend_id = self.install_streamed_mp3(sound_id, bytes.clone());
+                Ok(BackendInstall::Ready(backend_id))
+            }
+            SoundPayload::Encoded { mime, .. } => {
+                anyhow::bail!("software audio does not support encoded payload MIME {mime:?}");
+            }
+            SoundPayload::Streamed { source, mime } => {
+                anyhow::bail!(
+                    "software audio does not support streamed payload source {source:?} with MIME {mime:?}"
+                );
+            }
+        }
+    }
+
+    fn poll_installs(&mut self) -> Vec<(u64, Result<BackendSoundId, String>)> {
+        self.drain_worker()
+    }
+
+    fn cancel_sound_install(&mut self, sound_id: u64) {
+        self.worker.cancel(sound_id);
+    }
+
+    fn play(&mut self, sound: BackendSoundId, params: &PlayParams) -> anyhow::Result<BackendPlay> {
+        self.reserve_playback_scratch();
+        let Some(sound_data) = self.sounds.get(&sound) else {
+            anyhow::bail!("software audio sound id {} is not installed", sound.raw());
+        };
+        let playback_id = BackendPlaybackId::new(self.next_playback_id);
+        self.next_playback_id = self.next_playback_id.saturating_add(1);
+        let streamed = matches!(sound_data, SoftwareSound::StreamedMp3(_));
+        let playback = if streamed {
+            let Some(worker_slot) = self.acquire_stream_worker_slot() else {
+                return Ok(BackendPlay::Deferred(BackendPlayDeferredReason::Capacity {
+                    resource: "software streamed decoder workers",
+                    limit: MAX_STREAM_WORKERS,
+                }));
+            };
+            let SoftwareSound::StreamedMp3(streamed) = self
+                .sounds
+                .get(&sound)
+                .expect("streamed sound was validated before slot acquisition")
+            else {
+                unreachable!();
+            };
+            match streamed.play(sound, *params, worker_slot) {
+                Ok(playback) => SoftwarePlayback::Streamed(playback),
+                Err(error) => {
+                    self.stream_worker_slots[worker_slot] = false;
+                    return Err(error.context(format!(
+                        "software streamed audio failed to start sound #{} in worker slot {worker_slot}",
+                        sound.raw()
+                    )));
+                }
+            }
+        } else {
+            let SoftwareSound::Resident(resident) = self
+                .sounds
+                .get(&sound)
+                .expect("resident sound was validated before playback construction")
+            else {
+                unreachable!();
+            };
+            SoftwarePlayback::Resident(Playback::new(sound, resident, *params)?)
+        };
+        self.playbacks.insert(playback_id, playback);
+        Ok(BackendPlay::Started(playback_id))
+    }
+
+    fn stop(&mut self, playback: BackendPlaybackId) {
+        if let Some(playback_state) = self.playbacks.remove(&playback) {
+            self.retire_playback(playback_state);
+        }
+    }
+
+    fn pause(&mut self, playback: BackendPlaybackId) -> anyhow::Result<()> {
+        if let Some(playback) = self.playbacks.get_mut(&playback) {
+            playback.set_paused(true);
+        }
+        Ok(())
+    }
+
+    fn resume(
+        &mut self,
+        playback: BackendPlaybackId,
+        _params: &PlayParams,
+    ) -> anyhow::Result<BackendResume> {
+        let Some(playback) = self.playbacks.get_mut(&playback) else {
+            return Ok(BackendResume::Finished);
+        };
+        playback.set_paused(false);
+        Ok(BackendResume::Resumed)
+    }
+
+    fn set_params(
+        &mut self,
+        playback: BackendPlaybackId,
+        params: &PlayParams,
+    ) -> anyhow::Result<()> {
+        if let Some(playback) = self.playbacks.get_mut(&playback) {
+            playback.set_params(*params);
+        }
+        Ok(())
+    }
+
+    fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
+        self.retry_retiring_playbacks();
+        self.playback_events.drain(..).collect()
+    }
+
+    fn drop_sound(&mut self, sound: BackendSoundId) {
+        self.sounds.remove(&sound);
+        self.playback_scratch.clear();
+        for (playback_id, playback) in &self.playbacks {
+            if playback.sound_id() == sound {
+                self.playback_scratch.push(*playback_id);
+            }
+        }
+        while let Some(playback_id) = self.playback_scratch.pop() {
+            if let Some(playback) = self.playbacks.remove(&playback_id) {
+                self.retire_playback(playback);
+            }
+        }
+    }
+
+    fn fill(&mut self, buffer: &mut [i16]) {
+        buffer.fill(0);
+        let channels = self.mix_format.channels as usize;
+        if channels == 0 {
+            return;
+        }
+
+        for chunk in buffer.chunks_mut(self.mix_scratch.len()) {
+            let scratch = &mut self.mix_scratch[..chunk.len()];
+            scratch.fill(0);
+            self.playback_scratch.clear();
+            for (playback_id, playback) in self.playbacks.iter_mut() {
+                if playback.paused() {
+                    continue;
+                }
+                let Some(sound) = self.sounds.get(&playback.sound_id()) else {
+                    self.playback_scratch.push(*playback_id);
+                    continue;
+                };
+                if playback.mix_into(scratch, sound, self.mix_format) {
+                    self.playback_scratch.push(*playback_id);
+                }
+            }
+
+            while let Some(playback_id) = self.playback_scratch.pop() {
+                let playback = self
+                    .playbacks
+                    .remove(&playback_id)
+                    .expect("finished software playback must remain present");
+                self.playback_events
+                    .push_back((playback_id, BackendPlaybackEvent::Finished));
+                self.retire_playback(playback);
+            }
+
+            for (sample, mixed) in chunk.iter_mut().zip(self.mix_scratch.iter()) {
+                *sample = output_sample(*mixed);
+            }
+        }
+    }
+}
+
+enum SoftwareSound {
+    Resident(ResidentSound),
+    StreamedMp3(StreamedSound),
+}
+
+enum SoftwarePlayback {
+    Resident(Playback),
+    Streamed(StreamedPlayback),
+}
+
+impl SoftwarePlayback {
+    fn sound_id(&self) -> BackendSoundId {
+        match self {
+            Self::Resident(playback) => playback.sound_id,
+            Self::Streamed(playback) => playback.sound_id,
+        }
+    }
+
+    fn paused(&self) -> bool {
+        match self {
+            Self::Resident(playback) => playback.paused,
+            Self::Streamed(playback) => playback.paused,
+        }
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        match self {
+            Self::Resident(playback) => playback.paused = paused,
+            Self::Streamed(playback) => playback.paused = paused,
+        }
+    }
+
+    fn set_params(&mut self, params: PlayParams) {
+        match self {
+            Self::Resident(playback) => playback.params = params,
+            Self::Streamed(playback) => playback.set_params(params),
+        }
+    }
+
+    fn mix_into(
+        &mut self,
+        buffer: &mut [i64],
+        sound: &SoftwareSound,
+        mix_format: MixFormat,
+    ) -> bool {
+        match (self, sound) {
+            (Self::Resident(playback), SoftwareSound::Resident(sound)) => {
+                playback.mix_into(buffer, sound, mix_format)
+            }
+            (Self::Streamed(playback), SoftwareSound::StreamedMp3(_)) => {
+                playback.mix_into(buffer, mix_format)
+            }
+            _ => true,
+        }
+    }
+}
+
+impl Drop for SoftwareAudioBackend {
+    fn drop(&mut self) {
+        for slot in 0..MAX_STREAM_WORKERS {
+            let Some(retirement) = self.retiring_stream_workers[slot].take() else {
+                continue;
+            };
+            if let Err(retirement) = self.stream_worker_reaper.retire_blocking(retirement) {
+                self.retiring_stream_workers[slot] = Some(retirement);
+            }
+        }
+        for (_, playback) in self.playbacks.drain() {
+            let retirement = match playback {
+                SoftwarePlayback::Streamed(playback) => playback
+                    .begin_retire()
+                    .map(|(slot, worker)| Retirement { slot, worker }),
+                SoftwarePlayback::Resident(_) => None,
+            };
+            if let Some(retirement) = retirement {
+                let slot = retirement.slot;
+                if let Err(retirement) = self.stream_worker_reaper.retire_blocking(retirement) {
+                    self.retiring_stream_workers[slot] = Some(retirement);
+                }
+            }
+        }
+        self.stream_worker_reaper.shutdown();
+        self.drain_stream_worker_acknowledgements();
+        debug_assert!(
+            self.retiring_stream_workers.iter().all(Option::is_none),
+            "backend shutdown retained stream workers after reaper closure"
+        );
+        debug_assert!(
+            self.stream_worker_slots.iter().all(|occupied| !occupied),
+            "backend shutdown completed without acknowledgements for every stream worker slot"
+        );
+    }
+}
+
+/// Validate before allocating mix storage or starting decoder threads.
+fn validate_config(config: AudioConfig) -> anyhow::Result<()> {
+    if !(1..=384_000).contains(&config.sample_rate) {
+        anyhow::bail!("software audio sample rate must be in 1..=384000");
+    }
+    if !(1..=32).contains(&config.channels) {
+        anyhow::bail!("software audio channel count must be in 1..=32");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod mix_output_tests;
+#[cfg(test)]
+mod tests;
