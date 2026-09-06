@@ -1093,10 +1093,12 @@ dependencies = [
 
 [[package]]
 name = "libretro-core"
-version = "0.2.0"
-source = "git+https://github.com/jefersondaniel/libretro-core-rs?rev=edf0d6a099b18c317a18c4bb094ea1e0ab2b83b7#edf0d6a099b18c317a18c4bb094ea1e0ab2b83b7"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "316cb28071da01487f131e7878ef51c5a787b9f56c67caaecf758f663070264b"
 dependencies = [
  "enumflags2",
+ "glow",
 ]
 
 [[package]]

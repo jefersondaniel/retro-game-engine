@@ -11,4 +11,4 @@ engine-gl.workspace = true
 engine-glow.workspace = true
 engine-audio.workspace = true
 glow.workspace = true
-libretro = { package = "libretro-core", git = "https://github.com/jefersondaniel/libretro-core-rs", rev = "edf0d6a099b18c317a18c4bb094ea1e0ab2b83b7" }
+libretro = { package = "libretro-core", version = "1.0" }

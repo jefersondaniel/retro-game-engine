@@ -42,6 +42,18 @@ per pass, but one large image or custom decode can still delay a frame. Keep
 startup content modest and use asset readiness to show loading progress;
 `Game::frame` should never perform its own file reads or parsing.
 
+## Released frontend integration
+
+The libretro host uses `libretro-core` 1.0 from crates.io. Its
+`Runtime::create_glow_context()` loads standard glow during frontend context reset,
+including supported extension aliases. Native and shared rendering code continue
+to depend on glow directly and do not acquire a libretro dependency.
+
+Engine-requested graphics resets and frontend soft resets reuse the existing glow
+context while rebuilding GPU resources. Actual context loss abandons old names;
+the next frontend reset loads a fresh context. Game code uses the same `Game`
+callbacks throughout and does not need to call glow or libretro APIs.
+
 ## Graphics compatibility
 
 | Frontend context | Engine rendering path |

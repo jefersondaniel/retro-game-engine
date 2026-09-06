@@ -143,3 +143,26 @@ fn unavailable_surface_skips_driver_even_without_frontend_framebuffer() {
     }
     executor.abandon_after_context_loss();
 }
+
+#[test]
+fn live_reset_reuses_context_and_deletes_each_object_generation_once() {
+    let renderer = renderer();
+    DELETIONS.with(|n| n.set(0));
+    let context = unsafe { renderer.destroy_and_take_context() };
+    assert_eq!(DELETIONS.with(Cell::get), 3);
+    let rebuilt = unsafe {
+        GlowRenderer::new(
+            context,
+            LibretroGlContext::OpenGlEs2,
+            ContextOwnership::Shared,
+            UVec2::splat(1024),
+        )
+        .unwrap()
+    };
+    // Construction used the original dispatch table without any frontend loader.
+    assert_eq!(DELETIONS.with(Cell::get), 3);
+    unsafe {
+        rebuilt.delete_with_current_context();
+    }
+    assert_eq!(DELETIONS.with(Cell::get), 6);
+}

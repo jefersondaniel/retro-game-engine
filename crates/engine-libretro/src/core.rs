@@ -2,7 +2,7 @@
 //!
 //! libretro-core's global proxy requires Send. Engine state lives in TLS and is
 //! never moved across threads; a session token prevents stale proxy reuse.
-use crate::runtime::{create_graphics, Session, MAX_GEOMETRY};
+use crate::runtime::{create_graphics, graphics_from_context, Session, MAX_GEOMETRY};
 use engine_core::{Game, GameConfig};
 use libretro::{
     ControllerDevice, Core, Environment, GameInfo, HwRenderConfig, InputPort, Runtime,
@@ -98,22 +98,28 @@ impl<G: Game> EngineCore<G> {
             self.on_owner(),
             "graphics callback moved off engine owner thread"
         );
-        self.with_session(|session| {
-            if !context_reset {
-                session.destroy_graphics();
-            } else {
+        let live_context = if context_reset {
+            // A real reset may follow loss: abandon old names without deleting
+            // them through the frontend's replacement context.
+            self.with_session(|session| {
                 session.abandon_graphics();
-            }
-            Ok(())
-        })
-        .ok();
+                Ok(())
+            })
+            .ok();
+            None
+        } else {
+            Some(self.with_session(|session| session.take_graphics_context())?)
+        };
         if self.soft_reset {
             anyhow::ensure!(
                 rt.set_geometry(crate::geometry(self.config.internal_resolution)),
                 "frontend rejected soft-reset geometry"
             );
         }
-        let gl = create_graphics(rt)?;
+        let gl = match live_context {
+            Some(context) => graphics_from_context(rt, context)?,
+            None => create_graphics(rt)?,
+        };
         let exists = SESSION.with(|slot| {
             slot.borrow()
                 .as_ref()

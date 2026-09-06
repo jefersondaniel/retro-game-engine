@@ -338,10 +338,20 @@ impl GlowRenderer {
     ///
     /// # Safety
     /// The creating context must be alive and current on this thread.
-    pub unsafe fn delete_with_current_context(mut self) {
+    pub unsafe fn delete_with_current_context(self) {
+        drop(self.destroy_and_take_context());
+    }
+
+    /// Delete renderer objects and recover the dispatch context for rebuilding
+    /// inside the same live frontend context. Does not reload GL procedures.
+    ///
+    /// # Safety
+    /// The creating context must remain alive and current on this thread.
+    pub unsafe fn destroy_and_take_context(mut self) -> glow::Context {
         self.textures.delete_all_with_current_context(&self.gl);
         self.buffers.delete_with_current_context(&self.gl);
         self.program.delete_with_current_context(&self.gl);
+        self.gl
     }
 
     /// Forget invalid GPU names after context loss, without any driver calls.

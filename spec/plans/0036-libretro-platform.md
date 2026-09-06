@@ -44,6 +44,7 @@ Reference research: sibling libretro-core-rs commit `11a547b96f06434196f0da54d69
 - [0036.02-shared-software-audio.md](0036.02-shared-software-audio.md) — Extract device-independent software audio.
 - [0036.03-libretro-host.md](0036.03-libretro-host.md) — Implement frontend-driven libretro host.
 - [0036.04-libretro-docs-validation.md](0036.04-libretro-docs-validation.md) — Teach and validate libretro core packaging.
+- [0036.05-libretro-core-release.md](0036.05-libretro-core-release.md) — Adopt the released frontend glow integration.
 
 ## Verification
 
@@ -153,3 +154,9 @@ uses a 6000-frame fallback bound plus the smoke script's wall-clock timeout and
 exits immediately when ready. All six visual surfaces and real audio output
 have passing checks; the platform scene's final targeted capture validates its
 actual sky, ground, gem, 55 quads, and settled uploads.
+
+
+## Released dependency follow-up
+
+[`0036.05-libretro-core-release.md`](0036.05-libretro-core-release.md) adopts the
+released frontend glow adapter and preserves live-context graphics/soft resets.

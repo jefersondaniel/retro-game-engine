@@ -1,5 +1,12 @@
 # Libretro Core Authoring with `libretro-core-rs` — Reference for Future Agents
 
+> Version note: the typed `Gl`/`glsym` examples below describe the pre-1.0
+> library and are historical. Engine plan `0036.05` adopts released libretro-core
+> 1.0, which removes those APIs and exposes `Runtime::create_glow_context()` only
+> during `hw_context_reset`. See the library's 1.0 migration guide and the engine's
+> current libretro runtime for executable usage. Frontend ownership and ABI
+> contracts below remain relevant.
+
 > **Scope.** This document is a navigable index of everything an agent needs to build a libretro core in Rust using the [`libretro-core-rs`](https://github.com/jefersondaniel/libretro-core-rs) workspace. It is deliberately exhaustive on concepts and cross-links. For any given concept, follow the link to the upstream book chapter or rustdoc for the authoritative wording.
 >
 > **Primary upstream sources** — always defer to these when this document drifts:
