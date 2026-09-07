@@ -64,7 +64,7 @@ struct MeshInit
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L94)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 ### Members
 

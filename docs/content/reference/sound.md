@@ -33,7 +33,7 @@ struct Sound
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L17)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 ### Owner operations
 

@@ -38,9 +38,7 @@ pub struct Example {
 pub struct HostSupport {
     pub wasm: bool,
     pub native: bool,
-    pub mobile: bool,
     pub libretro: bool,
-    pub mobile_reason: Option<String>,
     pub libretro_reason: Option<String>,
 }
 
@@ -156,15 +154,10 @@ fn parse_example(root: &Path, path: &Path, text: &str) -> Result<Example, String
         hosts: HostSupport {
             wasm: required_bool(path, &body, "wasm")?.value,
             native: required_bool(path, &body, "native")?.value,
-            mobile: {
-                let parsed = required_bool(path, &body, "mobile")?;
-                parsed.value
-            },
             libretro: {
                 let parsed = required_bool(path, &body, "libretro")?;
                 parsed.value
             },
-            mobile_reason: required_bool(path, &body, "mobile")?.comment,
             libretro_reason: required_bool(path, &body, "libretro")?.comment,
         },
         package,
@@ -346,8 +339,8 @@ mod tests {
 
     #[test]
     fn parses_false_reason_comment() {
-        let body = vec!["mobile = false   # compile-only today"];
-        let parsed = required_bool(Path::new("Example.toml"), &body, "mobile").unwrap();
+        let body = vec!["libretro = false   # compile-only today"];
+        let parsed = required_bool(Path::new("Example.toml"), &body, "libretro").unwrap();
         assert!(!parsed.value);
         assert_eq!(parsed.comment.as_deref(), Some("compile-only today"));
     }
@@ -372,7 +365,7 @@ mod tests {
         let path = Path::new("/workspace/examples/test/Cargo.toml");
         let manifest = |public_docs: &str| {
             format!(
-                "[package]\nname = \"test\"\n\n[package.metadata.example]\nname = \"Test\"\ndescription = \"Test example.\"\ncategory = \"Basics\"\n{public_docs}wasm = true\nnative = true\nmobile = true\nlibretro = true\n"
+                "[package]\nname = \"test\"\n\n[package.metadata.example]\nname = \"Test\"\ndescription = \"Test example.\"\ncategory = \"Basics\"\n{public_docs}wasm = true\nnative = true\nlibretro = true\n"
             )
         };
 
@@ -409,9 +402,7 @@ mod tests {
             hosts: HostSupport {
                 wasm: true,
                 native: true,
-                mobile: true,
                 libretro: true,
-                mobile_reason: None,
                 libretro_reason: None,
             },
         };

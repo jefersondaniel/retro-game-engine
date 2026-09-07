@@ -34,7 +34,7 @@ struct LoopRegion
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L85)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 A playback loop region expressed in seconds from the start of a resident sound.
 

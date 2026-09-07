@@ -28,5 +28,4 @@ category = "Basics"
 public_docs = false # Harness fixture; fixed pixel positions and tone are test contracts, not a teaching demo.
 wasm = true
 native = true
-mobile = false # Mobile runtime remains a compile seam.
 libretro = true

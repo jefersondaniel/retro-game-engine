@@ -418,9 +418,7 @@ mod tests {
             hosts: HostSupport {
                 wasm: true,
                 native: true,
-                mobile: true,
                 libretro: true,
-                mobile_reason: None,
                 libretro_reason: None,
             },
         }

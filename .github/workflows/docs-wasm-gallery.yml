@@ -20,7 +20,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - name: Install pinned reference toolchain
-        run: rustup toolchain install nightly-2026-09-01 --profile minimal --target wasm32-unknown-unknown --target aarch64-linux-android
+        run: rustup toolchain install nightly-2026-09-01 --profile minimal --target wasm32-unknown-unknown
       - uses: actions/cache@v4
         with:
           path: |

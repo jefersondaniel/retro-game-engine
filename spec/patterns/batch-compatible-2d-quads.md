@@ -12,7 +12,7 @@ related: [split-large-source-files]
 
 **Why.** Basic 2D scenes are usually many small quads. Per-element draw calls turn ordinary HUD labels, tile strips, sprite groups, and particle-like effects into avoidable CPU/GPU submission overhead; run batching keeps the retained model simple while making common one-texture cases draw as one call.
 
-**When it applies.** Any renderer, host-runner, or plan touching `RenderQuad`, sprites, atlas regions, glyph atlases, simple shapes, WebGL/native/mobile/libretro draw submission, draw ordering, clipping, materials, filters, or render targets.
+**When it applies.** Any renderer, host-runner, or plan touching `RenderQuad`, sprites, atlas regions, glyph atlases, simple shapes, WebGL/native/libretro draw submission, draw ordering, clipping, materials, filters, or render targets.
 
 **Origins.** Surfaced after `0007-ttf-rendering-quality`: text quality work left wasm drawing each glyph quad separately even when all glyphs shared a glyph atlas page; follow-up research showed the same rule applies to generic sprites and rects.
 

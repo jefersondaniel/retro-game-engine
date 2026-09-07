@@ -3,7 +3,7 @@
 //! Desktop windowing, OpenGL context handles, filesystem loading, input events,
 //! and smoke capture stay inside this crate. Non-desktop targets keep compiling
 //! this crate as an honest unsupported seam so workspace cross-target checks do
-//! not pull desktop windowing dependencies into wasm/mobile builds.
+//! not pull desktop windowing dependencies into web or unsupported standalone Android/iOS builds.
 
 #[cfg(test)]
 mod allocation_counter;

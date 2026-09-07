@@ -389,18 +389,15 @@ fi
 
 run_source_check \
     "source:engine-facade-platform-routing" \
-    "engine facade routes native, mobile, wasm, and libretro through target-gated host runners" \
+    "engine facade routes native, web (wasm), and libretro through target-gated host runners" \
     "$log_dir/source_engine_facade_platform_routing.log" \
     '
 set -euo pipefail
-rg -n "pub use engine_mobile as __engine_mobile" crates/engine/src/lib.rs
 rg -n "pub use engine_native as __engine_native" crates/engine/src/lib.rs
 rg -n "pub use engine_wasm as __engine_wasm" crates/engine/src/lib.rs
 rg -n "pub use engine_libretro as __engine_libretro" crates/engine/src/lib.rs
-rg -n -F "\$crate::__engine_mobile::export_app!(\$game)" crates/engine/src/lib.rs
 rg -n -F "\$crate::__engine_native::run::<\$game>()" crates/engine/src/lib.rs
 rg -n -F "desktop launch requires the local" crates/engine/src/lib.rs
-rg -n "any\\(target_os = \"android\", target_os = \"ios\"\\)" crates/engine/src/lib.rs
 '
 
 run_source_check \
@@ -725,7 +722,7 @@ rg -n "output_context\\.ttf_raster_scale" crates/engine-core/src/renderer/extrac
 rg -n "output_context\\.snap_quad_origin" crates/engine-core/src/text/render.rs
 rg -n "Native desktop derives the same .* current window drawable size" spec/references/game-engine-guide.md
 rg -n "wasm and native desktop do this now" spec/references/game-engine-guide.md
-if rg -n "native/mobile/libretro visible output-scale policy remains future work|native visible output-scale policy remains future work" spec/references/game-engine-guide.md; then
+if rg -n "native/libretro visible output-scale policy remains future work|native visible output-scale policy remains future work" spec/references/game-engine-guide.md; then
     echo "guide still describes native output-scale routing as future work" >&2
     exit 1
 fi
@@ -733,11 +730,11 @@ fi
 
 run_source_check \
     "source:backlog-desktop-scope-alignment" \
-    "backlog treats native desktop runtime/audio/controller/output-scale as consumed by current desktop plans while keeping mobile and unverified frontend/device coverage explicit" \
+    "backlog treats native desktop runtime/audio/controller/output-scale as consumed by current desktop plans while keeping unverified frontend/device coverage explicit" \
     "$log_dir/source_backlog_desktop_scope_alignment.log" \
     '
 set -euo pipefail
-rg -n "### Mobile and Libretro Runtime Host Implementations" spec/backlog.md
+rg -n "### Libretro Runtime and Device Coverage" spec/backlog.md
 rg -n "native desktop rendering, loading, lifecycle, audio, controller input, diagnostics, and production-verifier coverage are now owned by plans .*0028.*, .*0029.*, and .*0030" spec/backlog.md
 rg -n "Plans .*0028.*, .*0029.*, and .*0030.*consume native desktop visible runtime, audible output, and controller coverage" spec/backlog.md
 rg -n "hardware-backed desktop evidence" spec/backlog.md
@@ -769,22 +766,6 @@ rg -n "focus_invalidation_suppresses_until_raw_release" crates/engine-native/src
 rg -n "self\\.controller\\.invalidate_current\\(\\)" crates/engine-native/src/desktop/input/mod.rs
 rg -n "Button::South, HostControllerButton::South" crates/engine-native/src/desktop/input/controller.rs
 rg -n "Axis::LeftStickX" crates/engine-native/src/desktop/input/controller.rs
-'
-
-run_source_check \
-    "source:mobile-seam-inspection" \
-    "mobile host seam remains target-gated and does not pull desktop-native runtime code" \
-    "$log_dir/source_mobile_seam_inspection.log" \
-    '
-set -euo pipefail
-rg -n "target_os = \"android\"|target_os = \"ios\"" crates/engine/Cargo.toml crates/engine/src/lib.rs
-rg -n "engine-mobile = \\{ path = \"../engine-mobile\" \\}" crates/engine/Cargo.toml
-rg -n "pub fn run<G: Game>\\(\\) -> anyhow::Result<\\(\\)>" crates/engine-mobile/src/lib.rs
-rg -n "macro_rules! export_app" crates/engine-mobile/src/lib.rs
-if rg -n "engine_native|cpal|gilrs|winit|glutin" crates/engine-mobile; then
-    echo "mobile seam references desktop-native implementation or dependencies" >&2
-    exit 1
-fi
 '
 
 run_source_check \
@@ -822,7 +803,7 @@ for manifest in examples/*/Cargo.toml; do
         echo "$launcher contains launcher logic beyond engine::run!" >&2
         exit 1
     fi
-    if rg -n "cfg\\((target_|feature\\s*=|all\\(|any\\(|not\\()|engine_native|engine_wasm|engine_libretro|engine_mobile|winit|glutin|cpal|gilrs" "$shared"; then
+    if rg -n "cfg\\((target_|feature\\s*=|all\\(|any\\(|not\\()|engine_native|engine_wasm|engine_libretro|winit|glutin|cpal|gilrs" "$shared"; then
         echo "$shared contains host-specific imports or cfgs" >&2
         exit 1
     fi
@@ -837,32 +818,6 @@ if (( found == 0 )); then
     exit 1
 fi
 '
-
-mobile_target=""
-if command -v rustup >/dev/null 2>&1; then
-    installed_targets="$(rustup target list --installed 2>/dev/null || true)"
-    for candidate in aarch64-linux-android armv7-linux-androideabi x86_64-linux-android aarch64-apple-ios x86_64-apple-ios; do
-        if grep -qx "$candidate" <<<"$installed_targets"; then
-            mobile_target="$candidate"
-            break
-        fi
-    done
-fi
-
-if [[ -n "$mobile_target" ]]; then
-    run_required_step \
-        "mobile:clear-color-check" \
-        "representative mobile target compile check passes for $mobile_target" \
-        "$log_dir/mobile_clear_color_check.log" \
-        "$cargo_bin" check -p clear-color --target "$mobile_target"
-else
-    record_result \
-        "mobile:clear-color-check" \
-        "not_available" \
-        "no Android or iOS Rust target is installed for mobile seam verification" \
-        ""
-    mark_unavailable
-fi
 
 if (( failed == 0 && unavailable == 0 )); then
     echo "Production desktop verification passed."

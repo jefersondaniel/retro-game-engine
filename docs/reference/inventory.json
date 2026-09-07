@@ -128,7 +128,6 @@
         "engine::prelude::ActionBinding"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -202,7 +201,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -224,7 +222,6 @@
         "engine::prelude::Asset"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -346,7 +343,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -494,7 +490,6 @@
         "engine::prelude::AssetLoadFailed"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -622,7 +617,6 @@
         "engine::prelude::AssetPath"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -697,7 +691,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -813,7 +806,6 @@
         "engine::prelude::AssetReadiness"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1103,7 +1095,6 @@
         "engine::prelude::Assets"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1197,7 +1188,6 @@
         "engine::prelude::Atlas"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1291,7 +1281,6 @@
         "engine::prelude::AtlasRegion"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1413,7 +1402,6 @@
         "engine::prelude::AtlasRegionRect"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1651,7 +1639,6 @@
         "engine::prelude::Audio"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1796,7 +1783,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1900,7 +1886,6 @@
         "engine::prelude::AudioConfig"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -1984,7 +1969,6 @@
         "engine::prelude::AudioGroupId"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2066,7 +2050,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2186,7 +2169,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2300,7 +2282,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2406,7 +2387,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2498,7 +2478,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2598,7 +2577,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2690,7 +2668,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2780,7 +2757,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2874,7 +2850,6 @@
         "engine::prelude::BinaryAsset"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -2942,7 +2917,6 @@
         "engine::prelude::BinaryAssetData"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3007,7 +2981,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3119,7 +3092,6 @@
         "engine::prelude::BitmapFontColorMode"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3210,7 +3182,6 @@
         "engine::prelude::BitmapFontData"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3331,7 +3302,6 @@
         "engine::prelude::BitmapFontDataBuilder"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3439,7 +3409,6 @@
         "engine::prelude::BitmapFontMetrics"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3567,7 +3536,6 @@
         "engine::prelude::BitmapFontPageData"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3661,7 +3629,6 @@
         "engine::prelude::BitmapFontPageId"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3780,7 +3747,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -3901,7 +3867,6 @@
         "engine::prelude::BitmapGlyph"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4023,7 +3988,6 @@
         "engine::prelude::BitmapGlyphRect"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4259,7 +4223,6 @@
         "engine::prelude::BlendMode"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4380,7 +4343,6 @@
         "engine::prelude::BoxedLoader"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4494,7 +4456,6 @@
         "engine::prelude::ButtonState"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4612,7 +4573,6 @@
         "engine::prelude::ClipRect"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4770,7 +4730,6 @@
         "engine::prelude::Color"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -4960,7 +4919,6 @@
         "engine::prelude::ColorTransform"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5054,7 +5012,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5074,7 +5031,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5182,7 +5138,6 @@
         "engine::prelude::DecodedPcm"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5281,7 +5236,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5383,7 +5337,6 @@
         "engine::prelude::DuplicateGlyphPolicy"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5469,7 +5422,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5573,7 +5525,6 @@
         "engine::prelude::Font"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5709,7 +5660,6 @@
         "engine::prelude::FrameContext"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5782,7 +5732,6 @@
         "engine::prelude::Game"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5916,7 +5865,6 @@
         "engine::prelude::GameConfig"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -5953,7 +5901,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6062,7 +6009,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6184,7 +6130,6 @@
         "engine::prelude::Handle"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6374,7 +6319,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6530,7 +6474,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6634,7 +6577,6 @@
         "engine::prelude::Image"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6774,7 +6716,6 @@
         "engine::prelude::ImageData"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6832,7 +6773,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -6938,7 +6878,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7032,7 +6971,6 @@
         "engine::prelude::IndexedImage"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7140,7 +7078,6 @@
         "engine::prelude::IndexedImageData"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7314,7 +7251,6 @@
         "engine::prelude::InputConfig"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7393,7 +7329,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7479,7 +7414,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7643,7 +7577,6 @@
         "engine::prelude::InvalidLogicalViewport"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7791,7 +7724,6 @@
         "engine::prelude::ItemClip"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -7885,7 +7817,6 @@
         "engine::prelude::ItemId"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -8007,7 +7938,6 @@
         "engine::prelude::KeyboardBinding"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -8561,7 +8491,6 @@
         "engine::prelude::KeyboardKey"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -8709,7 +8638,6 @@
         "engine::prelude::LayerClip"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -8803,7 +8731,6 @@
         "engine::prelude::LayerConfig"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -8887,7 +8814,6 @@
         "engine::prelude::LayerId"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -8959,7 +8885,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9030,7 +8955,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9149,7 +9073,6 @@
         "engine::prelude::LoadDeps"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9288,7 +9211,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9308,7 +9230,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9470,7 +9391,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9523,7 +9443,6 @@
         "engine::prelude::Loader"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9633,7 +9552,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9741,7 +9659,6 @@
         "engine::prelude::LoopRegion"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9763,7 +9680,6 @@
         "engine::prelude::MAX_ACTIONS"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9785,7 +9701,6 @@
         "engine::prelude::MAX_ACTION_BINDINGS"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9807,7 +9722,6 @@
         "engine::prelude::MAX_KEYBOARD_BINDINGS"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9829,7 +9743,6 @@
         "engine::prelude::MAX_PLAYERS"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -9923,7 +9836,6 @@
         "engine::prelude::MaskPolicy"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -10017,7 +9929,6 @@
         "engine::prelude::MeshGeometry"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -10351,7 +10262,6 @@
         "engine::prelude::MeshInit"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -10574,7 +10484,6 @@
         "engine::prelude::MeshMutation"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -10708,7 +10617,6 @@
         "engine::prelude::MeshSource"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -10806,7 +10714,6 @@
         "engine::prelude::MeshVertex"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -10902,7 +10809,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11032,7 +10938,6 @@
         "engine::prelude::Palette"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11114,7 +11019,6 @@
         "engine::prelude::PaletteTextModulation"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11208,7 +11112,6 @@
         "engine::prelude::PaletteVariant"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11340,7 +11243,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11550,7 +11452,6 @@
         "engine::prelude::PlayParams"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11634,7 +11535,6 @@
         "engine::prelude::PlaybackHandle"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11828,7 +11728,6 @@
         "engine::prelude::PlayerButton"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -11968,7 +11867,6 @@
         "engine::prelude::PlayerId"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12146,7 +12044,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12368,7 +12265,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12452,7 +12348,6 @@
         "engine::prelude::PointerButton"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12576,7 +12471,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12682,7 +12576,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12826,7 +12719,6 @@
         "engine::prelude::PortableControl"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -12912,7 +12804,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13018,7 +12909,6 @@
         "engine::prelude::Projection"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13144,7 +13034,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13164,7 +13053,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13306,7 +13194,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13425,7 +13312,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13517,7 +13403,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13616,7 +13501,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13720,7 +13604,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13822,7 +13705,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -13951,7 +13833,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -14090,7 +13971,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -14232,7 +14112,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -14421,7 +14300,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -14527,7 +14405,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15083,7 +14960,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15187,7 +15063,6 @@
         "engine::prelude::RendererBackendCaps"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15295,7 +15170,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15417,7 +15291,6 @@
         "engine::prelude::ResourceStatus"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15437,7 +15310,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15581,7 +15453,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15677,7 +15548,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15781,7 +15651,6 @@
         "engine::prelude::Sound"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -15899,7 +15768,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16047,7 +15915,6 @@
         "engine::prelude::SoundPayload"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16381,7 +16248,6 @@
         "engine::prelude::SpriteInit"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16604,7 +16470,6 @@
         "engine::prelude::SpriteMutation"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16725,7 +16590,6 @@
         "engine::prelude::SpriteSource"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16811,7 +16675,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16833,7 +16696,6 @@
         "engine::prelude::StreamPayload"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -16906,7 +16768,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17000,7 +16861,6 @@
         "engine::prelude::SystemButton"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17112,7 +16972,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17226,7 +17085,6 @@
         "engine::prelude::TextAlign"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17517,7 +17375,6 @@
         "engine::prelude::TextInit"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17601,7 +17458,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17794,7 +17650,6 @@
         "engine::prelude::TextMutation"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -17964,7 +17819,6 @@
         "engine::prelude::TextOptions"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18078,7 +17932,6 @@
         "engine::prelude::TextSnap"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18172,7 +18025,6 @@
         "engine::prelude::TextureFilter"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18266,7 +18118,6 @@
         "engine::prelude::TextureWrap"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18488,7 +18339,6 @@
         "engine::prelude::Transform2D"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18571,7 +18421,6 @@
         "engine::prelude::TtfFontData"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18593,7 +18442,6 @@
         "engine::prelude::UVec2"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18683,7 +18531,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18705,7 +18552,6 @@
         "engine::prelude::Vec2"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18869,7 +18715,6 @@
         "engine::prelude::ViewportConfig"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18881,7 +18726,7 @@
       "kind": "use",
       "signature": "pub use engine_libretro as __engine_libretro",
       "docs": "",
-      "source": "crates/engine/src/lib.rs#L5",
+      "source": "crates/engine/src/lib.rs#L8",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -18892,30 +18737,13 @@
         "libretro"
       ]
     },
-    "engine::__engine_mobile": {
-      "hidden": true,
-      "symbol": "engine::__engine_mobile",
-      "kind": "use",
-      "signature": "pub use engine_mobile as __engine_mobile",
-      "docs": "",
-      "source": "crates/engine/src/lib.rs#L17",
-      "dependency": false,
-      "members": [],
-      "trait_impls": [],
-      "trait_symbols": {},
-      "compiler_trait_exclusions": {},
-      "aliases": [],
-      "availability": [
-        "android"
-      ]
-    },
     "engine::__engine_native": {
       "hidden": true,
       "symbol": "engine::__engine_native",
       "kind": "use",
       "signature": "pub use engine_native as __engine_native",
       "docs": "",
-      "source": "crates/engine/src/lib.rs#L27",
+      "source": "crates/engine/src/lib.rs#L22",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -18932,7 +18760,7 @@
       "kind": "use",
       "signature": "pub use engine_wasm as __engine_wasm",
       "docs": "",
-      "source": "crates/engine/src/lib.rs#L9",
+      "source": "crates/engine/src/lib.rs#L12",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -18957,7 +18785,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18977,7 +18804,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -18997,7 +18823,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19017,7 +18842,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19037,7 +18861,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19057,7 +18880,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19132,7 +18954,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19173,7 +18994,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19204,7 +19024,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19291,7 +19110,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19367,7 +19185,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19469,7 +19286,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19569,7 +19385,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19645,7 +19460,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19656,7 +19470,7 @@
       "symbol": "engine::host::controller",
       "kind": "module",
       "signature": "mod controller",
-      "docs": "Host-facing controller mapping for portable player input.\n\nHost runners translate platform-specific controller data into\n`HostControllerFrame` values, then this module maps those physical controls\ninto the framework's portable `PlayerButton` snapshots. This is not a\ngame-facing binding API: browser, libretro, desktop, and mobile adapters may\nshare it, but games should continue to use `InputConfig`, `ActionBinding`,\nand `ctx.input.players()`.",
+      "docs": "Host-facing controller mapping for portable player input.\n\nHost runners translate platform-specific controller data into\n`HostControllerFrame` values, then this module maps those physical controls\ninto the framework's portable `PlayerButton` snapshots. This is not a\ngame-facing binding API: browser, libretro, and desktop adapters may\nshare it, but games should continue to use `InputConfig`, `ActionBinding`,\nand `ctx.input.players()`.",
       "source": "crates/engine-core/src/host/controller.rs#L1",
       "dependency": false,
       "members": [],
@@ -19665,7 +19479,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19757,7 +19570,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -19949,7 +19761,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20067,7 +19878,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20203,7 +20013,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20301,7 +20110,6 @@
       },
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20321,7 +20129,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20341,7 +20148,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20361,7 +20167,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20381,7 +20186,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20401,7 +20205,6 @@
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20413,7 +20216,7 @@
       "kind": "macro",
       "signature": "macro_rules! run {\n    ($game:ty) => { ... };\n}",
       "docs": "",
-      "source": "crates/engine/src/lib.rs#L30",
+      "source": "crates/engine/src/lib.rs#L25",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20423,7 +20226,6 @@
         "engine::prelude::run"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20445,7 +20247,6 @@
         "engine::prelude::uvec2"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"
@@ -20467,7 +20268,6 @@
         "engine::prelude::vec2"
       ],
       "availability": [
-        "android",
         "libretro",
         "native",
         "wasm"

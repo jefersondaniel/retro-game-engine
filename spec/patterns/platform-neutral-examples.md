@@ -12,7 +12,7 @@ related: []
 
 **Why.** Examples are part of the public API surface; host-specific examples teach users to fork game logic by platform and hide portability regressions until later.
 
-**When it applies.** Any plan or implementation that adds or reshapes files under `examples/`, docs example metadata, wasm gallery shells, native launchers, mobile manifests, or libretro packaging.
+**When it applies.** Any plan or implementation that adds or reshapes files under `examples/`, docs example metadata, wasm gallery shells, native launchers, or libretro packaging.
 
 **Origins.** Surfaced during `0001-html5-bootstrap`: `examples/html5-clear` was corrected to `examples/clear-color`, and per-example web boilerplate was moved to a shared `examples/wasm/` shell.
 

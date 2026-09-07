@@ -11,13 +11,7 @@ pub use moving::MovingSpriteGame;
 pub use scene::SceneOwnershipGame;
 
 // Host selection is packaging; the four Game implementations are always compiled.
-#[cfg(any(
-    target_arch = "wasm32",
-    target_os = "android",
-    target_os = "ios",
-    feature = "native",
-    feature = "libretro"
-))]
+#[cfg(any(target_arch = "wasm32", feature = "native", feature = "libretro"))]
 mod host_entry {
     use super::*;
 

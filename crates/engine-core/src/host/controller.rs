@@ -3,7 +3,7 @@
 //! Host runners translate platform-specific controller data into
 //! `HostControllerFrame` values, then this module maps those physical controls
 //! into the framework's portable `PlayerButton` snapshots. This is not a
-//! game-facing binding API: browser, libretro, desktop, and mobile adapters may
+//! game-facing binding API: browser, libretro, and desktop adapters may
 //! share it, but games should continue to use `InputConfig`, `ActionBinding`,
 //! and `ctx.input.players()`.
 

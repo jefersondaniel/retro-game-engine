@@ -41,7 +41,7 @@ struct Audio
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L225)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 ### Members
 

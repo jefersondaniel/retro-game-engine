@@ -27,3 +27,10 @@ Read `AGENTS.md` before creating, reviewing, gating, or implementing a plan. Thi
 ## Status
 
 Do not add a `status` frontmatter field. A plan is done when its implementation is merged. After merge, append a trailing `Status` section with PR or commit references and any follow-ups.
+
+## Platform scope supersession
+
+Plan [0037](0037-remove-mobile-platform.md) cancels standalone mobile support.
+Earlier plans retain their original four-host decisions and verification history;
+the current constitution requires native desktop, web (wasm), and libretro only.
+Mobile work in older out-of-scope lists is cancelled rather than pending.

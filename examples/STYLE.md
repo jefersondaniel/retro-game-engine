@@ -23,6 +23,5 @@ category = "Basics"
 public_docs = true
 wasm = true
 native = false   # Explain why.
-mobile = false   # Explain why.
 libretro = false # Explain why.
 ```

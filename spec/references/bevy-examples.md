@@ -3,7 +3,12 @@
 A practical reference distilled from the Bevy game engine's example suite and
 documentation site, written to teach future agents how to organize, author,
 build, test, and publish runnable examples and prose docs for this retro
-engine across all four hosts (native, mobile, wasm, libretro).
+engine across native desktop, web (wasm), and libretro.
+
+> Scope update: plan `0037` cancels this engine’s standalone mobile support.
+> Bevy’s mobile implementation below remains upstream research. Earlier adaptation
+> examples with four hosts or mobile metadata are historical; current engine
+> metadata and packaging cover only native, wasm, and libretro.
 
 All file paths and quoted snippets cite two upstream repositories at fixed
 commits:

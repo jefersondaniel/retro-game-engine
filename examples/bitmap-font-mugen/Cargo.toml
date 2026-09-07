@@ -23,5 +23,4 @@ category = "Basics"
 public_docs = false # Format-specific compatibility example; generic docs teach the reusable bitmap-font boundary.
 wasm = true
 native = true
-mobile = false   # The mobile host runner is compile-only for this font-format slice.
 libretro = true

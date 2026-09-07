@@ -40,8 +40,7 @@ runs `wrangler deploy`.
 Authored introductions, usage and owner mappings live under `docs/reference/`;
 read its README before editing. Compiler signatures and the normalized inventory
 are generated from schema 61 with docs-only `nightly-2026-09-01`. Install that
-minimal toolchain and its `wasm32-unknown-unknown` and `aarch64-linux-android`
-targets. Linux extraction with the native feature also needs the development
+minimal toolchain and its `wasm32-unknown-unknown` target. Linux extraction with the native feature also needs the development
 packages installed by the Docs workflow. All Cargo commands run sequentially
 with `CARGO_BUILD_JOBS=2`.
 
@@ -54,9 +53,9 @@ zola --root docs build
 cargo run -p docs-generator -- reference-stage
 ```
 
-Extraction covers native, wasm, libretro and Android configurations. This
+Extraction covers native, wasm and libretro configurations. This
 compiler pass establishes API compatibility; libretro frontend runtime evidence
-is recorded separately, and mobile remains a compile seam. Its ignored cache compares exact source,
+is recorded separately. Its ignored cache compares exact source,
 manifest, lockfile, toolchain and configuration inputs; prose-only changes reuse
 the compiler output. A stale cache reports the extraction command rather than
 publishing outdated signatures. Stable remains the ordinary engine/tool compiler.

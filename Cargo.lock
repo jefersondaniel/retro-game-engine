@@ -474,7 +474,6 @@ dependencies = [
  "anyhow",
  "engine-core",
  "engine-libretro",
- "engine-mobile",
  "engine-native",
  "engine-wasm",
 ]
@@ -534,14 +533,6 @@ dependencies = [
  "engine-glow",
  "glow",
  "libretro-core",
-]
-
-[[package]]
-name = "engine-mobile"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "engine-core",
 ]
 
 [[package]]

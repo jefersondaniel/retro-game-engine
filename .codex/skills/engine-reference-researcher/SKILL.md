@@ -38,7 +38,7 @@ Repository research rules:
 - Reuse an existing clone when present; update it with `git fetch` only when a fresh source view is needed.
 - Pin every upstream observation to a commit SHA from that clone.
 - Prefer targeted source reads over broad summaries. Cite concrete upstream paths and line ranges when possible.
-- Do not treat Godot, macroquad, miniquad, Bevy, or any other engine as normative for this project. Translate each observation through this engine's single `Game` contract, four-host portability requirement, and current constitution.
+- Do not treat Godot, macroquad, miniquad, Bevy, or any other engine as normative for this project. Translate each observation through this engine's single `Game` contract, three-host portability requirement, and current constitution.
 - If an upstream pattern conflicts with this project's constitution or an approved locked decision, call out the conflict and frame it as an explicit amendment candidate, not a recommendation to drift silently.
 
 Common upstream repositories to consult when relevant:

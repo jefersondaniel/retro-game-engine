@@ -23,5 +23,4 @@ description = "Loads Kenney TextureAtlas XML through an example-owned custom loa
 category = "Basics"
 wasm = true
 native = true
-mobile = false   # The mobile host runner is compile-only for this loading slice.
 libretro = true
