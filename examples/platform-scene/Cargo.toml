@@ -22,5 +22,4 @@ description = "Shows layers, resident and streamed audio controls, and a fixed H
 category = "Basics"
 wasm = true
 native = true
-mobile = false   # The mobile host runner is compile-only in plan 0002.
-libretro = false # The libretro host runner is compile-only in plan 0002.
+libretro = true

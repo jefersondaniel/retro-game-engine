@@ -22,5 +22,4 @@ description = "Draws textured meshes from image, atlas-region, and palette-varia
 category = "Basics"
 wasm = true
 native = true
-mobile = false   # The mobile host runner is compile-only in plan 0013.02.
-libretro = false # The libretro host runner is compile-only in plan 0013.02.
+libretro = true

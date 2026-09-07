@@ -1,5 +1,12 @@
 # Libretro Core Authoring with `libretro-core-rs` — Reference for Future Agents
 
+> Version note: the typed `Gl`/`glsym` examples below describe the pre-1.0
+> library and are historical. Engine plan `0036.05` adopts released libretro-core
+> 1.0, which removes those APIs and exposes `Runtime::create_glow_context()` only
+> during `hw_context_reset`. See the library's 1.0 migration guide and the engine's
+> current libretro runtime for executable usage. Frontend ownership and ABI
+> contracts below remain relevant.
+
 > **Scope.** This document is a navigable index of everything an agent needs to build a libretro core in Rust using the [`libretro-core-rs`](https://github.com/jefersondaniel/libretro-core-rs) workspace. It is deliberately exhaustive on concepts and cross-links. For any given concept, follow the link to the upstream book chapter or rustdoc for the authoritative wording.
 >
 > **Primary upstream sources** — always defer to these when this document drifts:
@@ -102,18 +109,18 @@ All other methods are optional. The full optional surface (see [print#core-trait
 
 | Method | When the frontend calls it |
 |---|---|
-| `on_set_environment(&mut self, env: &mut Environment<'_>)` | Once at startup, before `load_game`. Use this for capability negotiation: pixel format, content contract, input descriptors, controller info, core options, hw render, subsystems, memory maps, disk control interface. |
+| `on_set_environment(&mut self, env: &mut Environment<'_>)` | Once at startup, before `load_game`. Use this for startup registration: content contract, input descriptors, controller info, core options, subsystems, memory maps, disk control interface. Negotiate hardware rendering during `load_game`, not here. |
 | `unload_game(&mut self)` | Before loading new content. Release ROM-tied resources. |
 | `reset(&mut self)` | Soft-reset request. |
 | `deinit(&mut self)` | Tear-down before swapping content (not called on process exit). |
 | `hw_context_reset(&mut self, runtime: &mut Runtime<'_>)` | Frontend created or recreated a GL context. Rebuild GL objects and load symbols here. |
-| `hw_context_destroy(&mut self)` | Frontend is about to destroy the GL context. Drop GL handles, no GL calls afterwards. |
+| `hw_context_destroy(&mut self, runtime: &mut Runtime<'_>)` | Frontend is about to destroy the GL context. Drop GL handles, no GL calls afterwards. |
 | `configure_events(&mut self, events: &mut CoreEventConfig<Self>)` | Register frame-time, keyboard, audio-callback, audio-buffer-status, camera, and location listeners. |
 | `memory_region(&mut self, region: MemoryRegion) -> Option<CoreMemory<'_>>` | Expose save RAM / system RAM / video RAM / ROM by region. |
 | `serialize_size(&self) -> usize` / `serialize(&self, &mut [u8]) -> bool` / `unserialize(&mut self, &[u8]) -> bool` | Savestates (also used for rewind, runahead, netplay rollback). |
 | `cheat_reset(&mut self)` / `cheat_set(&mut self, idx, enabled, code)` | Cheat list maintenance. |
 | `disk_image_count`, `disk_image_index`, `disk_set_image_index`, `disk_tray_state`, `disk_set_tray_state`, `disk_replace_image_index`, `disk_add_image_index`, `disk_image_path`, `disk_image_label` | Disk control interface (CD-ROM swap, multi-disc). |
-| `set_controller_port_device(&mut self, port: u32, device: ControllerDevice) -> bool` | React to a frontend changing the device type plugged into a port. |
+| `set_controller_port_device(&mut self, port: InputPort, device: ControllerDevice)` | React to a frontend changing the device type plugged into a port. |
 
 ### 3.2 Lifecycle order
 
@@ -532,17 +539,17 @@ Book chapter — [OpenGL](https://jefersondaniel.com/libretro-core-rs/print.html
 
 The **frontend** owns the GL context. The core does not create the window or the context. The frontend chooses the GL profile from the candidates you offer and may *destroy and recreate* the context at any time (resizes, video driver swaps, fullscreen toggles). GL objects therefore have **context lifetime**, not program lifetime — keep them inside `Option<…>` fields zeroed in `hw_context_destroy`.
 
-### 10.2 Negotiation (in `load_game` or `on_set_environment`)
+### 10.2 Negotiation (in `load_game`)
 
 ```rust
 let candidates = opengl_modern_preferred_hw_render_candidates();
 // or: opengl_compatibility_hw_render_candidates()
 let mut env = runtime.environment();
 env.set_pixel_format(PixelFormat::Xrgb8888);
-let interface = env.set_hw_render_from_candidates(&candidates); // Option<HwRenderInterface>
+let accepted = env.set_hw_render_from_candidates(&candidates); // Option<HwRenderConfig>
 ```
 
-`GlContextType` variants the frontend may pick: `OpenGL`, `OpenGlCore`, `OpenGlEs2`, `OpenGlEs3`.
+`HwContextType` variants include `OpenGl`, `OpenGlCore`, `OpenGlEs2`, `OpenGlEs3` and `OpenGlEsVersion`. Offer only contexts the renderer implements; the engine baseline excludes desktop core profile.
 
 ### 10.3 Loading GL symbols on `hw_context_reset`
 
@@ -655,7 +662,7 @@ Book chapter — [Environment and Core Options](https://jefersondaniel.com/libre
 ```text
 set_support_no_game(bool)
 set_pixel_format(PixelFormat)
-set_hw_render_from_candidates(&[HwRenderContext]) -> Option<HwRenderInterface>
+set_hw_render_from_candidates(&[HwRenderConfig]) -> Option<HwRenderConfig> // load_game only
 set_input_descriptors(&[InputDescriptor])
 set_controller_info(&[ControllerInfo])
 set_variables(&[VariableDefinition])              // legacy v1 options
@@ -1092,3 +1099,26 @@ Local mirrors of upstream libretro documents — read these whenever the wrapper
 12. **Add visible diagnostics** for every failure path with `libretro-diagnostics`.
 13. **Export** with `libretro::export_core!(MyCore::default());`.
 14. **Validate** — `cargo test --workspace`, `cargo build --release`, then load in RetroArch and run through the [§16 checklist](#16-validation-publishing-and-the-is-it-correct-checklist).
+
+
+## Engine integration notes (plan 0036)
+
+The engine pins wrapper revision `edf0d6a099b18c317a18c4bb094ea1e0ab2b83b7`,
+which preserves default framebuffer zero as `Some(0)` instead of conflating it
+with an unavailable callback. Query the framebuffer every frame.
+
+Hardware negotiation belongs in `load_game` (vendored `libretro.h`'s
+`RETRO_ENVIRONMENT_SET_HW_RENDER` contract). Initialize GPU objects in
+`hw_context_reset`, delete only during valid-context cleanup, and abandon old
+names when reset occurs without destroy. The engine delegates execution to
+`engine-glow`, supporting GL 2.1 compatibility and GLES2/GLES3; core-profile GL
+is outside this baseline.
+
+The wrapper's `Core: Send` bound is retained. Engine game/render/audio state is
+owner-thread TLS behind a Send proxy; wrong-thread stateful callbacks are
+rejected. This runtime uses std filesystem streams and OS decoding threads,
+not frontend VFS. `.rge` marker parent or `system_directory/retro-game-engine`
+defines its asset root. `engine-audio` supplies resident/streamed audio
+and the host submits stereo PCM at 60 Hz with fractional sample accounting.
+These are implementation contracts under review, not claims of universal
+frontend or architecture runtime validation.

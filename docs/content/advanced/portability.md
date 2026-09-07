@@ -25,7 +25,7 @@ module rather than fork it.
 
 | Do | Avoid |
 |---|---|
-| Load virtual asset paths through `Assets` | `std::fs`, browser fetch, Android assets, or libretro VFS in game code |
+| Load virtual asset paths through `Assets` | `std::fs`, browser fetch or libretro VFS in game code |
 | Declare `KeyboardBinding`/`ActionBinding` | Reading raw winit/DOM/controller APIs |
 | Use logical coordinates and viewport projection | Multiplying positions/font sizes by window size or DPR |
 | Push `HostEffect` intent | Importing a host runner to resize/quit/report |
@@ -38,7 +38,7 @@ The game thread is single-threaded. `Renderer` and `Audio` are deliberately not
 `Send` or `Sync`, and `frame` contains only synchronous calls. This makes
 retained mutation predictable across hosts.
 
-Loader work can run on native/mobile worker pools, a browser async task, or a
+Loader work can run on native worker pools, a browser async task, or a
 synchronous libretro pump. Therefore loader outputs and dependency data carry
 `Send + 'static` (and `Sync` when shared) bounds even if one host currently runs
 them synchronously. Backend-native handles never cross this boundary.
@@ -79,3 +79,7 @@ policy/state seam rather than branching on a target name.
 See [Host Contract](/concepts/host-targets/) for stable responsibilities and
 [Host Integration](/advanced/host-integration/) for content roots, source, and
 artifact boundaries.
+
+[Libretro platform support](/advanced/libretro/) describes its std-host
+requirements and ARM build commands. A portable frontend API does not remove
+the need for an OS-compatible shared library, filesystem access and threads.

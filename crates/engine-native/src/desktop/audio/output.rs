@@ -15,19 +15,24 @@ use cpal::{
 use ringbuf::traits::{Consumer, Producer, Split};
 use ringbuf::HeapRb;
 
-use super::mixer::MixFormat;
+use engine_audio::StreamDiagnosticsReader;
+use engine_core::AudioConfig as MixFormat;
 
 const OUTPUT_BUFFER_SECONDS: usize = 1;
 const MAX_OUTPUT_RING_SAMPLES: usize = 384_000 * 32 * OUTPUT_BUFFER_SECONDS;
 
-pub(super) struct NativeAudioOutput {
+pub(crate) struct NativeAudioOutput {
     _stream: Option<Stream>,
     producer: ringbuf::HeapProd<i16>,
     diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
+    stream_diagnostics: StreamDiagnosticsReader,
 }
 
 impl NativeAudioOutput {
-    pub(super) fn new(mix_format: MixFormat) -> anyhow::Result<Self> {
+    pub(crate) fn new(
+        mix_format: MixFormat,
+        stream_diagnostics: StreamDiagnosticsReader,
+    ) -> anyhow::Result<Self> {
         let host = cpal::default_host();
         let device = host
             .default_output_device()
@@ -88,11 +93,12 @@ impl NativeAudioOutput {
             _stream: Some(stream),
             producer,
             diagnostics,
+            stream_diagnostics,
         })
     }
 
     #[cfg(test)]
-    pub(super) fn new_for_test(capacity_samples: usize) -> (Self, ringbuf::HeapCons<i16>) {
+    pub(crate) fn new_for_test(capacity_samples: usize) -> (Self, ringbuf::HeapCons<i16>) {
         let ring = HeapRb::<i16>::new(capacity_samples.max(1));
         let (producer, consumer) = ring.split();
         (
@@ -100,12 +106,13 @@ impl NativeAudioOutput {
                 _stream: None,
                 producer,
                 diagnostics: Arc::new(NativeAudioDiagnosticsAtomics::default()),
+                stream_diagnostics: StreamDiagnosticsReader::default(),
             },
             consumer,
         )
     }
 
-    pub(super) fn push_samples(&mut self, samples: &[i16]) {
+    pub(crate) fn push_samples(&mut self, samples: &[i16]) {
         let pushed = self.producer.push_slice(samples);
         let dropped = samples.len().saturating_sub(pushed);
         if dropped > 0 {
@@ -115,20 +122,15 @@ impl NativeAudioOutput {
         }
     }
 
-    pub(super) fn diagnostics_reader(&self) -> NativeAudioDiagnosticsReader {
+    pub(crate) fn diagnostics_reader(&self) -> NativeAudioDiagnosticsReader {
         NativeAudioDiagnosticsReader {
             diagnostics: Arc::clone(&self.diagnostics),
-        }
-    }
-
-    pub(super) fn diagnostics_recorder(&self) -> NativeAudioDiagnosticsRecorder {
-        NativeAudioDiagnosticsRecorder {
-            diagnostics: Arc::clone(&self.diagnostics),
+            stream_diagnostics: self.stream_diagnostics.clone(),
         }
     }
 
     #[cfg(test)]
-    pub(super) fn drain_for_test<T>(&self, output: &mut [T], consumer: &mut ringbuf::HeapCons<i16>)
+    pub(crate) fn drain_for_test<T>(&self, output: &mut [T], consumer: &mut ringbuf::HeapCons<i16>)
     where
         T: Sample + FromSample<f32>,
     {
@@ -136,7 +138,7 @@ impl NativeAudioOutput {
     }
 
     #[cfg(test)]
-    pub(super) fn diagnostic_counts_for_test(&self) -> (u64, u64, u64, u64, u64, u64) {
+    pub(crate) fn diagnostic_counts_for_test(&self) -> (u64, u64, u64, u64, u64, u64) {
         (
             self.diagnostics.callbacks.load(Ordering::Relaxed),
             self.diagnostics.drained_samples.load(Ordering::Relaxed),
@@ -373,29 +375,16 @@ pub(crate) struct NativeAudioDiagnostics {
 #[derive(Clone)]
 pub(crate) struct NativeAudioDiagnosticsReader {
     diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
+    stream_diagnostics: StreamDiagnosticsReader,
 }
 
 impl NativeAudioDiagnosticsReader {
     pub(crate) fn snapshot(&self) -> NativeAudioDiagnostics {
-        self.diagnostics.snapshot()
-    }
-}
-
-#[derive(Clone, Default)]
-pub(super) struct NativeAudioDiagnosticsRecorder {
-    diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
-}
-
-impl NativeAudioDiagnosticsRecorder {
-    pub(super) fn record_stream_error(&self, error: impl std::fmt::Display) {
-        record_stream_error(&self.diagnostics, error);
-    }
-
-    #[cfg(test)]
-    pub(super) fn reader(&self) -> NativeAudioDiagnosticsReader {
-        NativeAudioDiagnosticsReader {
-            diagnostics: Arc::clone(&self.diagnostics),
-        }
+        let mut snapshot = self.diagnostics.snapshot();
+        snapshot.stream_errors = snapshot
+            .stream_errors
+            .saturating_add(self.stream_diagnostics.snapshot().stream_errors);
+        snapshot
     }
 }
 
@@ -589,5 +578,51 @@ mod tests {
         record_stream_error(&diagnostics, "simulated stream failure");
 
         assert_eq!(diagnostics.stream_errors.load(Ordering::Relaxed), 2);
+    }
+}
+
+#[cfg(test)]
+mod shared_diagnostics_tests {
+    use super::*;
+    use engine_audio::SoftwareAudioBackend;
+    use engine_core::{
+        AudioBackend, BackendInstall, PlayParams, SoundPayload, StreamedAudioSource,
+    };
+
+    #[test]
+    fn output_reader_aggregates_device_and_decoder_failures() {
+        let mut backend = SoftwareAudioBackend::new(MixFormat {
+            sample_rate: 48_000,
+            channels: 2,
+        })
+        .unwrap();
+        let device = Arc::new(NativeAudioDiagnosticsAtomics::default());
+        device.stream_errors.store(1, Ordering::Relaxed);
+        let reader = NativeAudioDiagnosticsReader {
+            diagnostics: device,
+            stream_diagnostics: backend.stream_diagnostics_reader(),
+        };
+        let BackendInstall::Ready(sound) = backend
+            .install_sound(
+                1,
+                &SoundPayload::Streamed {
+                    source: StreamedAudioSource::Bytes(Arc::from([0_u8; 4])),
+                    mime: "audio/mpeg",
+                },
+            )
+            .unwrap()
+        else {
+            panic!("stream source installs before decode");
+        };
+        backend.play(sound, &PlayParams::default()).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while reader.snapshot().stream_errors < 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "decoder error was not aggregated"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(reader.snapshot().stream_errors, 2);
     }
 }

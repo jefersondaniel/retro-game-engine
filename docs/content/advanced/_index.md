@@ -18,3 +18,6 @@ without moving game policy into the framework or platform shell.
 8. [Portability](/advanced/portability/): keep one game source honest across host environments.
 9. [Host integration](/advanced/host-integration/): separate game source, virtual content roots, host wrappers, and generated artifacts.
 10. [Coverage matrix](/advanced/coverage-matrix/): maintainer-facing evidence for public feature coverage.
+
+[Libretro platform support](/advanced/libretro/) explains core packaging,
+frontend lifecycle, old OpenGL contexts and ARM build requirements.

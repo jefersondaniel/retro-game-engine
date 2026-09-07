@@ -87,7 +87,10 @@ impl ResourceOwner {
 
 impl Drop for ResourceOwnerInner {
     fn drop(&mut self) {
-        OWNER_REGISTRY.with(|registry| {
+        // A host may retain its runtime in TLS initialized before this weak
+        // lookup registry. Thread exit then destroys the registry first. The
+        // stores remain owned by `self`; removing a dead cache entry is moot.
+        let _ = OWNER_REGISTRY.try_with(|registry| {
             registry.borrow_mut().remove(&self.id);
         });
     }
@@ -126,4 +129,50 @@ pub(crate) fn reset_weak_lookup_count() {
 #[cfg(test)]
 pub(crate) fn registered_owner_count() -> usize {
     OWNER_REGISTRY.with(|registry| registry.borrow().len())
+}
+
+#[cfg(test)]
+mod teardown_tests {
+    use super::*;
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    struct ThreadRuntime {
+        _owner: ResourceOwner,
+        dropped: Arc<AtomicBool>,
+    }
+    impl Drop for ThreadRuntime {
+        fn drop(&mut self) {
+            self.dropped.store(true, Ordering::SeqCst);
+        }
+    }
+
+    thread_local! {
+        static RUNTIME: RefCell<Option<ThreadRuntime>> = const { RefCell::new(None) };
+    }
+
+    #[test]
+    fn thread_exit_drops_runtime_after_weak_registry_is_destroyed() {
+        let dropped = Arc::new(AtomicBool::new(false));
+        let observed = dropped.clone();
+        std::thread::spawn(move || {
+            // Register runtime TLS first, matching a libretro owner session.
+            // ResourceOwner::new then registers its registry for destruction
+            // first. Neither explicit unload nor process-wide leaks are needed.
+            RUNTIME.with(|slot| {
+                *slot.borrow_mut() = Some(ThreadRuntime {
+                    _owner: ResourceOwner::new().unwrap(),
+                    dropped,
+                });
+            });
+        })
+        .join()
+        .expect("owner cleanup must tolerate an already-destroyed weak registry");
+        assert!(
+            observed.load(Ordering::SeqCst),
+            "runtime cleanup must execute, not leak"
+        );
+    }
 }

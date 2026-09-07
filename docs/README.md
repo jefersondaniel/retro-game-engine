@@ -40,8 +40,7 @@ runs `wrangler deploy`.
 Authored introductions, usage and owner mappings live under `docs/reference/`;
 read its README before editing. Compiler signatures and the normalized inventory
 are generated from schema 61 with docs-only `nightly-2026-09-01`. Install that
-minimal toolchain and its `wasm32-unknown-unknown` and `aarch64-linux-android`
-targets. Linux extraction with the native feature also needs the development
+minimal toolchain and its `wasm32-unknown-unknown` target. Linux extraction with the native feature also needs the development
 packages installed by the Docs workflow. All Cargo commands run sequentially
 with `CARGO_BUILD_JOBS=2`.
 
@@ -54,8 +53,9 @@ zola --root docs build
 cargo run -p docs-generator -- reference-stage
 ```
 
-Extraction covers native, wasm, libretro and Android configurations; mobile and
-libretro remain API/compile evidence. Its ignored cache compares exact source,
+Extraction covers native, wasm and libretro configurations. This
+compiler pass establishes API compatibility; libretro frontend runtime evidence
+is recorded separately. Its ignored cache compares exact source,
 manifest, lockfile, toolchain and configuration inputs; prose-only changes reuse
 the compiler output. A stale cache reports the extraction command rather than
 publishing outdated signatures. Stable remains the ordinary engine/tool compiler.
@@ -72,3 +72,12 @@ Reference Markdown is limited to 512 KiB per construct and 256 KiB for the index
 rendered reference pages are limited to 2 MiB. Standard/blanket trait listings
 are collapsed after game operations. The generator fails oversized output with
 the affected path; do not hide API members to fit a budget.
+
+## Libretro authoring pages
+
+`content/tutorials/create-a-libretro-core.md` teaches the shared-game cdylib
+packaging workflow. `content/advanced/libretro.md` documents content roots,
+context compatibility, lifecycle, input/audio and ARM build requirements. Keep
+these aligned with `examples/libretro/README.md`; generated example support
+metadata is maintained through the ordinary generator workflow. Runtime reports
+must distinguish actual frontend/context evidence from cross-target checks.

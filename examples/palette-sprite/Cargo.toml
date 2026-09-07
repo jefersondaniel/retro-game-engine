@@ -22,5 +22,4 @@ description = "Draws a sprite from in-memory indexed pixels with swappable palet
 category = "Basics"
 wasm = true
 native = true
-mobile = false   # The mobile host runner is compile-only in plan 0013.01.
-libretro = false # The libretro host runner is compile-only in plan 0013.01.
+libretro = true

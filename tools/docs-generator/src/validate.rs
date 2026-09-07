@@ -28,12 +28,6 @@ pub fn validate_metadata(root: &Path, model: &WorkspaceModel) -> Result<(), Stri
                 example.category
             ));
         }
-        if !example.hosts.mobile && example.hosts.mobile_reason.is_none() {
-            return Err(format!(
-                "{}: mobile = false must include a rationale comment",
-                example.manifest_path.display()
-            ));
-        }
         if !example.hosts.libretro && example.hosts.libretro_reason.is_none() {
             return Err(format!(
                 "{}: libretro = false must include a rationale comment",
@@ -63,12 +57,7 @@ pub fn validate_metadata(root: &Path, model: &WorkspaceModel) -> Result<(), Stri
             }
             let source = fs::read_to_string(&source_path)
                 .map_err(|error| format!("failed to read {}: {error}", source_path.display()))?;
-            for forbidden in [
-                "engine_wasm",
-                "engine_native",
-                "engine_mobile",
-                "engine_libretro",
-            ] {
+            for forbidden in ["engine_wasm", "engine_native", "engine_libretro"] {
                 if source.contains(forbidden) {
                     return Err(format!(
                         "{}: shared example logic must not import host-specific crate `{forbidden}`",

@@ -18,7 +18,13 @@ printf '%s\n' "$*" >>"$CASE_DIR/cargo.calls"
 command="$1"
 shift
 if [[ "$command" == check ]]; then exit 0; fi
-target=engine_native
+package=engine-native
+previous=""
+for argument in "$@"; do
+    if [[ "$previous" == -p ]]; then package="$argument"; fi
+    previous="$argument"
+done
+target="${package//-/_}"
 kind=lib
 if [[ "$command" == build ]]; then
     kind=example
@@ -45,7 +51,7 @@ json_string() {
 }
 emit() {
     local manifest="$1" target_name="$2" executable="$3" reason="${4:-compiler-artifact}"
-    printf '{"reason":"%s","package_id":"path+file://%s/crates/engine-native#0.1.0","manifest_path":' "$reason" "$REPO_ROOT"
+    printf '{"reason":"%s","package_id":"path+file://%s/crates/%s#0.1.0","manifest_path":' "$reason" "$REPO_ROOT" "$package"
     json_string "$manifest"
     printf ',"target":{"kind":["%s"],"name":"%s"},"profile":{"test":true},"executable":' "$kind" "$target_name"
     if [[ "$executable" == null ]]; then printf null; else json_string "$executable"; fi
@@ -55,14 +61,14 @@ artifact="$FIXTURE_ROOT/artifact paths/$target"
 # Decoys prove that target name alone, diagnostic JSON, and null executables
 # cannot select a dependency, another target, or a non-executable artifact.
 emit "$REPO_ROOT/dependency/Cargo.toml" "$target" /wrong/dependency
-emit "$REPO_ROOT/crates/engine-native/Cargo.toml" other_target /wrong/target
-emit "$REPO_ROOT/crates/engine-native/Cargo.toml" "$target" null
-emit "$REPO_ROOT/crates/engine-native/Cargo.toml" "$target" /wrong/diagnostic compiler-message
+emit "$REPO_ROOT/crates/$package/Cargo.toml" other_target /wrong/target
+emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" null
+emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" /wrong/diagnostic compiler-message
 if [[ "$FAKE_CASE" != missing ]]; then
-    emit "$REPO_ROOT/crates/engine-native/Cargo.toml" "$target" "$artifact"
+    emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" "$artifact"
 fi
 if [[ "$FAKE_CASE" == duplicate ]]; then
-    emit "$REPO_ROOT/crates/engine-native/Cargo.toml" "$target" "$artifact"
+    emit "$REPO_ROOT/crates/$package/Cargo.toml" "$target" "$artifact"
 fi
 SH
 
@@ -83,6 +89,13 @@ cat >"$fixture_root/artifact paths/driver" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$0" >>"$CASE_DIR/artifacts.calls"
+if [[ "$0" == */engine_native || "$0" == */engine_audio ]]; then
+    if [[ "$FAKE_CASE" == zero_tests ]]; then
+        echo "test result: ok. 0 passed; 0 failed"
+    else
+        echo "test result: ok. 1 passed; 0 failed"
+    fi
+fi
 if [[ "$FAKE_CASE" == hang && "$0" == */audio_smoke ]]; then exec sleep 5; fi
 for variable in NATIVE_SMOKE_CAPTURE NATIVE_TEXTURED_SMOKE_CAPTURE \
     NATIVE_VISUAL_FEATURE_SMOKE_CAPTURE NATIVE_SHARED_CLEAR_COLOR_SMOKE_CAPTURE \
@@ -91,7 +104,7 @@ for variable in NATIVE_SMOKE_CAPTURE NATIVE_TEXTURED_SMOKE_CAPTURE \
 done
 SH
 chmod +x "$fixture_root/bin/cargo" "$fixture_root/bin/timeout" "$fixture_root/artifact paths/driver"
-for target in engine_native clear_color_smoke textured_smoke visual_feature_smoke \
+for target in engine_native engine_audio clear_color_smoke textured_smoke visual_feature_smoke \
     shared_clear_color_smoke shared_mesh_basics_smoke shared_platform_scene_smoke audio_smoke; do
     cp "$fixture_root/artifact paths/driver" "$fixture_root/artifact paths/$target"
 done
@@ -111,21 +124,27 @@ run_case() {
     if [[ "$FAKE_CASE" == slow ]]; then
         [[ "$status" == 0 ]] || { cat "$CASE_DIR/output.log"; return 1; }
         ! grep -q 'failed\|timed out' "$CASE_DIR/report.tsv"
-        [[ "$(grep -c '^test ' "$CASE_DIR/cargo.calls")" == 1 ]]
+        [[ "$(grep -c '^test ' "$CASE_DIR/cargo.calls")" == 2 ]]
         grep -q '^test -p engine-native --features smoke --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
         [[ "$(grep -c '^build ' "$CASE_DIR/cargo.calls")" == 7 ]]
         [[ "$(wc -l <"$CASE_DIR/artifacts.calls")" == 13 ]]
-        [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_native" "$CASE_DIR/timeout.args")" == 6 ]]
-        ! grep -q '/wrong/' "$CASE_DIR/timeout.args"
+        [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_native" "$CASE_DIR/timeout.args")" == 4 ]]
+        grep -q '^test -p engine-audio --lib --no-run --message-format=json$' "$CASE_DIR/cargo.calls"
+        [[ "$(grep -Fxc "$fixture_root/artifact paths/engine_audio" "$CASE_DIR/timeout.args")" == 2 ]]
+        ! grep -q '/wrong/'  "$CASE_DIR/timeout.args"
         ! grep -Fq "$CARGO" "$CASE_DIR/timeout.args"
     else
         [[ "$status" == 1 ]] || { cat "$CASE_DIR/output.log"; return 1; }
         case "$FAKE_CASE" in
+            zero_tests)
+                [[ "$(grep -c $'\tfailed\t' "$CASE_DIR/report.tsv")" == 6 ]]
+                ! grep -q 'timed out' "$CASE_DIR/report.tsv"
+                ;;
             hang)
                 grep -q $'audio:callback\tfailed\truntime timed out after 0.2s' "$CASE_DIR/report.tsv"
                 ;;
             build_failure)
-                [[ "$(grep -c 'native smoke test build or artifact selection failed' "$CASE_DIR/report.tsv")" == 6 ]]
+                [[ "$(grep -c 'smoke test build or artifact selection failed' "$CASE_DIR/report.tsv")" == 6 ]]
                 ! grep -q 'timed out' "$CASE_DIR/report.tsv"
                 ! grep -Fq "$fixture_root/artifact paths/engine_native" "$CASE_DIR/timeout.args"
                 ;;
@@ -143,6 +162,6 @@ run_case() {
     echo "native smoke timeout regression: $FAKE_CASE passed"
 }
 
-for scenario in slow hang build_failure example_failure missing duplicate; do
+for scenario in slow zero_tests hang build_failure example_failure missing duplicate; do
     run_case "$scenario"
 done

@@ -16,6 +16,18 @@ module must not contain target `cfg` branches or import host crates. Platform
 launchers, manifests, HTML, frontend metadata, and deployment scripts wrap the
 same game rather than fork it.
 
+## Supported Hosts
+
+| Host | Packaging | Runtime owner |
+|---|---|---|
+| Native desktop | Binary with `engine/native` | Desktop window, input and audio devices |
+| Web (wasm) | WebAssembly and a browser shell | Browser canvas, events and Web Audio |
+| Libretro | Shared library with `engine/libretro` | Frontend such as RetroArch |
+
+Standalone Android/iOS app development is cancelled. Web games may still run
+in browsers on phones; libretro retains GLES2/GLES3 and architecture portability.
+These do not introduce a separate mobile host runner.
+
 ## What Every Host Must Provide
 
 A conforming host performs the same conceptual sequence:

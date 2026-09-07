@@ -6,17 +6,24 @@
 
 #[cfg(feature = "smoke")]
 fn main() -> anyhow::Result<()> {
-    let capture = engine_native::smoke::run_capture::<platform_scene::PlatformScene>(
+    let capture = engine_native::smoke::run_capture_when::<platform_scene::PlatformScene>(
         engine_native::smoke::SmokeOptions {
             capture_frame: 8,
-            max_frames: 9,
+            // Unpaced software GL can run hundreds of frames during one asset read.
+            // The smoke script also enforces a wall-clock timeout.
+            max_frames: 6_000,
+        },
+        |stats| {
+            stats.primitive_counts.quads >= 55
+                && stats.draw_calls >= 2
+                && stats.texture_uploads == 0
         },
     )?;
-    validate_capture(&capture)?;
     let path = std::env::var("NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE").unwrap_or_else(|_| {
         "/tmp/retro-game-engine-native-shared-platform-scene-smoke.ppm".to_owned()
     });
     engine_native::smoke::write_capture_ppm(&path, &capture)?;
+    validate_capture(&capture)?;
     let pixels = capture.pixel_summary();
     println!(
         "captured shared platform-scene example frame {} at {}x{} to {}: draw_calls={}, batches={}, quads={}, texture_uploads={}, non_blank_pixels={}/{}, avg_rgb={:?}, colors={{sky:{}, ground:{}, gem:{}}}",
@@ -57,7 +64,13 @@ fn has_color(capture: &engine_native::smoke::Capture, bucket: ColorBucket) -> bo
         .pixels_rgba8
         .chunks_exact(4)
         .any(|pixel| match bucket {
-            ColorBucket::Sky => pixel[0] < 55 && pixel[1] > 55 && pixel[1] < 115 && pixel[2] > 80,
+            // PlatformScene clears to (0.10, 0.16, 0.24). A brighter blue
+            // heuristic previously matched only antialiased HUD text edges.
+            ColorBucket::Sky => {
+                pixel[0].abs_diff(26) <= 1
+                    && pixel[1].abs_diff(41) <= 1
+                    && pixel[2].abs_diff(61) <= 1
+            }
             ColorBucket::Ground => pixel[0] > 70 && pixel[1] > 120 && pixel[2] < 120,
             ColorBucket::Gem => pixel[0] > 130 && pixel[1] < 90 && pixel[2] < 100,
         })

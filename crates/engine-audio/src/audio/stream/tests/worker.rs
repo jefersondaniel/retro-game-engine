@@ -1,0 +1,461 @@
+//! Persistent worker restart, cancellation, decode, and ownership regressions.
+//!
+//! These tests exercise real worker threads through the codec-independent driver
+//! seam or committed MP3 fixtures. Reaper queue policy and backend slot accounting
+//! remain in their dedicated sibling modules.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use engine_core::{BackendSoundId, PlayParams};
+
+use super::super::worker::{
+    self as stream_worker, DecodePassOutcome, StreamWorker, StreamWorkerReaper,
+    MAX_STREAM_CHUNK_SAMPLES, STREAM_CHUNK_BUFFER_COUNT, STREAM_RING_CHUNKS,
+};
+use super::super::{StreamConsumerState, StreamedPlayback, StreamedSound};
+use super::{emit_driver_chunk, retirement, synthetic, MONO_FORMAT};
+use crate::diagnostics::StreamDiagnosticsRecorder;
+
+#[test]
+fn late_loop_real_worker_restarts_the_injected_driver_on_the_same_thread() {
+    let passes = Arc::new(AtomicUsize::new(0));
+    let restarted_sent = Arc::new(AtomicBool::new(false));
+    let driver_passes = Arc::clone(&passes);
+    let driver_restarted_sent = Arc::clone(&restarted_sent);
+    let driver = Arc::new(
+        move |_: &Arc<[u8]>,
+              generation: u64,
+              cancelled: &AtomicBool,
+              messages: &mpsc::SyncSender<stream_worker::StreamMessage>,
+              recycle: &mpsc::Receiver<Vec<i16>>| {
+            let pass = driver_passes.fetch_add(1, Ordering::AcqRel);
+            let samples: &[i16] = if pass == 0 { &[1, 2, 3, 4] } else { &[9, 10] };
+            let outcome = emit_driver_chunk(generation, cancelled, messages, recycle, samples)?;
+            if pass > 0 {
+                driver_restarted_sent.store(true, Ordering::Release);
+            }
+            Ok(outcome)
+        },
+    );
+    let stream_worker = StreamWorker::start_with_driver(
+        Arc::from([]),
+        false,
+        StreamDiagnosticsRecorder::default(),
+        driver,
+    )
+    .expect("injected stream worker should start");
+    let mut playback = StreamedPlayback::with_worker(
+        BackendSoundId::new(1),
+        PlayParams::default(),
+        0,
+        stream_worker,
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !matches!(playback.consumer_state, StreamConsumerState::Ended) {
+        playback.mix_into(&mut [], MONO_FORMAT);
+        assert!(Instant::now() < deadline, "first decode pass did not end");
+        thread::yield_now();
+    }
+    let mut first = [0; 2];
+    playback.mix_into(&mut first, MONO_FORMAT);
+    assert_eq!(first, [1, 2]);
+
+    playback.set_params(PlayParams::default().looped());
+    while !restarted_sent.load(Ordering::Acquire) {
+        assert!(Instant::now() < deadline, "restarted PCM was not sent");
+        thread::yield_now();
+    }
+    let mut restarted = [0; 4];
+    playback.mix_into(&mut restarted, MONO_FORMAT);
+    assert_eq!(restarted, [3, 4, 9, 10]);
+    let pass_count = passes.load(Ordering::Acquire);
+    let worker_counts = playback.worker_counts();
+
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    assert!(pass_count >= 2);
+    assert_eq!(worker_counts, (1, 1, 1));
+}
+
+#[test]
+fn late_loop_disable_after_restart_begins_discards_restart_pcm() {
+    let passes = Arc::new(AtomicUsize::new(0));
+    let second_pass_entered = Arc::new(AtomicBool::new(false));
+    let release_restart_pcm = Arc::new(AtomicBool::new(false));
+    let restart_pcm_sent = Arc::new(AtomicBool::new(false));
+    let driver_passes = Arc::clone(&passes);
+    let driver_entered = Arc::clone(&second_pass_entered);
+    let driver_release = Arc::clone(&release_restart_pcm);
+    let driver_sent = Arc::clone(&restart_pcm_sent);
+    let driver = Arc::new(
+        move |_: &Arc<[u8]>,
+              generation: u64,
+              cancelled: &AtomicBool,
+              messages: &mpsc::SyncSender<stream_worker::StreamMessage>,
+              recycle: &mpsc::Receiver<Vec<i16>>| {
+            if driver_passes.fetch_add(1, Ordering::AcqRel) == 0 {
+                return emit_driver_chunk(generation, cancelled, messages, recycle, &[1, 2, 3, 4]);
+            }
+            driver_entered.store(true, Ordering::Release);
+            while !driver_release.load(Ordering::Acquire) {
+                thread::park_timeout(Duration::from_millis(1));
+            }
+            let outcome = emit_driver_chunk(generation, cancelled, messages, recycle, &[9, 10])?;
+            driver_sent.store(true, Ordering::Release);
+            Ok(outcome)
+        },
+    );
+    let stream_worker = StreamWorker::start_with_driver(
+        Arc::from([]),
+        false,
+        StreamDiagnosticsRecorder::default(),
+        driver,
+    )
+    .expect("injected stream worker should start");
+    let mut playback = StreamedPlayback::with_worker(
+        BackendSoundId::new(1),
+        PlayParams::default(),
+        0,
+        stream_worker,
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !matches!(playback.consumer_state, StreamConsumerState::Ended) {
+        playback.mix_into(&mut [], MONO_FORMAT);
+        assert!(Instant::now() < deadline, "first decode pass did not end");
+        thread::yield_now();
+    }
+    let mut first = [0; 2];
+    playback.mix_into(&mut first, MONO_FORMAT);
+    assert_eq!(first, [1, 2]);
+    playback.set_params(PlayParams::default().looped());
+    while !second_pass_entered.load(Ordering::Acquire) {
+        assert!(Instant::now() < deadline, "restart pass did not begin");
+        thread::yield_now();
+    }
+    playback.set_params(PlayParams::default());
+    assert!(matches!(
+        playback.consumer_state,
+        StreamConsumerState::Ended
+    ));
+    release_restart_pcm.store(true, Ordering::Release);
+    while !restart_pcm_sent.load(Ordering::Acquire) {
+        assert!(Instant::now() < deadline, "restart PCM was not sent");
+        thread::yield_now();
+    }
+    let mut tail = [0; 4];
+    assert!(playback.mix_into(&mut tail, MONO_FORMAT));
+    assert_eq!(tail, [3, 4, 0, 0]);
+
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+}
+
+#[test]
+fn stream_worker_wake_is_capacity_one_and_authoritative_atomics_win() {
+    let (mut playback, transport) = synthetic(PlayParams::default());
+
+    playback.set_params(PlayParams::default().looped());
+    playback.set_params(PlayParams::default());
+    playback.set_params(PlayParams::default().looped());
+    transport.cancel();
+
+    assert!(transport.looping());
+    assert!(transport.cancelled());
+    assert_eq!(transport.wake_count(), 1);
+}
+
+#[test]
+fn stream_worker_cancel_escapes_when_all_four_buffers_await_recycle() {
+    let (_recycle_tx, recycle_rx) = mpsc::sync_channel::<Vec<i16>>(STREAM_CHUNK_BUFFER_COUNT);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let worker_cancelled = Arc::clone(&cancelled);
+    let entered = Arc::new(AtomicBool::new(false));
+    let worker_entered = Arc::clone(&entered);
+    let waiter = thread::spawn(move || {
+        worker_entered.store(true, Ordering::Release);
+        stream_worker::wait_for_recycled_buffer_for_test(&recycle_rx, &worker_cancelled)
+    });
+    while !entered.load(Ordering::Acquire) {
+        thread::yield_now();
+    }
+
+    cancelled.store(true, Ordering::Release);
+    assert!(waiter.join().expect("recycle waiter should exit").is_none());
+}
+
+#[test]
+fn stream_worker_real_thread_cancel_escapes_after_four_in_flight_buffers() {
+    let waiting_for_recycle = Arc::new(AtomicBool::new(false));
+    let driver_waiting = Arc::clone(&waiting_for_recycle);
+    let driver = Arc::new(
+        move |_: &Arc<[u8]>,
+              generation: u64,
+              cancelled: &AtomicBool,
+              messages: &mpsc::SyncSender<stream_worker::StreamMessage>,
+              recycle: &mpsc::Receiver<Vec<i16>>| {
+            for sample in 0..STREAM_CHUNK_BUFFER_COUNT {
+                let outcome = emit_driver_chunk(
+                    generation,
+                    cancelled,
+                    messages,
+                    recycle,
+                    &[sample as i16 + 1],
+                )?;
+                debug_assert!(matches!(outcome, DecodePassOutcome::EndOfFile { .. }));
+            }
+            driver_waiting.store(true, Ordering::Release);
+            let Some(_fifth) = stream_worker::wait_for_recycled_buffer_for_test(recycle, cancelled)
+            else {
+                return Ok(DecodePassOutcome::Cancelled);
+            };
+            anyhow::bail!("fifth buffer unexpectedly became available")
+        },
+    );
+    let stream_worker = StreamWorker::start_with_driver(
+        Arc::from([]),
+        false,
+        StreamDiagnosticsRecorder::default(),
+        driver,
+    )
+    .expect("injected stream worker should start");
+    let playback = StreamedPlayback::with_worker(
+        BackendSoundId::new(1),
+        PlayParams::default(),
+        0,
+        stream_worker,
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !waiting_for_recycle.load(Ordering::Acquire) {
+        assert!(
+            Instant::now() < deadline,
+            "worker did not exhaust recycle buffers"
+        );
+        thread::yield_now();
+    }
+
+    let counts = playback.worker_counts_handle();
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+    assert_eq!(counts.snapshot(), (1, 0, 1));
+}
+
+#[test]
+fn stream_worker_zero_output_loop_pass_is_terminal_without_spin() {
+    let passes = Arc::new(AtomicUsize::new(0));
+    let driver_passes = Arc::clone(&passes);
+    let driver = Arc::new(
+        move |_: &Arc<[u8]>,
+              _: u64,
+              _: &AtomicBool,
+              _: &mpsc::SyncSender<stream_worker::StreamMessage>,
+              _: &mpsc::Receiver<Vec<i16>>| {
+            driver_passes.fetch_add(1, Ordering::AcqRel);
+            Ok(DecodePassOutcome::EndOfFile {
+                produced_pcm: false,
+            })
+        },
+    );
+    let stream_worker = StreamWorker::start_with_driver(
+        Arc::from([]),
+        true,
+        StreamDiagnosticsRecorder::default(),
+        driver,
+    )
+    .expect("injected stream worker should start");
+    let mut playback = StreamedPlayback::with_worker(
+        BackendSoundId::new(1),
+        PlayParams::default().looped(),
+        0,
+        stream_worker,
+    );
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !playback.mix_into(&mut [], MONO_FORMAT) {
+        assert!(
+            Instant::now() < deadline,
+            "zero-output pass was not terminal"
+        );
+        thread::yield_now();
+    }
+    assert!(playback
+        .failure_message()
+        .is_some_and(|error| error.contains("without producing PCM")));
+    assert_eq!(passes.load(Ordering::Acquire), 1);
+
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+}
+
+#[test]
+fn stream_worker_drop_fallback_cancels_and_reports_unmoved_ownership() {
+    let entered = Arc::new(AtomicBool::new(false));
+    let exited = Arc::new(AtomicBool::new(false));
+    let driver_entered = Arc::clone(&entered);
+    let driver_exited = Arc::clone(&exited);
+    let driver = Arc::new(
+        move |_: &Arc<[u8]>,
+              _: u64,
+              cancelled: &AtomicBool,
+              _: &mpsc::SyncSender<stream_worker::StreamMessage>,
+              _: &mpsc::Receiver<Vec<i16>>| {
+            driver_entered.store(true, Ordering::Release);
+            while !cancelled.load(Ordering::Acquire) {
+                thread::park_timeout(Duration::from_millis(1));
+            }
+            driver_exited.store(true, Ordering::Release);
+            Ok(DecodePassOutcome::Cancelled)
+        },
+    );
+    let stream_worker = StreamWorker::start_with_driver(
+        Arc::from([]),
+        false,
+        StreamDiagnosticsRecorder::default(),
+        driver,
+    )
+    .expect("injected stream worker should start");
+    while !entered.load(Ordering::Acquire) {
+        thread::yield_now();
+    }
+
+    let misuse = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(stream_worker)));
+    if cfg!(debug_assertions) {
+        assert!(
+            misuse.is_err(),
+            "debug builds must report unmoved worker ownership"
+        );
+    } else {
+        assert!(
+            misuse.is_ok(),
+            "release builds should apply the nonblocking fallback"
+        );
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !exited.load(Ordering::Acquire) {
+        assert!(
+            Instant::now() < deadline,
+            "drop fallback did not cancel worker"
+        );
+        thread::yield_now();
+    }
+}
+
+#[test]
+fn stream_worker_real_playback_keeps_one_worker_across_loop_updates() {
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
+    let mut playback = sound
+        .play(BackendSoundId::new(9), PlayParams::default(), 0)
+        .expect("stream worker should start");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while playback.worker_counts().0 == 0 {
+        assert!(Instant::now() < deadline, "stream worker did not start");
+        thread::yield_now();
+    }
+
+    for index in 0..100 {
+        let params = if index % 2 == 0 {
+            PlayParams::default().looped()
+        } else {
+            PlayParams::default()
+        };
+        playback.set_params(params);
+    }
+    assert_eq!(playback.worker_counts(), (1, 1, 1));
+
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+}
+
+#[test]
+fn stream_worker_repeated_loop_stop_play_leaves_no_live_workers() {
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    let mut counts = Vec::new();
+
+    for playback_id in 0..8 {
+        let mut playback = sound
+            .play(
+                BackendSoundId::new(playback_id),
+                PlayParams::default(),
+                playback_id as usize,
+            )
+            .expect("stream worker should start");
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while playback.worker_counts().0 == 0 {
+            assert!(Instant::now() < deadline, "stream worker did not start");
+            thread::yield_now();
+        }
+        playback.set_params(PlayParams::default().looped());
+        playback.set_params(PlayParams::default());
+        counts.push(playback.worker_counts_handle());
+        assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    }
+
+    reaper.shutdown();
+    for count in counts {
+        assert_eq!(count.snapshot(), (1, 0, 1));
+    }
+}
+
+#[test]
+fn stream_worker_decode_failure_is_terminal_and_updates_diagnostics() {
+    let diagnostics = StreamDiagnosticsRecorder::default();
+    let reader = diagnostics.reader();
+    let sound = StreamedSound::mp3(Arc::from([0_u8; 4]), diagnostics);
+    let mut playback = sound
+        .play(BackendSoundId::new(4), PlayParams::default().looped(), 0)
+        .expect("stream worker should start");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut output = [0; 8];
+    while !playback.mix_into(&mut output, MONO_FORMAT) {
+        assert!(Instant::now() < deadline, "decode failure did not arrive");
+        thread::yield_now();
+    }
+
+    assert!(playback.failure_message().is_some());
+    assert_eq!(reader.snapshot().stream_errors, 1);
+    let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+    assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+    reaper.shutdown();
+}
+
+#[test]
+fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
+    let bytes =
+        include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
+    let sound = StreamedSound::mp3(Arc::from(&bytes[..]), StreamDiagnosticsRecorder::default());
+    let mut playback = sound
+        .play(BackendSoundId::new(1), PlayParams::default(), 0)
+        .expect("stream worker should start");
+    let format = super::super::MixFormat {
+        sample_rate: 48_000,
+        channels: 2,
+    };
+    let mut output = vec![0; 48_000];
+
+    for _ in 0..120 {
+        if playback.mix_into(&mut output, format) {
+            break;
+        }
+        if output.iter().any(|sample| *sample != 0) {
+            assert!(playback.source_samples.len() <= MAX_STREAM_CHUNK_SAMPLES * STREAM_RING_CHUNKS);
+            let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+            assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+            reaper.shutdown();
+            return;
+        }
+        thread::yield_now();
+    }
+
+    panic!("streamed MP3 did not produce non-zero samples");
+}

@@ -36,7 +36,7 @@ const MAX_PLAYERS: usize = 16
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L12)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 Maximum configured player slots supported by portable input snapshots.
 
@@ -52,7 +52,7 @@ const MAX_ACTIONS: usize = 64
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L14)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 Maximum unique named actions resolved by the optional action layer.
 
@@ -68,7 +68,7 @@ const MAX_KEYBOARD_BINDINGS: usize = 256
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L16)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 Maximum raw keyboard binding entries accepted during startup validation.
 
@@ -84,7 +84,7 @@ const MAX_ACTION_BINDINGS: usize = 256
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L18)
 
-Available in the checked configurations: android, libretro, native, wasm.
+Available in the checked configurations: libretro, native, wasm.
 
 Maximum raw action binding entries accepted during startup validation.
 

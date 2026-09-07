@@ -1,0 +1,143 @@
+//! Provides deterministic rendering, input, reset, and audio signals for host validation.
+//!
+//! Fixed geometry and an in-memory tone let frontend harnesses compare frames
+//! without file assets or wall-clock animation. Only portable game APIs belong
+//! here; context manipulation and framebuffer capture belong in host harnesses.
+
+use engine::prelude::*;
+
+const MOVE_RIGHT: &str = "move_right";
+const CHANGE_COLOR: &str = "change_color";
+const ACTIONS: &[ActionBinding] = &[
+    ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
+    ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
+    ActionBinding::player(MOVE_RIGHT, PlayerId::P1, PlayerButton::Right),
+    ActionBinding::player(CHANGE_COLOR, PlayerId::P1, PlayerButton::A),
+];
+const KEYS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
+    KeyboardBinding::player(KeyboardKey::Space, PlayerId::P1, PlayerButton::A),
+];
+
+pub struct HostConformance {
+    sprite: ItemId,
+    reset_indicator: ItemId,
+    x: f32,
+    green: bool,
+    resets: u32,
+}
+
+impl Game for HostConformance {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Host Conformance",
+            internal_resolution: uvec2(320, 180),
+            audio: AudioConfig {
+                sample_rate: 48_000,
+                channels: 2,
+            },
+            input: InputConfig::default()
+                .with_keyboard(KEYS)
+                .with_actions(ACTIONS),
+            ..GameConfig::default()
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.0, 0.0, 0.0));
+        // Both dimensions are non-powers of two. Nearest/clamped sampling must
+        // work on strict GLES2 without optional NPOT texture features.
+        let image = ctx
+            .renderer
+            .create_image(ImageData::rgba8(3, 5, vec![255; 3 * 5 * 4])?)?;
+        let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        let sprite = ctx.renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer)
+                .position(vec2(16.0, 40.0))
+                .scale_uniform(8.0)
+                .color_mod(Color::rgb(1.0, 0.0, 0.0)),
+        )?;
+        let geometry = MeshGeometry::indexed_triangles(
+            vec![
+                vertex(vec2(100.0, 40.0), vec2(0.0, 0.0)),
+                vertex(vec2(132.0, 40.0), vec2(1.0, 0.0)),
+                vertex(vec2(100.0, 72.0), vec2(0.0, 1.0)),
+                vertex(vec2(132.0, 72.0), vec2(1.0, 1.0)),
+            ],
+            vec![0, 1, 2, 2, 1, 3],
+        )?;
+        ctx.renderer
+            .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry))?;
+        let reset_indicator = ctx.renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer)
+                .position(vec2(16.0, 120.0))
+                .scale_uniform(4.0)
+                .color_mod(Color::rgb(0.0, 0.0, 1.0)),
+        )?;
+        // A 480 Hz square wave: 100 mono samples per period at 48 kHz.
+        let samples = (0..100)
+            .map(|index| if index < 50 { 2_000 } else { -2_000 })
+            .collect();
+        let pcm = DecodedPcm::new(48_000, 1, samples)?;
+        let tone = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;
+        ctx.audio.play(tone, PlayParams::default().looped())?;
+        Ok(Self {
+            sprite,
+            reset_indicator,
+            x: 16.0,
+            green: false,
+            resets: 0,
+        })
+    }
+
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        if ctx.input.action("graphics_reset").pressed() {
+            ctx.host_effects
+                .push(engine::HostEffect::RequestGraphicsReset);
+        }
+        if ctx.input.action("resize").pressed() {
+            ctx.renderer.set_logical_viewport(ViewportConfig {
+                size: uvec2(400, 200),
+                projection: Projection::Letterbox,
+            })?;
+        }
+        if ctx.input.action(MOVE_RIGHT).is_down() {
+            self.x = (self.x + 1.0).min(280.0);
+            ctx.renderer.update_sprite(
+                self.sprite,
+                SpriteMutation::new().position(vec2(self.x, 40.0)),
+            )?;
+        }
+        if ctx.input.action(CHANGE_COLOR).pressed() {
+            self.green = !self.green;
+            let color = if self.green {
+                Color::rgb(0.0, 1.0, 0.0)
+            } else {
+                Color::rgb(1.0, 0.0, 0.0)
+            };
+            ctx.renderer
+                .update_sprite(self.sprite, SpriteMutation::new().color_mod(color))?;
+        }
+        Ok(())
+    }
+
+    fn on_graphics_reset(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        self.resets += 1;
+        ctx.renderer.update_sprite(
+            self.reset_indicator,
+            SpriteMutation::new().position(vec2(16.0 + 16.0 * (self.resets % 16) as f32, 120.0)),
+        )
+    }
+}
+
+fn vertex(position: Vec2, uv: Vec2) -> MeshVertex {
+    MeshVertex {
+        position,
+        uv,
+        color: Color::rgb(0.0, 1.0, 0.0),
+    }
+}
+
+engine::run!(HostConformance);

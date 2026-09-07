@@ -1,0 +1,31 @@
+[package]
+name = "host-conformance"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "host-conformance"
+path = "src/main.rs"
+required-features = ["native"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+
+[package.metadata.example]
+name = "Host Conformance"
+description = "Provides deterministic rendering, input, reset, and audio signals for host validation."
+category = "Basics"
+public_docs = false # Harness fixture; fixed pixel positions and tone are test contracts, not a teaching demo.
+wasm = true
+native = true
+libretro = true

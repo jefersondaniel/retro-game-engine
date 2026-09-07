@@ -78,3 +78,7 @@ embedding temporary implementation status in the learning curriculum.
 
 See [Host Contract](/concepts/host-targets/) for game-facing invariants and
 [Portability Guidance](/advanced/portability/) for source-level rules.
+
+For the implemented libretro host, follow [Create a libretro core](/tutorials/create-a-libretro-core/)
+and [Libretro platform support](/advanced/libretro/). Its `.rge` marker selects
+the filesystem content root while RetroArch owns presentation and devices.

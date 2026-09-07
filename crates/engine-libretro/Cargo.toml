@@ -7,3 +7,8 @@ version.workspace = true
 [dependencies]
 anyhow.workspace = true
 engine-core.workspace = true
+engine-gl.workspace = true
+engine-glow.workspace = true
+engine-audio.workspace = true
+glow.workspace = true
+libretro = { package = "libretro-core", version = "1.0" }

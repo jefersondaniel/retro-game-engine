@@ -1,3 +1,6 @@
+//! Public game API and entry macro for native desktop, web and libretro.
+//! Host-specific runtime composition belongs in the corresponding runner crate.
+
 pub use engine_core::*;
 
 #[cfg(feature = "libretro")]
@@ -7,14 +10,6 @@ pub use engine_libretro as __engine_libretro;
 #[cfg(all(target_arch = "wasm32", not(feature = "libretro")))]
 #[doc(hidden)]
 pub use engine_wasm as __engine_wasm;
-
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    any(target_os = "android", target_os = "ios"),
-    not(feature = "libretro")
-))]
-#[doc(hidden)]
-pub use engine_mobile as __engine_mobile;
 
 #[cfg(all(
     not(target_arch = "wasm32"),
@@ -48,15 +43,9 @@ macro_rules! run {
             any(target_os = "android", target_os = "ios"),
             not(feature = "libretro")
         ))]
-        $crate::__engine_mobile::export_app!($game);
-
-        #[cfg(all(
-            not(target_arch = "wasm32"),
-            any(target_os = "android", target_os = "ios"),
-            not(feature = "libretro")
-        ))]
-        #[allow(dead_code)]
-        fn main() {}
+        compile_error!(
+            "standalone Android/iOS hosts are unsupported; use native desktop, web, or libretro"
+        );
 
         #[cfg(all(
             not(target_arch = "wasm32"),

@@ -1,0 +1,282 @@
+//! ABI metadata proxy and thread-affine engine session ownership.
+//!
+//! libretro-core's global proxy requires Send. Engine state lives in TLS and is
+//! never moved across threads; a session token prevents stale proxy reuse.
+use crate::runtime::{create_graphics, graphics_from_context, Session, MAX_GEOMETRY};
+use engine_core::{Game, GameConfig};
+use libretro::{
+    ControllerDevice, Core, Environment, GameInfo, HwRenderConfig, InputPort, Runtime,
+    SystemAvInfo, SystemInfo,
+};
+use std::{
+    any::Any,
+    cell::RefCell,
+    marker::PhantomData,
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+    thread::{self, ThreadId},
+};
+thread_local! {static SESSION:RefCell<Option<(u64,Box<dyn Any>)>>=const{RefCell::new(None)};}
+static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+
+pub struct EngineCore<G: Game> {
+    config: GameConfig,
+    owner: Option<ThreadId>,
+    token: u64,
+    root: Option<PathBuf>,
+    devices: Vec<ControllerDevice>,
+    failed: bool,
+    soft_reset: bool,
+    _game: PhantomData<fn() -> G>,
+}
+impl<G: Game> Default for EngineCore<G> {
+    fn default() -> Self {
+        Self {
+            config: G::config(),
+            owner: None,
+            token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
+            root: None,
+            devices: Vec::new(),
+            failed: false,
+            soft_reset: false,
+            _game: PhantomData,
+        }
+    }
+}
+impl<G: Game> EngineCore<G> {
+    fn on_owner(&self) -> bool {
+        self.owner == Some(thread::current().id())
+    }
+    fn with_session<T>(
+        &self,
+        f: impl FnOnce(&mut Session<G>) -> anyhow::Result<T>,
+    ) -> anyhow::Result<T> {
+        anyhow::ensure!(
+            self.on_owner(),
+            "libretro callback moved off the engine owner thread"
+        );
+        SESSION.with(|slot| {
+            let mut slot = slot
+                .try_borrow_mut()
+                .map_err(|_| anyhow::anyhow!("reentrant engine callback"))?;
+            let (token, state) = slot
+                .as_mut()
+                .ok_or_else(|| anyhow::anyhow!("game session is not initialized"))?;
+            anyhow::ensure!(*token == self.token, "stale libretro session");
+            f(state
+                .downcast_mut::<Session<G>>()
+                .ok_or_else(|| anyhow::anyhow!("game session type mismatch"))?)
+        })
+    }
+    fn cleanup(&mut self) {
+        if !self.on_owner() {
+            if self.owner.is_some() {
+                eprintln!("libretro: wrong-thread teardown rejected; owner session quarantined until owner cleanup/thread exit");
+            }
+            self.failed = true;
+            return;
+        }
+        SESSION.with(|slot| {
+            if let Ok(mut slot) = slot.try_borrow_mut() {
+                if slot.as_ref().is_some_and(|(token, _)| *token == self.token) {
+                    slot.take();
+                }
+            }
+        });
+        self.root = None;
+        self.soft_reset = false;
+    }
+    fn fail(&mut self, rt: &mut Runtime<'_>, error: anyhow::Error) {
+        self.failed = true;
+        let message = format!("retro-game-engine: {error:#}");
+        rt.logger().error(&message);
+        rt.set_message(&message, 600);
+        rt.environment().shutdown();
+    }
+    fn start_or_reset(&mut self, rt: &mut Runtime<'_>, context_reset: bool) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.on_owner(),
+            "graphics callback moved off engine owner thread"
+        );
+        let live_context = if context_reset {
+            // A real reset may follow loss: abandon old names without deleting
+            // them through the frontend's replacement context.
+            self.with_session(|session| {
+                session.abandon_graphics();
+                Ok(())
+            })
+            .ok();
+            None
+        } else {
+            Some(self.with_session(|session| session.take_graphics_context())?)
+        };
+        if self.soft_reset {
+            anyhow::ensure!(
+                rt.set_geometry(crate::geometry(self.config.internal_resolution)),
+                "frontend rejected soft-reset geometry"
+            );
+        }
+        let gl = match live_context {
+            Some(context) => graphics_from_context(rt, context)?,
+            None => create_graphics(rt)?,
+        };
+        let exists = SESSION.with(|slot| {
+            slot.borrow()
+                .as_ref()
+                .is_some_and(|(token, _)| *token == self.token)
+        });
+        if exists && !self.soft_reset {
+            self.with_session(|session| session.reset_graphics(gl))?;
+        } else {
+            let root = self
+                .root
+                .clone()
+                .ok_or_else(|| anyhow::anyhow!("no content loaded"))?;
+            let session = Session::<G>::new(self.config, root, gl)?;
+            SESSION.with(|slot| *slot.borrow_mut() = Some((self.token, Box::new(session))));
+            self.soft_reset = false;
+        }
+        Ok(())
+    }
+}
+impl<G: Game> Core for EngineCore<G> {
+    fn system_info(&self) -> SystemInfo {
+        let mut info = SystemInfo::new(self.config.title, env!("CARGO_PKG_VERSION"));
+        info.valid_extensions = Some("rge".into());
+        info.need_fullpath = true;
+        info
+    }
+    fn av_info(&self) -> SystemAvInfo {
+        libretro::system_av_info(
+            crate::geometry(self.config.internal_resolution),
+            crate::audio::FPS as f64,
+            self.config.audio.sample_rate as f64,
+        )
+    }
+    fn on_set_environment(&mut self, env: &mut Environment<'_>) {
+        env.set_support_no_game(true);
+    }
+    fn load_game(&mut self, game: Option<GameInfo<'_>>, rt: &mut Runtime<'_>) -> bool {
+        let result = (|| -> anyhow::Result<()> {
+            if self.owner.is_some() {
+                anyhow::ensure!(self.on_owner(), "load_game moved off owner thread");
+                self.cleanup();
+            }
+            self.owner = Some(thread::current().id());
+            self.failed = false;
+            let size = self.config.internal_resolution;
+            anyhow::ensure!(
+                size.x > 0 && size.y > 0 && size.x <= MAX_GEOMETRY && size.y <= MAX_GEOMETRY,
+                "libretro initial geometry must be within 1..={MAX_GEOMETRY}"
+            );
+            let input = self.config.input.validate()?;
+            crate::audio::AudioPump::new(self.config.audio)?;
+            self.devices = vec![ControllerDevice::Joypad; input.player_count()];
+            rt.environment()
+                .set_input_descriptors(&crate::input::descriptors(input.player_count()));
+            self.root = Some(match game {
+                Some(game) => {
+                    let path = PathBuf::from(
+                        game.path_lossy()
+                            .ok_or_else(|| anyhow::anyhow!("content requires a .rge marker path"))?
+                            .as_ref(),
+                    );
+                    anyhow::ensure!(
+                        path.extension().is_some_and(|ext| ext == "rge"),
+                        "content must be a .rge marker"
+                    );
+                    let path = path.canonicalize()?;
+                    path.parent()
+                        .ok_or_else(|| anyhow::anyhow!("marker has no parent directory"))?
+                        .to_owned()
+                }
+                None => PathBuf::from(rt.environment().system_directory().ok_or_else(|| {
+                    anyhow::anyhow!("no-content launch requires frontend system directory")
+                })?)
+                .join("retro-game-engine"),
+            });
+            anyhow::ensure!(
+                rt.environment()
+                    .set_pixel_format(libretro::PixelFormat::Xrgb8888),
+                "frontend rejected 32-bit output format"
+            );
+            let candidates = [
+                HwRenderConfig::opengl().with_bottom_left_origin(true),
+                HwRenderConfig::opengles3().with_bottom_left_origin(true),
+                HwRenderConfig::opengles2().with_bottom_left_origin(true),
+                HwRenderConfig::opengles_version(2, 0).with_bottom_left_origin(true),
+            ];
+            anyhow::ensure!(rt.environment().set_hw_render_from_candidates(&candidates).is_some(),"frontend rejected desktop compatibility GL/GLES2/GLES3; select its compatible GL video driver");
+            Ok(())
+        })();
+        match result {
+            Ok(()) => true,
+            Err(error) => {
+                self.fail(rt, error);
+                false
+            }
+        }
+    }
+    fn hw_context_reset(&mut self, rt: &mut Runtime<'_>) {
+        if self.failed {
+            return;
+        }
+        if let Err(error) = self.start_or_reset(rt, true) {
+            self.fail(rt, error);
+        }
+    }
+    fn hw_context_destroy(&mut self, rt: &mut Runtime<'_>) {
+        if !self.on_owner() {
+            self.fail(
+                rt,
+                anyhow::anyhow!("context destroy moved off owner thread"),
+            );
+            return;
+        }
+        let _ = self.with_session(|session| {
+            session.destroy_graphics();
+            Ok(())
+        });
+    }
+    fn run(&mut self, rt: &mut Runtime<'_>) {
+        if self.failed {
+            return;
+        }
+        if self.soft_reset
+            && self
+                .with_session(|session| Ok(session.has_graphics()))
+                .unwrap_or(false)
+        {
+            if let Err(error) = self.start_or_reset(rt, false) {
+                self.fail(rt, error);
+                return;
+            }
+        }
+        if let Err(error) = self.with_session(|session| session.tick(rt, &self.devices)) {
+            self.fail(rt, error);
+        }
+    }
+    fn reset(&mut self) {
+        if self.on_owner() {
+            self.soft_reset = true;
+        } else {
+            self.failed = true;
+            eprintln!("libretro: wrong-thread reset rejected");
+        }
+    }
+    fn unload_game(&mut self) {
+        self.cleanup();
+    }
+    fn deinit(&mut self) {
+        self.cleanup();
+    }
+    fn set_controller_port_device(&mut self, port: InputPort, device: ControllerDevice) {
+        if let Some(slot) = self.devices.get_mut(port.as_raw() as usize) {
+            *slot = device;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "core_tests.rs"]
+mod tests;

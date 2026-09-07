@@ -2,7 +2,7 @@
 //!
 //! Host renderers use these descriptors when binding vertex attributes. The
 //! descriptors are the canonical source for shader attribute names, component
-//! counts, byte offsets, and stride; WebGL/native/mobile/libretro code should
+//! counts, byte offsets, and stride; WebGL/native/libretro code should
 //! not duplicate offset math once they migrate to the shared contract.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

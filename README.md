@@ -1,8 +1,7 @@
 # retro-game-engine
 
 `retro-game-engine` is a portable 2D Rust game framework with one shared
-`Game` implementation per project and host runners for desktop, wasm, mobile,
-and libretro.
+`Game` implementation per project and host runners for native desktop, web (wasm), and libretro.
 
 ## Desktop Quick Start
 
@@ -38,9 +37,8 @@ For the desktop production-readiness gate, run:
 
 The verifier runs workspace tests, native example launch checks, native visual
 capture checks, real-device native audio callback smoke, wasm checks, libretro
-dependency-isolation checks, source inspections for platform routing, and a
-mobile target check when an Android or iOS Rust target is installed. It is
-strict by default: unavailable display/audio hardware or missing mobile targets
+dependency-isolation checks and source inspections for platform routing. It is
+strict by default: unavailable display/audio hardware
 are recorded separately and still make the command fail because they do not
 prove production support.
 

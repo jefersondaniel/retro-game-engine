@@ -13,10 +13,10 @@ a short summary below it.
 
 | File | Subject | Why it matters here |
 |---|---|---|
-| [`game-engine-guide.md`](./game-engine-guide.md) | This engine's own public-API contract and usage guide | The authoritative source of truth for what the framework exposes to game authors across all four hosts. |
+| [`game-engine-guide.md`](./game-engine-guide.md) | This engine's own public-API contract and usage guide | The authoritative source of truth for what the framework exposes to game authors across all three hosts. |
 | [`godot-rendering.md`](./godot-rendering.md) | Godot 4.x rendering internals (OpenGL/GLES3) | Reference architecture for a portable, RID-based 2D renderer with a clean game-thread ↔ render-thread seam. |
 | [`macroquad.md`](./macroquad.md) | `macroquad` / `miniquad` / `quad-snd` internals | Closest-in-spirit Rust precedent: small, single-threaded, portable to native + mobile + wasm with one rendering backend. |
-| [`libretro.md`](./libretro.md) | Authoring libretro cores with `libretro-core-rs` | Spec and idioms for the libretro host target — one of the engine's four shipping platforms. |
+| [`libretro.md`](./libretro.md) | Authoring libretro cores with `libretro-core-rs` | Spec and idioms for the libretro host target — one of the engine’s three supported hosts. |
 | [`bevy-examples.md`](./bevy-examples.md) | Bevy's examples + documentation pipeline | Concrete patterns for organising in-repo examples, runnable WASM galleries, and versioned prose docs. |
 
 ---
@@ -28,8 +28,8 @@ a short summary below it.
 The engine's **own** practical usage guide and locked-decisions record.
 Defines the user-facing `Game` trait (`config`, `loaders`, `new`, `frame`,
 `on_graphics_reset`), the `engine::run!` macro, the internal `HostAdapter`
-seam, and the four reference host runners (`engine::native`,
-`engine::mobile`, `engine::wasm`, `engine::libretro`). Encodes
+seam, and the three reference host runners (`engine::native`,
+`engine::wasm`, `engine::libretro`). Encodes
 already-decided choices — `anyhow`/`thiserror` errors, owner-scoped store-backed
 asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, CPU-only
 indexed→RGBA conversion, single-threaded game thread, no fixed-tick
@@ -124,5 +124,5 @@ versioning story for a release.
 - **Cite file paths**, ideally with line numbers, so a reader can jump
   straight to the source. The existing four files all model this.
 - **End with a recipe / "adapt for this engine" section** that maps the
-  upstream patterns onto this workspace's four-host layout.
+  upstream patterns onto this workspace's three-host layout.
 - **Update this index** in the same change that adds the file.

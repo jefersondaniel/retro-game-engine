@@ -22,12 +22,16 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::window::WindowId;
 
-use super::audio::{NativeAudioBackend, NativeAudioDiagnostics, NativeAudioDiagnosticsReader};
+use super::audio::{NativeAudioDiagnostics, NativeAudioDiagnosticsReader, NativeAudioOutput};
 use super::diagnostics::{should_request_redraw, HostReportLimiter};
 use super::event_loop::create_event_loop;
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 use super::input::NativeInput;
 use super::loader::NativeLoadWorkerPool;
+use engine_audio::SoftwareAudioBackend;
+
+#[path = "runtime_capture.rs"]
+mod capture_policy;
 
 const MAX_NATIVE_FRAME_DT: Duration = Duration::from_millis(250);
 const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
@@ -66,6 +70,7 @@ fn event_loop_exited_before_runtime_started() -> anyhow::Error {
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct RuntimeOptions {
     pub(crate) capture_frame: Option<u64>,
+    pub(crate) capture_ready: Option<fn(RenderStats) -> bool>,
     pub(crate) max_frames: Option<u64>,
     pub(crate) audio_mode: RuntimeAudioMode,
 }
@@ -195,6 +200,7 @@ struct NativeRuntime<G: Game> {
     _loader_pool: NativeLoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
+    audio_output: Option<NativeAudioOutput>,
     audio_diagnostics: Option<NativeAudioDiagnosticsReader>,
     last_audio_diagnostics: NativeAudioDiagnostics,
     audio_output_buffer: Vec<i16>,
@@ -296,6 +302,7 @@ impl<G: Game> NativeRuntime<G> {
             _loader_pool: loader_pool,
             renderer,
             audio,
+            audio_output: runtime_audio.output.take(),
             audio_diagnostics: runtime_audio.diagnostics.take(),
             last_audio_diagnostics: runtime_audio.initial_diagnostics,
             audio_output_buffer,
@@ -404,6 +411,9 @@ impl<G: Game> NativeRuntime<G> {
         if audio_sample_count > 0 {
             self.audio_output_buffer.resize(audio_sample_count, 0);
             self.audio.fill(&mut self.audio_output_buffer);
+            if let Some(output) = &mut self.audio_output {
+                output.push_samples(&self.audio_output_buffer);
+            }
         }
         self.report_audio_output_diagnostics(frame_step.frame);
         self.render_stats = self
@@ -411,7 +421,7 @@ impl<G: Game> NativeRuntime<G> {
             .render(&mut self.renderer, physical_output_size)
             .with_context(|| format!("native frame {} OpenGL render failed", frame_step.frame))?;
         let capture =
-            if options.capture_frame == Some(frame_step.frame) {
+            if options.should_capture(frame_step.frame, self.render_stats) {
                 Some(FrameCapture {
                     frame: frame_step.frame,
                     size: physical_output_size,
@@ -429,10 +439,8 @@ impl<G: Game> NativeRuntime<G> {
             .with_context(|| format!("native frame {} buffer swap failed", frame_step.frame))?;
         self.apply_host_effects(event_loop, frame_step.frame)
             .with_context(|| format!("native frame {} host effects failed", frame_step.frame))?;
-        if let Some(max_frames) = options.max_frames {
-            if frame_step.frame.saturating_add(1) >= max_frames {
-                self.stopped = true;
-            }
+        if options.should_stop_after_frame(frame_step.frame, capture.is_some()) {
+            self.stopped = true;
         }
         Ok(capture)
     }
@@ -587,11 +595,14 @@ fn create_audio(
     validate_native_audio_config(audio_config)?;
     match mode {
         RuntimeAudioMode::RealDevice => {
-            let audio_backend = NativeAudioBackend::new(audio_config)?;
-            let diagnostics = audio_backend.diagnostics_reader();
+            let audio_backend = SoftwareAudioBackend::new(audio_config)?;
+            let output =
+                NativeAudioOutput::new(audio_config, audio_backend.stream_diagnostics_reader())?;
+            let diagnostics = output.diagnostics_reader();
             let initial_diagnostics = diagnostics.snapshot();
             Ok(NativeRuntimeAudio {
                 audio: runtime.take_audio_with_backend(audio_config, Box::new(audio_backend))?,
+                output: Some(output),
                 diagnostics: Some(diagnostics),
                 initial_diagnostics,
             })
@@ -599,6 +610,7 @@ fn create_audio(
         #[cfg(feature = "smoke")]
         RuntimeAudioMode::SilentForVisualSmoke => Ok(NativeRuntimeAudio {
             audio: runtime.take_audio(audio_config)?,
+            output: None,
             diagnostics: None,
             initial_diagnostics: NativeAudioDiagnostics::default(),
         }),
@@ -607,6 +619,7 @@ fn create_audio(
 
 struct NativeRuntimeAudio {
     audio: Audio,
+    output: Option<NativeAudioOutput>,
     diagnostics: Option<NativeAudioDiagnosticsReader>,
     initial_diagnostics: NativeAudioDiagnostics,
 }
