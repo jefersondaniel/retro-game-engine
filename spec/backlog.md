@@ -13,6 +13,7 @@ these come next.
   `archive/plans/`. Plan ids such as `0027.06` refer to the archive.
 - When an entry is finished, move it to **Closed** as one line citing the PR or
   commit.
+- `Open (v1)` marks work planned before the first public launch.
 - This file does not override `principles.md` or the ADRs. If an entry
   conflicts with them, fix the entry.
 
@@ -21,7 +22,7 @@ these come next.
 ```markdown
 ### Short Deferred Item
 
-- Status: Open | In progress (PR #N)
+- Status: Open | Open (v1) | In progress (PR #N)
 - Source: ADR NNNN, PR #N, or an archived plan
 - Deferred because: One sentence explaining why it was deferred.
 - Revisit when: Concrete trigger that should bring it back into scope.
@@ -92,20 +93,46 @@ these come next.
 
 ### Wasm Off-Main-Thread Decoding
 
-- Status: Open
+- Status: Open (v1)
 - Source: plan [`0015`](archive/plans/0015-custom-loaders-and-kenney-atlas-example.md), `crates/engine-wasm/src/loader/decode_queue.rs`
 - Deferred because: wasm decodes (built-in formats and custom `Loader::load`) run on the browser main thread from a time-budgeted queue. Bursts no longer stack into one long stall, but one large asset still blocks the frame it decodes in.
 - Revisit when: Games load single assets that decode in more than a frame (the console warns above 50 ms), or large custom loaders become common.
 - Notes: A Web Worker would need its own wasm instance, packaging in every example shell and the gallery build, and messaging for `LoadDeps` dependency requests. Browser-native image decoding (`createImageBitmap`) loses exact pixels through premultiplied alpha. Loader payloads must stay pure Rust data, with no JS handles in `Assets`.
 
+### Remove Deprecated Handle `id()` Methods
+
+- Status: Open (v1)
+- Source: [ADR 0006](adr/0006-store-backed-asset-handles.md), [ADR 0017](adr/0017-game-facing-api-style.md)
+- Deferred because: `Image::id()`, `Sound::id()`, and `Font::id()` are deprecated aliases kept after handles became owner-scoped store keys; their values are not stable or persistable.
+- Revisit when: Before the first public release.
+- Notes: Delete the three methods (`crates/engine-core/src/image.rs`, `audio/sound.rs`, `font.rs`) and any `allow(deprecated)` uses; `debug_id()` stays. The prototype has no compatibility-shim policy, so no replacement alias.
+
+## Storage
+
+### Persistent Game Storage
+
+- Status: Open (v1)
+- Source: v1 launch review (2026-10-29)
+- Deferred because: No host offers games a way to persist data, so settings, progress, and high scores are lost on exit.
+- Revisit when: Now; most games need it, and rebindable controls depend on it.
+- Notes: Pluggable: game makers choose the backend, with a default per host (filesystem where available; a browser store on wasm). `frame` must never block on storage I/O. This is user data, not the save-state snapshots the principles exclude. Needs an ADR for the API, the backend seam, and the on-disk layout.
+
 ## Audio
+
+### Sound Playback Completion
+
+- Status: Open (v1)
+- Source: [ADR 0014](adr/0014-direct-call-audio.md)
+- Deferred because: A `PlaybackHandle` cannot report that a non-looping sound finished, so games cannot sequence music or reuse voice slots without guessing durations.
+- Revisit when: Before the first public release.
+- Notes: Stay within the direct-call model (no event queue): for example a queryable playback state that becomes finished on every backend, including streamed wasm media. Previously listed under Audio Playback API Extensions.
 
 ### Audio Playback API Extensions
 
 - Status: Open
 - Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
 - Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on all three hosts; richer control was not needed yet.
-- Revisit when: A game needs initial-paused playback, seeking or position queries, fades or crossfades, completion state or callbacks, loop tags or cue points embedded in assets, streamed URL sources, more streaming codecs, loop regions on streamed wasm music, or `PlayParams` parity such as pan on every backend.
+- Revisit when: A game needs initial-paused playback, seeking or position queries, fades or crossfades, completion callbacks (completion state is its own v1 entry), loop tags or cue points embedded in assets, streamed URL sources, more streaming codecs, loop regions on streamed wasm music, or `PlayParams` parity such as pan on every backend.
 - Notes: Stay within the direct-call model. There is no event queue.
 
 ### Wasm Audio Unlock Contract
@@ -144,11 +171,11 @@ these come next.
 
 ### User-Rebindable Input and Controller Profiles
 
-- Status: Open
+- Status: Open (v1), after Persistent Game Storage
 - Source: [ADR 0016](adr/0016-portable-input.md)
 - Deferred because: Bindings are static game-declared keyboard defaults, and controllers use the fixed shared mapping.
 - Revisit when: A game or editor needs user-configurable controls, game-declared gamepad bindings, persisted controller profiles, or localized button labels.
-- Notes: Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral. A persisted settings format needs an ADR.
+- Notes: Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral. User bindings are saved through Persistent Game Storage, not a separate mechanism; their stored format needs an ADR.
 
 ### Haptics and Libretro Keyboard Input
 

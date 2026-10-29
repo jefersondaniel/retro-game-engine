@@ -53,6 +53,11 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
    - first-release hardening: versioning, crates.io packaging, and the
      host-author reference.
 
+Before the first public launch, also finish the backlog entries marked
+`Open (v1)`: Persistent Game Storage, Sound Playback Completion, Wasm
+Off-Main-Thread Decoding, User-Rebindable Input (after storage), and removing the
+deprecated handle `id()` methods.
+
 Everything else in the backlog is deferred and not a prerequisite for the
 items above.
 
