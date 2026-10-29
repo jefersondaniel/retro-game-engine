@@ -5,6 +5,10 @@
 //! a phase coordinator: extract primitives into retained host scratch, build
 //! shared batches/submission/texture plans, apply those plans to WebGL, and then
 //! clear scratch before returning. Game-facing APIs never see this module.
+//!
+//! Real context loss is handled in `context_loss.rs`: while lost, no WebGL call
+//! is made and frames skip rendering; on restore the program and buffers are
+//! recreated here and textures re-upload through the shared residency plan.
 
 use engine_core::{
     host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
@@ -21,6 +25,7 @@ use crate::browser::CanvasOutputLimits;
 
 mod buffers;
 mod context;
+mod context_loss;
 mod frame_target;
 mod shader;
 mod state;
@@ -29,6 +34,8 @@ mod upload;
 
 use buffers::WebGlBuffers;
 use context::WebGlContext;
+pub(crate) use context_loss::ContextTransition;
+use context_loss::{ContextLossListeners, ContextLossTracker};
 use shader::StandardProgram;
 use state::WebGlState;
 use textures::WebGlTextures;
@@ -37,6 +44,8 @@ const MAX_LOGICAL_VIEWPORT_SIDE: u32 = 16_384;
 
 pub(crate) struct BrowserGl {
     context: WebGlContext,
+    context_loss_listeners: ContextLossListeners,
+    context_loss: ContextLossTracker,
     program: StandardProgram,
     buffers: WebGlBuffers,
     state: WebGlState,
@@ -79,27 +88,23 @@ pub(crate) struct BrowserGlDiagnostics {
 
 impl BrowserGl {
     pub(crate) fn new(canvas: &HtmlCanvasElement) -> anyhow::Result<Self> {
-        Self::new_from_context(WebGlContext::acquire(canvas)?)
+        let context = WebGlContext::acquire(canvas)?;
+        let context_loss_listeners = ContextLossListeners::install(canvas)?;
+        Self::new_from_context(context, context_loss_listeners)
     }
 
-    fn new_from_context(context: WebGlContext) -> anyhow::Result<Self> {
+    fn new_from_context(
+        context: WebGlContext,
+        context_loss_listeners: ContextLossListeners,
+    ) -> anyhow::Result<Self> {
         let capabilities = context.capabilities;
         let batch_planner = engine_gl::BatchPlanner::new(capabilities)?;
-        let mut program = StandardProgram::new(&context.gl)?;
-        let buffers = match WebGlBuffers::new(&context.gl) {
-            Ok(buffers) => buffers,
-            Err(error) => {
-                program.delete_with_current_context(&context.gl);
-                return Err(error);
-            }
-        };
-        context.gl.use_program(Some(program.program()));
-        context
-            .gl
-            .disable(web_sys::WebGlRenderingContext::SCISSOR_TEST);
+        let (program, buffers) = create_gpu_objects(&context.gl)?;
 
         Ok(Self {
             context,
+            context_loss_listeners,
+            context_loss: ContextLossTracker::default(),
             program,
             buffers,
             state: WebGlState::default(),
@@ -143,14 +148,61 @@ impl BrowserGl {
         self.diagnostics
     }
 
+    /// Apply any context loss or restore since the last tick. Call once per
+    /// tick before rendering. On `Restored`, the caller refreshes renderer caps
+    /// and runs `Game::on_graphics_reset`.
+    pub(crate) fn poll_context(&mut self) -> anyhow::Result<ContextTransition> {
+        let events = self.context_loss_listeners.take_events();
+        let transition = self
+            .context_loss
+            .observe(events, self.context.gl.is_context_lost());
+        match transition {
+            ContextTransition::None => {}
+            ContextTransition::Lost => self.abandon_gpu_objects(),
+            ContextTransition::Restored => {
+                self.abandon_gpu_objects();
+                if let Err(error) = self.rebuild_gpu_objects() {
+                    if self.context.gl.is_context_lost() {
+                        // Lost again before the rebuild finished; wait for the
+                        // next restore event.
+                        self.context_loss.mark_lost();
+                        return Ok(ContextTransition::Lost);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(transition)
+    }
+
+    pub(crate) fn is_context_lost(&self) -> bool {
+        self.context_loss.is_lost() || self.context.gl.is_context_lost()
+    }
+
     pub(crate) fn render(
         &mut self,
         renderer: &mut Renderer,
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
+        if self.is_context_lost() {
+            return Ok(self.skip_unavailable_surface());
+        }
         let result = self.render_inner(renderer, physical_output_size);
         self.clear_frame_scratch();
-        result
+        match result {
+            // A loss during the frame turns WebGL calls into no-ops and can
+            // surface as a GL error. The next poll abandons the handles.
+            Err(_) if self.context.gl.is_context_lost() => Ok(RenderStats::default()),
+            result => result,
+        }
+    }
+
+    fn skip_unavailable_surface(&mut self) -> RenderStats {
+        self.submission_planner
+            .skip_surface_unavailable(&mut self.submission_scratch);
+        self.texture_residency
+            .skip_surface_unavailable(&mut self.texture_scratch);
+        RenderStats::default()
     }
 
     fn render_inner(
@@ -162,11 +214,7 @@ impl BrowserGl {
         let viewport = renderer.viewport();
         let fit = viewport.fit_to_physical_output(physical_output_size);
         let Some(frame_target) = frame_target::drawable_frame_target(viewport, fit) else {
-            self.submission_planner
-                .skip_surface_unavailable(&mut self.submission_scratch);
-            self.texture_residency
-                .skip_surface_unavailable(&mut self.texture_scratch);
-            return Ok(RenderStats::default());
+            return Ok(self.skip_unavailable_surface());
         };
 
         extract_render_primitives_into(
@@ -267,8 +315,14 @@ impl BrowserGl {
         ))
     }
 
-    pub(crate) fn reset_cached_gpu_state(&mut self) {
+    /// Diagnostic reset (`HostEffect::RequestGraphicsReset`) in a live context.
+    /// Returns `false` when the context is lost; the restore path rebuilds then.
+    pub(crate) fn reset_cached_gpu_state(&mut self) -> bool {
+        if self.is_context_lost() {
+            return false;
+        }
         self.reset_after_diagnostic_request();
+        true
     }
 
     fn reset_after_diagnostic_request(&mut self) {
@@ -304,8 +358,10 @@ impl BrowserGl {
         Ok(())
     }
 
-    #[allow(dead_code)]
-    fn forget_all_after_context_loss(&mut self) {
+    /// Forget every WebGL handle without calling the API: after a loss they
+    /// belong to a dead context. Pure residency and capacity mirrors reset too,
+    /// so the restore rebuild re-uploads with `ResetRebuild` reasons.
+    fn abandon_gpu_objects(&mut self) {
         self.textures.forget_all_after_context_loss();
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
@@ -314,6 +370,17 @@ impl BrowserGl {
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
         self.clear_frame_scratch();
+    }
+
+    fn rebuild_gpu_objects(&mut self) -> anyhow::Result<()> {
+        let (program, buffers) = create_gpu_objects(&self.context.gl)?;
+        // The old program and buffers were abandoned with the lost context;
+        // replacing them drops the stale JS references without delete calls.
+        self.program = program;
+        self.buffers = buffers;
+        self.context.refresh_limits();
+        self.diagnostics.webgl_limit_queries += 1;
+        Ok(())
     }
 
     fn clear_frame_scratch(&mut self) {
@@ -335,9 +402,27 @@ impl BrowserGl {
     }
 }
 
+/// Create the standard program and dynamic buffers, and set the baseline state
+/// the frame loop assumes. Used at startup and after a context restore.
+fn create_gpu_objects(
+    gl: &web_sys::WebGlRenderingContext,
+) -> anyhow::Result<(StandardProgram, WebGlBuffers)> {
+    let mut program = StandardProgram::new(gl)?;
+    let buffers = match WebGlBuffers::new(gl) {
+        Ok(buffers) => buffers,
+        Err(error) => {
+            program.delete_with_current_context(gl);
+            return Err(error);
+        }
+    };
+    gl.use_program(Some(program.program()));
+    gl.disable(web_sys::WebGlRenderingContext::SCISSOR_TEST);
+    Ok((program, buffers))
+}
+
 impl Drop for BrowserGl {
     fn drop(&mut self) {
-        if self.context.gl.is_context_lost() {
+        if self.is_context_lost() {
             self.textures.forget_all_after_context_loss();
             return;
         }

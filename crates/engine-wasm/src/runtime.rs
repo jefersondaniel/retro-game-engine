@@ -2,7 +2,9 @@
 //!
 //! The runtime wires the framework subsystems to browser input, loading,
 //! WebAudio, and WebGL. Preserve the frame order here when adding host behavior:
-//! sample input, drain loads, prepare subsystems, call `Game::frame`, then draw.
+//! apply WebGL context loss/restore, sample input, drain loads, prepare
+//! subsystems, call `Game::frame`, then draw. While the context is lost, frames
+//! keep running and only drawing is skipped.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -30,7 +32,7 @@ use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
 use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
 use crate::loader::spawn_load;
-use crate::webgl::BrowserGl;
+use crate::webgl::{BrowserGl, ContextTransition};
 
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let diagnostics = Diagnostics::new();
@@ -177,6 +179,7 @@ impl<G: Game> WasmRuntime<G> {
         self.diagnostics.begin_frame();
         let dt = self.frame_clock.advance(timestamp_ms);
         self.host_effects.clear();
+        self.apply_context_transition()?;
         let output_snapshot = self.prepare_output_for_frame();
         self.input_collector.sample_into(&mut self.raw_input);
         self.input_resolver
@@ -209,6 +212,51 @@ impl<G: Game> WasmRuntime<G> {
         self.apply_host_effects()?;
 
         self.frame += 1;
+        Ok(())
+    }
+
+    fn apply_context_transition(&mut self) -> anyhow::Result<()> {
+        match self.gl.poll_context()? {
+            ContextTransition::None => Ok(()),
+            ContextTransition::Lost => {
+                self.diagnostics.webgl_context_lost();
+                Ok(())
+            }
+            ContextTransition::Restored => {
+                self.diagnostics.webgl_context_restored();
+                // Effects the game emits from `on_graphics_reset` are drained
+                // with this tick's other effects after rendering.
+                let mut effects = std::mem::take(&mut self.host_effects);
+                let result = self.rebuild_after_graphics_reset(&mut effects);
+                self.host_effects = effects;
+                result
+            }
+        }
+    }
+
+    /// Shared by real context restores and diagnostic graphics resets: GPU
+    /// objects are already rebuilt; refresh limits/caps and let the game react.
+    fn rebuild_after_graphics_reset(
+        &mut self,
+        host_effects: &mut Vec<HostEffect>,
+    ) -> anyhow::Result<()> {
+        self.output_state
+            .borrow_mut()
+            .set_limits(self.gl.output_limits());
+        refresh_renderer_backend_caps_for_reset(&mut self.renderer, self.gl.backend_caps())?;
+        let mut ctx = FrameContext {
+            frame: self.frame,
+            dt: Duration::ZERO,
+            input: &self.input,
+            render_stats: self.render_stats,
+            assets: &mut self.assets,
+            renderer: &mut self.renderer,
+            audio: &mut self.audio,
+            host_effects,
+        };
+        self.adapter.on_graphics_reset(&mut ctx)?;
+        drop(ctx);
+        self.input_collector.set_viewport(self.renderer.viewport());
         Ok(())
     }
 
@@ -267,27 +315,11 @@ impl<G: Game> WasmRuntime<G> {
                 }
                 HostEffect::ReportError(message) => self.diagnostics.host_report_error(&message),
                 HostEffect::RequestGraphicsReset => {
-                    self.gl.reset_cached_gpu_state();
-                    self.output_state
-                        .borrow_mut()
-                        .set_limits(self.gl.output_limits());
-                    refresh_renderer_backend_caps_for_reset(
-                        &mut self.renderer,
-                        self.gl.backend_caps(),
-                    )?;
-                    let mut ctx = FrameContext {
-                        frame: self.frame,
-                        dt: Duration::ZERO,
-                        input: &self.input,
-                        render_stats: self.render_stats,
-                        assets: &mut self.assets,
-                        renderer: &mut self.renderer,
-                        audio: &mut self.audio,
-                        host_effects: queue,
-                    };
-                    self.adapter.on_graphics_reset(&mut ctx)?;
-                    drop(ctx);
-                    self.input_collector.set_viewport(self.renderer.viewport());
+                    // While the context is lost, the restore path performs the
+                    // reset and calls `on_graphics_reset` instead.
+                    if self.gl.reset_cached_gpu_state() {
+                        self.rebuild_after_graphics_reset(queue)?;
+                    }
                 }
                 HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
                     unreachable!("coordinator consumes quit and output size")

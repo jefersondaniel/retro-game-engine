@@ -38,8 +38,7 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
 2. **Harden the runtime on the existing hosts.** Take these backlog items in
    order of risk to real games:
    - ~~Texture upload budgeting~~: done ([ADR 0020](adr/0020-per-frame-texture-upload-budget.md));
-   - Wasm WebGL Context Loss/Restore Event Integration (correctness on real
-     browsers);
+   - ~~Wasm WebGL context loss and restore~~: done;
    - Wasm Loader Main-Thread Decode Budgeting (stalls on large assets);
    - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio

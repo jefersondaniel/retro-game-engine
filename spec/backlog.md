@@ -38,14 +38,6 @@ these come next.
 - Revisit when: Geometry-heavy scenes show upload cost, or games unload many large textures and need GPU memory back immediately.
 - Notes: Candidates are uploading only the drawable part of the geometry, chunked/ring/fence buffer policies, map-buffer/orphaning choices, and a renderer-to-host seam for deleting textures right after unload. A game-configurable texture budget would need an ADR. Keep backend handles out of `Assets` and loader outputs.
 
-### Wasm WebGL Context Loss/Restore Event Integration
-
-- Status: Open
-- Source: plan [`0027.06`](archive/plans/0027.06-wasm-webgl-foundation-integration.md)
-- Deferred because: wasm reset is exercised only through the diagnostic `RequestGraphicsReset` path; real `webglcontextlost` / `webglcontextrestored` listeners are not installed.
-- Revisit when: Browser reliability work needs proof that no WebGL calls happen after a real context loss and that restoration goes through a rebuilt context.
-- Notes: Keep browser event objects and WebGL handles inside `engine-wasm`, and keep the shared graphics-reset contract.
-
 ### Retained Mesh Extraction Allocation
 
 - Status: Open
@@ -77,7 +69,7 @@ these come next.
 - Status: Open
 - Source: [ADR 0013](adr/0013-text-rendering.md), plan [`0017.03`](archive/plans/0017.03-bitmap-font-mugen-example.md)
 - Deferred because: The example parses only legacy M.U.G.E.N FNT v1 and the 8-bit RLE PCX shape its fixture needs.
-- Revisit when: A helper needs SFF-backed FNT v2, BMFont/AngelCode, alpha-mask bitmap text, other PCX variants, or a public font-format helper crate.
+- Revisit when: A game or helper needs BMFont/AngelCode, alpha-mask bitmap text, other PCX variants, or a public font-format helper crate. M.U.G.E.N-specific formats (such as SFF-backed FNT v2) are out of scope; the engine is general-purpose.
 - Notes: Parsers stay in helpers. Convert every format to `BitmapFontData` before creating a `Font`.
 
 ## Assets and Loading
@@ -234,4 +226,5 @@ these come next.
 - **Viewport and backing-store oversampling:** wasm DPR, TTF output-scale rasterization and snapping, native drawable-size routing, and libretro frontend scaling, in PR #1 and PR #2 (plans `0026.02`, `0026.03`, `0028`, `0036`). Font oversampling remains under Advanced Text Rendering.
 - **Docs site and example metadata generator:** Zola site, generated example metadata, wasm gallery, learning paths, and game-facing reference, in PR #1 (plans `0031`, `0035`).
 - **Texture upload budgeting:** per-frame byte budget with deferred draws on all three hosts, replacing the wasm-only glyph cap and pacing reset rebuilds (ADR 0020, branch `chore/refactor`). Geometry budgets remain open.
+- **Wasm WebGL context loss and restore:** real `webglcontextlost` / `webglcontextrestored` handling with no WebGL calls while lost, GPU object rebuild, and `on_graphics_reset` on restore; verified in headless Chrome with `WEBGL_lose_context` (branch `chore/refactor`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

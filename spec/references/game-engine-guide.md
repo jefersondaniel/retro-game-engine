@@ -467,6 +467,8 @@ After the host runner receives a context reset:
 
 Game state is not affected by graphics reset — the framework does not touch `Game` state. CPU-side resource mirrors and their private runtime-owner identity survive renderer backend reset, so retained asset handles (`Image`, `Atlas`, `Font`, …) and ID-based items (`ItemId`, `LayerId`, …) stay valid across the reset.
 
+Between a context loss and its restore, hosts keep calling `frame(ctx)` so gameplay, input, and audio continue; drawing is skipped and `ctx.render_stats` reports zeros. The wasm host handles real browser `webglcontextlost` / `webglcontextrestored` events this way: it makes no WebGL calls while lost, recreates its program and buffers on restore, and runs the sequence above, with texture re-uploads paced by the upload budget (ADR 0020).
+
 `HostEffect::RequestGraphicsReset` is a diagnostic/simulated context-loss request. If a host runner supports it, it follows the same reset sequence above; if the platform cannot simulate reset, the host may report an error or ignore the request.
 
 If the platform permanently destroys the graphics context (app killed, EGL surface torn down), the host runner drops renderer-owned GPU state directly. The game is not running after this point — no game notification is needed.
