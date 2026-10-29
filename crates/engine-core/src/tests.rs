@@ -165,6 +165,7 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
         assets: &mut assets,
         renderer: &mut renderer,
         audio: &mut audio,
+        storage: &mut crate::Storage::default(),
         host_effects: &mut effects,
     };
     let mut adapter = GameAdapter::<TestGame>::new(&mut ctx)?;

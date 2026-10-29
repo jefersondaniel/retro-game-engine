@@ -2,13 +2,18 @@
 //!
 //! The core proxy owns negotiation; this module owns engine state and frame
 //! ordering. GPU objects are optional across loss/reset and never deleted by Drop.
+//! Saved data (ADR 0021) defaults to `FileStorage` in the frontend save
+//! directory; Drop waits briefly for pending writes.
 use crate::{
     audio::{AudioPump, FPS},
     input::Input,
     loader::LoadPump,
 };
 use engine_core::{
-    host::{refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter, RuntimeBuilder},
+    host::{
+        finish_storage_blocking, load_storage_blocking, refresh_renderer_backend_caps_for_reset,
+        GameAdapter, HostAdapter, RuntimeBuilder, StorageDriver,
+    },
     *,
 };
 use engine_glow::{ContextOwnership, GlowRenderer};
@@ -17,12 +22,16 @@ use libretro::{ControllerDevice, Runtime};
 use std::{path::PathBuf, time::Duration};
 
 pub(crate) const MAX_GEOMETRY: u32 = 2048;
+const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
+const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) struct Session<G: Game> {
     adapter: GameAdapter<G>,
     assets: Assets,
     loader: LoadPump,
     renderer: Renderer,
     audio: Audio,
+    storage: Storage,
+    storage_driver: StorageDriver,
     audio_pump: AudioPump,
     input_source: Input,
     resolver: InputResolver,
@@ -35,7 +44,12 @@ pub(crate) struct Session<G: Game> {
     geometry: UVec2,
 }
 impl<G: Game> Session<G> {
-    pub fn new(config: GameConfig, root: PathBuf, gl: GlowRenderer) -> anyhow::Result<Self> {
+    pub fn new(
+        config: GameConfig,
+        root: PathBuf,
+        save_root: PathBuf,
+        gl: GlowRenderer,
+    ) -> anyhow::Result<Self> {
         let result = (|| {
             let input_config = config.input.validate()?;
             let audio_pump = AudioPump::new(config.audio)?;
@@ -60,6 +74,10 @@ impl<G: Game> Session<G> {
                 config.audio,
                 Box::new(engine_audio::SoftwareAudioBackend::new(config.audio)?),
             )?;
+            let backend = G::storage().unwrap_or_else(|| Box::new(FileStorage::new(save_root)));
+            let (mut storage_driver, mut storage) =
+                StorageDriver::start(config.storage_id, backend)?;
+            load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
             let input = SampledInputs::empty_for_host_config(&input_config);
             let mut effects = Vec::new();
             let adapter = GameAdapter::<G>::new(&mut FrameContext {
@@ -70,6 +88,7 @@ impl<G: Game> Session<G> {
                 assets: &mut assets,
                 renderer: &mut renderer,
                 audio: &mut audio,
+                storage: &mut storage,
                 host_effects: &mut effects,
             })?;
             // Construction effects are unsupported; startup uses GameConfig.
@@ -80,6 +99,8 @@ impl<G: Game> Session<G> {
                 loader: LoadPump::new(root, channels, deps),
                 renderer,
                 audio,
+                storage,
+                storage_driver,
                 audio_pump,
                 input_source: Input::new(&input_config),
                 resolver: InputResolver::new(&input_config),
@@ -103,6 +124,20 @@ impl<G: Game> Session<G> {
                 }
                 Err(error)
             }
+        }
+    }
+    /// Write pending saved data before this session is replaced (soft reset)
+    /// or dropped, so a following session loads the latest values.
+    pub fn flush_storage(&mut self) {
+        if !finish_storage_blocking(
+            &mut self.storage_driver,
+            &mut self.storage,
+            STORAGE_FLUSH_TIMEOUT,
+        ) {
+            eprintln!(
+                "libretro: saved game data may be incomplete: {:?}",
+                self.storage.status()
+            );
         }
     }
     pub fn has_graphics(&self) -> bool {
@@ -148,6 +183,7 @@ impl<G: Game> Session<G> {
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
+            storage: &mut self.storage,
             host_effects: &mut self.effects,
         })?;
         Ok(())
@@ -177,8 +213,11 @@ impl<G: Game> Session<G> {
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
+            storage: &mut self.storage,
             host_effects: &mut self.effects,
         })?;
+        self.storage_driver
+            .pump(&mut self.storage, Duration::from_secs_f64(1.0 / FPS as f64));
         self.audio_pump.fill(&mut self.audio);
         self.audio_pump
             .submit(|samples| rt.audio_sample_batch(samples));
@@ -257,5 +296,11 @@ pub(crate) fn graphics_from_context(
             ContextOwnership::Shared,
             UVec2::splat(MAX_GEOMETRY),
         )
+    }
+}
+
+impl<G: Game> Drop for Session<G> {
+    fn drop(&mut self) {
+        self.flush_storage();
     }
 }

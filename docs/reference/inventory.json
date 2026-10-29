@@ -5427,6 +5427,108 @@
         "wasm"
       ]
     },
+    "engine::FileStorage": {
+      "hidden": false,
+      "symbol": "engine::FileStorage",
+      "kind": "struct",
+      "signature": "struct FileStorage",
+      "docs": "Saves each key as a file under `<root>/<storage id>/`, writing atomically\non a background thread. The native and libretro hosts use it by default;\nreturn one from `Game::storage()` to choose a different root.",
+      "source": "crates/engine-core/src/storage/file.rs#L24",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::FileStorage",
+          "symbol": "engine::FileStorage::impl::engine::StorageBackend::poll_load",
+          "kind": "trait_function",
+          "signature": "fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredEntries>>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/file.rs#L69",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::FileStorage",
+          "symbol": "engine::FileStorage::impl::engine::StorageBackend::poll_write",
+          "kind": "trait_function",
+          "signature": "fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/file.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::FileStorage",
+          "symbol": "engine::FileStorage::impl::engine::StorageBackend::start_load",
+          "kind": "trait_function",
+          "signature": "fn start_load(&mut self, id: &str) -> anyhow::Result<()>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/file.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::FileStorage",
+          "symbol": "engine::FileStorage::impl::engine::StorageBackend::start_write",
+          "kind": "trait_function",
+          "signature": "fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/file.rs#L76",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FileStorage",
+          "symbol": "engine::FileStorage::new",
+          "kind": "function",
+          "signature": "fn new(root: impl core::convert::Into<std::path::PathBuf>) -> Self",
+          "docs": "Store data in `<root>/<storage id>/`. The directory is created on the\nfirst write.",
+          "source": "crates/engine-core/src/storage/file.rs#L39",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::marker::Sync for engine::FileStorage",
+        "impl core::marker::Send for engine::FileStorage",
+        "impl core::marker::Unpin for engine::FileStorage",
+        "impl core::panic::RefUnwindSafe for engine::FileStorage",
+        "impl core::panic::UnwindSafe for engine::FileStorage",
+        "impl engine::StorageBackend for engine::FileStorage",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::marker::Sync for engine::FileStorage": "core::marker::Sync",
+        "impl core::marker::Send for engine::FileStorage": "core::marker::Send",
+        "impl core::marker::Unpin for engine::FileStorage": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::FileStorage": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::FileStorage": "core::panic::UnwindSafe",
+        "impl engine::StorageBackend for engine::FileStorage": "engine::StorageBackend",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::FileStorage": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::FileStorage": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
     "engine::Font": {
       "hidden": false,
       "symbol": "engine::Font",
@@ -5536,7 +5638,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L58",
+      "source": "crates/engine-core/src/game.rs#L68",
       "dependency": false,
       "members": [
         {
@@ -5546,7 +5648,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L63",
+          "source": "crates/engine-core/src/game.rs#L73",
           "links": {}
         },
         {
@@ -5556,7 +5658,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L65",
+          "source": "crates/engine-core/src/game.rs#L75",
           "links": {}
         },
         {
@@ -5566,7 +5668,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L60",
+          "source": "crates/engine-core/src/game.rs#L70",
           "links": {}
         },
         {
@@ -5576,7 +5678,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L59",
+          "source": "crates/engine-core/src/game.rs#L69",
           "links": {}
         },
         {
@@ -5586,7 +5688,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L69",
+          "source": "crates/engine-core/src/game.rs#L81",
           "links": {}
         },
         {
@@ -5596,7 +5698,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L61",
+          "source": "crates/engine-core/src/game.rs#L71",
           "links": {}
         },
         {
@@ -5606,7 +5708,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L62",
+          "source": "crates/engine-core/src/game.rs#L72",
           "links": {}
         },
         {
@@ -5616,7 +5718,17 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L64",
+          "source": "crates/engine-core/src/game.rs#L74",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameContext::field::storage",
+          "kind": "field",
+          "signature": "storage: &'a mut engine::Storage",
+          "docs": "Saved game data, loaded before `Game::new`.",
+          "source": "crates/engine-core/src/game.rs#L77",
           "links": {}
         }
       ],
@@ -5691,7 +5803,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L29",
+          "source": "crates/engine-core/src/game.rs#L36",
           "links": {}
         },
         {
@@ -5711,7 +5823,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L27",
+          "source": "crates/engine-core/src/game.rs#L34",
           "links": {}
         },
         {
@@ -5721,7 +5833,17 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L31",
+          "source": "crates/engine-core/src/game.rs#L38",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Game::storage",
+          "kind": "function",
+          "signature": "fn storage() -> core::option::Option<alloc::boxed::Box<dyn engine::StorageBackend>>",
+          "docs": "Where saved data lives. `None` uses the host default: files in the\nuser's data directory on desktop, the frontend save directory on\nlibretro, and IndexedDB in the browser.",
+          "source": "crates/engine-core/src/game.rs#L30",
           "links": {}
         }
       ],
@@ -5743,7 +5865,7 @@
       "kind": "struct",
       "signature": "struct GameConfig",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L37",
+      "source": "crates/engine-core/src/game.rs#L44",
       "dependency": false,
       "members": [
         {
@@ -5753,7 +5875,7 @@
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L41",
+          "source": "crates/engine-core/src/game.rs#L48",
           "links": {}
         },
         {
@@ -5763,7 +5885,7 @@
           "kind": "field",
           "signature": "input: engine::InputConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L42",
+          "source": "crates/engine-core/src/game.rs#L49",
           "links": {}
         },
         {
@@ -5773,7 +5895,7 @@
           "kind": "field",
           "signature": "internal_resolution: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L39",
+          "source": "crates/engine-core/src/game.rs#L46",
           "links": {}
         },
         {
@@ -5783,7 +5905,17 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L40",
+          "source": "crates/engine-core/src/game.rs#L47",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::GameConfig::field::storage_id",
+          "kind": "field",
+          "signature": "storage_id: engine::StorageId",
+          "docs": "Identity for saved data; unset disables `ctx.storage` writes.",
+          "source": "crates/engine-core/src/game.rs#L51",
           "links": {}
         },
         {
@@ -5793,7 +5925,7 @@
           "kind": "field",
           "signature": "title: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L38",
+          "source": "crates/engine-core/src/game.rs#L45",
           "links": {}
         },
         {
@@ -5803,7 +5935,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L46",
+          "source": "crates/engine-core/src/game.rs#L55",
           "links": {}
         }
       ],
@@ -9748,6 +9880,63 @@
         "wasm"
       ]
     },
+    "engine::MAX_STORAGE_KEY_LEN": {
+      "hidden": false,
+      "symbol": "engine::MAX_STORAGE_KEY_LEN",
+      "kind": "constant",
+      "signature": "const MAX_STORAGE_KEY_LEN: usize = 64",
+      "docs": "Longest allowed key, in bytes.",
+      "source": "crates/engine-core/src/storage.rs#L32",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::MAX_STORAGE_TOTAL_BYTES": {
+      "hidden": false,
+      "symbol": "engine::MAX_STORAGE_TOTAL_BYTES",
+      "kind": "constant",
+      "signature": "const MAX_STORAGE_TOTAL_BYTES: usize = _",
+      "docs": "Largest total of all values for one game, in bytes.",
+      "source": "crates/engine-core/src/storage.rs#L36",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::MAX_STORAGE_VALUE_BYTES": {
+      "hidden": false,
+      "symbol": "engine::MAX_STORAGE_VALUE_BYTES",
+      "kind": "constant",
+      "signature": "const MAX_STORAGE_VALUE_BYTES: usize = _",
+      "docs": "Largest allowed value, in bytes.",
+      "source": "crates/engine-core/src/storage.rs#L34",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::MaskPolicy": {
       "hidden": false,
       "symbol": "engine::MaskPolicy",
@@ -9835,6 +10024,123 @@
       "aliases": [
         "engine::prelude::MaskPolicy"
       ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::MemoryStorage": {
+      "hidden": false,
+      "symbol": "engine::MemoryStorage",
+      "kind": "struct",
+      "signature": "struct MemoryStorage",
+      "docs": "Keeps data only while the game runs. Useful for tests, demos, and games\nthat must not write anything to the player's machine.",
+      "source": "crates/engine-core/src/storage/backend.rs#L143",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::MemoryStorage",
+          "symbol": "engine::MemoryStorage::impl::engine::StorageBackend::poll_load",
+          "kind": "trait_function",
+          "signature": "fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredEntries>>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L166",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::MemoryStorage",
+          "symbol": "engine::MemoryStorage::impl::engine::StorageBackend::poll_write",
+          "kind": "trait_function",
+          "signature": "fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L188",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::MemoryStorage",
+          "symbol": "engine::MemoryStorage::impl::engine::StorageBackend::start_load",
+          "kind": "trait_function",
+          "signature": "fn start_load(&mut self, _id: &str) -> anyhow::Result<()>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L162",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageBackend for engine::MemoryStorage",
+          "symbol": "engine::MemoryStorage::impl::engine::StorageBackend::start_write",
+          "kind": "trait_function",
+          "signature": "fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L174",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::MemoryStorage",
+          "symbol": "engine::MemoryStorage::new",
+          "kind": "function",
+          "signature": "fn new() -> Self",
+          "docs": "Start with nothing saved.",
+          "source": "crates/engine-core/src/storage/backend.rs#L149",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::MemoryStorage",
+          "symbol": "engine::MemoryStorage::with_entries",
+          "kind": "function",
+          "signature": "fn with_entries(entries: impl core::iter::IntoIterator<Item = (alloc::string::String, alloc::vec::Vec<u8>)>) -> Self",
+          "docs": "Start with these entries already \"saved\", for tests.",
+          "source": "crates/engine-core/src/storage/backend.rs#L154",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::default::Default for engine::MemoryStorage",
+        "impl core::fmt::Debug for engine::MemoryStorage",
+        "impl core::marker::Send for engine::MemoryStorage",
+        "impl core::marker::Sync for engine::MemoryStorage",
+        "impl core::marker::Unpin for engine::MemoryStorage",
+        "impl core::panic::RefUnwindSafe for engine::MemoryStorage",
+        "impl core::panic::UnwindSafe for engine::MemoryStorage",
+        "impl engine::StorageBackend for engine::MemoryStorage",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::default::Default for engine::MemoryStorage": "core::default::Default",
+        "impl core::fmt::Debug for engine::MemoryStorage": "core::fmt::Debug",
+        "impl core::marker::Send for engine::MemoryStorage": "core::marker::Send",
+        "impl core::marker::Sync for engine::MemoryStorage": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::MemoryStorage": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::MemoryStorage": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::MemoryStorage": "core::panic::UnwindSafe",
+        "impl engine::StorageBackend for engine::MemoryStorage": "engine::StorageBackend",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::MemoryStorage": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::MemoryStorage": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
       "availability": [
         "libretro",
         "native",
@@ -16690,6 +16996,977 @@
         "wasm"
       ]
     },
+    "engine::Storage": {
+      "hidden": false,
+      "symbol": "engine::Storage",
+      "kind": "struct",
+      "signature": "struct Storage",
+      "docs": "Saved game data for one game, available as `ctx.storage`.\n\nReads and writes use memory and return immediately. The host writes\nchanges in the background and before the game exits; `flush` asks for that\nto happen now, and `status` reports progress or failure.",
+      "source": "crates/engine-core/src/storage.rs#L115",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::contains_key",
+          "kind": "function",
+          "signature": "fn contains_key(&self, key: &str) -> bool",
+          "docs": "Whether `key` has a value.",
+          "source": "crates/engine-core/src/storage.rs#L133",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::flush",
+          "kind": "function",
+          "signature": "fn flush(&mut self)",
+          "docs": "Ask the host to write pending changes now, skipping any retry delay\nafter a failure. Check `status` to see when they are saved.",
+          "source": "crates/engine-core/src/storage.rs#L186",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::get",
+          "kind": "function",
+          "signature": "fn get(&self, key: &str) -> core::option::Option<&[u8]>",
+          "docs": "The saved bytes for `key`, including values set this session.",
+          "source": "crates/engine-core/src/storage.rs#L128",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::is_enabled",
+          "kind": "function",
+          "signature": "fn is_enabled(&self) -> bool",
+          "docs": "Whether `GameConfig::storage_id` is set, so data can be saved.",
+          "source": "crates/engine-core/src/storage.rs#L202",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::keys",
+          "kind": "function",
+          "signature": "fn keys(&self) -> impl core::iter::Iterator<Item = &str>",
+          "docs": "Saved keys in sorted order.",
+          "source": "crates/engine-core/src/storage.rs#L138",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::remove",
+          "kind": "function",
+          "signature": "fn remove(&mut self, key: &str) -> core::result::Result<(), engine::StorageError>",
+          "docs": "Delete `key`. Removing a missing key is a no-op.",
+          "source": "crates/engine-core/src/storage.rs#L174",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::set",
+          "kind": "function",
+          "signature": "fn set(&mut self, key: &str, value: impl core::convert::Into<alloc::vec::Vec<u8>>) -> core::result::Result<(), engine::StorageError>",
+          "docs": "Store `value` under `key`. Fails if storage is disabled, the key is\ninvalid, or a size limit would be exceeded; nothing changes then.\nSetting the same bytes again is a no-op and schedules no write.",
+          "source": "crates/engine-core/src/storage.rs#L145",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::status",
+          "kind": "function",
+          "signature": "fn status(&self) -> engine::StorageStatus",
+          "docs": "Whether changes are saved, still saving, or failed to save.",
+          "source": "crates/engine-core/src/storage.rs#L191",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::default::Default for engine::Storage",
+        "impl core::fmt::Debug for engine::Storage",
+        "impl core::marker::Send for engine::Storage",
+        "impl core::marker::Sync for engine::Storage",
+        "impl core::marker::Unpin for engine::Storage",
+        "impl core::panic::RefUnwindSafe for engine::Storage",
+        "impl core::panic::UnwindSafe for engine::Storage",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::default::Default for engine::Storage": "core::default::Default",
+        "impl core::fmt::Debug for engine::Storage": "core::fmt::Debug",
+        "impl core::marker::Send for engine::Storage": "core::marker::Send",
+        "impl core::marker::Sync for engine::Storage": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::Storage": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::Storage": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::Storage": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::Storage": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::Storage": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::Storage"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageBackend": {
+      "hidden": false,
+      "symbol": "engine::StorageBackend",
+      "kind": "trait",
+      "signature": "trait StorageBackend",
+      "docs": "Where a game's saved data lives. Return one from `Game::storage()` to\nreplace the host default (files on desktop and libretro, IndexedDB on web).\n\nBackends live on the game thread. Implementations that do slow work (disk,\nnetwork) must hand it to a background thread or an async browser API.",
+      "source": "crates/engine-core/src/storage/backend.rs#L19",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageBackend::poll_load",
+          "kind": "function",
+          "signature": "fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredEntries>>",
+          "docs": "Polled until `Ready`; the game is constructed after that. A load error\nleaves the game running with empty storage and a failed status.",
+          "source": "crates/engine-core/src/storage/backend.rs#L25",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageBackend::poll_write",
+          "kind": "function",
+          "signature": "fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>",
+          "docs": "Polled until `Ready`. On error the engine keeps the changes and retries.",
+          "source": "crates/engine-core/src/storage/backend.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageBackend::start_load",
+          "kind": "function",
+          "signature": "fn start_load(&mut self, id: &str) -> anyhow::Result<()>",
+          "docs": "Begin reading everything saved for `id`, a validated `StorageId`.",
+          "source": "crates/engine-core/src/storage/backend.rs#L21",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageBackend::start_write",
+          "kind": "function",
+          "signature": "fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>",
+          "docs": "Begin persisting `changes`, in order. At most one write is in flight.",
+          "source": "crates/engine-core/src/storage/backend.rs#L28",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [
+        "engine::prelude::StorageBackend"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageChange": {
+      "hidden": false,
+      "symbol": "engine::StorageChange",
+      "kind": "enum",
+      "signature": "enum StorageChange",
+      "docs": "One change to persist.",
+      "source": "crates/engine-core/src/storage/backend.rs#L76",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageChange::Remove",
+          "kind": "variant",
+          "signature": "Remove { key: alloc::string::String }",
+          "docs": "Delete `key`; deleting a missing key must succeed.",
+          "source": "crates/engine-core/src/storage/backend.rs#L80",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageChange::Remove::field::key",
+          "kind": "field",
+          "signature": "key: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L80",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageChange::Set",
+          "kind": "variant",
+          "signature": "Set { key: alloc::string::String, value: alloc::sync::Arc<[u8]> }",
+          "docs": "Save `value` under `key`, replacing any earlier value.",
+          "source": "crates/engine-core/src/storage/backend.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageChange::Set::field::key",
+          "kind": "field",
+          "signature": "key: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageChange::Set::field::value",
+          "kind": "field",
+          "signature": "value: alloc::sync::Arc<[u8]>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageChange",
+          "symbol": "engine::StorageChange::key",
+          "kind": "function",
+          "signature": "fn key(&self) -> &str",
+          "docs": "The key this change applies to.",
+          "source": "crates/engine-core/src/storage/backend.rs#L85",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageChange",
+        "impl core::cmp::Eq for engine::StorageChange",
+        "impl core::cmp::PartialEq for engine::StorageChange",
+        "impl core::fmt::Debug for engine::StorageChange",
+        "impl core::marker::Send for engine::StorageChange",
+        "impl core::marker::Sync for engine::StorageChange",
+        "impl core::marker::Unpin for engine::StorageChange",
+        "impl core::panic::RefUnwindSafe for engine::StorageChange",
+        "impl core::panic::UnwindSafe for engine::StorageChange",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageChange": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageChange": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StorageChange": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::StorageChange": "core::fmt::Debug",
+        "impl core::marker::Send for engine::StorageChange": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageChange": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageChange": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageChange": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageChange": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::StorageChange": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageChange": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageChange": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageChanges": {
+      "hidden": false,
+      "symbol": "engine::StorageChanges",
+      "kind": "struct",
+      "signature": "struct StorageChanges",
+      "docs": "The changes a backend should persist in one write, at most one per key.",
+      "source": "crates/engine-core/src/storage/backend.rs#L94",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges",
+          "symbol": "engine::StorageChanges::impl::core::iter::IntoIterator::IntoIter",
+          "kind": "trait_assoc_type",
+          "signature": "type IntoIter = core::slice::iter::Iter<'a, engine::StorageChange>",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L133",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges",
+          "symbol": "engine::StorageChanges::impl::core::iter::IntoIterator::Item",
+          "kind": "trait_assoc_type",
+          "signature": "type Item = &'a engine::StorageChange",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L132",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges",
+          "symbol": "engine::StorageChanges::impl::core::iter::IntoIterator::into_iter",
+          "kind": "trait_function",
+          "signature": "fn into_iter(self) -> <Self as core::iter::IntoIterator>::IntoIter",
+          "docs": "",
+          "source": "crates/engine-core/src/storage/backend.rs#L135",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageChanges",
+          "symbol": "engine::StorageChanges::is_empty",
+          "kind": "function",
+          "signature": "fn is_empty(&self) -> bool",
+          "docs": "Whether this write has no changes.",
+          "source": "crates/engine-core/src/storage/backend.rs#L110",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageChanges",
+          "symbol": "engine::StorageChanges::iter",
+          "kind": "function",
+          "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = &engine::StorageChange>",
+          "docs": "Changes in key order.",
+          "source": "crates/engine-core/src/storage/backend.rs#L100",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageChanges",
+          "symbol": "engine::StorageChanges::len",
+          "kind": "function",
+          "signature": "fn len(&self) -> usize",
+          "docs": "Number of changes in this write.",
+          "source": "crates/engine-core/src/storage/backend.rs#L105",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageChanges",
+        "impl core::cmp::Eq for engine::StorageChanges",
+        "impl core::cmp::PartialEq for engine::StorageChanges",
+        "impl core::default::Default for engine::StorageChanges",
+        "impl core::fmt::Debug for engine::StorageChanges",
+        "impl core::marker::Send for engine::StorageChanges",
+        "impl core::marker::Sync for engine::StorageChanges",
+        "impl core::marker::Unpin for engine::StorageChanges",
+        "impl core::panic::RefUnwindSafe for engine::StorageChanges",
+        "impl core::panic::UnwindSafe for engine::StorageChanges",
+        "impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageChanges": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageChanges": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StorageChanges": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::StorageChanges": "core::default::Default",
+        "impl core::fmt::Debug for engine::StorageChanges": "core::fmt::Debug",
+        "impl core::marker::Send for engine::StorageChanges": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageChanges": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageChanges": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageChanges": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageChanges": "core::panic::UnwindSafe",
+        "impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges": "core::iter::IntoIterator",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::StorageChanges": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageChanges": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageChanges": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageError": {
+      "hidden": false,
+      "symbol": "engine::StorageError",
+      "kind": "enum",
+      "signature": "enum StorageError",
+      "docs": "Why a storage call or startup was rejected. Rejected calls change nothing.",
+      "source": "crates/engine-core/src/storage.rs#L89",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::Disabled",
+          "kind": "variant",
+          "signature": "Disabled",
+          "docs": "`GameConfig::storage_id` is unset.",
+          "source": "crates/engine-core/src/storage.rs#L92",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::InvalidId",
+          "kind": "variant",
+          "signature": "InvalidId { id: alloc::string::String }",
+          "docs": "`GameConfig::storage_id` breaks the naming rules; the game fails to start.",
+          "source": "crates/engine-core/src/storage.rs#L95",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::InvalidId::field::id",
+          "kind": "field",
+          "signature": "id: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L95",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::InvalidKey",
+          "kind": "variant",
+          "signature": "InvalidKey { key: alloc::string::String }",
+          "docs": "The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`.",
+          "source": "crates/engine-core/src/storage.rs#L98",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::InvalidKey::field::key",
+          "kind": "field",
+          "signature": "key: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L98",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::StorageFull",
+          "kind": "variant",
+          "signature": "StorageFull { key: alloc::string::String, total: usize }",
+          "docs": "Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`.",
+          "source": "crates/engine-core/src/storage.rs#L106",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::StorageFull::field::key",
+          "kind": "field",
+          "signature": "key: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L106",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::StorageFull::field::total",
+          "kind": "field",
+          "signature": "total: usize",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L106",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::ValueTooLarge",
+          "kind": "variant",
+          "signature": "ValueTooLarge { key: alloc::string::String, len: usize }",
+          "docs": "The value is larger than `MAX_STORAGE_VALUE_BYTES`.",
+          "source": "crates/engine-core/src/storage.rs#L103",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::ValueTooLarge::field::key",
+          "kind": "field",
+          "signature": "key: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L103",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageError::ValueTooLarge::field::len",
+          "kind": "field",
+          "signature": "len: usize",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L103",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageError",
+        "impl core::cmp::Eq for engine::StorageError",
+        "impl core::cmp::PartialEq for engine::StorageError",
+        "impl core::error::Error for engine::StorageError",
+        "impl core::fmt::Debug for engine::StorageError",
+        "impl core::fmt::Display for engine::StorageError",
+        "impl core::marker::Send for engine::StorageError",
+        "impl core::marker::Sync for engine::StorageError",
+        "impl core::marker::Unpin for engine::StorageError",
+        "impl core::panic::RefUnwindSafe for engine::StorageError",
+        "impl core::panic::UnwindSafe for engine::StorageError",
+        "impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a",
+        "impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T",
+        "impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageError": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageError": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StorageError": "core::cmp::PartialEq",
+        "impl core::error::Error for engine::StorageError": "core::error::Error",
+        "impl core::fmt::Debug for engine::StorageError": "core::fmt::Debug",
+        "impl core::fmt::Display for engine::StorageError": "core::fmt::Display",
+        "impl core::marker::Send for engine::StorageError": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageError": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageError": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageError": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageError": "core::panic::UnwindSafe",
+        "impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a": "thiserror::aserror::AsDynError",
+        "impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>": "anyhow::kind::TraitKind",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized": "alloc::string::ToString",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From",
+        "impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized": "thiserror::provide::ThiserrorProvide"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::StorageError": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageError": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageError": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::StorageError"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageId": {
+      "hidden": false,
+      "symbol": "engine::StorageId",
+      "kind": "struct",
+      "signature": "struct StorageId",
+      "docs": "Stable identity that keeps one game's saved data apart from others, set in\n`GameConfig::storage_id`. Choose it once and never change it; a new id\nstarts with empty storage. The default is unset, which disables storage.",
+      "source": "crates/engine-core/src/storage.rs#L43",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageId",
+          "symbol": "engine::StorageId::as_str",
+          "kind": "function",
+          "signature": "const fn as_str(self) -> core::option::Option<&'static str>",
+          "docs": "The id text, or `None` when unset.",
+          "source": "crates/engine-core/src/storage.rs#L60",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageId",
+          "symbol": "engine::StorageId::new",
+          "kind": "function",
+          "signature": "const fn new(id: &'static str) -> Self",
+          "docs": "`id` uses letters, digits, `.`, `-`, and `_`, starts with a letter or\ndigit, and is at most 128 bytes, for example `\"com.example.space-dodge\"`.\nIt is validated when the game starts.",
+          "source": "crates/engine-core/src/storage.rs#L49",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StorageId",
+          "symbol": "engine::StorageId::unset",
+          "kind": "function",
+          "signature": "const fn unset() -> Self",
+          "docs": "No id: storage is disabled and `Storage::set` returns\n`StorageError::Disabled`. This is the `GameConfig` default.",
+          "source": "crates/engine-core/src/storage.rs#L55",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageId",
+        "impl core::cmp::Eq for engine::StorageId",
+        "impl core::cmp::PartialEq for engine::StorageId",
+        "impl core::default::Default for engine::StorageId",
+        "impl core::fmt::Debug for engine::StorageId",
+        "impl core::hash::Hash for engine::StorageId",
+        "impl core::marker::Copy for engine::StorageId",
+        "impl core::marker::Send for engine::StorageId",
+        "impl core::marker::Sync for engine::StorageId",
+        "impl core::marker::Unpin for engine::StorageId",
+        "impl core::panic::RefUnwindSafe for engine::StorageId",
+        "impl core::panic::UnwindSafe for engine::StorageId",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageId": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageId": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StorageId": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::StorageId": "core::default::Default",
+        "impl core::fmt::Debug for engine::StorageId": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::StorageId": "core::hash::Hash",
+        "impl core::marker::Copy for engine::StorageId": "core::marker::Copy",
+        "impl core::marker::Send for engine::StorageId": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageId": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageId": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageId": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageId": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::StorageId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::StorageId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::StorageId"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageStatus": {
+      "hidden": false,
+      "symbol": "engine::StorageStatus",
+      "kind": "enum",
+      "signature": "enum StorageStatus",
+      "docs": "Whether everything set so far has been written by the backend.",
+      "source": "crates/engine-core/src/storage.rs#L77",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageStatus::Failed",
+          "kind": "variant",
+          "signature": "Failed(alloc::string::String)",
+          "docs": "The last load or write failed. Data stays in memory and writes are\nretried; the status returns to `Saved` after a successful write.",
+          "source": "crates/engine-core/src/storage.rs#L84",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageStatus::Failed::field::0",
+          "kind": "field",
+          "signature": "0: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/storage.rs#L84",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageStatus::Saved",
+          "kind": "variant",
+          "signature": "Saved",
+          "docs": "All changes are persisted (or there were none).",
+          "source": "crates/engine-core/src/storage.rs#L79",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageStatus::Saving",
+          "kind": "variant",
+          "signature": "Saving",
+          "docs": "Changes are waiting to be written or being written.",
+          "source": "crates/engine-core/src/storage.rs#L81",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageStatus",
+        "impl core::cmp::Eq for engine::StorageStatus",
+        "impl core::cmp::PartialEq for engine::StorageStatus",
+        "impl core::fmt::Debug for engine::StorageStatus",
+        "impl core::marker::Send for engine::StorageStatus",
+        "impl core::marker::Sync for engine::StorageStatus",
+        "impl core::marker::Unpin for engine::StorageStatus",
+        "impl core::panic::RefUnwindSafe for engine::StorageStatus",
+        "impl core::panic::UnwindSafe for engine::StorageStatus",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageStatus": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageStatus": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StorageStatus": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::StorageStatus": "core::fmt::Debug",
+        "impl core::marker::Send for engine::StorageStatus": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageStatus": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageStatus": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageStatus": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageStatus": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::StorageStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::StorageStatus"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StoredEntries": {
+      "hidden": false,
+      "symbol": "engine::StoredEntries",
+      "kind": "struct",
+      "signature": "struct StoredEntries",
+      "docs": "Key-value pairs read by a backend at startup.",
+      "source": "crates/engine-core/src/storage/backend.rs#L36",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StoredEntries",
+          "symbol": "engine::StoredEntries::is_empty",
+          "kind": "function",
+          "signature": "fn is_empty(&self) -> bool",
+          "docs": "Whether nothing was read.",
+          "source": "crates/engine-core/src/storage/backend.rs#L58",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StoredEntries",
+          "symbol": "engine::StoredEntries::iter",
+          "kind": "function",
+          "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = (&str, &[u8])>",
+          "docs": "Entries in the order they were pushed.",
+          "source": "crates/engine-core/src/storage/backend.rs#L63",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StoredEntries",
+          "symbol": "engine::StoredEntries::len",
+          "kind": "function",
+          "signature": "fn len(&self) -> usize",
+          "docs": "Number of entries read.",
+          "source": "crates/engine-core/src/storage/backend.rs#L53",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StoredEntries",
+          "symbol": "engine::StoredEntries::new",
+          "kind": "function",
+          "signature": "fn new() -> Self",
+          "docs": "An empty set, for a backend with nothing saved yet.",
+          "source": "crates/engine-core/src/storage/backend.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::StoredEntries",
+          "symbol": "engine::StoredEntries::push",
+          "kind": "function",
+          "signature": "fn push(&mut self, key: impl core::convert::Into<alloc::string::String>, value: impl core::convert::Into<alloc::vec::Vec<u8>>)",
+          "docs": "Add one saved entry. Entries with invalid keys or oversized values are\nskipped at install time and reported through `Storage::status`.",
+          "source": "crates/engine-core/src/storage/backend.rs#L48",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StoredEntries",
+        "impl core::cmp::Eq for engine::StoredEntries",
+        "impl core::cmp::PartialEq for engine::StoredEntries",
+        "impl core::default::Default for engine::StoredEntries",
+        "impl core::fmt::Debug for engine::StoredEntries",
+        "impl core::marker::Send for engine::StoredEntries",
+        "impl core::marker::Sync for engine::StoredEntries",
+        "impl core::marker::Unpin for engine::StoredEntries",
+        "impl core::panic::RefUnwindSafe for engine::StoredEntries",
+        "impl core::panic::UnwindSafe for engine::StoredEntries",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StoredEntries": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StoredEntries": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StoredEntries": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::StoredEntries": "core::default::Default",
+        "impl core::fmt::Debug for engine::StoredEntries": "core::fmt::Debug",
+        "impl core::marker::Send for engine::StoredEntries": "core::marker::Send",
+        "impl core::marker::Sync for engine::StoredEntries": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StoredEntries": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StoredEntries": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StoredEntries": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::StoredEntries": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StoredEntries": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StoredEntries": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::StreamPayload": {
       "hidden": false,
       "symbol": "engine::StreamPayload",
@@ -18901,7 +20178,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L245",
+      "source": "crates/engine-core/src/host.rs#L250",
       "dependency": false,
       "members": [
         {
@@ -18911,7 +20188,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L254",
+          "source": "crates/engine-core/src/host.rs#L259",
           "links": {}
         },
         {
@@ -18921,7 +20198,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L258",
+          "source": "crates/engine-core/src/host.rs#L263",
           "links": {}
         },
         {
@@ -18931,7 +20208,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L264",
+          "source": "crates/engine-core/src/host.rs#L269",
           "links": {}
         },
         {
@@ -18941,7 +20218,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L268",
+          "source": "crates/engine-core/src/host.rs#L273",
           "links": {}
         },
         {
@@ -18951,7 +20228,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L250",
+          "source": "crates/engine-core/src/host.rs#L255",
           "links": {}
         }
       ],
@@ -18975,7 +20252,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L239",
+      "source": "crates/engine-core/src/host.rs#L244",
       "dependency": false,
       "members": [
         {
@@ -18985,7 +20262,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L240",
+          "source": "crates/engine-core/src/host.rs#L245",
           "links": {}
         },
         {
@@ -18995,7 +20272,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L241",
+          "source": "crates/engine-core/src/host.rs#L246",
           "links": {}
         }
       ],
@@ -19015,7 +20292,7 @@
       "kind": "trait",
       "signature": "trait InputSource",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L234",
+      "source": "crates/engine-core/src/host.rs#L239",
       "dependency": false,
       "members": [
         {
@@ -19025,7 +20302,7 @@
           "kind": "function",
           "signature": "fn sample_into(&mut self, out: &mut engine::SampledInputs)",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L235",
+          "source": "crates/engine-core/src/host.rs#L240",
           "links": {}
         }
       ],
@@ -19045,7 +20322,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths.",
-      "source": "crates/engine-core/src/host.rs#L167",
+      "source": "crates/engine-core/src/host.rs#L172",
       "dependency": false,
       "members": [
         {
@@ -19055,7 +20332,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L185",
+          "source": "crates/engine-core/src/host.rs#L190",
           "links": {}
         },
         {
@@ -19065,7 +20342,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L197",
+          "source": "crates/engine-core/src/host.rs#L202",
           "links": {}
         },
         {
@@ -19075,7 +20352,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L181",
+          "source": "crates/engine-core/src/host.rs#L186",
           "links": {}
         },
         {
@@ -19085,7 +20362,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L193",
+          "source": "crates/engine-core/src/host.rs#L198",
           "links": {}
         },
         {
@@ -19095,7 +20372,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L189",
+          "source": "crates/engine-core/src/host.rs#L194",
           "links": {}
         },
         {
@@ -19105,7 +20382,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L172",
+          "source": "crates/engine-core/src/host.rs#L177",
           "links": {}
         }
       ],
@@ -19206,7 +20483,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L53",
+      "source": "crates/engine-core/src/host.rs#L58",
       "dependency": false,
       "members": [
         {
@@ -19216,7 +20493,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L81",
+          "source": "crates/engine-core/src/host.rs#L86",
           "links": {}
         },
         {
@@ -19226,7 +20503,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L91",
+          "source": "crates/engine-core/src/host.rs#L96",
           "links": {}
         },
         {
@@ -19236,7 +20513,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L109",
+          "source": "crates/engine-core/src/host.rs#L114",
           "links": {}
         },
         {
@@ -19246,7 +20523,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L118",
+          "source": "crates/engine-core/src/host.rs#L123",
           "links": {}
         },
         {
@@ -19256,7 +20533,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L100",
+          "source": "crates/engine-core/src/host.rs#L105",
           "links": {}
         }
       ],
@@ -19307,7 +20584,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L62",
+      "source": "crates/engine-core/src/host.rs#L67",
       "dependency": false,
       "members": [
         {
@@ -19317,7 +20594,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L64",
+          "source": "crates/engine-core/src/host.rs#L69",
           "links": {}
         },
         {
@@ -19327,7 +20604,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L68",
+          "source": "crates/engine-core/src/host.rs#L73",
           "links": {}
         },
         {
@@ -19337,7 +20614,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L66",
+          "source": "crates/engine-core/src/host.rs#L71",
           "links": {}
         }
       ],
@@ -19406,7 +20683,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L74",
+      "source": "crates/engine-core/src/host.rs#L79",
       "dependency": false,
       "members": [
         {
@@ -19416,7 +20693,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L76",
+          "source": "crates/engine-core/src/host.rs#L81",
           "links": {}
         }
       ],
@@ -19468,6 +20745,66 @@
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
       },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::StorageDriver": {
+      "hidden": true,
+      "symbol": "engine::host::StorageDriver",
+      "kind": "struct",
+      "signature": "struct StorageDriver",
+      "docs": "",
+      "source": "crates/engine-core/src/storage/driver.rs#L20",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::StorageDriver",
+          "symbol": "engine::host::StorageDriver::abandon_load",
+          "kind": "function",
+          "signature": "fn abandon_load(&mut self, storage: &mut engine::Storage, reason: &str)",
+          "docs": "Give up on a startup load that is taking too long, for hosts that\ncannot block (wasm). The game then runs with empty, unsaved storage and\na failed status; the backend is dropped so nothing saved earlier can be\noverwritten by a session that never saw it.",
+          "source": "crates/engine-core/src/storage/driver.rs#L81",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::StorageDriver",
+          "symbol": "engine::host::StorageDriver::poll_load",
+          "kind": "function",
+          "signature": "fn poll_load(&mut self, storage: &mut engine::Storage) -> bool",
+          "docs": "Poll the startup load; returns `true` once the game may be constructed.",
+          "source": "crates/engine-core/src/storage/driver.rs#L56",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::StorageDriver",
+          "symbol": "engine::host::StorageDriver::pump",
+          "kind": "function",
+          "signature": "fn pump(&mut self, storage: &mut engine::Storage, dt: core::time::Duration)",
+          "docs": "Advance writes. Call once per frame after `Game::frame`, with that\nframe's `dt` (used only for the retry delay).",
+          "source": "crates/engine-core/src/storage/driver.rs#L92",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::StorageDriver",
+          "symbol": "engine::host::StorageDriver::start",
+          "kind": "function",
+          "signature": "fn start(id: engine::StorageId, backend: alloc::boxed::Box<dyn engine::StorageBackend>) -> anyhow::Result<(Self, engine::Storage)>",
+          "docs": "Validate the id and begin loading. With an unset id the driver is\ninert and `Storage::set` reports that storage is disabled.",
+          "source": "crates/engine-core/src/storage/driver.rs#L30",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
         "libretro",
@@ -20131,7 +21468,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L209",
+      "source": "crates/engine-core/src/host.rs#L214",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20144,13 +21481,49 @@
         "wasm"
       ]
     },
+    "engine::host::finish_storage_blocking": {
+      "hidden": true,
+      "symbol": "engine::host::finish_storage_blocking",
+      "kind": "function",
+      "signature": "fn finish_storage_blocking(driver: &mut engine::host::StorageDriver, storage: &mut engine::Storage, timeout: core::time::Duration) -> bool",
+      "docs": "Write everything pending and wait for it, up to `timeout`. For host\nshutdown paths where blocking is acceptable (native exit, libretro\nunload). Returns `false` if data may not have been saved.",
+      "source": "crates/engine-core/src/storage/driver.rs#L172",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::load_storage_blocking": {
+      "hidden": true,
+      "symbol": "engine::host::load_storage_blocking",
+      "kind": "function",
+      "signature": "fn load_storage_blocking(driver: &mut engine::host::StorageDriver, storage: &mut engine::Storage, timeout: core::time::Duration) -> anyhow::Result<()>",
+      "docs": "Wait for the startup load, up to `timeout`. For hosts that construct the\ngame synchronously (native, libretro); wasm polls from its frame loop.",
+      "source": "crates/engine-core/src/storage/driver.rs#L153",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
     "engine::host::refresh_renderer_backend_caps_for_reset": {
       "hidden": true,
       "symbol": "engine::host::refresh_renderer_backend_caps_for_reset",
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L151",
+      "source": "crates/engine-core/src/host.rs#L156",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20169,7 +21542,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L224",
+      "source": "crates/engine-core/src/host.rs#L229",
       "dependency": false,
       "members": [],
       "trait_impls": [],

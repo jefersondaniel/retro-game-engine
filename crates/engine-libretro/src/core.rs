@@ -24,6 +24,7 @@ pub struct EngineCore<G: Game> {
     owner: Option<ThreadId>,
     token: u64,
     root: Option<PathBuf>,
+    save_root: Option<PathBuf>,
     devices: Vec<ControllerDevice>,
     failed: bool,
     soft_reset: bool,
@@ -36,6 +37,7 @@ impl<G: Game> Default for EngineCore<G> {
             owner: None,
             token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             root: None,
+            save_root: None,
             devices: Vec::new(),
             failed: false,
             soft_reset: false,
@@ -84,6 +86,7 @@ impl<G: Game> EngineCore<G> {
             }
         });
         self.root = None;
+        self.save_root = None;
         self.soft_reset = false;
     }
     fn fail(&mut self, rt: &mut Runtime<'_>, error: anyhow::Error) {
@@ -132,7 +135,16 @@ impl<G: Game> EngineCore<G> {
                 .root
                 .clone()
                 .ok_or_else(|| anyhow::anyhow!("no content loaded"))?;
-            let session = Session::<G>::new(self.config, root, gl)?;
+            let save_root = self.save_root.clone().unwrap_or_else(|| root.clone());
+            if exists {
+                // Soft reset: the old session must finish writing before the
+                // new one loads saved data.
+                self.with_session(|session| {
+                    session.flush_storage();
+                    Ok(())
+                })?;
+            }
+            let session = Session::<G>::new(self.config, root, save_root, gl)?;
             SESSION.with(|slot| *slot.borrow_mut() = Some((self.token, Box::new(session))));
             self.soft_reset = false;
         }
@@ -195,6 +207,9 @@ impl<G: Game> Core for EngineCore<G> {
                 })?)
                 .join("retro-game-engine"),
             });
+            // Libretro convention: without a frontend save directory, saves go
+            // next to the content (the asset root).
+            self.save_root = rt.environment().save_directory().map(PathBuf::from);
             anyhow::ensure!(
                 rt.environment()
                     .set_pixel_format(libretro::PixelFormat::Xrgb8888),

@@ -87,17 +87,10 @@ fn run_scheduled_task(inner: &Weak<SchedulerInner>) {
         return;
     };
     inner.scheduled.set(false);
-    run_jobs_within_budget(&inner.jobs, DECODE_BUDGET_MS, now_ms);
+    run_jobs_within_budget(&inner.jobs, DECODE_BUDGET_MS, crate::browser::now_ms);
     if !inner.jobs.borrow().is_empty() {
         schedule(&inner);
     }
-}
-
-pub(super) fn now_ms() -> f64 {
-    web_sys::window()
-        .and_then(|window| window.performance())
-        .map(|performance| performance.now())
-        .unwrap_or(0.0)
 }
 
 /// Run queued jobs until `budget_ms` has elapsed, always running at least one.

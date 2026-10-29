@@ -60,3 +60,4 @@ that hold the full history.
 | [0018](0018-external-dependencies.md) | External dependency set and policy | Accepted |
 | [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Accepted |
 | [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Accepted |
+| [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |

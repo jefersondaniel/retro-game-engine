@@ -19,6 +19,7 @@ obtain from it.
 | `assets: &mut Assets` | Submit loads and inspect custom/binary asset state |
 | `renderer: &mut Renderer` | Create, mutate, query, and destroy retained graphics resources |
 | `audio: &mut Audio` | Create groups and control sound playback directly |
+| `storage: &mut Storage` | Read and write saved data that persists between sessions |
 | `host_effects: &mut Vec<HostEffect>` | Request actions from the active host runner |
 
 ## A Useful Frame Order

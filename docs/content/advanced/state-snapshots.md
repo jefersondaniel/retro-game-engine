@@ -66,7 +66,8 @@ RNG, and event decisions match. Presentation screenshots can supplement these
 tests but should not be the authority for simulation equality.
 
 Keep this contract in a helper or game crate. Portable save/load can be triggered
-through game-owned input/UI and storage policy. A custom host coupled to the
+through game-owned input/UI and written with
+[`ctx.storage`](/concepts/saving-data/). A custom host coupled to the
 concrete game may call additional game-owned snapshot methods, but that is
 optional product integration outside the reference `Game` lifecycle; it does not
 add serialization requirements to every engine user.

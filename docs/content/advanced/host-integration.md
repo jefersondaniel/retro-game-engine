@@ -64,6 +64,13 @@ Each part can be taken once, and both audio-taking methods share the same slot.
 Failed part construction leaves that slot available. The facades stay on the
 game thread; only load channels and `LoadDependencyRequester` cross to workers.
 
+Saved data goes through `engine_core::host::StorageDriver`. Start it from
+`GameConfig::storage_id` and `Game::storage()` (or your host's default backend),
+poll `poll_load` until it returns `true` before constructing the game, pass the
+`Storage` as `ctx.storage`, call `pump` after every frame, and call
+`finish_storage_blocking` on exit where blocking is acceptable. See
+[Saving data](/concepts/saving-data/) for the behavior games rely on.
+
 The game-facing `HostAdapter` seam is internal. A custom host is framework
 integration work, not a trait ordinary games implement. Keep the public `Game`
 contract unchanged while adapting the environment around it.

@@ -17,6 +17,7 @@ mod input;
 mod lifecycle;
 mod loader;
 mod runtime;
+mod storage;
 mod webgl;
 
 #[cfg(test)]

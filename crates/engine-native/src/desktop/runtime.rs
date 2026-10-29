@@ -10,11 +10,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use engine_core::host::{
-    refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter, RuntimeBuilder,
+    finish_storage_blocking, refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter,
+    RuntimeBuilder, StorageDriver,
 };
 use engine_core::{
     Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputResolver,
-    LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, UVec2,
+    LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, Storage, UVec2,
     ViewportConfig,
 };
 use winit::application::ApplicationHandler;
@@ -28,6 +29,7 @@ use super::event_loop::create_event_loop;
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 use super::input::NativeInput;
 use super::loader::NativeLoadWorkerPool;
+use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
 use engine_audio::SoftwareAudioBackend;
 
 #[path = "runtime_capture.rs"]
@@ -200,6 +202,8 @@ struct NativeRuntime<G: Game> {
     _loader_pool: NativeLoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
+    storage: Storage,
+    storage_driver: StorageDriver,
     audio_output: Option<NativeAudioOutput>,
     audio_diagnostics: Option<NativeAudioDiagnosticsReader>,
     last_audio_diagnostics: NativeAudioDiagnostics,
@@ -271,6 +275,8 @@ impl<G: Game> NativeRuntime<G> {
         let raw_input = SampledInputs::empty_for_host_config(&input_config);
         let input = SampledInputs::empty_for_host_config(&input_config);
         let mut host_effects = Vec::new();
+        let (storage_driver, mut storage) =
+            start_storage::<G>(&config).context("native saved-data startup failed")?;
         let mut first_ctx = FrameContext {
             frame: 0,
             dt: Duration::ZERO,
@@ -279,6 +285,7 @@ impl<G: Game> NativeRuntime<G> {
             assets: &mut assets,
             renderer: &mut renderer,
             audio: &mut audio,
+            storage: &mut storage,
             host_effects: &mut host_effects,
         };
         // Requests submitted by Game::new remain queued until all fallible game
@@ -302,6 +309,8 @@ impl<G: Game> NativeRuntime<G> {
             _loader_pool: loader_pool,
             renderer,
             audio,
+            storage,
+            storage_driver,
             audio_output: runtime_audio.output.take(),
             audio_diagnostics: runtime_audio.diagnostics.take(),
             last_audio_diagnostics: runtime_audio.initial_diagnostics,
@@ -397,12 +406,14 @@ impl<G: Game> NativeRuntime<G> {
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
+            storage: &mut self.storage,
             host_effects: &mut self.host_effects,
         };
         self.adapter
             .frame(&mut ctx)
             .with_context(|| format!("native frame {} game frame failed", frame_step.frame))?;
         drop(ctx);
+        self.storage_driver.pump(&mut self.storage, frame_step.dt);
 
         let audio_sample_count = self
             .audio_pump
@@ -509,6 +520,7 @@ impl<G: Game> NativeRuntime<G> {
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
+            storage: &mut self.storage,
             host_effects: &mut self.host_effects,
         };
         self.adapter
@@ -614,6 +626,23 @@ fn create_audio(
             diagnostics: None,
             initial_diagnostics: NativeAudioDiagnostics::default(),
         }),
+    }
+}
+
+impl<G: Game> Drop for NativeRuntime<G> {
+    fn drop(&mut self) {
+        // Exit is the one place blocking is fine: make sure saves land on disk.
+        if !finish_storage_blocking(
+            &mut self.storage_driver,
+            &mut self.storage,
+            EXIT_FLUSH_TIMEOUT,
+        ) {
+            if let engine_core::StorageStatus::Failed(error) = self.storage.status() {
+                eprintln!("native storage: saved data may be incomplete: {error}");
+            } else {
+                eprintln!("native storage: timed out writing saved data on exit");
+            }
+        }
     }
 }
 

@@ -10,7 +10,7 @@ use glam::UVec2;
 
 use crate::{
     Assets, Audio, AudioConfig, HostEffect, InputConfig, Projection, RenderStats, Renderer,
-    SampledInputs,
+    SampledInputs, Storage, StorageBackend, StorageId,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -22,6 +22,13 @@ pub trait Game: Sized + 'static {
 
     fn loaders() -> Vec<crate::BoxedLoader> {
         Vec::new()
+    }
+
+    /// Where saved data lives. `None` uses the host default: files in the
+    /// user's data directory on desktop, the frontend save directory on
+    /// libretro, and IndexedDB in the browser.
+    fn storage() -> Option<Box<dyn StorageBackend>> {
+        None
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> Result<Self>;
@@ -40,6 +47,8 @@ pub struct GameConfig {
     pub projection: Projection,
     pub audio: AudioConfig,
     pub input: InputConfig,
+    /// Identity for saved data; unset disables `ctx.storage` writes.
+    pub storage_id: StorageId,
 }
 
 impl Default for GameConfig {
@@ -50,6 +59,7 @@ impl Default for GameConfig {
             projection: Projection::Letterbox,
             audio: AudioConfig::default(),
             input: InputConfig::default(),
+            storage_id: StorageId::unset(),
         }
     }
 }
@@ -63,6 +73,8 @@ pub struct FrameContext<'a> {
     pub assets: &'a mut Assets,
     pub renderer: &'a mut Renderer,
     pub audio: &'a mut Audio,
+    /// Saved game data, loaded before `Game::new`.
+    pub storage: &'a mut Storage,
     /// Requests emitted during `frame` or `on_graphics_reset` for the host to
     /// apply. Requests emitted during `new` are not supported; use `GameConfig`
     /// for initial configuration and return an error to reject startup.
