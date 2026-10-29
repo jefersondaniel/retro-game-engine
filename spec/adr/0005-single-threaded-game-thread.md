@@ -29,6 +29,10 @@ model has to work on all three.
 ## Consequences
 
 - Game code needs no synchronization.
-- Heavy work (decode, parse) has to be expressible as loader output or
-  host-worker jobs, not as calls inside `frame`.
+- Heavy work (decoding, parsing) goes in a `Loader`
+  ([0008](0008-custom-loaders-and-asset-paths.md)). The host's load pump runs
+  it off the game thread where the platform allows. Audio decoding that
+  continues after a load finishes runs on the bounded `engine-audio` workers
+  ([0015](0015-audio-formats-and-budgets.md)). The engine gives game code no
+  other portable way to run background work.
 - Deterministic simulation is the game's job (see principles: non-goals).
