@@ -1,76 +1,77 @@
 # Roadmap
 
-This roadmap records product direction and sequencing. It does not override
-`spec/principles.md` or the ADRs in `spec/adr/`. Read it with `spec/backlog.md`
-before choosing what to work on next. An implemented PR is not a merged release
-or physical runtime proof. Plan ids such as `0036` refer to the archived plans
-in `spec/archive/plans/`.
+This file records product direction and what to work on next. It does not
+override [`principles.md`](principles.md) or the [ADRs](adr/README.md). The
+deferred work it draws from is listed in [`backlog.md`](backlog.md). Plan ids
+such as `0036` refer to the archive in `archive/plans/`.
 
-## Current Baseline
+## Current Baseline (2026-10-29)
 
-PR #1 implements the shared retained 2D framework and reference **native desktop
-and wasm runtimes**. PR #2 (plan `0036`) adds the libretro runtime with shared GL/software-audio
-execution; further frontend/device evidence is tracked in the backlog. One `Game` implementation must
-continue to serve all three hosts.
+All three hosts run the same `Game` implementation:
 
-The initial wasm MVP work is present: sprites/atlases, text, viewport/projection,
-DPR and text scaling, diagnostics/lifecycle, audio unlock, and gamepad input.
-Native desktop runtime, audio output and controller support are covered by
-`0028`–`0030`. The generated docs and example gallery are covered by `0031`.
-Consult those plans and the code before proposing the same work again.
+- **Native desktop** (PR #1): window and GL rendering, filesystem loading,
+  keyboard and pointer input, `gilrs` controllers, and `cpal` audio output.
+- **Web (wasm)** (PR #1): WebGL rendering with DPR handling, browser loading,
+  WebAudio with streamed media, keyboard, pointer, and gamepads, plus
+  console diagnostics.
+- **Libretro** (PR #2): GL 2.1 compatibility and GLES2/GLES3 rendering,
+  RetroPad input, shared software audio, and logical geometry scaled by the
+  frontend.
+
+The framework has retained sprites, atlases, palette variants, textured meshes,
+TTF and bitmap text, blend modes, clipping, color transforms, a logical
+viewport with projection modes, store-backed handles, custom loaders, and
+direct-call audio with loop regions and pause/resume. Shared execution lives in
+`engine-gl`, `engine-glow`, and `engine-audio`. The Zola docs site has
+tutorials, concepts, a wasm example gallery, and a game-facing reference.
+
+Mobile app runners are cancelled (plan `0037`), not deferred.
 
 ## Near-Term Order
 
-1. **Stabilize the existing host contracts.** Plans `0032`–`0034` address PR
-   correctness reviews, resource ownership/lifetime, loading/dispatch, audio
-   transport, GPU failure reporting and developer-facing guidance. Use PR
-   threads as the issue/fix registry and re-review after fixes. Require concrete
-   regression evidence and keep deterministic engine tests in PR CI.
-2. **Make the documentation useful for learning and lookup.** Plan `0035`
-   connects introductory concepts and progressive tutorials to a complete
-   game-facing construct reference. Each construct page must introduce its
-   purpose and usage before the compiler-derived member tables and detailed
-   descriptions. Finish and verify the reading experience before returning to
-   further platform refinement.
-3. **Complete libretro validation.** Plan `0036` owns
-   libretro runtime integration, GLES2/GLES3 coverage and core authoring docs. Preserve the
-   shared Game contract while deciding each host's context/lifecycle, asset I/O,
-   frame/audio scheduling, controls and packaging. No platform-specific game
-   examples or silent changes to the approved framework contract.
-4. **Evaluate shared implementation before copying it.** Consult the backlog's
-   Host Conformance and Shared Execution Internals entry. Reuse tested pure
-   behavior where it improves the next host; do not require a speculative broad
-   backend rewrite before a concrete platform plan establishes the need.
+1. **Clean up the codebase** (branch `chore/refactor`). Split the source files
+   that are past the size guideline in `AGENTS.md`:
+   `engine-native/src/desktop/runtime.rs` (1,087 lines),
+   `engine-core/src/tests.rs` (1,384), and `engine-gl/src/residency.rs` (825).
+   Remove deprecated helpers that only tests still use. There are no
+   behavior changes, and all three hosts must stay green.
+2. **Harden the runtime on the existing hosts.** Take these backlog items in
+   order of risk to real games:
+   - Image Install and GPU Upload Budgeting (frame spikes during preloads);
+   - Wasm WebGL Context Loss/Restore Event Integration (correctness on real
+     browsers);
+   - Wasm Loader Main-Thread Decode Budgeting (stalls on large assets);
+   - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
+3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
+   Automation Coverage, and Host Conformance Coverage turn "compiles and
+   passes deterministic tests" into "observed working on each host".
+4. **Choose the next product goal.** This needs a decision from the user.
+   Candidates:
+   - M.U.G.E.N-style helper crates (SFF sprites, palettes, FNT v2, stage
+     parallax), building on guide Appendix A and Broad Bitmap Font Format
+     Coverage;
+   - general gameplay helpers (collision, tilemaps, cameras): Gameplay and
+     World Helpers;
+   - first-release hardening: versioning, crates.io packaging, and the
+     host-author reference.
+
+Everything else in the backlog is deferred and not a prerequisite for the
+items above.
 
 ## Evidence Required for Platform Readiness
 
-Workspace/target compilation and deterministic tests establish API and behavior
-seams. Browser checks establish the specific paths actually exercised; native
-window/audio and libretro frontends require their own runtime
-verification. Green CI alone does not prove visible or audible behavior. Record
-unavailable toolchains/devices and residual risks in the PR description.
+Compilation and deterministic tests establish API and behavior seams. They do
+not prove visible or audible behavior. Browser checks prove only the paths they
+actually exercise. Native window and audio output, and libretro frontends, need
+their own runtime verification. Every PR should say, for each host, whether it
+was run, only compiled, or not available, and should name any residual risks.
 
-New platform work must check the principles and ADRs, current guide Appendix B,
-applicable patterns and implemented reference runners. It must name which
-backlog entries it consumes and which remain deferred, and include developer
-API/example ergonomics alongside performance and cross-target correctness.
+New host or frontend work must check the principles and ADRs, guide Appendix B,
+applicable patterns, and the existing host runners. It must name which backlog
+entries it consumes.
 
-## Relationship to Backlog
+## Keeping This Current
 
-- **Libretro Runtime and Device Coverage:** native desktop
-  and libretro runtimes are implemented (libretro in PR #2, plan `0036`);
-  additional frontend/device evidence remains.
-- **Host Conformance and Shared Execution Internals:** retain the tested common
-  semantics. Plan `0036` extracts `engine-glow` and `engine-audio` and
-  adds a deterministic conformance fixture; broader host/device coverage remains.
-- **Browser Audio Automation Coverage:** focused temporary browser checks do
-  not replace a maintained cross-browser automation suite.
-- **Advanced 2D Renderer Features**, **Advanced Text Rendering**, **Wasm Loader
-  Main-Thread Decode Budgeting**, input/IME/rebinding, and broader audio codecs
-  remain explicit deferrals; they are not prerequisites by default.
-
-Update this document and the backlog when a change shifts sequencing or
-consumes a deferred item.
-
-Standalone mobile development is cancelled by plan `0037`. The supported product
-scope is native desktop, web (wasm), and libretro; mobile is not deferred work.
+Update this file when a change finishes an item above or shifts the order.
+Update `backlog.md` in the same change when an item is consumed, narrowed, or
+newly deferred.

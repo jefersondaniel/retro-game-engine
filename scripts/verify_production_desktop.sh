@@ -729,25 +729,6 @@ fi
 '
 
 run_source_check \
-    "source:backlog-desktop-scope-alignment" \
-    "backlog treats native desktop runtime/audio/controller/output-scale as consumed by current desktop plans while keeping unverified frontend/device coverage explicit" \
-    "$log_dir/source_backlog_desktop_scope_alignment.log" \
-    '
-set -euo pipefail
-rg -n "### Libretro Runtime and Device Coverage" spec/backlog.md
-rg -n "native desktop rendering, loading, lifecycle, audio, controller input, diagnostics, and production-verifier coverage are now owned by plans .*0028.*, .*0029.*, and .*0030" spec/backlog.md
-rg -n "Plans .*0028.*, .*0029.*, and .*0030.*consume native desktop visible runtime, audible output, and controller coverage" spec/backlog.md
-rg -n "hardware-backed desktop evidence" spec/backlog.md
-rg -n "native desktop output-scale routing consumed by 0026\\.02, 0026\\.03, and 0028" spec/backlog.md
-rg -n "plan .*0028.* routes native desktop drawable size through .*ProjectionFit.* renderer output context" spec/backlog.md
-rg -n "native desktop audible output for PCM, resident WAV/OGG, and memory-bounded streamed MP3 byte sources" spec/backlog.md
-if rg -n "Native, Mobile, and Libretro Runtime Host Implementations|native controller coverage.*remain open|Native/mobile/libretro visible output-scale behavior still needs|resident MP3" spec/backlog.md; then
-    echo "backlog still contains stale native desktop scope language" >&2
-    exit 1
-fi
-'
-
-run_source_check \
     "source:native-controller-production-path" \
     "native desktop controller input uses gilrs, shared host mapping, stable slots, focus invalidation, and bounded event diagnostics" \
     "$log_dir/source_native_controller_production_path.log" \

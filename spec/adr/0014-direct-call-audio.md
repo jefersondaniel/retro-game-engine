@@ -39,4 +39,4 @@ code should play sounds the same way on all of them.
 - Streamed wasm music loops the whole file. Loop regions there apply only to
   resident sounds.
 - Natural-completion events and effects/buses are backlog items ("Audio
-  Runtime and Playback API").
+  Playback API Extensions").
