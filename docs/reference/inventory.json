@@ -6727,7 +6727,7 @@
       "kind": "struct",
       "signature": "struct ImageInstallStats",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/stats.rs#L47",
+      "source": "crates/engine-core/src/renderer/stats.rs#L51",
       "dependency": false,
       "members": [
         {
@@ -6737,7 +6737,7 @@
           "kind": "field",
           "signature": "installed_bytes: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L49",
+          "source": "crates/engine-core/src/renderer/stats.rs#L53",
           "links": {}
         },
         {
@@ -6747,7 +6747,7 @@
           "kind": "field",
           "signature": "installed_images: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L48",
+          "source": "crates/engine-core/src/renderer/stats.rs#L52",
           "links": {}
         }
       ],
@@ -13323,7 +13323,7 @@
       "kind": "enum",
       "signature": "enum RenderPath",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/stats.rs#L53",
+      "source": "crates/engine-core/src/renderer/stats.rs#L57",
       "dependency": false,
       "members": [
         {
@@ -13333,7 +13333,7 @@
           "kind": "variant",
           "signature": "Advanced",
           "docs": "Reserved for a future advanced path selected by a host renderer.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L58",
+          "source": "crates/engine-core/src/renderer/stats.rs#L62",
           "links": {}
         },
         {
@@ -13343,7 +13343,7 @@
           "kind": "variant",
           "signature": "DynamicVertex",
           "docs": "Dynamic vertex/index buffers updated by the host renderer each frame.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L56",
+          "source": "crates/engine-core/src/renderer/stats.rs#L60",
           "links": {}
         }
       ],
@@ -14002,7 +14002,17 @@
           "kind": "field",
           "signature": "buffer_uploads: u32",
           "docs": "Number of backend dynamic-buffer upload actions applied during the render attempt.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L38",
+          "source": "crates/engine-core/src/renderer/stats.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RenderStats::field::deferred_texture_uploads",
+          "kind": "field",
+          "signature": "deferred_texture_uploads: u32",
+          "docs": "Number of textures whose upload was deferred to a later frame by the\nhost's per-frame upload budget. Draws using them were skipped, so this\nis non-zero while newly loaded or rebuilt textures are still streaming in.",
+          "source": "crates/engine-core/src/renderer/stats.rs#L40",
           "links": {}
         },
         {
@@ -14022,7 +14032,7 @@
           "kind": "field",
           "signature": "path: engine::RenderPath",
           "docs": "Coarse renderer path used by the host renderer.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L42",
+          "source": "crates/engine-core/src/renderer/stats.rs#L46",
           "links": {}
         },
         {
@@ -14052,7 +14062,7 @@
           "kind": "field",
           "signature": "uploaded_vertex_bytes: u32",
           "docs": "Bytes of vertex data uploaded by the dynamic vertex path.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L40",
+          "source": "crates/engine-core/src/renderer/stats.rs#L44",
           "links": {}
         }
       ],

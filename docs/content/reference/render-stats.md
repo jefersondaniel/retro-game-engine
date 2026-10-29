@@ -58,6 +58,7 @@ skipped unavailable or zero-sized drawable frames.
 | --- | --- | --- |
 | [engine::RenderStats::field::batches](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abatches) | <code>batches: u32</code> | Number of compatible contiguous batches planned by the host renderer. |
 | [engine::RenderStats::field::buffer_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abuffer-5fuploads) | <code>buffer_uploads: u32</code> | Number of backend dynamic-buffer upload actions applied during the render attempt. |
+| [engine::RenderStats::field::deferred_texture_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads) | <code>deferred_texture_uploads: u32</code> | Number of textures whose upload was deferred to a later frame by the host's per-frame upload budget. Draws using them were skipped, so this is non-zero while newly loaded or rebuilt textures are still streaming in. |
 | [engine::RenderStats::field::draw_calls](#api-engine-3a-3aRenderStats-3a-3afield-3a-3adraw-5fcalls) | <code>draw_calls: u32</code> | Number of backend draw calls submitted for the render attempt. |
 | [engine::RenderStats::field::path](#api-engine-3a-3aRenderStats-3a-3afield-3a-3apath) | <code>path: engine::RenderPath</code> | Coarse renderer path used by the host renderer. |
 | [engine::RenderStats::field::primitive_counts](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts) | <code>primitive_counts: engine::RenderPrimitiveStats</code> | Primitive counts extracted from retained renderer state. |
@@ -86,7 +87,21 @@ buffer_uploads: u32
 
 Number of backend dynamic-buffer upload actions applied during the render attempt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L42)
+
+<a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads"></a>
+
+#### `engine::RenderStats::field::deferred_texture_uploads`
+
+```rust
+deferred_texture_uploads: u32
+```
+
+Number of textures whose upload was deferred to a later frame by the
+host's per-frame upload budget. Draws using them were skipped, so this
+is non-zero while newly loaded or rebuilt textures are still streaming in.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L40)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adraw-5fcalls"></a>
 
@@ -110,7 +125,7 @@ path: engine::RenderPath
 
 Coarse renderer path used by the host renderer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L46)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts"></a>
 
@@ -146,7 +161,7 @@ uploaded_vertex_bytes: u32
 
 Bytes of vertex data uploaded by the dynamic vertex path.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L44)
 
 ### Trait implementation inventory
 

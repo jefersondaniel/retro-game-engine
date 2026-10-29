@@ -2,10 +2,11 @@
 //!
 //! This module plans pure texture lifecycle actions from `BatchFrame` batches. It
 //! tracks resident identity, upload revisions, sampler state, drawable-frame
-//! grace pruning, and context-loss cleanup without storing or returning any
-//! backend-native GL/WebGL/libretro handles. Host renderers interpret the action
-//! plan through their platform APIs and then commit only the side effects that
-//! actually succeeded.
+//! grace pruning, the per-frame upload budget (`budget.rs`, ADR 0020), and
+//! context-loss cleanup without storing or returning any backend-native
+//! GL/WebGL/libretro handles. Host renderers interpret the action plan through
+//! their platform APIs, skip draws the plan marks as deferred, and then commit
+//! only the side effects that actually succeeded.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
@@ -14,8 +15,13 @@ use engine_core::TextureFilter;
 
 use crate::batch::Batch;
 use crate::capabilities::GlPlanError;
-use crate::submission::DrawableBatch;
+use crate::submission::{DrawOrdinal, DrawableBatch};
 use crate::texture::{TextureIdentity, TextureRevision, TextureSize, TextureUploadSource};
+
+mod budget;
+
+pub use budget::TextureUploadBudget;
+use budget::UploadAllowance;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DrawableFrameIndex(u64);
@@ -119,15 +125,30 @@ impl SamplerKey {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextureResidencyPolicy {
     unused_grace: UnusedFrameGrace,
+    upload_budget: TextureUploadBudget,
 }
 
 impl TextureResidencyPolicy {
     pub const fn new(unused_grace: UnusedFrameGrace) -> Self {
-        Self { unused_grace }
+        Self {
+            unused_grace,
+            upload_budget: TextureUploadBudget::bytes_per_frame(
+                TextureUploadBudget::DEFAULT_BYTES_PER_FRAME,
+            ),
+        }
+    }
+
+    pub const fn with_upload_budget(mut self, upload_budget: TextureUploadBudget) -> Self {
+        self.upload_budget = upload_budget;
+        self
     }
 
     pub const fn unused_grace(self) -> UnusedFrameGrace {
         self.unused_grace
+    }
+
+    pub const fn upload_budget(self) -> TextureUploadBudget {
+        self.upload_budget
     }
 }
 
@@ -203,6 +224,9 @@ pub struct TextureUploadStats {
     pub first_use_uploads: u32,
     pub revision_uploads: u32,
     pub reset_rebuild_uploads: u32,
+    /// Textures whose upload did not fit the frame budget; their draws are skipped.
+    pub deferred_uploads: u32,
+    pub deferred_upload_bytes: TextureUploadBytes,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -222,6 +246,7 @@ pub struct TextureResidencyScratchCapacities {
     pub planned_residents: usize,
     pub live_keys: usize,
     pub expired_keys: usize,
+    pub deferred: usize,
 }
 
 impl TextureResidencyScratchCapacities {
@@ -232,6 +257,7 @@ impl TextureResidencyScratchCapacities {
             planned_residents: batches,
             live_keys: batches,
             expired_keys: batches,
+            deferred: batches,
         }
     }
 
@@ -242,6 +268,7 @@ impl TextureResidencyScratchCapacities {
             planned_residents: batches.saturating_add(residents),
             live_keys: batches,
             expired_keys: residents,
+            deferred: batches,
         }
     }
 }
@@ -253,6 +280,10 @@ pub struct TextureResidencyScratch {
     planned_residents: HashMap<ResidentTextureKey, ResidentTexture>,
     live_keys: HashSet<ResidentTextureKey>,
     expired_keys: Vec<ResidentTextureKey>,
+    /// Textures deferred this frame; later uses of them are deferred too.
+    deferred_keys: HashSet<ResidentTextureKey>,
+    /// Use ordinals whose draws hosts must skip this frame.
+    deferred_uses: HashSet<TextureUseOrdinal>,
     pending_frame: Option<DrawableFrameIndex>,
     stats: TextureResidencyStats,
 }
@@ -286,6 +317,16 @@ impl TextureResidencyScratch {
             capacities.expired_keys,
             "expired texture keys",
         )?;
+        reserve_set(
+            &mut self.deferred_keys,
+            capacities.deferred,
+            "deferred texture keys",
+        )?;
+        reserve_set(
+            &mut self.deferred_uses,
+            capacities.deferred,
+            "deferred texture uses",
+        )?;
         Ok(())
     }
 
@@ -295,6 +336,8 @@ impl TextureResidencyScratch {
         self.planned_residents.clear();
         self.live_keys.clear();
         self.expired_keys.clear();
+        self.deferred_keys.clear();
+        self.deferred_uses.clear();
         self.pending_frame = None;
         self.stats = TextureResidencyStats::default();
     }
@@ -305,6 +348,8 @@ impl TextureResidencyScratch {
         self.planned_residents = HashMap::new();
         self.live_keys = HashSet::new();
         self.expired_keys = Vec::new();
+        self.deferred_keys = HashSet::new();
+        self.deferred_uses = HashSet::new();
         self.pending_frame = None;
         self.stats = TextureResidencyStats::default();
     }
@@ -316,6 +361,10 @@ impl TextureResidencyScratch {
             planned_residents: self.planned_residents.capacity(),
             live_keys: self.live_keys.capacity(),
             expired_keys: self.expired_keys.capacity(),
+            deferred: self
+                .deferred_keys
+                .capacity()
+                .min(self.deferred_uses.capacity()),
         }
     }
 }
@@ -428,7 +477,12 @@ impl TextureResidency {
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
         collect_uses(batches, scratch)?;
-        plan_usage_actions(self.reset_rebuild_pending, frame, scratch)?;
+        plan_usage_actions(
+            self.reset_rebuild_pending,
+            frame,
+            policy.upload_budget(),
+            scratch,
+        )?;
         plan_prune_actions(frame, *policy, scratch)?;
         finish_stats(&self.residents, scratch);
         Ok(())
@@ -450,7 +504,12 @@ impl TextureResidency {
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
         collect_submission_uses(batches, drawable_batches, scratch)?;
-        plan_usage_actions(self.reset_rebuild_pending, frame, scratch)?;
+        plan_usage_actions(
+            self.reset_rebuild_pending,
+            frame,
+            policy.upload_budget(),
+            scratch,
+        )?;
         plan_prune_actions(frame, *policy, scratch)?;
         finish_stats(&self.residents, scratch);
         Ok(())
@@ -509,7 +568,11 @@ impl TextureResidency {
             }
         }
         self.last_committed_frame = Some(frame);
-        if scratch.stats.uploads.reset_rebuild_uploads > 0 {
+        // A paced rebuild keeps reporting `ResetRebuild` until every texture
+        // drawn in a frame is resident again.
+        if scratch.stats.uploads.reset_rebuild_uploads > 0
+            && scratch.stats.uploads.deferred_uploads == 0
+        {
             self.reset_rebuild_pending = false;
         }
     }
@@ -583,6 +646,16 @@ impl TextureActionPlan<'_> {
     pub fn all_actions_applied(&self) -> AppliedTextureActionPrefix {
         AppliedTextureActionPrefix::new(self.scratch.actions.len())
     }
+
+    /// Whether the host must skip this draw because its texture upload was
+    /// deferred by the frame budget. Draw ordinals equal texture use ordinals.
+    pub fn is_draw_deferred(&self, draw: DrawOrdinal) -> bool {
+        self.is_use_deferred(TextureUseOrdinal::new(draw.get()))
+    }
+
+    pub fn is_use_deferred(&self, ordinal: TextureUseOrdinal) -> bool {
+        self.scratch.deferred_uses.contains(&ordinal)
+    }
 }
 
 fn collect_uses(batches: &[Batch], scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> {
@@ -639,10 +712,16 @@ fn collect_one_use(
 fn plan_usage_actions(
     reset_rebuild_pending: bool,
     frame: DrawableFrameIndex,
+    upload_budget: TextureUploadBudget,
     scratch: &mut TextureResidencyScratch,
 ) -> anyhow::Result<()> {
+    let mut allowance = UploadAllowance::new(upload_budget);
     for index in 0..scratch.uses.len() {
         let use_record = scratch.uses[index].clone();
+        if scratch.deferred_keys.contains(&use_record.key) {
+            scratch.deferred_uses.insert(use_record.ordinal);
+            continue;
+        }
         let resident = scratch.planned_residents.get(&use_record.key).copied();
         let upload_reason = match resident {
             None => Some(if reset_rebuild_pending {
@@ -659,6 +738,15 @@ fn plan_usage_actions(
         };
 
         if let Some(reason) = upload_reason {
+            let bytes = use_record.size.rgba8_bytes();
+            if !allowance.try_grant(bytes) {
+                // Keep the old resident (if any) alive: the key stays live, so
+                // pruning skips it, and the upload is planned again next frame.
+                scratch.deferred_keys.insert(use_record.key);
+                scratch.deferred_uses.insert(use_record.ordinal);
+                record_deferral(&mut scratch.stats.uploads, bytes);
+                continue;
+            }
             let action = if resident.is_some() {
                 TextureAction::UploadExisting {
                     key: use_record.key,
@@ -762,6 +850,12 @@ fn record_upload(stats: &mut TextureUploadStats, size: TextureSize, reason: Text
     }
 }
 
+fn record_deferral(stats: &mut TextureUploadStats, bytes: u64) {
+    stats.deferred_uploads += 1;
+    stats.deferred_upload_bytes =
+        TextureUploadBytes::new(stats.deferred_upload_bytes.get().saturating_add(bytes));
+}
+
 fn push_action(actions: &mut Vec<TextureAction>, action: TextureAction) -> anyhow::Result<()> {
     actions
         .try_reserve(1)
@@ -821,5 +915,7 @@ fn additional_to_reach(len: usize, capacity: usize, desired: usize) -> usize {
     }
 }
 
+#[cfg(test)]
+mod budget_tests;
 #[cfg(test)]
 mod tests;

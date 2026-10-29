@@ -230,6 +230,7 @@ impl GlowRenderer {
                 &self.texture_policy,
                 &mut self.texture_scratch,
             )?;
+        let deferred_texture_uploads = texture_plan.stats().uploads.deferred_uploads;
 
         let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
             &self.gl,
@@ -254,7 +255,7 @@ impl GlowRenderer {
             &mut self.state,
             &mut self.textures,
             submission_plan.commands(),
-            texture_plan.actions(),
+            &texture_plan,
             batch_frame,
         );
 
@@ -286,6 +287,7 @@ impl GlowRenderer {
             batch_stats,
             &outcome,
             public_buffer_uploads,
+            deferred_texture_uploads,
         ))
     }
 

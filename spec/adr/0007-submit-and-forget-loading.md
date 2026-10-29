@@ -33,5 +33,6 @@ libretro synchronous reads). Game code should not have to wait for loads, and
 
 - No loading screens are required by the API. Games that want one poll
   owner-side status.
-- Installing images drains everything per frame for now. Upload budgeting is a
-  backlog item ("Image Install and GPU Upload Budgeting").
+- Installing images drains everything per frame, which is cheap because
+  pixels are shared. GPU uploads are paced separately
+  ([ADR 0020](0020-per-frame-texture-upload-budget.md)).

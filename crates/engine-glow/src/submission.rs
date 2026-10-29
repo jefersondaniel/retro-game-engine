@@ -1,8 +1,10 @@
 //! Execute ordered shared plans and map driver diagnostics to public stats.
-//! GPU resource allocation and state translation stay in their sibling modules.
+//! Draws whose texture upload the residency plan deferred (ADR 0020) are
+//! skipped; every other draw is submitted in order. GPU resource allocation
+//! and state translation stay in their sibling modules.
 use crate::{shader::StandardProgram, state::GlState, textures::GlTextures};
 use engine_core::{RenderPath, RenderPrimitiveStats, RenderStats};
-use engine_gl::{RenderPathStats, SubmissionCommand};
+use engine_gl::{RenderPathStats, SubmissionCommand, TextureActionPlan};
 use glow::HasContext;
 
 #[derive(Default)]
@@ -23,9 +25,10 @@ pub(super) fn submit_commands(
     state: &mut GlState,
     textures: &mut GlTextures,
     commands: &[SubmissionCommand],
-    texture_actions: &[engine_gl::TextureAction],
+    texture_plan: &TextureActionPlan<'_>,
     batch_frame: &engine_gl::BatchFrame,
 ) -> SubmitOutcome {
+    let texture_actions = texture_plan.actions();
     let mut next_texture_action = 0usize;
     let mut outcome = SubmitOutcome::default();
 
@@ -60,6 +63,9 @@ pub(super) fn submit_commands(
                     outcome.applied_texture_actions = next_texture_action;
                     outcome.error = Some(error);
                     return outcome;
+                }
+                if texture_plan.is_draw_deferred(draw.draw_ordinal()) {
+                    continue;
                 }
 
                 let Some(batch) = batch_frame.batches().get(draw.batch_index().get()) else {
@@ -120,6 +126,7 @@ pub(super) fn map_render_stats(
     batch_stats: engine_gl::BatchStats,
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
+    deferred_texture_uploads: u32,
 ) -> RenderStats {
     RenderStats {
         primitive_counts: RenderPrimitiveStats {
@@ -130,6 +137,7 @@ pub(super) fn map_render_stats(
         batches: batch_stats.batches,
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
+        deferred_texture_uploads,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         path: match batch_stats.path {

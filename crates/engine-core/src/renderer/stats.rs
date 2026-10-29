@@ -34,6 +34,10 @@ pub struct RenderStats {
     pub draw_calls: u32,
     /// Number of backend texture uploads applied during the render attempt.
     pub texture_uploads: u32,
+    /// Number of textures whose upload was deferred to a later frame by the
+    /// host's per-frame upload budget. Draws using them were skipped, so this
+    /// is non-zero while newly loaded or rebuilt textures are still streaming in.
+    pub deferred_texture_uploads: u32,
     /// Number of backend dynamic-buffer upload actions applied during the render attempt.
     pub buffer_uploads: u32,
     /// Bytes of vertex data uploaded by the dynamic vertex path.

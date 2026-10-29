@@ -60,6 +60,7 @@ the layer instead when the whole screen/scene should go away together.
 | `batches` | Compatible contiguous batches planned by the host |
 | `draw_calls` | Backend draws submitted |
 | `texture_uploads` | Texture upload actions applied |
+| `deferred_texture_uploads` | Textures held for a later frame by the upload budget; their draws were skipped |
 | `buffer_uploads` | Dynamic-buffer upload actions applied |
 | `uploaded_vertex_bytes` | Vertex bytes uploaded |
 | `path` | Coarse renderer path, currently normally `DynamicVertex` |
