@@ -1,4 +1,0 @@
-interface:
-  display_name: "Developer Ergonomics Reviewer"
-  short_description: "Review game-facing API usability"
-  default_prompt: "Use $developer-ergonomics-reviewer to review game-facing APIs, naming, examples, and initialization ergonomics for retro-game-engine work."

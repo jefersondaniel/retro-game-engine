@@ -1,4 +1,0 @@
-interface:
-  display_name: "Plan Author"
-  short_description: "Draft retro-game-engine plan files"
-  default_prompt: "Use $plan-author to draft or revise a retro-game-engine plan from an approved brief, exploration notes, and reference research."

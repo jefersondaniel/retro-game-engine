@@ -1,4 +1,0 @@
-interface:
-  display_name: "Engine Reference Researcher"
-  short_description: "Research existing engines for planning input"
-  default_prompt: "Use $engine-reference-researcher to research existing engine implementations and return cited advisory input for a retro-game-engine plan."

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Plan Reviewer"
-  short_description: "Review plans for workflow and spec issues"
-  default_prompt: "Use $plan-reviewer to review a retro-game-engine plan draft for workflow, constitution, locked-decision, backlog, and verification issues."

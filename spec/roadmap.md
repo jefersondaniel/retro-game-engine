@@ -1,16 +1,16 @@
 # Roadmap
 
-This roadmap records product direction and sequencing. It does not override the
-constitution, approved locked decisions, or `spec/backlog.md`. Read those sources
-before choosing a plan; an implemented PR is not a merged release or physical
-runtime proof.
+This roadmap records product direction and sequencing. It does not override
+`spec/principles.md` or the ADRs in `spec/adr/`. Read it with `spec/backlog.md`
+before choosing what to work on next. An implemented PR is not a merged release
+or physical runtime proof. Plan ids such as `0036` refer to the archived plans
+in `spec/archive/plans/`.
 
 ## Current Baseline
 
 PR #1 implements the shared retained 2D framework and reference **native desktop
-and wasm runtimes**. Plan `0036` implements the libretro runtime with shared
-GL/software-audio execution; it is under review, with runtime evidence recorded
-separately. One `Game` implementation must
+and wasm runtimes**. PR #2 (plan `0036`) adds the libretro runtime with shared GL/software-audio
+execution; further frontend/device evidence is tracked in the backlog. One `Game` implementation must
 continue to serve all three hosts.
 
 The initial wasm MVP work is present: sprites/atlases, text, viewport/projection,
@@ -48,9 +48,9 @@ Workspace/target compilation and deterministic tests establish API and behavior
 seams. Browser checks establish the specific paths actually exercised; native
 window/audio and libretro frontends require their own runtime
 verification. Green CI alone does not prove visible or audible behavior. Record
-unavailable toolchains/devices and residual risks in the relevant plan.
+unavailable toolchains/devices and residual risks in the PR description.
 
-A new-platform brief must inspect the constitution, current guide Appendix B,
+New platform work must check the principles and ADRs, current guide Appendix B,
 applicable patterns and implemented reference runners. It must name which
 backlog entries it consumes and which remain deferred, and include developer
 API/example ergonomics alongside performance and cross-target correctness.
@@ -58,7 +58,7 @@ API/example ergonomics alongside performance and cross-target correctness.
 ## Relationship to Backlog
 
 - **Libretro Runtime and Device Coverage:** native desktop
-  and libretro runtimes are implemented (libretro under review in `0036`);
+  and libretro runtimes are implemented (libretro in PR #2, plan `0036`);
   additional frontend/device evidence remains.
 - **Host Conformance and Shared Execution Internals:** retain the tested common
   semantics. Plan `0036` extracts `engine-glow` and `engine-audio` and
@@ -69,9 +69,8 @@ API/example ergonomics alongside performance and cross-target correctness.
   Main-Thread Decode Budgeting**, input/IME/rebinding, and broader audio codecs
   remain explicit deferrals; they are not prerequisites by default.
 
-Update this document and the backlog when a newly approved plan changes
-sequencing or consumes a deferred item. Keep historical approved plans as the
-record of their decisions rather than rewriting them as current release notes.
+Update this document and the backlog when a change shifts sequencing or
+consumes a deferred item.
 
 Standalone mobile development is cancelled by plan `0037`. The supported product
 scope is native desktop, web (wasm), and libretro; mobile is not deferred work.

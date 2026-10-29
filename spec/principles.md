@@ -1,0 +1,80 @@
+# Engine Principles
+
+These are the rules every change must respect. Each one links to the ADR that
+records why. To change a principle, write an ADR that supersedes the relevant
+one, update this file in the same change, and get the user's acknowledgement
+before merging (see `AGENTS.md`). Code workarounds that quietly break a
+principle are not allowed.
+
+## Hosts and the `Game` contract
+
+- One `Game` implementation runs unchanged on native desktop, web (wasm), and
+  libretro, launched with `engine::run!(MyGame)`. Mobile app runners are out of
+  scope. [ADR 0002](adr/0002-three-hosts-one-game.md)
+- Game code has no platform `cfg`s and never implements or imports host
+  types. The host owns the graphics context, I/O, input sampling, audio
+  output, and frame cadence. [ADR 0002](adr/0002-three-hosts-one-game.md),
+  [ADR 0003](adr/0003-workspace-crate-boundaries.md)
+- Every framework or host change must compile and behave correctly on all
+  three hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
+  [ADR 0010](adr/0010-gl-family-baseline.md)
+- No hard dependency on macroquad or miniquad.
+  [ADR 0018](adr/0018-external-dependencies.md)
+
+## Threading and frames
+
+- The game thread is single-threaded. `Renderer` and `Audio` are neither
+  `Send` nor `Sync`. `Game::frame(ctx)` is the only per-frame callback and
+  never blocks on I/O or parsing.
+  [ADR 0005](adr/0005-single-threaded-game-thread.md)
+- Only pure Rust data crosses the load pipeline or thread boundaries.
+  Backend-native handles stay inside the crate that created them.
+  [ADR 0003](adr/0003-workspace-crate-boundaries.md)
+
+## Resources and loading
+
+- Assets are owner-scoped, generation-checked `Copy` handles. Runtime items
+  are IDs. Lifetime is explicit, destroy and unload are idempotent, and stale
+  or foreign handles return `StaleHandle` instead of panicking.
+  [ADR 0004](adr/0004-error-handling.md),
+  [ADR 0006](adr/0006-store-backed-asset-handles.md)
+- Loading is submit-and-forget: handles come back synchronously and are usable
+  while still pending. Loads are deduplicated by `(path, type)`, completions
+  arrive out of order, and loaders produce pure data without access to
+  `Renderer`, `Audio`, or the filesystem.
+  [ADR 0007](adr/0007-submit-and-forget-loading.md),
+  [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md)
+
+## Rendering
+
+- The renderer is retained-mode, with typed per-item mutation. Draw order is
+  `(layer.priority, item.z, insertion_order)`, and batching never reorders.
+  GPU state is rebuilt automatically after a graphics reset.
+  [ADR 0009](adr/0009-retained-mode-renderer.md)
+- Game coordinates are logical, y-down pixels on one renderer-owned logical
+  viewport. Physical output is private to each host.
+  [ADR 0011](adr/0011-logical-viewport-and-coordinates.md)
+- Indexed-to-RGBA conversion is CPU-only.
+  [ADR 0012](adr/0012-indexed-images-cpu-palettes.md)
+
+## Audio
+
+- Audio is direct-call (`play` / `stop` / `set_params` / `pause` / `resume`)
+  with no event queue. `AudioBackend` is a host seam that game code never
+  sees. [ADR 0014](adr/0014-direct-call-audio.md),
+  [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+
+## API style
+
+- `anyhow::Result` at fallible API boundaries, with `thiserror` types that can
+  be downcast. [ADR 0004](adr/0004-error-handling.md)
+- Game-facing APIs read like game intent: `glam` math types, builders,
+  intent-named constructors, and no compatibility shims while the engine is a
+  prototype. [ADR 0017](adr/0017-game-facing-api-style.md)
+
+## Non-goals
+
+- **No save-state support in the framework.** Games serialize their own
+  gameplay state. There is no `SaveStateGame` and no restore protocol.
+- **No framework-owned fixed tick or determinism.** Deterministic gameplay
+  for netplay, replays, or rollback is the game's responsibility.

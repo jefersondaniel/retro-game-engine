@@ -16,4 +16,4 @@ related: []
 
 **Origins.** Surfaced during workflow maintenance after `crates/engine-core/src/lib.rs` and `crates/engine-wasm/src/lib.rs` grew past a thousand lines.
 
-**Notes.** Reference this pattern in plans when decomposition is part of scope; review should flag changes that grow large files without reducing responsibility boundaries.
+**Notes.** Mention this pattern in the PR description when decomposition is part of scope; self-review should flag changes that grow large files without reducing responsibility boundaries.

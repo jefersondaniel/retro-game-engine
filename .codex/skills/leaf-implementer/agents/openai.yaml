@@ -1,4 +1,0 @@
-interface:
-  display_name: "Leaf Implementer"
-  short_description: "Implement one approved leaf plan"
-  default_prompt: "Use $leaf-implementer to implement exactly one approved retro-game-engine leaf plan and report verification, deviations, and follow-ups."

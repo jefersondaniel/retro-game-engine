@@ -1,14 +1,17 @@
 # Spec Directory
 
-This directory holds the repository's design contract, planning history, long-form references, and recurring patterns.
-
-Before editing or implementing work that depends on any spec subdirectory, read that subdirectory's `README.md` first. Directory READMEs explain local conventions and point to the files that are authoritative for that area.
+This directory holds the repository's design contract and supporting material.
+Read a subdirectory's `README.md` before working in it.
 
 ## Layout
 
-- `constitution.md` — locked repository-wide decisions. Changing it requires an approved constitutional amendment plan.
-- `roadmap.md` — current product direction and near-term sequencing. Read it during planning to understand wasm MVP priorities.
-- `backlog.md` — meaningful deferred work from approved plans. Read it during planning so postponed scope is discoverable.
-- `plans/` — approved and draft implementation plans. Read `plans/README.md` before creating or editing a plan.
-- `references/` — long-form research/reference documents. Read `references/README.md` before choosing anchors for a plan or design.
-- `patterns/` — recurring lessons distilled from plans. Read `patterns/README.md` before adding or applying patterns.
+- `principles.md`: the rules every change must respect, with links to ADRs.
+- `adr/`: Architecture Decision Records. Read `adr/README.md` for when and how
+  to write one.
+- `roadmap.md`: current product direction and near-term order.
+- `backlog.md`: meaningful work that was deliberately deferred.
+- `patterns/`: short recurring Do/Avoid lessons. See `patterns/README.md`.
+- `references/`: long-form references, including the engine guide. See
+  `references/README.md`.
+- `archive/`: historical plans from before ADRs. Read-only and not
+  authoritative.
