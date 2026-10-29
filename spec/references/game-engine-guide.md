@@ -33,7 +33,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **host runner** — the reference platform shim (`engine::native`, `engine::wasm`, `engine::libretro`) that owns the outer loop, the GL context, the audio device, and the filesystem.
 - **HostAdapter** — internal trait the host runner drives once per platform tick. Game authors don't implement it directly; it's the seam between `Game` and the host runner.
 
-**Key Decisions Already Locked:**
+**Key Decisions** (the rationale for each is recorded in [`../principles.md`](../principles.md) and [`../adr/`](../adr/README.md)):
 - `anyhow::Error` for all fallible APIs; `thiserror` for concrete error types (downcastable from `anyhow::Error`)
 - **`Game` trait is the user-facing contract.** A game implements `Game::config()`, `Game::loaders()`, `Game::new(ctx)`, and `Game::frame(ctx)` (plus an optional `on_graphics_reset`). The single entry macro `engine::run!(MyGame)` selects the platform branch — the same game module/source compiles for native, web (wasm), and libretro, with thin target entry files as needed. The internal frame-driving trait is still called `HostAdapter`; complete host runners wrap a `Game` impl behind it so game authors never touch host-runner plumbing. Native, wasm and libretro implement that runtime.
 - **`Game::frame(ctx)`** is the single per-frame callback; **`on_graphics_reset(ctx)`** for context-loss recovery. No fixed-tick / sync split — frame-call cadence is host-runner owned, save-state support is not a framework concern

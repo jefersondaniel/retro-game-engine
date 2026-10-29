@@ -1,0 +1,61 @@
+# Architecture Decision Records
+
+Each file here records one decision that is expensive to reverse, why we made
+it, and what it costs. ADRs are short (20–40 lines) and describe the decision,
+not the implementation steps. How the decision is carried out lives in the code,
+its `//!` module comments, tests, and the commit or PR description.
+
+## When to write one
+
+Write an ADR when a change:
+
+- adds, replaces, or removes an external dependency;
+- fixes a public API shape that game code or host runners depend on;
+- defines an on-disk, wire, or asset format;
+- sets a cross-cutting invariant (threading, ownership, coordinates, units,
+  draw order, lifecycle);
+- changes a rule in [`../principles.md`](../principles.md) or reverses an
+  earlier ADR.
+
+Do not write one for choices that stay inside a module and can change without
+touching callers. Explain those in a code comment instead.
+
+## Format and lifecycle
+
+- File name: `NNNN-kebab-case-title.md`, using the next free number. Never reuse
+  a number.
+- Copy [`TEMPLATE.md`](TEMPLATE.md). Status is `Accepted` or
+  `Superseded by NNNN`.
+- Accepted ADRs are not rewritten. To change a decision, write a new ADR, mark
+  the old one `Superseded by NNNN`, and update its row in the index. Fixing
+  typos or broken links is fine.
+- Add the ADR to the index below in the same change that implements it.
+- If the ADR changes a principle, update `../principles.md` in the same change.
+
+ADRs 0002–0019 were distilled on 2026-10-29 from the archived plans in
+[`../archive/plans/`](../archive/plans/). Their `Origin` lines point to the plans
+that hold the full history.
+
+## Index
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-record-decisions-as-adrs.md) | Record decisions as ADRs instead of plans | Accepted |
+| [0002](0002-three-hosts-one-game.md) | One `Game` implementation runs on native, wasm, and libretro | Accepted |
+| [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted |
+| [0004](0004-error-handling.md) | `anyhow` at API boundaries, `thiserror` for typed errors | Accepted |
+| [0005](0005-single-threaded-game-thread.md) | Single-threaded game thread with host-owned load pumps | Accepted |
+| [0006](0006-store-backed-asset-handles.md) | Store-backed, owner-scoped `Copy` asset handles | Accepted |
+| [0007](0007-submit-and-forget-loading.md) | Submit-and-forget loading over channels | Accepted |
+| [0008](0008-custom-loaders-and-asset-paths.md) | Custom loaders, `Asset` marker, and virtual asset paths | Accepted |
+| [0009](0009-retained-mode-renderer.md) | Retained-mode renderer with typed items | Accepted |
+| [0010](0010-gl-family-baseline.md) | WebGL1/GLES2-compatible GL-family baseline | Accepted |
+| [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted |
+| [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Accepted |
+| [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
+| [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Accepted |
+| [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Accepted |
+| [0016](0016-portable-input.md) | Portable player input and controller mapping | Accepted |
+| [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
+| [0018](0018-external-dependencies.md) | External dependency set and policy | Accepted |
+| [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Accepted |

@@ -12,8 +12,8 @@ related: []                                    # other pattern slugs that compos
 
 **Why.** One short paragraph: the failure mode this prevents, the cost when ignored.
 
-**When it applies.** Concrete signals — file paths, code shapes, plan layers — that mean "you're in the situation this pattern covers".
+**When it applies.** Concrete signals — file paths, code shapes, crates — that mean "you're in the situation this pattern covers".
 
-**Origins.** Where this lesson first showed up. Reference plans and PRs (e.g. *surfaced during 0001.02-input-loop, PR #42*). Add new origins each time the pattern fires again, so we can see how recurrent it is.
+**Origins.** Where this lesson first showed up. Reference ADRs, PRs, or commits (e.g. *surfaced in PR #42*). Add new origins each time the pattern fires again, so we can see how recurrent it is.
 
 **Notes.** Optional. Edge cases, exceptions, links to related guide sections.

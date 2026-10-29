@@ -1,4 +1,0 @@
-interface:
-  display_name: "Portability Reviewer"
-  short_description: "Review native web and libretro risks"
-  default_prompt: "Use $portability-reviewer to review framework or host-runner work for native, web (wasm), and libretro portability risks."

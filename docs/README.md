@@ -2,7 +2,7 @@
 
 The public documentation is a Zola site. Public content lives under the approved
 roots: `/quick-start`, `/concepts`, `/examples`, `/advanced`, `/tutorials`, and
-`/reference`. Plan `0035` adds the last two while preserving existing routes.
+`/reference`. See [ADR 0019](../spec/adr/0019-documentation-site.md).
 
 Run commands from the repository root with `CARGO_BUILD_JOBS=2`. For initial
 setup and API extraction, follow the compiler reference instructions below.

@@ -4,7 +4,7 @@ This directory holds long-form reference documents distilled from external
 codebases and from this project's own design contract. Each file is a
 navigable, citation-heavy map that future agents can consult when designing
 or implementing a feature — they are *not* tutorials, and they are *not*
-project plans (those live under [`../plans/`](../plans/)).
+decision records (those live under [`../adr/`](../adr/README.md)).
 
 When you add a new reference, append a one-line entry to the table below and
 a short summary below it.
@@ -25,7 +25,7 @@ a short summary below it.
 
 ### `game-engine-guide.md`
 
-The engine's **own** practical usage guide and locked-decisions record.
+The engine's **own** practical usage guide and public-API reference.
 Defines the user-facing `Game` trait (`config`, `loaders`, `new`, `frame`,
 `on_graphics_reset`), the `engine::run!` macro, the internal `HostAdapter`
 seam, and the three reference host runners (`engine::native`,
@@ -35,9 +35,10 @@ asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, C
 indexed→RGBA conversion, single-threaded game thread, no fixed-tick
 loop, no save-state support.
 
-**Use it when**: deciding any public-API shape, writing a plan that touches
-the framework boundary, or resolving "what does the engine promise users?"
-disputes. Treat it as load-bearing; deviations need an amendment.
+**Use it when**: deciding any public-API shape, changing the framework
+boundary, or resolving "what does the engine promise users?" disputes. Keep
+it in sync with the code; `../principles.md` and `../adr/` hold the rationale
+and take precedence when they disagree.
 
 ### `godot-rendering.md`
 
@@ -118,7 +119,7 @@ versioning story for a release.
 
 - **One subject per file.** A reference is a single distilled source — an
   upstream codebase, a spec, or one of our own load-bearing contracts.
-  Multi-source comparisons belong in plans or design notes, not here.
+  Multi-source comparisons belong in an ADR's context or a PR description, not here.
 - **Pin upstream sources to a commit SHA** at the top of the file.
   Citations rot fast; a frozen SHA in a GitHub blob URL stays valid.
 - **Cite file paths**, ideally with line numbers, so a reader can jump

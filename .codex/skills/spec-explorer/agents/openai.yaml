@@ -1,4 +1,0 @@
-interface:
-  display_name: "Spec Explorer"
-  short_description: "Map spec constraints and planning alternatives"
-  default_prompt: "Use $spec-explorer to explore retro-game-engine specs, code, references, alternatives, locked decisions, risks, and recommended defaults before drafting a plan."

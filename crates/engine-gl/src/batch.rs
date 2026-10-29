@@ -2,8 +2,8 @@
 //!
 //! Batch planning preserves retained renderer draw order and only merges adjacent
 //! compatible primitives. `BatchScratch` owns reusable vectors for host render
-//! loops; allocation-returning helpers are transitional wrappers for tests and
-//! the wasm path until it migrates to retained scratch in plan `0027.06`.
+//! loops; the deprecated allocation-returning helpers remain only as
+//! conveniences for tests.
 
 use engine_core::{
     RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter, TextureWrap,
