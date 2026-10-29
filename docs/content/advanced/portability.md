@@ -53,6 +53,9 @@ them synchronously. Backend-native handles never cross this boundary.
 - Physical output scale is host policy; game layout remains logical.
 - Framework CPU mirrors make ordinary resources reset-safe;
   `on_graphics_reset` is for extra game-owned state.
+- A host can lose its graphics context (for example, a browser reclaiming
+  WebGL). Frames keep running while it is lost and nothing is drawn; after the
+  restore, `on_graphics_reset` runs and textures reappear over a few frames.
 - Host effects are requests, not identical operating-system guarantees.
 
 These differences belong in gameplay policy only when they are observable

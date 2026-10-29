@@ -79,6 +79,20 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn webgl_context_lost(&self) {
+        self.warn(
+            DiagnosticKey::GraphicsContext,
+            "WebGL context lost; drawing is paused until the browser restores it.",
+        );
+    }
+
+    pub(crate) fn webgl_context_restored(&self) {
+        self.info(
+            DiagnosticKey::GraphicsContext,
+            "WebGL context restored; rebuilding GPU resources.",
+        );
+    }
+
     pub(crate) fn lifecycle_release(&self, event: &'static str, reset_next_dt: bool) {
         let reset = if reset_next_dt {
             "; next frame dt will reset to zero"
@@ -215,6 +229,7 @@ enum DiagnosticKey {
     HostReport,
     Canvas,
     OutputClamp,
+    GraphicsContext,
     Lifecycle,
     AudioSuppress,
     AudioUnlock,
