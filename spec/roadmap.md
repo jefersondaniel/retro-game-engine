@@ -39,7 +39,8 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
    order of risk to real games:
    - ~~Texture upload budgeting~~: done ([ADR 0020](adr/0020-per-frame-texture-upload-budget.md));
    - ~~Wasm WebGL context loss and restore~~: done;
-   - Wasm Loader Main-Thread Decode Budgeting (stalls on large assets);
+   - ~~Wasm decode stalls~~: bursts are budgeted; off-main-thread decoding
+     for single large assets stays in the backlog;
    - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and

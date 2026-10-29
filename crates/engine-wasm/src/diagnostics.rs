@@ -173,6 +173,10 @@ impl Diagnostics {
         self.error(DiagnosticKey::AssetDecode, message.to_string());
     }
 
+    pub(crate) fn slow_asset_decode(&self, message: impl std::fmt::Display) {
+        self.warn(DiagnosticKey::AssetDecode, message.to_string());
+    }
+
     pub(crate) fn load_completion_delivery_failed(&self, error: impl std::fmt::Display) {
         self.error(
             DiagnosticKey::AssetCompletion,

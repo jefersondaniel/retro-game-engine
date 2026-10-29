@@ -46,6 +46,7 @@ features = [
     "MediaError",
     "Navigator",
     "Node",
+    "Performance",
     "PointerEvent",
     "Response",
     "ResizeObserver",

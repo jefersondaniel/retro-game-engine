@@ -1,8 +1,9 @@
 //! Browser asset fetching for the wasm host runner.
 //!
 //! The framework owns load channels and decoding contracts. This module fetches
-//! workspace-relative asset bytes through browser APIs, then returns decoded
-//! completions to `Assets` without blocking the game frame.
+//! workspace-relative asset bytes through browser APIs, queues the synchronous
+//! decode on the budgeted `DecodeScheduler` (see `loader/decode_queue.rs`), and
+//! returns decoded completions to `Assets` without blocking the game frame.
 
 use engine_core::{
     decode_load_request_with_deps, CompletedLoad, CompletedLoadTx, LoadDependencyRequester,
@@ -15,18 +16,26 @@ use web_sys::Response;
 
 use crate::diagnostics::Diagnostics;
 
+mod decode_queue;
+
+pub(crate) use decode_queue::DecodeScheduler;
+
 const MAX_DIAGNOSTIC_FIELD_CHARS: usize = 192;
+
+/// A single decode slower than this is reported: it stalled at least one frame.
+const SLOW_DECODE_WARN_MS: f64 = 50.0;
 
 pub(crate) fn spawn_load(
     request: LoadRequest,
     completions: CompletedLoadTx,
     dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
+    decode_scheduler: DecodeScheduler,
     diagnostics: Diagnostics,
 ) {
     spawn_local(async move {
         let context = LoadDiagnosticContext::from_request(&request);
-        let completed = if should_stream_from_url(&request) {
-            match streamed_sound_completion(&request) {
+        if should_stream_from_url(&request) {
+            let completed = match streamed_sound_completion(&request) {
                 Ok(completed) => completed,
                 Err(error) => {
                     diagnostics.asset_decode_failed(format_load_stage_failure(
@@ -36,29 +45,49 @@ pub(crate) fn spawn_load(
                     ));
                     CompletedLoad::failed_error(&request, error)
                 }
-            }
-        } else {
-            match fetch_asset_bytes(&context).await {
-                Ok(bytes) => {
-                    let completed = decode_load_request_with_deps(
-                        &request,
-                        bytes,
-                        LoadDeps::new(request.path.clone(), dependency_requester),
-                    );
-                    diagnose_decode_failure(&diagnostics, &context, &completed);
-                    completed
+            };
+            deliver(&completions, completed, &diagnostics);
+            return;
+        }
+        match fetch_asset_bytes(&context).await {
+            Ok(bytes) => decode_scheduler.push(Box::new(move || {
+                let started = decode_queue::now_ms();
+                let completed = decode_load_request_with_deps(
+                    &request,
+                    bytes,
+                    LoadDeps::new(request.path.clone(), dependency_requester),
+                );
+                let elapsed = decode_queue::now_ms() - started;
+                if elapsed > SLOW_DECODE_WARN_MS {
+                    diagnostics.slow_asset_decode(format_slow_decode(&context, elapsed));
                 }
-                Err(error) => {
-                    diagnostics.asset_fetch_failed(format_fetch_failure(&context, &error));
-                    CompletedLoad::failed_error(&request, error.into())
-                }
+                diagnose_decode_failure(&diagnostics, &context, &completed);
+                deliver(&completions, completed, &diagnostics);
+            })),
+            Err(error) => {
+                diagnostics.asset_fetch_failed(format_fetch_failure(&context, &error));
+                deliver(
+                    &completions,
+                    CompletedLoad::failed_error(&request, error.into()),
+                    &diagnostics,
+                );
             }
-        };
-
-        if let Err(error) = completions.send(completed) {
-            diagnostics.load_completion_delivery_failed(error);
         }
     });
+}
+
+fn deliver(completions: &CompletedLoadTx, completed: CompletedLoad, diagnostics: &Diagnostics) {
+    if let Err(error) = completions.send(completed) {
+        diagnostics.load_completion_delivery_failed(error);
+    }
+}
+
+fn format_slow_decode(context: &LoadDiagnosticContext, elapsed_ms: f64) -> String {
+    format!(
+        "decoding asset {:?} ({}) took {elapsed_ms:.0} ms on the browser main thread and delayed rendering; consider smaller or pre-split assets",
+        diagnostic_snippet(&context.path),
+        context.asset_type_name,
+    )
 }
 
 fn should_stream_from_url(request: &LoadRequest) -> bool {

@@ -31,7 +31,7 @@ use crate::browser::{
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
 use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
-use crate::loader::spawn_load;
+use crate::loader::{spawn_load, DecodeScheduler};
 use crate::webgl::{BrowserGl, ContextTransition};
 
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
@@ -109,6 +109,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         asset_requests: load_channels.requests,
         asset_completions: load_channels.completions,
         dependency_requester,
+        decode_scheduler: DecodeScheduler::new(),
         renderer,
         audio,
         input_collector,
@@ -150,6 +151,7 @@ struct WasmRuntime<G: Game> {
     asset_requests: LoadRequestRx,
     asset_completions: CompletedLoadTx,
     dependency_requester: Arc<dyn LoadDependencyRequester>,
+    decode_scheduler: DecodeScheduler,
     renderer: Renderer,
     audio: Audio,
     input_collector: BrowserInput,
@@ -267,6 +269,7 @@ impl<G: Game> WasmRuntime<G> {
                     request,
                     self.asset_completions.clone(),
                     self.dependency_requester.clone(),
+                    self.decode_scheduler.clone(),
                     self.diagnostics.clone(),
                 ),
                 Err(TryRecvError::Empty) => return,
