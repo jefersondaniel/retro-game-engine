@@ -90,13 +90,13 @@ these come next.
 - Revisit when: A helper needs another image, audio, or font format by default, or a host needs its own decode/I/O policy.
 - Notes: See Broad Bitmap Font Format Coverage before adding a default font parser.
 
-### Wasm Loader Main-Thread Decode Budgeting
+### Wasm Off-Main-Thread Decoding
 
 - Status: Open
-- Source: plan [`0015`](archive/plans/0015-custom-loaders-and-kenney-atlas-example.md)
-- Deferred because: wasm fetches are async, but decoding and custom `Loader::load` run synchronously in the browser task that receives the bytes. This keeps parsing out of `Game::frame` but can still stall visible frames on large assets.
-- Revisit when: Large wasm assets or heavy custom loaders cause visible stalls.
-- Notes: Options are worker-backed decoding, cooperative yielding, or decode budgets. Loader payloads stay pure Rust data, with no JS handles in `Assets`.
+- Source: plan [`0015`](archive/plans/0015-custom-loaders-and-kenney-atlas-example.md), `crates/engine-wasm/src/loader/decode_queue.rs`
+- Deferred because: wasm decodes (built-in formats and custom `Loader::load`) run on the browser main thread from a time-budgeted queue. Bursts no longer stack into one long stall, but one large asset still blocks the frame it decodes in.
+- Revisit when: Games load single assets that decode in more than a frame (the console warns above 50 ms), or large custom loaders become common.
+- Notes: A Web Worker would need its own wasm instance, packaging in every example shell and the gallery build, and messaging for `LoadDeps` dependency requests. Browser-native image decoding (`createImageBitmap`) loses exact pixels through premultiplied alpha. Loader payloads must stay pure Rust data, with no JS handles in `Assets`.
 
 ## Audio
 
@@ -227,4 +227,5 @@ these come next.
 - **Docs site and example metadata generator:** Zola site, generated example metadata, wasm gallery, learning paths, and game-facing reference, in PR #1 (plans `0031`, `0035`).
 - **Texture upload budgeting:** per-frame byte budget with deferred draws on all three hosts, replacing the wasm-only glyph cap and pacing reset rebuilds (ADR 0020, branch `chore/refactor`). Geometry budgets remain open.
 - **Wasm WebGL context loss and restore:** real `webglcontextlost` / `webglcontextrestored` handling with no WebGL calls while lost, GPU object rebuild, and `on_graphics_reset` on restore; verified in headless Chrome with `WEBGL_lose_context` (branch `chore/refactor`).
+- **Wasm decode bursts:** decodes run from a time-budgeted main-thread queue so bursts spread over frames, with slow-decode warnings (branch `chore/refactor`). Off-main-thread decoding remains open.
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).
