@@ -12,6 +12,7 @@ mod gl;
 mod input;
 mod loader;
 mod runtime;
+mod storage;
 
 #[cfg(feature = "smoke")]
 pub(crate) mod smoke;

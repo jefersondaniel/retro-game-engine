@@ -54,9 +54,10 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
      host-author reference.
 
 Before the first public launch, also finish the backlog entries marked
-`Open (v1)`: Persistent Game Storage, Sound Playback Completion, Wasm
-Off-Main-Thread Decoding, User-Rebindable Input (after storage), and removing the
-deprecated handle `id()` methods.
+`Open (v1)`: Sound Playback Completion, Wasm Off-Main-Thread Decoding,
+User-Rebindable Input (saved through `ctx.storage`), and removing the deprecated
+handle `id()` methods. Persistent game storage is done
+([ADR 0021](adr/0021-persistent-game-storage.md)).
 
 Everything else in the backlog is deferred and not a prerequisite for the
 items above.

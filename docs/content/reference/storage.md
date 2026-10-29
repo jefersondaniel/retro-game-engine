@@ -1,0 +1,855 @@
++++
+title = "Storage"
+[extra]
+generated_by = "docs-generator"
++++
+
+`Storage` is the game's saved data, available as `ctx.storage` in every callback. It maps short string keys to byte values. The host loads everything saved for the game before `Game::new` runs, so reads in the constructor already see the previous session's data.
+
+Reads and writes work on memory and return immediately; they never wait for a disk or the browser. The host writes changes in the background, coalescing repeated `set` calls on the same key, and writes everything pending before the game exits where the host allows it. Storage is disabled until [`GameConfig::storage_id`](/reference/storage-id/) is set.
+
+## Load And Save
+
+Set a storage id in the configuration and read saved values in `Game::new`. The example stores a high score as four little-endian bytes.
+
+<!-- BEGIN COMPILED: storage-config -->
+
+```rust
+pub struct SavingGame {
+    pub high_score: u32,
+}
+
+impl Game for SavingGame {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Space Dodge",
+            // Choose once and never change it: a new id starts with empty storage.
+            storage_id: StorageId::new("com.example.space-dodge"),
+            ..GameConfig::default()
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        // Saved data is already loaded when the game is constructed.
+        let high_score = ctx
+            .storage
+            .get("high_score")
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u32::from_le_bytes)
+            .unwrap_or(0);
+        Ok(Self { high_score })
+    }
+
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+```
+<!-- END COMPILED: storage-config -->
+
+`set` returns an error and changes nothing when storage is disabled, the key breaks the naming rules, or a [size limit](/reference/storage-limits/) would be exceeded. `flush` is optional: it asks the host to write now, for example at a checkpoint, instead of whenever the background writer gets to it.
+
+<!-- BEGIN COMPILED: storage-save -->
+
+```rust
+pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
+    storage.set("high_score", score.to_le_bytes())?;
+    // Optional: write now instead of in the background, for example at a
+    // checkpoint. The host also writes everything pending before exit.
+    storage.flush();
+    Ok(())
+}
+```
+<!-- END COMPILED: storage-save -->
+
+## Report Save Problems
+
+A failed write never loses data in memory; the engine keeps the change and retries. `status` tells the game whether it should show a saving indicator or warn the player.
+
+<!-- BEGIN COMPILED: storage-status -->
+
+```rust
+pub fn save_indicator(storage: &Storage) -> &'static str {
+    match storage.status() {
+        StorageStatus::Saved => "",
+        StorageStatus::Saving => "Saving...",
+        StorageStatus::Failed(_) => "Progress could not be saved",
+    }
+}
+```
+<!-- END COMPILED: storage-status -->
+
+<a id="api-engine-3a-3aStorage"></a>
+
+## API: `engine::Storage`
+
+```rust
+struct Storage
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L115)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Saved game data for one game, available as `ctx.storage`.
+
+Reads and writes use memory and return immediately. The host writes
+changes in the background and before the game exits; `flush` asks for that
+to happen now, and `status` reports progress or failure.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::Storage::contains_key](#api-engine-3a-3aStorage-3a-3acontains-5fkey) | <code>fn contains_key(&amp;self, key: &amp;str) -&gt; bool</code> | Whether `key` has a value. |
+| [engine::Storage::flush](#api-engine-3a-3aStorage-3a-3aflush) | <code>fn flush(&amp;mut self)</code> | Ask the host to write pending changes now, skipping any retry delay after a failure. Check `status` to see when they are saved. |
+| [engine::Storage::get](#api-engine-3a-3aStorage-3a-3aget) | <code>fn get(&amp;self, key: &amp;str) -&gt; core::option::Option&lt;&amp;[u8]&gt;</code> | The saved bytes for `key`, including values set this session. |
+| [engine::Storage::is_enabled](#api-engine-3a-3aStorage-3a-3ais-5fenabled) | <code>fn is_enabled(&amp;self) -&gt; bool</code> | Whether `GameConfig::storage_id` is set, so data can be saved. |
+| [engine::Storage::keys](#api-engine-3a-3aStorage-3a-3akeys) | <code>fn keys(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = &amp;str&gt;</code> | Saved keys in sorted order. |
+| [engine::Storage::remove](#api-engine-3a-3aStorage-3a-3aremove) | <code>fn remove(&amp;mut self, key: &amp;str) -&gt; core::result::Result&lt;(), engine::StorageError&gt;</code> | Delete `key`. Removing a missing key is a no-op. |
+| [engine::Storage::set](#api-engine-3a-3aStorage-3a-3aset) | <code>fn set(&amp;mut self, key: &amp;str, value: impl core::convert::Into&lt;alloc::vec::Vec&lt;u8&gt;&gt;) -&gt; core::result::Result&lt;(), engine::StorageError&gt;</code> | Store `value` under `key`. Fails if storage is disabled, the key is invalid, or a size limit would be exceeded; nothing changes then. Setting the same bytes again is a no-op and schedules no write. |
+| [engine::Storage::status](#api-engine-3a-3aStorage-3a-3astatus) | <code>fn status(&amp;self) -&gt; engine::StorageStatus</code> | Whether changes are saved, still saving, or failed to save. |
+
+<a id="api-engine-3a-3aStorage-3a-3acontains-5fkey"></a>
+
+#### `engine::Storage::contains_key`
+
+```rust
+fn contains_key(&self, key: &str) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Whether `key` has a value.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L133)
+
+<a id="api-engine-3a-3aStorage-3a-3aflush"></a>
+
+#### `engine::Storage::flush`
+
+```rust
+fn flush(&mut self)
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Ask the host to write pending changes now, skipping any retry delay
+after a failure. Check `status` to see when they are saved.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L186)
+
+<a id="api-engine-3a-3aStorage-3a-3aget"></a>
+
+#### `engine::Storage::get`
+
+```rust
+fn get(&self, key: &str) -> core::option::Option<&[u8]>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+The saved bytes for `key`, including values set this session.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L128)
+
+<a id="api-engine-3a-3aStorage-3a-3ais-5fenabled"></a>
+
+#### `engine::Storage::is_enabled`
+
+```rust
+fn is_enabled(&self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Whether `GameConfig::storage_id` is set, so data can be saved.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L202)
+
+<a id="api-engine-3a-3aStorage-3a-3akeys"></a>
+
+#### `engine::Storage::keys`
+
+```rust
+fn keys(&self) -> impl core::iter::Iterator<Item = &str>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Saved keys in sorted order.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L138)
+
+<a id="api-engine-3a-3aStorage-3a-3aremove"></a>
+
+#### `engine::Storage::remove`
+
+```rust
+fn remove(&mut self, key: &str) -> core::result::Result<(), engine::StorageError>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Delete `key`. Removing a missing key is a no-op.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L174)
+
+<a id="api-engine-3a-3aStorage-3a-3aset"></a>
+
+#### `engine::Storage::set`
+
+```rust
+fn set(&mut self, key: &str, value: impl core::convert::Into<alloc::vec::Vec<u8>>) -> core::result::Result<(), engine::StorageError>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Store `value` under `key`. Fails if storage is disabled, the key is
+invalid, or a size limit would be exceeded; nothing changes then.
+Setting the same bytes again is a no-op and schedules no write.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L145)
+
+<a id="api-engine-3a-3aStorage-3a-3astatus"></a>
+
+#### `engine::Storage::status`
+
+```rust
+fn status(&self) -> engine::StorageStatus
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Whether changes are saved, still saving, or failed to save.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L191)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::Storage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aStorageStatus"></a>
+
+## API: `engine::StorageStatus`
+
+```rust
+enum StorageStatus
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L77)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Whether everything set so far has been written by the backend.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::StorageStatus::Failed](#api-engine-3a-3aStorageStatus-3a-3aFailed) | <code>Failed(alloc::string::String)</code> | The last load or write failed. Data stays in memory and writes are retried; the status returns to `Saved` after a successful write. |
+| [engine::StorageStatus::Failed::field::0](#api-engine-3a-3aStorageStatus-3a-3aFailed-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead. |
+| [engine::StorageStatus::Saved](#api-engine-3a-3aStorageStatus-3a-3aSaved) | <code>Saved</code> | All changes are persisted (or there were none). |
+| [engine::StorageStatus::Saving](#api-engine-3a-3aStorageStatus-3a-3aSaving) | <code>Saving</code> | Changes are waiting to be written or being written. |
+
+<a id="api-engine-3a-3aStorageStatus-3a-3aFailed"></a>
+
+#### `engine::StorageStatus::Failed`
+
+```rust
+Failed(alloc::string::String)
+```
+
+The last load or write failed. Data stays in memory and writes are
+retried; the status returns to `Saved` after a successful write.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L84)
+
+<a id="api-engine-3a-3aStorageStatus-3a-3aFailed-3a-3afield-3a-3a0"></a>
+
+#### `engine::StorageStatus::Failed::field::0`
+
+```rust
+0: alloc::string::String
+```
+
+Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L84)
+
+<a id="api-engine-3a-3aStorageStatus-3a-3aSaved"></a>
+
+#### `engine::StorageStatus::Saved`
+
+```rust
+Saved
+```
+
+All changes are persisted (or there were none).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L79)
+
+<a id="api-engine-3a-3aStorageStatus-3a-3aSaving"></a>
+
+#### `engine::StorageStatus::Saving`
+
+```rust
+Saving
+```
+
+Changes are waiting to be written or being written.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L81)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::StorageStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::StorageStatus
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aStorageError"></a>
+
+## API: `engine::StorageError`
+
+```rust
+enum StorageError
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L89)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Why a storage call or startup was rejected. Rejected calls change nothing.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::StorageError::Disabled](#api-engine-3a-3aStorageError-3a-3aDisabled) | <code>Disabled</code> | `GameConfig::storage_id` is unset. |
+| [engine::StorageError::InvalidId](#api-engine-3a-3aStorageError-3a-3aInvalidId) | <code>InvalidId { id: alloc::string::String }</code> | `GameConfig::storage_id` breaks the naming rules; the game fails to start. |
+| [engine::StorageError::InvalidId::field::id](#api-engine-3a-3aStorageError-3a-3aInvalidId-3a-3afield-3a-3aid) | <code>id: alloc::string::String</code> | The rejected `GameConfig::storage_id` text. |
+| [engine::StorageError::InvalidKey](#api-engine-3a-3aStorageError-3a-3aInvalidKey) | <code>InvalidKey { key: alloc::string::String }</code> | The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`. |
+| [engine::StorageError::InvalidKey::field::key](#api-engine-3a-3aStorageError-3a-3aInvalidKey-3a-3afield-3a-3akey) | <code>key: alloc::string::String</code> | The rejected key. |
+| [engine::StorageError::StorageFull](#api-engine-3a-3aStorageError-3a-3aStorageFull) | <code>StorageFull { key: alloc::string::String, total: usize }</code> | Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`. |
+| [engine::StorageError::StorageFull::field::key](#api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3akey) | <code>key: alloc::string::String</code> | The key whose value was rejected. |
+| [engine::StorageError::StorageFull::field::total](#api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3atotal) | <code>total: usize</code> | Total bytes all values would use if the change were accepted. |
+| [engine::StorageError::ValueTooLarge](#api-engine-3a-3aStorageError-3a-3aValueTooLarge) | <code>ValueTooLarge { key: alloc::string::String, len: usize }</code> | The value is larger than `MAX_STORAGE_VALUE_BYTES`. |
+| [engine::StorageError::ValueTooLarge::field::key](#api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3akey) | <code>key: alloc::string::String</code> | The key whose value was rejected. |
+| [engine::StorageError::ValueTooLarge::field::len](#api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3alen) | <code>len: usize</code> | Size of the rejected value in bytes. |
+
+<a id="api-engine-3a-3aStorageError-3a-3aDisabled"></a>
+
+#### `engine::StorageError::Disabled`
+
+```rust
+Disabled
+```
+
+`GameConfig::storage_id` is unset.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L92)
+
+<a id="api-engine-3a-3aStorageError-3a-3aInvalidId"></a>
+
+#### `engine::StorageError::InvalidId`
+
+```rust
+InvalidId { id: alloc::string::String }
+```
+
+`GameConfig::storage_id` breaks the naming rules; the game fails to start.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L95)
+
+<a id="api-engine-3a-3aStorageError-3a-3aInvalidId-3a-3afield-3a-3aid"></a>
+
+#### `engine::StorageError::InvalidId::field::id`
+
+```rust
+id: alloc::string::String
+```
+
+The rejected `GameConfig::storage_id` text.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L95)
+
+<a id="api-engine-3a-3aStorageError-3a-3aInvalidKey"></a>
+
+#### `engine::StorageError::InvalidKey`
+
+```rust
+InvalidKey { key: alloc::string::String }
+```
+
+The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L98)
+
+<a id="api-engine-3a-3aStorageError-3a-3aInvalidKey-3a-3afield-3a-3akey"></a>
+
+#### `engine::StorageError::InvalidKey::field::key`
+
+```rust
+key: alloc::string::String
+```
+
+The rejected key.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L98)
+
+<a id="api-engine-3a-3aStorageError-3a-3aStorageFull"></a>
+
+#### `engine::StorageError::StorageFull`
+
+```rust
+StorageFull { key: alloc::string::String, total: usize }
+```
+
+Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L106)
+
+<a id="api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3akey"></a>
+
+#### `engine::StorageError::StorageFull::field::key`
+
+```rust
+key: alloc::string::String
+```
+
+The key whose value was rejected.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L106)
+
+<a id="api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3atotal"></a>
+
+#### `engine::StorageError::StorageFull::field::total`
+
+```rust
+total: usize
+```
+
+Total bytes all values would use if the change were accepted.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L106)
+
+<a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge"></a>
+
+#### `engine::StorageError::ValueTooLarge`
+
+```rust
+ValueTooLarge { key: alloc::string::String, len: usize }
+```
+
+The value is larger than `MAX_STORAGE_VALUE_BYTES`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L103)
+
+<a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3akey"></a>
+
+#### `engine::StorageError::ValueTooLarge::field::key`
+
+```rust
+key: alloc::string::String
+```
+
+The key whose value was rejected.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L103)
+
+<a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3alen"></a>
+
+#### `engine::StorageError::ValueTooLarge::field::len`
+
+```rust
+len: usize
+```
+
+Size of the rejected value in bytes.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L103)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/error/trait.Error.html)
+
+```rust
+impl core::error::Error for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Display.html)
+
+```rust
+impl core::fmt::Display for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::StorageError
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::StorageError
+```
+
+```rust
+impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a
+```
+
+```rust
+impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/string/trait.ToString.html)
+
+```rust
+impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+```rust
+impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized
+```
+
+</details>
+
+
+
+## Continue
+
+[StorageId](/reference/storage-id/) names the saved data, [Storage limits](/reference/storage-limits/) lists the size limits, and [StorageBackend](/reference/storage-backend/) replaces where data is kept. [Saving data](/concepts/saving-data/) explains where each host stores it.

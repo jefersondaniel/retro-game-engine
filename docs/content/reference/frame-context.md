@@ -50,7 +50,7 @@ impl Game for ReferenceGame {
 struct FrameContext<'a>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L68)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -66,6 +66,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::FrameContext::field::input](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput) | <code>input: &amp;'a engine::SampledInputs</code> | Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value. |
 | [engine::FrameContext::field::render_stats](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats) | <code>render_stats: engine::RenderStats</code> | Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching. |
 | [engine::FrameContext::field::renderer](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer) | <code>renderer: &amp;'a mut engine::Renderer</code> | Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback. |
+| [engine::FrameContext::field::storage](#api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage) | <code>storage: &amp;'a mut engine::Storage</code> | Saved game data, loaded before `Game::new`. |
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aassets"></a>
 
@@ -77,7 +78,7 @@ assets: &'a mut engine::Assets
 
 Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L73)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio"></a>
 
@@ -89,7 +90,7 @@ audio: &'a mut engine::Audio
 
 Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L75)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3adt"></a>
 
@@ -101,7 +102,7 @@ dt: core::time::Duration
 
 Elapsed host frame duration. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L70)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe"></a>
 
@@ -113,7 +114,7 @@ frame: u64
 
 Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L69)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ahost-5feffects"></a>
 
@@ -127,7 +128,7 @@ Requests emitted during `frame` or `on_graphics_reset` for the host to
 apply. Requests emitted during `new` are not supported; use `GameConfig`
 for initial configuration and return an error to reject startup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L69)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L81)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput"></a>
 
@@ -139,7 +140,7 @@ input: &'a engine::SampledInputs
 
 Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L71)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats"></a>
 
@@ -151,7 +152,7 @@ render_stats: engine::RenderStats
 
 Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L72)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer"></a>
 
@@ -163,7 +164,19 @@ renderer: &'a mut engine::Renderer
 
 Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L64)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L74)
+
+<a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage"></a>
+
+#### `engine::FrameContext::field::storage`
+
+```rust
+storage: &'a mut engine::Storage
+```
+
+Saved game data, loaded before `Game::new`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L77)
 
 ### Trait implementation inventory
 

@@ -107,16 +107,6 @@ these come next.
 - Revisit when: Before the first public release.
 - Notes: Delete the three methods (`crates/engine-core/src/image.rs`, `audio/sound.rs`, `font.rs`) and any `allow(deprecated)` uses; `debug_id()` stays. The prototype has no compatibility-shim policy, so no replacement alias.
 
-## Storage
-
-### Persistent Game Storage
-
-- Status: Open (v1)
-- Source: v1 launch review (2026-10-29)
-- Deferred because: No host offers games a way to persist data, so settings, progress, and high scores are lost on exit.
-- Revisit when: Now; most games need it, and rebindable controls depend on it.
-- Notes: Pluggable: game makers choose the backend, with a default per host (filesystem where available; a browser store on wasm). `frame` must never block on storage I/O. This is user data, not the save-state snapshots the principles exclude. Needs an ADR for the API, the backend seam, and the on-disk layout.
-
 ## Audio
 
 ### Sound Playback Completion
@@ -171,11 +161,11 @@ these come next.
 
 ### User-Rebindable Input and Controller Profiles
 
-- Status: Open (v1), after Persistent Game Storage
+- Status: Open (v1)
 - Source: [ADR 0016](adr/0016-portable-input.md)
 - Deferred because: Bindings are static game-declared keyboard defaults, and controllers use the fixed shared mapping.
 - Revisit when: A game or editor needs user-configurable controls, game-declared gamepad bindings, persisted controller profiles, or localized button labels.
-- Notes: Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral. User bindings are saved through Persistent Game Storage, not a separate mechanism; their stored format needs an ADR.
+- Notes: Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral. User bindings are saved through `ctx.storage` ([ADR 0021](adr/0021-persistent-game-storage.md)), not a separate mechanism; their stored format needs an ADR.
 
 ### Haptics and Libretro Keyboard Input
 
@@ -254,5 +244,6 @@ these come next.
 - **Docs site and example metadata generator:** Zola site, generated example metadata, wasm gallery, learning paths, and game-facing reference, in PR #1 (plans `0031`, `0035`).
 - **Texture upload budgeting:** per-frame byte budget with deferred draws on all three hosts, replacing the wasm-only glyph cap and pacing reset rebuilds (ADR 0020, branch `chore/refactor`). Geometry budgets remain open.
 - **Wasm WebGL context loss and restore:** real `webglcontextlost` / `webglcontextrestored` handling with no WebGL calls while lost, GPU object rebuild, and `on_graphics_reset` on restore; verified in headless Chrome with `WEBGL_lose_context` (branch `chore/refactor`).
+- **Persistent game storage:** `ctx.storage` key-value store with pluggable `StorageBackend`s and host defaults (files on desktop and libretro, IndexedDB on web) (ADR 0021, branch `chore/refactor`). Unblocks User-Rebindable Input.
 - **Wasm decode bursts:** decodes run from a time-budgeted main-thread queue so bursts spread over frames, with slow-decode warnings (branch `chore/refactor`). Off-main-thread decoding remains open.
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

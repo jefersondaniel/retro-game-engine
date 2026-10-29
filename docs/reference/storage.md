@@ -1,0 +1,88 @@
++++
+title = "Storage"
++++
+
+`Storage` is the game's saved data, available as `ctx.storage` in every callback. It maps short string keys to byte values. The host loads everything saved for the game before `Game::new` runs, so reads in the constructor already see the previous session's data.
+
+Reads and writes work on memory and return immediately; they never wait for a disk or the browser. The host writes changes in the background, coalescing repeated `set` calls on the same key, and writes everything pending before the game exits where the host allows it. Storage is disabled until [`GameConfig::storage_id`](/reference/storage-id/) is set.
+
+## Load And Save
+
+Set a storage id in the configuration and read saved values in `Game::new`. The example stores a high score as four little-endian bytes.
+
+<!-- BEGIN COMPILED: storage-config -->
+
+```rust
+pub struct SavingGame {
+    pub high_score: u32,
+}
+
+impl Game for SavingGame {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Space Dodge",
+            // Choose once and never change it: a new id starts with empty storage.
+            storage_id: StorageId::new("com.example.space-dodge"),
+            ..GameConfig::default()
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        // Saved data is already loaded when the game is constructed.
+        let high_score = ctx
+            .storage
+            .get("high_score")
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u32::from_le_bytes)
+            .unwrap_or(0);
+        Ok(Self { high_score })
+    }
+
+    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        Ok(())
+    }
+}
+```
+<!-- END COMPILED: storage-config -->
+
+`set` returns an error and changes nothing when storage is disabled, the key breaks the naming rules, or a [size limit](/reference/storage-limits/) would be exceeded. `flush` is optional: it asks the host to write now, for example at a checkpoint, instead of whenever the background writer gets to it.
+
+<!-- BEGIN COMPILED: storage-save -->
+
+```rust
+pub fn save_high_score(storage: &mut Storage, score: u32) -> Result<(), StorageError> {
+    storage.set("high_score", score.to_le_bytes())?;
+    // Optional: write now instead of in the background, for example at a
+    // checkpoint. The host also writes everything pending before exit.
+    storage.flush();
+    Ok(())
+}
+```
+<!-- END COMPILED: storage-save -->
+
+## Report Save Problems
+
+A failed write never loses data in memory; the engine keeps the change and retries. `status` tells the game whether it should show a saving indicator or warn the player.
+
+<!-- BEGIN COMPILED: storage-status -->
+
+```rust
+pub fn save_indicator(storage: &Storage) -> &'static str {
+    match storage.status() {
+        StorageStatus::Saved => "",
+        StorageStatus::Saving => "Saving...",
+        StorageStatus::Failed(_) => "Progress could not be saved",
+    }
+}
+```
+<!-- END COMPILED: storage-status -->
+
+<!-- API: engine::Storage -->
+
+<!-- API: engine::StorageStatus -->
+
+<!-- API: engine::StorageError -->
+
+## Continue
+
+[StorageId](/reference/storage-id/) names the saved data, [Storage limits](/reference/storage-limits/) lists the size limits, and [StorageBackend](/reference/storage-backend/) replaces where data is kept. [Saving data](/concepts/saving-data/) explains where each host stores it.

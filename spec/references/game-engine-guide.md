@@ -81,7 +81,14 @@ pub trait Game: Sized + 'static {
         Vec::new()
     }
 
-    /// Called once after loaders are registered, before the first `frame`.
+    /// Where saved data lives. `None` uses the host default (see
+    /// *Persistent Storage*).
+    fn storage() -> Option<Box<dyn StorageBackend>> {
+        None
+    }
+
+    /// Called once after loaders are registered and saved data is loaded,
+    /// before the first `frame`.
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self>;
 
     /// Called once per frame.
@@ -101,6 +108,7 @@ pub struct GameConfig {
     pub projection:          Projection,
     pub audio:               AudioConfig,
     pub input:               InputConfig,
+    pub storage_id:          StorageId,  // unset by default: storage disabled
 }
 ```
 
@@ -157,6 +165,7 @@ pub struct FrameContext<'a> {
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
     pub audio:        &'a mut Audio,
+    pub storage:      &'a mut Storage,       // saved data, loaded before Game::new
     pub host_effects: &'a mut Vec<HostEffect>,
 }
 
@@ -542,6 +551,12 @@ porting to a new platform (see *Appendix B*).
 // on the host runner's worker/load pump, and pushes typed `CompletedLoad`s back through
 // `completions`. `Assets::prepare` drains the completions channel between frames.
 
+// Storage: the host runner builds `engine_core::host::StorageDriver::start(
+// config.storage_id, G::storage().unwrap_or(host_default))`, waits for
+// `poll_load` before `GameAdapter::new`, passes `ctx.storage`, calls
+// `driver.pump(&mut storage, dt)` after each `HostAdapter::frame`, and calls
+// `finish_storage_blocking` on exit where the platform allows blocking.
+
 // Subsystem prepare: between frames the host runner calls `Assets::prepare`
 // to settle completed pure-data loads and route image/font/sound payloads,
 // then `Assets::prepare_renderer`, `Assets::prepare_audio`,
@@ -827,6 +842,47 @@ ctx.audio.play(
 ```
 
 On the current wasm runtime, path-backed MP3 streams through browser media and ignores loop regions, falling back to whole-file looping. Use a short resident WAV or OGG under the resident cap for precise intro->loop playback.
+
+### Persistent Storage
+
+Decided in [ADR 0021](../adr/0021-persistent-game-storage.md). `ctx.storage` is
+a key-value store of byte values that survives between sessions. Storage is
+disabled until `GameConfig::storage_id` is set to a stable id such as
+`StorageId::new("com.example.space-dodge")`.
+
+```rust
+let high_score = ctx.storage.get("high_score")
+    .and_then(|bytes| bytes.try_into().ok())
+    .map(u32::from_le_bytes)
+    .unwrap_or(0);
+ctx.storage.set("high_score", new_score.to_le_bytes())?; // Result<(), StorageError>
+ctx.storage.flush();                                     // optional: write now
+match ctx.storage.status() {
+    StorageStatus::Saved | StorageStatus::Saving => {}
+    StorageStatus::Failed(_) => self.show_save_warning = true,
+}
+```
+
+- The host loads everything saved for the id before `Game::new`. `get`,
+  `set`, and `remove` work on memory and never block a frame.
+- After each frame the host writes pending changes in the background, with at
+  most one write in flight; repeated `set`s on one key coalesce, and setting
+  identical bytes schedules nothing. Native and libretro write everything
+  pending before exit or soft reset (bounded wait); the web host cannot.
+- A failed load or write never stops the game: data stays in memory, the
+  write is retried after a short delay or on `flush`, and `status()` reports
+  `Failed(reason)` until a write succeeds.
+- Keys and ids use `[A-Za-z0-9._-]`, start with a letter or digit, and are not
+  Windows device names. Limits are `MAX_STORAGE_KEY_LEN` (64 bytes),
+  `MAX_STORAGE_VALUE_BYTES` (1 MiB), and `MAX_STORAGE_TOTAL_BYTES` (16 MiB).
+- Defaults: `FileStorage` (`<root>/<id>/<key>.bin`, atomic replace) in the OS
+  user-data directory on native and in the frontend save directory on
+  libretro; IndexedDB database `retro-game-engine/<id>` on wasm. Return a
+  backend from `Game::storage()` to replace it, such as `MemoryStorage` or a
+  custom `StorageBackend`.
+
+This is user data such as settings and progress, not framework save states:
+games still serialize their own gameplay state into the bytes they store.
 
 ### Error Handling
 
@@ -1752,6 +1808,7 @@ All fallible APIs use `anyhow::Result`; infallible submit/query/no-op APIs retur
 pub trait Game: Sized + 'static {
     fn config()  -> GameConfig                         { GameConfig::default() }
     fn loaders() -> Vec<BoxedLoader>                   { Vec::new() }
+    fn storage() -> Option<Box<dyn StorageBackend>>    { None }
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self>;
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()>;
     fn on_graphics_reset(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
@@ -1766,6 +1823,7 @@ pub struct GameConfig {
     pub projection:          Projection,
     pub audio:               AudioConfig,
     pub input:               InputConfig,
+    pub storage_id:          StorageId,  // unset by default: storage disabled
 }
 
 /// Type-erased loader, produced by `BoxedLoader::new(MyLoader)`.
@@ -1821,6 +1879,7 @@ pub struct FrameContext<'a> {
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
     pub audio:        &'a mut Audio,
+    pub storage:      &'a mut Storage,       // saved data, loaded before Game::new
     pub host_effects: &'a mut Vec<HostEffect>,
 }
 
@@ -3463,11 +3522,19 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
     let mut input = SampledInputs::empty_for_host_config(&input_config);
     let mut input_resolver = InputResolver::new(&input_config);
+    // Saved data loads before the game is constructed (ADR 0021).
+    let backend = G::storage().unwrap_or_else(platform_default_storage);
+    let (mut storage_driver, mut storage) =
+        engine_core::host::StorageDriver::start(cfg.storage_id, backend)?;
+    while !storage_driver.poll_load(&mut storage) {
+        platform_wait_briefly();
+    }
     let mut host_effects = Vec::new();
     let mut adapter = GameAdapter::<G>::new(&mut FrameContext {
         frame: 0, dt: std::time::Duration::ZERO, input: &input,
         render_stats: RenderStats::default(), assets: &mut assets,
-        renderer: &mut renderer, audio: &mut audio, host_effects: &mut host_effects,
+        renderer: &mut renderer, audio: &mut audio, storage: &mut storage,
+        host_effects: &mut host_effects,
     })?;
     // Game construction may enqueue requests. Start workers only after it
     // succeeds; partial pump startup must cancel/join without consuming work.
@@ -3501,14 +3568,15 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
                 adapter.on_graphics_reset(&mut FrameContext {
                     frame, dt, input: &input, render_stats, assets: &mut assets,
                     renderer: &mut renderer, audio: &mut audio,
-                    host_effects: &mut host_effects,
+                    storage: &mut storage, host_effects: &mut host_effects,
                 })?;
             }
             adapter.frame(&mut FrameContext {
                 frame, dt, input: &input, render_stats, assets: &mut assets,
                 renderer: &mut renderer, audio: &mut audio,
-                host_effects: &mut host_effects,
+                storage: &mut storage, host_effects: &mut host_effects,
             })?;
+            storage_driver.pump(&mut storage, dt);
             platform_pump_audio(&mut audio, dt)?;
             render_stats = platform_draw_and_present(&mut renderer)?;
             // Drain callback-emitted effects too, with bounded reset handling.
@@ -3518,6 +3586,12 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
             frame += 1;
         }
     })();
+    // Write pending saved data before exit, with a bounded wait.
+    if !engine_core::host::finish_storage_blocking(
+        &mut storage_driver, &mut storage, std::time::Duration::from_secs(5),
+    ) {
+        eprintln!("saved data may be incomplete: {:?}", storage.status());
+    }
     // Close dependency reservations before joining a worker that could be
     // waiting for an owner-thread response. Preserve this order on errors too.
     drop(assets);

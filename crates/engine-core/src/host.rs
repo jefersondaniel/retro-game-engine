@@ -13,6 +13,11 @@ use crate::{
 
 #[doc(hidden)]
 pub use crate::renderer::RendererOutputContext;
+#[doc(hidden)]
+pub use crate::storage::StorageDriver;
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub use crate::storage::{finish_storage_blocking, load_storage_blocking};
 
 #[doc(hidden)]
 pub mod controller;

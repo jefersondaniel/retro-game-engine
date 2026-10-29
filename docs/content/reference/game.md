@@ -63,6 +63,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Game::loaders](#api-engine-3a-3aGame-3a-3aloaders) | <code>fn loaders() -&gt; alloc::vec::Vec&lt;engine::BoxedLoader&gt;</code> | Returns application format loaders to register before new submits assets. Duplicate extension/output registrations reject startup instead of overriding formats by order. |
 | [engine::Game::new](#api-engine-3a-3aGame-3a-3anew) | <code>fn new(ctx: &amp;mut engine::FrameContext&lt;'_&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Constructs game state once with initialized facade services. Reserve assets and retain resource IDs here; return an error to reject startup. Host effects emitted here are unsupported. |
 | [engine::Game::on_graphics_reset](#api-engine-3a-3aGame-3a-3aon-5fgraphics-5freset) | <code>fn on_graphics_reset(&amp;mut self, _ctx: &amp;mut engine::FrameContext&lt;'_&gt;) -&gt; engine::Result&lt;()&gt;</code> | Reasserts extra game-side state after host graphics recovery. Framework CPU mirrors support resource reconstruction; this hook is not a request to create a GPU context yourself. |
+| [engine::Game::storage](#api-engine-3a-3aGame-3a-3astorage) | <code>fn storage() -&gt; core::option::Option&lt;alloc::boxed::Box&lt;dyn engine::StorageBackend&gt;&gt;</code> | Where saved data lives. `None` uses the host default: files in the user's data directory on desktop, the frontend save directory on libretro, and IndexedDB in the browser. |
 
 <a id="api-engine-3a-3aGame-3a-3aconfig"></a>
 
@@ -86,7 +87,7 @@ fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>
 
 Advances game state from the sampled input and elapsed dt, then mutates retained presentation. The callback is synchronous; request loads instead of doing host I/O or expensive parsing here.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L29)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L36)
 
 <a id="api-engine-3a-3aGame-3a-3aloaders"></a>
 
@@ -110,7 +111,7 @@ fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>
 
 Constructs game state once with initialized facade services. Reserve assets and retain resource IDs here; return an error to reject startup. Host effects emitted here are unsupported.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L27)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L34)
 
 <a id="api-engine-3a-3aGame-3a-3aon-5fgraphics-5freset"></a>
 
@@ -122,7 +123,21 @@ fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::
 
 Reasserts extra game-side state after host graphics recovery. Framework CPU mirrors support resource reconstruction; this hook is not a request to create a GPU context yourself.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L31)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L38)
+
+<a id="api-engine-3a-3aGame-3a-3astorage"></a>
+
+#### `engine::Game::storage`
+
+```rust
+fn storage() -> core::option::Option<alloc::boxed::Box<dyn engine::StorageBackend>>
+```
+
+Where saved data lives. `None` uses the host default: files in the
+user's data directory on desktop, the frontend save directory on
+libretro, and IndexedDB in the browser.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L30)
 
 
 

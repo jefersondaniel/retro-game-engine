@@ -6,6 +6,9 @@
 
 use engine::prelude::*;
 
+mod storage;
+pub use storage::*;
+
 // ANCHOR: reference-lifecycle
 pub struct ReferenceGame;
 impl Game for ReferenceGame {

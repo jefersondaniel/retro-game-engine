@@ -81,8 +81,10 @@ CPU renderer resources and game state, rebuilds GPU objects and calls
 `Game::on_graphics_reset` for any additional game-owned reassertion. Ordinary
 sprites, textures and fonts do not need manual recreation.
 
-RetroArch's soft reset is different: it reconstructs the game session. Save
-states, rewind, runahead and rollback are not supplied by the engine's `Game`
+RetroArch's soft reset is different: it reconstructs the game session, after
+writing pending `ctx.storage` changes so the new session loads them. Saved data
+lives in the frontend save directory, or next to the content when the frontend
+has none. Save states, rewind, runahead and rollback are not supplied by the engine's `Game`
 contract. Do not assume frontend menu availability means a game implements
 those features.
 

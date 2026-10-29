@@ -730,5 +730,41 @@
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "input_limits",
     "block": "input_limits"
+  },
+  {
+    "page": "docs/reference/storage.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-config",
+    "block": "storage-config"
+  },
+  {
+    "page": "docs/reference/storage.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-save",
+    "block": "storage-save"
+  },
+  {
+    "page": "docs/reference/storage.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-status",
+    "block": "storage-status"
+  },
+  {
+    "page": "docs/reference/storage-id.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-id",
+    "block": "storage-id"
+  },
+  {
+    "page": "docs/reference/storage-limits.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-limits",
+    "block": "storage-limits"
+  },
+  {
+    "page": "docs/reference/storage-backend.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-backend",
+    "block": "storage-backend"
   }
 ]

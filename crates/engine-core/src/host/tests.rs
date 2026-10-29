@@ -99,6 +99,7 @@ fn host_recipe_installs_completed_assets_before_game_frame() -> Result<()> {
         assets: &mut assets,
         renderer: &mut renderer,
         audio: &mut audio,
+        storage: &mut crate::Storage::default(),
         host_effects: &mut effects,
     })?;
     for request in channels.requests.try_iter() {
@@ -134,6 +135,7 @@ fn host_recipe_installs_completed_assets_before_game_frame() -> Result<()> {
         assets: &mut assets,
         renderer: &mut renderer,
         audio: &mut audio,
+        storage: &mut crate::Storage::default(),
         host_effects: &mut effects,
     })?;
     Ok(())

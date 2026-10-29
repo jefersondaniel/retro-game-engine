@@ -51,13 +51,13 @@ pub(crate) fn spawn_load(
         }
         match fetch_asset_bytes(&context).await {
             Ok(bytes) => decode_scheduler.push(Box::new(move || {
-                let started = decode_queue::now_ms();
+                let started = crate::browser::now_ms();
                 let completed = decode_load_request_with_deps(
                     &request,
                     bytes,
                     LoadDeps::new(request.path.clone(), dependency_requester),
                 );
-                let elapsed = decode_queue::now_ms() - started;
+                let elapsed = crate::browser::now_ms() - started;
                 if elapsed > SLOW_DECODE_WARN_MS {
                     diagnostics.slow_asset_decode(format_slow_decode(&context, elapsed));
                 }

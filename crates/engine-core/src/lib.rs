@@ -18,6 +18,7 @@ mod input;
 mod loading;
 mod renderer;
 mod resources;
+mod storage;
 mod text;
 mod transform;
 
@@ -69,6 +70,13 @@ pub use renderer::{
     Renderer, RendererBackendCaps, RendererConfig, ResourceStatus, ScissorProjectionInput,
     SpriteInit, SpriteMutation, SpriteSource, StaleHandle, TextureFilter, TextureWrap,
     ViewportConfig,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use storage::FileStorage;
+pub use storage::{
+    MemoryStorage, Storage, StorageBackend, StorageChange, StorageChanges, StorageError, StorageId,
+    StorageStatus, StoredEntries, MAX_STORAGE_KEY_LEN, MAX_STORAGE_TOTAL_BYTES,
+    MAX_STORAGE_VALUE_BYTES,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use transform::Transform2D;

@@ -1,7 +1,7 @@
 //! DOM and browser utility functions shared by wasm host subsystems.
 //!
 //! This module owns canvas lookup/creation, frame scheduling helpers, size
-//! normalization, and JavaScript error conversion. It should not own engine
+//! normalization, the monotonic clock, and JavaScript error conversion. It should not own engine
 //! frame sequencing or WebGL/WebAudio state.
 
 use engine_core::UVec2;
@@ -92,4 +92,13 @@ pub(crate) fn normalize_size(size: UVec2) -> UVec2 {
 
 pub(crate) fn js_error(context: &str, error: wasm_bindgen::JsValue) -> anyhow::Error {
     anyhow::anyhow!("{context}: {error:?}")
+}
+
+/// Monotonic milliseconds from `performance.now()`; `0.0` when unavailable.
+/// `std::time::Instant` panics on `wasm32-unknown-unknown`.
+pub(crate) fn now_ms() -> f64 {
+    web_sys::window()
+        .and_then(|window| window.performance())
+        .map(|performance| performance.now())
+        .unwrap_or(0.0)
 }

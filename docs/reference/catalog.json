@@ -922,6 +922,71 @@
     "engine::LoadDependencyRequester": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::Storage": {
+      "audience": "game",
+      "page": "storage",
+      "family": "Storage"
+    },
+    "engine::StorageStatus": {
+      "audience": "game",
+      "page": "storage",
+      "family": "Storage"
+    },
+    "engine::StorageError": {
+      "audience": "game",
+      "page": "storage",
+      "family": "Storage"
+    },
+    "engine::StorageId": {
+      "audience": "game",
+      "page": "storage-id",
+      "family": "Storage"
+    },
+    "engine::MAX_STORAGE_KEY_LEN": {
+      "audience": "game",
+      "page": "storage-limits",
+      "family": "Storage"
+    },
+    "engine::MAX_STORAGE_VALUE_BYTES": {
+      "audience": "game",
+      "page": "storage-limits",
+      "family": "Storage"
+    },
+    "engine::MAX_STORAGE_TOTAL_BYTES": {
+      "audience": "game",
+      "page": "storage-limits",
+      "family": "Storage"
+    },
+    "engine::StorageBackend": {
+      "audience": "game",
+      "page": "storage-backend",
+      "family": "Storage"
+    },
+    "engine::StoredEntries": {
+      "audience": "game",
+      "page": "storage-backend",
+      "family": "Storage"
+    },
+    "engine::StorageChanges": {
+      "audience": "game",
+      "page": "storage-backend",
+      "family": "Storage"
+    },
+    "engine::StorageChange": {
+      "audience": "game",
+      "page": "storage-backend",
+      "family": "Storage"
+    },
+    "engine::MemoryStorage": {
+      "audience": "game",
+      "page": "storage-backend",
+      "family": "Storage"
+    },
+    "engine::FileStorage": {
+      "audience": "game",
+      "page": "storage-backend",
+      "family": "Storage"
     }
   },
   "members": {
@@ -1929,6 +1994,16 @@
     "engine::Transform2D::impl::core::ops::Mul::Output": "A composed Transform2D rather than a transformed point; use transform_point to apply it to coordinates.",
     "engine::Transform2D::impl::core::ops::Mul::mul": "Composes affine transforms with the right-hand transform applied first. The resulting translation includes the left transform’s effect on the right translation.",
     "engine::TtfFontData::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
-    "engine::ViewportConfig::impl::core::default::Default::default": "Uses a 640×480 logical viewport with Letterbox fitting. Renderer application still validates its active dimension caps."
+    "engine::ViewportConfig::impl::core::default::Default::default": "Uses a 640×480 logical viewport with Letterbox fitting. Renderer application still validates its active dimension caps.",
+    "engine::StorageChange::Remove::field::key": "The key to delete.",
+    "engine::StorageChange::Set::field::key": "The key to write. It already passed the engine's naming rules, so file backends may use it as a file name.",
+    "engine::StorageChange::Set::field::value": "The bytes to store. Shared with the engine's in-memory copy, so cloning is cheap; backends must not assume they are the only owner.",
+    "engine::StorageError::InvalidId::field::id": "The rejected `GameConfig::storage_id` text.",
+    "engine::StorageError::InvalidKey::field::key": "The rejected key.",
+    "engine::StorageError::StorageFull::field::key": "The key whose value was rejected.",
+    "engine::StorageError::StorageFull::field::total": "Total bytes all values would use if the change were accepted.",
+    "engine::StorageError::ValueTooLarge::field::key": "The key whose value was rejected.",
+    "engine::StorageError::ValueTooLarge::field::len": "Size of the rejected value in bytes.",
+    "engine::StorageStatus::Failed::field::0": "Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead."
   }
 }

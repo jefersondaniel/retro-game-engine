@@ -3,8 +3,12 @@
 //! The runtime wires the framework subsystems to browser input, loading,
 //! WebAudio, and WebGL. Preserve the frame order here when adding host behavior:
 //! apply WebGL context loss/restore, sample input, drain loads, prepare
-//! subsystems, call `Game::frame`, then draw. While the context is lost, frames
-//! keep running and only drawing is skipped.
+//! subsystems, call `Game::frame`, pump saved-data writes, then draw. While the
+//! context is lost, frames keep running and only drawing is skipped.
+//!
+//! `Game::new` runs once saved data (IndexedDB by default) has loaded. A
+//! synchronous backend constructs the game inside `run`; an async one finishes
+//! loading over the first animation frames, which draw nothing until then.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,11 +18,12 @@ use std::time::Duration;
 
 use engine_core::host::{
     refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter, RuntimeBuilder,
+    StorageDriver,
 };
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
     LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
-    UVec2, ViewportConfig,
+    Storage, UVec2, ViewportConfig,
 };
 use wasm_bindgen::prelude::Closure;
 
@@ -32,7 +37,11 @@ use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
 use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
 use crate::loader::{spawn_load, DecodeScheduler};
+use crate::storage::IndexedDbStorage;
 use crate::webgl::{BrowserGl, ContextTransition};
+
+/// How long the first frames wait for saved data before starting without it.
+const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let diagnostics = Diagnostics::new();
@@ -57,7 +66,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let load_channels = assets
         .load_channels()
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
-    let mut renderer = runtime_builder.take_renderer(RendererConfig {
+    let renderer = runtime_builder.take_renderer(RendererConfig {
         viewport: ViewportConfig {
             size,
             projection: config.projection,
@@ -67,8 +76,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     })?;
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
-    let mut audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
-    let mut input_collector = BrowserInput::new(
+    let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
+    let input_collector = BrowserInput::new(
         &canvas,
         ViewportConfig {
             size,
@@ -88,23 +97,12 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let input_resolver = InputResolver::new(&input_config);
     let raw_input = SampledInputs::empty_for_host_config(&input_config);
     let input = SampledInputs::empty_for_host_config(&input_config);
-    let mut host_effects = Vec::new();
+    let host_effects = Vec::new();
+    let storage_backend = G::storage().unwrap_or_else(|| Box::new(IndexedDbStorage::new()));
+    let (storage_driver, storage) = StorageDriver::start(config.storage_id, storage_backend)?;
 
-    let mut first_ctx = FrameContext {
-        frame: 0,
-        dt: Duration::ZERO,
-        input: &input,
-        render_stats: RenderStats::default(),
-        assets: &mut assets,
-        renderer: &mut renderer,
-        audio: &mut audio,
-        host_effects: &mut host_effects,
-    };
-    let adapter = GameAdapter::<G>::new(&mut first_ctx)?;
-    input_collector.set_viewport(renderer.viewport());
-
-    let runtime = Rc::new(RefCell::new(WasmRuntime {
-        adapter,
+    let mut runtime = WasmRuntime::<G> {
+        adapter: None,
         assets,
         asset_requests: load_channels.requests,
         asset_completions: load_channels.completions,
@@ -112,6 +110,9 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         decode_scheduler: DecodeScheduler::new(),
         renderer,
         audio,
+        storage,
+        storage_driver,
+        storage_wait_started_ms: crate::browser::now_ms(),
         input_collector,
         input_resolver,
         raw_input,
@@ -128,9 +129,12 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         frame_clock,
         stopped: false,
         diagnostics,
-    }));
+    };
+    // Synchronous backends finish here, so construction errors still fail
+    // startup directly; async backends finish from `tick`.
+    runtime.start_game_when_storage_loaded()?;
 
-    start_animation_loop(runtime)?;
+    start_animation_loop(Rc::new(RefCell::new(runtime)))?;
     Ok(())
 }
 
@@ -146,7 +150,8 @@ fn validate_internal_resolution(size: UVec2) -> anyhow::Result<UVec2> {
 }
 
 struct WasmRuntime<G: Game> {
-    adapter: GameAdapter<G>,
+    /// `None` until saved data has loaded and `Game::new` has run.
+    adapter: Option<GameAdapter<G>>,
     assets: Assets,
     asset_requests: LoadRequestRx,
     asset_completions: CompletedLoadTx,
@@ -154,6 +159,9 @@ struct WasmRuntime<G: Game> {
     decode_scheduler: DecodeScheduler,
     renderer: Renderer,
     audio: Audio,
+    storage: Storage,
+    storage_driver: StorageDriver,
+    storage_wait_started_ms: f64,
     input_collector: BrowserInput,
     input_resolver: InputResolver,
     raw_input: SampledInputs,
@@ -181,6 +189,9 @@ impl<G: Game> WasmRuntime<G> {
         self.diagnostics.begin_frame();
         let dt = self.frame_clock.advance(timestamp_ms);
         self.host_effects.clear();
+        if !self.start_game_when_storage_loaded()? {
+            return Ok(());
+        }
         self.apply_context_transition()?;
         let output_snapshot = self.prepare_output_for_frame();
         self.input_collector.sample_into(&mut self.raw_input);
@@ -202,10 +213,16 @@ impl<G: Game> WasmRuntime<G> {
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
+            storage: &mut self.storage,
             host_effects: &mut self.host_effects,
         };
-        self.adapter.frame(&mut ctx)?;
+        let adapter = self
+            .adapter
+            .as_mut()
+            .expect("tick returns early until the game is constructed");
+        adapter.frame(&mut ctx)?;
         drop(ctx);
+        self.storage_driver.pump(&mut self.storage, dt);
         self.input_collector.set_viewport(self.renderer.viewport());
 
         self.render_stats = self
@@ -215,6 +232,44 @@ impl<G: Game> WasmRuntime<G> {
 
         self.frame += 1;
         Ok(())
+    }
+
+    /// Construct the game once saved data is available. Returns whether the
+    /// game exists.
+    fn start_game_when_storage_loaded(&mut self) -> anyhow::Result<bool> {
+        if self.adapter.is_some() {
+            return Ok(true);
+        }
+        if !self.storage_driver.poll_load(&mut self.storage) {
+            // A browser that never answers IndexedDB must not keep the game
+            // from starting; it runs without saved data instead.
+            let waited_ms = crate::browser::now_ms() - self.storage_wait_started_ms;
+            if waited_ms < STORAGE_LOAD_TIMEOUT.as_millis() as f64 {
+                return Ok(false);
+            }
+            self.storage_driver.abandon_load(
+                &mut self.storage,
+                &format!("no answer within {STORAGE_LOAD_TIMEOUT:?}"),
+            );
+        }
+        let mut ctx = FrameContext {
+            frame: 0,
+            dt: Duration::ZERO,
+            input: &self.input,
+            render_stats: RenderStats::default(),
+            assets: &mut self.assets,
+            renderer: &mut self.renderer,
+            audio: &mut self.audio,
+            storage: &mut self.storage,
+            host_effects: &mut self.host_effects,
+        };
+        let adapter = GameAdapter::<G>::new(&mut ctx)?;
+        drop(ctx);
+        // Construction effects are unsupported; startup uses GameConfig.
+        self.host_effects.clear();
+        self.input_collector.set_viewport(self.renderer.viewport());
+        self.adapter = Some(adapter);
+        Ok(true)
     }
 
     fn apply_context_transition(&mut self) -> anyhow::Result<()> {
@@ -254,9 +309,12 @@ impl<G: Game> WasmRuntime<G> {
             assets: &mut self.assets,
             renderer: &mut self.renderer,
             audio: &mut self.audio,
+            storage: &mut self.storage,
             host_effects,
         };
-        self.adapter.on_graphics_reset(&mut ctx)?;
+        if let Some(adapter) = self.adapter.as_mut() {
+            adapter.on_graphics_reset(&mut ctx)?;
+        }
         drop(ctx);
         self.input_collector.set_viewport(self.renderer.viewport());
         Ok(())
