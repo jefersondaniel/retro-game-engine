@@ -37,7 +37,7 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
    behavior changes, and all three hosts must stay green.
 2. **Harden the runtime on the existing hosts.** Take these backlog items in
    order of risk to real games:
-   - Image Install and GPU Upload Budgeting (frame spikes during preloads);
+   - ~~Texture upload budgeting~~: done ([ADR 0020](adr/0020-per-frame-texture-upload-budget.md));
    - Wasm WebGL Context Loss/Restore Event Integration (correctness on real
      browsers);
    - Wasm Loader Main-Thread Decode Budgeting (stalls on large assets);
@@ -45,11 +45,9 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and
    passes deterministic tests" into "observed working on each host".
-4. **Choose the next product goal.** This needs a decision from the user.
-   Candidates:
-   - M.U.G.E.N-style helper crates (SFF sprites, palettes, FNT v2, stage
-     parallax), building on guide Appendix A and Broad Bitmap Font Format
-     Coverage;
+4. **Choose the next product goal.** The engine is general-purpose; it is not
+   aimed at any one game or format, such as M.U.G.E.N. Candidates, pending a
+   decision from the user:
    - general gameplay helpers (collision, tilemaps, cameras): Gameplay and
      World Helpers;
    - first-release hardening: versioning, crates.io packaging, and the

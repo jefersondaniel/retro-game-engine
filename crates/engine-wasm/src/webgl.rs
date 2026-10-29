@@ -66,7 +66,7 @@ pub(crate) struct BrowserGlDiagnostics {
     pub texture_upload_bytes: u64,
     pub planned_texture_uploads: u32,
     pub planned_texture_upload_bytes: u64,
-    pub deferred_texture_actions: u32,
+    pub deferred_texture_uploads: u32,
     pub sampler_changes: u32,
     pub resident_textures: u32,
     pub buffer_data_calls: u32,
@@ -225,7 +225,7 @@ impl BrowserGl {
             &mut self.state,
             &mut self.textures,
             submission_plan.commands(),
-            texture_plan.actions(),
+            &texture_plan,
             batch_frame,
         );
 
@@ -250,10 +250,7 @@ impl BrowserGl {
         self.diagnostics.planned_texture_uploads = texture_plan_stats.uploads.planned_uploads;
         self.diagnostics.planned_texture_upload_bytes =
             texture_plan_stats.uploads.planned_upload_bytes.get();
-        self.diagnostics.deferred_texture_actions = texture_plan_stats
-            .uploads
-            .planned_uploads
-            .saturating_sub(outcome.texture_uploads);
+        self.diagnostics.deferred_texture_uploads = texture_plan_stats.uploads.deferred_uploads;
         self.diagnostics.texture_binds = outcome.texture_binds;
         self.diagnostics.sampler_changes = outcome.sampler_changes;
         self.diagnostics.resident_textures = self.textures.len() as u32;
@@ -266,6 +263,7 @@ impl BrowserGl {
             batch_stats,
             &outcome,
             public_buffer_uploads,
+            texture_plan_stats.uploads.deferred_uploads,
         ))
     }
 
@@ -292,12 +290,9 @@ impl BrowserGl {
         let plan = self
             .texture_residency
             .plan_destroy_with_context_into(&mut self.texture_scratch)?;
-        let outcome = self.textures.apply_trailing_actions(
-            &self.context.gl,
-            plan.actions(),
-            0,
-            textures::GlyphUploadBudget::uncapped(),
-        )?;
+        let outcome = self
+            .textures
+            .apply_trailing_actions(&self.context.gl, plan.actions(), 0)?;
         let applied = plan.applied_prefix(outcome.applied_actions);
         drop(plan);
         self.texture_residency
@@ -373,10 +368,10 @@ fn submit_commands(
     state: &mut WebGlState,
     textures: &mut WebGlTextures,
     commands: &[SubmissionCommand],
-    texture_actions: &[engine_gl::TextureAction],
+    texture_plan: &engine_gl::TextureActionPlan<'_>,
     batch_frame: &engine_gl::BatchFrame,
 ) -> SubmitOutcome {
-    let mut budget = textures::GlyphUploadBudget::glyph_atlas_uploads(2);
+    let texture_actions = texture_plan.actions();
     let mut next_texture_action = 0usize;
     let mut outcome = SubmitOutcome::default();
 
@@ -395,7 +390,6 @@ fn submit_commands(
                     texture_actions,
                     next_texture_action,
                     draw.draw_ordinal(),
-                    budget,
                 );
                 let texture_outcome = match texture_outcome {
                     Ok(outcome) => outcome,
@@ -406,7 +400,6 @@ fn submit_commands(
                     }
                 };
                 next_texture_action = texture_outcome.applied_actions;
-                budget = texture_outcome.remaining_budget;
                 outcome.texture_uploads += texture_outcome.texture_uploads;
                 outcome.texture_upload_bytes += texture_outcome.texture_upload_bytes;
                 outcome.sampler_changes += texture_outcome.sampler_changes;
@@ -415,9 +408,9 @@ fn submit_commands(
                     outcome.error = Some(error);
                     return outcome;
                 }
-                if texture_outcome.stopped_at_prefix {
-                    outcome.applied_texture_actions = next_texture_action;
-                    return outcome;
+                // ADR 0020: this draw's texture didn't fit the upload budget.
+                if texture_plan.is_draw_deferred(draw.draw_ordinal()) {
+                    continue;
                 }
 
                 let Some(batch) = batch_frame.batches().get(draw.batch_index().get()) else {
@@ -454,15 +447,14 @@ fn submit_commands(
         }
     }
 
-    let trailing =
-        match textures.apply_trailing_actions(gl, texture_actions, next_texture_action, budget) {
-            Ok(outcome) => outcome,
-            Err(error) => {
-                outcome.applied_texture_actions = next_texture_action;
-                outcome.error = Some(error);
-                return outcome;
-            }
-        };
+    let trailing = match textures.apply_trailing_actions(gl, texture_actions, next_texture_action) {
+        Ok(outcome) => outcome,
+        Err(error) => {
+            outcome.applied_texture_actions = next_texture_action;
+            outcome.error = Some(error);
+            return outcome;
+        }
+    };
     outcome.applied_texture_actions = trailing.applied_actions;
     outcome.texture_uploads += trailing.texture_uploads;
     outcome.texture_upload_bytes += trailing.texture_upload_bytes;
@@ -471,8 +463,7 @@ fn submit_commands(
         outcome.error = Some(error);
         return outcome;
     }
-    outcome.full_frame_applied =
-        !trailing.stopped_at_prefix && outcome.applied_texture_actions == texture_actions.len();
+    outcome.full_frame_applied = outcome.applied_texture_actions == texture_actions.len();
     outcome
 }
 
@@ -480,6 +471,7 @@ fn map_render_stats(
     batch_stats: engine_gl::BatchStats,
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
+    deferred_texture_uploads: u32,
 ) -> RenderStats {
     RenderStats {
         primitive_counts: RenderPrimitiveStats {
@@ -490,6 +482,7 @@ fn map_render_stats(
         batches: batch_stats.batches,
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
+        deferred_texture_uploads,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         path: match batch_stats.path {
@@ -539,7 +532,7 @@ mod tests {
             ..SubmitOutcome::default()
         };
 
-        let stats = map_render_stats(batch_stats, &outcome, 2);
+        let stats = map_render_stats(batch_stats, &outcome, 2, 3);
 
         assert_eq!(stats.primitive_counts.quads, 3);
         assert_eq!(stats.primitive_counts.meshes, 2);
@@ -551,6 +544,7 @@ mod tests {
         assert_eq!(stats.batches, 4);
         assert_eq!(stats.draw_calls, 4);
         assert_eq!(stats.texture_uploads, 2);
+        assert_eq!(stats.deferred_texture_uploads, 3);
         assert_eq!(stats.buffer_uploads, 2);
         assert_eq!(stats.uploaded_vertex_bytes, 256);
     }

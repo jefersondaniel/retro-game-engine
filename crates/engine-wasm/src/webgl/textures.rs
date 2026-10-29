@@ -3,17 +3,13 @@
 //! The shared `engine-gl` residency planner owns identity, revision, sampler,
 //! grace-window, delete, and forget decisions. This module keeps only wasm-local
 //! `ResidentTextureKey -> WebGlTexture` handles and applies ordered
-//! `TextureAction`s. The current two glyph-atlas upload cap remains wasm-local
-//! and prefix-only: when exhausted, action application stops before the first
-//! unapplied upload so residency metadata can be re-emitted next drawable frame.
+//! `TextureAction`s. Upload pacing is decided by the shared plan's per-frame
+//! budget (ADR 0020); this module applies whatever the plan contains.
 
 use std::collections::HashMap;
 
 use engine_core::TextureFilter;
-use engine_gl::{
-    DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureIdentity,
-    TextureUploadSource,
-};
+use engine_gl::{DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureUploadSource};
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
 use crate::browser::js_error;
@@ -32,51 +28,9 @@ struct TextureDiagnostics {
     sampler_changes: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct GlyphUploadBudget {
-    remaining_glyph_uploads: Option<u16>,
-}
-
-impl Default for GlyphUploadBudget {
-    fn default() -> Self {
-        Self::uncapped()
-    }
-}
-
-impl GlyphUploadBudget {
-    pub(super) const fn glyph_atlas_uploads(uploads: u16) -> Self {
-        Self {
-            remaining_glyph_uploads: Some(uploads),
-        }
-    }
-
-    pub(super) const fn uncapped() -> Self {
-        Self {
-            remaining_glyph_uploads: None,
-        }
-    }
-
-    fn try_consume_for_upload(&mut self, upload: &TextureUploadSource) -> bool {
-        if !matches!(upload.identity(), TextureIdentity::GlyphAtlas { .. }) {
-            return true;
-        }
-        let Some(remaining) = &mut self.remaining_glyph_uploads else {
-            return true;
-        };
-        if *remaining == 0 {
-            false
-        } else {
-            *remaining -= 1;
-            true
-        }
-    }
-}
-
 #[derive(Debug, Default)]
 pub(super) struct TextureApplyOutcome {
     pub(super) applied_actions: usize,
-    pub(super) stopped_at_prefix: bool,
-    pub(super) remaining_budget: GlyphUploadBudget,
     pub(super) texture_uploads: u32,
     pub(super) texture_upload_bytes: u64,
     pub(super) sampler_changes: u32,
@@ -90,9 +44,8 @@ impl WebGlTextures {
         actions: &[TextureAction],
         start: usize,
         draw_ordinal: DrawOrdinal,
-        budget: GlyphUploadBudget,
     ) -> anyhow::Result<TextureApplyOutcome> {
-        self.apply_actions_while(gl, actions, start, budget, |action| {
+        self.apply_actions_while(gl, actions, start, |action| {
             action
                 .ordinal()
                 .is_some_and(|ordinal| ordinal.get() <= draw_ordinal.get())
@@ -104,9 +57,8 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         actions: &[TextureAction],
         start: usize,
-        budget: GlyphUploadBudget,
     ) -> anyhow::Result<TextureApplyOutcome> {
-        self.apply_actions_while(gl, actions, start, budget, |_| true)
+        self.apply_actions_while(gl, actions, start, |_| true)
     }
 
     pub(super) fn bind_for_draw(
@@ -151,31 +103,21 @@ impl WebGlTextures {
         gl: &WebGlRenderingContext,
         actions: &[TextureAction],
         start: usize,
-        mut budget: GlyphUploadBudget,
         should_apply: impl Fn(&TextureAction) -> bool,
     ) -> anyhow::Result<TextureApplyOutcome> {
         let mut index = start;
         let mut outcome = TextureApplyOutcome {
             applied_actions: start,
-            remaining_budget: budget,
             ..TextureApplyOutcome::default()
         };
         while let Some(action) = actions.get(index) {
             if !should_apply(action) {
                 break;
             }
-            if let Some(upload) = upload_source(action) {
-                if !budget.try_consume_for_upload(upload) {
-                    outcome.stopped_at_prefix = true;
-                    outcome.remaining_budget = budget;
-                    return Ok(outcome);
-                }
-            }
             let action_stats = match self.apply_one(gl, action) {
                 Ok(stats) => stats,
                 Err(error) => {
                     outcome.error = Some(error);
-                    outcome.remaining_budget = budget;
                     return Ok(outcome);
                 }
             };
@@ -184,7 +126,6 @@ impl WebGlTextures {
             outcome.sampler_changes += action_stats.sampler_changes;
             index += 1;
             outcome.applied_actions = index;
-            outcome.remaining_budget = budget;
         }
         Ok(outcome)
     }
@@ -264,17 +205,6 @@ impl WebGlTextures {
     }
 }
 
-fn upload_source(action: &TextureAction) -> Option<&TextureUploadSource> {
-    match action {
-        TextureAction::CreateAndUpload { upload, .. }
-        | TextureAction::UploadExisting { upload, .. } => Some(upload),
-        TextureAction::SetSampler { .. }
-        | TextureAction::DeleteResident { .. }
-        | TextureAction::ForgetResident { .. }
-        | TextureAction::ForgetAllResidents => None,
-    }
-}
-
 fn create_texture(gl: &WebGlRenderingContext) -> anyhow::Result<WebGlTexture> {
     let texture = gl
         .create_texture()
@@ -343,7 +273,7 @@ fn apply_sampler_to_bound(gl: &WebGlRenderingContext, sampler: SamplerKey) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine_gl::{TextureUploadReason, TextureUseOrdinal};
+    use engine_gl::{TextureIdentity, TextureUploadReason, TextureUseOrdinal};
     use std::sync::Arc;
 
     fn upload(identity: TextureIdentity) -> TextureUploadSource {
@@ -391,21 +321,6 @@ mod tests {
             }
             .upload_source(),
         }
-    }
-
-    #[test]
-    fn glyph_upload_budget_caps_only_glyph_atlases() {
-        let mut budget = GlyphUploadBudget::glyph_atlas_uploads(2);
-        let glyph = upload(TextureIdentity::GlyphAtlas { id: 1 });
-        let bitmap = upload(TextureIdentity::BitmapFontPage {
-            font_id: 2,
-            page_id: 0,
-        });
-
-        assert!(budget.try_consume_for_upload(&glyph));
-        assert!(budget.try_consume_for_upload(&bitmap));
-        assert!(budget.try_consume_for_upload(&glyph));
-        assert!(!budget.try_consume_for_upload(&glyph));
     }
 
     #[test]

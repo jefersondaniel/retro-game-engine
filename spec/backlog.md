@@ -30,13 +30,13 @@ these come next.
 
 ## Rendering and GPU
 
-### Image Install and GPU Upload Budgeting
+### Geometry Upload Budgeting and Prompt Texture Deletion
 
 - Status: Open
-- Source: [ADR 0007](adr/0007-submit-and-forget-loading.md), [ADR 0010](adr/0010-gl-family-baseline.md), plans [`0016`](archive/plans/0016-image-readiness-install-semantics.md), [`0027.03`](archive/plans/0027.03-gl-texture-residency-policy.md), [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md)
-- Deferred because: Image installation drains everything each frame, and `engine-gl` records upload counts and bytes without enforcing per-frame budgets.
-- Revisit when: Games preload many images in one frame, frame spikes become visible, or rebuilding after a context reset needs pacing.
-- Notes: Candidates are per-frame install and texture-upload budgets, uploading only the drawable part of the geometry instead of the full `BatchFrame` span, chunked/ring/fence buffer policies, and a renderer-to-host seam for deleting textures promptly after unload. wasm keeps its local cap of two glyph-atlas uploads per frame until then. Keep backend handles out of `Assets` and loader outputs.
+- Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plans [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md), [`0016`](archive/plans/0016-image-readiness-install-semantics.md)
+- Deferred because: ADR 0020 paces texture uploads (including reset rebuilds) with a per-frame budget, but every frame still uploads the full `BatchFrame` geometry span, and unloaded textures are deleted only after the residency grace window.
+- Revisit when: Geometry-heavy scenes show upload cost, or games unload many large textures and need GPU memory back immediately.
+- Notes: Candidates are uploading only the drawable part of the geometry, chunked/ring/fence buffer policies, map-buffer/orphaning choices, and a renderer-to-host seam for deleting textures right after unload. A game-configurable texture budget would need an ADR. Keep backend handles out of `Assets` and loader outputs.
 
 ### Wasm WebGL Context Loss/Restore Event Integration
 
@@ -233,4 +233,5 @@ these come next.
 - **Libretro runtime:** PR #2 (plan `0036`). Remaining evidence is under Runtime Device Evidence.
 - **Viewport and backing-store oversampling:** wasm DPR, TTF output-scale rasterization and snapping, native drawable-size routing, and libretro frontend scaling, in PR #1 and PR #2 (plans `0026.02`, `0026.03`, `0028`, `0036`). Font oversampling remains under Advanced Text Rendering.
 - **Docs site and example metadata generator:** Zola site, generated example metadata, wasm gallery, learning paths, and game-facing reference, in PR #1 (plans `0031`, `0035`).
+- **Texture upload budgeting:** per-frame byte budget with deferred draws on all three hosts, replacing the wasm-only glyph cap and pacing reset rebuilds (ADR 0020, branch `chore/refactor`). Geometry budgets remain open.
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

@@ -73,13 +73,18 @@ Texture uploads, buffer uploads, and uploaded vertex bytes expose work applied
 by the previous render attempt. They are coarse observations, not GPU timing,
 budget controls, or stable performance guarantees.
 
+Hosts limit texture uploads to a per-frame byte budget (8 MiB by default; the
+first upload of a frame is always allowed). When a frame needs more, the
+remaining textures upload on later frames and the sprites, meshes, and text
+that use them are skipped until then. `deferred_texture_uploads` is non-zero
+while that is happening, so a loading screen can wait for it to reach zero.
+
 ## Current Limits
 
 The current dynamic path uploads the planned frame geometry span rather than a
 fully compacted drawable-only span. Retained mesh extraction still allocates
-owned vertex/index vectors per mesh. General per-frame upload budgets, paced
-context-reset rebuilds, ring/fence policies, and non-contiguous state reordering
-remain backlog work.
+owned vertex/index vectors per mesh. Geometry upload budgets, ring/fence
+policies, and non-contiguous state reordering remain backlog work.
 
 Large content transitions should measure installation separately from steady
 state. Record first-use texture uploads, glyph page creation, palette conversion,
