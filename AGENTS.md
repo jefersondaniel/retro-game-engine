@@ -109,7 +109,7 @@ want independent of your own reading.
 ## Commits
 
 Commit and push every completed change to the current branch without asking.
-Small docs fixes may go straight to `main`. Force-pushing, rewriting
+Force-pushing, rewriting
 published history, and deleting branches still need the user's go-ahead.
 
 Use Conventional Commits: `type(scope): imperative description`, with a
