@@ -78,7 +78,18 @@ precedent, but they inform the design rather than decide it. Check
 
 ## Verifying
 
-Run what the change touches, and always the first three for engine code:
+Keep local runs light; this is someone's workstation. While working on a change,
+run `cargo fmt` and the unit tests of the crates you touched, with
+`CARGO_BUILD_JOBS=2` and one heavy command at a time:
+
+```sh
+CARGO_BUILD_JOBS=2 nice -n 19 cargo test -p <crate>
+CARGO_BUILD_JOBS=2 nice -n 19 cargo check --target wasm32-unknown-unknown -p engine-wasm  # wasm-only code
+```
+
+Leave the full suite below to CI, once a branch is ready for review. Run a
+heavier tool locally (for example headless Chrome) only when you need it to
+investigate behavior that unit tests can't show.
 
 ```sh
 cargo fmt --check
