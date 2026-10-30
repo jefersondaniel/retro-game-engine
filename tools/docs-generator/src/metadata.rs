@@ -40,6 +40,8 @@ pub struct HostSupport {
     pub native: bool,
     pub libretro: bool,
     pub libretro_reason: Option<String>,
+    pub android: bool,
+    pub android_reason: Option<String>,
 }
 
 impl WorkspaceModel {
@@ -159,6 +161,8 @@ fn parse_example(root: &Path, path: &Path, text: &str) -> Result<Example, String
                 parsed.value
             },
             libretro_reason: required_bool(path, &body, "libretro")?.comment,
+            android: required_bool(path, &body, "android")?.value,
+            android_reason: required_bool(path, &body, "android")?.comment,
         },
         package,
         manifest_path,
@@ -365,7 +369,7 @@ mod tests {
         let path = Path::new("/workspace/examples/test/Cargo.toml");
         let manifest = |public_docs: &str| {
             format!(
-                "[package]\nname = \"test\"\n\n[package.metadata.example]\nname = \"Test\"\ndescription = \"Test example.\"\ncategory = \"Basics\"\n{public_docs}wasm = true\nnative = true\nlibretro = true\n"
+                "[package]\nname = \"test\"\n\n[package.metadata.example]\nname = \"Test\"\ndescription = \"Test example.\"\ncategory = \"Basics\"\n{public_docs}wasm = true\nnative = true\nlibretro = true\nandroid = true\n"
             )
         };
 
@@ -404,6 +408,8 @@ mod tests {
                 native: true,
                 libretro: true,
                 libretro_reason: None,
+                android: true,
+                android_reason: None,
             },
         };
         let model = WorkspaceModel {

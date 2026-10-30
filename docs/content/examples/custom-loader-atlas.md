@@ -38,6 +38,7 @@ Runtime diagnostics are reported in the developer console.
 ```bash
 cargo run -p custom-loader-atlas --features native
 cargo build -p custom-loader-atlas --features libretro --lib
+scripts/android/build_apk.sh -p custom-loader-atlas --assets examples/assets --run
 cargo build --target wasm32-unknown-unknown -p custom-loader-atlas --lib
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/custom_loader_atlas.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
@@ -46,6 +47,8 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.
 
 For libretro, load `target/debug/libcustom_loader_atlas.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
+
+For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.
 
 ## Troubleshooting
 

@@ -395,7 +395,7 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0024](adr/0024-android-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
-- Deferred because: All four hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit).
+- Deferred because: All four hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures.
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
 - Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices). Keep compile checks, harness captures, and device evidence clearly separated in reports.
 
@@ -411,7 +411,7 @@ these come next.
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
   - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
-  - Evidence: no CI device or emulator run yet; CI only compiles the Android targets.
+  - Evidence: no CI device or emulator run yet; CI only compiles the Android targets. When testing by hand, launch with the screen on: the test device's system force-stopped apps (`am_kill ... stop`) started while it was turning the screen off.
 
 ### Additional Libretro Frontends and Transports
 

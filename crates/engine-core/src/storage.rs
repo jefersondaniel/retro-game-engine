@@ -7,7 +7,8 @@
 //! coalescing live here so every backend behaves the same.
 //!
 //! - `backend.rs`: the pluggable `StorageBackend` trait and `MemoryStorage`.
-//! - `file.rs`: `FileStorage`, one file per key (native and libretro).
+//! - `file.rs`: `FileStorage`, one file per key (native desktop, Android, and
+//!   libretro).
 //! - Host-specific defaults (data directories, IndexedDB) live in host crates.
 
 use std::collections::BTreeMap;

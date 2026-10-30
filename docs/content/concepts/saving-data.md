@@ -52,8 +52,8 @@ key before the next write only write the latest value. Calling `set` every
 frame with unchanged bytes schedules nothing.
 
 `flush` asks for pending changes to be written now, which is useful at a
-checkpoint. It does not wait. Before the game exits, the desktop and libretro
-hosts write everything pending, waiting a few seconds at most.
+checkpoint. It does not wait. Before the game exits, the desktop, Android, and
+libretro hosts write everything pending, waiting a few seconds at most.
 
 ## Failure Is Visible, Not Fatal
 
@@ -78,6 +78,7 @@ cannot overwrite data it never loaded.
 | Desktop (Linux) | `$XDG_DATA_HOME/<storage id>/`, or `~/.local/share/<storage id>/` |
 | Desktop (macOS) | `~/Library/Application Support/<storage id>/` |
 | Desktop (Windows) | `%APPDATA%\<storage id>\` |
+| Android | The app's private internal data directory, `<files dir>/<storage id>/` |
 | libretro | The frontend save directory, or the content directory when the frontend has none |
 | Web | An IndexedDB database named `retro-game-engine/<storage id>` in the page's origin |
 

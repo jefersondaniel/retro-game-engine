@@ -72,12 +72,14 @@ first-class; the action layer is optional.
 `PlayerButton::A/B/C/X/Y/Z` are portable arcade/fighter labels, not promises
 about letters printed on a physical gamepad. Native and browser hosts map
 standard controllers into this vocabulary and preserve player slots rather than
-compacting disconnected devices.
+compacting disconnected devices. On Android, gamepad buttons and the D-pad
+drive player 1.
 
 ## System, Pointer, And Text
 
 `ctx.input.system()` exposes host-level Back and Menu buttons separately from a
-player's Start and Select buttons.
+player's Start and Select buttons. On Android, the system Back and Menu keys
+arrive here; the app does not close on Back unless the game requests quit.
 
 Pointer positions and deltas are in logical game coordinates:
 
@@ -89,6 +91,9 @@ if pointer.primary().is_down() {
     }
 }
 ```
+
+On Android, the first finger down is the pointer: its position follows that
+finger and its primary button is held until the finger lifts.
 
 Letterbox bars and positions outside the canvas have no logical position,
 `is_inside()` is false, and delta is zero. Browser blur/visibility transitions

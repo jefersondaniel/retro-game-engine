@@ -24,4 +24,5 @@ public_docs = true
 wasm = true
 native = false   # Explain why.
 libretro = false # Explain why.
+android = false  # Explain why.
 ```

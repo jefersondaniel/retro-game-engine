@@ -87,7 +87,7 @@ pub fn save_indicator(storage: &Storage) -> &'static str {
 struct Storage
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L115)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L116)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -126,7 +126,7 @@ impl engine::Storage
 
 Whether `key` has a value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L133)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L134)
 
 <a id="api-engine-3a-3aStorage-3a-3aflush"></a>
 
@@ -145,7 +145,7 @@ impl engine::Storage
 Ask the host to write pending changes now, skipping any retry delay
 after a failure. Check `status` to see when they are saved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L186)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L187)
 
 <a id="api-engine-3a-3aStorage-3a-3aget"></a>
 
@@ -163,7 +163,7 @@ impl engine::Storage
 
 The saved bytes for `key`, including values set this session.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L128)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L129)
 
 <a id="api-engine-3a-3aStorage-3a-3ais-5fenabled"></a>
 
@@ -181,7 +181,7 @@ impl engine::Storage
 
 Whether `GameConfig::storage_id` is set, so data can be saved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L202)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L203)
 
 <a id="api-engine-3a-3aStorage-3a-3akeys"></a>
 
@@ -199,7 +199,7 @@ impl engine::Storage
 
 Saved keys in sorted order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L139)
 
 <a id="api-engine-3a-3aStorage-3a-3aremove"></a>
 
@@ -217,7 +217,7 @@ impl engine::Storage
 
 Delete `key`. Removing a missing key is a no-op.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L174)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L175)
 
 <a id="api-engine-3a-3aStorage-3a-3aset"></a>
 
@@ -237,7 +237,7 @@ Store `value` under `key`. Fails if storage is disabled, the key is
 invalid, or a size limit would be exceeded; nothing changes then.
 Setting the same bytes again is a no-op and schedules no write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L146)
 
 <a id="api-engine-3a-3aStorage-3a-3astatus"></a>
 
@@ -255,7 +255,7 @@ impl engine::Storage
 
 Whether changes are saved, still saving, or failed to save.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L191)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L192)
 
 ### Trait implementation inventory
 
@@ -360,7 +360,7 @@ impl<T> core::convert::From<T> for T
 enum StorageStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L78)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -386,7 +386,7 @@ Failed(alloc::string::String)
 The last load or write failed. Data stays in memory and writes are
 retried; the status returns to `Saved` after a successful write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L85)
 
 <a id="api-engine-3a-3aStorageStatus-3a-3aFailed-3a-3afield-3a-3a0"></a>
 
@@ -398,7 +398,7 @@ retried; the status returns to `Saved` after a successful write.
 
 Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L85)
 
 <a id="api-engine-3a-3aStorageStatus-3a-3aSaved"></a>
 
@@ -410,7 +410,7 @@ Saved
 
 All changes are persisted (or there were none).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L80)
 
 <a id="api-engine-3a-3aStorageStatus-3a-3aSaving"></a>
 
@@ -422,7 +422,7 @@ Saving
 
 Changes are waiting to be written or being written.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L82)
 
 ### Trait implementation inventory
 
@@ -549,7 +549,7 @@ impl<T> core::convert::From<T> for T
 enum StorageError
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L90)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -581,7 +581,7 @@ Disabled
 
 `GameConfig::storage_id` is unset.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L92)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L93)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidId"></a>
 
@@ -593,7 +593,7 @@ InvalidId { id: alloc::string::String }
 
 `GameConfig::storage_id` breaks the naming rules; the game fails to start.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L95)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L96)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidId-3a-3afield-3a-3aid"></a>
 
@@ -605,7 +605,7 @@ id: alloc::string::String
 
 The rejected `GameConfig::storage_id` text.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L95)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L96)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidKey"></a>
 
@@ -617,7 +617,7 @@ InvalidKey { key: alloc::string::String }
 
 The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L99)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidKey-3a-3afield-3a-3akey"></a>
 
@@ -629,7 +629,7 @@ key: alloc::string::String
 
 The rejected key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L99)
 
 <a id="api-engine-3a-3aStorageError-3a-3aStorageFull"></a>
 
@@ -641,7 +641,7 @@ StorageFull { key: alloc::string::String, total: usize }
 
 Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
 
 <a id="api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3akey"></a>
 
@@ -653,7 +653,7 @@ key: alloc::string::String
 
 The key whose value was rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
 
 <a id="api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3atotal"></a>
 
@@ -665,7 +665,7 @@ total: usize
 
 Total bytes all values would use if the change were accepted.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
 
 <a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge"></a>
 
@@ -677,7 +677,7 @@ ValueTooLarge { key: alloc::string::String, len: usize }
 
 The value is larger than `MAX_STORAGE_VALUE_BYTES`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L104)
 
 <a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3akey"></a>
 
@@ -689,7 +689,7 @@ key: alloc::string::String
 
 The key whose value was rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L104)
 
 <a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3alen"></a>
 
@@ -701,7 +701,7 @@ len: usize
 
 Size of the rejected value in bytes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L104)
 
 ### Trait implementation inventory
 

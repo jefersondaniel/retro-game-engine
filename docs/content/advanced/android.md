@@ -48,6 +48,8 @@ Useful options:
 | `--release` | debug profile |
 
 Read the host's reports and any panic message with `adb logcat -s engine`.
+[Run a game on Android](/tutorials/run-on-android/) walks through the first
+build step by step.
 
 ## What the host does for you
 

@@ -220,6 +220,9 @@ inside the one frame callback.
 
 ## Continue
 
+To run the same games on a phone, follow
+[Run a game on Android](/tutorials/run-on-android/).
+
 Read [Engine Model](/concepts/engine-model/) next, then
 [Game Lifecycle](/concepts/game-lifecycle/), [FrameContext](/concepts/frame-context/),
 and [Input](/concepts/input/). When you

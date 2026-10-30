@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::task::Poll;
 
 /// Where a game's saved data lives. Return one from `Game::storage()` to
-/// replace the host default (files on desktop and libretro, IndexedDB on web).
+/// replace the host default (files on desktop, Android, and libretro, IndexedDB
+/// on web).
 ///
 /// Backends live on the game thread. Implementations that do slow work (disk,
 /// network) must hand it to a background thread or an async browser API.

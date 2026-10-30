@@ -19,5 +19,8 @@ without moving game policy into the framework or platform shell.
 9. [Host integration](/advanced/host-integration/): separate game source, virtual content roots, host wrappers, and generated artifacts.
 10. [Coverage matrix](/advanced/coverage-matrix/): maintainer-facing evidence for public feature coverage.
 
+[Android app support](/advanced/android/) explains APK packaging, the Android
+lifecycle, touch, and the Back key.
+
 [Libretro platform support](/advanced/libretro/) explains core packaging,
 frontend lifecycle, old OpenGL contexts and ARM build requirements.

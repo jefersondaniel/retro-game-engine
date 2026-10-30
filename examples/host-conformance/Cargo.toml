@@ -29,3 +29,4 @@ public_docs = false # Harness fixture; fixed pixel positions and tone are test c
 wasm = true
 native = true
 libretro = true
+android = true

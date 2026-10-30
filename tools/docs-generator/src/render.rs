@@ -71,6 +71,7 @@ fn render_examples_readme(model: &WorkspaceModel) -> String {
     out.push_str(native_usage());
     out.push_str(wasm_usage());
     out.push_str(libretro_usage());
+    out.push_str(android_usage());
     out
 }
 
@@ -164,6 +165,12 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
             example.package
         ));
     }
+    if example.hosts.android {
+        out.push_str(&format!(
+            "scripts/android/build_apk.sh -p {} --assets examples/assets --run\n",
+            example.package
+        ));
+    }
     if example.hosts.wasm {
         out.push_str(&format!(
             "cargo build --target wasm32-unknown-unknown -p {} --lib\nwasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/{}.wasm\npython3 -m http.server 3000 --bind 0.0.0.0 --directory .\n",
@@ -177,6 +184,9 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
             "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
             example.crate_name
         ));
+    }
+    if example.hosts.android {
+        out.push_str("For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.\n\n");
     }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(
@@ -369,6 +379,26 @@ RetroArch launch commands, Flatpak access, controls and architecture requirement
 "#
 }
 
+fn android_usage() -> &'static str {
+    r#"
+## Android Apps
+
+Package an Android-capable example as a debug-signed APK, then install and
+start it on a device connected with USB debugging:
+
+```bash
+rustup target add armv7-linux-androideabi aarch64-linux-android
+scripts/android/build_apk.sh -p clear-color --assets examples/assets --run
+adb logcat -s engine
+```
+
+The script needs the Android SDK, an NDK, and a Java runtime. The first finger
+acts as the pointer, and Back arrives as `SystemButton::Back`; examples do not
+quit on Back, so leave them with Home. See
+[Android app support](../docs/content/advanced/android.md) for details.
+"#
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,6 +451,8 @@ mod tests {
                 native: true,
                 libretro: true,
                 libretro_reason: None,
+                android: true,
+                android_reason: None,
             },
         }
     }

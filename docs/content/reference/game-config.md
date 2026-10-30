@@ -50,7 +50,7 @@ impl Game for ReferenceGame {
 struct GameConfig
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L49)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L50)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -75,7 +75,7 @@ audio: engine::AudioConfig
 
 Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L53)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L54)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput"></a>
 
@@ -87,7 +87,7 @@ input: engine::InputConfig
 
 Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L54)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L55)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution"></a>
 
@@ -99,7 +99,7 @@ internal_resolution: engine::UVec2
 
 Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L52)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3aprojection"></a>
 
@@ -111,7 +111,7 @@ projection: engine::Projection
 
 How logical content fits physical output; Letterbox is the default. Runtime changes use Renderer::set_logical_viewport.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L53)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3astorage-5fid"></a>
 
@@ -123,7 +123,7 @@ storage_id: engine::StorageId
 
 Identity for saved data; unset disables `ctx.storage` writes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L57)
 
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3atitle"></a>
 
@@ -135,7 +135,7 @@ title: &'static str
 
 Initial host window/title intent; defaults to retro-game-engine. Its static lifetime permits startup configuration without a runtime allocation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L51)
 
 ### Engine trait implementations
 
@@ -161,7 +161,7 @@ Uses the default title, 640×480 logical size, Letterbox projection and default 
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L61)
 
 ### Trait implementation inventory
 

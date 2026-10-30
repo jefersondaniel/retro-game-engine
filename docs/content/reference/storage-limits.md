@@ -31,7 +31,7 @@ pub fn storage_limits() -> (usize, usize, usize) {
 const MAX_STORAGE_KEY_LEN: usize = 64
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L33)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -47,7 +47,7 @@ Longest allowed key, in bytes.
 const MAX_STORAGE_VALUE_BYTES: usize = _
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L35)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -63,7 +63,7 @@ Largest allowed value, in bytes.
 const MAX_STORAGE_TOTAL_BYTES: usize = _
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L37)
 
 Available in the checked configurations: libretro, native, wasm.
 

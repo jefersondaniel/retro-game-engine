@@ -24,3 +24,4 @@ public_docs = false # Format-specific compatibility example; generic docs teach 
 wasm = true
 native = true
 libretro = true
+android = true

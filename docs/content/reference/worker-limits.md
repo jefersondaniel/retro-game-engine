@@ -25,7 +25,7 @@ pub fn worker_limits() -> (usize, usize) {
 const MAX_WORKERS: usize = 8
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L46)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L47)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -43,7 +43,7 @@ of the game's memory, so the limit keeps browser memory predictable.
 const WORKER_MAILBOX_CAPACITY: usize = 64
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L51)
 
 Available in the checked configurations: libretro, native, wasm.
 

@@ -2,7 +2,8 @@
 //!
 //! This module defines the root `Game` contract, frame context, and top-level
 //! configuration values. It should stay free of host-specific types so one game
-//! implementation can compile for native, web (wasm), and libretro.
+//! implementation can compile for native desktop, Android, web (wasm), and
+//! libretro.
 
 use std::time::Duration;
 
