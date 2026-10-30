@@ -40,7 +40,7 @@ engine-gl = { path = "crates/engine-gl" }
 engine-glow = { path = "crates/engine-glow" }
 engine-audio = { path = "crates/engine-audio" }
 fontdue = "0.9"
-glam = { version = "0.30", default-features = false, features = ["std", "scalar-math"] }
+glam = { version = "0.30", default-features = false, features = ["std", "scalar-math", "serde"] }
 glow = "0.17"
 glutin = "0.32"
 glutin-winit = "0.5"
@@ -53,6 +53,8 @@ thiserror = "1.0"
 thunderdome = "0.6"
 winit = "0.30"
 js-sys = "0.3"
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+serde = { version = "1.0", default-features = false, features = ["std"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 

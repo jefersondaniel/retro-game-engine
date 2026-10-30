@@ -42,7 +42,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets. Built-in handles and renderer/audio runtime IDs carry private owner identity, so equal local IDs from independent runtimes never alias.
 - **Host runners compose framework facades through one `engine_core::host::RuntimeBuilder`.** The builder allocates one process-unique owner and lets the host take `Assets`, `Renderer`, and `Audio` exactly once. Ordinary game code receives these facades through `FrameContext` and never constructs them.
 - CPU-only indexed → RGBA conversion (no shader)
-- **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). The implemented native loader uses worker-capable loading and wasm uses an async browser task. Libretro uses a synchronous pump. Heavy parsing stays outside `Game::frame`, subject to the wasm main-task caveat documented below.
+- **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). The implemented native loader uses worker-capable loading and wasm uses an async browser task. Libretro uses a synchronous pump. Heavy parsing stays outside `Game::frame`, subject to the wasm main-task caveat documented below. Game-owned background logic runs in message-passing workers (`ctx.workers`, see *Background Workers*).
 - **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker/load pump; `Assets::prepare` binds completed payloads to their handles and routes image/font/sound payloads to subsystem install queues before handles become `Ready`
 - No hard dependency on macroquad/miniquad
 - **Loading is its own subsystem (`Assets`), separate from `Renderer` and `Audio`.** The game calls `assets.load_audio(path) -> Sound`, `assets.load_image(path) -> Image`, `assets.load_ttf(path) -> Font`, `assets.load_binary(path) -> BinaryAsset`, or `assets.load::<T>(path) -> Handle<T>` for any registered loader. `Renderer` keeps only the synchronous in-memory constructors (`create_image`, `create_indexed_image`, `create_ttf_font`, …); `Audio` keeps only `create_sound`, `play`, `stop`, `set_params`, etc. **Submit-and-forget:** every `load_*` returns a store-backed handle synchronously; bytes / parse / install complete asynchronously. Playback / sprite creation works on a still-loading handle — the voice queues until ready, the sprite renders nothing until the image arrives.
@@ -87,6 +87,11 @@ pub trait Game: Sized + 'static {
         None
     }
 
+    /// Workers and jobs the game can start through `ctx.workers` (see
+    /// *Background Workers*). Every host, including each Web Worker's own
+    /// copy of the game, builds workers from this list.
+    fn workers(_registry: &mut WorkerRegistry) {}
+
     /// Called once after loaders are registered and saved data is loaded,
     /// before the first `frame`.
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self>;
@@ -130,6 +135,7 @@ Inside `frame`, the game:
 - creates / updates / destroys retained renderer and audio runtime objects (sprites, meshes, text, layers, groups) via `ctx.renderer` / `ctx.audio`
 - starts/stops audio via `ctx.audio.play(sound, ...)?` / `stop(handle)` / `set_params(handle, ...)`
 - appends host effects to `ctx.host_effects`
+- sends work to background workers and reads their replies via `ctx.workers` handles
 
 `frame(ctx)` never blocks on I/O or parsing. Loading is enqueued, fulfilled by the host runner's worker/load pump, and settled between frames — handles produced from `load_*` stay pending until they flip to `Ready` asynchronously without the game thread waiting.
 
@@ -166,6 +172,7 @@ pub struct FrameContext<'a> {
     pub renderer:     &'a mut Renderer,
     pub audio:        &'a mut Audio,
     pub storage:      &'a mut Storage,       // saved data, loaded before Game::new
+    pub workers:      &'a mut Workers,       // background workers from Game::workers
     pub host_effects: &'a mut Vec<HostEffect>,
 }
 
@@ -416,7 +423,7 @@ For game authors on implemented hosts, this mechanism is invisible:
 `engine::run!(MyGame)` and the native/wasm host crates handle channel wiring,
 worker/task spawning, and completion drain.
 
-**Where parsing lives.** `Loader::load` runs on the host runner's load worker/pump, not inside `Game::frame`. Native uses worker-capable loading. Wasm fetches asynchronously, then runs decodes on the browser main thread from a time-budgeted queue (about 8 ms per browser task, at least one decode) so a burst of assets spreads over several frames; a single large asset still delays the frame it decodes in, and decodes slower than 50 ms are reported in the console. Libretro drains a bounded synchronous request pump between frames; an individual decode can still delay frame delivery. Prepare steps bind completed pure data and install already-parsed data into engine resources. Installing an image is cheap (pixels are shared, not copied); the GPU upload happens when the texture is first drawn and is paced by a per-frame upload budget (ADR 0020): textures that don't fit are uploaded on a later frame and their draws are skipped until then, like any other not-yet-ready resource.
+**Where parsing lives.** `Loader::load` runs on the host runner's load worker/pump, not inside `Game::frame`. Native uses worker-capable loading. Wasm fetches asynchronously, then decodes built-in PNG/JPEG images in two engine-owned Web Workers (`ImageDecodeJob`, outside the game's worker limit; main thread when Web Workers are unavailable) and runs every other decode on the browser main thread from a time-budgeted queue (about 8 ms per browser task, at least one decode) so a burst of assets spreads over several frames; a single large asset still delays the frame it decodes in, and decodes slower than 50 ms are reported in the console. Libretro drains a bounded synchronous request pump between frames; an individual decode can still delay frame delivery. Prepare steps bind completed pure data and install already-parsed data into engine resources. Installing an image is cheap (pixels are shared, not copied); the GPU upload happens when the texture is first drawn and is paced by a per-frame upload budget (ADR 0020): textures that don't fit are uploaded on a later frame and their draws are skipped until then, like any other not-yet-ready resource.
 
 **Streamed payloads** carry a `Read + Seek` stream so indexed archives (SFF, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) buffer the bytes first.
 
@@ -494,9 +501,70 @@ Game logic that wants a fixed-rate simulation can run its own accumulator inside
 
 ### Threading
 
-The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Native loaders use worker-capable loading and wasm uses a `spawn_local` browser task. Libretro uses a synchronous load pump. Software-mixer audio output is host-runner-shaped: native desktop sets up a `Send`-able output ring shared with the `cpal` callback thread; the callback drains the ring, and `Audio::fill` called from the game thread between frames advances the ring by elapsed frame time rather than by a fixed redraw-sized chunk. The libretro host is push-style: it calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb`. These arrangements are host-runner-internal; `Audio` itself stays single-threaded.
+Decided in [ADR 0022](../adr/0022-threading-and-workers.md). The game thread is single-threaded: `Renderer` and `Audio` are not `Send`/`Sync`-safe across threads, and `Game::frame` is invoked sequentially. Native loaders use worker-capable loading and wasm uses a `spawn_local` browser task. Libretro uses a synchronous load pump. Software-mixer audio output is host-runner-shaped: native desktop sets up a `Send`-able output ring shared with the `cpal` callback thread; the callback drains the ring, and `Audio::fill` called from the game thread between frames advances the ring by elapsed frame time rather than by a fixed redraw-sized chunk. The libretro host is push-style: it calls `Audio::fill` inline in `retro_run` and submits the result via `audio_batch_cb`. These arrangements are host-runner-internal; `Audio` itself stays single-threaded.
 
 Host runner services communicate with the game only through `ctx` fields and the asset handles `Assets` returns. They never call into `Renderer`, `Audio`, or game state from another thread.
+
+### Background Workers
+
+Decided in [ADR 0022](../adr/0022-threading-and-workers.md). A `Worker` is an
+actor: private state, one message at a time, and no shared memory with the
+game. Messages are `WorkerMessage` values (`serde` `Serialize +
+DeserializeOwned + Send + 'static`).
+
+```rust
+pub trait Worker: Sized + 'static {
+    const NAME: &'static str;            // [A-Za-z0-9._-], `engine.` reserved
+    type Start: WorkerMessage;
+    type In: WorkerMessage;
+    type Out: WorkerMessage;
+    fn start(start: Self::Start, out: &mut Outbox<Self::Out>) -> anyhow::Result<Self>;
+    fn receive(&mut self, message: Self::In, out: &mut Outbox<Self::Out>) -> anyhow::Result<()>;
+}
+
+pub trait Job: 'static {                 // stateless one-in, one-out work
+    const NAME: &'static str;
+    type Input: WorkerMessage;
+    type Output: WorkerMessage;
+    fn run(input: Self::Input) -> anyhow::Result<Self::Output>;
+}
+
+fn workers(registry: &mut WorkerRegistry) {      // in impl Game
+    registry.add::<PhysicsServer>();
+    registry.add_job::<MeasureLevel>();
+}
+let mut physics = ctx.workers.spawn::<PhysicsServer>(bodies)?;   // WorkerHandle<_>
+physics.send(Step { dt })?;            // Err(MailboxFull | Failed | Encode); can_send()
+let newest = physics.latest();         // also next_message(), messages(), pending()
+let mut pool = ctx.workers.pool::<MeasureLevel>(2)?;             // JobPool<_>
+let id: JobId = pool.submit(file_bytes)?;
+for (id, result) in pool.finished() { /* Result<Output, String> */ }
+```
+
+- Replies are collected by `Workers::pump`, which hosts call once before each
+  frame, so readable messages are fixed for the whole `Game::frame` and a
+  reply arrives in a later frame than its message. Ordering is FIFO per
+  worker in each direction; arrival frames are not deterministic.
+- `MAX_WORKERS` (8) live workers per game, counting pool members; each has a
+  `WORKER_MAILBOX_CAPACITY` (64) of unhandled messages. Dropping a handle or
+  pool stops its workers after their current message.
+- An error or panic in `start`/`receive` stops the worker with
+  `WorkerStatus::Failed(reason)`; queued messages are dropped. A job's error is
+  its result; jobs queued on a panicked pool worker finish with an error.
+- Workers cannot reach `Renderer`, `Audio`, `Assets`, `Storage`, or the
+  filesystem. Spawning an unregistered type fails with `NotRegistered` on every
+  host.
+- Hosts: native and libretro run one OS thread per worker and move values
+  without encoding (`ThreadExecutor`); exit waits for current messages
+  (libretro up to 30 s, because the frontend may unload the core). Wasm runs
+  each worker in a module Web Worker that instantiates the page's compiled
+  `WebAssembly.Module` and starts the worker by name from `Game::workers`;
+  messages are postcard bytes in transferred `ArrayBuffer`s. When Web Workers
+  cannot start (for example a CSP that blocks them) wasm falls back to the
+  inline executor on the main thread with a console warning.
+  `Workers::inline(registry)` uses that executor for tests and always encodes.
+- Worker-to-worker channels and shared memory (`SharedArrayBuffer`) are out of
+  scope; messages go through the game thread.
 
 ### Host Runner Services (Seams)
 
@@ -551,6 +619,11 @@ porting to a new platform (see *Appendix B*).
 // on the host runner's worker/load pump, and pushes typed `CompletedLoad`s back through
 // `completions`. `Assets::prepare` drains the completions channel between frames.
 
+// Workers: the host runner builds `Workers::new(WorkerRegistry::for_game::<G>()?,
+// executor)` (`engine_core::host::thread_workers::<G>()` on threaded hosts),
+// passes `ctx.workers`, calls `workers.pump()` before each `HostAdapter::frame`,
+// and `workers.shutdown(timeout)` before exit.
+
 // Storage: the host runner builds `engine_core::host::StorageDriver::start(
 // config.storage_id, G::storage().unwrap_or(host_default))`, waits for
 // `poll_load` before `GameAdapter::new`, passes `ctx.storage`, calls
@@ -565,7 +638,7 @@ porting to a new platform (see *Appendix B*).
 // backend texture upload may remain lazy.
 ```
 
-A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `HostAdapter::frame` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. The wasm host follows this retained shared submission-planning sequence while keeping WebGL handles and browser context details host-local; custom host runners should follow the same scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
+A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `Workers::pump` → `HostAdapter::frame` → saved-data `StorageDriver::pump` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. The wasm host follows this retained shared submission-planning sequence while keeping WebGL handles and browser context details host-local; custom host runners should follow the same scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
@@ -924,7 +997,7 @@ In order:
 3. **CPU indexed → RGBA** — reliable performance on old tiled GPUs (no shader texture lookups).
 4. **Singleton output `Viewport`** — owned by `Renderer` and mutable only through the logical-viewport API. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
 5. **Deterministic ordering** — `(layer.priority, item.z, insertion_order)` triples define draw order. No implicit reordering.
-6. **Single-threaded + libretro friendly** — no thread surprises.
+6. **Single-threaded + libretro friendly** — no thread surprises; background work runs in message-passing workers that share no state with the game.
 7. **Readable game-facing APIs** — examples and public constructors prefer named math/domain types (`Vec2`, `UVec2`, `Color`, `AtlasRegionRect`), direct intent methods, clear defaults, and builder-style initialization over anonymous tuples, repeated mutable field assignment, or generic transform calls for common concepts.
 8. **Clean extension points** — Game-specific features (parallax DSLs, tiled backgrounds, mesh skew, dynamic palettes, .snd archives) are easy to add on top without polluting the core. New file formats are game/helper-facing startup extensions via `Game::loaders()` (or `Assets::register_loader<L>` for custom host runners). New audio targets are host-runner-facing extensions via custom `AudioBackend` impls, leaving game code untouched.
 
@@ -1809,6 +1882,7 @@ pub trait Game: Sized + 'static {
     fn config()  -> GameConfig                         { GameConfig::default() }
     fn loaders() -> Vec<BoxedLoader>                   { Vec::new() }
     fn storage() -> Option<Box<dyn StorageBackend>>    { None }
+    fn workers(_registry: &mut WorkerRegistry)         {}
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self>;
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()>;
     fn on_graphics_reset(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
@@ -3529,12 +3603,14 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     while !storage_driver.poll_load(&mut storage) {
         platform_wait_briefly();
     }
+    // Workers from Game::workers (ADR 0022); one OS thread each here.
+    let mut workers = engine_core::host::thread_workers::<G>()?;
     let mut host_effects = Vec::new();
     let mut adapter = GameAdapter::<G>::new(&mut FrameContext {
         frame: 0, dt: std::time::Duration::ZERO, input: &input,
         render_stats: RenderStats::default(), assets: &mut assets,
         renderer: &mut renderer, audio: &mut audio, storage: &mut storage,
-        host_effects: &mut host_effects,
+        workers: &mut workers, host_effects: &mut host_effects,
     })?;
     // Game construction may enqueue requests. Start workers only after it
     // succeeds; partial pump startup must cancel/join without consuming work.
@@ -3568,13 +3644,17 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
                 adapter.on_graphics_reset(&mut FrameContext {
                     frame, dt, input: &input, render_stats, assets: &mut assets,
                     renderer: &mut renderer, audio: &mut audio,
-                    storage: &mut storage, host_effects: &mut host_effects,
+                    storage: &mut storage, workers: &mut workers,
+                    host_effects: &mut host_effects,
                 })?;
             }
+            // Replies arrive between frames, never during one.
+            workers.pump();
             adapter.frame(&mut FrameContext {
                 frame, dt, input: &input, render_stats, assets: &mut assets,
                 renderer: &mut renderer, audio: &mut audio,
-                storage: &mut storage, host_effects: &mut host_effects,
+                storage: &mut storage, workers: &mut workers,
+                host_effects: &mut host_effects,
             })?;
             storage_driver.pump(&mut storage, dt);
             platform_pump_audio(&mut audio, dt)?;
@@ -3586,6 +3666,10 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
             frame += 1;
         }
     })();
+    // Let workers finish their current message, then write saved data.
+    if !workers.shutdown(std::time::Duration::from_secs(5)) {
+        eprintln!("a worker was still busy at exit");
+    }
     // Write pending saved data before exit, with a bounded wait.
     if !engine_core::host::finish_storage_blocking(
         &mut storage_driver, &mut storage, std::time::Duration::from_secs(5),

@@ -49,7 +49,7 @@ pub fn game_loaders() -> Vec<BoxedLoader> {
 trait ReadSeek: std::io::Read + std::io::Seek
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L33)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading.rs#L35)
 
 Available in the checked configurations: libretro, native, wasm.
 

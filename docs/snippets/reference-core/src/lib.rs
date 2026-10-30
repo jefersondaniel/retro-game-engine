@@ -7,7 +7,9 @@
 use engine::prelude::*;
 
 mod storage;
+mod workers;
 pub use storage::*;
+pub use workers::*;
 
 // ANCHOR: reference-lifecycle
 pub struct ReferenceGame;

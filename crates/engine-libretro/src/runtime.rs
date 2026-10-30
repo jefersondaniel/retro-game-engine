@@ -3,7 +3,9 @@
 //! The core proxy owns negotiation; this module owns engine state and frame
 //! ordering. GPU objects are optional across loss/reset and never deleted by Drop.
 //! Saved data (ADR 0021) defaults to `FileStorage` in the frontend save
-//! directory; Drop waits briefly for pending writes.
+//! directory; Drop waits briefly for pending writes. Workers (ADR 0022) are OS
+//! threads; Drop waits for them because the frontend may unload the core's
+//! code afterwards, and a thread still running it would crash the frontend.
 use crate::{
     audio::{AudioPump, FPS},
     input::Input,
@@ -12,7 +14,7 @@ use crate::{
 use engine_core::{
     host::{
         finish_storage_blocking, load_storage_blocking, refresh_renderer_backend_caps_for_reset,
-        GameAdapter, HostAdapter, RuntimeBuilder, StorageDriver,
+        thread_workers, GameAdapter, HostAdapter, RuntimeBuilder, StorageDriver,
     },
     *,
 };
@@ -24,6 +26,9 @@ use std::{path::PathBuf, time::Duration};
 pub(crate) const MAX_GEOMETRY: u32 = 2048;
 const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
+/// Long, because returning while a worker thread still runs core code risks
+/// a crash when the frontend unloads the core.
+const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) struct Session<G: Game> {
     adapter: GameAdapter<G>,
     assets: Assets,
@@ -32,6 +37,7 @@ pub(crate) struct Session<G: Game> {
     audio: Audio,
     storage: Storage,
     storage_driver: StorageDriver,
+    workers: Workers,
     audio_pump: AudioPump,
     input_source: Input,
     resolver: InputResolver,
@@ -80,6 +86,7 @@ impl<G: Game> Session<G> {
             load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
             let input = SampledInputs::empty_for_host_config(&input_config);
             let mut effects = Vec::new();
+            let mut workers = thread_workers::<G>()?;
             let adapter = GameAdapter::<G>::new(&mut FrameContext {
                 frame: 0,
                 dt: Duration::ZERO,
@@ -89,8 +96,16 @@ impl<G: Game> Session<G> {
                 renderer: &mut renderer,
                 audio: &mut audio,
                 storage: &mut storage,
+                workers: &mut workers,
                 host_effects: &mut effects,
-            })?;
+            });
+            let adapter = match adapter {
+                Ok(adapter) => adapter,
+                Err(error) => {
+                    shutdown_workers(&mut workers);
+                    return Err(error);
+                }
+            };
             // Construction effects are unsupported; startup uses GameConfig.
             effects.clear();
             Ok(Self {
@@ -101,6 +116,7 @@ impl<G: Game> Session<G> {
                 audio,
                 storage,
                 storage_driver,
+                workers,
                 audio_pump,
                 input_source: Input::new(&input_config),
                 resolver: InputResolver::new(&input_config),
@@ -184,6 +200,7 @@ impl<G: Game> Session<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects: &mut self.effects,
         })?;
         Ok(())
@@ -205,6 +222,7 @@ impl<G: Game> Session<G> {
         self.assets.prepare_audio(&mut self.audio)?;
         self.renderer.prepare()?;
         self.audio.prepare()?;
+        self.workers.pump();
         self.adapter.frame(&mut FrameContext {
             frame: self.frame,
             dt: Duration::from_secs_f64(1.0 / FPS as f64),
@@ -214,6 +232,7 @@ impl<G: Game> Session<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects: &mut self.effects,
         })?;
         self.storage_driver
@@ -299,8 +318,17 @@ pub(crate) fn graphics_from_context(
     }
 }
 
+fn shutdown_workers(workers: &mut Workers) {
+    if !workers.shutdown(WORKER_SHUTDOWN_TIMEOUT) {
+        eprintln!(
+            "libretro: a worker was still busy after {WORKER_SHUTDOWN_TIMEOUT:?}; the frontend may crash if it unloads the core now"
+        );
+    }
+}
+
 impl<G: Game> Drop for Session<G> {
     fn drop(&mut self) {
+        shutdown_workers(&mut self.workers);
         self.flush_storage();
     }
 }

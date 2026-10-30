@@ -987,6 +987,71 @@
       "audience": "game",
       "page": "storage-backend",
       "family": "Storage"
+    },
+    "engine::Worker": {
+      "audience": "game",
+      "page": "worker",
+      "family": "Workers"
+    },
+    "engine::Outbox": {
+      "audience": "game",
+      "page": "worker",
+      "family": "Workers"
+    },
+    "engine::WorkerMessage": {
+      "audience": "game",
+      "page": "worker",
+      "family": "Workers"
+    },
+    "engine::WorkerHandle": {
+      "audience": "game",
+      "page": "worker-handle",
+      "family": "Workers"
+    },
+    "engine::WorkerStatus": {
+      "audience": "game",
+      "page": "worker-handle",
+      "family": "Workers"
+    },
+    "engine::WorkerError": {
+      "audience": "game",
+      "page": "worker-handle",
+      "family": "Workers"
+    },
+    "engine::Workers": {
+      "audience": "game",
+      "page": "workers",
+      "family": "Workers"
+    },
+    "engine::WorkerRegistry": {
+      "audience": "game",
+      "page": "workers",
+      "family": "Workers"
+    },
+    "engine::Job": {
+      "audience": "game",
+      "page": "job-pool",
+      "family": "Workers"
+    },
+    "engine::JobPool": {
+      "audience": "game",
+      "page": "job-pool",
+      "family": "Workers"
+    },
+    "engine::JobId": {
+      "audience": "game",
+      "page": "job-pool",
+      "family": "Workers"
+    },
+    "engine::MAX_WORKERS": {
+      "audience": "game",
+      "page": "worker-limits",
+      "family": "Workers"
+    },
+    "engine::WORKER_MAILBOX_CAPACITY": {
+      "audience": "game",
+      "page": "worker-limits",
+      "family": "Workers"
     }
   },
   "members": {
@@ -2004,6 +2069,16 @@
     "engine::StorageError::StorageFull::field::total": "Total bytes all values would use if the change were accepted.",
     "engine::StorageError::ValueTooLarge::field::key": "The key whose value was rejected.",
     "engine::StorageError::ValueTooLarge::field::len": "Size of the rejected value in bytes.",
-    "engine::StorageStatus::Failed::field::0": "Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead."
+    "engine::StorageStatus::Failed::field::0": "Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead.",
+    "engine::WorkerError::NotRegistered::field::name": "The `Worker::NAME` or `Job::NAME` that was not added in `Game::workers`.",
+    "engine::WorkerError::InvalidRegistration::field::0": "What was wrong with the registration, for example the conflicting name.",
+    "engine::WorkerError::MailboxFull::field::name": "The worker whose mailbox is full.",
+    "engine::WorkerError::Failed::field::name": "The worker that stopped.",
+    "engine::WorkerError::Failed::field::reason": "Why it stopped: the error or panic message from `start` or `receive`.",
+    "engine::WorkerError::Encode::field::name": "The worker the message was for.",
+    "engine::WorkerError::Encode::field::reason": "The encoder error, for example a type whose serde form cannot be encoded.",
+    "engine::WorkerError::SpawnFailed::field::name": "The worker that could not be created.",
+    "engine::WorkerError::SpawnFailed::field::reason": "The host error, for example a thread that could not be spawned.",
+    "engine::WorkerStatus::Failed::field::0": "The error or panic message that stopped the worker, suitable for logs; show players a game-specific message instead."
   }
 }

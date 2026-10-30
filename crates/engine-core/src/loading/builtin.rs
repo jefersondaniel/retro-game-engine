@@ -71,6 +71,12 @@ fn decode_selected(request: &LoadRequest, bytes: Vec<u8>, deps: &LoadDeps) -> Re
 }
 
 pub fn decode_image_data(path: &str, bytes: &[u8]) -> Result<ImageData> {
+    let (width, height, pixels) = decode_rgba8(path, bytes)?;
+    ImageData::rgba8(width, height, pixels)
+}
+
+/// PNG or JPEG bytes to `(width, height, RGBA8 pixels)`, chosen by extension.
+pub(crate) fn decode_rgba8(path: &str, bytes: &[u8]) -> Result<(u32, u32, Vec<u8>)> {
     let extension = path
         .rsplit('.')
         .next()
@@ -88,7 +94,7 @@ pub fn decode_image_data(path: &str, bytes: &[u8]) -> Result<ImageData> {
         .map_err(|error| anyhow::anyhow!("failed to decode {label} {path:?}: {error}"))?
         .to_rgba8();
     let (width, height) = image.dimensions();
-    ImageData::rgba8(width, height, image.into_raw())
+    Ok((width, height, image.into_raw()))
 }
 
 pub fn decode_sound_data(path: &str, bytes: Vec<u8>) -> Result<SoundData> {

@@ -39,8 +39,9 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
    order of risk to real games:
    - ~~Texture upload budgeting~~: done ([ADR 0020](adr/0020-per-frame-texture-upload-budget.md));
    - ~~Wasm WebGL context loss and restore~~: done;
-   - ~~Wasm decode stalls~~: bursts are budgeted; off-main-thread decoding
-     for single large assets stays in the backlog;
+   - ~~Wasm decode stalls~~: bursts are budgeted and built-in images decode
+     in Web Workers ([ADR 0022](adr/0022-threading-and-workers.md)); other
+     large single assets stay in the backlog;
    - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and
@@ -54,10 +55,11 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
      host-author reference.
 
 Before the first public launch, also finish the backlog entries marked
-`Open (v1)`: Sound Playback Completion, Wasm Off-Main-Thread Decoding,
-User-Rebindable Input (saved through `ctx.storage`), and removing the deprecated
-handle `id()` methods. Persistent game storage is done
-([ADR 0021](adr/0021-persistent-game-storage.md)).
+`Open (v1)`: Sound Playback Completion, User-Rebindable Input (saved through
+`ctx.storage`), and removing the deprecated handle `id()` methods. Persistent
+game storage ([ADR 0021](adr/0021-persistent-game-storage.md)) and background
+workers with off-main-thread image decoding
+([ADR 0022](adr/0022-threading-and-workers.md)) are done.
 
 Everything else in the backlog is deferred and not a prerequisite for the
 items above.

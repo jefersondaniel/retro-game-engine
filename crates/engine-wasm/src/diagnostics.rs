@@ -184,6 +184,13 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn workers_run_inline(&self, reason: &str) {
+        self.warn(
+            DiagnosticKey::Workers,
+            format!("engine workers run on the main thread because Web Workers are unavailable: {reason}"),
+        );
+    }
+
     pub(crate) fn shell_init_failed(message: &str) {
         write_to_console(ConsoleWrite {
             level: ConsoleLevel::Error,
@@ -242,6 +249,7 @@ enum DiagnosticKey {
     AssetFetch,
     AssetDecode,
     AssetCompletion,
+    Workers,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

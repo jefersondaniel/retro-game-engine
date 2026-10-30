@@ -17,6 +17,7 @@ use crate::{
 
 mod builtin;
 mod defaults;
+mod off_thread;
 mod path;
 mod registry;
 
@@ -24,6 +25,7 @@ pub use builtin::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
     decode_sound_data,
 };
+pub use off_thread::{DecodedImage, ImageDecodeJob};
 pub(crate) use path::{normalize_root_path, resolve_asset_path};
 pub use path::{AssetPath, InvalidAssetPath};
 pub use registry::{

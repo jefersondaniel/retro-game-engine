@@ -71,6 +71,13 @@ poll `poll_load` until it returns `true` before constructing the game, pass the
 `finish_storage_blocking` on exit where blocking is acceptable. See
 [Saving data](/concepts/saving-data/) for the behavior games rely on.
 
+Workers go through `Workers::new(registry, executor)`, with the registry from
+`WorkerRegistry::for_game::<G>()` and a `WorkerExecutor` that runs workers where
+the host can: `engine_core::host::thread_workers::<G>()` builds one with an OS
+thread per worker. Pass it as `ctx.workers`, call `pump` once before every
+frame so replies arrive between frames, and call `shutdown` before exit. See
+[Background work](/concepts/background-work/).
+
 The game-facing `HostAdapter` seam is internal. A custom host is framework
 integration work, not a trait ordinary games implement. Keep the public `Game`
 contract unchanged while adapting the environment around it.

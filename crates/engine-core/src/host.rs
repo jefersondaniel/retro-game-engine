@@ -12,6 +12,8 @@ use crate::{
 };
 
 #[doc(hidden)]
+pub use crate::loading::{DecodedImage, ImageDecodeJob};
+#[doc(hidden)]
 pub use crate::renderer::RendererOutputContext;
 #[doc(hidden)]
 pub use crate::storage::StorageDriver;
@@ -19,8 +21,26 @@ pub use crate::storage::StorageDriver;
 #[doc(hidden)]
 pub use crate::storage::{finish_storage_blocking, load_storage_blocking};
 
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub use crate::worker::ThreadExecutor;
+#[doc(hidden)]
+pub use crate::worker::{
+    InlineExecutor, LinkEvent, Payload, PayloadKind, WorkerExecutor, WorkerInstance, WorkerLink,
+};
+
 #[doc(hidden)]
 pub mod controller;
+
+/// `ctx.workers` on hosts with OS threads (native desktop and libretro):
+/// `Game::workers` validated, one thread per worker.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub fn thread_workers<G: Game>() -> Result<crate::Workers> {
+    let registry = crate::WorkerRegistry::for_game::<G>()?;
+    let executor = ThreadExecutor::new(std::sync::Arc::clone(&registry));
+    Ok(crate::Workers::new(registry, Box::new(executor)))
+}
 
 /// One-shot host composition for the three runtime facades.
 ///

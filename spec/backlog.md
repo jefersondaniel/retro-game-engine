@@ -93,11 +93,11 @@ these come next.
 
 ### Wasm Off-Main-Thread Decoding
 
-- Status: Open (v1)
-- Source: plan [`0015`](archive/plans/0015-custom-loaders-and-kenney-atlas-example.md), `crates/engine-wasm/src/loader/decode_queue.rs`
-- Deferred because: wasm decodes (built-in formats and custom `Loader::load`) run on the browser main thread from a time-budgeted queue. Bursts no longer stack into one long stall, but one large asset still blocks the frame it decodes in.
-- Revisit when: Games load single assets that decode in more than a frame (the console warns above 50 ms), or large custom loaders become common.
-- Notes: A Web Worker would need its own wasm instance, packaging in every example shell and the gallery build, and messaging for `LoadDeps` dependency requests. Browser-native image decoding (`createImageBitmap`) loses exact pixels through premultiplied alpha. Loader payloads must stay pure Rust data, with no JS handles in `Assets`.
+- Status: Open
+- Source: plan [`0015`](archive/plans/0015-custom-loaders-and-kenney-atlas-example.md), [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-wasm/src/loader/`
+- Deferred because: built-in PNG/JPEG images decode in Web Workers (`ImageDecodeJob`), but TTF fonts, WAV sounds, and custom `Loader::load` still run on the browser main thread from a time-budgeted queue, so one large asset of those kinds still blocks the frame it decodes in.
+- Revisit when: Games load single non-image assets that decode in more than a frame (the console warns above 50 ms), or large custom loaders become common.
+- Notes: Custom loader outputs are arbitrary Rust types that cannot cross into another wasm memory; moving them would need a serde bound on opt-in loaders and messaging for `LoadDeps` dependency requests, which reserve handles on the game thread. Games can already load bytes with `load_binary` and process them in a `JobPool`. Browser-native image decoding (`createImageBitmap`) loses exact pixels through premultiplied alpha.
 
 ### Remove Deprecated Handle `id()` Methods
 
@@ -244,6 +244,7 @@ these come next.
 - **Docs site and example metadata generator:** Zola site, generated example metadata, wasm gallery, learning paths, and game-facing reference, in PR #1 (plans `0031`, `0035`).
 - **Texture upload budgeting:** per-frame byte budget with deferred draws on all three hosts, replacing the wasm-only glyph cap and pacing reset rebuilds (ADR 0020, branch `chore/refactor`). Geometry budgets remain open.
 - **Wasm WebGL context loss and restore:** real `webglcontextlost` / `webglcontextrestored` handling with no WebGL calls while lost, GPU object rebuild, and `on_graphics_reset` on restore; verified in headless Chrome with `WEBGL_lose_context` (branch `chore/refactor`).
+- **Background workers:** `ctx.workers` actors and `JobPool`s on OS threads (native, libretro) and Web Workers (wasm), with an inline fallback and test executor; built-in images decode off the browser main thread (ADR 0022, branch `chore/refactor`).
 - **Persistent game storage:** `ctx.storage` key-value store with pluggable `StorageBackend`s and host defaults (files on desktop and libretro, IndexedDB on web) (ADR 0021, branch `chore/refactor`). Unblocks User-Rebindable Input.
 - **Wasm decode bursts:** decodes run from a time-budgeted main-thread queue so bursts spread over frames, with slow-decode warnings (branch `chore/refactor`). Off-main-thread decoding remains open.
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

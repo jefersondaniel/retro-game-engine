@@ -20,6 +20,7 @@ obtain from it.
 | `renderer: &mut Renderer` | Create, mutate, query, and destroy retained graphics resources |
 | `audio: &mut Audio` | Create groups and control sound playback directly |
 | `storage: &mut Storage` | Read and write saved data that persists between sessions |
+| `workers: &mut Workers` | Start background workers and job pools registered in `Game::workers` |
 | `host_effects: &mut Vec<HostEffect>` | Request actions from the active host runner |
 
 ## A Useful Frame Order
