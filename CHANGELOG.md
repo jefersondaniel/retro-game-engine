@@ -2,12 +2,6 @@
 
 ## 0.1.0 (2026-10-30)
 
-
-### ⚠ BREAKING CHANGES
-
-* **workflow:** spec/plans/ and spec/constitution.md no longer exist. New decisions go in spec/adr/ (see spec/adr/README.md); old plans are under spec/archive/plans/.
-* **libretro:** engine-mobile and standalone Android/iOS launch support are removed. Example metadata and API reference extraction now cover native, wasm and libretro only.
-
 ### Features
 
 * **android:** run apps full screen in sticky immersive mode ([bd567da](https://github.com/jefersondaniel/retro-game-engine/commit/bd567da74eae48eaabb276c0326459b12d7fc94a))
