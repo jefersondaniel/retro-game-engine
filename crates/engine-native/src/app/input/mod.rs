@@ -1,4 +1,4 @@
-//! Native input sampling facade for desktop and Android.
+//! Native input sampling facade for desktop, Android, and iOS.
 //!
 //! Winit keyboard/pointer/touch events and host controllers (gilrs on
 //! desktop, gamepad key events on Android) update

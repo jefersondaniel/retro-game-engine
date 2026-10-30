@@ -2,7 +2,7 @@
 
 `retro-game-engine` is a portable 2D Rust game framework with one shared
 `Game` implementation per project and host runners for native desktop, Android
-apps, web (wasm), and libretro.
+apps, iOS apps, web (wasm), and libretro.
 
 ## Desktop Quick Start
 
@@ -42,6 +42,20 @@ adb logcat -s engine
 The script needs the Android SDK, an NDK (found through `ANDROID_NDK_HOME` or
 `~/Android/Sdk/ndk`), a Java runtime, and `zip`. See
 [`docs/content/tutorials/run-on-android.md`](docs/content/tutorials/run-on-android.md).
+
+## iOS Quick Start
+
+On a Mac with Xcode, iOS apps reuse the native host too. Build an example as
+an app and run it in the iOS Simulator:
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+scripts/ios/build_app.sh -p bouncing-sprite --assets examples/assets --run
+```
+
+Apps target iOS 15 and newer. Physical devices need a signing identity and a
+provisioning profile; see
+[`docs/content/advanced/ios.md`](docs/content/advanced/ios.md).
 
 ## Desktop Verification
 

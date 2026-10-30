@@ -82,3 +82,16 @@ The script needs the Android SDK, an NDK, and a Java runtime. The first finger
 acts as the pointer, and Back arrives as `SystemButton::Back`; examples do not
 quit on Back, so leave them with Home. See
 [Android app support](../docs/content/advanced/android.md) for details.
+
+## iOS Apps
+
+On a Mac with Xcode, build an iOS-capable example as an app bundle, then
+install and launch it in the iOS Simulator:
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
+```
+
+The first finger acts as the pointer. Physical devices need signing; see
+[iOS app support](../docs/content/advanced/ios.md) for details.

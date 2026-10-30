@@ -39,6 +39,7 @@ Runtime diagnostics are reported in the developer console.
 cargo run -p text-hud --features native
 cargo build -p text-hud --features libretro --lib
 scripts/android/build_apk.sh -p text-hud --assets examples/assets --run
+scripts/ios/build_app.sh -p text-hud --assets examples/assets --run
 cargo build --target wasm32-unknown-unknown -p text-hud --lib
 wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/text_hud.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
@@ -49,6 +50,8 @@ For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspac
 For libretro, load `target/debug/libtext_hud.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.
+
+For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](/advanced/ios/) for physical devices, touch, and console output.
 
 ## Troubleshooting
 

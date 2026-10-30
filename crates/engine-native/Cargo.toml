@@ -17,8 +17,7 @@ clear-color = { path = "../../examples/clear-color" }
 mesh-basics = { path = "../../examples/mesh-basics" }
 platform-scene = { path = "../../examples/platform-scene" }
 
-# Desktop, Android, and iOS share the winit/glow/cpal runtime (ADR 0024,
-# ADR 0027).
+# Desktop, Android, and iOS share the winit/glow/cpal runtime (ADR 0027).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 cpal = "0.18.1"
 engine-gl.workspace = true

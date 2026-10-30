@@ -97,6 +97,9 @@ For Android, follow [Run a game on Android](/tutorials/run-on-android/) and
 [Android app support](/advanced/android/). The APK's `assets/` directory is the
 content root, and the activity owns the screen, touch, and audio.
 
+For iOS, follow [iOS app support](/advanced/ios/). The app bundle is the
+content root, and UIKit owns the screen, touch, and audio.
+
 For the implemented libretro host, follow [Create a libretro core](/tutorials/create-a-libretro-core/)
 and [Libretro platform support](/advanced/libretro/). Its `.rge` marker selects
 the filesystem content root while RetroArch owns presentation and devices.

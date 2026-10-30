@@ -1,4 +1,4 @@
-//! Driver execution shared by the native (desktop and Android) and libretro
+//! Driver execution shared by the native (desktop, Android, and iOS) and libretro
 //! OpenGL-family hosts.
 //!
 //! `GlowRenderer` owns GPU names, upload/residency bookkeeping and retained

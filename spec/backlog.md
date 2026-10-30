@@ -174,7 +174,7 @@ these come next.
   - Native: a content-root override (CLI or environment).
   - Wasm: a base-URL option for subpath deployments.
   - Libretro: game-declared content extensions.
-  - Archives as a source add a dependency (ADR 0025).
+  - Archives as a source add a dependency (ADR 0028).
   - Loaders still never touch files. Needs an ADR extending 0008.
 
 ### Asset Path Resolution and Metadata Queries
@@ -394,10 +394,10 @@ these come next.
 ### Runtime Device Evidence
 
 - Status: Open
-- Source: [ADR 0024](adr/0024-android-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
-- Deferred because: All four hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures.
+- Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0027](adr/0027-ios-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
+- Deferred because: All five hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures. iOS proof is Simulator runs (iOS 26.4) of all 13 examples; see iOS App Host Follow-ups.
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
-- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices). Keep compile checks, harness captures, and device evidence clearly separated in reports.
+- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), and iOS runs on a physical device. Keep compile checks, harness captures, and device evidence clearly separated in reports.
 
 ### Android App Host Follow-ups
 
@@ -413,6 +413,21 @@ these come next.
   - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; a `SetFullscreen` host effect (see Window and Display Host Effects) would cover both.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
   - Evidence: no CI device or emulator run yet; CI only compiles the Android targets. When testing by hand, launch with the screen on: the test device's system force-stopped apps (`am_kill ... stop`) started while it was turning the screen off.
+
+### iOS App Host Follow-ups
+
+- Status: Open
+- Source: [ADR 0027](adr/0027-ios-app-host.md), `crates/engine-native/src/app/gl/context_ios.rs`, `crates/engine-native/src/app/input/controller_none.rs`, `scripts/ios/build_app.sh`
+- Deferred because: The first iOS slice runs games as app bundles in the Simulator with one touch pointer and no controllers. That covers the examples there, not a physical device or a store release.
+- Revisit when: Testing on a device (first target: an iPhone 8 on iOS 16), a game needs controllers or multi-touch on iOS, or a game ships to the App Store.
+- Notes:
+  - Evidence: every example ran in the iOS 26.4 Simulator (iPhone 17) on an M1 Mac, including background and return. No physical device run yet, and touch was not exercised (the Simulator has no scripted tap). CI only compiles and links.
+  - Device signing: `build_app.sh --device` embeds `IOS_PROVISIONING_PROFILE` and signs with its entitlements; untested on a device. `devicectl` installs only on iOS 17+, so an iPhone 8 needs Xcode's Devices window or another installer.
+  - Controllers: read `GameController.framework` (`GCController`) into the portable controller snapshot.
+  - Logging: host reports go to stderr, which only the Simulator console or an attached Xcode shows. A device log sink (`os_log`) would make them visible in Console.app.
+  - Saved data on suspend: iOS may kill a background app without notice, so pending storage writes should flush when the app leaves the foreground. Android has the same gap.
+  - GL deprecation: Apple may remove OpenGL ES in a future iOS; a Metal backend would need its own ADR.
+  - Packaging: icons, launch storyboard, App Store builds, and iPad multitasking.
 
 ### Additional Libretro Frontends and Transports
 
@@ -459,7 +474,7 @@ these come next.
 - Source: [ADR 0004](adr/0004-error-handling.md), `crates/engine-core/src/effects.rs`
 - Deferred because: `HostEffect::ReportError` is the only portable output, libretro shows every report on screen, and `eprintln!` from game code is lost on web.
 - Revisit when: Games need to log content warnings or diagnostics on every host.
-- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0025 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
+- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0028 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
 
 ### Window and Display Host Effects
 

@@ -22,5 +22,8 @@ without moving game policy into the framework or platform shell.
 [Android app support](/advanced/android/) explains APK packaging, the Android
 lifecycle, touch, and the Back key.
 
+[iOS app support](/advanced/ios/) explains app bundles, the Simulator, device
+signing, and the iOS lifecycle.
+
 [Libretro platform support](/advanced/libretro/) explains core packaging,
 frontend lifecycle, old OpenGL contexts and ARM build requirements.

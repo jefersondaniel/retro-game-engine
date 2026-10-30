@@ -52,7 +52,7 @@ macro_rules! run {
 }
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine/src/lib.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine/src/lib.rs#L24)
 
 Available in the checked configurations: libretro, native, wasm.
 

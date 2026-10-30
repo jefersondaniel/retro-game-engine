@@ -47,7 +47,7 @@ and sends results back. Messages are plain `serde` types: derive
 
 This is what lets one worker run on every host. In the browser, each worker is
 a Web Worker with its own copy of the game and its own memory, so messages are
-encoded to bytes and copied across. On desktop, Android, and libretro, workers
+encoded to bytes and copied across. On desktop, Android, iOS, and libretro, workers
 are OS threads and messages move without encoding.
 
 ## When Replies Arrive
@@ -75,7 +75,7 @@ every host, so a missing registration fails on desktop too.
 
 A worker that returns an error or panics stops with `WorkerStatus::Failed` and
 a reason; the game keeps running and can spawn it again. `receive` should
-return in bounded time: desktop, Android, and libretro wait for the current message
+return in bounded time: desktop, Android, iOS, and libretro wait for the current message
 when the game exits, and libretro must, because the frontend may unload the
 core's code next.
 

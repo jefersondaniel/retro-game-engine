@@ -1,5 +1,5 @@
 //! Native app host runner for the portable `Game` contract: desktop
-//! (Windows/macOS/Linux), Android (ADR 0024), and iOS (ADR 0027).
+//! (Windows/macOS/Linux), Android, and iOS (ADR 0027).
 //!
 //! All three share one winit/glow/cpal runtime in `app`. Platform differences
 //! (Android activity entry, APK and app-bundle asset reads, app-private

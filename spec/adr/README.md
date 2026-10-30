@@ -63,6 +63,8 @@ that hold the full history.
 | [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |
 | [0022](0022-threading-and-workers.md) | Single-threaded game thread with message-passing workers | Accepted |
 | [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Superseded by 0025 |
-| [0024](0024-android-app-host.md) | One `Game` implementation also runs as an Android app | Accepted |
-| [0025](0025-external-dependencies.md) | External dependency set and policy (Android host) | Accepted |
+| [0024](0024-android-app-host.md) | One `Game` implementation also runs as an Android app | Superseded by 0027 |
+| [0025](0025-external-dependencies.md) | External dependency set and policy (Android host) | Superseded by 0028 |
 | [0026](0026-gl-family-baseline-with-core-profile.md) | GL-family baseline with a core-profile dialect for macOS | Accepted |
+| [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
+| [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Accepted |

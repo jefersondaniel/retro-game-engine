@@ -1,4 +1,5 @@
-//! Native window and OpenGL context ownership for desktop and Android.
+//! Native window and OpenGL context ownership for desktop and Android, through
+//! glutin. iOS has no glutin backend and uses `context_ios.rs` instead.
 //!
 //! The runtime owns one GL context for one winit window. Surface creation and
 //! resizing stay here so the frame loop can treat the drawable as the

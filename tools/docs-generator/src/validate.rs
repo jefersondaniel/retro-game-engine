@@ -40,6 +40,12 @@ pub fn validate_metadata(root: &Path, model: &WorkspaceModel) -> Result<(), Stri
                 example.manifest_path.display()
             ));
         }
+        if !example.hosts.ios && example.hosts.ios_reason.is_none() {
+            return Err(format!(
+                "{}: ios = false must include a rationale comment",
+                example.manifest_path.display()
+            ));
+        }
 
         let source_dir = root.join(&example.example_dir).join("src");
         let lib_path = source_dir.join("lib.rs");

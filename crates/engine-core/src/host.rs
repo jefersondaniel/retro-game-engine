@@ -32,7 +32,7 @@ pub use crate::worker::{
 #[doc(hidden)]
 pub mod controller;
 
-/// `ctx.workers` on hosts with OS threads (native desktop, Android, and libretro):
+/// `ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):
 /// `Game::workers` validated, one thread per worker.
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]

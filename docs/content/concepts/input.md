@@ -92,8 +92,8 @@ if pointer.primary().is_down() {
 }
 ```
 
-On Android, the first finger down is the pointer: its position follows that
-finger and its primary button is held until the finger lifts.
+On Android and iOS, the first finger down is the pointer: its position
+follows that finger and its primary button is held until the finger lifts.
 
 Letterbox bars and positions outside the canvas have no logical position,
 `is_inside()` is false, and delta is zero. Browser blur/visibility transitions

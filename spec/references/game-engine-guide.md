@@ -5,19 +5,19 @@ The framework's core is game-agnostic. Game-specific concerns (asset formats, co
 
 > **Motivation.** This framework was originally designed to host M.U.G.E.N-style fighting games. Detailed M.U.G.E.N-specific mappings (SFF assets, P1/P2 palette variants, parallax DSL, fighting-game HUDs) live in **Appendix A**, built on the generic primitives in Sections 1–6 and the Section 4 end-to-end example.
 
-**Purpose:** A **portable game framework** so you can write your game logic **once** and compile to multiple platforms: **Libretro (RetroArch), Web (WebAssembly), Native / standalone desktop, and Android apps**.
+**Purpose:** A **portable game framework** so you can write your game logic **once** and compile to multiple platforms: **Libretro (RetroArch), Web (WebAssembly), Native / standalone desktop, and Android and iOS apps**.
 
 **The `Game` trait is the primary way to use this library.**
 
-If your goal is to support **Libretro + Web + Native desktop + Android** (the
+If your goal is to support **Libretro + Web + Native desktop + Android + iOS** (the
 main targets of this project), you implement `Game` and call
-`engine::run!(MyGame)`. Native desktop, Android, wasm and libretro have reference host implementations
-([ADR 0024](../adr/0024-android-app-host.md)). Plan 0036 adds
+`engine::run!(MyGame)`. Native desktop, Android, iOS, wasm and libretro have reference host implementations
+([ADR 0027](../adr/0027-ios-app-host.md)). Plan 0036 adds
 the libretro runtime and shared execution crates; its implementation is under
 review and runtime evidence is recorded separately.
 
 The `Game` trait (`config()`, `loaders()`, `new(ctx)`, `frame(ctx)`, optional `on_graphics_reset(ctx)`) is what enables:
-- Graphics context reset handling (critical for web and libretro; Android keeps its context across pauses)
+- Graphics context reset handling (critical for web and libretro; Android and iOS keep their context across pauses)
 - Host-owned input, audio, and file loading
 - The **same game code** running everywhere without platform-specific branches
 
@@ -125,9 +125,10 @@ engine::run!(MyGame);
 ```
 
 `run!` expands to `fn main()` on native desktop, `android_main` in the game's
-`cdylib` on Android, and `#[wasm_bindgen(start)]` on wasm. The `libretro`
+`cdylib` on Android, and `#[wasm_bindgen(start)]` on wasm. On iOS the same
+`fn main()` is the app executable. The `libretro`
 feature selects a frontend-driven runtime and exports a core from a `cdylib`.
-The same `MyGame` source compiles through all four hosts.
+The same `MyGame` source compiles through all five hosts.
 
 Inside `frame`, the game:
 
@@ -555,7 +556,7 @@ for (id, result) in pool.finished() { /* Result<Output, String> */ }
 - Workers cannot reach `Renderer`, `Audio`, `Assets`, `Storage`, or the
   filesystem. Spawning an unregistered type fails with `NotRegistered` on every
   host.
-- Hosts: native desktop, Android, and libretro run one OS thread per worker and move values
+- Hosts: native desktop, Android, iOS, and libretro run one OS thread per worker and move values
   without encoding (`ThreadExecutor`); exit waits for current messages
   (libretro up to 30 s, because the frontend may unload the core). Wasm runs
   each worker in a module Web Worker that instantiates the page's compiled
@@ -1004,6 +1005,24 @@ The reference host runner:
 - Reads assets through `AAssetManager`, stores `FileStorage` data in the app's internal data directory, and forwards stdout/stderr (host reports, panics) to logcat with tag `engine`.
 - Maps the first finger to the portable pointer, gamepad buttons and D-pad keys to controller slot 0, and the Back and Menu keys to `SystemButton::Back` and `SystemButton::Menu`. Games decide what Back does, for example `HostEffect::RequestQuit` on a title screen.
 - Exits the process when the game stops, because winit allows one event loop per process.
+
+### iOS Integration (Hidden from Game Code)
+
+iOS is the same native runtime running as a UIKit app
+([ADR 0027](../adr/0027-ios-app-host.md)). The desktop `fn main()` that
+`engine::run!` generates is the app executable. `scripts/ios/build_app.sh -p
+my-game --assets <dir>` builds a `.app` bundle for iOS 15+ (no Xcode project),
+copies each asset directory into it so workspace-relative paths resolve
+unchanged, signs it, and with `--run` installs and launches it in the
+Simulator.
+
+The reference host runner:
+- Owns an EAGL OpenGL ES context (ES 3.0, falling back to ES 2.0) and a `CAEAGLLayer` on winit's view, renders into an engine-owned framebuffer, and presents it with `presentRenderbuffer:`. glutin has no iOS backend; the renderer is the same GLES2-baseline one.
+- Runs full screen with the status bar and home indicator hidden.
+- Stops frames, pauses audio (cpal on Core Audio), and finishes GL work when the app leaves the foreground, then re-attaches the layer's storage on return, so GPU resources survive.
+- Reads assets from the app bundle and stores `FileStorage` data under `Library/Application Support` in the app's sandbox. stdout and stderr go to the Simulator or Xcode console.
+- Maps the first finger to the portable pointer. Controllers are not read yet.
+- Drops the runtime (so workers and saves finish) and ends the process when the game stops, because UIKit's main loop never returns to `main`.
 
 ---
 
@@ -2756,7 +2775,7 @@ pub trait AudioBackend: 'static {
 
 ```rust
 /// Software mixer in framework Rust code for callback/push hosts. Native
-/// desktop, Android, and libretro share this behavior through `engine-audio`. Must accept
+/// desktop, Android, iOS, and libretro share this behavior through `engine-audio`. Must accept
 /// `SoundPayload::Pcm`; encoded and streamed support is host-runner-specific.
 pub struct SoftwareMixerBackend { /* … */ }
 impl SoftwareMixerBackend {

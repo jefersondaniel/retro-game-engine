@@ -1,6 +1,6 @@
 # 0025. External dependency set and policy (Android host)
 
-- Status: Accepted
+- Status: Superseded by 0028
 - Date: 2026-10-30
 - Supersedes: [0023](0023-external-dependencies.md)
 

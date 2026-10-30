@@ -40,7 +40,7 @@ retained mutation predictable across hosts.
 
 Background logic the game owns runs in [workers](/concepts/background-work/):
 isolated actors that exchange serde messages with the game thread, as OS
-threads on desktop, Android, and libretro and as Web Workers in the browser.
+threads on desktop, Android, iOS, and libretro and as Web Workers in the browser.
 
 Loader work can run on native worker pools, a browser async task, or a
 synchronous libretro pump. Therefore loader outputs and dependency data carry
@@ -88,7 +88,8 @@ See [Host Contract](/concepts/host-targets/) for stable responsibilities and
 artifact boundaries.
 
 [Android app support](/advanced/android/) covers APK packaging and the
-Android lifecycle.
+Android lifecycle. [iOS app support](/advanced/ios/) covers app bundles,
+signing, and the iOS lifecycle.
 
 [Libretro platform support](/advanced/libretro/) describes its std-host
 requirements and ARM build commands. A portable frontend API does not remove

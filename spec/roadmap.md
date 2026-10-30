@@ -7,7 +7,7 @@ such as `0036` refer to the archive in `archive/plans/`.
 
 ## Current Baseline (2026-10-30)
 
-All four hosts run the same `Game` implementation:
+All five hosts run the same `Game` implementation:
 
 - **Native desktop** (PR #1): window and GL rendering, filesystem loading,
   keyboard and pointer input, `gilrs` controllers, and `cpal` audio output.
@@ -21,6 +21,11 @@ All four hosts run the same `Game` implementation:
   NativeActivity APKs built from the native desktop runtime, with GLES3/GLES2
   rendering, AAudio output, APK assets, touch as the pointer, key-event
   gamepads, and pause/resume that keeps the GL context.
+- **iOS apps** (branch `feat/apple-hosts`, [ADR 0027](adr/0027-ios-app-host.md)):
+  app bundles built from the same runtime, with EAGL GLES3/GLES2 rendering,
+  Core Audio output, bundle assets, touch as the pointer, and
+  background/foreground that keeps the GL context. iOS 15+, so an iPhone 8
+  runs it; verified in the Simulator, not yet on a device.
 
 The framework has retained sprites, atlases, palette variants, textured meshes,
 TTF and bitmap text, blend modes, clipping, color transforms, a logical
@@ -29,8 +34,8 @@ direct-call audio with loop regions and pause/resume. Shared execution lives in
 `engine-gl`, `engine-glow`, and `engine-audio`. The Zola docs site has
 tutorials, concepts, a wasm example gallery, and a game-facing reference.
 
-Plan `0037` cancelled mobile app runners; ADR 0024 reverses that for Android.
-iOS stays out of scope.
+Plan `0037` cancelled mobile app runners; ADR 0024 reverses that for Android
+and ADR 0027 for iOS.
 
 ## Near-Term Order
 
