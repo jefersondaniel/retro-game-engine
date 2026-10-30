@@ -54,3 +54,17 @@ jobs:
       - run: cargo check --target aarch64-apple-ios --workspace --exclude docs-generator
       - run: cargo build --target aarch64-apple-ios -p clear-color --features native --bin clear-color
       - run: scripts/ios/build_app.sh -p clear-color --out target/ios-ci
+
+  windows-tests:
+    # Unit tests and links on real Windows (MSVC). Rendering and audio evidence
+    # comes from the native smoke script, which can also run the Windows build
+    # under Wine on Linux (NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc).
+    runs-on: windows-latest
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test -p engine-core -p engine-audio -p engine-gl -p engine-glow -p engine-native
+      - run: cargo build -p clear-color --features native --bin clear-color
+      - run: cargo build -p clear-color --features libretro --lib
