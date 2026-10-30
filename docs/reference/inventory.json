@@ -5432,8 +5432,8 @@
       "symbol": "engine::FileStorage",
       "kind": "struct",
       "signature": "struct FileStorage",
-      "docs": "Saves each key as a file under `<root>/<storage id>/`, writing atomically\non a background thread. The native and libretro hosts use it by default;\nreturn one from `Game::storage()` to choose a different root.",
-      "source": "crates/engine-core/src/storage/file.rs#L24",
+      "docs": "Saves each key as a file under `<root>/<storage id>/`, writing atomically\non a background thread. The native desktop, Android, and libretro hosts use\nit by default;\nreturn one from `Game::storage()` to choose a different root.",
+      "source": "crates/engine-core/src/storage/file.rs#L25",
       "dependency": false,
       "members": [
         {
@@ -5443,7 +5443,7 @@
           "kind": "trait_function",
           "signature": "fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredEntries>>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/file.rs#L69",
+          "source": "crates/engine-core/src/storage/file.rs#L70",
           "links": {}
         },
         {
@@ -5453,7 +5453,7 @@
           "kind": "trait_function",
           "signature": "fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/file.rs#L90",
+          "source": "crates/engine-core/src/storage/file.rs#L91",
           "links": {}
         },
         {
@@ -5463,7 +5463,7 @@
           "kind": "trait_function",
           "signature": "fn start_load(&mut self, id: &str) -> anyhow::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/file.rs#L62",
+          "source": "crates/engine-core/src/storage/file.rs#L63",
           "links": {}
         },
         {
@@ -5473,7 +5473,7 @@
           "kind": "trait_function",
           "signature": "fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/file.rs#L76",
+          "source": "crates/engine-core/src/storage/file.rs#L77",
           "links": {}
         },
         {
@@ -5483,7 +5483,7 @@
           "kind": "function",
           "signature": "fn new(root: impl core::convert::Into<std::path::PathBuf>) -> Self",
           "docs": "Store data in `<root>/<storage id>/`. The directory is created on the\nfirst write.",
-          "source": "crates/engine-core/src/storage/file.rs#L39",
+          "source": "crates/engine-core/src/storage/file.rs#L40",
           "links": {}
         }
       ],
@@ -5638,7 +5638,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L73",
+      "source": "crates/engine-core/src/game.rs#L74",
       "dependency": false,
       "members": [
         {
@@ -5648,7 +5648,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L78",
+          "source": "crates/engine-core/src/game.rs#L79",
           "links": {}
         },
         {
@@ -5658,7 +5658,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L80",
+          "source": "crates/engine-core/src/game.rs#L81",
           "links": {}
         },
         {
@@ -5668,7 +5668,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L75",
+          "source": "crates/engine-core/src/game.rs#L76",
           "links": {}
         },
         {
@@ -5678,7 +5678,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L74",
+          "source": "crates/engine-core/src/game.rs#L75",
           "links": {}
         },
         {
@@ -5688,7 +5688,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L88",
+          "source": "crates/engine-core/src/game.rs#L89",
           "links": {}
         },
         {
@@ -5698,7 +5698,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L76",
+          "source": "crates/engine-core/src/game.rs#L77",
           "links": {}
         },
         {
@@ -5708,7 +5708,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L77",
+          "source": "crates/engine-core/src/game.rs#L78",
           "links": {}
         },
         {
@@ -5718,7 +5718,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L79",
+          "source": "crates/engine-core/src/game.rs#L80",
           "links": {}
         },
         {
@@ -5728,7 +5728,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L82",
+          "source": "crates/engine-core/src/game.rs#L83",
           "links": {}
         },
         {
@@ -5738,7 +5738,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L84",
+          "source": "crates/engine-core/src/game.rs#L85",
           "links": {}
         }
       ],
@@ -5793,7 +5793,7 @@
       "kind": "trait",
       "signature": "trait Game: core::marker::Sized + 'static",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L18",
+      "source": "crates/engine-core/src/game.rs#L19",
       "dependency": false,
       "members": [
         {
@@ -5803,7 +5803,7 @@
           "kind": "function",
           "signature": "fn config() -> engine::GameConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L19",
+          "source": "crates/engine-core/src/game.rs#L20",
           "links": {}
         },
         {
@@ -5813,7 +5813,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L41",
+          "source": "crates/engine-core/src/game.rs#L42",
           "links": {}
         },
         {
@@ -5823,7 +5823,7 @@
           "kind": "function",
           "signature": "fn loaders() -> alloc::vec::Vec<engine::BoxedLoader>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L23",
+          "source": "crates/engine-core/src/game.rs#L24",
           "links": {}
         },
         {
@@ -5833,7 +5833,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L39",
+          "source": "crates/engine-core/src/game.rs#L40",
           "links": {}
         },
         {
@@ -5843,7 +5843,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L43",
+          "source": "crates/engine-core/src/game.rs#L44",
           "links": {}
         },
         {
@@ -5853,7 +5853,7 @@
           "kind": "function",
           "signature": "fn storage() -> core::option::Option<alloc::boxed::Box<dyn engine::StorageBackend>>",
           "docs": "Where saved data lives. `None` uses the host default: files in the\nuser's data directory on desktop, the frontend save directory on\nlibretro, and IndexedDB in the browser.",
-          "source": "crates/engine-core/src/game.rs#L30",
+          "source": "crates/engine-core/src/game.rs#L31",
           "links": {}
         },
         {
@@ -5863,7 +5863,7 @@
           "kind": "function",
           "signature": "fn workers(_registry: &mut engine::WorkerRegistry)",
           "docs": "Workers and jobs this game can start through `ctx.workers`. Every\nhost builds workers from this list, including a Web Worker that runs\nits own copy of the game, so keep it free of side effects.",
-          "source": "crates/engine-core/src/game.rs#L37",
+          "source": "crates/engine-core/src/game.rs#L38",
           "links": {}
         }
       ],
@@ -5885,7 +5885,7 @@
       "kind": "struct",
       "signature": "struct GameConfig",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L49",
+      "source": "crates/engine-core/src/game.rs#L50",
       "dependency": false,
       "members": [
         {
@@ -5895,7 +5895,7 @@
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L53",
+          "source": "crates/engine-core/src/game.rs#L54",
           "links": {}
         },
         {
@@ -5905,7 +5905,7 @@
           "kind": "field",
           "signature": "input: engine::InputConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L54",
+          "source": "crates/engine-core/src/game.rs#L55",
           "links": {}
         },
         {
@@ -5915,7 +5915,7 @@
           "kind": "field",
           "signature": "internal_resolution: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L51",
+          "source": "crates/engine-core/src/game.rs#L52",
           "links": {}
         },
         {
@@ -5925,7 +5925,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L52",
+          "source": "crates/engine-core/src/game.rs#L53",
           "links": {}
         },
         {
@@ -5935,7 +5935,7 @@
           "kind": "field",
           "signature": "storage_id: engine::StorageId",
           "docs": "Identity for saved data; unset disables `ctx.storage` writes.",
-          "source": "crates/engine-core/src/game.rs#L56",
+          "source": "crates/engine-core/src/game.rs#L57",
           "links": {}
         },
         {
@@ -5945,7 +5945,7 @@
           "kind": "field",
           "signature": "title: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L50",
+          "source": "crates/engine-core/src/game.rs#L51",
           "links": {}
         },
         {
@@ -5955,7 +5955,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L60",
+          "source": "crates/engine-core/src/game.rs#L61",
           "links": {}
         }
       ],
@@ -10171,7 +10171,7 @@
       "kind": "constant",
       "signature": "const MAX_STORAGE_KEY_LEN: usize = 64",
       "docs": "Longest allowed key, in bytes.",
-      "source": "crates/engine-core/src/storage.rs#L32",
+      "source": "crates/engine-core/src/storage.rs#L33",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10190,7 +10190,7 @@
       "kind": "constant",
       "signature": "const MAX_STORAGE_TOTAL_BYTES: usize = _",
       "docs": "Largest total of all values for one game, in bytes.",
-      "source": "crates/engine-core/src/storage.rs#L36",
+      "source": "crates/engine-core/src/storage.rs#L37",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10209,7 +10209,7 @@
       "kind": "constant",
       "signature": "const MAX_STORAGE_VALUE_BYTES: usize = _",
       "docs": "Largest allowed value, in bytes.",
-      "source": "crates/engine-core/src/storage.rs#L34",
+      "source": "crates/engine-core/src/storage.rs#L35",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10228,7 +10228,7 @@
       "kind": "constant",
       "signature": "const MAX_WORKERS: usize = 8",
       "docs": "Most workers one game can run at once, counting every member of every\n`JobPool` and the engine's own workers. Each Web Worker holds its own copy\nof the game's memory, so the limit keeps browser memory predictable.",
-      "source": "crates/engine-core/src/worker.rs#L46",
+      "source": "crates/engine-core/src/worker.rs#L47",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10340,7 +10340,7 @@
       "kind": "struct",
       "signature": "struct MemoryStorage",
       "docs": "Keeps data only while the game runs. Useful for tests, demos, and games\nthat must not write anything to the player's machine.",
-      "source": "crates/engine-core/src/storage/backend.rs#L143",
+      "source": "crates/engine-core/src/storage/backend.rs#L144",
       "dependency": false,
       "members": [
         {
@@ -10350,7 +10350,7 @@
           "kind": "trait_function",
           "signature": "fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredEntries>>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L166",
+          "source": "crates/engine-core/src/storage/backend.rs#L167",
           "links": {}
         },
         {
@@ -10360,7 +10360,7 @@
           "kind": "trait_function",
           "signature": "fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L188",
+          "source": "crates/engine-core/src/storage/backend.rs#L189",
           "links": {}
         },
         {
@@ -10370,7 +10370,7 @@
           "kind": "trait_function",
           "signature": "fn start_load(&mut self, _id: &str) -> anyhow::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L162",
+          "source": "crates/engine-core/src/storage/backend.rs#L163",
           "links": {}
         },
         {
@@ -10380,7 +10380,7 @@
           "kind": "trait_function",
           "signature": "fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L174",
+          "source": "crates/engine-core/src/storage/backend.rs#L175",
           "links": {}
         },
         {
@@ -10390,7 +10390,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "Start with nothing saved.",
-          "source": "crates/engine-core/src/storage/backend.rs#L149",
+          "source": "crates/engine-core/src/storage/backend.rs#L150",
           "links": {}
         },
         {
@@ -10400,7 +10400,7 @@
           "kind": "function",
           "signature": "fn with_entries(entries: impl core::iter::IntoIterator<Item = (alloc::string::String, alloc::vec::Vec<u8>)>) -> Self",
           "docs": "Start with these entries already \"saved\", for tests.",
-          "source": "crates/engine-core/src/storage/backend.rs#L154",
+          "source": "crates/engine-core/src/storage/backend.rs#L155",
           "links": {}
         }
       ],
@@ -11430,7 +11430,7 @@
       "kind": "struct",
       "signature": "struct Outbox<T>",
       "docs": "Where a worker puts the messages it sends back to the game. They are\ndelivered after the current `start` or `receive` call returns.",
-      "source": "crates/engine-core/src/worker.rs#L96",
+      "source": "crates/engine-core/src/worker.rs#L97",
       "dependency": false,
       "members": [
         {
@@ -11440,7 +11440,7 @@
           "kind": "function",
           "signature": "fn send(&mut self, message: T)",
           "docs": "Queue `message` for the game. Messages arrive in the order sent.",
-          "source": "crates/engine-core/src/worker.rs#L108",
+          "source": "crates/engine-core/src/worker.rs#L109",
           "links": {}
         }
       ],
@@ -15987,7 +15987,7 @@
       "kind": "type_alias",
       "signature": "type Result<T> = anyhow::Result<T>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L16",
+      "source": "crates/engine-core/src/game.rs#L17",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -17371,7 +17371,7 @@
       "kind": "struct",
       "signature": "struct Storage",
       "docs": "Saved game data for one game, available as `ctx.storage`.\n\nReads and writes use memory and return immediately. The host writes\nchanges in the background and before the game exits; `flush` asks for that\nto happen now, and `status` reports progress or failure.",
-      "source": "crates/engine-core/src/storage.rs#L115",
+      "source": "crates/engine-core/src/storage.rs#L116",
       "dependency": false,
       "members": [
         {
@@ -17381,7 +17381,7 @@
           "kind": "function",
           "signature": "fn contains_key(&self, key: &str) -> bool",
           "docs": "Whether `key` has a value.",
-          "source": "crates/engine-core/src/storage.rs#L133",
+          "source": "crates/engine-core/src/storage.rs#L134",
           "links": {}
         },
         {
@@ -17391,7 +17391,7 @@
           "kind": "function",
           "signature": "fn flush(&mut self)",
           "docs": "Ask the host to write pending changes now, skipping any retry delay\nafter a failure. Check `status` to see when they are saved.",
-          "source": "crates/engine-core/src/storage.rs#L186",
+          "source": "crates/engine-core/src/storage.rs#L187",
           "links": {}
         },
         {
@@ -17401,7 +17401,7 @@
           "kind": "function",
           "signature": "fn get(&self, key: &str) -> core::option::Option<&[u8]>",
           "docs": "The saved bytes for `key`, including values set this session.",
-          "source": "crates/engine-core/src/storage.rs#L128",
+          "source": "crates/engine-core/src/storage.rs#L129",
           "links": {}
         },
         {
@@ -17411,7 +17411,7 @@
           "kind": "function",
           "signature": "fn is_enabled(&self) -> bool",
           "docs": "Whether `GameConfig::storage_id` is set, so data can be saved.",
-          "source": "crates/engine-core/src/storage.rs#L202",
+          "source": "crates/engine-core/src/storage.rs#L203",
           "links": {}
         },
         {
@@ -17421,7 +17421,7 @@
           "kind": "function",
           "signature": "fn keys(&self) -> impl core::iter::Iterator<Item = &str>",
           "docs": "Saved keys in sorted order.",
-          "source": "crates/engine-core/src/storage.rs#L138",
+          "source": "crates/engine-core/src/storage.rs#L139",
           "links": {}
         },
         {
@@ -17431,7 +17431,7 @@
           "kind": "function",
           "signature": "fn remove(&mut self, key: &str) -> core::result::Result<(), engine::StorageError>",
           "docs": "Delete `key`. Removing a missing key is a no-op.",
-          "source": "crates/engine-core/src/storage.rs#L174",
+          "source": "crates/engine-core/src/storage.rs#L175",
           "links": {}
         },
         {
@@ -17441,7 +17441,7 @@
           "kind": "function",
           "signature": "fn set(&mut self, key: &str, value: impl core::convert::Into<alloc::vec::Vec<u8>>) -> core::result::Result<(), engine::StorageError>",
           "docs": "Store `value` under `key`. Fails if storage is disabled, the key is\ninvalid, or a size limit would be exceeded; nothing changes then.\nSetting the same bytes again is a no-op and schedules no write.",
-          "source": "crates/engine-core/src/storage.rs#L145",
+          "source": "crates/engine-core/src/storage.rs#L146",
           "links": {}
         },
         {
@@ -17451,7 +17451,7 @@
           "kind": "function",
           "signature": "fn status(&self) -> engine::StorageStatus",
           "docs": "Whether changes are saved, still saving, or failed to save.",
-          "source": "crates/engine-core/src/storage.rs#L191",
+          "source": "crates/engine-core/src/storage.rs#L192",
           "links": {}
         }
       ],
@@ -17507,8 +17507,8 @@
       "symbol": "engine::StorageBackend",
       "kind": "trait",
       "signature": "trait StorageBackend",
-      "docs": "Where a game's saved data lives. Return one from `Game::storage()` to\nreplace the host default (files on desktop and libretro, IndexedDB on web).\n\nBackends live on the game thread. Implementations that do slow work (disk,\nnetwork) must hand it to a background thread or an async browser API.",
-      "source": "crates/engine-core/src/storage/backend.rs#L19",
+      "docs": "Where a game's saved data lives. Return one from `Game::storage()` to\nreplace the host default (files on desktop, Android, and libretro, IndexedDB\non web).\n\nBackends live on the game thread. Implementations that do slow work (disk,\nnetwork) must hand it to a background thread or an async browser API.",
+      "source": "crates/engine-core/src/storage/backend.rs#L20",
       "dependency": false,
       "members": [
         {
@@ -17518,7 +17518,7 @@
           "kind": "function",
           "signature": "fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredEntries>>",
           "docs": "Polled until `Ready`; the game is constructed after that. A load error\nleaves the game running with empty storage and a failed status.",
-          "source": "crates/engine-core/src/storage/backend.rs#L25",
+          "source": "crates/engine-core/src/storage/backend.rs#L26",
           "links": {}
         },
         {
@@ -17528,7 +17528,7 @@
           "kind": "function",
           "signature": "fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>",
           "docs": "Polled until `Ready`. On error the engine keeps the changes and retries.",
-          "source": "crates/engine-core/src/storage/backend.rs#L31",
+          "source": "crates/engine-core/src/storage/backend.rs#L32",
           "links": {}
         },
         {
@@ -17538,7 +17538,7 @@
           "kind": "function",
           "signature": "fn start_load(&mut self, id: &str) -> anyhow::Result<()>",
           "docs": "Begin reading everything saved for `id`, a validated `StorageId`.",
-          "source": "crates/engine-core/src/storage/backend.rs#L21",
+          "source": "crates/engine-core/src/storage/backend.rs#L22",
           "links": {}
         },
         {
@@ -17548,7 +17548,7 @@
           "kind": "function",
           "signature": "fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>",
           "docs": "Begin persisting `changes`, in order. At most one write is in flight.",
-          "source": "crates/engine-core/src/storage/backend.rs#L28",
+          "source": "crates/engine-core/src/storage/backend.rs#L29",
           "links": {}
         }
       ],
@@ -17570,7 +17570,7 @@
       "kind": "enum",
       "signature": "enum StorageChange",
       "docs": "One change to persist.",
-      "source": "crates/engine-core/src/storage/backend.rs#L76",
+      "source": "crates/engine-core/src/storage/backend.rs#L77",
       "dependency": false,
       "members": [
         {
@@ -17580,7 +17580,7 @@
           "kind": "variant",
           "signature": "Remove { key: alloc::string::String }",
           "docs": "Delete `key`; deleting a missing key must succeed.",
-          "source": "crates/engine-core/src/storage/backend.rs#L80",
+          "source": "crates/engine-core/src/storage/backend.rs#L81",
           "links": {}
         },
         {
@@ -17590,7 +17590,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L80",
+          "source": "crates/engine-core/src/storage/backend.rs#L81",
           "links": {}
         },
         {
@@ -17600,7 +17600,7 @@
           "kind": "variant",
           "signature": "Set { key: alloc::string::String, value: alloc::sync::Arc<[u8]> }",
           "docs": "Save `value` under `key`, replacing any earlier value.",
-          "source": "crates/engine-core/src/storage/backend.rs#L78",
+          "source": "crates/engine-core/src/storage/backend.rs#L79",
           "links": {}
         },
         {
@@ -17610,7 +17610,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L78",
+          "source": "crates/engine-core/src/storage/backend.rs#L79",
           "links": {}
         },
         {
@@ -17620,7 +17620,7 @@
           "kind": "field",
           "signature": "value: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L78",
+          "source": "crates/engine-core/src/storage/backend.rs#L79",
           "links": {}
         },
         {
@@ -17630,7 +17630,7 @@
           "kind": "function",
           "signature": "fn key(&self) -> &str",
           "docs": "The key this change applies to.",
-          "source": "crates/engine-core/src/storage/backend.rs#L85",
+          "source": "crates/engine-core/src/storage/backend.rs#L86",
           "links": {}
         }
       ],
@@ -17695,7 +17695,7 @@
       "kind": "struct",
       "signature": "struct StorageChanges",
       "docs": "The changes a backend should persist in one write, at most one per key.",
-      "source": "crates/engine-core/src/storage/backend.rs#L94",
+      "source": "crates/engine-core/src/storage/backend.rs#L95",
       "dependency": false,
       "members": [
         {
@@ -17705,7 +17705,7 @@
           "kind": "trait_assoc_type",
           "signature": "type IntoIter = core::slice::iter::Iter<'a, engine::StorageChange>",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L133",
+          "source": "crates/engine-core/src/storage/backend.rs#L134",
           "links": {}
         },
         {
@@ -17715,7 +17715,7 @@
           "kind": "trait_assoc_type",
           "signature": "type Item = &'a engine::StorageChange",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L132",
+          "source": "crates/engine-core/src/storage/backend.rs#L133",
           "links": {}
         },
         {
@@ -17725,7 +17725,7 @@
           "kind": "trait_function",
           "signature": "fn into_iter(self) -> <Self as core::iter::IntoIterator>::IntoIter",
           "docs": "",
-          "source": "crates/engine-core/src/storage/backend.rs#L135",
+          "source": "crates/engine-core/src/storage/backend.rs#L136",
           "links": {}
         },
         {
@@ -17735,7 +17735,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "Whether this write has no changes.",
-          "source": "crates/engine-core/src/storage/backend.rs#L110",
+          "source": "crates/engine-core/src/storage/backend.rs#L111",
           "links": {}
         },
         {
@@ -17745,7 +17745,7 @@
           "kind": "function",
           "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = &engine::StorageChange>",
           "docs": "Changes in key order.",
-          "source": "crates/engine-core/src/storage/backend.rs#L100",
+          "source": "crates/engine-core/src/storage/backend.rs#L101",
           "links": {}
         },
         {
@@ -17755,7 +17755,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "Number of changes in this write.",
-          "source": "crates/engine-core/src/storage/backend.rs#L105",
+          "source": "crates/engine-core/src/storage/backend.rs#L106",
           "links": {}
         }
       ],
@@ -17824,7 +17824,7 @@
       "kind": "enum",
       "signature": "enum StorageError",
       "docs": "Why a storage call or startup was rejected. Rejected calls change nothing.",
-      "source": "crates/engine-core/src/storage.rs#L89",
+      "source": "crates/engine-core/src/storage.rs#L90",
       "dependency": false,
       "members": [
         {
@@ -17834,7 +17834,7 @@
           "kind": "variant",
           "signature": "Disabled",
           "docs": "`GameConfig::storage_id` is unset.",
-          "source": "crates/engine-core/src/storage.rs#L92",
+          "source": "crates/engine-core/src/storage.rs#L93",
           "links": {}
         },
         {
@@ -17844,7 +17844,7 @@
           "kind": "variant",
           "signature": "InvalidId { id: alloc::string::String }",
           "docs": "`GameConfig::storage_id` breaks the naming rules; the game fails to start.",
-          "source": "crates/engine-core/src/storage.rs#L95",
+          "source": "crates/engine-core/src/storage.rs#L96",
           "links": {}
         },
         {
@@ -17854,7 +17854,7 @@
           "kind": "field",
           "signature": "id: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L95",
+          "source": "crates/engine-core/src/storage.rs#L96",
           "links": {}
         },
         {
@@ -17864,7 +17864,7 @@
           "kind": "variant",
           "signature": "InvalidKey { key: alloc::string::String }",
           "docs": "The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`.",
-          "source": "crates/engine-core/src/storage.rs#L98",
+          "source": "crates/engine-core/src/storage.rs#L99",
           "links": {}
         },
         {
@@ -17874,7 +17874,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L98",
+          "source": "crates/engine-core/src/storage.rs#L99",
           "links": {}
         },
         {
@@ -17884,7 +17884,7 @@
           "kind": "variant",
           "signature": "StorageFull { key: alloc::string::String, total: usize }",
           "docs": "Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`.",
-          "source": "crates/engine-core/src/storage.rs#L106",
+          "source": "crates/engine-core/src/storage.rs#L107",
           "links": {}
         },
         {
@@ -17894,7 +17894,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L106",
+          "source": "crates/engine-core/src/storage.rs#L107",
           "links": {}
         },
         {
@@ -17904,7 +17904,7 @@
           "kind": "field",
           "signature": "total: usize",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L106",
+          "source": "crates/engine-core/src/storage.rs#L107",
           "links": {}
         },
         {
@@ -17914,7 +17914,7 @@
           "kind": "variant",
           "signature": "ValueTooLarge { key: alloc::string::String, len: usize }",
           "docs": "The value is larger than `MAX_STORAGE_VALUE_BYTES`.",
-          "source": "crates/engine-core/src/storage.rs#L103",
+          "source": "crates/engine-core/src/storage.rs#L104",
           "links": {}
         },
         {
@@ -17924,7 +17924,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L103",
+          "source": "crates/engine-core/src/storage.rs#L104",
           "links": {}
         },
         {
@@ -17934,7 +17934,7 @@
           "kind": "field",
           "signature": "len: usize",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L103",
+          "source": "crates/engine-core/src/storage.rs#L104",
           "links": {}
         }
       ],
@@ -18013,7 +18013,7 @@
       "kind": "struct",
       "signature": "struct StorageId",
       "docs": "Stable identity that keeps one game's saved data apart from others, set in\n`GameConfig::storage_id`. Choose it once and never change it; a new id\nstarts with empty storage. The default is unset, which disables storage.",
-      "source": "crates/engine-core/src/storage.rs#L43",
+      "source": "crates/engine-core/src/storage.rs#L44",
       "dependency": false,
       "members": [
         {
@@ -18023,7 +18023,7 @@
           "kind": "function",
           "signature": "const fn as_str(self) -> core::option::Option<&'static str>",
           "docs": "The id text, or `None` when unset.",
-          "source": "crates/engine-core/src/storage.rs#L60",
+          "source": "crates/engine-core/src/storage.rs#L61",
           "links": {}
         },
         {
@@ -18033,7 +18033,7 @@
           "kind": "function",
           "signature": "const fn new(id: &'static str) -> Self",
           "docs": "`id` uses letters, digits, `.`, `-`, and `_`, starts with a letter or\ndigit, and is at most 128 bytes, for example `\"com.example.space-dodge\"`.\nIt is validated when the game starts.",
-          "source": "crates/engine-core/src/storage.rs#L49",
+          "source": "crates/engine-core/src/storage.rs#L50",
           "links": {}
         },
         {
@@ -18043,7 +18043,7 @@
           "kind": "function",
           "signature": "const fn unset() -> Self",
           "docs": "No id: storage is disabled and `Storage::set` returns\n`StorageError::Disabled`. This is the `GameConfig` default.",
-          "source": "crates/engine-core/src/storage.rs#L55",
+          "source": "crates/engine-core/src/storage.rs#L56",
           "links": {}
         }
       ],
@@ -18118,7 +18118,7 @@
       "kind": "enum",
       "signature": "enum StorageStatus",
       "docs": "Whether everything set so far has been written by the backend.",
-      "source": "crates/engine-core/src/storage.rs#L77",
+      "source": "crates/engine-core/src/storage.rs#L78",
       "dependency": false,
       "members": [
         {
@@ -18128,7 +18128,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::string::String)",
           "docs": "The last load or write failed. Data stays in memory and writes are\nretried; the status returns to `Saved` after a successful write.",
-          "source": "crates/engine-core/src/storage.rs#L84",
+          "source": "crates/engine-core/src/storage.rs#L85",
           "links": {}
         },
         {
@@ -18138,7 +18138,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L84",
+          "source": "crates/engine-core/src/storage.rs#L85",
           "links": {}
         },
         {
@@ -18148,7 +18148,7 @@
           "kind": "variant",
           "signature": "Saved",
           "docs": "All changes are persisted (or there were none).",
-          "source": "crates/engine-core/src/storage.rs#L79",
+          "source": "crates/engine-core/src/storage.rs#L80",
           "links": {}
         },
         {
@@ -18158,7 +18158,7 @@
           "kind": "variant",
           "signature": "Saving",
           "docs": "Changes are waiting to be written or being written.",
-          "source": "crates/engine-core/src/storage.rs#L81",
+          "source": "crates/engine-core/src/storage.rs#L82",
           "links": {}
         }
       ],
@@ -18225,7 +18225,7 @@
       "kind": "struct",
       "signature": "struct StoredEntries",
       "docs": "Key-value pairs read by a backend at startup.",
-      "source": "crates/engine-core/src/storage/backend.rs#L36",
+      "source": "crates/engine-core/src/storage/backend.rs#L37",
       "dependency": false,
       "members": [
         {
@@ -18235,7 +18235,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "Whether nothing was read.",
-          "source": "crates/engine-core/src/storage/backend.rs#L58",
+          "source": "crates/engine-core/src/storage/backend.rs#L59",
           "links": {}
         },
         {
@@ -18245,7 +18245,7 @@
           "kind": "function",
           "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = (&str, &[u8])>",
           "docs": "Entries in the order they were pushed.",
-          "source": "crates/engine-core/src/storage/backend.rs#L63",
+          "source": "crates/engine-core/src/storage/backend.rs#L64",
           "links": {}
         },
         {
@@ -18255,7 +18255,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "Number of entries read.",
-          "source": "crates/engine-core/src/storage/backend.rs#L53",
+          "source": "crates/engine-core/src/storage/backend.rs#L54",
           "links": {}
         },
         {
@@ -18265,7 +18265,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "An empty set, for a backend with nothing saved yet.",
-          "source": "crates/engine-core/src/storage/backend.rs#L42",
+          "source": "crates/engine-core/src/storage/backend.rs#L43",
           "links": {}
         },
         {
@@ -18275,7 +18275,7 @@
           "kind": "function",
           "signature": "fn push(&mut self, key: impl core::convert::Into<alloc::string::String>, value: impl core::convert::Into<alloc::vec::Vec<u8>>)",
           "docs": "Add one saved entry. Entries with invalid keys or oversized values are\nskipped at install time and reported through `Storage::status`.",
-          "source": "crates/engine-core/src/storage/backend.rs#L48",
+          "source": "crates/engine-core/src/storage/backend.rs#L49",
           "links": {}
         }
       ],
@@ -20382,7 +20382,7 @@
       "kind": "constant",
       "signature": "const WORKER_MAILBOX_CAPACITY: usize = 64",
       "docs": "Most messages that can wait for one worker. `WorkerHandle::send` fails\nwith `WorkerError::MailboxFull` beyond this instead of queueing forever.",
-      "source": "crates/engine-core/src/worker.rs#L50",
+      "source": "crates/engine-core/src/worker.rs#L51",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20401,7 +20401,7 @@
       "kind": "trait",
       "signature": "trait Worker: core::marker::Sized + 'static",
       "docs": "Background logic with its own state, such as a physics server or a file\nprocessor. Register it in `Game::workers` and start it with\n`ctx.workers.spawn::<MyWorker>(start)`.\n\n`start` and `receive` run on the worker, never on the game thread (except\nin the inline fallback). They cannot reach `Renderer`, `Audio`, `Assets`,\n`Storage`, or the filesystem: work only on what the messages carry.\n`receive` must return in bounded time, because hosts wait for the current\nmessage before shutting down.",
-      "source": "crates/engine-core/src/worker.rs#L72",
+      "source": "crates/engine-core/src/worker.rs#L73",
       "dependency": false,
       "members": [
         {
@@ -20411,7 +20411,7 @@
           "kind": "assoc_type",
           "signature": "type In: engine::WorkerMessage",
           "docs": "Messages the game sends to the worker.",
-          "source": "crates/engine-core/src/worker.rs#L80",
+          "source": "crates/engine-core/src/worker.rs#L81",
           "links": {}
         },
         {
@@ -20421,7 +20421,7 @@
           "kind": "assoc_const",
           "signature": "const NAME: &'static str",
           "docs": "Stable name that identifies this worker in every host, including a Web\nWorker that starts it from its own copy of the game. Use letters,\ndigits, `.`, `-`, and `_`; names starting with `engine.` are reserved.",
-          "source": "crates/engine-core/src/worker.rs#L76",
+          "source": "crates/engine-core/src/worker.rs#L77",
           "links": {}
         },
         {
@@ -20431,7 +20431,7 @@
           "kind": "assoc_type",
           "signature": "type Out: engine::WorkerMessage",
           "docs": "Messages the worker sends back.",
-          "source": "crates/engine-core/src/worker.rs#L82",
+          "source": "crates/engine-core/src/worker.rs#L83",
           "links": {}
         },
         {
@@ -20441,7 +20441,7 @@
           "kind": "assoc_type",
           "signature": "type Start: engine::WorkerMessage",
           "docs": "The message that creates the worker.",
-          "source": "crates/engine-core/src/worker.rs#L78",
+          "source": "crates/engine-core/src/worker.rs#L79",
           "links": {}
         },
         {
@@ -20451,7 +20451,7 @@
           "kind": "function",
           "signature": "fn receive(&mut self, message: <Self as engine::Worker>::In, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<()>",
           "docs": "Handle one message, sending any number of replies. An error or panic\nstops the worker with `WorkerStatus::Failed`; queued messages are\ndropped. Spawn it again to restart.",
-          "source": "crates/engine-core/src/worker.rs#L90",
+          "source": "crates/engine-core/src/worker.rs#L91",
           "links": {}
         },
         {
@@ -20461,7 +20461,7 @@
           "kind": "function",
           "signature": "fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<Self>",
           "docs": "Build the worker. An error stops it with `WorkerStatus::Failed`.",
-          "source": "crates/engine-core/src/worker.rs#L85",
+          "source": "crates/engine-core/src/worker.rs#L86",
           "links": {}
         }
       ],
@@ -20483,7 +20483,7 @@
       "kind": "enum",
       "signature": "enum WorkerError",
       "docs": "Why a worker call was rejected. Rejected calls change nothing.",
-      "source": "crates/engine-core/src/worker.rs#L131",
+      "source": "crates/engine-core/src/worker.rs#L132",
       "dependency": false,
       "members": [
         {
@@ -20493,7 +20493,7 @@
           "kind": "variant",
           "signature": "Encode { name: &'static str, reason: alloc::string::String }",
           "docs": "A message could not be encoded for the worker.",
-          "source": "crates/engine-core/src/worker.rs#L151",
+          "source": "crates/engine-core/src/worker.rs#L152",
           "links": {}
         },
         {
@@ -20503,7 +20503,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L151",
+          "source": "crates/engine-core/src/worker.rs#L152",
           "links": {}
         },
         {
@@ -20513,7 +20513,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L151",
+          "source": "crates/engine-core/src/worker.rs#L152",
           "links": {}
         },
         {
@@ -20523,7 +20523,7 @@
           "kind": "variant",
           "signature": "Failed { name: &'static str, reason: alloc::string::String }",
           "docs": "The worker stopped; spawn it again to restart.",
-          "source": "crates/engine-core/src/worker.rs#L148",
+          "source": "crates/engine-core/src/worker.rs#L149",
           "links": {}
         },
         {
@@ -20533,7 +20533,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L148",
+          "source": "crates/engine-core/src/worker.rs#L149",
           "links": {}
         },
         {
@@ -20543,7 +20543,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L148",
+          "source": "crates/engine-core/src/worker.rs#L149",
           "links": {}
         },
         {
@@ -20553,7 +20553,7 @@
           "kind": "variant",
           "signature": "InvalidRegistration(alloc::string::String)",
           "docs": "`Game::workers` added an invalid or conflicting name; startup fails.",
-          "source": "crates/engine-core/src/worker.rs#L137",
+          "source": "crates/engine-core/src/worker.rs#L138",
           "links": {}
         },
         {
@@ -20563,7 +20563,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L137",
+          "source": "crates/engine-core/src/worker.rs#L138",
           "links": {}
         },
         {
@@ -20573,7 +20573,7 @@
           "kind": "variant",
           "signature": "MailboxFull { name: &'static str }",
           "docs": "`WORKER_MAILBOX_CAPACITY` messages are already waiting.",
-          "source": "crates/engine-core/src/worker.rs#L145",
+          "source": "crates/engine-core/src/worker.rs#L146",
           "links": {}
         },
         {
@@ -20583,7 +20583,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L145",
+          "source": "crates/engine-core/src/worker.rs#L146",
           "links": {}
         },
         {
@@ -20593,7 +20593,7 @@
           "kind": "variant",
           "signature": "NotRegistered { name: &'static str }",
           "docs": "The worker type was not added in `Game::workers`.",
-          "source": "crates/engine-core/src/worker.rs#L134",
+          "source": "crates/engine-core/src/worker.rs#L135",
           "links": {}
         },
         {
@@ -20603,7 +20603,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L134",
+          "source": "crates/engine-core/src/worker.rs#L135",
           "links": {}
         },
         {
@@ -20613,7 +20613,7 @@
           "kind": "variant",
           "signature": "SpawnFailed { name: &'static str, reason: alloc::string::String }",
           "docs": "The host could not create the worker.",
-          "source": "crates/engine-core/src/worker.rs#L154",
+          "source": "crates/engine-core/src/worker.rs#L155",
           "links": {}
         },
         {
@@ -20623,7 +20623,7 @@
           "kind": "field",
           "signature": "name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L154",
+          "source": "crates/engine-core/src/worker.rs#L155",
           "links": {}
         },
         {
@@ -20633,7 +20633,7 @@
           "kind": "field",
           "signature": "reason: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L154",
+          "source": "crates/engine-core/src/worker.rs#L155",
           "links": {}
         },
         {
@@ -20643,7 +20643,7 @@
           "kind": "variant",
           "signature": "TooManyWorkers",
           "docs": "Starting more workers would exceed `MAX_WORKERS`.",
-          "source": "crates/engine-core/src/worker.rs#L140",
+          "source": "crates/engine-core/src/worker.rs#L141",
           "links": {}
         }
       ],
@@ -20857,7 +20857,7 @@
       "kind": "trait",
       "signature": "trait WorkerMessage: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static",
       "docs": "Data that can cross into or out of a worker. Any `serde` type that is\n`Send + 'static` qualifies; derive `Serialize` and `Deserialize`.\n\nDesktop and libretro move values without encoding them; the browser and\nthe inline executor encode them with `postcard`. Types whose serde form\ndrops data (for example skipped fields) behave differently there, so keep\nmessages plain data.",
-      "source": "crates/engine-core/src/worker.rs#L59",
+      "source": "crates/engine-core/src/worker.rs#L60",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -21003,7 +21003,7 @@
       "kind": "enum",
       "signature": "enum WorkerStatus",
       "docs": "Whether a worker can take messages.",
-      "source": "crates/engine-core/src/worker.rs#L119",
+      "source": "crates/engine-core/src/worker.rs#L120",
       "dependency": false,
       "members": [
         {
@@ -21013,7 +21013,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::string::String)",
           "docs": "The worker stopped after an error or panic, or could not start.\nMessages already received can still be read.",
-          "source": "crates/engine-core/src/worker.rs#L126",
+          "source": "crates/engine-core/src/worker.rs#L127",
           "links": {}
         },
         {
@@ -21023,7 +21023,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/worker.rs#L126",
+          "source": "crates/engine-core/src/worker.rs#L127",
           "links": {}
         },
         {
@@ -21033,7 +21033,7 @@
           "kind": "variant",
           "signature": "Running",
           "docs": "The worker is running and handling messages.",
-          "source": "crates/engine-core/src/worker.rs#L123",
+          "source": "crates/engine-core/src/worker.rs#L124",
           "links": {}
         },
         {
@@ -21043,7 +21043,7 @@
           "kind": "variant",
           "signature": "Starting",
           "docs": "The worker is being created; messages sent now wait for it.",
-          "source": "crates/engine-core/src/worker.rs#L121",
+          "source": "crates/engine-core/src/worker.rs#L122",
           "links": {}
         }
       ],
@@ -23406,7 +23406,7 @@
       "symbol": "engine::host::thread_workers",
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
-      "docs": "`ctx.workers` on hosts with OS threads (native desktop and libretro):\n`Game::workers` validated, one thread per worker.",
+      "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, and libretro):\n`Game::workers` validated, one thread per worker.",
       "source": "crates/engine-core/src/host.rs#L39",
       "dependency": false,
       "members": [],

@@ -15,7 +15,8 @@
 //! - `executor.rs`: the host seam (`WorkerExecutor`, `WorkerLink`, `Payload`).
 //! - `inline.rs`: runs workers on the game thread; the web fallback and the
 //!   test executor. It always encodes messages, so tests catch encoding bugs.
-//! - `thread.rs`: one OS thread per worker (native and libretro only).
+//! - `thread.rs`: one OS thread per worker (native desktop, Android, and
+//!   libretro).
 //! - The Web Worker executor lives in `engine-wasm`.
 
 use serde::de::DeserializeOwned;

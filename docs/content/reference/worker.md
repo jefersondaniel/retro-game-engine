@@ -67,7 +67,7 @@ impl Worker for PhysicsServer {
 trait Worker: core::marker::Sized + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L73)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -102,7 +102,7 @@ type In: engine::WorkerMessage
 
 Messages the game sends to the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L81)
 
 <a id="api-engine-3a-3aWorker-3a-3aNAME"></a>
 
@@ -116,7 +116,7 @@ Stable name that identifies this worker in every host, including a Web
 Worker that starts it from its own copy of the game. Use letters,
 digits, `.`, `-`, and `_`; names starting with `engine.` are reserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L77)
 
 <a id="api-engine-3a-3aWorker-3a-3aOut"></a>
 
@@ -128,7 +128,7 @@ type Out: engine::WorkerMessage
 
 Messages the worker sends back.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L83)
 
 <a id="api-engine-3a-3aWorker-3a-3aStart"></a>
 
@@ -140,7 +140,7 @@ type Start: engine::WorkerMessage
 
 The message that creates the worker.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L79)
 
 <a id="api-engine-3a-3aWorker-3a-3areceive"></a>
 
@@ -154,7 +154,7 @@ Handle one message, sending any number of replies. An error or panic
 stops the worker with `WorkerStatus::Failed`; queued messages are
 dropped. Spawn it again to restart.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L91)
 
 <a id="api-engine-3a-3aWorker-3a-3astart"></a>
 
@@ -166,7 +166,7 @@ fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self 
 
 Build the worker. An error stops it with `WorkerStatus::Failed`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L86)
 
 
 
@@ -178,7 +178,7 @@ Build the worker. An error stops it with `WorkerStatus::Failed`.
 struct Outbox<T>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L97)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -207,7 +207,7 @@ impl<T> engine::Outbox<T>
 
 Queue `message` for the game. Messages arrive in the order sent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L108)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L109)
 
 ### Trait implementation inventory
 
@@ -306,7 +306,7 @@ impl<T> core::panic::UnwindSafe for engine::Outbox<T> where alloc::vec::Vec<T>: 
 trait WorkerMessage: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/worker.rs#L60)
 
 Available in the checked configurations: libretro, native, wasm.
 

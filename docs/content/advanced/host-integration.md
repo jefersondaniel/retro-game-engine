@@ -93,6 +93,10 @@ embedding temporary implementation status in the learning curriculum.
 See [Host Contract](/concepts/host-targets/) for game-facing invariants and
 [Portability Guidance](/advanced/portability/) for source-level rules.
 
+For Android, follow [Run a game on Android](/tutorials/run-on-android/) and
+[Android app support](/advanced/android/). The APK's `assets/` directory is the
+content root, and the activity owns the screen, touch, and audio.
+
 For the implemented libretro host, follow [Create a libretro core](/tutorials/create-a-libretro-core/)
 and [Libretro platform support](/advanced/libretro/). Its `.rge` marker selects
 the filesystem content root while RetroArch owns presentation and devices.

@@ -1,7 +1,8 @@
 # retro-game-engine
 
 `retro-game-engine` is a portable 2D Rust game framework with one shared
-`Game` implementation per project and host runners for native desktop, web (wasm), and libretro.
+`Game` implementation per project and host runners for native desktop, Android
+apps, web (wasm), and libretro.
 
 ## Desktop Quick Start
 
@@ -26,6 +27,21 @@ Production desktop launch does not fall back to silent playback.
 The private visual smoke fixtures may use a smoke-only silent backend so
 rendering can be captured on virtual-display machines, but real audio proof is
 handled by the separate audio callback smoke.
+
+## Android Quick Start
+
+Android apps reuse the native host. Package an example as a debug-signed APK
+and run it on a phone connected with USB debugging:
+
+```bash
+rustup target add armv7-linux-androideabi aarch64-linux-android
+scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
+adb logcat -s engine
+```
+
+The script needs the Android SDK, an NDK (found through `ANDROID_NDK_HOME` or
+`~/Android/Sdk/ndk`), a Java runtime, and `zip`. See
+[`docs/content/tutorials/run-on-android.md`](docs/content/tutorials/run-on-android.md).
 
 ## Desktop Verification
 

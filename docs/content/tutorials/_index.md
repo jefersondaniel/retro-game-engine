@@ -14,6 +14,7 @@ Complete [Quick Start](/quick-start/) first. You need the repository checkout an
 | [Animate a spritesheet](/tutorials/animate-a-spritesheet/) | A cycling character | Atlas regions, game-owned animation state |
 | [Text and sound](/tutorials/add-text-and-sound/) | A score counter with coin feedback | Press edges, text mutations, playback |
 | [Create a libretro core](/tutorials/create-a-libretro-core/) | A shared game loaded by RetroArch | cdylib packaging, content roots, frontend controls |
+| [Run a game on Android](/tutorials/run-on-android/) | An example installed as a phone app | APK packaging, touch as pointer, Back key policy |
 | [Release a scene](/tutorials/release-a-scene/) | A scene you replace with Space | Explicit cleanup, shared versus local resources |
 
 Use [Concepts](/concepts/) when you want the broader model, [Examples](/examples/) to explore working combinations, and [Reference](/reference/) to look up complete API operations and enum choices.

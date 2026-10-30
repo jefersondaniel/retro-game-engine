@@ -17,7 +17,7 @@ the libretro runtime and shared execution crates; its implementation is under
 review and runtime evidence is recorded separately.
 
 The `Game` trait (`config()`, `loaders()`, `new(ctx)`, `frame(ctx)`, optional `on_graphics_reset(ctx)`) is what enables:
-- Graphics context reset handling (critical for web and libretro)
+- Graphics context reset handling (critical for web and libretro; Android keeps its context across pauses)
 - Host-owned input, audio, and file loading
 - The **same game code** running everywhere without platform-specific branches
 
@@ -555,7 +555,7 @@ for (id, result) in pool.finished() { /* Result<Output, String> */ }
 - Workers cannot reach `Renderer`, `Audio`, `Assets`, `Storage`, or the
   filesystem. Spawning an unregistered type fails with `NotRegistered` on every
   host.
-- Hosts: native and libretro run one OS thread per worker and move values
+- Hosts: native desktop, Android, and libretro run one OS thread per worker and move values
   without encoding (`ThreadExecutor`); exit waits for current messages
   (libretro up to 30 s, because the frontend may unload the core). Wasm runs
   each worker in a module Web Worker that instantiates the page's compiled
@@ -2755,7 +2755,7 @@ pub trait AudioBackend: 'static {
 
 ```rust
 /// Software mixer in framework Rust code for callback/push hosts. Native
-/// desktop and libretro share this behavior through `engine-audio`. Must accept
+/// desktop, Android, and libretro share this behavior through `engine-audio`. Must accept
 /// `SoundPayload::Pcm`; encoded and streamed support is host-runner-specific.
 pub struct SoftwareMixerBackend { /* … */ }
 impl SoftwareMixerBackend {
@@ -3539,7 +3539,7 @@ Layer priority handles "lifebars must always be above stage front." Per-item `z`
 
 ## Appendix B: Custom Host Runners
 
-> **You don't need this section for the implemented native, wasm or libretro hosts.**
+> **You don't need this section for the implemented native desktop, Android, wasm or libretro hosts.**
 > This appendix is for custom ports to another platform (a console SDK, embedded
 > device, or experimental window system).
 

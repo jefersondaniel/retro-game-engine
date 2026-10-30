@@ -24,3 +24,4 @@ category = "Basics"
 wasm = true
 native = true
 libretro = true
+android = true

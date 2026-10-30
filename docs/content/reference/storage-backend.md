@@ -52,12 +52,13 @@ impl Game for DemoGame {
 trait StorageBackend
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L19)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L20)
 
 Available in the checked configurations: libretro, native, wasm.
 
 Where a game's saved data lives. Return one from `Game::storage()` to
-replace the host default (files on desktop and libretro, IndexedDB on web).
+replace the host default (files on desktop, Android, and libretro, IndexedDB
+on web).
 
 Backends live on the game thread. Implementations that do slow work (disk,
 network) must hand it to a background thread or an async browser API.
@@ -82,7 +83,7 @@ fn poll_load(&mut self) -> core::task::poll::Poll<anyhow::Result<engine::StoredE
 Polled until `Ready`; the game is constructed after that. A load error
 leaves the game running with empty storage and a failed status.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L26)
 
 <a id="api-engine-3a-3aStorageBackend-3a-3apoll-5fwrite"></a>
 
@@ -94,7 +95,7 @@ fn poll_write(&mut self) -> core::task::poll::Poll<anyhow::Result<()>>
 
 Polled until `Ready`. On error the engine keeps the changes and retries.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L31)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L32)
 
 <a id="api-engine-3a-3aStorageBackend-3a-3astart-5fload"></a>
 
@@ -106,7 +107,7 @@ fn start_load(&mut self, id: &str) -> anyhow::Result<()>
 
 Begin reading everything saved for `id`, a validated `StorageId`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L21)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L22)
 
 <a id="api-engine-3a-3aStorageBackend-3a-3astart-5fwrite"></a>
 
@@ -118,7 +119,7 @@ fn start_write(&mut self, changes: engine::StorageChanges) -> anyhow::Result<()>
 
 Begin persisting `changes`, in order. At most one write is in flight.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L28)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L29)
 
 
 
@@ -130,7 +131,7 @@ Begin persisting `changes`, in order. At most one write is in flight.
 struct StoredEntries
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L37)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -162,7 +163,7 @@ impl engine::StoredEntries
 
 Whether nothing was read.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L59)
 
 <a id="api-engine-3a-3aStoredEntries-3a-3aiter"></a>
 
@@ -180,7 +181,7 @@ impl engine::StoredEntries
 
 Entries in the order they were pushed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L64)
 
 <a id="api-engine-3a-3aStoredEntries-3a-3alen"></a>
 
@@ -198,7 +199,7 @@ impl engine::StoredEntries
 
 Number of entries read.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L53)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L54)
 
 <a id="api-engine-3a-3aStoredEntries-3a-3anew"></a>
 
@@ -216,7 +217,7 @@ impl engine::StoredEntries
 
 An empty set, for a backend with nothing saved yet.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L43)
 
 <a id="api-engine-3a-3aStoredEntries-3a-3apush"></a>
 
@@ -235,7 +236,7 @@ impl engine::StoredEntries
 Add one saved entry. Entries with invalid keys or oversized values are
 skipped at install time and reported through `Storage::status`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L48)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L49)
 
 ### Trait implementation inventory
 
@@ -368,7 +369,7 @@ impl<T> core::convert::From<T> for T
 struct StorageChanges
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L94)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L95)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -398,7 +399,7 @@ impl engine::StorageChanges
 
 Whether this write has no changes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L110)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L111)
 
 <a id="api-engine-3a-3aStorageChanges-3a-3aiter"></a>
 
@@ -416,7 +417,7 @@ impl engine::StorageChanges
 
 Changes in key order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L101)
 
 <a id="api-engine-3a-3aStorageChanges-3a-3alen"></a>
 
@@ -434,7 +435,7 @@ impl engine::StorageChanges
 
 Number of changes in this write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L105)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L106)
 
 ### Engine trait implementations
 
@@ -462,7 +463,7 @@ impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges
 
 [Trait documentation: `core::iter::IntoIterator`](https://doc.rust-lang.org/stable/core/iter/trait.IntoIterator.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L133)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L134)
 
 <a id="api-engine-3a-3aStorageChanges-3a-3aimpl-3a-3acore-3a-3aiter-3a-3aIntoIterator-3a-3aItem"></a>
 
@@ -482,7 +483,7 @@ impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges
 
 [Trait documentation: `core::iter::IntoIterator`](https://doc.rust-lang.org/stable/core/iter/trait.IntoIterator.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L132)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L133)
 
 <a id="api-engine-3a-3aStorageChanges-3a-3aimpl-3a-3acore-3a-3aiter-3a-3aIntoIterator-3a-3ainto-5fiter"></a>
 
@@ -502,7 +503,7 @@ impl<'a> core::iter::IntoIterator for &'a engine::StorageChanges
 
 [Trait documentation: `core::iter::IntoIterator`](https://doc.rust-lang.org/stable/core/iter/trait.IntoIterator.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L136)
 
 ### Trait implementation inventory
 
@@ -641,7 +642,7 @@ impl<T> core::convert::From<T> for T
 enum StorageChange
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L77)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -668,7 +669,7 @@ Remove { key: alloc::string::String }
 
 Delete `key`; deleting a missing key must succeed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L81)
 
 <a id="api-engine-3a-3aStorageChange-3a-3aRemove-3a-3afield-3a-3akey"></a>
 
@@ -680,7 +681,7 @@ key: alloc::string::String
 
 The key to delete.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L81)
 
 <a id="api-engine-3a-3aStorageChange-3a-3aSet"></a>
 
@@ -692,7 +693,7 @@ Set { key: alloc::string::String, value: alloc::sync::Arc<[u8]> }
 
 Save `value` under `key`, replacing any earlier value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L79)
 
 <a id="api-engine-3a-3aStorageChange-3a-3aSet-3a-3afield-3a-3akey"></a>
 
@@ -704,7 +705,7 @@ key: alloc::string::String
 
 The key to write. It already passed the engine's naming rules, so file backends may use it as a file name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L79)
 
 <a id="api-engine-3a-3aStorageChange-3a-3aSet-3a-3afield-3a-3avalue"></a>
 
@@ -716,7 +717,7 @@ value: alloc::sync::Arc<[u8]>
 
 The bytes to store. Shared with the engine's in-memory copy, so cloning is cheap; backends must not assume they are the only owner.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L79)
 
 <a id="api-engine-3a-3aStorageChange-3a-3akey"></a>
 
@@ -734,7 +735,7 @@ impl engine::StorageChange
 
 The key this change applies to.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L86)
 
 ### Trait implementation inventory
 
@@ -861,7 +862,7 @@ impl<T> core::convert::From<T> for T
 struct MemoryStorage
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L143)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L144)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -891,7 +892,7 @@ impl engine::MemoryStorage
 
 Start with nothing saved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L150)
 
 <a id="api-engine-3a-3aMemoryStorage-3a-3awith-5fentries"></a>
 
@@ -909,7 +910,7 @@ impl engine::MemoryStorage
 
 Start with these entries already "saved", for tests.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L154)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L155)
 
 ### Engine trait implementations
 
@@ -938,7 +939,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L166)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L167)
 
 <a id="api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fwrite"></a>
 
@@ -958,7 +959,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L188)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L189)
 
 <a id="api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fload"></a>
 
@@ -978,7 +979,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L162)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L163)
 
 <a id="api-engine-3a-3aMemoryStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fwrite"></a>
 
@@ -998,7 +999,7 @@ impl engine::StorageBackend for engine::MemoryStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L174)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/backend.rs#L175)
 
 ### Trait implementation inventory
 
@@ -1109,12 +1110,13 @@ impl<T> core::convert::From<T> for T
 struct FileStorage
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L24)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L25)
 
 Available in the checked configurations: libretro, native.
 
 Saves each key as a file under `<root>/<storage id>/`, writing atomically
-on a background thread. The native and libretro hosts use it by default;
+on a background thread. The native desktop, Android, and libretro hosts use
+it by default;
 return one from `Game::storage()` to choose a different root.
 
 ### Members
@@ -1140,7 +1142,7 @@ impl engine::FileStorage
 Store data in `<root>/<storage id>/`. The directory is created on the
 first write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L39)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L40)
 
 ### Engine trait implementations
 
@@ -1169,7 +1171,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L69)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L70)
 
 <a id="api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3apoll-5fwrite"></a>
 
@@ -1189,7 +1191,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L91)
 
 <a id="api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fload"></a>
 
@@ -1209,7 +1211,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L63)
 
 <a id="api-engine-3a-3aFileStorage-3a-3aimpl-3a-3aengine-3a-3aStorageBackend-3a-3astart-5fwrite"></a>
 
@@ -1229,7 +1231,7 @@ impl engine::StorageBackend for engine::FileStorage
 
 [Trait documentation: `engine::StorageBackend`](/reference/storage-backend/#api-engine-3a-3aStorageBackend)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/file.rs#L77)
 
 ### Trait implementation inventory
 
