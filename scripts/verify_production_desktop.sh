@@ -493,7 +493,8 @@ rg -n "underrun_samples" crates/engine-native/src/app/audio/output.rs crates/eng
 rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/app/runtime.rs
 rg -n "runtime.take_audio_with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/app/runtime.rs
 rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
-rg -n "sample_count_for_dt\\(frame_step\\.dt\\)" crates/engine-native/src/app/runtime.rs
+rg -n "sample_count\\(frame_step\\.dt, queued_samples\\)" crates/engine-native/src/app/runtime.rs
+rg -n "audio_pump_refills_the_device_queue_to_its_target" crates/engine-native/src/app/runtime.rs
 rg -n "audio_pump_primes_then_tracks_elapsed_time" crates/engine-native/src/app/runtime.rs
 rg -n "audio_pump_preserves_fractional_frames" crates/engine-native/src/app/runtime.rs
 rg -n "MAX_NATIVE_AUDIO_SAMPLE_RATE" crates/engine-native/src/app/runtime.rs
