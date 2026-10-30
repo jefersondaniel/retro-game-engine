@@ -224,6 +224,7 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
         renderer: &mut renderer,
         audio: &mut audio,
         storage: &mut engine_core::Storage::default(),
+        workers: &mut engine_core::Workers::default(),
         host_effects: &mut host_effects,
     };
     let mut adapter = GameAdapter::<platform_scene::PlatformScene>::new(&mut first_ctx)
@@ -271,6 +272,7 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
             renderer: &mut renderer,
             audio: &mut audio,
             storage: &mut engine_core::Storage::default(),
+            workers: &mut engine_core::Workers::default(),
             host_effects: &mut host_effects,
         };
         adapter.frame(&mut ctx).expect("example frame should run");

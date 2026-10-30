@@ -44,7 +44,7 @@ that hold the full history.
 | [0002](0002-three-hosts-one-game.md) | One `Game` implementation runs on native, wasm, and libretro | Accepted |
 | [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted |
 | [0004](0004-error-handling.md) | `anyhow` at API boundaries, `thiserror` for typed errors | Accepted |
-| [0005](0005-single-threaded-game-thread.md) | Single-threaded game thread with host-owned load pumps | Accepted |
+| [0005](0005-single-threaded-game-thread.md) | Single-threaded game thread with host-owned load pumps | Superseded by 0022 |
 | [0006](0006-store-backed-asset-handles.md) | Store-backed, owner-scoped `Copy` asset handles | Accepted |
 | [0007](0007-submit-and-forget-loading.md) | Submit-and-forget loading over channels | Accepted |
 | [0008](0008-custom-loaders-and-asset-paths.md) | Custom loaders, `Asset` marker, and virtual asset paths | Accepted |
@@ -57,7 +57,9 @@ that hold the full history.
 | [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Accepted |
 | [0016](0016-portable-input.md) | Portable player input and controller mapping | Accepted |
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
-| [0018](0018-external-dependencies.md) | External dependency set and policy | Accepted |
+| [0018](0018-external-dependencies.md) | External dependency set and policy | Superseded by 0023 |
 | [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Accepted |
 | [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Accepted |
 | [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |
+| [0022](0022-threading-and-workers.md) | Single-threaded game thread with message-passing workers | Accepted |
+| [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Accepted |

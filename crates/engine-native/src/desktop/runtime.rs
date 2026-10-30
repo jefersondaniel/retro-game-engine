@@ -3,20 +3,22 @@
 //! This module wires the shared `Game` contract to winit events, filesystem
 //! loading, the native audio backend, portable input resolution, and the native
 //! OpenGL renderer. Keep the per-frame ordering aligned with the wasm runtime:
-//! sample input, prepare loads/subsystems, call `Game::frame`, then draw.
+//! sample input, prepare loads/subsystems, collect worker replies, call
+//! `Game::frame`, then draw. Workers (ADR 0022) are OS threads; exit waits
+//! briefly for their current messages.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use engine_core::host::{
-    finish_storage_blocking, refresh_renderer_backend_caps_for_reset, GameAdapter, HostAdapter,
-    RuntimeBuilder, StorageDriver,
+    finish_storage_blocking, refresh_renderer_backend_caps_for_reset, thread_workers, GameAdapter,
+    HostAdapter, RuntimeBuilder, StorageDriver,
 };
 use engine_core::{
     Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputResolver,
     LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, Storage, UVec2,
-    ViewportConfig,
+    ViewportConfig, Workers,
 };
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -35,6 +37,8 @@ use engine_audio::SoftwareAudioBackend;
 #[path = "runtime_capture.rs"]
 mod capture_policy;
 
+/// How long exit waits for workers to finish their current message.
+const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_NATIVE_FRAME_DT: Duration = Duration::from_millis(250);
 const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
 const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
@@ -204,6 +208,7 @@ struct NativeRuntime<G: Game> {
     audio: Audio,
     storage: Storage,
     storage_driver: StorageDriver,
+    workers: Workers,
     audio_output: Option<NativeAudioOutput>,
     audio_diagnostics: Option<NativeAudioDiagnosticsReader>,
     last_audio_diagnostics: NativeAudioDiagnostics,
@@ -277,6 +282,7 @@ impl<G: Game> NativeRuntime<G> {
         let mut host_effects = Vec::new();
         let (storage_driver, mut storage) =
             start_storage::<G>(&config).context("native saved-data startup failed")?;
+        let mut workers = thread_workers::<G>().context("native worker startup failed")?;
         let mut first_ctx = FrameContext {
             frame: 0,
             dt: Duration::ZERO,
@@ -286,6 +292,7 @@ impl<G: Game> NativeRuntime<G> {
             renderer: &mut renderer,
             audio: &mut audio,
             storage: &mut storage,
+            workers: &mut workers,
             host_effects: &mut host_effects,
         };
         // Requests submitted by Game::new remain queued until all fallible game
@@ -311,6 +318,7 @@ impl<G: Game> NativeRuntime<G> {
             audio,
             storage,
             storage_driver,
+            workers,
             audio_output: runtime_audio.output.take(),
             audio_diagnostics: runtime_audio.diagnostics.take(),
             last_audio_diagnostics: runtime_audio.initial_diagnostics,
@@ -398,6 +406,7 @@ impl<G: Game> NativeRuntime<G> {
             .prepare()
             .with_context(|| format!("native frame {} audio prepare failed", frame_step.frame))?;
 
+        self.workers.pump();
         let mut ctx = FrameContext {
             frame: frame_step.frame,
             dt: frame_step.dt,
@@ -407,6 +416,7 @@ impl<G: Game> NativeRuntime<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects: &mut self.host_effects,
         };
         self.adapter
@@ -521,6 +531,7 @@ impl<G: Game> NativeRuntime<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects: &mut self.host_effects,
         };
         self.adapter
@@ -632,6 +643,11 @@ fn create_audio(
 impl<G: Game> Drop for NativeRuntime<G> {
     fn drop(&mut self) {
         // Exit is the one place blocking is fine: make sure saves land on disk.
+        if !self.workers.shutdown(WORKER_SHUTDOWN_TIMEOUT) {
+            eprintln!(
+                "native workers: a worker was still busy after {WORKER_SHUTDOWN_TIMEOUT:?}; exiting without waiting"
+            );
+        }
         if !finish_storage_blocking(
             &mut self.storage_driver,
             &mut self.storage,

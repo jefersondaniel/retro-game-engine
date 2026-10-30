@@ -1,6 +1,6 @@
 # 0018. External dependency set and policy
 
-- Status: Accepted
+- Status: Superseded by [0023](0023-external-dependencies.md)
 - Date: 2026-10-29
 - Origin: [0001](../archive/plans/0001-html5-bootstrap.md), [0006](../archive/plans/0006-text-hud-ttf-wasm.md), [0010](../archive/plans/0010-readable-api-ergonomics.md), [0011](../archive/plans/0011-centralized-resource-stores.md), [0015](../archive/plans/0015-custom-loaders-and-kenney-atlas-example.md), [0028](../archive/plans/0028-native-desktop-runtime.md)–[0030](../archive/plans/0030-native-desktop-controller-input.md), [0036.05](../archive/plans/0036.05-libretro-core-release.md)
 

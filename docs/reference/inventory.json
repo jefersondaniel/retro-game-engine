@@ -233,7 +233,7 @@
       "kind": "enum",
       "signature": "enum AssetKind",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L39",
+      "source": "crates/engine-core/src/loading.rs#L41",
       "dependency": false,
       "members": [
         {
@@ -243,7 +243,7 @@
           "kind": "variant",
           "signature": "Binary",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L43",
+          "source": "crates/engine-core/src/loading.rs#L45",
           "links": {}
         },
         {
@@ -253,7 +253,7 @@
           "kind": "variant",
           "signature": "Custom",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L44",
+          "source": "crates/engine-core/src/loading.rs#L46",
           "links": {}
         },
         {
@@ -263,7 +263,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L42",
+          "source": "crates/engine-core/src/loading.rs#L44",
           "links": {}
         },
         {
@@ -273,7 +273,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L40",
+          "source": "crates/engine-core/src/loading.rs#L42",
           "links": {}
         },
         {
@@ -283,7 +283,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L41",
+          "source": "crates/engine-core/src/loading.rs#L43",
           "links": {}
         }
       ],
@@ -354,7 +354,7 @@
       "kind": "struct",
       "signature": "struct AssetLoadFailed",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L57",
+      "source": "crates/engine-core/src/loading.rs#L59",
       "dependency": false,
       "members": [
         {
@@ -364,7 +364,7 @@
           "kind": "field",
           "signature": "asset_type_name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L61",
+          "source": "crates/engine-core/src/loading.rs#L63",
           "links": {}
         },
         {
@@ -374,7 +374,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L58",
+          "source": "crates/engine-core/src/loading.rs#L60",
           "links": {}
         },
         {
@@ -384,7 +384,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetKind",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L60",
+          "source": "crates/engine-core/src/loading.rs#L62",
           "links": {}
         },
         {
@@ -394,7 +394,7 @@
           "kind": "field",
           "signature": "loader_name: core::option::Option<&'static str>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L63",
+          "source": "crates/engine-core/src/loading.rs#L65",
           "links": {}
         },
         {
@@ -404,7 +404,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L59",
+          "source": "crates/engine-core/src/loading.rs#L61",
           "links": {}
         },
         {
@@ -414,7 +414,7 @@
           "kind": "field",
           "signature": "route: engine::LoaderRoute",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L62",
+          "source": "crates/engine-core/src/loading.rs#L64",
           "links": {}
         },
         {
@@ -424,7 +424,7 @@
           "kind": "field",
           "signature": "source: anyhow::Error",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L65",
+          "source": "crates/engine-core/src/loading.rs#L67",
           "links": {}
         },
         {
@@ -434,7 +434,7 @@
           "kind": "function",
           "signature": "fn for_request(request: &engine::LoadRequest, source: anyhow::Error) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L70",
+          "source": "crates/engine-core/src/loading.rs#L72",
           "links": {}
         }
       ],
@@ -4930,7 +4930,7 @@
       "kind": "struct",
       "signature": "struct CompletedLoad",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L111",
+      "source": "crates/engine-core/src/loading.rs#L113",
       "dependency": false,
       "members": [
         {
@@ -4940,7 +4940,7 @@
           "kind": "function",
           "signature": "fn failed_error(request: &engine::LoadRequest, error: anyhow::Error) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L134",
+          "source": "crates/engine-core/src/loading.rs#L136",
           "links": {}
         },
         {
@@ -4950,7 +4950,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L112",
+          "source": "crates/engine-core/src/loading.rs#L114",
           "links": {}
         },
         {
@@ -4960,7 +4960,7 @@
           "kind": "field",
           "signature": "result: core::result::Result<engine::LoadedAsset, alloc::sync::Arc<anyhow::Error>>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L113",
+          "source": "crates/engine-core/src/loading.rs#L115",
           "links": {}
         },
         {
@@ -4970,7 +4970,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L117",
+          "source": "crates/engine-core/src/loading.rs#L119",
           "links": {}
         }
       ],
@@ -5023,7 +5023,7 @@
       "kind": "type_alias",
       "signature": "type CompletedLoadTx = std::sync::mpsc::Sender<engine::CompletedLoad>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L171",
+      "source": "crates/engine-core/src/loading.rs#L173",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -5638,7 +5638,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L68",
+      "source": "crates/engine-core/src/game.rs#L73",
       "dependency": false,
       "members": [
         {
@@ -5648,7 +5648,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L73",
+          "source": "crates/engine-core/src/game.rs#L78",
           "links": {}
         },
         {
@@ -5658,7 +5658,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L75",
+          "source": "crates/engine-core/src/game.rs#L80",
           "links": {}
         },
         {
@@ -5668,7 +5668,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L70",
+          "source": "crates/engine-core/src/game.rs#L75",
           "links": {}
         },
         {
@@ -5678,7 +5678,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L69",
+          "source": "crates/engine-core/src/game.rs#L74",
           "links": {}
         },
         {
@@ -5688,7 +5688,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L81",
+          "source": "crates/engine-core/src/game.rs#L88",
           "links": {}
         },
         {
@@ -5698,7 +5698,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L71",
+          "source": "crates/engine-core/src/game.rs#L76",
           "links": {}
         },
         {
@@ -5708,7 +5708,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L72",
+          "source": "crates/engine-core/src/game.rs#L77",
           "links": {}
         },
         {
@@ -5718,7 +5718,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L74",
+          "source": "crates/engine-core/src/game.rs#L79",
           "links": {}
         },
         {
@@ -5728,7 +5728,17 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L77",
+          "source": "crates/engine-core/src/game.rs#L82",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameContext::field::workers",
+          "kind": "field",
+          "signature": "workers: &'a mut engine::Workers",
+          "docs": "Background workers registered in `Game::workers`.",
+          "source": "crates/engine-core/src/game.rs#L84",
           "links": {}
         }
       ],
@@ -5803,7 +5813,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L36",
+          "source": "crates/engine-core/src/game.rs#L41",
           "links": {}
         },
         {
@@ -5823,7 +5833,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L34",
+          "source": "crates/engine-core/src/game.rs#L39",
           "links": {}
         },
         {
@@ -5833,7 +5843,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L38",
+          "source": "crates/engine-core/src/game.rs#L43",
           "links": {}
         },
         {
@@ -5844,6 +5854,16 @@
           "signature": "fn storage() -> core::option::Option<alloc::boxed::Box<dyn engine::StorageBackend>>",
           "docs": "Where saved data lives. `None` uses the host default: files in the\nuser's data directory on desktop, the frontend save directory on\nlibretro, and IndexedDB in the browser.",
           "source": "crates/engine-core/src/game.rs#L30",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Game::workers",
+          "kind": "function",
+          "signature": "fn workers(_registry: &mut engine::WorkerRegistry)",
+          "docs": "Workers and jobs this game can start through `ctx.workers`. Every\nhost builds workers from this list, including a Web Worker that runs\nits own copy of the game, so keep it free of side effects.",
+          "source": "crates/engine-core/src/game.rs#L37",
           "links": {}
         }
       ],
@@ -5865,7 +5885,7 @@
       "kind": "struct",
       "signature": "struct GameConfig",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L44",
+      "source": "crates/engine-core/src/game.rs#L49",
       "dependency": false,
       "members": [
         {
@@ -5875,7 +5895,7 @@
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L48",
+          "source": "crates/engine-core/src/game.rs#L53",
           "links": {}
         },
         {
@@ -5885,7 +5905,7 @@
           "kind": "field",
           "signature": "input: engine::InputConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L49",
+          "source": "crates/engine-core/src/game.rs#L54",
           "links": {}
         },
         {
@@ -5895,7 +5915,7 @@
           "kind": "field",
           "signature": "internal_resolution: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L46",
+          "source": "crates/engine-core/src/game.rs#L51",
           "links": {}
         },
         {
@@ -5905,7 +5925,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L47",
+          "source": "crates/engine-core/src/game.rs#L52",
           "links": {}
         },
         {
@@ -5915,7 +5935,7 @@
           "kind": "field",
           "signature": "storage_id: engine::StorageId",
           "docs": "Identity for saved data; unset disables `ctx.storage` writes.",
-          "source": "crates/engine-core/src/game.rs#L51",
+          "source": "crates/engine-core/src/game.rs#L56",
           "links": {}
         },
         {
@@ -5925,7 +5945,7 @@
           "kind": "field",
           "signature": "title: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L45",
+          "source": "crates/engine-core/src/game.rs#L50",
           "links": {}
         },
         {
@@ -5935,7 +5955,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L55",
+          "source": "crates/engine-core/src/game.rs#L60",
           "links": {}
         }
       ],
@@ -7954,6 +7974,271 @@
         "wasm"
       ]
     },
+    "engine::Job": {
+      "hidden": false,
+      "symbol": "engine::Job",
+      "kind": "trait",
+      "signature": "trait Job: 'static",
+      "docs": "Stateless background work: one input, one output. Register it with\n`WorkerRegistry::add_job` and run it through `ctx.workers.pool::<J>(n)`.",
+      "source": "crates/engine-core/src/worker/pool.rs#L16",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Job::Input",
+          "kind": "assoc_type",
+          "signature": "type Input: engine::WorkerMessage",
+          "docs": "What the game submits.",
+          "source": "crates/engine-core/src/worker/pool.rs#L20",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Job::NAME",
+          "kind": "assoc_const",
+          "signature": "const NAME: &'static str",
+          "docs": "Stable name, with the same rules as `Worker::NAME`.",
+          "source": "crates/engine-core/src/worker/pool.rs#L18",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Job::Output",
+          "kind": "assoc_type",
+          "signature": "type Output: engine::WorkerMessage",
+          "docs": "What the job produces.",
+          "source": "crates/engine-core/src/worker/pool.rs#L22",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Job::run",
+          "kind": "function",
+          "signature": "fn run(input: <Self as engine::Job>::Input) -> anyhow::Result<<Self as engine::Job>::Output>",
+          "docs": "Do the work. Runs on a worker, never on the game thread (except in\nthe inline fallback). An error becomes this job's result.",
+          "source": "crates/engine-core/src/worker/pool.rs#L26",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [
+        "engine::prelude::Job"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::JobId": {
+      "hidden": false,
+      "symbol": "engine::JobId",
+      "kind": "struct",
+      "signature": "struct JobId",
+      "docs": "Identifies one submitted job.",
+      "source": "crates/engine-core/src/worker/pool.rs#L31",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::JobId",
+        "impl core::cmp::Eq for engine::JobId",
+        "impl core::cmp::Ord for engine::JobId",
+        "impl core::cmp::PartialEq for engine::JobId",
+        "impl core::cmp::PartialOrd for engine::JobId",
+        "impl core::fmt::Debug for engine::JobId",
+        "impl core::hash::Hash for engine::JobId",
+        "impl core::marker::Copy for engine::JobId",
+        "impl core::marker::Send for engine::JobId",
+        "impl core::marker::Sync for engine::JobId",
+        "impl core::marker::Unpin for engine::JobId",
+        "impl core::panic::RefUnwindSafe for engine::JobId",
+        "impl core::panic::UnwindSafe for engine::JobId",
+        "impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::JobId": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::JobId": "core::cmp::Eq",
+        "impl core::cmp::Ord for engine::JobId": "core::cmp::Ord",
+        "impl core::cmp::PartialEq for engine::JobId": "core::cmp::PartialEq",
+        "impl core::cmp::PartialOrd for engine::JobId": "core::cmp::PartialOrd",
+        "impl core::fmt::Debug for engine::JobId": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::JobId": "core::hash::Hash",
+        "impl core::marker::Copy for engine::JobId": "core::marker::Copy",
+        "impl core::marker::Send for engine::JobId": "core::marker::Send",
+        "impl core::marker::Sync for engine::JobId": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::JobId": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::JobId": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::JobId": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Comparable",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::JobId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::JobId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::JobId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::JobId": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::JobId"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::JobPool": {
+      "hidden": false,
+      "symbol": "engine::JobPool",
+      "kind": "struct",
+      "signature": "struct JobPool<J: engine::Job>",
+      "docs": "Workers running one kind of `Job`. Dropping the pool stops them.",
+      "source": "crates/engine-core/src/worker/pool.rs#L56",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> engine::JobPool<J>",
+          "symbol": "engine::JobPool::can_submit",
+          "kind": "function",
+          "signature": "fn can_submit(&self) -> bool",
+          "docs": "Whether `submit` would accept a job now.",
+          "source": "crates/engine-core/src/worker/pool.rs#L103",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> engine::JobPool<J>",
+          "symbol": "engine::JobPool::finished",
+          "kind": "function",
+          "signature": "fn finished(&mut self) -> impl core::iter::Iterator<Item = (engine::JobId, core::result::Result<<J as engine::Job>::Output, alloc::string::String>)> + '_",
+          "docs": "Every job finished so far. Results arrive between frames.",
+          "source": "crates/engine-core/src/worker/pool.rs#L132",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> core::fmt::Debug for engine::JobPool<J>",
+          "symbol": "engine::JobPool::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/pool.rs#L66",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> engine::JobPool<J>",
+          "symbol": "engine::JobPool::next_finished",
+          "kind": "function",
+          "signature": "fn next_finished(&mut self) -> core::option::Option<(engine::JobId, core::result::Result<<J as engine::Job>::Output, alloc::string::String>)>",
+          "docs": "The next finished job, in no particular order across workers.",
+          "source": "crates/engine-core/src/worker/pool.rs#L108",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> engine::JobPool<J>",
+          "symbol": "engine::JobPool::pending",
+          "kind": "function",
+          "signature": "fn pending(&self) -> usize",
+          "docs": "Jobs submitted and not yet returned by `finished`.",
+          "source": "crates/engine-core/src/worker/pool.rs#L137",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> engine::JobPool<J>",
+          "symbol": "engine::JobPool::size",
+          "kind": "function",
+          "signature": "fn size(&self) -> usize",
+          "docs": "Number of workers in the pool, including failed ones.",
+          "source": "crates/engine-core/src/worker/pool.rs#L142",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<J: engine::Job> engine::JobPool<J>",
+          "symbol": "engine::JobPool::submit",
+          "kind": "function",
+          "signature": "fn submit(&mut self, input: <J as engine::Job>::Input) -> core::result::Result<engine::JobId, engine::WorkerError>",
+          "docs": "Queue `input` on the least busy worker. Fails when every worker is\nfull or has failed; nothing is queued then.",
+          "source": "crates/engine-core/src/worker/pool.rs#L88",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl<J: engine::Job> core::fmt::Debug for engine::JobPool<J>",
+        "impl<J> !core::marker::Send for engine::JobPool<J>",
+        "impl<J> !core::marker::Sync for engine::JobPool<J>",
+        "impl<J> !core::panic::RefUnwindSafe for engine::JobPool<J>",
+        "impl<J> !core::panic::UnwindSafe for engine::JobPool<J>",
+        "impl<J> core::marker::Unpin for engine::JobPool<J> where alloc::vec::Vec<engine::WorkerHandle<JobWorker<J>>>: core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl<J: engine::Job> core::fmt::Debug for engine::JobPool<J>": "core::fmt::Debug",
+        "impl<J> !core::marker::Send for engine::JobPool<J>": "core::marker::Send",
+        "impl<J> !core::marker::Sync for engine::JobPool<J>": "core::marker::Sync",
+        "impl<J> !core::panic::RefUnwindSafe for engine::JobPool<J>": "core::panic::RefUnwindSafe",
+        "impl<J> !core::panic::UnwindSafe for engine::JobPool<J>": "core::panic::UnwindSafe",
+        "impl<J> core::marker::Unpin for engine::JobPool<J> where alloc::vec::Vec<engine::WorkerHandle<JobWorker<J>>>: core::marker::Unpin": "core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl<J> core::marker::Freeze for engine::JobPool<J> where alloc::vec::Vec<engine::WorkerHandle<JobWorker<J>>>: core::marker::Freeze": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<J> core::marker::UnsafeUnpin for engine::JobPool<J> where alloc::vec::Vec<engine::WorkerHandle<JobWorker<J>>>: core::marker::UnsafeUnpin": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::JobPool"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::KeyboardBinding": {
       "hidden": false,
       "symbol": "engine::KeyboardBinding",
@@ -8957,7 +9242,7 @@
       "kind": "struct",
       "signature": "struct LoadChannels",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L173",
+      "source": "crates/engine-core/src/loading.rs#L175",
       "dependency": false,
       "members": [
         {
@@ -8967,7 +9252,7 @@
           "kind": "field",
           "signature": "completions: engine::CompletedLoadTx",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L175",
+          "source": "crates/engine-core/src/loading.rs#L177",
           "links": {}
         },
         {
@@ -8977,7 +9262,7 @@
           "kind": "field",
           "signature": "requests: engine::LoadRequestRx",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L174",
+          "source": "crates/engine-core/src/loading.rs#L176",
           "links": {}
         }
       ],
@@ -9028,7 +9313,7 @@
       "kind": "trait",
       "signature": "trait LoadDependencyRequester: core::marker::Send + core::marker::Sync",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L179",
+      "source": "crates/engine-core/src/loading.rs#L181",
       "dependency": false,
       "members": [
         {
@@ -9038,7 +9323,7 @@
           "kind": "function",
           "signature": "fn load_audio_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L188",
+          "source": "crates/engine-core/src/loading.rs#L190",
           "links": {}
         },
         {
@@ -9048,7 +9333,7 @@
           "kind": "function",
           "signature": "fn load_binary_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::BinaryAsset>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L190",
+          "source": "crates/engine-core/src/loading.rs#L192",
           "links": {}
         },
         {
@@ -9058,7 +9343,7 @@
           "kind": "function",
           "signature": "fn load_custom_dependency(&self, parent_path: &str, path: engine::AssetPath, output_type: core::any::TypeId, output_name: &'static str) -> engine::Result<engine::GenericHandleKey>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L180",
+          "source": "crates/engine-core/src/loading.rs#L182",
           "links": {}
         },
         {
@@ -9068,7 +9353,7 @@
           "kind": "function",
           "signature": "fn load_image_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L187",
+          "source": "crates/engine-core/src/loading.rs#L189",
           "links": {}
         },
         {
@@ -9078,7 +9363,7 @@
           "kind": "function",
           "signature": "fn load_ttf_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L189",
+          "source": "crates/engine-core/src/loading.rs#L191",
           "links": {}
         }
       ],
@@ -9098,7 +9383,7 @@
       "kind": "struct",
       "signature": "struct LoadDeps",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L194",
+      "source": "crates/engine-core/src/loading.rs#L196",
       "dependency": false,
       "members": [
         {
@@ -9108,7 +9393,7 @@
           "kind": "function",
           "signature": "fn load<T: engine::Asset>(&self, path: engine::AssetPath) -> engine::Result<engine::Handle<T>>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L215",
+          "source": "crates/engine-core/src/loading.rs#L217",
           "links": {}
         },
         {
@@ -9118,7 +9403,7 @@
           "kind": "function",
           "signature": "fn load_audio(&self, path: engine::AssetPath) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L235",
+          "source": "crates/engine-core/src/loading.rs#L237",
           "links": {}
         },
         {
@@ -9128,7 +9413,7 @@
           "kind": "function",
           "signature": "fn load_binary(&self, path: engine::AssetPath) -> engine::Result<engine::BinaryAsset>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L249",
+          "source": "crates/engine-core/src/loading.rs#L251",
           "links": {}
         },
         {
@@ -9138,7 +9423,7 @@
           "kind": "function",
           "signature": "fn load_image(&self, path: engine::AssetPath) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L228",
+          "source": "crates/engine-core/src/loading.rs#L230",
           "links": {}
         },
         {
@@ -9148,7 +9433,7 @@
           "kind": "function",
           "signature": "fn load_ttf(&self, path: engine::AssetPath) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L242",
+          "source": "crates/engine-core/src/loading.rs#L244",
           "links": {}
         },
         {
@@ -9158,7 +9443,7 @@
           "kind": "function",
           "signature": "fn new(parent_path: alloc::string::String, requester: alloc::sync::Arc<dyn engine::LoadDependencyRequester>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L201",
+          "source": "crates/engine-core/src/loading.rs#L203",
           "links": {}
         }
       ],
@@ -9216,7 +9501,7 @@
       "kind": "struct",
       "signature": "struct LoadRequest",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L89",
+      "source": "crates/engine-core/src/loading.rs#L91",
       "dependency": false,
       "members": [
         {
@@ -9226,7 +9511,7 @@
           "kind": "field",
           "signature": "asset_type: core::any::TypeId",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L93",
+          "source": "crates/engine-core/src/loading.rs#L95",
           "links": {}
         },
         {
@@ -9236,7 +9521,7 @@
           "kind": "field",
           "signature": "asset_type_name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L94",
+          "source": "crates/engine-core/src/loading.rs#L96",
           "links": {}
         },
         {
@@ -9246,7 +9531,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L90",
+          "source": "crates/engine-core/src/loading.rs#L92",
           "links": {}
         },
         {
@@ -9256,7 +9541,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetKind",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L92",
+          "source": "crates/engine-core/src/loading.rs#L94",
           "links": {}
         },
         {
@@ -9266,7 +9551,7 @@
           "kind": "field",
           "signature": "loader: core::option::Option<engine::BoxedLoader>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L96",
+          "source": "crates/engine-core/src/loading.rs#L98",
           "links": {}
         },
         {
@@ -9276,7 +9561,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L91",
+          "source": "crates/engine-core/src/loading.rs#L93",
           "links": {}
         },
         {
@@ -9286,7 +9571,7 @@
           "kind": "field",
           "signature": "route: engine::LoaderRoute",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L95",
+          "source": "crates/engine-core/src/loading.rs#L97",
           "links": {}
         },
         {
@@ -9296,7 +9581,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L100",
+          "source": "crates/engine-core/src/loading.rs#L102",
           "links": {}
         }
       ],
@@ -9354,7 +9639,7 @@
       "kind": "type_alias",
       "signature": "type LoadRequestRx = std::sync::mpsc::Receiver<engine::LoadRequest>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L170",
+      "source": "crates/engine-core/src/loading.rs#L172",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -9373,7 +9658,7 @@
       "kind": "enum",
       "signature": "enum LoadedAsset",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L147",
+      "source": "crates/engine-core/src/loading.rs#L149",
       "dependency": false,
       "members": [
         {
@@ -9383,7 +9668,7 @@
           "kind": "variant",
           "signature": "Binary(engine::BinaryAssetData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L151",
+          "source": "crates/engine-core/src/loading.rs#L153",
           "links": {}
         },
         {
@@ -9393,7 +9678,7 @@
           "kind": "field",
           "signature": "0: engine::BinaryAssetData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L151",
+          "source": "crates/engine-core/src/loading.rs#L153",
           "links": {}
         },
         {
@@ -9403,7 +9688,7 @@
           "kind": "variant",
           "signature": "Custom { type_id: core::any::TypeId, value: alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync> }",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L152",
+          "source": "crates/engine-core/src/loading.rs#L154",
           "links": {}
         },
         {
@@ -9413,7 +9698,7 @@
           "kind": "field",
           "signature": "type_id: core::any::TypeId",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L153",
+          "source": "crates/engine-core/src/loading.rs#L155",
           "links": {}
         },
         {
@@ -9423,7 +9708,7 @@
           "kind": "field",
           "signature": "value: alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L154",
+          "source": "crates/engine-core/src/loading.rs#L156",
           "links": {}
         },
         {
@@ -9433,7 +9718,7 @@
           "kind": "variant",
           "signature": "Font(engine::TtfFontData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L150",
+          "source": "crates/engine-core/src/loading.rs#L152",
           "links": {}
         },
         {
@@ -9443,7 +9728,7 @@
           "kind": "field",
           "signature": "0: engine::TtfFontData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L150",
+          "source": "crates/engine-core/src/loading.rs#L152",
           "links": {}
         },
         {
@@ -9453,7 +9738,7 @@
           "kind": "variant",
           "signature": "Image(engine::ImageData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L148",
+          "source": "crates/engine-core/src/loading.rs#L150",
           "links": {}
         },
         {
@@ -9463,7 +9748,7 @@
           "kind": "field",
           "signature": "0: engine::ImageData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L148",
+          "source": "crates/engine-core/src/loading.rs#L150",
           "links": {}
         },
         {
@@ -9473,7 +9758,7 @@
           "kind": "variant",
           "signature": "Sound(engine::SoundData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L149",
+          "source": "crates/engine-core/src/loading.rs#L151",
           "links": {}
         },
         {
@@ -9483,7 +9768,7 @@
           "kind": "field",
           "signature": "0: engine::SoundData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L149",
+          "source": "crates/engine-core/src/loading.rs#L151",
           "links": {}
         }
       ],
@@ -9586,7 +9871,7 @@
       "kind": "enum",
       "signature": "enum LoaderRoute",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L48",
+      "source": "crates/engine-core/src/loading.rs#L50",
       "dependency": false,
       "members": [
         {
@@ -9596,7 +9881,7 @@
           "kind": "variant",
           "signature": "Binary",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L52",
+          "source": "crates/engine-core/src/loading.rs#L54",
           "links": {}
         },
         {
@@ -9606,7 +9891,7 @@
           "kind": "variant",
           "signature": "BuiltIn",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L49",
+          "source": "crates/engine-core/src/loading.rs#L51",
           "links": {}
         },
         {
@@ -9616,7 +9901,7 @@
           "kind": "variant",
           "signature": "BuiltInWasmStreamedMp3",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L50",
+          "source": "crates/engine-core/src/loading.rs#L52",
           "links": {}
         },
         {
@@ -9626,7 +9911,7 @@
           "kind": "variant",
           "signature": "Custom",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L51",
+          "source": "crates/engine-core/src/loading.rs#L53",
           "links": {}
         }
       ],
@@ -9925,6 +10210,25 @@
       "signature": "const MAX_STORAGE_VALUE_BYTES: usize = _",
       "docs": "Largest allowed value, in bytes.",
       "source": "crates/engine-core/src/storage.rs#L34",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::MAX_WORKERS": {
+      "hidden": false,
+      "symbol": "engine::MAX_WORKERS",
+      "kind": "constant",
+      "signature": "const MAX_WORKERS: usize = 8",
+      "docs": "Most workers one game can run at once, counting every member of every\n`JobPool` and the engine's own workers. Each Web Worker holds its own copy\nof the game's memory, so the limit keeps browser memory predictable.",
+      "source": "crates/engine-core/src/worker.rs#L46",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -11114,6 +11418,71 @@
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
       },
       "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::Outbox": {
+      "hidden": false,
+      "symbol": "engine::Outbox",
+      "kind": "struct",
+      "signature": "struct Outbox<T>",
+      "docs": "Where a worker puts the messages it sends back to the game. They are\ndelivered after the current `start` or `receive` call returns.",
+      "source": "crates/engine-core/src/worker.rs#L96",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl<T> engine::Outbox<T>",
+          "symbol": "engine::Outbox::send",
+          "kind": "function",
+          "signature": "fn send(&mut self, message: T)",
+          "docs": "Queue `message` for the game. Messages arrive in the order sent.",
+          "source": "crates/engine-core/src/worker.rs#L108",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T: core::fmt::Debug> core::fmt::Debug for engine::Outbox<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T",
+        "impl<T> core::marker::Send for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Send",
+        "impl<T> core::marker::Sync for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Sync",
+        "impl<T> core::marker::Unpin for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Unpin",
+        "impl<T> core::panic::RefUnwindSafe for engine::Outbox<T> where alloc::vec::Vec<T>: core::panic::RefUnwindSafe",
+        "impl<T> core::panic::UnwindSafe for engine::Outbox<T> where alloc::vec::Vec<T>: core::panic::UnwindSafe"
+      ],
+      "trait_symbols": {
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T: core::fmt::Debug> core::fmt::Debug for engine::Outbox<T>": "core::fmt::Debug",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From",
+        "impl<T> core::marker::Send for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Send": "core::marker::Send",
+        "impl<T> core::marker::Sync for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Sync": "core::marker::Sync",
+        "impl<T> core::marker::Unpin for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Unpin": "core::marker::Unpin",
+        "impl<T> core::panic::RefUnwindSafe for engine::Outbox<T> where alloc::vec::Vec<T>: core::panic::RefUnwindSafe": "core::panic::RefUnwindSafe",
+        "impl<T> core::panic::UnwindSafe for engine::Outbox<T> where alloc::vec::Vec<T>: core::panic::UnwindSafe": "core::panic::UnwindSafe"
+      },
+      "compiler_trait_exclusions": {
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::marker::Freeze for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::Freeze": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::marker::UnsafeUnpin for engine::Outbox<T> where alloc::vec::Vec<T>: core::marker::UnsafeUnpin": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::Outbox"
+      ],
       "availability": [
         "libretro",
         "native",
@@ -13351,7 +13720,7 @@
       "kind": "trait",
       "signature": "trait ReadSeek: std::io::Read + std::io::Seek",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L33",
+      "source": "crates/engine-core/src/loading.rs#L35",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -17973,7 +18342,7 @@
       "kind": "type_alias",
       "signature": "type StreamPayload = alloc::boxed::Box<dyn engine::ReadSeek + core::marker::Send + 'static>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L36",
+      "source": "crates/engine-core/src/loading.rs#L38",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20007,6 +20376,881 @@
         "wasm"
       ]
     },
+    "engine::WORKER_MAILBOX_CAPACITY": {
+      "hidden": false,
+      "symbol": "engine::WORKER_MAILBOX_CAPACITY",
+      "kind": "constant",
+      "signature": "const WORKER_MAILBOX_CAPACITY: usize = 64",
+      "docs": "Most messages that can wait for one worker. `WorkerHandle::send` fails\nwith `WorkerError::MailboxFull` beyond this instead of queueing forever.",
+      "source": "crates/engine-core/src/worker.rs#L50",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::Worker": {
+      "hidden": false,
+      "symbol": "engine::Worker",
+      "kind": "trait",
+      "signature": "trait Worker: core::marker::Sized + 'static",
+      "docs": "Background logic with its own state, such as a physics server or a file\nprocessor. Register it in `Game::workers` and start it with\n`ctx.workers.spawn::<MyWorker>(start)`.\n\n`start` and `receive` run on the worker, never on the game thread (except\nin the inline fallback). They cannot reach `Renderer`, `Audio`, `Assets`,\n`Storage`, or the filesystem: work only on what the messages carry.\n`receive` must return in bounded time, because hosts wait for the current\nmessage before shutting down.",
+      "source": "crates/engine-core/src/worker.rs#L72",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Worker::In",
+          "kind": "assoc_type",
+          "signature": "type In: engine::WorkerMessage",
+          "docs": "Messages the game sends to the worker.",
+          "source": "crates/engine-core/src/worker.rs#L80",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Worker::NAME",
+          "kind": "assoc_const",
+          "signature": "const NAME: &'static str",
+          "docs": "Stable name that identifies this worker in every host, including a Web\nWorker that starts it from its own copy of the game. Use letters,\ndigits, `.`, `-`, and `_`; names starting with `engine.` are reserved.",
+          "source": "crates/engine-core/src/worker.rs#L76",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Worker::Out",
+          "kind": "assoc_type",
+          "signature": "type Out: engine::WorkerMessage",
+          "docs": "Messages the worker sends back.",
+          "source": "crates/engine-core/src/worker.rs#L82",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Worker::Start",
+          "kind": "assoc_type",
+          "signature": "type Start: engine::WorkerMessage",
+          "docs": "The message that creates the worker.",
+          "source": "crates/engine-core/src/worker.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Worker::receive",
+          "kind": "function",
+          "signature": "fn receive(&mut self, message: <Self as engine::Worker>::In, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<()>",
+          "docs": "Handle one message, sending any number of replies. An error or panic\nstops the worker with `WorkerStatus::Failed`; queued messages are\ndropped. Spawn it again to restart.",
+          "source": "crates/engine-core/src/worker.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::Worker::start",
+          "kind": "function",
+          "signature": "fn start(start: <Self as engine::Worker>::Start, out: &mut engine::Outbox<<Self as engine::Worker>::Out>) -> anyhow::Result<Self>",
+          "docs": "Build the worker. An error stops it with `WorkerStatus::Failed`.",
+          "source": "crates/engine-core/src/worker.rs#L85",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [
+        "engine::prelude::Worker"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WorkerError": {
+      "hidden": false,
+      "symbol": "engine::WorkerError",
+      "kind": "enum",
+      "signature": "enum WorkerError",
+      "docs": "Why a worker call was rejected. Rejected calls change nothing.",
+      "source": "crates/engine-core/src/worker.rs#L131",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::Encode",
+          "kind": "variant",
+          "signature": "Encode { name: &'static str, reason: alloc::string::String }",
+          "docs": "A message could not be encoded for the worker.",
+          "source": "crates/engine-core/src/worker.rs#L151",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::Encode::field::name",
+          "kind": "field",
+          "signature": "name: &'static str",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L151",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::Encode::field::reason",
+          "kind": "field",
+          "signature": "reason: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L151",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::Failed",
+          "kind": "variant",
+          "signature": "Failed { name: &'static str, reason: alloc::string::String }",
+          "docs": "The worker stopped; spawn it again to restart.",
+          "source": "crates/engine-core/src/worker.rs#L148",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::Failed::field::name",
+          "kind": "field",
+          "signature": "name: &'static str",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L148",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::Failed::field::reason",
+          "kind": "field",
+          "signature": "reason: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L148",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::InvalidRegistration",
+          "kind": "variant",
+          "signature": "InvalidRegistration(alloc::string::String)",
+          "docs": "`Game::workers` added an invalid or conflicting name; startup fails.",
+          "source": "crates/engine-core/src/worker.rs#L137",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::InvalidRegistration::field::0",
+          "kind": "field",
+          "signature": "0: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L137",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::MailboxFull",
+          "kind": "variant",
+          "signature": "MailboxFull { name: &'static str }",
+          "docs": "`WORKER_MAILBOX_CAPACITY` messages are already waiting.",
+          "source": "crates/engine-core/src/worker.rs#L145",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::MailboxFull::field::name",
+          "kind": "field",
+          "signature": "name: &'static str",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L145",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::NotRegistered",
+          "kind": "variant",
+          "signature": "NotRegistered { name: &'static str }",
+          "docs": "The worker type was not added in `Game::workers`.",
+          "source": "crates/engine-core/src/worker.rs#L134",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::NotRegistered::field::name",
+          "kind": "field",
+          "signature": "name: &'static str",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L134",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::SpawnFailed",
+          "kind": "variant",
+          "signature": "SpawnFailed { name: &'static str, reason: alloc::string::String }",
+          "docs": "The host could not create the worker.",
+          "source": "crates/engine-core/src/worker.rs#L154",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::SpawnFailed::field::name",
+          "kind": "field",
+          "signature": "name: &'static str",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L154",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::SpawnFailed::field::reason",
+          "kind": "field",
+          "signature": "reason: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L154",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerError::TooManyWorkers",
+          "kind": "variant",
+          "signature": "TooManyWorkers",
+          "docs": "Starting more workers would exceed `MAX_WORKERS`.",
+          "source": "crates/engine-core/src/worker.rs#L140",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::WorkerError",
+        "impl core::cmp::Eq for engine::WorkerError",
+        "impl core::cmp::PartialEq for engine::WorkerError",
+        "impl core::error::Error for engine::WorkerError",
+        "impl core::fmt::Debug for engine::WorkerError",
+        "impl core::fmt::Display for engine::WorkerError",
+        "impl core::marker::Send for engine::WorkerError",
+        "impl core::marker::Sync for engine::WorkerError",
+        "impl core::marker::Unpin for engine::WorkerError",
+        "impl core::panic::RefUnwindSafe for engine::WorkerError",
+        "impl core::panic::UnwindSafe for engine::WorkerError",
+        "impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a",
+        "impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T",
+        "impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::WorkerError": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::WorkerError": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::WorkerError": "core::cmp::PartialEq",
+        "impl core::error::Error for engine::WorkerError": "core::error::Error",
+        "impl core::fmt::Debug for engine::WorkerError": "core::fmt::Debug",
+        "impl core::fmt::Display for engine::WorkerError": "core::fmt::Display",
+        "impl core::marker::Send for engine::WorkerError": "core::marker::Send",
+        "impl core::marker::Sync for engine::WorkerError": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::WorkerError": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::WorkerError": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::WorkerError": "core::panic::UnwindSafe",
+        "impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a": "thiserror::aserror::AsDynError",
+        "impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>": "anyhow::kind::TraitKind",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized": "alloc::string::ToString",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From",
+        "impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized": "thiserror::provide::ThiserrorProvide"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::WorkerError": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::WorkerError": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::WorkerError": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::WorkerError"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WorkerHandle": {
+      "hidden": false,
+      "symbol": "engine::WorkerHandle",
+      "kind": "struct",
+      "signature": "struct WorkerHandle<W: engine::Worker>",
+      "docs": "A running worker. Dropping the handle stops it after its current message.",
+      "source": "crates/engine-core/src/worker/handle.rs#L201",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::can_send",
+          "kind": "function",
+          "signature": "fn can_send(&self) -> bool",
+          "docs": "Whether `send` would accept a message now.",
+          "source": "crates/engine-core/src/worker/handle.rs#L240",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> core::fmt::Debug for engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/handle.rs#L207",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::latest",
+          "kind": "function",
+          "signature": "fn latest(&mut self) -> core::option::Option<<W as engine::Worker>::Out>",
+          "docs": "The newest unread message, discarding older ones; useful when only the\nlatest result matters, such as a physics snapshot.",
+          "source": "crates/engine-core/src/worker/handle.rs#L260",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::messages",
+          "kind": "function",
+          "signature": "fn messages(&mut self) -> impl core::iter::Iterator<Item = <W as engine::Worker>::Out> + '_",
+          "docs": "Unread messages from the worker, oldest first. Messages arrive between\nframes, so this returns the same set throughout one frame.",
+          "source": "crates/engine-core/src/worker/handle.rs#L254",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::next_message",
+          "kind": "function",
+          "signature": "fn next_message(&mut self) -> core::option::Option<<W as engine::Worker>::Out>",
+          "docs": "The oldest unread message from the worker.",
+          "source": "crates/engine-core/src/worker/handle.rs#L246",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::pending",
+          "kind": "function",
+          "signature": "fn pending(&self) -> usize",
+          "docs": "Messages sent that the worker has not finished handling.",
+          "source": "crates/engine-core/src/worker/handle.rs#L273",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::send",
+          "kind": "function",
+          "signature": "fn send(&mut self, message: <W as engine::Worker>::In) -> core::result::Result<(), engine::WorkerError>",
+          "docs": "Send `message` to the worker. Fails, changing nothing, when the worker\nfailed or `WORKER_MAILBOX_CAPACITY` messages are already waiting.",
+          "source": "crates/engine-core/src/worker/handle.rs#L220",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl<W: engine::Worker> engine::WorkerHandle<W>",
+          "symbol": "engine::WorkerHandle::status",
+          "kind": "function",
+          "signature": "fn status(&self) -> engine::WorkerStatus",
+          "docs": "Whether the worker is starting, running, or failed.",
+          "source": "crates/engine-core/src/worker/handle.rs#L268",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T",
+        "impl<W: engine::Worker> core::fmt::Debug for engine::WorkerHandle<W>",
+        "impl<W> !core::marker::Send for engine::WorkerHandle<W>",
+        "impl<W> !core::marker::Sync for engine::WorkerHandle<W>",
+        "impl<W> !core::panic::RefUnwindSafe for engine::WorkerHandle<W>",
+        "impl<W> !core::panic::UnwindSafe for engine::WorkerHandle<W>",
+        "impl<W> core::marker::Unpin for engine::WorkerHandle<W> where core::marker::PhantomData<fn() -> W>: core::marker::Unpin"
+      ],
+      "trait_symbols": {
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From",
+        "impl<W: engine::Worker> core::fmt::Debug for engine::WorkerHandle<W>": "core::fmt::Debug",
+        "impl<W> !core::marker::Send for engine::WorkerHandle<W>": "core::marker::Send",
+        "impl<W> !core::marker::Sync for engine::WorkerHandle<W>": "core::marker::Sync",
+        "impl<W> !core::panic::RefUnwindSafe for engine::WorkerHandle<W>": "core::panic::RefUnwindSafe",
+        "impl<W> !core::panic::UnwindSafe for engine::WorkerHandle<W>": "core::panic::UnwindSafe",
+        "impl<W> core::marker::Unpin for engine::WorkerHandle<W> where core::marker::PhantomData<fn() -> W>: core::marker::Unpin": "core::marker::Unpin"
+      },
+      "compiler_trait_exclusions": {
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<W> core::marker::Freeze for engine::WorkerHandle<W> where core::marker::PhantomData<fn() -> W>: core::marker::Freeze": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<W> core::marker::UnsafeUnpin for engine::WorkerHandle<W> where core::marker::PhantomData<fn() -> W>: core::marker::UnsafeUnpin": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::WorkerHandle"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WorkerMessage": {
+      "hidden": false,
+      "symbol": "engine::WorkerMessage",
+      "kind": "trait",
+      "signature": "trait WorkerMessage: serde_core::ser::Serialize + serde_core::de::DeserializeOwned + core::marker::Send + 'static",
+      "docs": "Data that can cross into or out of a worker. Any `serde` type that is\n`Send + 'static` qualifies; derive `Serialize` and `Deserialize`.\n\nDesktop and libretro move values without encoding them; the browser and\nthe inline executor encode them with `postcard`. Types whose serde form\ndrops data (for example skipped fields) behave differently there, so keep\nmessages plain data.",
+      "source": "crates/engine-core/src/worker.rs#L59",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WorkerRegistry": {
+      "hidden": false,
+      "symbol": "engine::WorkerRegistry",
+      "kind": "struct",
+      "signature": "struct WorkerRegistry",
+      "docs": "The workers a game can start, filled in `Game::workers`.",
+      "source": "crates/engine-core/src/worker/registry.rs#L32",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::add",
+          "kind": "function",
+          "signature": "fn add<W: engine::Worker>(&mut self)",
+          "docs": "Allow `ctx.workers.spawn::<W>()`. Adding the same type twice is fine;\ntwo types with one name fail startup.",
+          "source": "crates/engine-core/src/worker/registry.rs#L55",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::add_job",
+          "kind": "function",
+          "signature": "fn add_job<J: engine::Job>(&mut self)",
+          "docs": "Allow `ctx.workers.pool::<J>(size)`.",
+          "source": "crates/engine-core/src/worker/registry.rs#L67",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::for_game",
+          "kind": "function",
+          "signature": "fn for_game<G: engine::Game>() -> core::result::Result<alloc::sync::Arc<Self>, engine::WorkerError>",
+          "docs": "Build and validate the registry for `G`, as every host does at startup.",
+          "source": "crates/engine-core/src/worker/registry.rs#L105",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::fmt::Debug for engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/registry.rs#L39",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::new",
+          "kind": "function",
+          "signature": "fn new() -> Self",
+          "docs": "An empty registry, for tests that drive workers through\n`Workers::inline`.",
+          "source": "crates/engine-core/src/worker/registry.rs#L49",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::start",
+          "kind": "function",
+          "signature": "fn start(&self, name: &str, start: engine::host::Payload) -> core::result::Result<(engine::host::WorkerInstance, alloc::vec::Vec<engine::host::Payload>), alloc::string::String>",
+          "docs": "Create the worker `name` from `start`, returning it and the messages\nits `start` sent. Errors and panics become the failure reason.",
+          "source": "crates/engine-core/src/worker/registry.rs#L130",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::WorkerRegistry",
+          "symbol": "engine::WorkerRegistry::validated",
+          "kind": "function",
+          "signature": "fn validated(self) -> core::result::Result<alloc::sync::Arc<Self>, engine::WorkerError>",
+          "docs": "Fail on the first registration problem.",
+          "source": "crates/engine-core/src/worker/registry.rs#L114",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::default::Default for engine::WorkerRegistry",
+        "impl core::fmt::Debug for engine::WorkerRegistry",
+        "impl core::marker::Send for engine::WorkerRegistry",
+        "impl core::marker::Sync for engine::WorkerRegistry",
+        "impl core::marker::Unpin for engine::WorkerRegistry",
+        "impl core::panic::RefUnwindSafe for engine::WorkerRegistry",
+        "impl core::panic::UnwindSafe for engine::WorkerRegistry",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::default::Default for engine::WorkerRegistry": "core::default::Default",
+        "impl core::fmt::Debug for engine::WorkerRegistry": "core::fmt::Debug",
+        "impl core::marker::Send for engine::WorkerRegistry": "core::marker::Send",
+        "impl core::marker::Sync for engine::WorkerRegistry": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::WorkerRegistry": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::WorkerRegistry": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::WorkerRegistry": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::WorkerRegistry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::WorkerRegistry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::WorkerRegistry"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::WorkerStatus": {
+      "hidden": false,
+      "symbol": "engine::WorkerStatus",
+      "kind": "enum",
+      "signature": "enum WorkerStatus",
+      "docs": "Whether a worker can take messages.",
+      "source": "crates/engine-core/src/worker.rs#L119",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerStatus::Failed",
+          "kind": "variant",
+          "signature": "Failed(alloc::string::String)",
+          "docs": "The worker stopped after an error or panic, or could not start.\nMessages already received can still be read.",
+          "source": "crates/engine-core/src/worker.rs#L126",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerStatus::Failed::field::0",
+          "kind": "field",
+          "signature": "0: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/worker.rs#L126",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerStatus::Running",
+          "kind": "variant",
+          "signature": "Running",
+          "docs": "The worker is running and handling messages.",
+          "source": "crates/engine-core/src/worker.rs#L123",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::WorkerStatus::Starting",
+          "kind": "variant",
+          "signature": "Starting",
+          "docs": "The worker is being created; messages sent now wait for it.",
+          "source": "crates/engine-core/src/worker.rs#L121",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::WorkerStatus",
+        "impl core::cmp::Eq for engine::WorkerStatus",
+        "impl core::cmp::PartialEq for engine::WorkerStatus",
+        "impl core::fmt::Debug for engine::WorkerStatus",
+        "impl core::marker::Send for engine::WorkerStatus",
+        "impl core::marker::Sync for engine::WorkerStatus",
+        "impl core::marker::Unpin for engine::WorkerStatus",
+        "impl core::panic::RefUnwindSafe for engine::WorkerStatus",
+        "impl core::panic::UnwindSafe for engine::WorkerStatus",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::WorkerStatus": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::WorkerStatus": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::WorkerStatus": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::WorkerStatus": "core::fmt::Debug",
+        "impl core::marker::Send for engine::WorkerStatus": "core::marker::Send",
+        "impl core::marker::Sync for engine::WorkerStatus": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::WorkerStatus": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::WorkerStatus": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::WorkerStatus": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::WorkerStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::WorkerStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::WorkerStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::WorkerStatus"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::Workers": {
+      "hidden": false,
+      "symbol": "engine::Workers",
+      "kind": "struct",
+      "signature": "struct Workers",
+      "docs": "Starts background workers, available as `ctx.workers`.",
+      "source": "crates/engine-core/src/worker/handle.rs#L23",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::Workers",
+          "symbol": "engine::Workers::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "No registered workers; every `spawn` fails with `NotRegistered`.",
+          "source": "crates/engine-core/src/worker/handle.rs#L41",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::fmt::Debug for engine::Workers",
+          "symbol": "engine::Workers::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/handle.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::inline",
+          "kind": "function",
+          "signature": "fn inline(registry: engine::WorkerRegistry) -> Self",
+          "docs": "Run workers on the calling thread during `pump`, for tests. Messages\nare encoded exactly as for a Web Worker. Panics on an invalid registry.",
+          "source": "crates/engine-core/src/worker/handle.rs#L60",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::new",
+          "kind": "function",
+          "signature": "fn new(registry: alloc::sync::Arc<engine::WorkerRegistry>, executor: alloc::boxed::Box<dyn engine::host::WorkerExecutor>) -> Self",
+          "docs": "Host constructor: run `registry`'s workers through `executor`.",
+          "source": "crates/engine-core/src/worker/handle.rs#L49",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::pool",
+          "kind": "function",
+          "signature": "fn pool<J: engine::Job>(&mut self, size: usize) -> core::result::Result<engine::JobPool<J>, engine::WorkerError>",
+          "docs": "Start `size` workers for one-shot jobs added with\n`WorkerRegistry::add_job`.",
+          "source": "crates/engine-core/src/worker/handle.rs#L80",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::pump",
+          "kind": "function",
+          "signature": "fn pump(&mut self)",
+          "docs": "Collect worker replies. Hosts call this once before each frame; tests\ncall it to advance `Workers::inline`.",
+          "source": "crates/engine-core/src/worker/handle.rs#L99",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::running",
+          "kind": "function",
+          "signature": "fn running(&self) -> usize",
+          "docs": "Number of workers alive, including the engine's own.",
+          "source": "crates/engine-core/src/worker/handle.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::shutdown",
+          "kind": "function",
+          "signature": "fn shutdown(&mut self, timeout: core::time::Duration) -> bool",
+          "docs": "Stop every worker and wait up to `timeout` for their current messages.\nReturns whether all finished.",
+          "source": "crates/engine-core/src/worker/handle.rs#L114",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Workers",
+          "symbol": "engine::Workers::spawn",
+          "kind": "function",
+          "signature": "fn spawn<W: engine::Worker>(&mut self, start: <W as engine::Worker>::Start) -> core::result::Result<engine::WorkerHandle<W>, engine::WorkerError>",
+          "docs": "Start a worker added in `Game::workers`. It reports\n`WorkerStatus::Starting` until it runs; messages sent meanwhile wait.",
+          "source": "crates/engine-core/src/worker/handle.rs#L70",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::marker::Send for engine::Workers",
+        "impl !core::marker::Sync for engine::Workers",
+        "impl !core::panic::RefUnwindSafe for engine::Workers",
+        "impl !core::panic::UnwindSafe for engine::Workers",
+        "impl core::default::Default for engine::Workers",
+        "impl core::fmt::Debug for engine::Workers",
+        "impl core::marker::Unpin for engine::Workers",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::marker::Send for engine::Workers": "core::marker::Send",
+        "impl !core::marker::Sync for engine::Workers": "core::marker::Sync",
+        "impl !core::panic::RefUnwindSafe for engine::Workers": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::Workers": "core::panic::UnwindSafe",
+        "impl core::default::Default for engine::Workers": "core::default::Default",
+        "impl core::fmt::Debug for engine::Workers": "core::fmt::Debug",
+        "impl core::marker::Unpin for engine::Workers": "core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::Workers": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::Workers": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::Workers"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::__engine_libretro": {
       "hidden": true,
       "symbol": "engine::__engine_libretro",
@@ -20064,7 +21308,7 @@
       "kind": "function",
       "signature": "fn decode_font_data(path: &str, bytes: alloc::vec::Vec<u8>) -> engine::Result<engine::TtfFontData>",
       "docs": "",
-      "source": "crates/engine-core/src/loading/builtin.rs#L110",
+      "source": "crates/engine-core/src/loading/builtin.rs#L116",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20140,7 +21384,7 @@
       "kind": "function",
       "signature": "fn decode_sound_data(path: &str, bytes: alloc::vec::Vec<u8>) -> engine::Result<engine::SoundData>",
       "docs": "",
-      "source": "crates/engine-core/src/loading/builtin.rs#L94",
+      "source": "crates/engine-core/src/loading/builtin.rs#L100",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20172,13 +21416,51 @@
         "wasm"
       ]
     },
+    "engine::host::DecodedImage": {
+      "hidden": true,
+      "symbol": "engine::host::DecodedImage",
+      "kind": "struct",
+      "signature": "struct DecodedImage",
+      "docs": "",
+      "source": "crates/engine-core/src/loading/off_thread.rs#L34",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::DecodedImage",
+          "symbol": "engine::host::DecodedImage::into_image_data",
+          "kind": "function",
+          "signature": "fn into_image_data(self) -> engine::Result<engine::ImageData>",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/off_thread.rs#L41",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::fmt::Debug for engine::host::DecodedImage",
+        "impl serde_core::ser::Serialize for engine::host::DecodedImage",
+        "impl<'de> serde_core::de::Deserialize<'de> for engine::host::DecodedImage"
+      ],
+      "trait_symbols": {
+        "impl core::fmt::Debug for engine::host::DecodedImage": "core::fmt::Debug",
+        "impl serde_core::ser::Serialize for engine::host::DecodedImage": "serde_core::ser::Serialize",
+        "impl<'de> serde_core::de::Deserialize<'de> for engine::host::DecodedImage": "serde_core::de::Deserialize"
+      },
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::host::GameAdapter": {
       "hidden": true,
       "symbol": "engine::host::GameAdapter",
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L250",
+      "source": "crates/engine-core/src/host.rs#L270",
       "dependency": false,
       "members": [
         {
@@ -20188,7 +21470,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L259",
+          "source": "crates/engine-core/src/host.rs#L279",
           "links": {}
         },
         {
@@ -20198,7 +21480,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L263",
+          "source": "crates/engine-core/src/host.rs#L283",
           "links": {}
         },
         {
@@ -20208,7 +21490,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L269",
+          "source": "crates/engine-core/src/host.rs#L289",
           "links": {}
         },
         {
@@ -20218,7 +21500,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L273",
+          "source": "crates/engine-core/src/host.rs#L293",
           "links": {}
         },
         {
@@ -20228,7 +21510,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L255",
+          "source": "crates/engine-core/src/host.rs#L275",
           "links": {}
         }
       ],
@@ -20252,7 +21534,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L244",
+      "source": "crates/engine-core/src/host.rs#L264",
       "dependency": false,
       "members": [
         {
@@ -20262,7 +21544,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L245",
+          "source": "crates/engine-core/src/host.rs#L265",
           "links": {}
         },
         {
@@ -20272,12 +21554,140 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L246",
+          "source": "crates/engine-core/src/host.rs#L266",
           "links": {}
         }
       ],
       "trait_impls": [],
       "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::ImageDecodeJob": {
+      "hidden": true,
+      "symbol": "engine::host::ImageDecodeJob",
+      "kind": "struct",
+      "signature": "struct ImageDecodeJob",
+      "docs": "Decodes `(path, file bytes)` into RGBA8 pixels.",
+      "source": "crates/engine-core/src/loading/off_thread.rs#L15",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Job for engine::host::ImageDecodeJob",
+          "symbol": "engine::host::ImageDecodeJob::impl::engine::Job::Input",
+          "kind": "trait_assoc_type",
+          "signature": "type Input = (alloc::string::String, alloc::vec::Vec<u8>)",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/off_thread.rs#L19",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Job for engine::host::ImageDecodeJob",
+          "symbol": "engine::host::ImageDecodeJob::impl::engine::Job::NAME",
+          "kind": "trait_assoc_const",
+          "signature": "const NAME: &'static str = \"engine.decode-image\"",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/off_thread.rs#L18",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Job for engine::host::ImageDecodeJob",
+          "symbol": "engine::host::ImageDecodeJob::impl::engine::Job::Output",
+          "kind": "trait_assoc_type",
+          "signature": "type Output = engine::host::DecodedImage",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/off_thread.rs#L20",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Job for engine::host::ImageDecodeJob",
+          "symbol": "engine::host::ImageDecodeJob::impl::engine::Job::run",
+          "kind": "trait_function",
+          "signature": "fn run((path, bytes): (alloc::string::String, alloc::vec::Vec<u8>)) -> engine::Result<engine::host::DecodedImage>",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/off_thread.rs#L22",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl engine::Job for engine::host::ImageDecodeJob"
+      ],
+      "trait_symbols": {
+        "impl engine::Job for engine::host::ImageDecodeJob": "engine::Job"
+      },
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::InlineExecutor": {
+      "hidden": true,
+      "symbol": "engine::host::InlineExecutor",
+      "kind": "struct",
+      "signature": "struct InlineExecutor",
+      "docs": "",
+      "source": "crates/engine-core/src/worker/inline.rs#L19",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::InlineExecutor",
+          "symbol": "engine::host::InlineExecutor::impl::engine::host::WorkerExecutor::payload_kind",
+          "kind": "trait_function",
+          "signature": "fn payload_kind(&self) -> engine::host::PayloadKind",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/inline.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::InlineExecutor",
+          "symbol": "engine::host::InlineExecutor::impl::engine::host::WorkerExecutor::pump",
+          "kind": "trait_function",
+          "signature": "fn pump(&mut self)",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/inline.rs#L107",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::InlineExecutor",
+          "symbol": "engine::host::InlineExecutor::impl::engine::host::WorkerExecutor::spawn",
+          "kind": "trait_function",
+          "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/inline.rs#L94",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::InlineExecutor",
+          "symbol": "engine::host::InlineExecutor::new",
+          "kind": "function",
+          "signature": "fn new(registry: alloc::sync::Arc<engine::WorkerRegistry>) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/inline.rs#L25",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl engine::host::WorkerExecutor for engine::host::InlineExecutor"
+      ],
+      "trait_symbols": {
+        "impl engine::host::WorkerExecutor for engine::host::InlineExecutor": "engine::host::WorkerExecutor"
+      },
       "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
@@ -20292,7 +21702,7 @@
       "kind": "trait",
       "signature": "trait InputSource",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L239",
+      "source": "crates/engine-core/src/host.rs#L259",
       "dependency": false,
       "members": [
         {
@@ -20302,7 +21712,7 @@
           "kind": "function",
           "signature": "fn sample_into(&mut self, out: &mut engine::SampledInputs)",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L240",
+          "source": "crates/engine-core/src/host.rs#L260",
           "links": {}
         }
       ],
@@ -20316,13 +21726,236 @@
         "wasm"
       ]
     },
+    "engine::host::LinkEvent": {
+      "hidden": true,
+      "symbol": "engine::host::LinkEvent",
+      "kind": "enum",
+      "signature": "enum LinkEvent",
+      "docs": "What a worker reported, in the order it happened.",
+      "source": "crates/engine-core/src/worker/executor.rs#L54",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::LinkEvent::Failed",
+          "kind": "variant",
+          "signature": "Failed(alloc::string::String)",
+          "docs": "The worker stopped; no events follow.",
+          "source": "crates/engine-core/src/worker/executor.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::LinkEvent::Failed::field::0",
+          "kind": "field",
+          "signature": "0: alloc::string::String",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::LinkEvent::Handled",
+          "kind": "variant",
+          "signature": "Handled",
+          "docs": "One message sent to the worker was handled (its outputs came first).",
+          "source": "crates/engine-core/src/worker/executor.rs#L60",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::LinkEvent::Output",
+          "kind": "variant",
+          "signature": "Output(engine::host::Payload)",
+          "docs": "One message from `Outbox::send`.",
+          "source": "crates/engine-core/src/worker/executor.rs#L58",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::LinkEvent::Output::field::0",
+          "kind": "field",
+          "signature": "0: engine::host::Payload",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L58",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::LinkEvent::Started",
+          "kind": "variant",
+          "signature": "Started",
+          "docs": "`Worker::start` succeeded.",
+          "source": "crates/engine-core/src/worker/executor.rs#L56",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::fmt::Debug for engine::host::LinkEvent"
+      ],
+      "trait_symbols": {
+        "impl core::fmt::Debug for engine::host::LinkEvent": "core::fmt::Debug"
+      },
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::Payload": {
+      "hidden": true,
+      "symbol": "engine::host::Payload",
+      "kind": "enum",
+      "signature": "enum Payload",
+      "docs": "One message in transit.",
+      "source": "crates/engine-core/src/worker/executor.rs#L77",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::Payload::Bytes",
+          "kind": "variant",
+          "signature": "Bytes(alloc::vec::Vec<u8>)",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L79",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::Payload::Bytes::field::0",
+          "kind": "field",
+          "signature": "0: alloc::vec::Vec<u8>",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L79",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::Payload::Value",
+          "kind": "variant",
+          "signature": "Value(alloc::boxed::Box<dyn core::any::Any + core::marker::Send>)",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::Payload::Value::field::0",
+          "kind": "field",
+          "signature": "0: alloc::boxed::Box<dyn core::any::Any + core::marker::Send>",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl core::fmt::Debug for engine::host::Payload",
+          "symbol": "engine::host::Payload::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L83",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::Payload",
+          "symbol": "engine::host::Payload::kind",
+          "kind": "function",
+          "signature": "fn kind(&self) -> engine::host::PayloadKind",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/executor.rs#L92",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::fmt::Debug for engine::host::Payload"
+      ],
+      "trait_symbols": {
+        "impl core::fmt::Debug for engine::host::Payload": "core::fmt::Debug"
+      },
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::PayloadKind": {
+      "hidden": true,
+      "symbol": "engine::host::PayloadKind",
+      "kind": "enum",
+      "signature": "enum PayloadKind",
+      "docs": "Which form a `Payload` takes.",
+      "source": "crates/engine-core/src/worker/executor.rs#L68",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::PayloadKind::Bytes",
+          "kind": "variant",
+          "signature": "Bytes",
+          "docs": "A `postcard` encoding, for workers in another memory.",
+          "source": "crates/engine-core/src/worker/executor.rs#L72",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::PayloadKind::Value",
+          "kind": "variant",
+          "signature": "Value",
+          "docs": "A typed value moved between threads of one process.",
+          "source": "crates/engine-core/src/worker/executor.rs#L70",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::host::PayloadKind",
+        "impl core::cmp::Eq for engine::host::PayloadKind",
+        "impl core::cmp::PartialEq for engine::host::PayloadKind",
+        "impl core::fmt::Debug for engine::host::PayloadKind",
+        "impl core::marker::Copy for engine::host::PayloadKind"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::host::PayloadKind": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::host::PayloadKind": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::host::PayloadKind": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::host::PayloadKind": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::host::PayloadKind": "core::marker::Copy"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::host::PayloadKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::host::PayloadKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::host::RenderPrimitiveScratch": {
       "hidden": true,
       "symbol": "engine::host::RenderPrimitiveScratch",
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths.",
-      "source": "crates/engine-core/src/host.rs#L172",
+      "source": "crates/engine-core/src/host.rs#L192",
       "dependency": false,
       "members": [
         {
@@ -20332,7 +21965,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L190",
+          "source": "crates/engine-core/src/host.rs#L210",
           "links": {}
         },
         {
@@ -20342,7 +21975,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L202",
+          "source": "crates/engine-core/src/host.rs#L222",
           "links": {}
         },
         {
@@ -20352,7 +21985,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L186",
+          "source": "crates/engine-core/src/host.rs#L206",
           "links": {}
         },
         {
@@ -20362,7 +21995,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L198",
+          "source": "crates/engine-core/src/host.rs#L218",
           "links": {}
         },
         {
@@ -20372,7 +22005,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L194",
+          "source": "crates/engine-core/src/host.rs#L214",
           "links": {}
         },
         {
@@ -20382,7 +22015,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L177",
+          "source": "crates/engine-core/src/host.rs#L197",
           "links": {}
         }
       ],
@@ -20483,7 +22116,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L58",
+      "source": "crates/engine-core/src/host.rs#L78",
       "dependency": false,
       "members": [
         {
@@ -20493,7 +22126,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L86",
+          "source": "crates/engine-core/src/host.rs#L106",
           "links": {}
         },
         {
@@ -20503,7 +22136,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L96",
+          "source": "crates/engine-core/src/host.rs#L116",
           "links": {}
         },
         {
@@ -20513,7 +22146,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L114",
+          "source": "crates/engine-core/src/host.rs#L134",
           "links": {}
         },
         {
@@ -20523,7 +22156,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L123",
+          "source": "crates/engine-core/src/host.rs#L143",
           "links": {}
         },
         {
@@ -20533,7 +22166,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L105",
+          "source": "crates/engine-core/src/host.rs#L125",
           "links": {}
         }
       ],
@@ -20584,7 +22217,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L67",
+      "source": "crates/engine-core/src/host.rs#L87",
       "dependency": false,
       "members": [
         {
@@ -20594,7 +22227,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L69",
+          "source": "crates/engine-core/src/host.rs#L89",
           "links": {}
         },
         {
@@ -20604,7 +22237,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L73",
+          "source": "crates/engine-core/src/host.rs#L93",
           "links": {}
         },
         {
@@ -20614,7 +22247,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L71",
+          "source": "crates/engine-core/src/host.rs#L91",
           "links": {}
         }
       ],
@@ -20683,7 +22316,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L79",
+      "source": "crates/engine-core/src/host.rs#L99",
       "dependency": false,
       "members": [
         {
@@ -20693,7 +22326,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L81",
+          "source": "crates/engine-core/src/host.rs#L101",
           "links": {}
         }
       ],
@@ -20799,6 +22432,219 @@
           "signature": "fn start(id: engine::StorageId, backend: alloc::boxed::Box<dyn engine::StorageBackend>) -> anyhow::Result<(Self, engine::Storage)>",
           "docs": "Validate the id and begin loading. With an unset id the driver is\ninert and `Storage::set` reports that storage is disabled.",
           "source": "crates/engine-core/src/storage/driver.rs#L30",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::ThreadExecutor": {
+      "hidden": true,
+      "symbol": "engine::host::ThreadExecutor",
+      "kind": "struct",
+      "signature": "struct ThreadExecutor",
+      "docs": "",
+      "source": "crates/engine-core/src/worker/thread.rs#L19",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor",
+          "symbol": "engine::host::ThreadExecutor::impl::engine::host::WorkerExecutor::payload_kind",
+          "kind": "trait_function",
+          "signature": "fn payload_kind(&self) -> engine::host::PayloadKind",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/thread.rs#L34",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor",
+          "symbol": "engine::host::ThreadExecutor::impl::engine::host::WorkerExecutor::pump",
+          "kind": "trait_function",
+          "signature": "fn pump(&mut self)",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/thread.rs#L52",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor",
+          "symbol": "engine::host::ThreadExecutor::impl::engine::host::WorkerExecutor::shutdown",
+          "kind": "trait_function",
+          "signature": "fn shutdown(&mut self, timeout: core::time::Duration) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/thread.rs#L57",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor",
+          "symbol": "engine::host::ThreadExecutor::impl::engine::host::WorkerExecutor::spawn",
+          "kind": "trait_function",
+          "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/thread.rs#L38",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::ThreadExecutor",
+          "symbol": "engine::host::ThreadExecutor::new",
+          "kind": "function",
+          "signature": "fn new(registry: alloc::sync::Arc<engine::WorkerRegistry>) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/worker/thread.rs#L25",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor"
+      ],
+      "trait_symbols": {
+        "impl engine::host::WorkerExecutor for engine::host::ThreadExecutor": "engine::host::WorkerExecutor"
+      },
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::WorkerExecutor": {
+      "hidden": true,
+      "symbol": "engine::host::WorkerExecutor",
+      "kind": "trait",
+      "signature": "trait WorkerExecutor",
+      "docs": "Creates workers and moves their messages. Implemented by host crates; game\ncode never sees it.",
+      "source": "crates/engine-core/src/worker/executor.rs#L18",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerExecutor::payload_kind",
+          "kind": "function",
+          "signature": "fn payload_kind(&self) -> engine::host::PayloadKind",
+          "docs": "The payload form this executor moves.",
+          "source": "crates/engine-core/src/worker/executor.rs#L20",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerExecutor::pump",
+          "kind": "function",
+          "signature": "fn pump(&mut self)",
+          "docs": "Called once per frame before links are polled. Executors that run work\non the game thread do it here.",
+          "source": "crates/engine-core/src/worker/executor.rs#L28",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerExecutor::shutdown",
+          "kind": "function",
+          "signature": "fn shutdown(&mut self, _timeout: core::time::Duration) -> bool",
+          "docs": "Wait up to `timeout` for every stopped worker to finish its current\nmessage. Returns whether all finished.",
+          "source": "crates/engine-core/src/worker/executor.rs#L32",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerExecutor::spawn",
+          "kind": "function",
+          "signature": "fn spawn(&mut self, name: &'static str, start: engine::host::Payload) -> anyhow::Result<alloc::boxed::Box<dyn engine::host::WorkerLink>>",
+          "docs": "Begin creating the registered worker `name` from `start`. Must not\nblock; the link reports `LinkEvent::Started` once it runs.",
+          "source": "crates/engine-core/src/worker/executor.rs#L24",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::WorkerInstance": {
+      "hidden": true,
+      "symbol": "engine::host::WorkerInstance",
+      "kind": "struct",
+      "signature": "struct WorkerInstance",
+      "docs": "A running worker behind its type. Executors call `receive` once per\nmessage on whatever thread owns the worker.",
+      "source": "crates/engine-core/src/worker/registry.rs#L147",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::WorkerInstance",
+          "symbol": "engine::host::WorkerInstance::receive",
+          "kind": "function",
+          "signature": "fn receive(&mut self, message: engine::host::Payload) -> core::result::Result<alloc::vec::Vec<engine::host::Payload>, alloc::string::String>",
+          "docs": "Handle one message, returning the messages the worker sent. An error\nor panic is the reason the worker stops; do not call it again then.",
+          "source": "crates/engine-core/src/worker/registry.rs#L154",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::WorkerLink": {
+      "hidden": true,
+      "symbol": "engine::host::WorkerLink",
+      "kind": "trait",
+      "signature": "trait WorkerLink",
+      "docs": "The game-thread end of one worker.",
+      "source": "crates/engine-core/src/worker/executor.rs#L39",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerLink::poll",
+          "kind": "function",
+          "signature": "fn poll(&mut self, events: &mut alloc::vec::Vec<engine::host::LinkEvent>)",
+          "docs": "Append events received since the last poll, in order.",
+          "source": "crates/engine-core/src/worker/executor.rs#L44",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerLink::send",
+          "kind": "function",
+          "signature": "fn send(&mut self, message: engine::host::Payload)",
+          "docs": "Queue a message. Links accept messages before the worker has started.",
+          "source": "crates/engine-core/src/worker/executor.rs#L41",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::WorkerLink::stop",
+          "kind": "function",
+          "signature": "fn stop(&mut self)",
+          "docs": "Stop the worker after its current message; queued messages are\ndropped. Further sends are ignored. Called again on drop.",
+          "source": "crates/engine-core/src/worker/executor.rs#L48",
           "links": {}
         }
       ],
@@ -21468,7 +23314,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L214",
+      "source": "crates/engine-core/src/host.rs#L234",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -21523,7 +23369,7 @@
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L156",
+      "source": "crates/engine-core/src/host.rs#L176",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -21542,7 +23388,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L229",
+      "source": "crates/engine-core/src/host.rs#L249",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -21553,6 +23399,24 @@
         "libretro",
         "native",
         "wasm"
+      ]
+    },
+    "engine::host::thread_workers": {
+      "hidden": true,
+      "symbol": "engine::host::thread_workers",
+      "kind": "function",
+      "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
+      "docs": "`ctx.workers` on hosts with OS threads (native desktop and libretro):\n`Game::workers` validated, one thread per worker.",
+      "source": "crates/engine-core/src/host.rs#L39",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
       ]
     },
     "engine::project_logical_clip_to_physical_scissor": {

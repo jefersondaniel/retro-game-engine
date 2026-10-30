@@ -766,5 +766,53 @@
     "source": "docs/snippets/reference-core/src/storage.rs",
     "anchor": "storage-backend",
     "block": "storage-backend"
+  },
+  {
+    "page": "docs/reference/worker.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-define",
+    "block": "worker-define"
+  },
+  {
+    "page": "docs/reference/worker-handle.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-use",
+    "block": "worker-use"
+  },
+  {
+    "page": "docs/reference/worker-handle.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-status",
+    "block": "worker-status"
+  },
+  {
+    "page": "docs/reference/workers.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-use",
+    "block": "worker-use"
+  },
+  {
+    "page": "docs/reference/workers.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-test",
+    "block": "worker-test"
+  },
+  {
+    "page": "docs/reference/job-pool.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "job-define",
+    "block": "job-define"
+  },
+  {
+    "page": "docs/reference/job-pool.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "job-use",
+    "block": "job-use"
+  },
+  {
+    "page": "docs/reference/worker-limits.md",
+    "source": "docs/snippets/reference-core/src/workers.rs",
+    "anchor": "worker-limits",
+    "block": "worker-limits"
   }
 ]

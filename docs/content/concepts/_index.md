@@ -33,6 +33,7 @@ retained rendering, audio, and explicit cleanup.
 15. [Text and fonts](/concepts/text-fonts/)
 16. [Audio](/concepts/audio/)
 17. [Saving data](/concepts/saving-data/): keep settings and progress between sessions.
+18. [Background work](/concepts/background-work/): run physics, parsing, and other heavy logic off the game thread.
 
 Each page starts from intent, shows ordinary game-facing calls, then explains
 ownership, failure behavior, performance implications, and a real example to

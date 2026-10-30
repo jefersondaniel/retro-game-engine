@@ -3,7 +3,8 @@
 //! The runtime wires the framework subsystems to browser input, loading,
 //! WebAudio, and WebGL. Preserve the frame order here when adding host behavior:
 //! apply WebGL context loss/restore, sample input, drain loads, prepare
-//! subsystems, call `Game::frame`, pump saved-data writes, then draw. While the
+//! subsystems, collect worker replies, call `Game::frame`, pump saved-data
+//! writes, then draw. While the
 //! context is lost, frames keep running and only drawing is skipped.
 //!
 //! `Game::new` runs once saved data (IndexedDB by default) has loaded. A
@@ -23,7 +24,7 @@ use engine_core::host::{
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
     LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
-    Storage, UVec2, ViewportConfig,
+    Storage, UVec2, ViewportConfig, WorkerRegistry, Workers,
 };
 use wasm_bindgen::prelude::Closure;
 
@@ -36,9 +37,10 @@ use crate::browser::{
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
 use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
-use crate::loader::{spawn_load, DecodeScheduler};
+use crate::loader::{spawn_load, DecodeScheduler, OffThreadDecoder};
 use crate::storage::IndexedDbStorage;
 use crate::webgl::{BrowserGl, ContextTransition};
+use crate::worker::WebWorkerExecutor;
 
 /// How long the first frames wait for saved data before starting without it.
 const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
@@ -100,6 +102,13 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let host_effects = Vec::new();
     let storage_backend = G::storage().unwrap_or_else(|| Box::new(IndexedDbStorage::new()));
     let (storage_driver, storage) = StorageDriver::start(config.storage_id, storage_backend)?;
+    let worker_registry = WorkerRegistry::for_game::<G>()?;
+    let off_thread_decoder =
+        OffThreadDecoder::new(Arc::clone(&worker_registry), diagnostics.clone());
+    let workers = Workers::new(
+        Arc::clone(&worker_registry),
+        Box::new(WebWorkerExecutor::new(worker_registry, diagnostics.clone())),
+    );
 
     let mut runtime = WasmRuntime::<G> {
         adapter: None,
@@ -108,11 +117,13 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         asset_completions: load_channels.completions,
         dependency_requester,
         decode_scheduler: DecodeScheduler::new(),
+        off_thread_decoder,
         renderer,
         audio,
         storage,
         storage_driver,
         storage_wait_started_ms: crate::browser::now_ms(),
+        workers,
         input_collector,
         input_resolver,
         raw_input,
@@ -157,11 +168,13 @@ struct WasmRuntime<G: Game> {
     asset_completions: CompletedLoadTx,
     dependency_requester: Arc<dyn LoadDependencyRequester>,
     decode_scheduler: DecodeScheduler,
+    off_thread_decoder: OffThreadDecoder,
     renderer: Renderer,
     audio: Audio,
     storage: Storage,
     storage_driver: StorageDriver,
     storage_wait_started_ms: f64,
+    workers: Workers,
     input_collector: BrowserInput,
     input_resolver: InputResolver,
     raw_input: SampledInputs,
@@ -199,12 +212,14 @@ impl<G: Game> WasmRuntime<G> {
             .resolve_into(&self.raw_input, &mut self.input);
 
         self.drain_load_requests();
+        self.off_thread_decoder.pump();
         self.assets.prepare()?;
         self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;
         self.renderer.prepare()?;
         self.audio.prepare()?;
 
+        self.workers.pump();
         let mut ctx = FrameContext {
             frame: self.frame,
             dt,
@@ -214,6 +229,7 @@ impl<G: Game> WasmRuntime<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects: &mut self.host_effects,
         };
         let adapter = self
@@ -261,6 +277,7 @@ impl<G: Game> WasmRuntime<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects: &mut self.host_effects,
         };
         let adapter = GameAdapter::<G>::new(&mut ctx)?;
@@ -270,6 +287,14 @@ impl<G: Game> WasmRuntime<G> {
         self.input_collector.set_viewport(self.renderer.viewport());
         self.adapter = Some(adapter);
         Ok(true)
+    }
+
+    /// Stop the frame loop for good. Workers are terminated; there is no
+    /// current message to wait for in the browser.
+    fn stop(&mut self) {
+        self.stopped = true;
+        self.workers.shutdown(Duration::ZERO);
+        self.off_thread_decoder.shutdown();
     }
 
     fn apply_context_transition(&mut self) -> anyhow::Result<()> {
@@ -310,6 +335,7 @@ impl<G: Game> WasmRuntime<G> {
             renderer: &mut self.renderer,
             audio: &mut self.audio,
             storage: &mut self.storage,
+            workers: &mut self.workers,
             host_effects,
         };
         if let Some(adapter) = self.adapter.as_mut() {
@@ -328,6 +354,7 @@ impl<G: Game> WasmRuntime<G> {
                     self.asset_completions.clone(),
                     self.dependency_requester.clone(),
                     self.decode_scheduler.clone(),
+                    self.off_thread_decoder.clone(),
                     self.diagnostics.clone(),
                 ),
                 Err(TryRecvError::Empty) => return,
@@ -390,7 +417,9 @@ impl<G: Game> WasmRuntime<G> {
         });
         self.host_effects = effects;
         let outcome = result?;
-        self.stopped |= outcome.quit;
+        if outcome.quit {
+            self.stop();
+        }
 
         if let Some((width, height)) = outcome.requested_size {
             let size = normalize_size(UVec2::new(width, height));
@@ -430,7 +459,7 @@ fn start_animation_loop<G: Game>(runtime: Rc<RefCell<WasmRuntime<G>>>) -> anyhow
                 Ok(()) => !runtime.stopped,
                 Err(error) => {
                     runtime.diagnostics.frame_failed(&error);
-                    runtime.stopped = true;
+                    runtime.stop();
                     false
                 }
             }

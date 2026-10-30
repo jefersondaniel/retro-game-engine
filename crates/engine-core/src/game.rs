@@ -10,7 +10,7 @@ use glam::UVec2;
 
 use crate::{
     Assets, Audio, AudioConfig, HostEffect, InputConfig, Projection, RenderStats, Renderer,
-    SampledInputs, Storage, StorageBackend, StorageId,
+    SampledInputs, Storage, StorageBackend, StorageId, WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -30,6 +30,11 @@ pub trait Game: Sized + 'static {
     fn storage() -> Option<Box<dyn StorageBackend>> {
         None
     }
+
+    /// Workers and jobs this game can start through `ctx.workers`. Every
+    /// host builds workers from this list, including a Web Worker that runs
+    /// its own copy of the game, so keep it free of side effects.
+    fn workers(_registry: &mut WorkerRegistry) {}
 
     fn new(ctx: &mut FrameContext<'_>) -> Result<Self>;
 
@@ -75,6 +80,8 @@ pub struct FrameContext<'a> {
     pub audio: &'a mut Audio,
     /// Saved game data, loaded before `Game::new`.
     pub storage: &'a mut Storage,
+    /// Background workers registered in `Game::workers`.
+    pub workers: &'a mut Workers,
     /// Requests emitted during `frame` or `on_graphics_reset` for the host to
     /// apply. Requests emitted during `new` are not supported; use `GameConfig`
     /// for initial configuration and return an error to reject startup.

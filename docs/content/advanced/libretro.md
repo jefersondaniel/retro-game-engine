@@ -88,6 +88,11 @@ has none. Save states, rewind, runahead and rollback are not supplied by the eng
 contract. Do not assume frontend menu availability means a game implements
 those features.
 
+Workers started through `ctx.workers` are operating-system threads. Unloading
+the game or a soft reset waits for each worker to finish its current message,
+because the frontend may unload the core's code next; keep `Worker::receive`
+and `Job::run` bounded.
+
 The engine keeps game state on its owning thread. Stateful callbacks on a
 different thread are rejected with diagnostics; the host does not move
 `Renderer`, `Audio` or your game between threads. Graphics cleanup is performed

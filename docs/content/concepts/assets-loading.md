@@ -31,11 +31,11 @@ let stage: Handle<StageData> = ctx.assets.load("game/stage.def");
 The built-in paths cover images, sounds, TTF fonts, raw binary data, and custom
 `Asset` values. A handle is a key into a central store, not the loaded payload.
 
-Native can run decode on worker-capable load pumps. Wasm fetches asynchronously
-but currently performs decode/custom-loader work on the browser task after the
-fetch resolves, so very large assets can still delay visible frame delivery.
-Keep browser payloads reasonable until worker-backed decode or explicit budgets
-are implemented.
+Native decodes on loader threads. The web host decodes built-in PNG and JPEG
+images in Web Workers; fonts, sounds, and custom loaders still run on the
+browser main thread from a time-budgeted queue, so one very large custom asset
+can still delay a frame there. For heavy custom processing, load the bytes as
+binary data and hand them to a [job pool](/concepts/background-work/).
 
 ## Submit And Forget
 

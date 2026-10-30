@@ -1,6 +1,6 @@
 # 0005. Single-threaded game thread with host-owned load pumps
 
-- Status: Accepted
+- Status: Superseded by [0022](0022-threading-and-workers.md)
 - Date: 2026-10-29
 - Origin: guide §1 "Threading", [0028](../archive/plans/0028-native-desktop-runtime.md), [0029](../archive/plans/0029-native-desktop-audio-output.md), [0036](../archive/plans/0036-libretro-platform.md), [0036.03](../archive/plans/0036.03-libretro-host.md)
 

@@ -38,6 +38,10 @@ The game thread is single-threaded. `Renderer` and `Audio` are deliberately not
 `Send` or `Sync`, and `frame` contains only synchronous calls. This makes
 retained mutation predictable across hosts.
 
+Background logic the game owns runs in [workers](/concepts/background-work/):
+isolated actors that exchange serde messages with the game thread, as OS
+threads on desktop and libretro and as Web Workers in the browser.
+
 Loader work can run on native worker pools, a browser async task, or a
 synchronous libretro pump. Therefore loader outputs and dependency data carry
 `Send + 'static` (and `Sync` when shared) bounds even if one host currently runs

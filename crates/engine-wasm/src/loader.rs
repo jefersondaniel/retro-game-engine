@@ -1,8 +1,9 @@
 //! Browser asset fetching for the wasm host runner.
 //!
 //! The framework owns load channels and decoding contracts. This module fetches
-//! workspace-relative asset bytes through browser APIs, queues the synchronous
-//! decode on the budgeted `DecodeScheduler` (see `loader/decode_queue.rs`), and
+//! workspace-relative asset bytes through browser APIs, sends built-in images
+//! to decode workers (`loader/off_thread.rs`), queues every other synchronous
+//! decode on the budgeted `DecodeScheduler` (`loader/decode_queue.rs`), and
 //! returns decoded completions to `Assets` without blocking the game frame.
 
 use engine_core::{
@@ -17,8 +18,10 @@ use web_sys::Response;
 use crate::diagnostics::Diagnostics;
 
 mod decode_queue;
+mod off_thread;
 
 pub(crate) use decode_queue::DecodeScheduler;
+pub(crate) use off_thread::OffThreadDecoder;
 
 const MAX_DIAGNOSTIC_FIELD_CHARS: usize = 192;
 
@@ -30,6 +33,7 @@ pub(crate) fn spawn_load(
     completions: CompletedLoadTx,
     dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
     decode_scheduler: DecodeScheduler,
+    off_thread: OffThreadDecoder,
     diagnostics: Diagnostics,
 ) {
     spawn_local(async move {
@@ -50,20 +54,25 @@ pub(crate) fn spawn_load(
             return;
         }
         match fetch_asset_bytes(&context).await {
-            Ok(bytes) => decode_scheduler.push(Box::new(move || {
-                let started = crate::browser::now_ms();
-                let completed = decode_load_request_with_deps(
-                    &request,
+            Ok(bytes) => {
+                let (request, bytes, completions) = if OffThreadDecoder::handles(&request) {
+                    match off_thread.submit(request, bytes, context.clone(), completions) {
+                        Ok(()) => return,
+                        Err(declined) => declined,
+                    }
+                } else {
+                    (request, bytes, completions)
+                };
+                decode_on_main_thread(
+                    request,
                     bytes,
-                    LoadDeps::new(request.path.clone(), dependency_requester),
+                    context,
+                    completions,
+                    dependency_requester,
+                    decode_scheduler,
+                    diagnostics,
                 );
-                let elapsed = crate::browser::now_ms() - started;
-                if elapsed > SLOW_DECODE_WARN_MS {
-                    diagnostics.slow_asset_decode(format_slow_decode(&context, elapsed));
-                }
-                diagnose_decode_failure(&diagnostics, &context, &completed);
-                deliver(&completions, completed, &diagnostics);
-            })),
+            }
             Err(error) => {
                 diagnostics.asset_fetch_failed(format_fetch_failure(&context, &error));
                 deliver(
@@ -74,6 +83,32 @@ pub(crate) fn spawn_load(
             }
         }
     });
+}
+
+/// Decode on the browser main thread through the time-budgeted queue.
+fn decode_on_main_thread(
+    request: LoadRequest,
+    bytes: Vec<u8>,
+    context: LoadDiagnosticContext,
+    completions: CompletedLoadTx,
+    dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
+    decode_scheduler: DecodeScheduler,
+    diagnostics: Diagnostics,
+) {
+    decode_scheduler.push(Box::new(move || {
+        let started = crate::browser::now_ms();
+        let completed = decode_load_request_with_deps(
+            &request,
+            bytes,
+            LoadDeps::new(request.path.clone(), dependency_requester),
+        );
+        let elapsed = crate::browser::now_ms() - started;
+        if elapsed > SLOW_DECODE_WARN_MS {
+            diagnostics.slow_asset_decode(format_slow_decode(&context, elapsed));
+        }
+        diagnose_decode_failure(&diagnostics, &context, &completed);
+        deliver(&completions, completed, &diagnostics);
+    }));
 }
 
 fn deliver(completions: &CompletedLoadTx, completed: CompletedLoad, diagnostics: &Diagnostics) {
@@ -186,7 +221,7 @@ fn asset_url(path: &str) -> anyhow::Result<String> {
 }
 
 #[derive(Debug, Clone)]
-struct LoadDiagnosticContext {
+pub(crate) struct LoadDiagnosticContext {
     request_id: u64,
     path: String,
     kind: engine_core::AssetKind,

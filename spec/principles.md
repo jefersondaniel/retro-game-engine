@@ -19,14 +19,19 @@ principle are not allowed.
   three hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
   [ADR 0010](adr/0010-gl-family-baseline.md)
 - No hard dependency on macroquad or miniquad.
-  [ADR 0018](adr/0018-external-dependencies.md)
+  [ADR 0023](adr/0023-external-dependencies.md)
 
 ## Threading and frames
 
 - The game thread is single-threaded. `Renderer` and `Audio` are neither
   `Send` nor `Sync`. `Game::frame(ctx)` is the only per-frame callback and
   never blocks on I/O or parsing.
-  [ADR 0005](adr/0005-single-threaded-game-thread.md)
+  [ADR 0022](adr/0022-threading-and-workers.md)
+- Background work runs in workers that share no state with the game: they
+  exchange only `WorkerMessage` (serde) data, replies arrive between frames,
+  and every worker is registered in `Game::workers` so each host, including a
+  Web Worker's separate wasm instance, can create it.
+  [ADR 0022](adr/0022-threading-and-workers.md)
 - Only pure Rust data crosses the load pipeline or thread boundaries.
   Backend-native handles stay inside the crate that created them.
   [ADR 0003](adr/0003-workspace-crate-boundaries.md)

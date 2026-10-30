@@ -64,6 +64,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Game::new](#api-engine-3a-3aGame-3a-3anew) | <code>fn new(ctx: &amp;mut engine::FrameContext&lt;'_&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Constructs game state once with initialized facade services. Reserve assets and retain resource IDs here; return an error to reject startup. Host effects emitted here are unsupported. |
 | [engine::Game::on_graphics_reset](#api-engine-3a-3aGame-3a-3aon-5fgraphics-5freset) | <code>fn on_graphics_reset(&amp;mut self, _ctx: &amp;mut engine::FrameContext&lt;'_&gt;) -&gt; engine::Result&lt;()&gt;</code> | Reasserts extra game-side state after host graphics recovery. Framework CPU mirrors support resource reconstruction; this hook is not a request to create a GPU context yourself. |
 | [engine::Game::storage](#api-engine-3a-3aGame-3a-3astorage) | <code>fn storage() -&gt; core::option::Option&lt;alloc::boxed::Box&lt;dyn engine::StorageBackend&gt;&gt;</code> | Where saved data lives. `None` uses the host default: files in the user's data directory on desktop, the frontend save directory on libretro, and IndexedDB in the browser. |
+| [engine::Game::workers](#api-engine-3a-3aGame-3a-3aworkers) | <code>fn workers(_registry: &amp;mut engine::WorkerRegistry)</code> | Workers and jobs this game can start through `ctx.workers`. Every host builds workers from this list, including a Web Worker that runs its own copy of the game, so keep it free of side effects. |
 
 <a id="api-engine-3a-3aGame-3a-3aconfig"></a>
 
@@ -87,7 +88,7 @@ fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>
 
 Advances game state from the sampled input and elapsed dt, then mutates retained presentation. The callback is synchronous; request loads instead of doing host I/O or expensive parsing here.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L41)
 
 <a id="api-engine-3a-3aGame-3a-3aloaders"></a>
 
@@ -111,7 +112,7 @@ fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>
 
 Constructs game state once with initialized facade services. Reserve assets and retain resource IDs here; return an error to reject startup. Host effects emitted here are unsupported.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L39)
 
 <a id="api-engine-3a-3aGame-3a-3aon-5fgraphics-5freset"></a>
 
@@ -123,7 +124,7 @@ fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::
 
 Reasserts extra game-side state after host graphics recovery. Framework CPU mirrors support resource reconstruction; this hook is not a request to create a GPU context yourself.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L43)
 
 <a id="api-engine-3a-3aGame-3a-3astorage"></a>
 
@@ -138,6 +139,20 @@ user's data directory on desktop, the frontend save directory on
 libretro, and IndexedDB in the browser.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L30)
+
+<a id="api-engine-3a-3aGame-3a-3aworkers"></a>
+
+#### `engine::Game::workers`
+
+```rust
+fn workers(_registry: &mut engine::WorkerRegistry)
+```
+
+Workers and jobs this game can start through `ctx.workers`. Every
+host builds workers from this list, including a Web Worker that runs
+its own copy of the game, so keep it free of side effects.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L37)
 
 
 

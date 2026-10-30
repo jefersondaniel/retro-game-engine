@@ -1,7 +1,8 @@
 //! Browser host-runner public seam for wasm builds.
 //!
-//! This crate exposes only the wasm entry macro, `run`, logging, and the hidden
-//! wasm-bindgen re-export used by `engine::run!`. Browser subsystems live in
+//! This crate exposes only the wasm entry macro, `run`, the hidden Web Worker
+//! entry point, logging, and the hidden wasm-bindgen re-export used by
+//! `engine::run!`. Browser subsystems live in
 //! private modules so WebAudio, WebGL, DOM, input, and loading details do not
 //! become game-facing API.
 
@@ -19,6 +20,7 @@ mod loader;
 mod runtime;
 mod storage;
 mod webgl;
+mod worker;
 
 #[cfg(test)]
 #[global_allocator]
@@ -40,10 +42,25 @@ macro_rules! export_start {
                 panic!("engine wasm startup failed: {error:#}");
             }
         }
+
+        /// Entry point of an engine Web Worker (ADR 0022); not for pages.
+        #[doc(hidden)]
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        pub fn __engine_worker_main(name: String, start: wasm_bindgen::JsValue) {
+            $crate::worker_main::<$game>(name, start);
+        }
     };
 }
 
+#[doc(hidden)]
+pub use worker::remote::worker_main;
+
 pub fn run<G: Game>() -> anyhow::Result<()> {
+    // The start function also runs when an engine Web Worker instantiates
+    // its copy of the game; the worker entry point takes over there.
+    if worker::engine_in_worker() {
+        return Ok(());
+    }
     install_panic_hook();
     runtime::run::<G>()
 }

@@ -21,6 +21,7 @@ mod resources;
 mod storage;
 mod text;
 mod transform;
+mod worker;
 
 pub use assets::Assets;
 pub use audio::{
@@ -129,3 +130,7 @@ mod loading_tests;
 mod resource_ownership_tests;
 #[cfg(test)]
 mod tests;
+pub use worker::{
+    Job, JobId, JobPool, Outbox, Worker, WorkerError, WorkerHandle, WorkerMessage, WorkerRegistry,
+    WorkerStatus, Workers, MAX_WORKERS, WORKER_MAILBOX_CAPACITY,
+};

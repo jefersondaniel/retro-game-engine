@@ -7,3 +7,4 @@ version.workspace = true
 [dependencies]
 engine = { path = "../../../crates/engine" }
 anyhow.workspace = true
+serde = { workspace = true, features = ["derive"] }
