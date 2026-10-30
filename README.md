@@ -28,6 +28,10 @@ The private visual smoke fixtures may use a smoke-only silent backend so
 rendering can be captured on virtual-display machines, but real audio proof is
 handled by the separate audio callback smoke.
 
+On Windows the same command works with the MSVC toolchain. To build a Windows
+`.exe` from Linux or macOS and run it under Wine, see
+[`docs/content/advanced/windows.md`](docs/content/advanced/windows.md).
+
 ## Android Quick Start
 
 Android apps reuse the native host. Package an example as a debug-signed APK

@@ -104,6 +104,7 @@ scripts/android/build_apk.sh -p clear-color --run        # Android APK on a conn
 scripts/ios/build_app.sh -p clear-color --run            # iOS app in the Simulator (macOS with Xcode)
 bash scripts/tests/production_source_checks.sh          # CI source checks
 scripts/smoke_native_desktop.sh                          # native window/audio smoke (display needed)
+NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc scripts/smoke_native_desktop.sh  # Windows build under Wine (cargo-xwin)
 scripts/smoke_libretro.sh                                # RetroArch + Mesa GLES2/3 smoke
 scripts/check_docs.sh                                    # docs freshness (nightly-2026-09-01)
 ```

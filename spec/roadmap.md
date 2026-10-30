@@ -11,6 +11,8 @@ All five hosts run the same `Game` implementation:
 
 - **Native desktop** (PR #1): window and GL rendering, filesystem loading,
   keyboard and pointer input, `gilrs` controllers, and `cpal` audio output.
+  Linux and macOS run natively; Windows builds are verified under Wine and
+  unit-tested on a Windows CI runner.
 - **Web (wasm)** (PR #1): WebGL rendering with DPR handling, browser loading,
   WebAudio with streamed media, keyboard, pointer, and gamepads, plus
   console diagnostics.

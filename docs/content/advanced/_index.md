@@ -25,5 +25,9 @@ lifecycle, touch, and the Back key.
 [iOS app support](/advanced/ios/) explains app bundles, the Simulator, device
 signing, and the iOS lifecycle.
 
+[Windows support](/advanced/windows/) explains building on Windows,
+cross-building from Linux or macOS, testing under Wine, and release builds
+without a console window.
+
 [Libretro platform support](/advanced/libretro/) explains core packaging,
 frontend lifecycle, old OpenGL contexts and ARM build requirements.

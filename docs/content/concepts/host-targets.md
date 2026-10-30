@@ -26,8 +26,10 @@ same game rather than fork it.
 | Web (wasm) | WebAssembly and a browser shell | Browser canvas, events and Web Audio |
 | Libretro | Shared library with `engine/libretro` | Frontend such as RetroArch |
 
-Web games also run in phone browsers, and libretro cores run in RetroArch on
-phones. [Android app support](/advanced/android/) and
+Native desktop covers Windows, macOS, and Linux;
+[Windows support](/advanced/windows/) covers cross-building and testing a
+Windows build under Wine. Web games also run in phone browsers, and libretro
+cores run in RetroArch on phones. [Android app support](/advanced/android/) and
 [iOS app support](/advanced/ios/) cover packaging and each mobile host's
 policies.
 
