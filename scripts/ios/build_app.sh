@@ -7,8 +7,10 @@
 # `--features native`; `engine::run!` starts the iOS host) plus an Info.plist.
 # Each `--assets DIR` is copied into the bundle at the same workspace-relative
 # path, so asset paths resolve unchanged. Simulator builds are signed ad hoc
-# and need no Apple account. Physical devices (`--device`) need signing with
-# your team; see docs/content/advanced/ios.md.
+# and need no Apple account. Physical devices (`--device`) need a signing
+# identity and a provisioning profile from your team; the profile is embedded
+# and its entitlements are signed into the app. See
+# docs/content/advanced/ios.md.
 #
 # The deployment target is iOS 15.0 so the app also runs on an iPhone 8
 # (iOS 16.7).
@@ -26,7 +28,8 @@ Usage: scripts/ios/build_app.sh -p CRATE [options]
   --orientation VALUE     landscape (default) or portrait
   --simulator NAME        Simulator device name (default "iPhone 17")
   --device                build for a physical device (aarch64-apple-ios) and
-                          sign with IOS_SIGN_IDENTITY; does not install
+                          sign with IOS_SIGN_IDENTITY and
+                          IOS_PROVISIONING_PROFILE; does not install
   --out DIR               output directory (default target/ios)
   --run                   boot the Simulator, install, and launch the app
 USAGE
@@ -69,7 +72,8 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 if [[ "$device" -eq 1 && "$run" -eq 1 ]]; then
-  echo "--run installs into the Simulator; install device builds with xcrun devicectl." >&2
+  echo "--run installs into the Simulator. Install device builds with Xcode's Devices window," >&2
+  echo "or xcrun devicectl on iOS 17 and newer; see docs/content/advanced/ios.md." >&2
   exit 2
 fi
 
@@ -144,11 +148,17 @@ cat > "$app/Info.plist" <<PLIST
 PLIST
 
 if [[ "$device" -eq 1 ]]; then
-  if [[ -z "${IOS_SIGN_IDENTITY:-}" ]]; then
-    echo "Built $app (unsigned). Set IOS_SIGN_IDENTITY and add embedded.mobileprovision to sign for a device." >&2
+  if [[ -z "${IOS_SIGN_IDENTITY:-}" || -z "${IOS_PROVISIONING_PROFILE:-}" ]]; then
+    echo "Built $app (unsigned). Set IOS_SIGN_IDENTITY and IOS_PROVISIONING_PROFILE to sign it for a device." >&2
     exit 0
   fi
-  codesign --force --sign "$IOS_SIGN_IDENTITY" "$app"
+  # A device installs only apps whose signature carries the profile's
+  # entitlements (application identifier and team), with the profile inside.
+  cp "$IOS_PROVISIONING_PROFILE" "$app/embedded.mobileprovision"
+  entitlements="$out/$package.entitlements.plist"
+  security cms -D -i "$IOS_PROVISIONING_PROFILE" > "$out/$package.profile.plist"
+  plutil -extract Entitlements xml1 -o "$entitlements" "$out/$package.profile.plist"
+  codesign --force --sign "$IOS_SIGN_IDENTITY" --entitlements "$entitlements" "$app"
 else
   codesign --force --sign - "$app"
 fi
@@ -161,5 +171,6 @@ if [[ "$run" -eq 1 ]]; then
   open -a Simulator >/dev/null 2>&1 || true
   xcrun simctl install booted "$app"
   xcrun simctl launch booted "$bundle_id"
-  echo "Logs: xcrun simctl spawn booted log stream --process $package"
+  echo "Host reports go to stderr; to see them, relaunch with:"
+  echo "  xcrun simctl launch --console --terminate-running-process booted $bundle_id"
 fi
