@@ -2,7 +2,7 @@
 
 The public documentation is a Zola site. Public content lives under the approved
 roots: `/quick-start`, `/concepts`, `/examples`, `/advanced`, `/tutorials`, and
-`/reference`. See [ADR 0019](../spec/adr/0019-documentation-site.md).
+`/reference`. See [ADR 0029](../spec/adr/0029-releases-and-docs-deploys.md).
 
 Run commands from the repository root with `CARGO_BUILD_JOBS=2`. For initial
 setup and API extraction, follow the compiler reference instructions below.
@@ -30,10 +30,46 @@ The script writes generated wasm-bindgen files under `docs/public/wasm/` after a
 Zola build and mirrors committed `examples/assets/` into
 `docs/public/examples/assets/` so root-relative example asset paths keep working.
 
+## Deployment
+
 The public site is deployed as the Cloudflare Worker `retro-game-engine`.
-`wrangler.jsonc` points the Worker static assets binding at `docs/public`; the
-manual `Docs Worker Deploy` GitHub Actions workflow builds the full gallery and
-runs `wrangler deploy`.
+`wrangler.jsonc` points the Worker static assets binding at `docs/public`.
+
+The site only ever shows a release, never `main`. When a release-please PR is
+merged, the `Release` workflow tags the version and calls the
+`Docs Worker Deploy` workflow with that tag; it builds the site, reference,
+and full gallery from the tag and runs `wrangler deploy`. Changes merged
+between releases reach the web with the next release.
+
+To republish a release (for example after a failed deploy), run the workflow
+from its tag. Runs from a branch are refused:
+
+```bash
+gh workflow run docs-wasm-gallery.yml --ref v0.1.0
+```
+
+It needs two repository secrets; until both exist it skips with a warning:
+
+- `CLOUDFLARE_API_TOKEN`: a Cloudflare API token created from the
+  "Edit Cloudflare Workers" template, scoped to the account that hosts the
+  site;
+- `CLOUDFLARE_ACCOUNT_ID`: that account's ID (shown on the Workers overview
+  page, or by `npx wrangler whoami`).
+
+```bash
+gh secret set CLOUDFLARE_API_TOKEN
+gh secret set CLOUDFLARE_ACCOUNT_ID
+```
+
+The first deploy creates the Worker. The site is then served at
+`https://retro-game-engine.<account subdomain>.workers.dev`; the account needs
+a `workers.dev` subdomain, which Cloudflare offers the first time Workers is
+opened in the dashboard. A custom domain is added to the Worker in the
+dashboard or as a `routes` entry in `wrangler.jsonc`.
+
+`./scripts/publish_docs_worker.sh` does the same from a local checkout with
+your own `wrangler login`. It also refuses unless HEAD is exactly a release
+tag with no local changes.
 
 ## Compiler-derived construct reference
 
@@ -65,8 +101,8 @@ Generated reference Markdown uses a source-revision placeholder so committing a
 regeneration does not immediately make it stale. `reference-stage` binds these
 links to the built Git revision in ignored `docs/public` HTML after Zola; both
 normal checks and gallery builds perform this step. A direct Zola preview alone
-has not staged those source links. Publication still requires the existing
-explicit deployment flow.
+has not staged those source links. Publication goes through the deployment
+flow above.
 
 Reference Markdown is limited to 512 KiB per construct and 256 KiB for the index;
 rendered reference pages are limited to 2 MiB. Standard/blanket trait listings

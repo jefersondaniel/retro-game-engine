@@ -530,7 +530,7 @@ these come next.
 ### Complete Host-Author API Reference
 
 - Status: Open
-- Source: [ADR 0019](adr/0019-documentation-site.md), plan [`0035`](archive/plans/0035-learning-paths-and-construct-reference.md)
+- Source: [ADR 0029](adr/0029-releases-and-docs-deploys.md), plan [`0035`](archive/plans/0035-learning-paths-and-construct-reference.md)
 - Deferred because: The reference covers game-facing constructs. Host exports are classified and linked to the advanced host guide instead of explained member by member.
 - Revisit when: External custom-host authors need exhaustive backend, transport, and extraction documentation.
 - Notes: Keep guide Appendix B and the advanced host page. Do not hide mixed-purpose game methods by classifying their owning type as host-only.

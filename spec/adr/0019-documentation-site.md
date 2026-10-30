@@ -1,6 +1,6 @@
 # 0019. Documentation site on Zola and Cloudflare Workers
 
-- Status: Accepted
+- Status: Superseded by 0029
 - Date: 2026-10-29
 - Origin: [0031](../archive/plans/0031-online-documentation-site.md), [0035](../archive/plans/0035-learning-paths-and-construct-reference.md), [0035.01](../archive/plans/0035.01-reference-generation.md)
 

@@ -138,3 +138,11 @@ and a `BREAKING CHANGE:` footer that explains the migration. Use the body for
 the reason behind the change, the decisions made, and the verification run.
 PR titles used as squash messages follow the same format. Don't rewrite
 published history to fix old messages.
+
+Commit types decide releases ([ADR 0029](spec/adr/0029-releases-and-docs-deploys.md)):
+release-please turns `feat`, `fix`, `perf`, `revert`, and `docs` commits on
+`main` into the next release PR and `CHANGELOG.md`; the other types appear in
+no release unless marked breaking. Never edit `CHANGELOG.md`, the version in
+`Cargo.toml`, or `.release-please-manifest.json` by hand, and don't merge the
+release PR without the user's go-ahead: merging it publishes a release and
+deploys the docs site.

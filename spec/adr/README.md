@@ -58,7 +58,7 @@ that hold the full history.
 | [0016](0016-portable-input.md) | Portable player input and controller mapping | Accepted |
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
 | [0018](0018-external-dependencies.md) | External dependency set and policy | Superseded by 0023 |
-| [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Accepted |
+| [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Superseded by 0029 |
 | [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Accepted |
 | [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |
 | [0022](0022-threading-and-workers.md) | Single-threaded game thread with message-passing workers | Accepted |
@@ -68,3 +68,4 @@ that hold the full history.
 | [0026](0026-gl-family-baseline-with-core-profile.md) | GL-family baseline with a core-profile dialect for macOS | Accepted |
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Accepted |
+| [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
