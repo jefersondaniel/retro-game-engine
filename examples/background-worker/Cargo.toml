@@ -1,0 +1,26 @@
+[package]
+name = "background-worker"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+serde = { workspace = true, features = ["derive"] }
+
+[package.metadata.example]
+name = "Background Worker"
+description = "Simulates bouncing balls in a background worker and draws its newest snapshot."
+category = "Basics"
+wasm = true
+native = true
+libretro = true
