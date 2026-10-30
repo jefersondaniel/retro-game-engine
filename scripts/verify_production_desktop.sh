@@ -330,7 +330,7 @@ set -euo pipefail
 rg -n "display_unavailable\\(\\)" scripts/smoke_native_desktop.sh
 rg -n "audio_unavailable\\(\\)" scripts/smoke_native_desktop.sh
 rg -n "native desktop event loop creation failed" scripts/smoke_native_desktop.sh
-rg -n "native desktop window/OpenGL startup failed" scripts/smoke_native_desktop.sh
+rg -n "native window/OpenGL startup failed" scripts/smoke_native_desktop.sh
 rg -n "Run native desktop games inside a graphical desktop session" scripts/smoke_native_desktop.sh
 rg -n "Could not find wayland compositor" scripts/smoke_native_desktop.sh
 rg -n -F "record_result \"\$surface\" \"not_available\" \"display unavailable\"" scripts/smoke_native_desktop.sh

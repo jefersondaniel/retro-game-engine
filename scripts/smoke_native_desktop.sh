@@ -199,7 +199,7 @@ native_example_packages() {
 display_unavailable() {
     local log="$1"
     if grep -Eiq \
-        'native desktop event loop creation failed|native desktop window/OpenGL startup failed|Run native desktop games inside a graphical desktop session' \
+        'native desktop event loop creation failed|native window/OpenGL startup failed|Run native desktop games inside a graphical desktop session' \
         "$log"; then
         return 0
     fi
@@ -366,7 +366,7 @@ run_native_example \
     "$clear_log" \
     clear_color_smoke \
     env NATIVE_SMOKE_CAPTURE="$clear_capture" \
-    "${visual_prefix[@]}"
+    ${visual_prefix[@]+"${visual_prefix[@]}"}
 clear_status=$?
 record_visual_result "visual:clear-color" "$clear_capture" "$clear_log" "$clear_status" "visual capture failed"
 
@@ -378,7 +378,7 @@ run_native_example \
     "$textured_log" \
     textured_smoke \
     env NATIVE_TEXTURED_SMOKE_CAPTURE="$textured_capture" \
-    "${visual_prefix[@]}"
+    ${visual_prefix[@]+"${visual_prefix[@]}"}
 textured_status=$?
 record_visual_result "visual:textured" "$textured_capture" "$textured_log" "$textured_status" "visual capture failed"
 
@@ -390,7 +390,7 @@ run_native_example \
     "$visual_feature_log" \
     visual_feature_smoke \
     env NATIVE_VISUAL_FEATURE_SMOKE_CAPTURE="$visual_feature_capture" \
-    "${visual_prefix[@]}"
+    ${visual_prefix[@]+"${visual_prefix[@]}"}
 visual_feature_status=$?
 record_visual_result "visual:retained-renderer-features" "$visual_feature_capture" "$visual_feature_log" "$visual_feature_status" "visual feature capture failed"
 
@@ -402,7 +402,7 @@ run_native_example \
     "$shared_clear_log" \
     shared_clear_color_smoke \
     env NATIVE_SHARED_CLEAR_COLOR_SMOKE_CAPTURE="$shared_clear_capture" \
-    "${visual_prefix[@]}"
+    ${visual_prefix[@]+"${visual_prefix[@]}"}
 shared_clear_status=$?
 record_visual_result "visual:shared-clear-color-example" "$shared_clear_capture" "$shared_clear_log" "$shared_clear_status" "shared clear-color example capture failed"
 
@@ -414,7 +414,7 @@ run_native_example \
     "$shared_mesh_log" \
     shared_mesh_basics_smoke \
     env NATIVE_SHARED_MESH_BASICS_SMOKE_CAPTURE="$shared_mesh_capture" \
-    "${visual_prefix[@]}"
+    ${visual_prefix[@]+"${visual_prefix[@]}"}
 shared_mesh_status=$?
 record_visual_result "visual:shared-mesh-basics-example" "$shared_mesh_capture" "$shared_mesh_log" "$shared_mesh_status" "shared mesh-basics example capture failed"
 
@@ -426,7 +426,7 @@ run_native_example \
     "$shared_platform_log" \
     shared_platform_scene_smoke \
     env NATIVE_SHARED_PLATFORM_SCENE_SMOKE_CAPTURE="$shared_platform_capture" \
-    "${visual_prefix[@]}"
+    ${visual_prefix[@]+"${visual_prefix[@]}"}
 shared_platform_status=$?
 record_visual_result "visual:shared-platform-scene-example" "$shared_platform_capture" "$shared_platform_log" "$shared_platform_status" "shared platform-scene example capture failed"
 
