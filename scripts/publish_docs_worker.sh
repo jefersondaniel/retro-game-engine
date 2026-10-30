@@ -6,7 +6,7 @@
 set -euo pipefail
 
 if ! tag="$(git describe --exact-match --tags --match 'v*' HEAD 2>/dev/null)"; then
-  echo "Refusing to deploy: HEAD is not a release tag. Check out one first, for example: git switch --detach v0.2.0" >&2
+  echo "Refusing to deploy: HEAD is not a release tag. Check out one first, for example: git switch --detach v0.1.0" >&2
   exit 1
 fi
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then

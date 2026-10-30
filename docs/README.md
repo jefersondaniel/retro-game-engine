@@ -45,7 +45,7 @@ To republish a release (for example after a failed deploy), run the workflow
 from its tag. Runs from a branch are refused:
 
 ```bash
-gh workflow run docs-wasm-gallery.yml --ref v0.2.0
+gh workflow run docs-wasm-gallery.yml --ref v0.1.0
 ```
 
 It needs two repository secrets; until both exist it skips with a warning:
