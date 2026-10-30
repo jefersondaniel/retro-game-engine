@@ -30,10 +30,10 @@ changelog.
 - The public docs site only ever shows a release. When release-please
   creates one, the release workflow calls the `Docs Worker Deploy` workflow
   with the new tag; it builds the site, reference, and wasm gallery from that
-  tag and runs `wrangler deploy`. Manual runs and the local publish script
-  are accepted only from a `v*` tag, to republish a release; nothing deploys
-  from `main` or a branch. Until the Cloudflare secrets exist, the deploy
-  skips with a warning.
+  tag and runs `wrangler deploy`. Manual runs take a `v*` tag to republish,
+  and the local publish script runs only on a checkout of one; nothing
+  deploys the docs of `main` or a branch. Until the Cloudflare secrets
+  exist, the deploy skips with a warning.
 - The rest of 0019 is unchanged: Zola in `docs/`, the `retro-game-engine`
   Worker (`wrangler.jsonc`), the six sections, compiler-derived reference from
   pinned nightly rustdoc JSON, compiled snippets, blocking freshness checks,

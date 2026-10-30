@@ -42,10 +42,11 @@ and full gallery from the tag and runs `wrangler deploy`. Changes merged
 between releases reach the web with the next release.
 
 To republish a release (for example after a failed deploy), run the workflow
-from its tag. Runs from a branch are refused:
+from `main` with the release tag; it builds that tag's docs with the current
+deploy steps and refuses anything but an existing `v*` tag:
 
 ```bash
-gh workflow run docs-wasm-gallery.yml --ref v0.1.0
+gh workflow run docs-wasm-gallery.yml -f tag=v0.1.0
 ```
 
 It needs two repository secrets; until both exist it skips with a warning:
