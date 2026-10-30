@@ -1,0 +1,45 @@
+name: Release
+
+# release-please keeps one release PR open with the next version, the
+# CHANGELOG.md entry built from Conventional Commits, and the version bumped in
+# Cargo.toml and Cargo.lock (release-please-config.json, ADR 0029). Merging that
+# PR tags vX.Y.Z, publishes a GitHub release, and deploys the docs for it.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      # A PR opened with the default GITHUB_TOKEN does not start other
+      # workflows, so CI does not run on the release PR. Set the optional
+      # RELEASE_PLEASE_TOKEN secret (a fine-grained token with contents and
+      # pull-requests write access) to have it run there too.
+      - id: release
+        uses: googleapis/release-please-action@v4
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  docs:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/docs-wasm-gallery.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}
+    secrets: inherit

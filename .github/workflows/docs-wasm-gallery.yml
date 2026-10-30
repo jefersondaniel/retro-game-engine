@@ -1,6 +1,20 @@
 name: Docs Worker Deploy
 
+# Builds the docs site with its wasm gallery and deploys it as the
+# `retro-game-engine` Cloudflare Worker (wrangler.jsonc, ADR 0029). The public
+# site only ever shows a release: the Release workflow calls this with the tag
+# release-please just created, and a manual run is accepted only from a `v*`
+# tag (to republish a release after a failed deploy). Until the
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist, it skips with
+# a warning instead of failing.
+
 on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Release tag to build and deploy
+        required: true
+        type: string
   workflow_dispatch:
 
 env:
@@ -9,11 +23,48 @@ env:
 permissions:
   contents: read
 
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
+
 jobs:
+  credentials:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ inputs.ref || github.ref }}
+        run: |
+          case "$REF" in
+            v*|refs/tags/v*) ;;
+            *)
+              echo "::error title=Docs deploy refused::Only release tags (v*) are published; got '$REF' from a $EVENT run. Run this workflow from a release tag."
+              exit 1
+              ;;
+          esac
+          missing=()
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing+=(CLOUDFLARE_API_TOKEN)
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing+=(CLOUDFLARE_ACCOUNT_ID)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::warning title=Docs not deployed::Missing repository secrets: ${missing[*]}. See docs/README.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: credentials
+    if: needs.credentials.outputs.ready == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
       - name: Install Linux docs dependencies
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libasound2-dev libudev-dev ripgrep
       - uses: dtolnay/rust-toolchain@stable
@@ -34,8 +85,14 @@ jobs:
       - run: cargo run -p docs-generator -- check
       - run: ./scripts/build_wasm_gallery.sh
       - run: cat docs/public/wasm/gallery-size-report.tsv
-      - uses: cloudflare/wrangler-action@v3
+      - id: deploy
+        uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
+      - name: Report the deployed URL
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment-url }}
+          REF: ${{ inputs.ref || github.ref }}
+        run: echo "Docs for $REF deployed to ${DEPLOYMENT_URL:-the retro-game-engine Worker}" | tee -a "$GITHUB_STEP_SUMMARY"
