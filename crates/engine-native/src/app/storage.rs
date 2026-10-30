@@ -2,8 +2,9 @@
 //!
 //! The default backend is `FileStorage` in the OS per-user data directory:
 //! `$XDG_DATA_HOME` or `~/.local/share` on Linux and other Unix systems,
-//! `~/Library/Application Support` on macOS, `%APPDATA%` on Windows, and the
-//! app's private internal data directory on Android. Games
+//! `~/Library/Application Support` on macOS and inside the app sandbox on iOS,
+//! `%APPDATA%` on Windows, and the app's private internal data directory on
+//! Android. Games
 //! can replace it through `Game::storage()`. The startup load completes before
 //! `Game::new`; writes then run in the background and finish on exit.
 
@@ -51,7 +52,8 @@ fn user_data_root() -> Option<PathBuf> {
         return std::env::var_os("APPDATA").and_then(absolute);
     }
     let home = std::env::var_os("HOME").and_then(absolute);
-    if cfg!(target_os = "macos") {
+    // On iOS, HOME is the app's sandbox container.
+    if cfg!(target_vendor = "apple") {
         return home.map(|home| home.join("Library/Application Support"));
     }
     std::env::var_os("XDG_DATA_HOME")

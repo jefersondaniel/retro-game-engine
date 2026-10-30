@@ -455,7 +455,7 @@ for manifest in crates/engine-core/Cargo.toml crates/engine-gl/Cargo.toml crates
         exit 1
     fi
 done
-target_line=$(rg -n -F "[target.'\''cfg(all(not(target_arch = \"wasm32\"), not(target_os = \"ios\")))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
+target_line=$(rg -n -F "[target.'\''cfg(not(target_arch = \"wasm32\"))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
 while IFS=: read -r line _; do
     if (( line <= target_line )); then
         echo "desktop dependency outside target-gated section on line $line" >&2

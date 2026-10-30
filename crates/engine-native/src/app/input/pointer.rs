@@ -2,8 +2,8 @@
 //!
 //! Winit pointer coordinates are physical client coordinates. This module keeps
 //! that host detail local and emits the engine's inside-only logical pointer
-//! snapshot for the current renderer viewport. On Android, the first finger
-//! down drives the pointer and its primary button until it lifts; other
+//! snapshot for the current renderer viewport. On Android and iOS, the first
+//! finger down drives the pointer and its primary button until it lifts; other
 //! fingers are ignored (multi-touch is backlog work). Desktop touchscreens
 //! keep the mouse path, because desktop platforms already emulate it.
 
@@ -11,7 +11,7 @@ use engine_core::{
     project_presentation_pointer, vec2, ButtonState, PointerInputSnapshot, PointerProjectionInput,
     PresentationRect, UVec2, Vec2, ViewportConfig,
 };
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", target_os = "ios"))]
 use winit::event::TouchPhase;
 use winit::event::{ElementState, MouseButton, WindowEvent};
 
@@ -22,12 +22,12 @@ pub(super) struct NativePointerInput {
     primary_started_inside: Option<bool>,
     pointer_position: Option<Vec2>,
     previous_logical_pointer: Option<Vec2>,
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     primary_touch: Option<u64>,
     /// A finger has no hover: after a lift, the pointer stays at the lift
     /// position for one sample (so the release edge has a position), then
     /// leaves.
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     leave_after_sample: bool,
 }
 
@@ -40,9 +40,9 @@ impl NativePointerInput {
             primary_started_inside: None,
             pointer_position: None,
             previous_logical_pointer: None,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             primary_touch: None,
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             leave_after_sample: false,
         }
     }
@@ -73,14 +73,14 @@ impl NativePointerInput {
                     self.primary_started_inside = None;
                 }
             },
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             WindowEvent::Touch(touch) => self.handle_touch(touch),
             WindowEvent::Focused(false) => {
                 self.current_primary_raw = false;
                 self.primary_start_position = None;
                 self.primary_started_inside = None;
                 self.pointer_position = None;
-                #[cfg(target_os = "android")]
+                #[cfg(any(target_os = "android", target_os = "ios"))]
                 {
                     self.primary_touch = None;
                 }
@@ -89,7 +89,7 @@ impl NativePointerInput {
         }
     }
 
-    #[cfg(target_os = "android")]
+    #[cfg(any(target_os = "android", target_os = "ios"))]
     fn handle_touch(&mut self, touch: &winit::event::Touch) {
         let position = vec2(touch.location.x as f32, touch.location.y as f32);
         match touch.phase {
@@ -150,7 +150,7 @@ impl NativePointerInput {
         );
         self.previous_primary = current_primary;
         self.previous_logical_pointer = logical_pointer;
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         if std::mem::take(&mut self.leave_after_sample) {
             self.pointer_position = None;
         }
