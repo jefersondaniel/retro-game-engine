@@ -5,9 +5,9 @@ override [`principles.md`](principles.md) or the [ADRs](adr/README.md). The
 deferred work it draws from is listed in [`backlog.md`](backlog.md). Plan ids
 such as `0036` refer to the archive in `archive/plans/`.
 
-## Current Baseline (2026-10-29)
+## Current Baseline (2026-10-30)
 
-All three hosts run the same `Game` implementation:
+All four hosts run the same `Game` implementation:
 
 - **Native desktop** (PR #1): window and GL rendering, filesystem loading,
   keyboard and pointer input, `gilrs` controllers, and `cpal` audio output.
@@ -17,6 +17,10 @@ All three hosts run the same `Game` implementation:
 - **Libretro** (PR #2): GL 2.1 compatibility and GLES2/GLES3 rendering,
   RetroPad input, shared software audio, and logical geometry scaled by the
   frontend.
+- **Android apps** (branch `feat/android`, [ADR 0024](adr/0024-android-app-host.md)):
+  NativeActivity APKs built from the native desktop runtime, with GLES3/GLES2
+  rendering, AAudio output, APK assets, touch as the pointer, key-event
+  gamepads, and pause/resume that keeps the GL context.
 
 The framework has retained sprites, atlases, palette variants, textured meshes,
 TTF and bitmap text, blend modes, clipping, color transforms, a logical
@@ -25,7 +29,8 @@ direct-call audio with loop regions and pause/resume. Shared execution lives in
 `engine-gl`, `engine-glow`, and `engine-audio`. The Zola docs site has
 tutorials, concepts, a wasm example gallery, and a game-facing reference.
 
-Mobile app runners are cancelled (plan `0037`), not deferred.
+Plan `0037` cancelled mobile app runners; ADR 0024 reverses that for Android.
+iOS stays out of scope.
 
 ## Near-Term Order
 
@@ -34,7 +39,7 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
    `engine-native/src/app/runtime.rs` (about 1,170 lines),
    `engine-core/src/tests.rs` (1,384), and `engine-gl/src/residency.rs` (825).
    Remove deprecated helpers that only tests still use. There are no
-   behavior changes, and all three hosts must stay green.
+   behavior changes, and every host must stay green.
 2. **Harden the runtime on the existing hosts.** Take these backlog items in
    order of risk to real games:
    - ~~Texture upload budgeting~~: done ([ADR 0020](adr/0020-per-frame-texture-upload-budget.md));

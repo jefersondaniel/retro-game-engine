@@ -1,6 +1,6 @@
 # 0023. External dependency set and policy (serde and postcard)
 
-- Status: Accepted
+- Status: Superseded by 0025
 - Date: 2026-10-29
 - Supersedes: [0018](0018-external-dependencies.md)
 

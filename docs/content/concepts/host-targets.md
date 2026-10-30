@@ -21,12 +21,13 @@ same game rather than fork it.
 | Host | Packaging | Runtime owner |
 |---|---|---|
 | Native desktop | Binary with `engine/native` | Desktop window, input and audio devices |
+| Android | APK with `engine/native` (`scripts/android/build_apk.sh`) | Android activity, touch, AAudio |
 | Web (wasm) | WebAssembly and a browser shell | Browser canvas, events and Web Audio |
 | Libretro | Shared library with `engine/libretro` | Frontend such as RetroArch |
 
-Standalone Android/iOS app development is cancelled. Web games may still run
-in browsers on phones; libretro retains GLES2/GLES3 and architecture portability.
-These do not introduce a separate mobile host runner.
+iOS apps are not supported. Web games also run in phone browsers, and libretro
+cores run in RetroArch on phones. [Android app support](/advanced/android/)
+covers packaging and the Android host's policies.
 
 ## What Every Host Must Provide
 

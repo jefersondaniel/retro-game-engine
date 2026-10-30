@@ -1,7 +1,8 @@
 # AGENTS.md
 
 `retro-game-engine` is a generic 2D Rust engine. One `Game` implementation per
-project compiles to three hosts: native desktop, web (wasm), and libretro. It is
+project compiles to four hosts: native desktop, Android apps, web (wasm), and
+libretro. It is
 a prototype, so clean design matters more than preserving early APIs.
 
 ## Where the truth lives
@@ -85,6 +86,7 @@ run `cargo fmt` and the unit tests of the crates you touched, with
 ```sh
 CARGO_BUILD_JOBS=2 nice -n 19 cargo test -p <crate>
 CARGO_BUILD_JOBS=2 nice -n 19 cargo check --target wasm32-unknown-unknown -p engine-wasm  # wasm-only code
+CARGO_BUILD_JOBS=2 nice -n 19 scripts/android/cargo.sh check --target armv7-linux-androideabi -p engine-native  # Android-only code (needs the NDK)
 ```
 
 Leave the full suite below to CI, once a branch is ready for review. Run a
@@ -96,6 +98,8 @@ cargo fmt --check
 cargo test --workspace
 cargo check --target wasm32-unknown-unknown --workspace --exclude docs-generator
 cargo build -p clear-color --features libretro --lib   # libretro compile/link
+scripts/android/cargo.sh build --target armv7-linux-androideabi -p clear-color --features native --lib  # Android compile/link
+scripts/android/build_apk.sh -p clear-color --run        # Android APK on a connected device (adb)
 bash scripts/tests/production_source_checks.sh          # CI source checks
 scripts/smoke_native_desktop.sh                          # native window/audio smoke (display needed)
 scripts/smoke_libretro.sh                                # RetroArch + Mesa GLES2/3 smoke
@@ -108,7 +112,7 @@ available. Green compilation does not prove visible or audible behavior.
 Before finishing, review the full diff for:
 
 - unintended scope, stray or generated files, and stale docs or comments;
-- portability: all three hosts and the WebGL1/GLES2 baseline;
+- portability: all four hosts and the WebGL1/GLES2 baseline;
 - performance on hot paths: per-frame allocations, uploads, batching, the
   audio callback, and loading;
 - readability of any game-facing API or example you touched;

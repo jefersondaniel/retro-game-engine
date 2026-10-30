@@ -1,0 +1,76 @@
++++
+title = "Android app support"
+weight = 96
++++
+
+On Android, your game runs as a regular app. The engine's native desktop runtime
+runs inside an Android `NativeActivity`, so the game crate, `Game`
+implementation, and `engine::run!(MyGame)` line are the same ones you use on
+desktop. Only the packaging differs.
+
+## Requirements
+
+- Android 8.0 (API 26) or newer. Audio output uses AAudio, which needs it.
+- 32-bit (`armeabi-v7a`) or 64-bit (`arm64-v8a`) ARM.
+- On the build machine: the Android SDK (a platform jar and build-tools), an
+  NDK, a Java runtime for `apksigner`, `zip`, and the Rust targets:
+
+```bash
+rustup target add armv7-linux-androideabi aarch64-linux-android
+```
+
+`scripts/android/cargo.sh` finds the NDK through `ANDROID_NDK_HOME`, or the
+newest NDK under `$ANDROID_HOME/ndk` (default `~/Android/Sdk`), and sets the
+linker for Cargo.
+
+## Build and run an APK
+
+Your game library needs `crate-type = ["cdylib", "rlib"]` and the same local
+`native` feature that forwards to `engine/native` on desktop. Then:
+
+```bash
+scripts/android/build_apk.sh -p my-game --assets assets --run
+```
+
+The script builds the `cdylib`, writes a manifest with no Java code, copies
+each `--assets` directory into the APK's `assets/` folder, signs the APK with
+the debug key, and with `--run` installs and starts it through `adb`. Asset
+paths stay workspace-relative: a game that loads `assets/player.png` on
+desktop loads the same path from the APK.
+
+Useful options:
+
+| Option | Default |
+|---|---|
+| `--target aarch64-linux-android` (repeatable) | `armv7-linux-androideabi` |
+| `--orientation portrait` | `sensorLandscape` |
+| `--app-id com.example.mygame` | `dev.retrogameengine.<crate>` |
+| `--release` | debug profile |
+
+Read the host's reports and any panic message with `adb logcat -s engine`.
+
+## What the host does for you
+
+- **Graphics:** a GLES 3.0 context, falling back to GLES 2.0, running the same
+  GLES2-baseline renderer as the other hosts. The logical viewport fits the
+  game into the screen area that the system bars leave free.
+- **Pause and resume:** when the app goes to the background, the host stops
+  frames and pauses audio. The GL context and every loaded texture survive,
+  so nothing reloads on resume.
+- **Input:** the first finger down is the pointer, and its primary button is
+  held until that finger lifts. Gamepad buttons and the D-pad drive player 1
+  through the usual controller mapping. The Back and Menu keys arrive as
+  `SystemButton::Back` and `SystemButton::Menu`.
+- **Storage:** `ctx.storage` saves into the app's private data directory.
+
+## Policies your game owns
+
+- **Back.** The host does not close the app on Back; it reports
+  `SystemButton::Back`. Bind it to an action and, for example, push
+  `HostEffect::RequestQuit` onto `ctx.host_effects` from your title screen.
+- **Touch controls.** There is no on-screen gamepad. Design for the pointer, or
+  draw your own touch buttons and read the pointer position.
+- **Quitting** ends the app process, and the next launch starts fresh.
+
+Not covered yet: several controllers at once, analog sticks, multi-touch,
+store-ready release signing, and devices that lose the GL context on resume.
