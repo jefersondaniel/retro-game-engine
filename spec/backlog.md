@@ -395,9 +395,9 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0027](adr/0027-ios-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
-- Deferred because: All five hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures. iOS proof is Simulator runs (iOS 26.4) of all 13 examples; see iOS App Host Follow-ups.
+- Deferred because: All five hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. The Windows (MSVC) build passes the same script under Wine 10.15 on Linux (`NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc`), and its engine unit tests pass under Wine and on a Windows CI runner. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures. iOS proof is Simulator runs (iOS 26.4) of all 13 examples; see iOS App Host Follow-ups.
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
-- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), and iOS runs on a physical device. Keep compile checks, harness captures, and device evidence clearly separated in reports.
+- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), iOS runs on a physical device, and a Windows run on real hardware (Wine forwards to the host GL driver, so Windows GPU drivers are untested). Keep compile checks, harness captures, and device evidence clearly separated in reports.
 
 ### Android App Host Follow-ups
 
@@ -428,6 +428,18 @@ these come next.
   - Saved data on suspend: iOS may kill a background app without notice, so pending storage writes should flush when the app leaves the foreground. Android has the same gap.
   - GL deprecation: Apple may remove OpenGL ES in a future iOS; a Metal backend would need its own ADR.
   - Packaging: icons, launch storyboard, App Store builds, and iPad multitasking.
+
+### Windows Host Follow-ups
+
+- Status: Open
+- Source: `docs/content/advanced/windows.md`, `scripts/smoke_native_desktop.sh`
+- Deferred because: Windows builds are verified under Wine and unit-tested on a Windows CI runner, which covers the engine's Windows code paths but not Windows GPU drivers or packaging.
+- Revisit when: Shipping a Windows build, or testing on Windows hardware.
+- Notes:
+  - Evidence: no run on real Windows hardware yet (Intel, AMD, and NVIDIA OpenGL drivers).
+  - Debug files: a game crate that is both a `cdylib` (web, Android) and a binary writes the same `.pdb` for both on MSVC, so `cargo build` without `--bin` warns about a collision. Renaming the library or the binary in the crate layout (examples and tutorials) would remove it.
+  - Console window: games opt out per `main.rs` with `windows_subsystem`; `engine::run!` cannot set an inner crate attribute. Release builds then have no place to show host reports.
+  - Not built yet: `aarch64-pc-windows-msvc`, icons, version resources, and installers.
 
 ### Additional Libretro Frontends and Transports
 
