@@ -19,6 +19,7 @@
     ".": {
       "release-type": "simple",
       "package-name": "retro-game-engine",
+      "initial-version": "0.1.0",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
         {
