@@ -586,6 +586,7 @@ dependencies = [
  "libc",
  "mesh-basics",
  "ndk",
+ "objc2 0.5.2",
  "platform-scene",
  "raw-window-handle",
  "ringbuf",

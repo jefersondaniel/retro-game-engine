@@ -19,7 +19,7 @@ use super::backend::{StorageBackend, StorageChange, StorageChanges, StoredEntrie
 const VALUE_EXTENSION: &str = "bin";
 
 /// Saves each key as a file under `<root>/<storage id>/`, writing atomically
-/// on a background thread. The native desktop, Android, and libretro hosts use
+/// on a background thread. The native desktop, Android, iOS, and libretro hosts use
 /// it by default;
 /// return one from `Game::storage()` to choose a different root.
 pub struct FileStorage {

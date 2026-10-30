@@ -221,7 +221,9 @@ inside the one frame callback.
 ## Continue
 
 To run the same games on a phone, follow
-[Run a game on Android](/tutorials/run-on-android/).
+[Run a game on Android](/tutorials/run-on-android/), or see
+[iOS app support](/advanced/ios/) to run them in the iOS Simulator or on an
+iPhone.
 
 Read [Engine Model](/concepts/engine-model/) next, then
 [Game Lifecycle](/concepts/game-lifecycle/), [FrameContext](/concepts/frame-context/),

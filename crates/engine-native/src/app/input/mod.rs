@@ -1,4 +1,4 @@
-//! Native input sampling facade for desktop and Android.
+//! Native input sampling facade for desktop, Android, and iOS.
 //!
 //! Winit keyboard/pointer/touch events and host controllers (gilrs on
 //! desktop, gamepad key events on Android) update
@@ -13,10 +13,13 @@ use engine_core::{
 };
 use winit::event::WindowEvent;
 
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod controller;
 #[cfg(target_os = "android")]
 #[path = "controller_android.rs"]
+mod controller;
+#[cfg(target_os = "ios")]
+#[path = "controller_none.rs"]
 mod controller;
 mod keyboard;
 mod pointer;

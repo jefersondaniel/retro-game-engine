@@ -72,6 +72,7 @@ fn render_examples_readme(model: &WorkspaceModel) -> String {
     out.push_str(wasm_usage());
     out.push_str(libretro_usage());
     out.push_str(android_usage());
+    out.push_str(ios_usage());
     out
 }
 
@@ -171,6 +172,12 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
             example.package
         ));
     }
+    if example.hosts.ios {
+        out.push_str(&format!(
+            "scripts/ios/build_app.sh -p {} --assets examples/assets --run\n",
+            example.package
+        ));
+    }
     if example.hosts.wasm {
         out.push_str(&format!(
             "cargo build --target wasm32-unknown-unknown -p {} --lib\nwasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/{}.wasm\npython3 -m http.server 3000 --bind 0.0.0.0 --directory .\n",
@@ -187,6 +194,9 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     }
     if example.hosts.android {
         out.push_str("For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.\n\n");
+    }
+    if example.hosts.ios {
+        out.push_str("For iOS, run the script on a Mac with Xcode; it builds the app, then boots the iOS Simulator, installs, and launches it. See [iOS app support](/advanced/ios/) for physical devices, touch, and console output.\n\n");
     }
     out.push_str("## Troubleshooting\n\n");
     out.push_str(
@@ -379,6 +389,23 @@ RetroArch launch commands, Flatpak access, controls and architecture requirement
 "#
 }
 
+fn ios_usage() -> &'static str {
+    r#"
+## iOS Apps
+
+On a Mac with Xcode, build an iOS-capable example as an app bundle, then
+install and launch it in the iOS Simulator:
+
+```bash
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+scripts/ios/build_app.sh -p clear-color --assets examples/assets --run
+```
+
+The first finger acts as the pointer. Physical devices need signing; see
+[iOS app support](../docs/content/advanced/ios.md) for details.
+"#
+}
+
 fn android_usage() -> &'static str {
     r#"
 ## Android Apps
@@ -453,6 +480,8 @@ mod tests {
                 libretro_reason: None,
                 android: true,
                 android_reason: None,
+                ios: true,
+                ios_reason: None,
             },
         }
     }

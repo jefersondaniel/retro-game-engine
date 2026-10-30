@@ -1,11 +1,12 @@
 //! cpal output stream bridge for native audio (desktop backends, AAudio on
-//! Android).
+//! Android, Core Audio on iOS).
 //!
 //! The game thread pushes mixed i16 samples into a bounded SPSC ring. The cpal
 //! callback drains that ring, converts to the device sample type, writes silence
-//! on underrun, and records bounded diagnostics for smoke verification.
+//! on underrun, and records bounded diagnostics for smoke verification. The
+//! runtime reads the queued length to decide how much to mix each frame.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -13,7 +14,7 @@ use cpal::{
     FromSample, OutputCallbackInfo, Sample, SampleFormat, SizedSample, Stream, StreamConfig,
     SupportedStreamConfig, SupportedStreamConfigRange,
 };
-use ringbuf::traits::{Consumer, Producer, Split};
+use ringbuf::traits::{Consumer, Observer, Producer, Split};
 use ringbuf::HeapRb;
 
 use engine_audio::StreamDiagnosticsReader;
@@ -131,8 +132,18 @@ impl NativeAudioOutput {
         }
     }
 
+    /// Mixed samples still waiting for the device callback. The pump tops
+    /// this up to its target each frame.
+    pub(crate) fn queued_samples(&self) -> usize {
+        self.producer.occupied_len()
+    }
+
     pub(crate) fn push_samples(&mut self, samples: &[i16]) {
         let pushed = self.producer.push_slice(samples);
+        if pushed > 0 {
+            let audible = samples[..pushed].iter().any(|&sample| sample != 0);
+            self.diagnostics.audible.store(audible, Ordering::Relaxed);
+        }
         let dropped = samples.len().saturating_sub(pushed);
         if dropped > 0 {
             self.diagnostics
@@ -337,6 +348,10 @@ fn write_output<T>(
     T: Sample + FromSample<f32>,
 {
     diagnostics.callbacks.fetch_add(1, Ordering::Relaxed);
+    // An empty ring after a silent mix (or before the first one) only
+    // replaces silence with silence, which nobody hears: startup and window
+    // stalls in a quiet game are not underruns.
+    let audible = diagnostics.audible.load(Ordering::Relaxed);
     let mut drained = 0_u64;
     let mut underrun = 0_u64;
     let mut non_zero = 0_u64;
@@ -359,9 +374,11 @@ fn write_output<T>(
     diagnostics
         .drained_samples
         .fetch_add(drained, Ordering::Relaxed);
-    diagnostics
-        .underrun_samples
-        .fetch_add(underrun, Ordering::Relaxed);
+    if audible {
+        diagnostics
+            .underrun_samples
+            .fetch_add(underrun, Ordering::Relaxed);
+    }
     diagnostics
         .non_zero_samples
         .fetch_add(non_zero, Ordering::Relaxed);
@@ -415,6 +432,8 @@ struct NativeAudioDiagnosticsAtomics {
     non_zero_samples: AtomicU64,
     dropped_samples: AtomicU64,
     stream_errors: AtomicU64,
+    /// Whether the latest push held any sound; underruns count only then.
+    audible: AtomicBool,
 }
 
 impl NativeAudioDiagnosticsAtomics {
@@ -563,6 +582,23 @@ mod tests {
         assert_eq!(callback_output[4], 0.0);
         assert_eq!(callback_output[5], 0.0);
         assert_eq!(output.diagnostic_counts_for_test(), (1, 4, 2, 3, 0, 0));
+    }
+
+    #[test]
+    fn running_dry_counts_as_underrun_only_after_audible_mixes() {
+        let (mut output, mut consumer) = NativeAudioOutput::new_for_test(8);
+        let mut callback_output = [0.0_f32; 4];
+
+        // Before the first mix, and after a silent one: inaudible.
+        output.drain_for_test(&mut callback_output, &mut consumer);
+        output.push_samples(&[0, 0]);
+        output.drain_for_test(&mut callback_output, &mut consumer);
+        assert_eq!(output.diagnostic_counts_for_test(), (2, 2, 0, 0, 0, 0));
+
+        // After a mix with sound, the gap is heard and counted.
+        output.push_samples(&[1, 2]);
+        output.drain_for_test(&mut callback_output, &mut consumer);
+        assert_eq!(output.diagnostic_counts_for_test(), (3, 4, 2, 2, 0, 0));
     }
 
     #[test]

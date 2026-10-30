@@ -63,6 +63,5 @@ ownership, drawing order, and error handling. [Advanced topics](/advanced/)
 cover custom asset pipelines, fixed-step simulation, performance, and host
 integration. You do not need those advanced systems to start making a game.
 
-Native desktop, Android apps, web (wasm), and libretro are the supported
-hosts. Each runs the same `Game` implementation. iOS app support is outside
-the project scope. See [host targets](/concepts/host-targets/) for the runtime boundaries.
+Native desktop, Android apps, iOS apps, web (wasm), and libretro are the
+supported hosts. Each runs the same `Game` implementation. See [host targets](/concepts/host-targets/) for the runtime boundaries.

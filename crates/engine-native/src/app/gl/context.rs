@@ -1,9 +1,13 @@
-//! Native window and OpenGL context ownership for desktop and Android.
+//! Native window and OpenGL context ownership for desktop and Android, through
+//! glutin. iOS has no glutin backend and uses `context_ios.rs` instead.
 //!
 //! The runtime owns one GL context for one winit window. Surface creation and
 //! resizing stay here so the frame loop can treat the drawable as the
-//! already-current default framebuffer. Desktop asks for an OpenGL 2.1
-//! compatibility context; Android asks for GLES 3.0 and falls back to GLES 2.0.
+//! already-current default framebuffer. Windows and Linux ask for an OpenGL
+//! 2.1 compatibility context. macOS asks for a 3.2 core context: its CGL
+//! backend only offers legacy 2.1 or core profiles, and glutin always picks the
+//! newest one (4.1 core), so the renderer runs its core dialect there. Android
+//! asks for GLES 3.0 and falls back to GLES 2.0.
 //!
 //! Android destroys the native window whenever the activity pauses. The
 //! runtime then calls `suspend_surface`, which releases the context and drops
@@ -29,7 +33,7 @@ use glutin::prelude::*;
 use glutin::surface::{Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
 use glutin_winit::{DisplayBuilder, GlWindow};
 use raw_window_handle::HasWindowHandle;
-use winit::dpi::PhysicalSize;
+use winit::dpi::{LogicalSize, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowAttributes, WindowId};
 
@@ -117,7 +121,16 @@ impl WindowedContext {
 }
 
 /// Context APIs to try in order, with the matching renderer context kind.
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "macos")]
+fn context_requests() -> [(ContextApi, Option<GlProfile>, LibretroGlContext); 1] {
+    [(
+        ContextApi::OpenGl(Some(Version::new(3, 2))),
+        Some(GlProfile::Core),
+        LibretroGlContext::OpenGlCore,
+    )]
+}
+
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 fn context_requests() -> [(ContextApi, Option<GlProfile>, LibretroGlContext); 1] {
     [(
         ContextApi::OpenGl(Some(Version::new(2, 1))),
@@ -167,9 +180,13 @@ pub(crate) fn create_windowed_context(
     title: &str,
     size: UVec2,
 ) -> anyhow::Result<(WindowedContext, glow::Context, LibretroGlContext)> {
+    // Open at the game's internal resolution in logical points, not pixels:
+    // on a 2x (Retina) display a 640x360 game gets a 640x360-point window
+    // backed by 1280x720 pixels, the same on-screen size as on a 1x display.
+    // The surface stays physical, so the renderer uses every pixel.
     let window_attributes = WindowAttributes::default()
         .with_title(title)
-        .with_inner_size(PhysicalSize::new(size.x.max(1), size.y.max(1)));
+        .with_inner_size(LogicalSize::new(size.x.max(1), size.y.max(1)));
     let template = ConfigTemplateBuilder::new()
         .with_alpha_size(8)
         .with_transparency(false);

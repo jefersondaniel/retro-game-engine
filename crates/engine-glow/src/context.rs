@@ -2,6 +2,9 @@
 //!
 //! No window, frontend callback, or framebuffer ownership lives here. GLES2 is
 //! the minimum embedded path; newer state requires core or advertised extension support.
+//! Desktop core profiles (3.2+, required on macOS) run the GLSL 1.50 dialect and
+//! need an engine-owned vertex array object, because core profile has no
+//! default VAO (see `GlBuffers`).
 use engine_core::{RendererBackendCaps, UVec2};
 use engine_gl::{LibretroGlContext, ShaderDialect};
 use glow::HasContext;
@@ -25,6 +28,7 @@ pub(super) struct DriverContext {
     rasterizer_discard: bool,
     sampler_objects: bool,
     framebuffer_srgb: bool,
+    core_profile: bool,
     vertex_input: VertexInputFeatures,
 }
 
@@ -38,13 +42,16 @@ impl DriverContext {
         let version = gl.version();
         let dialect =
             validate_version(requested, version.major, version.minor, version.is_embedded)?;
+        let core_profile = requested == LibretroGlContext::OpenGlCore;
         // Query the profile mask only where it exists; GL2 and GLES2 must never
-        // receive a query for a newer enum.
-        if !version.is_embedded && (version.major, version.minor) >= (3, 2) {
+        // receive a query for a newer enum. A core context handed over where a
+        // compatibility one was requested would reject the GLSL 1.20 program.
+        if !core_profile && !version.is_embedded && (version.major, version.minor) >= (3, 2) {
             let mask = unsafe { gl.get_parameter_i32(glow::CONTEXT_PROFILE_MASK) };
             if mask & glow::CONTEXT_CORE_PROFILE_BIT as i32 != 0 {
                 anyhow::bail!(
-                    "desktop core-profile GL is unsupported; require compatibility GL or GLES2/3"
+                    "got a desktop core-profile context where compatibility GL was requested; \
+                     request OpenGlCore for core profiles"
                 );
             }
         }
@@ -65,6 +72,7 @@ impl DriverContext {
                 |name| gl.supported_extensions().contains(name),
             ),
             embedded: version.is_embedded,
+            core_profile,
             modern_buffers: !version.is_embedded || version.major >= 3,
             unpack_subimage: supports_unpack_subimage(
                 version.major,
@@ -98,6 +106,12 @@ impl DriverContext {
     pub(super) fn backend_caps(&self) -> RendererBackendCaps {
         self.caps
     }
+    /// Core profiles have no default vertex array object; buffers must bind
+    /// their own before any attribute or element-buffer state is touched.
+    pub(super) fn needs_owned_vertex_array(&self) -> bool {
+        self.core_profile
+    }
+
     pub(super) fn is_shared(&self) -> bool {
         self.ownership == ContextOwnership::Shared
     }
@@ -240,7 +254,7 @@ fn validate_version(
         LibretroGlContext::OpenGL => !embedded && (major, minor) >= (2, 1),
         LibretroGlContext::OpenGlEs2 => embedded && major >= 2,
         LibretroGlContext::OpenGlEs3 => embedded && major >= 3,
-        LibretroGlContext::OpenGlCore => false,
+        LibretroGlContext::OpenGlCore => !embedded && (major, minor) >= (3, 2),
     };
     if !valid {
         anyhow::bail!(
@@ -248,10 +262,10 @@ fn validate_version(
             if embedded { "GLES" } else { "desktop GL" }
         );
     }
-    Ok(if embedded {
-        ShaderDialect::GlslEs100
-    } else {
-        ShaderDialect::Glsl120Compat
+    Ok(match context {
+        _ if embedded => ShaderDialect::GlslEs100,
+        LibretroGlContext::OpenGlCore => ShaderDialect::Glsl150Core,
+        _ => ShaderDialect::Glsl120Compat,
     })
 }
 
@@ -336,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn profiles_require_real_baseline_and_reject_desktop_core() {
+    fn profiles_require_real_baseline_and_core_needs_3_2() {
         assert_eq!(
             validate_version(LibretroGlContext::OpenGlEs2, 2, 0, true).unwrap(),
             ShaderDialect::GlslEs100
@@ -347,7 +361,12 @@ mod tests {
         );
         assert!(validate_version(LibretroGlContext::OpenGlEs3, 2, 0, true).is_err());
         assert!(validate_version(LibretroGlContext::OpenGL, 2, 0, false).is_err());
-        assert!(validate_version(LibretroGlContext::OpenGlCore, 4, 6, false).is_err());
+        assert_eq!(
+            validate_version(LibretroGlContext::OpenGlCore, 4, 1, false).unwrap(),
+            ShaderDialect::Glsl150Core
+        );
+        assert!(validate_version(LibretroGlContext::OpenGlCore, 3, 1, false).is_err());
+        assert!(validate_version(LibretroGlContext::OpenGlCore, 3, 2, true).is_err());
         assert!(validate_version(LibretroGlContext::OpenGL, 3, 0, true).is_err());
     }
     #[test]

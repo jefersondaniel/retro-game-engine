@@ -50,17 +50,15 @@ fn libretro_gles_contexts_use_es100_baseline() {
 }
 
 #[test]
-fn core_profiles_are_rejected_until_core_dialect_exists() {
+fn core_profiles_use_glsl150_core() {
     for caps in [
         GlCapabilities::desktop_gl(DesktopGlProfile::Core, GlLimits::baseline_2d()),
         GlCapabilities::libretro(LibretroGlContext::OpenGlCore, GlLimits::baseline_2d()),
     ] {
-        assert!(matches!(
-            caps.validate(),
-            Err(GlPlanError::UnsupportedShaderDialect(
-                "core GL profiles require deferred Glsl150Core"
-            ))
-        ));
+        assert_eq!(
+            caps.validate().expect("core profile").dialect,
+            crate::ShaderDialect::Glsl150Core
+        );
     }
 }
 

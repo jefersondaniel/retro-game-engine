@@ -101,12 +101,12 @@ for target in "${targets[@]}"; do
     *) echo "unsupported Android target: $target" >&2; exit 2 ;;
   esac
   "$repo_root/scripts/android/cargo.sh" build --target "$target" -p "$package" \
-    --features native --lib "${cargo_profile_args[@]}"
+    --features native --lib ${cargo_profile_args[@]+"${cargo_profile_args[@]}"}
   mkdir -p "$staging/lib/$abi"
   cp "target/$target/$profile/lib${lib_name}.so" "$staging/lib/$abi/"
 done
 
-for dir in "${assets[@]}"; do
+for dir in ${assets[@]+"${assets[@]}"}; do
   dir="${dir%/}"
   if [[ ! -d "$dir" || "$dir" == /* || "$dir" == *..* ]]; then
     echo "--assets must name a workspace-relative directory: $dir" >&2

@@ -1,4 +1,4 @@
-//! Driver execution shared by the native (desktop and Android) and libretro
+//! Driver execution shared by the native (desktop, Android, and iOS) and libretro
 //! OpenGL-family hosts.
 //!
 //! `GlowRenderer` owns GPU names, upload/residency bookkeeping and retained
@@ -95,7 +95,7 @@ impl GlowRenderer {
         let driver = DriverContext::new(&gl, context, ownership, max_output_size)?;
         let capabilities = GlCapabilities::libretro(context, GlLimits::baseline_2d());
         let mut program = StandardProgram::new(&gl, driver.dialect())?;
-        let mut buffers = match GlBuffers::new(&gl) {
+        let mut buffers = match GlBuffers::new(&gl, driver.needs_owned_vertex_array()) {
             Ok(buffers) => buffers,
             Err(error) => {
                 program.delete_with_current_context(&gl);
@@ -247,9 +247,11 @@ impl GlowRenderer {
         self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
         let public_buffer_uploads = applied_buffer_actions.get() as u32;
 
+        // Buffers first: on core profiles this binds the owned VAO, which holds
+        // the attribute-array enables that `bind_for_frame` sets.
+        self.buffers.bind_for_draw(&self.gl);
         self.program
             .bind_for_frame(&self.gl, frame_target.logical_resolution().as_uvec2());
-        self.buffers.bind_for_draw(&self.gl);
         let outcome = submit_commands(
             &self.gl,
             &mut self.program,

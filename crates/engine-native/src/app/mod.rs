@@ -1,7 +1,8 @@
-//! Shared winit/glutin app runtime for the native desktop and Android hosts.
+//! Shared winit app runtime for the native desktop, Android, and iOS hosts.
 //!
-//! Desktop enters through `run`, Android through `run_android` (called by the
-//! `android_main` that `engine::run!` generates). Both drive the same
+//! Desktop and iOS enter through `run` (from the game's `main`), Android
+//! through `run_android` (called by the `android_main` that `engine::run!`
+//! generates). All drive the same
 //! `runtime` frame loop; `android` holds the Android-only services. Tests and
 //! the optional desktop smoke feature drive the same core through private
 //! harnesses without adding host-specific behavior to game examples.
@@ -17,7 +18,7 @@ mod loader;
 mod runtime;
 mod storage;
 
-#[cfg(all(feature = "smoke", not(target_os = "android")))]
+#[cfg(all(feature = "smoke", not(any(target_os = "android", target_os = "ios"))))]
 pub(crate) mod smoke;
 
 #[cfg(target_os = "android")]

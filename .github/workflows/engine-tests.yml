@@ -37,3 +37,20 @@ jobs:
       - run: scripts/android/cargo.sh check --target armv7-linux-androideabi --workspace --exclude docs-generator
       - run: scripts/android/cargo.sh build --target armv7-linux-androideabi -p clear-color --features native --lib
       - run: scripts/android/cargo.sh build --target aarch64-linux-android -p clear-color --features native --lib
+
+  apple-compile:
+    # macOS desktop and iOS compile and link only; runtime evidence comes from
+    # the macOS smoke script and Simulator or device runs (ADR 0027).
+    runs-on: macos-latest
+    env:
+      CARGO_BUILD_JOBS: 2
+      IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - run: cargo build -p clear-color --features native
+      - run: cargo check --target aarch64-apple-ios --workspace --exclude docs-generator
+      - run: cargo build --target aarch64-apple-ios -p clear-color --features native --bin clear-color
+      - run: scripts/ios/build_app.sh -p clear-color --out target/ios-ci

@@ -1,4 +1,4 @@
-//! Native frame loop for desktop and Android.
+//! Native frame loop for desktop, Android, and iOS.
 //!
 //! This module wires the shared `Game` contract to winit events, asset loading,
 //! the native audio backend, portable input resolution, and the native
@@ -45,6 +45,13 @@ const MAX_NATIVE_FRAME_DT: Duration = Duration::from_millis(250);
 const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
 const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
 const NATIVE_AUDIO_PRIME_HZ: u32 = 60;
+/// Mixed audio kept queued ahead of the device: about three 60 Hz frames, so
+/// a dropped frame or two does not run the callback dry.
+const NATIVE_AUDIO_TARGET_QUEUE: Duration = Duration::from_millis(50);
+/// The first fill queues more: the first presented frames compile shaders
+/// and upload textures. Later frames mix nothing until the queue is back at
+/// the target, so this only adds latency while the game starts.
+const NATIVE_AUDIO_STARTUP_QUEUE: Duration = Duration::from_millis(150);
 const MAX_NATIVE_AUDIO_FRAME_BUFFER_SAMPLES: usize =
     (MAX_NATIVE_AUDIO_SAMPLE_RATE as usize / 4) * MAX_NATIVE_AUDIO_CHANNELS as usize;
 
@@ -122,6 +129,29 @@ impl<G: Game> NativeApp<G> {
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: anyhow::Error) {
         self.error = Some(error);
+        self.exit(event_loop);
+    }
+
+    /// Stop the app. Desktop and Android leave the event loop and `run`
+    /// returns. On iOS winit ignores `exit()` and `run_app` never returns
+    /// (UIKit owns the main loop), so the host finishes here instead: dropping
+    /// the runtime waits for workers and saved data, then any error is
+    /// reported and the process ends, as on Android.
+    fn exit(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "ios")]
+        {
+            let _ = event_loop;
+            drop(self.state.take());
+            let code = match self.error.take() {
+                Some(error) => {
+                    eprintln!("ios host stopped with an error: {error:#}");
+                    1
+                }
+                None => 0,
+            };
+            std::process::exit(code);
+        }
+        #[cfg(not(target_os = "ios"))]
         event_loop.exit();
     }
 }
@@ -179,7 +209,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         match event {
             WindowEvent::CloseRequested => {
                 state.stopped = true;
-                event_loop.exit();
+                self.exit(event_loop);
             }
             event if should_resize_surface_for_window_event(&event) => {
                 state.windowed.resize();
@@ -191,7 +221,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                         self.capture = capture;
                     }
                     if state.stopped {
-                        event_loop.exit();
+                        self.exit(event_loop);
                     }
                 }
                 Err(error) => self.fail(event_loop, error),
@@ -485,9 +515,13 @@ impl<G: Game> NativeRuntime<G> {
         drop(ctx);
         self.storage_driver.pump(&mut self.storage, frame_step.dt);
 
+        let queued_samples = self
+            .audio_output
+            .as_ref()
+            .map(NativeAudioOutput::queued_samples);
         let audio_sample_count = self
             .audio_pump
-            .sample_count_for_dt(frame_step.dt)
+            .sample_count(frame_step.dt, queued_samples)
             .with_context(|| format!("native frame {} audio pump failed", frame_step.frame))?;
         if audio_sample_count > 0 {
             self.audio_output_buffer.resize(audio_sample_count, 0);
@@ -820,16 +854,23 @@ impl NativeAudioPump {
         }
     }
 
-    fn sample_count_for_dt(&mut self, dt: Duration) -> anyhow::Result<usize> {
-        let frames = dt.as_secs_f64() * self.sample_rate as f64 + self.fractional_frames;
-        let mut whole_frames = frames.floor() as usize;
-        self.fractional_frames = frames - whole_frames as f64;
-
-        if !self.primed {
-            self.primed = true;
-            whole_frames = whole_frames.max(audio_prime_frames(self.sample_rate));
-            self.fractional_frames = 0.0;
-        }
+    /// Samples to mix this frame. With a device (`queued_samples` known) the
+    /// pump refills the output ring to a target level instead of mixing by
+    /// elapsed time: a late frame then only drains the cushion, and the
+    /// silence the callback wrote during a stall is not queued again as
+    /// extra latency. Without a device (visual smoke) it mixes by `dt`.
+    fn sample_count(
+        &mut self,
+        dt: Duration,
+        queued_samples: Option<usize>,
+    ) -> anyhow::Result<usize> {
+        let whole_frames = match queued_samples {
+            Some(queued_samples) => {
+                let queued_frames = queued_samples / self.channels.max(1) as usize;
+                self.target_queue_frames(dt).saturating_sub(queued_frames)
+            }
+            None => self.frames_for_dt(dt),
+        };
 
         let sample_count = whole_frames
             .checked_mul(self.channels.max(1) as usize)
@@ -840,6 +881,32 @@ impl NativeAudioPump {
             );
         }
         Ok(sample_count)
+    }
+
+    /// Queue `NATIVE_AUDIO_TARGET_QUEUE` (`NATIVE_AUDIO_STARTUP_QUEUE` on the
+    /// first fill), or two frames when the game runs slower than that, so the
+    /// ring outlasts the next frame either way. The cap keeps the request
+    /// within the frame buffer limit.
+    fn target_queue_frames(&mut self, dt: Duration) -> usize {
+        let mut target = NATIVE_AUDIO_TARGET_QUEUE.max(dt * 2);
+        if !std::mem::replace(&mut self.primed, true) {
+            target = target.max(NATIVE_AUDIO_STARTUP_QUEUE);
+        }
+        let target = target.min(MAX_NATIVE_FRAME_DT);
+        (target.as_secs_f64() * self.sample_rate as f64).ceil() as usize
+    }
+
+    fn frames_for_dt(&mut self, dt: Duration) -> usize {
+        let frames = dt.as_secs_f64() * self.sample_rate as f64 + self.fractional_frames;
+        let mut whole_frames = frames.floor() as usize;
+        self.fractional_frames = frames - whole_frames as f64;
+
+        if !self.primed {
+            self.primed = true;
+            whole_frames = whole_frames.max(audio_prime_frames(self.sample_rate));
+            self.fractional_frames = 0.0;
+        }
+        whole_frames
     }
 }
 
@@ -981,6 +1048,50 @@ mod tests {
     }
 
     #[test]
+    fn audio_pump_refills_the_device_queue_to_its_target() {
+        let mut pump = NativeAudioPump::new(engine_core::AudioConfig {
+            sample_rate: 48_000,
+            channels: 2,
+        });
+        let frame = Duration::from_millis(16);
+
+        // The first fill queues 150 ms (14,400 samples at 48 kHz stereo);
+        // after that the target is 50 ms (4,800 samples).
+        assert_eq!(pump.sample_count(Duration::ZERO, Some(0)).unwrap(), 14_400);
+        assert_eq!(pump.sample_count(frame, Some(12_864)).unwrap(), 0);
+        assert_eq!(pump.sample_count(frame, Some(3_264)).unwrap(), 1_536);
+        assert_eq!(pump.sample_count(frame, Some(4_800)).unwrap(), 0);
+        assert_eq!(pump.sample_count(frame, Some(9_000)).unwrap(), 0);
+    }
+
+    #[test]
+    fn audio_pump_covers_slow_frames_then_returns_to_its_target() {
+        let mut pump = NativeAudioPump::new(engine_core::AudioConfig {
+            sample_rate: 48_000,
+            channels: 2,
+        });
+
+        // A 100 ms frame queues two such frames; the stall's silence is not
+        // queued again, and later frames mix nothing until the queue is back
+        // at 50 ms.
+        assert_eq!(
+            pump.sample_count(Duration::from_millis(100), Some(0))
+                .unwrap(),
+            19_200
+        );
+        assert_eq!(
+            pump.sample_count(Duration::from_millis(16), Some(17_664))
+                .unwrap(),
+            0
+        );
+        // Stalls past the frame-dt clamp stay within the frame buffer limit.
+        assert_eq!(
+            pump.sample_count(Duration::from_secs(1), Some(0)).unwrap(),
+            24_000
+        );
+    }
+
+    #[test]
     fn audio_pump_primes_then_tracks_elapsed_time() {
         let mut pump = NativeAudioPump::new(engine_core::AudioConfig {
             sample_rate: 48_000,
@@ -988,17 +1099,17 @@ mod tests {
         });
 
         assert_eq!(
-            pump.sample_count_for_dt(Duration::ZERO)
+            pump.sample_count(Duration::ZERO, None)
                 .expect("prime sample count should fit"),
             1_600
         );
         assert_eq!(
-            pump.sample_count_for_dt(Duration::from_millis(16))
+            pump.sample_count(Duration::from_millis(16), None)
                 .expect("elapsed sample count should fit"),
             1_536
         );
         assert_eq!(
-            pump.sample_count_for_dt(Duration::from_millis(17))
+            pump.sample_count(Duration::from_millis(17), None)
                 .expect("elapsed sample count should fit"),
             1_632
         );
@@ -1012,13 +1123,13 @@ mod tests {
         });
 
         assert_eq!(
-            pump.sample_count_for_dt(Duration::ZERO)
+            pump.sample_count(Duration::ZERO, None)
                 .expect("prime sample count should fit"),
             1_470
         );
         let sample_counts = (0..10)
             .map(|_| {
-                pump.sample_count_for_dt(Duration::from_micros(1_000))
+                pump.sample_count(Duration::from_micros(1_000), None)
                     .expect("fractional sample count should fit")
             })
             .collect::<Vec<_>>();

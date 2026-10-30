@@ -22,12 +22,14 @@ same game rather than fork it.
 |---|---|---|
 | Native desktop | Binary with `engine/native` | Desktop window, input and audio devices |
 | Android | APK with `engine/native` (`scripts/android/build_apk.sh`) | Android activity, touch, AAudio |
+| iOS | App bundle with `engine/native` (`scripts/ios/build_app.sh`) | UIKit app, touch, Core Audio |
 | Web (wasm) | WebAssembly and a browser shell | Browser canvas, events and Web Audio |
 | Libretro | Shared library with `engine/libretro` | Frontend such as RetroArch |
 
-iOS apps are not supported. Web games also run in phone browsers, and libretro
-cores run in RetroArch on phones. [Android app support](/advanced/android/)
-covers packaging and the Android host's policies.
+Web games also run in phone browsers, and libretro cores run in RetroArch on
+phones. [Android app support](/advanced/android/) and
+[iOS app support](/advanced/ios/) cover packaging and each mobile host's
+policies.
 
 ## What Every Host Must Provide
 

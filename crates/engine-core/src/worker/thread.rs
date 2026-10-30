@@ -1,4 +1,4 @@
-//! One OS thread per worker, for native desktop, Android, and libretro.
+//! One OS thread per worker, for native desktop, Android, iOS, and libretro.
 //!
 //! Messages move as typed values through `mpsc` channels; nothing is encoded.
 //! A thread blocks on its inbox, so idle workers cost no CPU. Stopping a

@@ -7,6 +7,10 @@ use engine_core::{RenderStats, Renderer, RendererBackendCaps, UVec2};
 use engine_gl::LibretroGlContext;
 use engine_glow::{ContextOwnership, GlowRenderer};
 
+#[cfg(not(target_os = "ios"))]
+mod context;
+#[cfg(target_os = "ios")]
+#[path = "context_ios.rs"]
 mod context;
 pub(crate) use context::{create_windowed_context, WindowedContext};
 pub(crate) use engine_glow::GlDiagnostics as NativeGlDiagnostics;

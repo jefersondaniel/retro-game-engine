@@ -330,7 +330,7 @@ set -euo pipefail
 rg -n "display_unavailable\\(\\)" scripts/smoke_native_desktop.sh
 rg -n "audio_unavailable\\(\\)" scripts/smoke_native_desktop.sh
 rg -n "native desktop event loop creation failed" scripts/smoke_native_desktop.sh
-rg -n "native desktop window/OpenGL startup failed" scripts/smoke_native_desktop.sh
+rg -n "native window/OpenGL startup failed" scripts/smoke_native_desktop.sh
 rg -n "Run native desktop games inside a graphical desktop session" scripts/smoke_native_desktop.sh
 rg -n "Could not find wayland compositor" scripts/smoke_native_desktop.sh
 rg -n -F "record_result \"\$surface\" \"not_available\" \"display unavailable\"" scripts/smoke_native_desktop.sh
@@ -455,7 +455,7 @@ for manifest in crates/engine-core/Cargo.toml crates/engine-gl/Cargo.toml crates
         exit 1
     fi
 done
-target_line=$(rg -n -F "[target.'\''cfg(all(not(target_arch = \"wasm32\"), not(target_os = \"ios\")))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
+target_line=$(rg -n -F "[target.'\''cfg(not(target_arch = \"wasm32\"))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
 while IFS=: read -r line _; do
     if (( line <= target_line )); then
         echo "desktop dependency outside target-gated section on line $line" >&2
@@ -493,7 +493,8 @@ rg -n "underrun_samples" crates/engine-native/src/app/audio/output.rs crates/eng
 rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/app/runtime.rs
 rg -n "runtime.take_audio_with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/app/runtime.rs
 rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
-rg -n "sample_count_for_dt\\(frame_step\\.dt\\)" crates/engine-native/src/app/runtime.rs
+rg -n "sample_count\\(frame_step\\.dt, queued_samples\\)" crates/engine-native/src/app/runtime.rs
+rg -n "audio_pump_refills_the_device_queue_to_its_target" crates/engine-native/src/app/runtime.rs
 rg -n "audio_pump_primes_then_tracks_elapsed_time" crates/engine-native/src/app/runtime.rs
 rg -n "audio_pump_preserves_fractional_frames" crates/engine-native/src/app/runtime.rs
 rg -n "MAX_NATIVE_AUDIO_SAMPLE_RATE" crates/engine-native/src/app/runtime.rs

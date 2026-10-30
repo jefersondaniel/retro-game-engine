@@ -1,4 +1,9 @@
 //! Shared OpenGL/GLES dynamic vertex/index buffer actions.
+//!
+//! On desktop core profiles the element-buffer binding and attribute pointers
+//! live in a vertex array object and there is no default one, so `GlBuffers`
+//! owns a VAO there and binds it before the buffers. Other profiles keep using
+//! the default VAO, which the GLES2/WebGL1 baseline requires.
 
 use engine_gl::{AppliedBufferActionPrefix, BufferAction, BufferKind, BufferUploadPlan};
 use glow::HasContext;
@@ -6,6 +11,7 @@ use glow::HasContext;
 pub(super) struct GlBuffers {
     vertex: glow::NativeBuffer,
     index: glow::NativeBuffer,
+    vertex_array: Option<glow::NativeVertexArray>,
     diagnostics: BufferDiagnostics,
 }
 
@@ -17,7 +23,7 @@ pub(super) struct BufferDiagnostics {
 }
 
 impl GlBuffers {
-    pub(super) fn new(gl: &glow::Context) -> anyhow::Result<Self> {
+    pub(super) fn new(gl: &glow::Context, owned_vertex_array: bool) -> anyhow::Result<Self> {
         unsafe {
             let vertex = gl.create_buffer().map_err(anyhow::Error::msg)?;
             let index = match gl.create_buffer() {
@@ -27,9 +33,22 @@ impl GlBuffers {
                     return Err(anyhow::Error::msg(error));
                 }
             };
+            let vertex_array = if owned_vertex_array {
+                match gl.create_vertex_array() {
+                    Ok(vertex_array) => Some(vertex_array),
+                    Err(error) => {
+                        gl.delete_buffer(vertex);
+                        gl.delete_buffer(index);
+                        return Err(anyhow::Error::msg(error));
+                    }
+                }
+            } else {
+                None
+            };
             Ok(Self {
                 vertex,
                 index,
+                vertex_array,
                 diagnostics: BufferDiagnostics::default(),
             })
         }
@@ -37,6 +56,9 @@ impl GlBuffers {
 
     pub(super) fn bind_for_draw(&self, gl: &glow::Context) {
         unsafe {
+            if let Some(vertex_array) = self.vertex_array {
+                gl.bind_vertex_array(Some(vertex_array));
+            }
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vertex));
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, Some(self.index));
         }
@@ -98,6 +120,9 @@ impl GlBuffers {
         unsafe {
             gl.delete_buffer(self.vertex);
             gl.delete_buffer(self.index);
+            if let Some(vertex_array) = self.vertex_array.take() {
+                gl.delete_vertex_array(vertex_array);
+            }
         }
         self.diagnostics = BufferDiagnostics::default();
     }

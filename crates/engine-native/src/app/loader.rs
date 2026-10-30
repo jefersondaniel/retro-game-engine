@@ -3,8 +3,9 @@
 //! The game thread only drains request notifications and subsystem prepares.
 //! Worker threads own blocking reads plus framework decode calls, then deliver
 //! pure Rust `CompletedLoad` values through the existing asset channel. Desktop
-//! reads files under the current directory; Android reads the same relative
-//! paths from the APK `assets/` directory. Both apply the same path rules.
+//! reads files under the current directory, iOS under the `.app` bundle, and
+//! Android reads the same relative paths from the APK `assets/` directory. All
+//! apply the same path rules.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -121,7 +122,19 @@ impl Drop for NativeLoadWorkerPool {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+/// iOS apps start with `/` as the working directory; assets ship inside the
+/// app bundle, next to the executable.
+#[cfg(target_os = "ios")]
+fn asset_root() -> anyhow::Result<PathBuf> {
+    let executable = std::env::current_exe().map_err(|error| {
+        anyhow::anyhow!("native asset root discovery failed from the app executable: {error}")
+    })?;
+    executable.parent().map(PathBuf::from).ok_or_else(|| {
+        anyhow::anyhow!("native app executable {executable:?} has no bundle directory")
+    })
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn asset_root() -> anyhow::Result<PathBuf> {
     std::env::current_dir().map_err(|error| {
         anyhow::anyhow!("native asset root discovery failed from current directory: {error}")

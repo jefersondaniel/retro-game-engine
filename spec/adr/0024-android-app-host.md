@@ -1,6 +1,6 @@
 # 0024. One `Game` implementation also runs as an Android app
 
-- Status: Accepted
+- Status: Superseded by 0027
 - Date: 2026-10-30
 - Supersedes: [0002](0002-three-hosts-one-game.md)
 

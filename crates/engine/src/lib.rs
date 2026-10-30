@@ -1,4 +1,4 @@
-//! Public game API and entry macro for native desktop, Android, web and
+//! Public game API and entry macro for native desktop, Android, iOS, web and
 //! libretro. Host-specific runtime composition belongs in the corresponding
 //! runner crate.
 
@@ -14,7 +14,6 @@ pub use engine_wasm as __engine_wasm;
 
 #[cfg(all(
     not(target_arch = "wasm32"),
-    not(target_os = "ios"),
     not(feature = "libretro"),
     feature = "native"
 ))]
@@ -38,11 +37,6 @@ macro_rules! run {
         #[allow(dead_code)]
         fn main() {}
 
-        #[cfg(all(target_os = "ios", not(feature = "libretro")))]
-        compile_error!(
-            "standalone iOS hosts are unsupported; use native desktop, Android, web, or libretro"
-        );
-
         // NativeActivity loads the game's cdylib and calls this symbol on the
         // activity's main thread (ADR 0024).
         #[cfg(all(target_os = "android", not(feature = "libretro"), feature = "native"))]
@@ -58,7 +52,6 @@ macro_rules! run {
         #[cfg(all(
             not(target_arch = "wasm32"),
             not(target_os = "android"),
-            not(target_os = "ios"),
             not(feature = "libretro"),
             feature = "native"
         ))]
@@ -70,7 +63,6 @@ macro_rules! run {
         #[cfg(all(
             not(target_arch = "wasm32"),
             not(target_os = "android"),
-            not(target_os = "ios"),
             not(feature = "libretro"),
             not(feature = "native")
         ))]

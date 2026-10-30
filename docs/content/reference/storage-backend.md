@@ -57,7 +57,7 @@ trait StorageBackend
 Available in the checked configurations: libretro, native, wasm.
 
 Where a game's saved data lives. Return one from `Game::storage()` to
-replace the host default (files on desktop, Android, and libretro, IndexedDB
+replace the host default (files on desktop, Android, iOS, and libretro, IndexedDB
 on web).
 
 Backends live on the game thread. Implementations that do slow work (disk,
@@ -1115,7 +1115,7 @@ struct FileStorage
 Available in the checked configurations: libretro, native.
 
 Saves each key as a file under `<root>/<storage id>/`, writing atomically
-on a background thread. The native desktop, Android, and libretro hosts use
+on a background thread. The native desktop, Android, iOS, and libretro hosts use
 it by default;
 return one from `Game::storage()` to choose a different root.
 

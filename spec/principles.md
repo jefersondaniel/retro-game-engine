@@ -9,17 +9,17 @@ principle are not allowed.
 ## Hosts and the `Game` contract
 
 - One `Game` implementation runs unchanged on native desktop, Android apps,
-  web (wasm), and libretro, launched with `engine::run!(MyGame)`. iOS is out
-  of scope. [ADR 0024](adr/0024-android-app-host.md)
+  iOS apps, web (wasm), and libretro, launched with `engine::run!(MyGame)`.
+  [ADR 0027](adr/0027-ios-app-host.md)
 - Game code has no platform `cfg`s and never implements or imports host
   types. The host owns the graphics context, I/O, input sampling, audio
-  output, and frame cadence. [ADR 0024](adr/0024-android-app-host.md),
+  output, and frame cadence. [ADR 0027](adr/0027-ios-app-host.md),
   [ADR 0003](adr/0003-workspace-crate-boundaries.md)
 - Every framework or host change must compile and behave correctly on all
-  four hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
-  [ADR 0010](adr/0010-gl-family-baseline.md)
+  five hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
+  [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - No hard dependency on macroquad or miniquad.
-  [ADR 0025](adr/0025-external-dependencies.md)
+  [ADR 0028](adr/0028-external-dependencies.md)
 
 ## Threading and frames
 
