@@ -36,7 +36,7 @@ these come next.
 ### Palette Variant Memory Footprint (Spike)
 
 - Status: Open (high priority)
-- Source: [ADR 0012](adr/0012-indexed-images-cpu-palettes.md), [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), engine requirements review (2026-10-29)
+- Source: [ADR 0012](adr/0012-indexed-images-cpu-palettes.md), [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), `crates/engine-core/src/renderer/resources.rs`
 - Deferred because: Every `PaletteVariant` is a full RGBA8 conversion, held as a GPU texture and also as a CPU mirror kept for reset rebuilds, so each palette costs 8 bytes per source pixel; nobody has measured whether that holds up for large indexed sprite sets.
 - Revisit when: Now, as an investigation spike, before games ship large indexed sprite sets with several palettes each.
 - Notes:
