@@ -455,7 +455,7 @@ for manifest in crates/engine-core/Cargo.toml crates/engine-gl/Cargo.toml crates
         exit 1
     fi
 done
-target_line=$(rg -n -F "[target.'\''cfg(all(not(target_arch = \"wasm32\"), not(target_os = \"android\"), not(target_os = \"ios\")))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
+target_line=$(rg -n -F "[target.'\''cfg(all(not(target_arch = \"wasm32\"), not(target_os = \"ios\")))'\''.dependencies]" crates/engine-native/Cargo.toml | cut -d: -f1)
 while IFS=: read -r line _; do
     if (( line <= target_line )); then
         echo "desktop dependency outside target-gated section on line $line" >&2
@@ -471,64 +471,64 @@ run_source_check \
     "$log_dir/source_native_audio_production_path.log" \
     '
 set -euo pipefail
-rg -n "pub\\(crate\\) fn run<G: Game>\\(\\) -> anyhow::Result<\\(\\)>" crates/engine-native/src/desktop/runtime.rs
-rg -n "run_with_options::<G>\\(RuntimeOptions::default\\(\\)\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "#\\[default\\]" crates/engine-native/src/desktop/runtime.rs
-rg -n "RealDevice" crates/engine-native/src/desktop/runtime.rs
-rg -n "SoftwareAudioBackend::new\\(audio_config\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "NativeAudioOutput::new" crates/engine-native/src/desktop/runtime.rs
-rg -n -F "output.push_samples(&self.audio_output_buffer)" crates/engine-native/src/desktop/runtime.rs
-rg -n "output_reader_aggregates_device_and_decoder_failures" crates/engine-native/src/desktop/audio/output.rs
+rg -n "pub\\(crate\\) fn run<G: Game>\\(\\) -> anyhow::Result<\\(\\)>" crates/engine-native/src/app/runtime.rs
+rg -n "run_with_options::<G>\\(RuntimeOptions::default\\(\\)\\)" crates/engine-native/src/app/runtime.rs
+rg -n "#\\[default\\]" crates/engine-native/src/app/runtime.rs
+rg -n "RealDevice" crates/engine-native/src/app/runtime.rs
+rg -n "SoftwareAudioBackend::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
+rg -n "NativeAudioOutput::new" crates/engine-native/src/app/runtime.rs
+rg -n -F "output.push_samples(&self.audio_output_buffer)" crates/engine-native/src/app/runtime.rs
+rg -n "output_reader_aggregates_device_and_decoder_failures" crates/engine-native/src/app/audio/output.rs
 rg -n "oversized_fill_preserves_stereo_continuity_without_scratch_growth" crates/engine-audio/src/audio/mix_output_tests.rs
 if rg -n "^(cpal|ringbuf|gilrs|winit|glutin)" crates/engine-audio/Cargo.toml; then
     echo "shared mixer depends on device or window transport" >&2
     exit 1
 fi
-rg -n "diagnostics_reader\\(\\)" crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/runtime.rs
-rg -n "NativeAudioDiagnosticsReader" crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/runtime.rs
-rg -n "audio_output_diagnostic_reports" crates/engine-native/src/desktop/runtime.rs
-rg -n "native audio output at frame \\{frame\\}: \\{report\\}" crates/engine-native/src/desktop/runtime.rs
-rg -n "wrote \\{underrun_delta\\} silent sample\\(s\\) because the output ring was empty" crates/engine-native/src/desktop/runtime.rs
-rg -n "underrun_samples" crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/runtime.rs crates/engine-native/src/desktop/smoke.rs
-rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/desktop/runtime.rs
-rg -n "runtime.take_audio_with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "sample_count_for_dt\\(frame_step\\.dt\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "audio_pump_primes_then_tracks_elapsed_time" crates/engine-native/src/desktop/runtime.rs
-rg -n "audio_pump_preserves_fractional_frames" crates/engine-native/src/desktop/runtime.rs
-rg -n "MAX_NATIVE_AUDIO_SAMPLE_RATE" crates/engine-native/src/desktop/runtime.rs
-rg -n "MAX_NATIVE_AUDIO_CHANNELS" crates/engine-native/src/desktop/runtime.rs
-rg -n "native_audio_max_frame_buffer_samples\\(config\\)\\?" crates/engine-native/src/desktop/runtime.rs
-rg -n "output_ring_capacity_samples\\(mix_format\\)\\?" crates/engine-native/src/desktop/audio/output.rs
-rg -n "MAX_OUTPUT_RING_SAMPLES" crates/engine-native/src/desktop/audio/output.rs
-rg -n "stream_errors" crates/engine-native/src/desktop/audio/output.rs crates/engine-native/src/desktop/audio/mod.rs crates/engine-native/src/desktop/smoke.rs crates/engine-native/examples/audio_smoke.rs
-rg -n "record_stream_error" crates/engine-native/src/desktop/audio/output.rs
-rg -n "stream_errors_are_counted_for_audio_smoke_diagnostics" crates/engine-native/src/desktop/audio/output.rs
-rg -n "i16_sample_to_unit_f32" crates/engine-native/src/desktop/audio/output.rs
-rg -n "sample as f32 / -\\(i16::MIN as f32\\)" crates/engine-native/src/desktop/audio/output.rs
-rg -n "callback_sample_conversion_stays_in_unit_range" crates/engine-native/src/desktop/audio/output.rs
-rg -n "runtime audio stream error\\(s\\)" crates/engine-native/src/desktop/smoke.rs
-rg -n "audio_smoke_failure" crates/engine-native/src/desktop/smoke.rs
-rg -n "audio_smoke_device_proven" crates/engine-native/src/desktop/smoke.rs
-rg -n "dropped .* sample\\(s\\) before proving real-device output" crates/engine-native/src/desktop/smoke.rs
-rg -n "audio_smoke_success_requires_clean_callback_output" crates/engine-native/src/desktop/smoke.rs
-rg -n "fn audio_startup_error" crates/engine-native/src/desktop/audio/output.rs
-rg -n "fn audio_startup_hint" crates/engine-native/src/desktop/audio/output.rs
-rg -n "does not fall back to silent audio" crates/engine-native/src/desktop/audio/output.rs
-rg -n "OS audio permissions" crates/engine-native/src/desktop/audio/output.rs
-rg -n "Adjust GameConfig audio sample rate" crates/engine-native/src/desktop/audio/output.rs
-rg -n "audio_startup_errors_are_actionable_and_strict" crates/engine-native/src/desktop/audio/output.rs
-rg -n "audio_backend_startup_unavailable_reason\\(&error\\)" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio smoke backend startup failed" crates/engine-native/src/desktop/smoke.rs
-rg -n "fn audio_backend_startup_unavailable_reason" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio failed to find default output device" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio failed to query supported output configs" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio failed to select requested output format" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio failed to build output stream" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio failed to start output stream" crates/engine-native/src/desktop/smoke.rs
-rg -n "audio_backend_startup_classification_only_marks_device_output_unavailable" crates/engine-native/src/desktop/smoke.rs
-rg -n "native audio decode worker failed to start" crates/engine-native/src/desktop/smoke.rs
-rg -n "output ring requires" crates/engine-native/src/desktop/smoke.rs
+rg -n "diagnostics_reader\\(\\)" crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/runtime.rs
+rg -n "NativeAudioDiagnosticsReader" crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/runtime.rs
+rg -n "audio_output_diagnostic_reports" crates/engine-native/src/app/runtime.rs
+rg -n "native audio output at frame \\{frame\\}: \\{report\\}" crates/engine-native/src/app/runtime.rs
+rg -n "wrote \\{underrun_delta\\} silent sample\\(s\\) because the output ring was empty" crates/engine-native/src/app/runtime.rs
+rg -n "underrun_samples" crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/runtime.rs crates/engine-native/src/app/smoke.rs
+rg -n "audio_output_diagnostic_reports_only_new_failures" crates/engine-native/src/app/runtime.rs
+rg -n "runtime.take_audio_with_backend\\(audio_config, Box::new\\(audio_backend\\)\\)" crates/engine-native/src/app/runtime.rs
+rg -n "NativeAudioPump::new\\(audio_config\\)" crates/engine-native/src/app/runtime.rs
+rg -n "sample_count_for_dt\\(frame_step\\.dt\\)" crates/engine-native/src/app/runtime.rs
+rg -n "audio_pump_primes_then_tracks_elapsed_time" crates/engine-native/src/app/runtime.rs
+rg -n "audio_pump_preserves_fractional_frames" crates/engine-native/src/app/runtime.rs
+rg -n "MAX_NATIVE_AUDIO_SAMPLE_RATE" crates/engine-native/src/app/runtime.rs
+rg -n "MAX_NATIVE_AUDIO_CHANNELS" crates/engine-native/src/app/runtime.rs
+rg -n "native_audio_max_frame_buffer_samples\\(config\\)\\?" crates/engine-native/src/app/runtime.rs
+rg -n "output_ring_capacity_samples\\(mix_format\\)\\?" crates/engine-native/src/app/audio/output.rs
+rg -n "MAX_OUTPUT_RING_SAMPLES" crates/engine-native/src/app/audio/output.rs
+rg -n "stream_errors" crates/engine-native/src/app/audio/output.rs crates/engine-native/src/app/audio/mod.rs crates/engine-native/src/app/smoke.rs crates/engine-native/examples/audio_smoke.rs
+rg -n "record_stream_error" crates/engine-native/src/app/audio/output.rs
+rg -n "stream_errors_are_counted_for_audio_smoke_diagnostics" crates/engine-native/src/app/audio/output.rs
+rg -n "i16_sample_to_unit_f32" crates/engine-native/src/app/audio/output.rs
+rg -n "sample as f32 / -\\(i16::MIN as f32\\)" crates/engine-native/src/app/audio/output.rs
+rg -n "callback_sample_conversion_stays_in_unit_range" crates/engine-native/src/app/audio/output.rs
+rg -n "runtime audio stream error\\(s\\)" crates/engine-native/src/app/smoke.rs
+rg -n "audio_smoke_failure" crates/engine-native/src/app/smoke.rs
+rg -n "audio_smoke_device_proven" crates/engine-native/src/app/smoke.rs
+rg -n "dropped .* sample\\(s\\) before proving real-device output" crates/engine-native/src/app/smoke.rs
+rg -n "audio_smoke_success_requires_clean_callback_output" crates/engine-native/src/app/smoke.rs
+rg -n "fn audio_startup_error" crates/engine-native/src/app/audio/output.rs
+rg -n "fn audio_startup_hint" crates/engine-native/src/app/audio/output.rs
+rg -n "does not fall back to silent audio" crates/engine-native/src/app/audio/output.rs
+rg -n "OS audio permissions" crates/engine-native/src/app/audio/output.rs
+rg -n "Adjust GameConfig audio sample rate" crates/engine-native/src/app/audio/output.rs
+rg -n "audio_startup_errors_are_actionable_and_strict" crates/engine-native/src/app/audio/output.rs
+rg -n "audio_backend_startup_unavailable_reason\\(&error\\)" crates/engine-native/src/app/smoke.rs
+rg -n "native audio smoke backend startup failed" crates/engine-native/src/app/smoke.rs
+rg -n "fn audio_backend_startup_unavailable_reason" crates/engine-native/src/app/smoke.rs
+rg -n "native audio failed to find default output device" crates/engine-native/src/app/smoke.rs
+rg -n "native audio failed to query supported output configs" crates/engine-native/src/app/smoke.rs
+rg -n "native audio failed to select requested output format" crates/engine-native/src/app/smoke.rs
+rg -n "native audio failed to build output stream" crates/engine-native/src/app/smoke.rs
+rg -n "native audio failed to start output stream" crates/engine-native/src/app/smoke.rs
+rg -n "audio_backend_startup_classification_only_marks_device_output_unavailable" crates/engine-native/src/app/smoke.rs
+rg -n "native audio decode worker failed to start" crates/engine-native/src/app/smoke.rs
+rg -n "output ring requires" crates/engine-native/src/app/smoke.rs
 rg -n "SoftwareAudioBackend" spec/references/game-engine-guide.md
 rg -n "cpal" spec/references/game-engine-guide.md
 rg -n "do not fall back to silent playback" spec/references/game-engine-guide.md
@@ -536,16 +536,16 @@ if rg -n "Native, mobile, and libretro software-mixer backends remain future|cur
     echo "guide still describes native desktop audio as future work" >&2
     exit 1
 fi
-rg -n "#\\[cfg\\(feature = \"smoke\"\\)\\]" crates/engine-native/src/desktop/runtime.rs
-rg -n "RuntimeAudioMode::SilentForVisualSmoke => Ok\\(NativeRuntimeAudio" crates/engine-native/src/desktop/runtime.rs
-rg -n "audio: runtime.take_audio\\(audio_config\\)\\?" crates/engine-native/src/desktop/runtime.rs
-rg -n "audio_mode: RuntimeAudioMode::SilentForVisualSmoke" crates/engine-native/src/desktop/smoke.rs
-if rg -n "Audio::new\\(" crates/engine-native/src/desktop --glob '"'"'!runtime.rs'"'"'; then
+rg -n "#\\[cfg\\(feature = \"smoke\"\\)\\]" crates/engine-native/src/app/runtime.rs
+rg -n "RuntimeAudioMode::SilentForVisualSmoke => Ok\\(NativeRuntimeAudio" crates/engine-native/src/app/runtime.rs
+rg -n "audio: runtime.take_audio\\(audio_config\\)\\?" crates/engine-native/src/app/runtime.rs
+rg -n "audio_mode: RuntimeAudioMode::SilentForVisualSmoke" crates/engine-native/src/app/smoke.rs
+if rg -n "Audio::new\\(" crates/engine-native/src/app --glob '"'"'!runtime.rs'"'"'; then
     echo "silent Audio::new found outside runtime smoke branch" >&2
     exit 1
 fi
-silent_refs=$(rg -n "SilentForVisualSmoke" crates/engine-native/src/desktop | cut -d: -f1 | sort -u)
-allowed_refs=$'"'"'crates/engine-native/src/desktop/runtime.rs\ncrates/engine-native/src/desktop/smoke.rs'"'"'
+silent_refs=$(rg -n "SilentForVisualSmoke" crates/engine-native/src/app | cut -d: -f1 | sort -u)
+allowed_refs=$'"'"'crates/engine-native/src/app/runtime.rs\ncrates/engine-native/src/app/smoke.rs'"'"'
 if [[ "$silent_refs" != "$allowed_refs" ]]; then
     echo "unexpected SilentForVisualSmoke references:" >&2
     printf "%s\n" "$silent_refs" >&2
@@ -559,22 +559,22 @@ run_source_check \
     "$log_dir/source_native_worker_startup_errors.log" \
     '
 set -euo pipefail
-if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/desktop crates/engine-audio/src --glob "!**/tests/**"; then
+if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/app crates/engine-audio/src --glob "!**/tests/**"; then
     echo "bare thread::spawn found in native desktop runtime; use ThreadBuilder and propagate startup errors" >&2
     exit 1
 fi
-rg -n "pub\\(super\\) fn join_worker_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "native worker .* panicked during shutdown" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "worker_join_warning_names_worker_and_panic_payload" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/desktop/loader.rs crates/engine-audio/src/audio/stream/worker.rs
+rg -n "pub\\(super\\) fn join_worker_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-native/src/app/diagnostics.rs
+rg -n "native worker .* panicked during shutdown" crates/engine-native/src/app/diagnostics.rs
+rg -n "worker_join_warning_names_worker_and_panic_payload" crates/engine-native/src/app/diagnostics.rs
+rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/app/loader.rs crates/engine-audio/src/audio/stream/worker.rs
 rg -n "join_worker_with_warning\\(handle\\)" crates/engine-audio/src/audio/decoder.rs
-if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/desktop crates/engine-audio/src; then
+if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/app crates/engine-audio/src; then
     echo "native worker join failure is ignored" >&2
     exit 1
 fi
-rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/desktop/loader.rs
-rg -n "engine-native-load-worker-" crates/engine-native/src/desktop/loader.rs
-rg -n "native asset load worker .* failed to start" crates/engine-native/src/desktop/loader.rs
+rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/app/loader.rs
+rg -n "engine-native-load-worker-" crates/engine-native/src/app/loader.rs
+rg -n "native asset load worker .* failed to start" crates/engine-native/src/app/loader.rs
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/decoder.rs
 rg -n "engine-audio-audio-decode-worker" crates/engine-audio/src/audio/decoder.rs
 rg -n "software audio decode worker failed to start" crates/engine-audio/src/audio/decoder.rs
@@ -602,8 +602,8 @@ run_source_check \
     "$log_dir/source_native_gl_resource_cleanup.log" \
     '
 set -euo pipefail
-rg -n "impl Drop for NativeGl" crates/engine-native/src/desktop/gl/mod.rs
-rg -n -F "renderer.delete_with_current_context()" crates/engine-native/src/desktop/gl/mod.rs
+rg -n "impl Drop for NativeGl" crates/engine-native/src/app/gl/mod.rs
+rg -n -F "renderer.delete_with_current_context()" crates/engine-native/src/app/gl/mod.rs
 rg -n "textures\\.delete_all_with_current_context\\(&self\\.gl\\)" crates/engine-glow/src/lib.rs
 rg -n "buffers\\.delete_with_current_context\\(&self\\.gl\\)" crates/engine-glow/src/lib.rs
 rg -n "program\\.delete_with_current_context\\(&self\\.gl\\)" crates/engine-glow/src/lib.rs
@@ -621,67 +621,67 @@ run_source_check \
     "$log_dir/source_native_runtime_diagnostics.log" \
     '
 set -euo pipefail
-rg -n "mod diagnostics" crates/engine-native/src/desktop/mod.rs
-rg -n "mod event_loop" crates/engine-native/src/desktop/mod.rs
-rg -n "use super::diagnostics::\\{should_request_redraw, HostReportLimiter\\}" crates/engine-native/src/desktop/runtime.rs
-rg -n "use super::event_loop::create_event_loop" crates/engine-native/src/desktop/runtime.rs
-rg -n "display_startup_hint" crates/engine-native/src/desktop/event_loop.rs
-rg -n "fn create_event_loop\\(\\) -> anyhow::Result<EventLoop<\\(\\)>>" crates/engine-native/src/desktop/event_loop.rs
-rg -n "configure_platform_backend\\(&mut builder\\)" crates/engine-native/src/desktop/event_loop.rs
-rg -n "EventLoopBuilderExtX11" crates/engine-native/src/desktop/event_loop.rs
-rg -n "fn should_prefer_x11_backend" crates/engine-native/src/desktop/event_loop.rs
-rg -n "linux_dual_display_sessions_prefer_x11" crates/engine-native/src/desktop/event_loop.rs
-rg -n "linux_single_backend_sessions_keep_winit_default" crates/engine-native/src/desktop/event_loop.rs
-rg -n "display_startup_hint" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "use super::super::diagnostics::display_startup_hint" crates/engine-native/src/desktop/gl/context.rs
-rg -n "native_display_startup_error" crates/engine-native/src/desktop/gl/context.rs
-rg -n "native_display_startup_error_includes_graphical_session_hint" crates/engine-native/src/desktop/gl/context.rs
-rg -n "OpenGL context creation" crates/engine-native/src/desktop/gl/context.rs
-rg -n "fn swap_interval_warning\\(detail: impl std::fmt::Display\\) -> String" crates/engine-native/src/desktop/gl/context.rs
-rg -n "native OpenGL swap interval setup failed" crates/engine-native/src/desktop/gl/context.rs
-rg -n "swap_interval_warning_names_frame_pacing_risk" crates/engine-native/src/desktop/gl/context.rs
-if rg -n "let _ = surface\\.set_swap_interval" crates/engine-native/src/desktop/gl/context.rs; then
+rg -n "mod diagnostics" crates/engine-native/src/app/mod.rs
+rg -n "mod event_loop" crates/engine-native/src/app/mod.rs
+rg -n "use super::diagnostics::\\{should_request_redraw, HostReportLimiter\\}" crates/engine-native/src/app/runtime.rs
+rg -n "use super::event_loop::create_event_loop" crates/engine-native/src/app/runtime.rs
+rg -n "display_startup_hint" crates/engine-native/src/app/event_loop.rs
+rg -n "fn create_event_loop\\(\\) -> anyhow::Result<EventLoop<\\(\\)>>" crates/engine-native/src/app/event_loop.rs
+rg -n "configure_platform_backend\\(&mut builder\\)" crates/engine-native/src/app/event_loop.rs
+rg -n "EventLoopBuilderExtX11" crates/engine-native/src/app/event_loop.rs
+rg -n "fn should_prefer_x11_backend" crates/engine-native/src/app/event_loop.rs
+rg -n "linux_dual_display_sessions_prefer_x11" crates/engine-native/src/app/event_loop.rs
+rg -n "linux_single_backend_sessions_keep_winit_default" crates/engine-native/src/app/event_loop.rs
+rg -n "display_startup_hint" crates/engine-native/src/app/diagnostics.rs
+rg -n "use super::super::diagnostics::display_startup_hint" crates/engine-native/src/app/gl/context.rs
+rg -n "native_display_startup_error" crates/engine-native/src/app/gl/context.rs
+rg -n "native_display_startup_error_includes_graphical_session_hint" crates/engine-native/src/app/gl/context.rs
+rg -n "OpenGL context creation" crates/engine-native/src/app/gl/context.rs
+rg -n "fn swap_interval_warning\\(detail: impl std::fmt::Display\\) -> String" crates/engine-native/src/app/gl/context.rs
+rg -n "native OpenGL swap interval setup failed" crates/engine-native/src/app/gl/context.rs
+rg -n "swap_interval_warning_names_frame_pacing_risk" crates/engine-native/src/app/gl/context.rs
+if rg -n "let _ = surface\\.set_swap_interval" crates/engine-native/src/app/gl/context.rs; then
     echo "native swap interval setup failure is ignored" >&2
     exit 1
 fi
-rg -n "MAX_NATIVE_HOST_REPORTS_PER_FRAME" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "bounded_host_reports" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "HostReportLimiter" crates/engine-native/src/desktop/diagnostics.rs crates/engine-native/src/desktop/runtime.rs
-rg -n "host_report_limiter_counts_suppressed_reports_inline" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "enum NativeHostEffectAction" crates/engine-native/src/desktop/runtime.rs
-rg -n "collect_host_effect_actions\\(effects: \\&\\[HostEffect\\]\\) -> Vec<NativeHostEffectAction>" crates/engine-native/src/desktop/runtime.rs
-rg -n "NativeHostEffectAction::RequestOutputSize" crates/engine-native/src/desktop/runtime.rs
-rg -n "pub\\(crate\\) fn request_inner_size\\(&self, size: UVec2\\) -> Option<UVec2>" crates/engine-native/src/desktop/gl/context.rs
-rg -n "fn output_size_request_report\\(requested: UVec2, applied: UVec2\\) -> Option<String>" crates/engine-native/src/desktop/runtime.rs
-rg -n "native output size request was adjusted by the platform" crates/engine-native/src/desktop/runtime.rs
-rg -n "output_size_request_report_names_platform_adjustments" crates/engine-native/src/desktop/runtime.rs
-rg -n "host_effect_actions_preserve_order_and_cover_all_native_effects" crates/engine-native/src/desktop/runtime.rs
-rg -n "suppressed \\{\\} additional report\\(s\\) this frame" crates/engine-native/src/desktop/runtime.rs
-rg -n "host_report_bound_keeps_first_reports_and_counts_suppressed" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "if should_request_redraw\\(self\\.error\\.is_some\\(\\), state\\.stopped\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "fn should_request_redraw\\(has_error: bool, stopped: bool\\) -> bool" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "redraw_requests_stop_after_runtime_stops" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "redraw_requests_stop_after_runtime_errors" crates/engine-native/src/desktop/diagnostics.rs
-rg -n "should_resize_surface_for_window_event" crates/engine-native/src/desktop/runtime.rs
-rg -n "WindowEvent::Resized\\(_\\) \\| WindowEvent::ScaleFactorChanged" crates/engine-native/src/desktop/runtime.rs
-rg -n "surface_resize_predicate_tracks_window_resize_events" crates/engine-native/src/desktop/runtime.rs
-rg -n "native runtime rejected game internal resolution" crates/engine-native/src/desktop/runtime.rs
-rg -n "event_loop_exited_before_runtime_started" crates/engine-native/src/desktop/runtime.rs
-rg -n "native event loop exited before desktop runtime started" crates/engine-native/src/desktop/runtime.rs
-rg -n "event_loop_exit_before_runtime_start_is_an_error" crates/engine-native/src/desktop/runtime.rs
-rg -n "native desktop window/OpenGL startup failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native audio startup failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native input startup failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native game construction failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} asset completion prepare failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} renderer asset prepare failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} audio asset prepare failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} game frame failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} audio pump failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} OpenGL render failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native frame \\{\\} buffer swap failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "native graphics reset rejected refreshed renderer capabilities" crates/engine-native/src/desktop/runtime.rs
-rg -n "native game graphics-reset callback failed" crates/engine-native/src/desktop/runtime.rs
+rg -n "MAX_NATIVE_HOST_REPORTS_PER_FRAME" crates/engine-native/src/app/diagnostics.rs
+rg -n "bounded_host_reports" crates/engine-native/src/app/diagnostics.rs
+rg -n "HostReportLimiter" crates/engine-native/src/app/diagnostics.rs crates/engine-native/src/app/runtime.rs
+rg -n "host_report_limiter_counts_suppressed_reports_inline" crates/engine-native/src/app/diagnostics.rs
+rg -n "enum NativeHostEffectAction" crates/engine-native/src/app/runtime.rs
+rg -n "collect_host_effect_actions\\(effects: \\&\\[HostEffect\\]\\) -> Vec<NativeHostEffectAction>" crates/engine-native/src/app/runtime.rs
+rg -n "NativeHostEffectAction::RequestOutputSize" crates/engine-native/src/app/runtime.rs
+rg -n "pub\\(crate\\) fn request_inner_size\\(&self, size: UVec2\\) -> Option<UVec2>" crates/engine-native/src/app/gl/context.rs
+rg -n "fn output_size_request_report\\(requested: UVec2, applied: UVec2\\) -> Option<String>" crates/engine-native/src/app/runtime.rs
+rg -n "native output size request was adjusted by the platform" crates/engine-native/src/app/runtime.rs
+rg -n "output_size_request_report_names_platform_adjustments" crates/engine-native/src/app/runtime.rs
+rg -n "host_effect_actions_preserve_order_and_cover_all_native_effects" crates/engine-native/src/app/runtime.rs
+rg -n "suppressed \\{\\} additional report\\(s\\) this frame" crates/engine-native/src/app/runtime.rs
+rg -n "host_report_bound_keeps_first_reports_and_counts_suppressed" crates/engine-native/src/app/diagnostics.rs
+rg -n "should_request_redraw\\(self\\.error\\.is_some\\(\\), state\\.stopped\\)" crates/engine-native/src/app/runtime.rs
+rg -n "fn should_request_redraw\\(has_error: bool, stopped: bool\\) -> bool" crates/engine-native/src/app/diagnostics.rs
+rg -n "redraw_requests_stop_after_runtime_stops" crates/engine-native/src/app/diagnostics.rs
+rg -n "redraw_requests_stop_after_runtime_errors" crates/engine-native/src/app/diagnostics.rs
+rg -n "should_resize_surface_for_window_event" crates/engine-native/src/app/runtime.rs
+rg -n "WindowEvent::Resized\\(_\\) \\| WindowEvent::ScaleFactorChanged" crates/engine-native/src/app/runtime.rs
+rg -n "surface_resize_predicate_tracks_window_resize_events" crates/engine-native/src/app/runtime.rs
+rg -n "native runtime rejected game internal resolution" crates/engine-native/src/app/runtime.rs
+rg -n "event_loop_exited_before_runtime_started" crates/engine-native/src/app/runtime.rs
+rg -n "native event loop exited before desktop runtime started" crates/engine-native/src/app/runtime.rs
+rg -n "event_loop_exit_before_runtime_start_is_an_error" crates/engine-native/src/app/runtime.rs
+rg -n "native window/OpenGL startup failed" crates/engine-native/src/app/runtime.rs
+rg -n "native audio startup failed" crates/engine-native/src/app/runtime.rs
+rg -n "native input startup failed" crates/engine-native/src/app/runtime.rs
+rg -n "native game construction failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} asset completion prepare failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} renderer asset prepare failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} audio asset prepare failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} game frame failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} audio pump failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} OpenGL render failed" crates/engine-native/src/app/runtime.rs
+rg -n "native frame \\{\\} buffer swap failed" crates/engine-native/src/app/runtime.rs
+rg -n "native graphics reset rejected refreshed renderer capabilities" crates/engine-native/src/app/runtime.rs
+rg -n "native game graphics-reset callback failed" crates/engine-native/src/app/runtime.rs
 '
 
 run_source_check \
@@ -690,21 +690,21 @@ run_source_check \
     "$log_dir/source_native_visual_capture_validation.log" \
     '
 set -euo pipefail
-rg -n "pub fn validate_rgba8_len\\(&self\\) -> anyhow::Result<usize>" crates/engine-native/src/desktop/smoke.rs
-rg -n "fn capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-native/src/desktop/smoke.rs
-rg -n "fn capture_rgb8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-native/src/desktop/smoke.rs
-rg -n "checked_capture_byte_len" crates/engine-native/src/desktop/smoke.rs
-rg -n "pub\\(crate\\) fn capture_rgba8\\(&self, size: UVec2\\) -> anyhow::Result<Vec<u8>>" crates/engine-native/src/desktop/gl/mod.rs
+rg -n "pub fn validate_rgba8_len\\(&self\\) -> anyhow::Result<usize>" crates/engine-native/src/app/smoke.rs
+rg -n "fn capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-native/src/app/smoke.rs
+rg -n "fn capture_rgb8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-native/src/app/smoke.rs
+rg -n "checked_capture_byte_len" crates/engine-native/src/app/smoke.rs
+rg -n "pub\\(crate\\) fn capture_rgba8\\(&self, size: UVec2\\) -> anyhow::Result<Vec<u8>>" crates/engine-native/src/app/gl/mod.rs
 rg -n "fn checked_capture_rgba8_len\\(size: UVec2\\) -> anyhow::Result<usize>" crates/engine-glow/src/capture.rs
 rg -n "OpenGL capture read_pixels" crates/engine-glow/src/capture.rs
 rg -n "flip_rgba8_rows_to_top_left_origin\\(&mut pixels, size\\)\\?" crates/engine-glow/src/capture.rs
 rg -n "fn flip_rgba8_rows_to_top_left_origin\\(pixels: &mut \\[u8\\], size: UVec2\\) -> anyhow::Result<\\(\\)>" crates/engine-glow/src/capture.rs
-rg -n "native frame \\{\\} OpenGL capture failed" crates/engine-native/src/desktop/runtime.rs
-rg -n "capture_byte_lengths_are_checked" crates/engine-native/src/desktop/smoke.rs
+rg -n "native frame \\{\\} OpenGL capture failed" crates/engine-native/src/app/runtime.rs
+rg -n "capture_byte_lengths_are_checked" crates/engine-native/src/app/smoke.rs
 rg -n "capture_rgba8_byte_length_is_checked" crates/engine-glow/src/capture.rs
 rg -n "capture_rgba8_rows_are_flipped_to_top_left_origin" crates/engine-glow/src/capture.rs
-rg -n "capture_validates_exact_rgba8_length" crates/engine-native/src/desktop/smoke.rs
-rg -n "capture\\.validate_rgba8_len\\(\\)" crates/engine-native/src/desktop/smoke.rs
+rg -n "capture_validates_exact_rgba8_length" crates/engine-native/src/app/smoke.rs
+rg -n "capture\\.validate_rgba8_len\\(\\)" crates/engine-native/src/app/smoke.rs
 rg -n "capture\\.validate_rgba8_len\\(\\)\\?" crates/engine-native/examples/clear_color_smoke.rs
 '
 
@@ -714,8 +714,8 @@ run_source_check \
     "$log_dir/source_native_output_scale_routing.log" \
     '
 set -euo pipefail
-rg -n "let physical_output_size = self\\.windowed\\.physical_size\\(\\)" crates/engine-native/src/desktop/runtime.rs
-rg -n "render\\(&mut self\\.renderer, physical_output_size\\)" crates/engine-native/src/desktop/runtime.rs
+rg -n "let physical_output_size = self\\.windowed\\.physical_size\\(\\)" crates/engine-native/src/app/runtime.rs
+rg -n "render\\(&mut self\\.renderer, physical_output_size\\)" crates/engine-native/src/app/runtime.rs
 rg -n "let fit = viewport\\.fit_to_physical_output\\(physical_output_size\\)" crates/engine-glow/src/lib.rs
 rg -n "RendererOutputContext::from_projection_fit\\(fit\\)" crates/engine-glow/src/lib.rs
 rg -n "output_context\\.ttf_raster_scale" crates/engine-core/src/renderer/extract/primitives.rs
@@ -735,18 +735,18 @@ run_source_check \
     '
 set -euo pipefail
 rg -n "gilrs = \"0\\.11\\.2\"" crates/engine-native/Cargo.toml
-rg -n "Gilrs::new\\(\\)" crates/engine-native/src/desktop/input/controller.rs
-rg -n "controller_backend_error_message" crates/engine-native/src/desktop/input/controller.rs
-rg -n "MAX_CONTROLLER_EVENTS_PER_FRAME" crates/engine-native/src/desktop/input/controller.rs
-rg -n "should_log_controller_event_cap" crates/engine-native/src/desktop/input/controller.rs
-rg -n "controller_event_cap_diagnostic_logs_once_when_cap_is_reached" crates/engine-native/src/desktop/input/controller.rs
-rg -n "HostControllerInput::new\\(config\\)" crates/engine-native/src/desktop/input/controller.rs
-rg -n "NativeGamepadId\\(usize::from\\(id\\)\\)" crates/engine-native/src/desktop/input/controller.rs
-rg -n "slot_policy_reuses_existing_ids_without_compaction" crates/engine-native/src/desktop/input/controller.rs
-rg -n "focus_invalidation_suppresses_until_raw_release" crates/engine-native/src/desktop/input/controller.rs
-rg -n "self\\.controller\\.invalidate_current\\(\\)" crates/engine-native/src/desktop/input/mod.rs
-rg -n "Button::South, HostControllerButton::South" crates/engine-native/src/desktop/input/controller.rs
-rg -n "Axis::LeftStickX" crates/engine-native/src/desktop/input/controller.rs
+rg -n "Gilrs::new\\(\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "controller_backend_error_message" crates/engine-native/src/app/input/controller.rs
+rg -n "MAX_CONTROLLER_EVENTS_PER_FRAME" crates/engine-native/src/app/input/controller.rs
+rg -n "should_log_controller_event_cap" crates/engine-native/src/app/input/controller.rs
+rg -n "controller_event_cap_diagnostic_logs_once_when_cap_is_reached" crates/engine-native/src/app/input/controller.rs
+rg -n "HostControllerInput::new\\(config\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "NativeGamepadId\\(usize::from\\(id\\)\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "slot_policy_reuses_existing_ids_without_compaction" crates/engine-native/src/app/input/controller.rs
+rg -n "focus_invalidation_suppresses_until_raw_release" crates/engine-native/src/app/input/controller.rs
+rg -n "self\\.controller\\.invalidate_current\\(\\)" crates/engine-native/src/app/input/mod.rs
+rg -n "Button::South, HostControllerButton::South" crates/engine-native/src/app/input/controller.rs
+rg -n "Axis::LeftStickX" crates/engine-native/src/app/input/controller.rs
 '
 
 run_source_check \

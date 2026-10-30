@@ -2,7 +2,8 @@
 //!
 //! The default backend is `FileStorage` in the OS per-user data directory:
 //! `$XDG_DATA_HOME` or `~/.local/share` on Linux and other Unix systems,
-//! `~/Library/Application Support` on macOS, and `%APPDATA%` on Windows. Games
+//! `~/Library/Application Support` on macOS, `%APPDATA%` on Windows, and the
+//! app's private internal data directory on Android. Games
 //! can replace it through `Game::storage()`. The startup load completes before
 //! `Game::new`; writes then run in the background and finish on exit.
 
@@ -35,6 +36,12 @@ fn default_backend() -> Box<dyn StorageBackend> {
     }
 }
 
+#[cfg(target_os = "android")]
+fn user_data_root() -> Option<PathBuf> {
+    super::android::user_data_root()
+}
+
+#[cfg(not(target_os = "android"))]
 fn user_data_root() -> Option<PathBuf> {
     let absolute = |value: std::ffi::OsString| {
         let path = PathBuf::from(value);
@@ -57,7 +64,8 @@ fn user_data_root() -> Option<PathBuf> {
 struct UnavailableStorage;
 
 const UNAVAILABLE: &str =
-    "no user data directory found (HOME, XDG_DATA_HOME, or APPDATA is unset or relative)";
+    "no user data directory found (HOME, XDG_DATA_HOME, or APPDATA is unset or relative, \
+     or Android reported no internal data path)";
 
 impl StorageBackend for UnavailableStorage {
     fn start_load(&mut self, _id: &str) -> anyhow::Result<()> {

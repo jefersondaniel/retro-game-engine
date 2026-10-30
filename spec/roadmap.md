@@ -31,7 +31,7 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
 
 1. **Clean up the codebase** (branch `chore/refactor`). Split the source files
    that are past the size guideline in `AGENTS.md`:
-   `engine-native/src/desktop/runtime.rs` (1,087 lines),
+   `engine-native/src/app/runtime.rs` (about 1,170 lines),
    `engine-core/src/tests.rs` (1,384), and `engine-gl/src/residency.rs` (825).
    Remove deprecated helpers that only tests still use. There are no
    behavior changes, and all three hosts must stay green.

@@ -17,5 +17,6 @@ engine-libretro = { path = "../engine-libretro", optional = true }
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 engine-wasm = { path = "../engine-wasm" }
 
-[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android"), not(target_os = "ios")))'.dependencies]
+# Desktop and Android both launch through engine-native (ADR 0024).
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "ios")))'.dependencies]
 engine-native = { path = "../engine-native", optional = true }

@@ -1,6 +1,7 @@
-//! Native desktop input sampling facade.
+//! Native input sampling facade for desktop and Android.
 //!
-//! Winit keyboard/pointer events and polled desktop controllers update
+//! Winit keyboard/pointer/touch events and host controllers (gilrs on
+//! desktop, gamepad key events on Android) update
 //! host-private level state. Each engine frame snapshots that state into
 //! portable `SampledInputs`, then `InputResolver` derives named actions from
 //! the game's declared bindings.
@@ -12,6 +13,10 @@ use engine_core::{
 };
 use winit::event::WindowEvent;
 
+#[cfg(not(target_os = "android"))]
+mod controller;
+#[cfg(target_os = "android")]
+#[path = "controller_android.rs"]
 mod controller;
 mod keyboard;
 mod pointer;
@@ -63,6 +68,8 @@ impl NativeInput {
     pub(crate) fn handle_window_event(&mut self, event: &WindowEvent) {
         self.keyboard.handle_window_event(event);
         self.pointer.handle_window_event(event);
+        #[cfg(target_os = "android")]
+        self.controller.handle_window_event(event);
         if matches!(event, WindowEvent::Focused(false)) {
             self.controller.invalidate_current();
         }
@@ -90,6 +97,9 @@ impl NativeInput {
             &mut self.player_previous_down,
             &mut self.player_current_down,
         );
+        #[cfg(target_os = "android")]
+        self.controller
+            .accumulate_system(&mut system_previous_down, &mut system_current_down);
 
         let system_back = ButtonState::from_down_transition(
             system_previous_down[system_button_index(SystemButton::Back)],

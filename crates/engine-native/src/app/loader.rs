@@ -1,8 +1,10 @@
-//! Native filesystem load worker pool.
+//! Native load worker pool.
 //!
 //! The game thread only drains request notifications and subsystem prepares.
-//! Worker threads own blocking filesystem reads plus framework decode calls, then
-//! deliver pure Rust `CompletedLoad` values through the existing asset channel.
+//! Worker threads own blocking reads plus framework decode calls, then deliver
+//! pure Rust `CompletedLoad` values through the existing asset channel. Desktop
+//! reads files under the current directory; Android reads the same relative
+//! paths from the APK `assets/` directory. Both apply the same path rules.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,9 +45,7 @@ impl NativeLoadWorkerPool {
         completions: CompletedLoadTx,
         deps: Arc<dyn LoadDependencyRequester>,
     ) -> anyhow::Result<Self> {
-        let root = std::env::current_dir().map_err(|error| {
-            anyhow::anyhow!("native asset root discovery failed from current directory: {error}")
-        })?;
+        let root = asset_root()?;
         let requests = Arc::new(Mutex::new(requests));
         let stop = Arc::new(AtomicBool::new(false));
         let mut workers = Vec::with_capacity(DEFAULT_WORKERS);
@@ -121,11 +121,35 @@ impl Drop for NativeLoadWorkerPool {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+fn asset_root() -> anyhow::Result<PathBuf> {
+    std::env::current_dir().map_err(|error| {
+        anyhow::anyhow!("native asset root discovery failed from current directory: {error}")
+    })
+}
+
+/// APK asset names are relative to `assets/`, so the root is empty.
+#[cfg(target_os = "android")]
+fn asset_root() -> anyhow::Result<PathBuf> {
+    Ok(PathBuf::new())
+}
+
+#[cfg(not(target_os = "android"))]
 fn read_asset_bytes(root: &Path, path: &str) -> anyhow::Result<Vec<u8>> {
     let resolved = resolve_asset_path(root, path)?;
     std::fs::read(&resolved).map_err(|error| asset_read_error(root, path, &resolved, error))
 }
 
+#[cfg(target_os = "android")]
+fn read_asset_bytes(root: &Path, path: &str) -> anyhow::Result<Vec<u8>> {
+    let resolved = resolve_asset_path(root, path)?;
+    let name = resolved
+        .to_str()
+        .ok_or_else(|| anyhow::anyhow!("asset path {path:?} is not valid UTF-8"))?;
+    super::android::read_apk_asset(name)
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn asset_read_error(
     root: &Path,
     path: &str,

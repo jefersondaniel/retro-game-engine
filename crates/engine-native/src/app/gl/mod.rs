@@ -14,12 +14,12 @@ pub(crate) use engine_glow::GlDiagnostics as NativeGlDiagnostics;
 pub(crate) struct NativeGl(Option<GlowRenderer>);
 
 impl NativeGl {
-    pub(crate) fn new(gl: glow::Context) -> anyhow::Result<Self> {
+    pub(crate) fn new(gl: glow::Context, context_kind: LibretroGlContext) -> anyhow::Result<Self> {
         // The only caller has just created and made WindowedContext current.
         let renderer = unsafe {
             GlowRenderer::new(
                 gl,
-                LibretroGlContext::OpenGL,
+                context_kind,
                 ContextOwnership::Exclusive,
                 UVec2::splat(u32::MAX),
             )?
@@ -58,6 +58,9 @@ impl Drop for NativeGl {
         if let Some(renderer) = self.0.take() {
             // NativeRuntime declares this field before WindowedContext; locals
             // in construction likewise drop the renderer before the window.
+            // If Android destroys the activity while paused, no context is
+            // current here: the driver ignores these deletes (logging once),
+            // and the process exits right after (`run_android`).
             unsafe { renderer.delete_with_current_context() };
         }
     }
