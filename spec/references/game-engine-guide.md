@@ -5,13 +5,14 @@ The framework's core is game-agnostic. Game-specific concerns (asset formats, co
 
 > **Motivation.** This framework was originally designed to host M.U.G.E.N-style fighting games. Detailed M.U.G.E.N-specific mappings (SFF assets, P1/P2 palette variants, parallax DSL, fighting-game HUDs) live in **Appendix A**, built on the generic primitives in Sections 1–6 and the Section 4 end-to-end example.
 
-**Purpose:** A **portable game framework** so you can write your game logic **once** and compile to multiple platforms: **Libretro (RetroArch), Web (WebAssembly), and Native / standalone desktop**.
+**Purpose:** A **portable game framework** so you can write your game logic **once** and compile to multiple platforms: **Libretro (RetroArch), Web (WebAssembly), Native / standalone desktop, and Android apps**.
 
 **The `Game` trait is the primary way to use this library.**
 
-If your goal is to support **Libretro + Web + Native desktop** (the
+If your goal is to support **Libretro + Web + Native desktop + Android** (the
 main targets of this project), you implement `Game` and call
-`engine::run!(MyGame)`. Native, wasm and libretro have reference host implementations. Plan 0036 adds
+`engine::run!(MyGame)`. Native desktop, Android, wasm and libretro have reference host implementations
+([ADR 0024](../adr/0024-android-app-host.md)). Plan 0036 adds
 the libretro runtime and shared execution crates; its implementation is under
 review and runtime evidence is recorded separately.
 
@@ -123,10 +124,10 @@ A complete entry point per platform reduces to one macro line:
 engine::run!(MyGame);
 ```
 
-`run!` expands to `fn main()` on native and `#[wasm_bindgen(start)]` on wasm.
-The `libretro`
+`run!` expands to `fn main()` on native desktop, `android_main` in the game's
+`cdylib` on Android, and `#[wasm_bindgen(start)]` on wasm. The `libretro`
 feature selects a frontend-driven runtime and exports a core from a `cdylib`.
-The same `MyGame` source compiles through all three hosts.
+The same `MyGame` source compiles through all four hosts.
 
 Inside `frame`, the game:
 
@@ -467,7 +468,7 @@ fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
 }
 ```
 
-On the implemented native, wasm and libretro hosts, the `engine::run!(MyGame)` macro emits
+On the implemented native desktop, Android, wasm and libretro hosts, the `engine::run!(MyGame)` macro emits
 the platform shim that calls `Game::config()` → `Game::loaders()` → builds the
 runtime → constructs `GameAdapter<MyGame>` → runs the frame loop. Game authors writing a
 custom complete host runner read these methods directly and drive the internal
@@ -949,8 +950,8 @@ match ctx.storage.status() {
   Windows device names. Limits are `MAX_STORAGE_KEY_LEN` (64 bytes),
   `MAX_STORAGE_VALUE_BYTES` (1 MiB), and `MAX_STORAGE_TOTAL_BYTES` (16 MiB).
 - Defaults: `FileStorage` (`<root>/<id>/<key>.bin`, atomic replace) in the OS
-  user-data directory on native and in the frontend save directory on
-  libretro; IndexedDB database `retro-game-engine/<id>` on wasm. Return a
+  user-data directory on native desktop, the app's internal data directory on
+  Android, and the frontend save directory on libretro; IndexedDB database `retro-game-engine/<id>` on wasm. Return a
   backend from `Game::storage()` to replace it, such as `MemoryStorage` or a
   custom `StorageBackend`.
 
@@ -985,6 +986,23 @@ The reference host runner (plan 0036, implementation under review):
 - Keeps runtime in owner-thread TLS behind a Send proxy. Wrong-thread calls fail with diagnostics rather than moving engine objects. Std filesystem access and OS threads are required; std-less/threadless frontends remain future work.
 
 **Result:** Your game works with `FrameContext`, asset handles, retained renderer primitives, and direct-call audio — nothing else.
+
+### Android Integration (Hidden from Game Code)
+
+Android is the native desktop runtime running inside a `NativeActivity`
+([ADR 0024](../adr/0024-android-app-host.md)). Build the game's `cdylib` with
+the same local `native` feature used on desktop; `engine::run!` exports
+`android_main`. `scripts/android/build_apk.sh -p my-game --assets <dir>`
+packages a debug-signed APK (API 26+, no Java code) and copies each asset
+directory into the APK's `assets/`, so workspace-relative asset paths resolve
+unchanged.
+
+The reference host runner:
+- Requests a GLES 3.0 context and falls back to GLES 2.0; the renderer runs the same GLES2-baseline paths as libretro.
+- Drops the window surface when the activity pauses and makes the same GL context current on the new surface when it resumes, so GPU resources survive. The audio stream (cpal on AAudio) pauses meanwhile.
+- Reads assets through `AAssetManager`, stores `FileStorage` data in the app's internal data directory, and forwards stdout/stderr (host reports, panics) to logcat with tag `engine`.
+- Maps the first finger to the portable pointer, gamepad buttons and D-pad keys to controller slot 0, and the Back and Menu keys to `SystemButton::Back` and `SystemButton::Menu`. Games decide what Back does, for example `HostEffect::RequestQuit` on a title screen.
+- Exits the process when the game stops, because winit allows one event loop per process.
 
 ---
 
@@ -1828,9 +1846,10 @@ engine::run!(MugenGame);
 - `cargo run -p my-game --features native` → native binary from a thin `src/main.rs` that imports the shared game module and calls `engine::run!(MugenGame)`.
 - `wasm-pack build --target web` → wasm bundle (`engine::run!` expands to `#[wasm_bindgen(start)]`).
 - `cargo build --features libretro --lib` builds a loadable core from the shared game when its library has `crate-type = ["cdylib", "rlib"]` and a local feature forwarding to `engine/libretro`.
+- `scripts/android/build_apk.sh -p my-game --assets <dir>` → Android APK from the same `cdylib` built with `--features native`.
 
-The shared `MugenGame` module does not change between targets. Native, wasm
-and libretro host runners do the platform-specific work behind the macro.
+The shared `MugenGame` module does not change between targets. Native desktop,
+Android, wasm and libretro host runners do the platform-specific work behind the macro.
 Custom host runners live outside this section — see *Appendix B*.
 
 ---
@@ -1920,6 +1939,7 @@ Expands per target:
 | Target           | Expansion                                                     |
 |------------------|---------------------------------------------------------------|
 | native (`native` feature) | `fn main() -> anyhow::Result<()> { engine::native::run::<MyGame>() }` |
+| Android (`native` feature) | `#[no_mangle] fn android_main(app: AndroidApp) { engine::native::run_android::<MyGame>(app) }` |
 | wasm32           | `#[wasm_bindgen(start)] pub fn __engine_start() { engine::wasm::run::<MyGame>().unwrap() }` |
 | `feature = "libretro"` | Libretro C ABI exports and frontend-driven runtime |
 

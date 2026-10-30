@@ -41,7 +41,7 @@ these come next.
 - Revisit when: Now, as an investigation spike, before games ship large indexed sprite sets with several palettes each.
 - Notes:
   - Estimate from a real 281-sprite indexed set: 0.9 MiB compressed, 22 Mpx (21 MiB of indices), about 85 MiB of RGBA per palette on each of the CPU and GPU. Two such sets with one palette each reach about 340 MiB before backgrounds.
-  - Measure resident CPU and GPU bytes, conversion time, and upload pacing on all three hosts with a generated fixture of that size.
+  - Measure resident CPU and GPU bytes, conversion time, and upload pacing on every host with a generated fixture of that size, including a tiled-GPU Android device.
   - Compare, in order:
     1. Rebuild variants from indices and palette after a reset instead of keeping the RGBA mirror.
     2. An optional 16-bit RGB5_A1 upload format (core in GLES2/WebGL1).
@@ -174,7 +174,7 @@ these come next.
   - Native: a content-root override (CLI or environment).
   - Wasm: a base-URL option for subpath deployments.
   - Libretro: game-declared content extensions.
-  - Archives as a source add a dependency (ADR 0023).
+  - Archives as a source add a dependency (ADR 0025).
   - Loaders still never touch files. Needs an ADR extending 0008.
 
 ### Asset Path Resolution and Metadata Queries
@@ -236,7 +236,7 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
-- Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on all three hosts; richer control was not needed yet.
+- Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on every host; richer control was not needed yet.
 - Revisit when: A game needs any of these:
   - initial-paused playback, seeking, or position queries;
   - fades or crossfades;
@@ -394,10 +394,24 @@ these come next.
 ### Runtime Device Evidence
 
 - Status: Open
-- Source: [ADR 0002](adr/0002-three-hosts-one-game.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
-- Deferred because: All three hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses.
+- Source: [ADR 0024](adr/0024-android-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
+- Deferred because: All four hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit).
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
-- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, and physical ARM runtime validation. Keep compile checks, harness captures, and device evidence clearly separated in reports.
+- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices). Keep compile checks, harness captures, and device evidence clearly separated in reports.
+
+### Android App Host Follow-ups
+
+- Status: Open
+- Source: [ADR 0024](adr/0024-android-app-host.md), `crates/engine-native/src/app/android.rs`, `crates/engine-native/src/app/input/controller_android.rs`, `scripts/android/build_apk.sh`
+- Deferred because: The first Android slice runs games as debug-signed NativeActivity APKs with one touch pointer, key-event gamepads folded into one slot, and a GL context that is expected to survive a pause. That covers the examples on the test device, not every phone or a store release.
+- Revisit when: A game ships to a store, needs more than one controller or analog sticks on Android, uses multi-touch, or a device loses its EGL context on resume.
+- Notes:
+  - Controllers: winit exposes Android gamepads only as key events without a device id, and no stick or hat axes. Per-device slots and analog input need `MotionEvent` axes from `android-activity` directly.
+  - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
+  - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
+  - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.
+  - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
+  - Evidence: no CI device or emulator run yet; CI only compiles the Android targets.
 
 ### Additional Libretro Frontends and Transports
 
@@ -444,12 +458,12 @@ these come next.
 - Source: [ADR 0004](adr/0004-error-handling.md), `crates/engine-core/src/effects.rs`
 - Deferred because: `HostEffect::ReportError` is the only portable output, libretro shows every report on screen, and `eprintln!` from game code is lost on web.
 - Revisit when: Games need to log content warnings or diagnostics on every host.
-- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0023 update. Route it to stderr, the browser console, and the libretro logger, never the frontend OSD.
+- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0025 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
 
 ### Window and Display Host Effects
 
 - Status: Open
-- Source: [ADR 0002](adr/0002-three-hosts-one-game.md), `crates/engine-core/src/effects.rs`
+- Source: [ADR 0024](adr/0024-android-app-host.md), `crates/engine-core/src/effects.rs`
 - Deferred because: Host effects cover quit, output size, title, error reports, and graphics reset. There is no control over fullscreen, cursor, vsync, icon, or resizing, and native vsync is fixed at 1.
 - Revisit when: A game offers display options in its settings.
 - Notes:

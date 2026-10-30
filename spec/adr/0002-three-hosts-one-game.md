@@ -1,6 +1,6 @@
 # 0002. One `Game` implementation runs on native, wasm, and libretro
 
-- Status: Accepted
+- Status: Superseded by 0024
 - Date: 2026-10-29
 - Origin: [0001](../archive/plans/0001-html5-bootstrap.md), [0028](../archive/plans/0028-native-desktop-runtime.md), [0036](../archive/plans/0036-libretro-platform.md), [0037](../archive/plans/0037-remove-mobile-platform.md)
 

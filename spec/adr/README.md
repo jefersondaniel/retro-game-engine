@@ -41,7 +41,7 @@ that hold the full history.
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-record-decisions-as-adrs.md) | Record decisions as ADRs instead of plans | Accepted |
-| [0002](0002-three-hosts-one-game.md) | One `Game` implementation runs on native, wasm, and libretro | Accepted |
+| [0002](0002-three-hosts-one-game.md) | One `Game` implementation runs on native, wasm, and libretro | Superseded by 0024 |
 | [0003](0003-workspace-crate-boundaries.md) | Workspace crate boundaries | Accepted |
 | [0004](0004-error-handling.md) | `anyhow` at API boundaries, `thiserror` for typed errors | Accepted |
 | [0005](0005-single-threaded-game-thread.md) | Single-threaded game thread with host-owned load pumps | Superseded by 0022 |
@@ -62,4 +62,6 @@ that hold the full history.
 | [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Accepted |
 | [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |
 | [0022](0022-threading-and-workers.md) | Single-threaded game thread with message-passing workers | Accepted |
-| [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Accepted |
+| [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Superseded by 0025 |
+| [0024](0024-android-app-host.md) | One `Game` implementation also runs as an Android app | Accepted |
+| [0025](0025-external-dependencies.md) | External dependency set and policy (Android host) | Accepted |
