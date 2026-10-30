@@ -15,11 +15,13 @@ Runnable examples use the same platform-neutral game crates from the workspace. 
 5. [`Logical Viewport`](/examples/logical-viewport/), [`Blend and Clip`](/examples/blend-clip/), and [`Mesh Basics`](/examples/mesh-basics/) - output and advanced draw state.
 6. [`Platform Scene`](/examples/platform-scene/) - integrated layers, actions, sprite mutation, text, and audio.
 7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) - typed custom data and dependent assets.
+8. [`Background Worker`](/examples/background-worker/) - simulation in a worker with message passing.
 
 ## Basics
 
 Small examples that introduce one engine concept at a time.
 
+- [`Background Worker`](/examples/background-worker/) - Simulates bouncing balls in a background worker and draws its newest snapshot.
 - [`Blend and Clip`](/examples/blend-clip/) - Demonstrates blend modes, clipping, and per-item color transforms.
 - [`Bouncing Sprite`](/examples/bouncing-sprite/) - Loads shared Kenney sprite and audio assets for an interactive bounce demo.
 - [`Clear Color`](/examples/clear-color/) - Clears the output to a fixed color.

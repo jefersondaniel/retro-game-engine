@@ -87,7 +87,8 @@ fn render_examples_index(model: &WorkspaceModel) -> String {
     out.push_str("4. [`Palette Sprite`](/examples/palette-sprite/) and [`Text HUD`](/examples/text-hud/) - specialized resources on the retained renderer.\n");
     out.push_str("5. [`Logical Viewport`](/examples/logical-viewport/), [`Blend and Clip`](/examples/blend-clip/), and [`Mesh Basics`](/examples/mesh-basics/) - output and advanced draw state.\n");
     out.push_str("6. [`Platform Scene`](/examples/platform-scene/) - integrated layers, actions, sprite mutation, text, and audio.\n");
-    out.push_str("7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) - typed custom data and dependent assets.\n\n");
+    out.push_str("7. [`Custom Loader Atlas`](/examples/custom-loader-atlas/) - typed custom data and dependent assets.\n");
+    out.push_str("8. [`Background Worker`](/examples/background-worker/) - simulation in a worker with message passing.\n\n");
     for category in &model.categories {
         out.push_str(&format!(
             "## {}\n\n{}\n\n",

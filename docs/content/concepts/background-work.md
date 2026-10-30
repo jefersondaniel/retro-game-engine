@@ -99,3 +99,6 @@ images.
 `Workers::inline` runs workers on the calling thread with the same encoding as
 the browser, so ordinary tests can check a worker; see
 [Workers](/reference/workers/).
+
+**Next:** study [Background Worker](/examples/background-worker/), a physics
+server that simulates bouncing balls while the game only draws them.

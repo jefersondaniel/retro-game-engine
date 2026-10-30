@@ -73,6 +73,12 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             concepts: &["Registering a typed custom loader", "Relative dependent image loading", "Building pending atlas resources after pure metadata is ready"],
             uses_audio: false,
         },
+        "background-worker" => ExampleTeaching {
+            expected: "Forty-eight colored balls fall, bounce off the walls and each other, and settle; a physics worker simulates them while the game only draws the newest snapshot.",
+            controls: &["Space or the primary pointer button throws every ball upward"],
+            concepts: &["Registering a `Worker` in `Game::workers` and spawning it", "Keeping one step in flight and drawing `latest()`", "Serde messages that run unchanged on threads and Web Workers"],
+            uses_audio: false,
+        },
         _ => {
             return Err(format!(
                 "example `{package}` is missing curated teaching content in tools/docs-generator/src/teaching.rs"
