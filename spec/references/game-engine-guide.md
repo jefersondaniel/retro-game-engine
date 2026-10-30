@@ -999,6 +999,7 @@ unchanged.
 
 The reference host runner:
 - Requests a GLES 3.0 context and falls back to GLES 2.0; the renderer runs the same GLES2-baseline paths as libretro.
+- Runs in sticky immersive mode (status and navigation bars hidden, set through JNI on the UI thread) and re-applies it on resume and focus gain; the logical viewport fits the whole screen.
 - Drops the window surface when the activity pauses and makes the same GL context current on the new surface when it resumes, so GPU resources survive. The audio stream (cpal on AAudio) pauses meanwhile.
 - Reads assets through `AAssetManager`, stores `FileStorage` data in the app's internal data directory, and forwards stdout/stderr (host reports, panics) to logcat with tag `engine`.
 - Maps the first finger to the portable pointer, gamepad buttons and D-pad keys to controller slot 0, and the Back and Menu keys to `SystemButton::Back` and `SystemButton::Menu`. Games decide what Back does, for example `HostEffect::RequestQuit` on a title screen.

@@ -54,8 +54,12 @@ build step by step.
 ## What the host does for you
 
 - **Graphics:** a GLES 3.0 context, falling back to GLES 2.0, running the same
-  GLES2-baseline renderer as the other hosts. The logical viewport fits the
-  game into the screen area that the system bars leave free.
+  GLES2-baseline renderer as the other hosts.
+- **Full screen:** the app runs in sticky immersive mode. The status and
+  navigation bars are hidden and the game's logical viewport fits the whole
+  screen. A swipe from the screen edge shows the bars for a moment, and they
+  hide again by themselves. The host re-applies immersive mode on resume and
+  whenever the app regains focus.
 - **Pause and resume:** when the app goes to the background, the host stops
   frames and pauses audio. The GL context and every loaded texture survive,
   so nothing reloads on resume.

@@ -31,6 +31,8 @@ new runtime.
 - Lifecycle: a pause drops the window surface and keeps the GL context, so GPU
   resources survive; the audio stream pauses. The process exits when the game
   stops, because winit allows one event loop per process.
+- Apps run full screen in sticky immersive mode: the host hides the status
+  and navigation bars and re-applies that on resume and focus gain.
 - Back and Menu keys map to `SystemButton::Back` and `SystemButton::Menu`; the
   game decides what they do.
 - The rest of 0002 is unchanged: `Game` (`config`, `loaders`, `new`, `frame`,
