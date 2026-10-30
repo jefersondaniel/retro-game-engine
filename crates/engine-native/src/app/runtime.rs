@@ -1,4 +1,4 @@
-//! Native frame loop for desktop and Android.
+//! Native frame loop for desktop, Android, and iOS.
 //!
 //! This module wires the shared `Game` contract to winit events, asset loading,
 //! the native audio backend, portable input resolution, and the native
@@ -129,6 +129,29 @@ impl<G: Game> NativeApp<G> {
 
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: anyhow::Error) {
         self.error = Some(error);
+        self.exit(event_loop);
+    }
+
+    /// Stop the app. Desktop and Android leave the event loop and `run`
+    /// returns. On iOS winit ignores `exit()` and `run_app` never returns
+    /// (UIKit owns the main loop), so the host finishes here instead: dropping
+    /// the runtime waits for workers and saved data, then any error is
+    /// reported and the process ends, as on Android.
+    fn exit(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "ios")]
+        {
+            let _ = event_loop;
+            drop(self.state.take());
+            let code = match self.error.take() {
+                Some(error) => {
+                    eprintln!("ios host stopped with an error: {error:#}");
+                    1
+                }
+                None => 0,
+            };
+            std::process::exit(code);
+        }
+        #[cfg(not(target_os = "ios"))]
         event_loop.exit();
     }
 }
@@ -186,7 +209,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         match event {
             WindowEvent::CloseRequested => {
                 state.stopped = true;
-                event_loop.exit();
+                self.exit(event_loop);
             }
             event if should_resize_surface_for_window_event(&event) => {
                 state.windowed.resize();
@@ -198,7 +221,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                         self.capture = capture;
                     }
                     if state.stopped {
-                        event_loop.exit();
+                        self.exit(event_loop);
                     }
                 }
                 Err(error) => self.fail(event_loop, error),
