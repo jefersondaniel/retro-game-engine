@@ -1,8 +1,16 @@
-//! Desktop window and OpenGL context ownership.
+//! Native window and OpenGL context ownership for desktop and Android.
 //!
-//! The runtime owns one current GL context for one winit window. Surface
-//! creation and resizing stay here so the frame loop can treat the drawable as
-//! the already-current default framebuffer.
+//! The runtime owns one GL context for one winit window. Surface creation and
+//! resizing stay here so the frame loop can treat the drawable as the
+//! already-current default framebuffer. Desktop asks for an OpenGL 2.1
+//! compatibility context; Android asks for GLES 3.0 and falls back to GLES 2.0.
+//!
+//! Android destroys the native window whenever the activity pauses. The
+//! runtime then calls `suspend_surface`, which releases the context and drops
+//! the EGL surface, and `resume_surface`, which builds a surface for the new
+//! native window and makes the same context current again. The context (and
+//! every texture and buffer in it) survives the pause; a driver that loses it
+//! anyway makes `resume_surface` fail with an error rather than draw garbage.
 
 use std::ffi::CString;
 use std::num::NonZeroU32;
@@ -10,6 +18,7 @@ use std::panic::{self, catch_unwind, AssertUnwindSafe, PanicHookInfo};
 use std::thread;
 
 use engine_core::UVec2;
+use engine_gl::LibretroGlContext;
 use glow::HasContext;
 use glutin::config::{Config, ConfigTemplateBuilder};
 use glutin::context::{
@@ -28,7 +37,9 @@ use super::super::diagnostics::display_startup_hint;
 
 pub(crate) struct WindowedContext {
     window: Window,
-    surface: Surface<WindowSurface>,
+    config: Config,
+    /// `None` while Android has no native window (between suspend and resume).
+    surface: Option<Surface<WindowSurface>>,
     context: PossiblyCurrentContext,
 }
 
@@ -42,7 +53,43 @@ impl WindowedContext {
     }
 
     pub(crate) fn resize(&self) {
-        self.window.resize_surface(&self.surface, &self.context);
+        if let Some(surface) = &self.surface {
+            self.window.resize_surface(surface, &self.context);
+        }
+    }
+
+    pub(crate) fn has_surface(&self) -> bool {
+        self.surface.is_some()
+    }
+
+    /// Release the context and drop the surface before the native window goes
+    /// away. Idempotent.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn suspend_surface(&mut self) -> anyhow::Result<()> {
+        if self.surface.is_none() {
+            return Ok(());
+        }
+        let released = self.context.make_not_current_in_place();
+        self.surface = None;
+        released.map_err(|error| anyhow::anyhow!("native OpenGL context release failed: {error}"))
+    }
+
+    /// Build a surface for the current native window and make the context
+    /// current on it. Idempotent.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn resume_surface(&mut self) -> anyhow::Result<()> {
+        if self.surface.is_some() {
+            return Ok(());
+        }
+        let surface = create_surface(&self.window, &self.config)?;
+        self.context.make_current(&surface).map_err(|error| {
+            anyhow::anyhow!(
+                "native OpenGL context could not be made current on the resumed surface: {error}"
+            )
+        })?;
+        set_swap_interval(&surface, &self.context);
+        self.surface = Some(surface);
+        Ok(())
     }
 
     pub(crate) fn request_redraw(&self) {
@@ -60,9 +107,58 @@ impl WindowedContext {
     }
 
     pub(crate) fn swap_buffers(&self) -> anyhow::Result<()> {
-        self.surface
+        let Some(surface) = &self.surface else {
+            return Ok(());
+        };
+        surface
             .swap_buffers(&self.context)
             .map_err(|error| anyhow::anyhow!("native OpenGL swap buffers failed: {error}"))
+    }
+}
+
+/// Context APIs to try in order, with the matching renderer context kind.
+#[cfg(not(target_os = "android"))]
+fn context_requests() -> [(ContextApi, Option<GlProfile>, LibretroGlContext); 1] {
+    [(
+        ContextApi::OpenGl(Some(Version::new(2, 1))),
+        Some(GlProfile::Compatibility),
+        LibretroGlContext::OpenGL,
+    )]
+}
+
+#[cfg(target_os = "android")]
+fn context_requests() -> [(ContextApi, Option<GlProfile>, LibretroGlContext); 2] {
+    [
+        (
+            ContextApi::Gles(Some(Version::new(3, 0))),
+            None,
+            LibretroGlContext::OpenGlEs3,
+        ),
+        (
+            ContextApi::Gles(Some(Version::new(2, 0))),
+            None,
+            LibretroGlContext::OpenGlEs2,
+        ),
+    ]
+}
+
+fn create_surface(window: &Window, config: &Config) -> anyhow::Result<Surface<WindowSurface>> {
+    let surface_attributes = window
+        .build_surface_attributes(SurfaceAttributesBuilder::<WindowSurface>::new())
+        .map_err(|error| native_display_startup_error("window surface attributes", error))?;
+    unsafe {
+        config
+            .display()
+            .create_window_surface(config, &surface_attributes)
+            .map_err(|error| native_display_startup_error("window surface creation", error))
+    }
+}
+
+fn set_swap_interval(surface: &Surface<WindowSurface>, context: &PossiblyCurrentContext) {
+    if let Some(interval) = NonZeroU32::new(1) {
+        if let Err(error) = surface.set_swap_interval(context, SwapInterval::Wait(interval)) {
+            eprintln!("{}", swap_interval_warning(error));
+        }
     }
 }
 
@@ -70,7 +166,7 @@ pub(crate) fn create_windowed_context(
     event_loop: &ActiveEventLoop,
     title: &str,
     size: UVec2,
-) -> anyhow::Result<(WindowedContext, glow::Context)> {
+) -> anyhow::Result<(WindowedContext, glow::Context, LibretroGlContext)> {
     let window_attributes = WindowAttributes::default()
         .with_title(title)
         .with_inner_size(PhysicalSize::new(size.x.max(1), size.y.max(1)));
@@ -98,32 +194,36 @@ pub(crate) fn create_windowed_context(
         .map_err(|error| native_display_startup_error("window handle acquisition", error))?
         .as_raw();
     let display = config.display();
-    let context_attributes = ContextAttributesBuilder::new()
-        .with_context_api(ContextApi::OpenGl(Some(Version::new(2, 1))))
-        .with_profile(GlProfile::Compatibility)
-        .build(Some(raw_window_handle));
-
-    let not_current = unsafe {
-        display
-            .create_context(&config, &context_attributes)
-            .map_err(|error| native_display_startup_error("OpenGL context creation", error))?
+    let mut not_current = None;
+    let mut last_error = None;
+    for (api, profile, kind) in context_requests() {
+        let mut attributes = ContextAttributesBuilder::new().with_context_api(api);
+        if let Some(profile) = profile {
+            attributes = attributes.with_profile(profile);
+        }
+        let attributes = attributes.build(Some(raw_window_handle));
+        match unsafe { display.create_context(&config, &attributes) } {
+            Ok(context) => {
+                not_current = Some((context, kind));
+                break;
+            }
+            Err(error) => last_error = Some(error),
+        }
+    }
+    let Some((not_current, context_kind)) = not_current else {
+        return Err(native_display_startup_error(
+            "OpenGL context creation",
+            last_error.map_or_else(
+                || "no context API was requested".to_owned(),
+                |e| e.to_string(),
+            ),
+        ));
     };
-    let surface_attributes = window
-        .build_surface_attributes(SurfaceAttributesBuilder::<WindowSurface>::new())
-        .map_err(|error| native_display_startup_error("window surface attributes", error))?;
-    let surface = unsafe {
-        display
-            .create_window_surface(&config, &surface_attributes)
-            .map_err(|error| native_display_startup_error("window surface creation", error))?
-    };
+    let surface = create_surface(&window, &config)?;
     let context = not_current
         .make_current(&surface)
         .map_err(|error| native_display_startup_error("OpenGL context activation", error))?;
-    if let Some(interval) = NonZeroU32::new(1) {
-        if let Err(error) = surface.set_swap_interval(&context, SwapInterval::Wait(interval)) {
-            eprintln!("{}", swap_interval_warning(error));
-        }
-    }
+    set_swap_interval(&surface, &context);
 
     let gl = unsafe {
         glow::Context::from_loader_function(|symbol| {
@@ -139,10 +239,12 @@ pub(crate) fn create_windowed_context(
     Ok((
         WindowedContext {
             window,
-            surface,
+            config,
+            surface: Some(surface),
             context,
         },
         gl,
+        context_kind,
     ))
 }
 

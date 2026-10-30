@@ -1,8 +1,9 @@
-//! Native desktop event-loop construction policy.
+//! Native event-loop construction policy.
 //!
 //! Winit owns platform event-loop creation, but the native host runner chooses
 //! the Linux display backend before startup so dual Wayland/X11 sessions use
 //! the backend that can reliably deliver drawable frames for the GL runtime.
+//! On Android the loop is bound to the activity that `android_main` received.
 
 use winit::event_loop::{EventLoop, EventLoopBuilder};
 
@@ -32,7 +33,14 @@ fn configure_platform_backend(builder: &mut EventLoopBuilder<()>) {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "android")]
+fn configure_platform_backend(builder: &mut EventLoopBuilder<()>) {
+    use winit::platform::android::EventLoopBuilderExtAndroid;
+
+    builder.with_android_app(super::android::android_app().clone());
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn configure_platform_backend(_builder: &mut EventLoopBuilder<()>) {}
 
 #[cfg(target_os = "linux")]

@@ -1,4 +1,5 @@
-//! cpal output stream bridge for native desktop audio.
+//! cpal output stream bridge for native audio (desktop backends, AAudio on
+//! Android).
 //!
 //! The game thread pushes mixed i16 samples into a bounded SPSC ring. The cpal
 //! callback drains that ring, converts to the device sample type, writes silence
@@ -22,7 +23,7 @@ const OUTPUT_BUFFER_SECONDS: usize = 1;
 const MAX_OUTPUT_RING_SAMPLES: usize = 384_000 * 32 * OUTPUT_BUFFER_SECONDS;
 
 pub(crate) struct NativeAudioOutput {
-    _stream: Option<Stream>,
+    stream: Option<Stream>,
     producer: ringbuf::HeapProd<i16>,
     diagnostics: Arc<NativeAudioDiagnosticsAtomics>,
     stream_diagnostics: StreamDiagnosticsReader,
@@ -90,7 +91,7 @@ impl NativeAudioOutput {
             )
         })?;
         Ok(Self {
-            _stream: Some(stream),
+            stream: Some(stream),
             producer,
             diagnostics,
             stream_diagnostics,
@@ -103,13 +104,31 @@ impl NativeAudioOutput {
         let (producer, consumer) = ring.split();
         (
             Self {
-                _stream: None,
+                stream: None,
                 producer,
                 diagnostics: Arc::new(NativeAudioDiagnosticsAtomics::default()),
                 stream_diagnostics: StreamDiagnosticsReader::default(),
             },
             consumer,
         )
+    }
+
+    /// Stop or restart the device stream while the app is in the background
+    /// (Android pause). Failures are reported and otherwise ignored: the game
+    /// keeps running and the stream writes silence on underrun.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub(crate) fn set_paused(&self, paused: bool) {
+        let Some(stream) = &self.stream else {
+            return;
+        };
+        let result = if paused {
+            stream.pause()
+        } else {
+            stream.play()
+        };
+        if let Err(error) = result {
+            eprintln!("native audio output could not change pause state to {paused}: {error}");
+        }
     }
 
     pub(crate) fn push_samples(&mut self, samples: &[i16]) {

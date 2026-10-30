@@ -1,8 +1,10 @@
-//! Native desktop frame loop.
+//! Native frame loop for desktop and Android.
 //!
-//! This module wires the shared `Game` contract to winit events, filesystem
-//! loading, the native audio backend, portable input resolution, and the native
-//! OpenGL renderer. Keep the per-frame ordering aligned with the wasm runtime:
+//! This module wires the shared `Game` contract to winit events, asset loading,
+//! the native audio backend, portable input resolution, and the native
+//! OpenGL renderer. On Android, `suspended`/`resumed` drop and rebuild the
+//! window surface (the GL context survives), pause the audio stream, and stop
+//! frames until the activity is visible again. Keep the per-frame ordering aligned with the wasm runtime:
 //! sample input, prepare loads/subsystems, collect worker replies, call
 //! `Game::frame`, then draw. Workers (ADR 0022) are OS threads; exit waits
 //! briefly for their current messages.
@@ -129,8 +131,12 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         if self.error.is_some() {
             return;
         }
+        event_loop.set_control_flow(ControlFlow::Poll);
         if let Some(state) = self.state.as_mut() {
             state.frame_driver.reset_next_dt();
+            if let Err(error) = state.resume_after_suspend() {
+                self.fail(event_loop, error);
+            }
             return;
         }
         match NativeRuntime::<G>::new(event_loop, self.config, self.options) {
@@ -139,10 +145,16 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         }
     }
 
-    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(state) = self.state.as_mut() {
             state.frame_driver.reset_next_dt();
+            if let Err(error) = state.suspend() {
+                self.fail(event_loop, error);
+                return;
+            }
         }
+        // No drawable frames until `resumed`; don't spin the loop meanwhile.
+        event_loop.set_control_flow(ControlFlow::Wait);
     }
 
     fn window_event(
@@ -169,6 +181,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
             event if should_resize_surface_for_window_event(&event) => {
                 state.windowed.resize();
             }
+            WindowEvent::RedrawRequested if !state.windowed.has_surface() => {}
             WindowEvent::RedrawRequested => match state.tick(event_loop, self.options) {
                 Ok(capture) => {
                     if self.capture.is_none() {
@@ -186,7 +199,9 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
 
     fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
         if let Some(state) = self.state.as_ref() {
-            if should_request_redraw(self.error.is_some(), state.stopped) {
+            if state.windowed.has_surface()
+                && should_request_redraw(self.error.is_some(), state.stopped)
+            {
                 state.windowed.request_redraw();
             }
         }
@@ -239,10 +254,11 @@ impl<G: Game> NativeRuntime<G> {
             .input
             .validate()
             .context("native runtime rejected input config")?;
-        let (windowed, gl_context) = create_windowed_context(event_loop, config.title, size)
-            .context("native desktop window/OpenGL startup failed")?;
-        let gl =
-            NativeGl::new(gl_context).context("native OpenGL renderer initialization failed")?;
+        let (windowed, gl_context, context_kind) =
+            create_windowed_context(event_loop, config.title, size)
+                .context("native window/OpenGL startup failed")?;
+        let gl = NativeGl::new(gl_context, context_kind)
+            .context("native OpenGL renderer initialization failed")?;
         let backend_caps = gl.backend_caps();
 
         let mut runtime_builder =
@@ -340,6 +356,37 @@ impl<G: Game> NativeRuntime<G> {
 
     fn window_id(&self) -> WindowId {
         self.windowed.window_id()
+    }
+
+    /// Android pause: the native window is about to be destroyed.
+    fn suspend(&mut self) -> anyhow::Result<()> {
+        if !self.windowed.has_surface() {
+            return Ok(());
+        }
+        if let Some(output) = &self.audio_output {
+            output.set_paused(true);
+        }
+        self.input_collector
+            .handle_window_event(&WindowEvent::Focused(false));
+        self.windowed
+            .suspend_surface()
+            .context("native runtime could not release the window surface on suspend")
+    }
+
+    /// Android resume after a pause; a no-op on desktop, where the surface
+    /// never goes away.
+    fn resume_after_suspend(&mut self) -> anyhow::Result<()> {
+        if self.windowed.has_surface() {
+            return Ok(());
+        }
+        self.windowed
+            .resume_surface()
+            .context("native runtime could not rebuild the window surface on resume")?;
+        if let Some(output) = &self.audio_output {
+            output.set_paused(false);
+        }
+        self.windowed.request_redraw();
+        Ok(())
     }
 
     fn tick(

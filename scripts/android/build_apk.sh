@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Package one game crate as a debug-signed Android APK (ADR 0024).
+#
+#   scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --install --run
+#
+# The APK is a NativeActivity app with no Java code: the game's cdylib (built
+# with `--features native`) is loaded by the activity and `engine::run!`
+# provides `android_main`. Each `--assets DIR` is copied into the APK's
+# `assets/DIR`, so the game's workspace-relative asset paths resolve unchanged.
+#
+# Needs the Android SDK (platform jar, build-tools aapt2/zipalign/apksigner),
+# an NDK (see scripts/android/cargo.sh), `rustup target add <target>`, a JDK
+# runtime for apksigner/keytool, and `zip`.
+set -euo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/android/build_apk.sh -p CRATE [options]
+
+  -p, --package CRATE     game crate to package (required)
+  --assets DIR            workspace-relative asset directory to bundle (repeatable)
+  --target TRIPLE         Rust target (repeatable; default armv7-linux-androideabi)
+                          supported: armv7-linux-androideabi, aarch64-linux-android
+  --release               build with the release profile
+  --app-id ID             Android application id (default dev.retrogameengine.<crate>)
+  --label TEXT            launcher label (default: the crate name)
+  --orientation VALUE     activity screenOrientation (default sensorLandscape)
+  --out PATH              output APK (default target/android/<crate>.apk)
+  --install               adb install -r the APK
+  --run                   start the activity after installing (implies --install)
+USAGE
+}
+
+package=""
+assets=()
+targets=()
+profile="debug"
+app_id=""
+label=""
+orientation="sensorLandscape"
+out=""
+install=0
+run=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -p|--package) package="$2"; shift 2 ;;
+    --assets) assets+=("$2"); shift 2 ;;
+    --target) targets+=("$2"); shift 2 ;;
+    --release) profile="release"; shift ;;
+    --app-id) app_id="$2"; shift 2 ;;
+    --label) label="$2"; shift 2 ;;
+    --orientation) orientation="$2"; shift 2 ;;
+    --out) out="$2"; shift 2 ;;
+    --install) install=1; shift ;;
+    --run) install=1; run=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+if [[ -z "$package" ]]; then
+  usage >&2
+  exit 2
+fi
+if [[ ${#targets[@]} -eq 0 ]]; then
+  targets=("armv7-linux-androideabi")
+fi
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$repo_root"
+
+lib_name="${package//-/_}"
+app_id="${app_id:-dev.retrogameengine.${lib_name}}"
+label="${label:-$package}"
+out="${out:-target/android/${package}.apk}"
+
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+build_tools="$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)"
+platform_jar="$(find "$sdk/platforms" -mindepth 2 -maxdepth 2 -name android.jar 2>/dev/null | sort -V | tail -n 1 || true)"
+if [[ -z "$build_tools" || -z "$platform_jar" ]]; then
+  echo "Android SDK build-tools or platform not found under $sdk (set ANDROID_HOME)." >&2
+  exit 1
+fi
+target_sdk="$(basename "$(dirname "$platform_jar")")"
+target_sdk="${target_sdk#android-}"
+
+cargo_profile_args=()
+if [[ "$profile" == "release" ]]; then
+  cargo_profile_args=(--release)
+fi
+
+staging="target/android/${package}"
+rm -rf "$staging"
+mkdir -p "$staging/lib" "$staging/assets"
+
+for target in "${targets[@]}"; do
+  case "$target" in
+    armv7-linux-androideabi) abi="armeabi-v7a" ;;
+    aarch64-linux-android) abi="arm64-v8a" ;;
+    *) echo "unsupported Android target: $target" >&2; exit 2 ;;
+  esac
+  "$repo_root/scripts/android/cargo.sh" build --target "$target" -p "$package" \
+    --features native --lib "${cargo_profile_args[@]}"
+  mkdir -p "$staging/lib/$abi"
+  cp "target/$target/$profile/lib${lib_name}.so" "$staging/lib/$abi/"
+done
+
+for dir in "${assets[@]}"; do
+  dir="${dir%/}"
+  if [[ ! -d "$dir" || "$dir" == /* || "$dir" == *..* ]]; then
+    echo "--assets must name a workspace-relative directory: $dir" >&2
+    exit 2
+  fi
+  mkdir -p "$staging/assets/$(dirname "$dir")"
+  cp -R "$dir" "$staging/assets/$dir"
+done
+
+# hasCode=false: there is no Java code; NativeActivity loads lib<lib_name>.so.
+# configChanges keeps the activity (and the GL context) alive across rotation,
+# keyboard, and density changes; winit reports them as resize events instead.
+cat > "$staging/AndroidManifest.xml" <<MANIFEST
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="${app_id}"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="${target_sdk}" />
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <application
+        android:label="${label}"
+        android:hasCode="false"
+        android:extractNativeLibs="true"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="true"
+            android:screenOrientation="${orientation}"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">
+            <meta-data android:name="android.app.lib_name" android:value="${lib_name}" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+MANIFEST
+
+unsigned="$staging/unsigned.apk"
+aligned="$staging/aligned.apk"
+"$build_tools/aapt2" link -o "$unsigned" \
+  --manifest "$staging/AndroidManifest.xml" \
+  -I "$platform_jar" \
+  -A "$staging/assets"
+(cd "$staging" && zip -qr "$(basename "$unsigned")" lib)
+"$build_tools/zipalign" -p -f 4 "$unsigned" "$aligned"
+
+keystore="${ANDROID_DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+if [[ ! -f "$keystore" ]]; then
+  mkdir -p "$(dirname "$keystore")"
+  keytool -genkeypair -keystore "$keystore" -storepass android -keypass android \
+    -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" \
+    -keyalg RSA -keysize 2048 -validity 10000 >/dev/null
+fi
+mkdir -p "$(dirname "$out")"
+"$build_tools/apksigner" sign --ks "$keystore" --ks-pass pass:android \
+  --key-pass pass:android --ks-key-alias androiddebugkey --out "$out" "$aligned"
+echo "APK: $out"
+
+if [[ "$install" -eq 1 ]]; then
+  adb install -r "$out"
+fi
+if [[ "$run" -eq 1 ]]; then
+  adb shell am start -n "${app_id}/android.app.NativeActivity"
+  echo "Logs: adb logcat -s engine"
+fi

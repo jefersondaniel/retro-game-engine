@@ -165,7 +165,7 @@ these come next.
 ### User-Supplied Content Sources
 
 - Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-wasm/src/loader.rs`, `crates/engine-native/src/desktop/loader.rs`, `crates/engine-libretro/src/core.rs`
+- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-wasm/src/loader.rs`, `crates/engine-native/src/app/loader.rs`, `crates/engine-libretro/src/core.rs`
 - Deferred because: Assets come from one host-owned root: the working directory on native, the origin root on web, and the `.rge` marker's directory on libretro. Players cannot point a game at content they own, and the web build cannot read local files at all.
 - Revisit when: A game ships without its content (mods, user-owned data packs), or is deployed under a URL subpath.
 - Notes:
@@ -276,7 +276,7 @@ these come next.
 ### Software Mixer Resampling and Output Latency
 
 - Status: Open
-- Source: `crates/engine-audio/src/audio/mixer.rs`, `crates/engine-native/src/desktop/runtime.rs`
+- Source: `crates/engine-audio/src/audio/mixer.rs`, `crates/engine-native/src/app/runtime.rs`
 - Deferred because: The software mixer resamples with nearest-neighbor, which sounds harsh on low-rate sources (8–22 kHz). Native output uses a 1 s ring with no target fill level or drift control, so its latency is unknown.
 - Revisit when: Games use low-rate sound effects, or need tight audio/visual sync.
 - Notes:
@@ -305,7 +305,7 @@ these come next.
 ### Native Analog Stick Direction
 
 - Status: Open (v1)
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-native/src/desktop/input/controller.rs`, `crates/engine-core/src/host/controller.rs`
+- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-native/src/app/input/controller.rs`, `crates/engine-core/src/host/controller.rs`
 - Deferred because: Found by code review and not tested with a pad. gilrs reports stick Y as up-positive, the native host passes it through unchanged, and the shared mapper treats negative Y as up, so pushing the left stick up most likely reads as Down on desktop.
 - Revisit when: Before the first public release.
 - Notes: Negate `LeftStickY` in the native host and add a test. The D-pad and the web and libretro paths are unaffected.

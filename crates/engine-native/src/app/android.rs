@@ -1,0 +1,147 @@
+//! Android platform services for the shared native runtime (ADR 0024).
+//!
+//! `engine::run!` generates the `android_main` symbol that `NativeActivity`
+//! (through `android-activity`) calls on its own thread; it forwards here. This
+//! module keeps the `AndroidApp` for the life of the process and provides the
+//! three things that differ from desktop:
+//!
+//! - logging: stdout and stderr are piped into logcat (tag `engine`), so the
+//!   runtime's `eprintln!` reports and panic messages are visible through
+//!   `adb logcat -s engine`;
+//! - assets: game asset paths read from the APK `assets/` directory through
+//!   `AAssetManager`, with the same path rules as the desktop asset root;
+//! - storage: `FileStorage` lives in the app's private internal data directory.
+//!
+//! The event loop, GL context, audio (cpal on AAudio), and frame driver are the
+//! desktop ones.
+
+use std::ffi::CString;
+use std::io::Read as _;
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use engine_core::Game;
+use winit::platform::android::activity::AndroidApp;
+
+static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
+
+const LOG_TAG: &str = "engine";
+
+/// Run `G` inside the Android activity. Called by the `android_main` that
+/// `engine::run!` generates.
+///
+/// The process exits when the game stops (quit request, activity destroyed,
+/// or an error, which is logged first). winit allows one event loop per
+/// process and the `AndroidApp` belongs to one activity, so a later launch
+/// needs a fresh process rather than a second `android_main` in this one.
+/// Saved data is already flushed by then: the runtime's drop waits for it.
+pub fn run_android<G: Game>(app: AndroidApp) -> ! {
+    redirect_stdio_to_logcat();
+    let _ = ANDROID_APP.set(app);
+    let code = match super::runtime::run::<G>() {
+        Ok(()) => 0,
+        Err(error) => {
+            // Write directly: the stdio forwarding thread may not run again
+            // before the process exits.
+            log_line(&format!("android host stopped with an error: {error:#}"));
+            1
+        }
+    };
+    std::process::exit(code)
+}
+
+pub(super) fn android_app() -> &'static AndroidApp {
+    ANDROID_APP
+        .get()
+        .expect("android_main stores the AndroidApp before the runtime starts")
+}
+
+/// Read one asset from the APK. `path` has already passed the shared asset
+/// path rules (relative, forward slashes, no `..`).
+pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
+    let name = CString::new(path)
+        .map_err(|_| anyhow::anyhow!("asset path {path:?} contains a NUL byte"))?;
+    let mut asset = android_app().asset_manager().open(&name).ok_or_else(|| {
+        anyhow::anyhow!(
+            "failed to read Android asset {path:?}: not found in the APK assets/ directory. \
+                 Package the game's asset directories with scripts/android/build_apk.sh --assets."
+        )
+    })?;
+    let mut bytes = Vec::with_capacity(asset.length());
+    asset
+        .read_to_end(&mut bytes)
+        .map_err(|error| anyhow::anyhow!("failed to read Android asset {path:?}: {error}"))?;
+    Ok(bytes)
+}
+
+/// The app-private directory that `FileStorage` writes into.
+pub(super) fn user_data_root() -> Option<PathBuf> {
+    android_app().internal_data_path()
+}
+
+#[link(name = "log")]
+extern "C" {
+    fn __android_log_write(
+        prio: libc::c_int,
+        tag: *const libc::c_char,
+        text: *const libc::c_char,
+    ) -> libc::c_int;
+}
+
+const ANDROID_LOG_INFO: libc::c_int = 4;
+
+/// Route fds 1 and 2 through a pipe whose lines a background thread writes to
+/// logcat. Android discards process stdio otherwise. Failure is silent: there
+/// is nowhere else to report it.
+fn redirect_stdio_to_logcat() {
+    static REDIRECTED: OnceLock<()> = OnceLock::new();
+    REDIRECTED.get_or_init(|| {
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: plain POSIX calls on fds this process owns.
+        unsafe {
+            if libc::pipe(fds.as_mut_ptr()) != 0 {
+                return;
+            }
+            libc::dup2(fds[1], libc::STDOUT_FILENO);
+            libc::dup2(fds[1], libc::STDERR_FILENO);
+            libc::close(fds[1]);
+        }
+        let read_fd = fds[0];
+        let _ = std::thread::Builder::new()
+            .name("engine-logcat".to_owned())
+            .spawn(move || forward_lines_to_logcat(read_fd));
+    });
+}
+
+fn forward_lines_to_logcat(read_fd: libc::c_int) {
+    use std::io::BufRead as _;
+    use std::os::fd::FromRawFd as _;
+
+    // SAFETY: the pipe's read end is owned only by this thread.
+    let reader = std::io::BufReader::new(unsafe { std::fs::File::from_raw_fd(read_fd) });
+    let tag = CString::new(LOG_TAG).expect("static tag has no NUL");
+    for line in reader.split(b'\n') {
+        let Ok(mut line) = line else {
+            return;
+        };
+        line.retain(|byte| *byte != 0);
+        let Ok(text) = CString::new(line) else {
+            continue;
+        };
+        write_logcat(&tag, &text);
+    }
+}
+
+fn log_line(line: &str) {
+    let tag = CString::new(LOG_TAG).expect("static tag has no NUL");
+    if let Ok(text) = CString::new(line.replace('\0', "")) {
+        write_logcat(&tag, &text);
+    }
+}
+
+fn write_logcat(tag: &CString, text: &CString) {
+    // SAFETY: both pointers are valid NUL-terminated strings for the call.
+    unsafe {
+        __android_log_write(ANDROID_LOG_INFO, tag.as_ptr(), text.as_ptr());
+    }
+}
