@@ -13,6 +13,38 @@ log_dir="${NATIVE_DESKTOP_SMOKE_LOG_DIR:-/tmp/retro-game-engine-native-smoke-log
 report_path="${NATIVE_DESKTOP_SMOKE_REPORT:-$log_dir/native_desktop_smoke_report.tsv}"
 
 mkdir -p "$capture_dir" "$log_dir" || exit 1
+
+# Optional cross target, for example x86_64-pc-windows-msvc. Windows targets
+# built on another OS run every artifact under Wine, in a prefix under target/
+# so the user's ~/.wine stays untouched; MSVC builds there use cargo-xwin's
+# toolchain environment (clang-cl, lld-link, and the downloaded CRT and SDK).
+smoke_target="${NATIVE_DESKTOP_SMOKE_TARGET:-}"
+target_args=()
+runner=()
+if [[ -n "$smoke_target" ]]; then
+    target_args=(--target "$smoke_target")
+fi
+case "$smoke_target:$(uname -s)" in
+    *-pc-windows-*:MINGW*|*-pc-windows-*:MSYS*|*-pc-windows-*:CYGWIN*)
+        ;;
+    *-pc-windows-*)
+        if ! command -v wine >/dev/null 2>&1; then
+            echo "NATIVE_DESKTOP_SMOKE_TARGET=$smoke_target needs wine to run Windows artifacts." >&2
+            exit 1
+        fi
+        runner=(wine)
+        export WINEPREFIX="${WINEPREFIX:-$repo_root/target/wine-prefix}"
+        export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-mscoree,mshtml=}"
+        export WINEDEBUG="${WINEDEBUG:--all}"
+        if [[ "$smoke_target" == *-msvc ]]; then
+            if ! xwin_env="$(cargo xwin env --target "$smoke_target")"; then
+                echo "NATIVE_DESKTOP_SMOKE_TARGET=$smoke_target needs cargo-xwin (cargo install --locked cargo-xwin)." >&2
+                exit 1
+            fi
+            eval "$xwin_env"
+        fi
+        ;;
+esac
 printf 'surface\tstatus\tdetail\tlog\n' >"$report_path" || exit 1
 
 visual_prefix=()
@@ -164,12 +196,12 @@ run_native_example() {
     shift 3
     example_build_failed=0
     if ! build_artifact "$target" example "$log.build" \
-        "$cargo_bin" build -p engine-native --features smoke --example "$target" --message-format=json; then
+        "$cargo_bin" build ${target_args[@]+"${target_args[@]}"} -p engine-native --features smoke --example "$target" --message-format=json; then
         printf 'native smoke example build or artifact selection failed; see %s\n' "$log.build" >"$log"
         example_build_failed=1
         return 1
     fi
-    run_runtime_step "$name" "$log" "$@" "$built_artifact"
+    run_runtime_step "$name" "$log" "$@" ${runner[@]+"${runner[@]}"} "$built_artifact"
 }
 
 record_result() {
@@ -204,7 +236,7 @@ display_unavailable() {
         return 0
     fi
     grep -Eiq \
-        'Could not find wayland compositor|Failed to initialize any backend|no available video device|could not connect to display|XOpenDisplay' \
+        'Could not find wayland compositor|Failed to initialize any backend|no available video device|could not connect to display|XOpenDisplay|nodrv_CreateWindow' \
         "$log"
 }
 
@@ -260,7 +292,7 @@ while IFS= read -r package; do
     run_build_step \
         "native launcher check: $package" \
         "$example_log" \
-        "$cargo_bin" check -p "$package" --features native
+        "$cargo_bin" check ${target_args[@]+"${target_args[@]}"} -p "$package" --features native
     example_status=$?
     if (( example_status == 0 )); then
         record_result "example:$package" "checked" "native feature launcher compiles" "$example_log"
@@ -279,14 +311,14 @@ fi
 test_build_log="$log_dir/native_test_build.log"
 test_artifact=""
 if build_artifact engine_native lib "$test_build_log" \
-    "$cargo_bin" test -p engine-native --features smoke --lib --no-run --message-format=json; then
+    "$cargo_bin" test ${target_args[@]+"${target_args[@]}"} -p engine-native --features smoke --lib --no-run --message-format=json; then
     test_artifact="$built_artifact"
 fi
 
 audio_test_build_log="$log_dir/shared_audio_test_build.log"
 audio_test_artifact=""
 if artifact_package=engine-audio build_artifact engine_audio lib "$audio_test_build_log" \
-    "$cargo_bin" test -p engine-audio --lib --no-run --message-format=json; then
+    "$cargo_bin" test ${target_args[@]+"${target_args[@]}"} -p engine-audio --lib --no-run --message-format=json; then
     audio_test_artifact="$built_artifact"
 fi
 
@@ -309,7 +341,7 @@ run_native_test_filter() {
     run_runtime_step \
         "$surface" \
         "$log" \
-        "$artifact" "$filter"
+        ${runner[@]+"${runner[@]}"} "$artifact" "$filter"
     local test_status=$?
     if (( test_status == 0 )) && grep -Eq "test result: ok\. [1-9][0-9]* passed" "$log"; then
         record_result "$surface" "checked" "$detail" "$log"
