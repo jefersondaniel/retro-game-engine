@@ -35,6 +35,7 @@ winit.workspace = true
 gilrs = "0.11.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
+jni-sys = "0.3"
 libc = "0.2"
 ndk = "0.9"
 winit = { workspace = true, features = ["android-native-activity"] }

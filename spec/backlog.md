@@ -410,6 +410,7 @@ these come next.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
   - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.
+  - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; a `SetFullscreen` host effect (see Window and Display Host Effects) would cover both.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
   - Evidence: no CI device or emulator run yet; CI only compiles the Android targets. When testing by hand, launch with the screen on: the test device's system force-stopped apps (`am_kill ... stop`) started while it was turning the screen off.
 

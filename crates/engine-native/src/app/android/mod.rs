@@ -3,14 +3,16 @@
 //! `engine::run!` generates the `android_main` symbol that `NativeActivity`
 //! (through `android-activity`) calls on its own thread; it forwards here. This
 //! module keeps the `AndroidApp` for the life of the process and provides the
-//! three things that differ from desktop:
+//! things that differ from desktop:
 //!
 //! - logging: stdout and stderr are piped into logcat (tag `engine`), so the
 //!   runtime's `eprintln!` reports and panic messages are visible through
 //!   `adb logcat -s engine`;
 //! - assets: game asset paths read from the APK `assets/` directory through
 //!   `AAssetManager`, with the same path rules as the desktop asset root;
-//! - storage: `FileStorage` lives in the app's private internal data directory.
+//! - storage: `FileStorage` lives in the app's private internal data directory;
+//! - full screen: sticky immersive mode hides the status and navigation bars
+//!   (`immersive.rs`).
 //!
 //! The event loop, GL context, audio (cpal on AAudio), and frame driver are the
 //! desktop ones.
@@ -22,6 +24,8 @@ use std::sync::OnceLock;
 
 use engine_core::Game;
 use winit::platform::android::activity::AndroidApp;
+
+mod immersive;
 
 static ANDROID_APP: OnceLock<AndroidApp> = OnceLock::new();
 
@@ -72,6 +76,12 @@ pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
         .read_to_end(&mut bytes)
         .map_err(|error| anyhow::anyhow!("failed to read Android asset {path:?}: {error}"))?;
     Ok(bytes)
+}
+
+/// Hide the system bars. Call again on resume and on focus gain: Android
+/// shows them again whenever the window loses focus.
+pub(super) fn request_immersive_mode() {
+    immersive::request(android_app());
 }
 
 /// The app-private directory that `FileStorage` writes into.

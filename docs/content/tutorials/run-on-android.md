@@ -37,8 +37,9 @@ CARGO_BUILD_JOBS=2 scripts/android/build_apk.sh -p bouncing-sprite --assets exam
 
 The script builds the game library with the `native` feature, writes an app
 manifest, copies `examples/assets` into the APK, signs it with your debug key,
-installs it, and starts it. Hold a finger on the screen and the flag follows
-it. Press Home and reopen the app: it resumes where it was.
+installs it, and starts it full screen, with the status and navigation bars
+hidden. Hold a finger on the screen and the flag follows it. Press Home and
+reopen the app: it resumes where it was, still full screen.
 
 The default target is 32-bit ARM, which every phone can run. Add
 `--target aarch64-linux-android` (the flag can repeat) to include a 64-bit

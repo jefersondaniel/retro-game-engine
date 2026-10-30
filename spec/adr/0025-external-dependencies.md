@@ -8,9 +8,10 @@
 
 The Android app host ([ADR 0024](0024-android-app-host.md)) reuses the
 desktop runtime's crates, but needs the activity glue that winit already
-wraps, APK asset reads and the app data path from the NDK, and a logcat sink
-for process stdio. `ndk` and `libc` are already in the dependency graph
-through winit and cpal.
+wraps, APK asset reads and the app data path from the NDK, a logcat sink
+for process stdio, and a few JNI calls to hide the system bars. `ndk`,
+`libc`, and `jni-sys` are already in the dependency graph through winit and
+cpal.
 
 ## Decision
 
@@ -26,7 +27,8 @@ Current set, by crate:
   `raw-window-handle`, `cpal`, `ringbuf`.
 - `engine-native`, desktop only: `gilrs` (no Android backend).
 - `engine-native`, Android only: winit's `android-native-activity` feature,
-  `ndk` 0.9 (asset manager), `libc` (stdio-to-logcat pipe). Logcat itself is
+  `ndk` 0.9 (asset manager), `libc` (stdio-to-logcat pipe), `jni-sys` 0.3
+  (raw JNI for immersive full screen; already used by `ndk`). Logcat itself is
   the NDK's `liblog`, linked directly.
 - `engine-wasm`: `wasm-bindgen`, `wasm-bindgen-futures`, `js-sys`, `web-sys`.
 - `engine-libretro`: `libretro-core` 1.0 from crates.io.

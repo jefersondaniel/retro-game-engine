@@ -173,6 +173,9 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         if matches!(event, WindowEvent::Focused(false)) {
             state.frame_driver.reset_next_dt();
         }
+        if matches!(event, WindowEvent::Focused(true)) {
+            request_full_screen();
+        }
         match event {
             WindowEvent::CloseRequested => {
                 state.stopped = true;
@@ -206,6 +209,14 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
             }
         }
     }
+}
+
+/// Android: hide the status and navigation bars (sticky immersive mode). The
+/// window then grows, and winit reports the new size as a resize. Desktop
+/// windows keep their decorations.
+fn request_full_screen() {
+    #[cfg(target_os = "android")]
+    super::android::request_immersive_mode();
 }
 
 fn should_resize_surface_for_window_event(event: &WindowEvent) -> bool {
@@ -325,6 +336,7 @@ impl<G: Game> NativeRuntime<G> {
         // Schedule the first frame immediately; some desktop compositors do not
         // deliver an initial redraw without an explicit request after startup.
         windowed.request_redraw();
+        request_full_screen();
 
         Ok(Self {
             adapter,
@@ -385,6 +397,7 @@ impl<G: Game> NativeRuntime<G> {
         if let Some(output) = &self.audio_output {
             output.set_paused(false);
         }
+        request_full_screen();
         self.windowed.request_redraw();
         Ok(())
     }

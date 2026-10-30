@@ -582,6 +582,7 @@ dependencies = [
  "glow",
  "glutin",
  "glutin-winit",
+ "jni-sys 0.3.1",
  "libc",
  "mesh-basics",
  "ndk",
