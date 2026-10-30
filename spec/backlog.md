@@ -14,6 +14,8 @@ these come next.
 - When an entry is finished, move it to **Closed** as one line citing the PR or
   commit.
 - `Open (v1)` marks work planned before the first public launch.
+- `Open (high priority)` marks work to pick up ahead of other open entries,
+  such as a spike whose outcome decides an ADR. The roadmap orders it.
 - This file does not override `principles.md` or the ADRs. If an entry
   conflicts with them, fix the entry.
 
@@ -22,7 +24,7 @@ these come next.
 ```markdown
 ### Short Deferred Item
 
-- Status: Open | Open (v1) | In progress (PR #N)
+- Status: Open | Open (v1) | Open (high priority) | In progress (PR #N)
 - Source: ADR NNNN, PR #N, or an archived plan
 - Deferred because: One sentence explaining why it was deferred.
 - Revisit when: Concrete trigger that should bring it back into scope.
@@ -31,20 +33,77 @@ these come next.
 
 ## Rendering and GPU
 
+### Palette Variant Memory Footprint (Spike)
+
+- Status: Open (high priority)
+- Source: [ADR 0012](adr/0012-indexed-images-cpu-palettes.md), [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), engine requirements review (2026-10-29)
+- Deferred because: Every `PaletteVariant` is a full RGBA8 conversion, held as a GPU texture and also as a CPU mirror kept for reset rebuilds, so each palette costs 8 bytes per source pixel; nobody has measured whether that holds up for large indexed sprite sets.
+- Revisit when: Now, as an investigation spike, before games ship large indexed sprite sets with several palettes each.
+- Notes:
+  - Estimate from a real 281-sprite indexed set: 0.9 MiB compressed, 22 Mpx (21 MiB of indices), about 85 MiB of RGBA per palette on each of the CPU and GPU. Two such sets with one palette each reach about 340 MiB before backgrounds.
+  - Measure resident CPU and GPU bytes, conversion time, and upload pacing on all three hosts with a generated fixture of that size.
+  - Compare, in order:
+    1. Rebuild variants from indices and palette after a reset instead of keeping the RGBA mirror.
+    2. An optional 16-bit RGB5_A1 upload format (core in GLES2/WebGL1).
+    3. LRU eviction of variants not drawn recently.
+    4. Only if those fall short: an optional GPU palette lookup (an 8-bit index texture plus a 256×1 palette texture). This changes the "CPU-only conversion" principle and needs an ADR superseding 0012.
+  - Also check whether variants can share atlases (see Advanced 2D Renderer Features).
+  - Deliver the measurements and a recommended ADR.
+
+### Weighted Blending Over Transparent Texels
+
+- Status: Open (v1)
+- Source: [ADR 0009](adr/0009-retained-mode-renderer.md), `crates/engine-gl/src/state.rs` (`weighted`), guide §3.6
+- Deferred because: Found by code review and not yet reproduced. `AlphaSrcDst` and `AddSrcDst` scale the destination by the constant `dst` weight for every fragment of the quad, including fully transparent texels, so a masked sprite darkens its whole bounding rectangle.
+- Revisit when: Before the first public release, or earlier if a game draws masked sprites with weighted blends (shadows, reflections, translucent effects).
+- Notes:
+  - Shader-free fix: premultiply after the color transform in the fixed shader, and lower every mode to `ONE, ONE_MINUS_SRC_ALPHA` with source scale `(src, 1 - dst)`.
+  - This also stops `Add1`, and `AddSrcDst` with a color `add`, from lighting transparent texels.
+  - It changes documented blend semantics: amend ADR 0009 and update the guide, docs, and `blend-clip`.
+  - Add a pixel test over a masked sprite.
+
+### Color Transform Order and Grayscale Weights
+
+- Status: Open
+- Source: [ADR 0009](adr/0009-retained-mode-renderer.md), `crates/engine-gl/src/shader.rs`, `crates/engine-core/src/renderer/color.rs`
+- Deferred because: The fixed shader runs desaturate, multiply, add, then invert, with Rec.601 luma, so per-draw color effects defined with invert before the multiply, or with other grayscale weights, cannot be expressed exactly.
+- Revisit when: A game drives palette-style color effects (flashes, tints, inversion, fades) through `ColorTransform` instead of re-converting palettes every frame.
+- Notes:
+  - Candidates: invert ahead of the multiply (check existing users), luma weights as a parameter, documenting that `color_mod` and `add` are signed and unclamped, and a constructor for the add/multiply/invert form.
+  - The vertex layout can stay at 13 floats. Keep the CPU mirror in `renderer/color.rs` in sync.
+  - Per-draw effects cost no texture uploads, which keeps ADR 0012's per-frame palette animation unnecessary.
+  - Decide together with Weighted Blending Over Transparent Texels, in the same ADR 0009 amendment.
+
+### Per-Item Affine Transforms
+
+- Status: Open
+- Source: [ADR 0009](adr/0009-retained-mode-renderer.md)
+- Deferred because: Sprites and meshes take position, scale, rotation, origin, and flips; shear or a general affine is only available per layer.
+- Revisit when: A game needs sheared shadows, skewed backgrounds, or a scale and flip applied in two stages, without a layer or a hand-built 4-vertex mesh per item.
+- Notes: An optional `Transform2D` or skew on `SpriteInit`/`SpriteMutation` and on meshes, applied after the origin and before the position. This only changes extraction.
+
+### Texture Prewarm and Renderer Capability Queries
+
+- Status: Open
+- Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), `crates/engine-core/src/renderer/install.rs`
+- Deferred because: Textures upload on first draw, and a draw whose upload does not fit the per-frame budget is skipped for that frame. Games also cannot query the maximum texture size, which is only checked when a resource is created.
+- Revisit when: A game cannot tolerate a sprite missing on the first frame it appears (for example an action frame mid-gameplay), or ships images larger than 2048 px on a side.
+- Notes: `Renderer::prewarm(&[SpriteSource])`, paced by the same host-owned budget during loading screens, plus `max_texture_size()` so games can split large images. The budget stays host-owned, which fits ADR 0020.
+
 ### Geometry Upload Budgeting and Prompt Texture Deletion
 
 - Status: Open
 - Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plans [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md), [`0016`](archive/plans/0016-image-readiness-install-semantics.md)
 - Deferred because: ADR 0020 paces texture uploads (including reset rebuilds) with a per-frame budget, but every frame still uploads the full `BatchFrame` geometry span, and unloaded textures are deleted only after the residency grace window.
 - Revisit when: Geometry-heavy scenes show upload cost, or games unload many large textures and need GPU memory back immediately.
-- Notes: Candidates are uploading only the drawable part of the geometry, chunked/ring/fence buffer policies, map-buffer/orphaning choices, and a renderer-to-host seam for deleting textures right after unload. A game-configurable texture budget would need an ADR. Keep backend handles out of `Assets` and loader outputs.
+- Notes: Candidates are uploading only the drawable part of the geometry, chunked/ring/fence buffer policies, map-buffer/orphaning choices, and a renderer-to-host seam for deleting textures right after unload. A game-configurable texture budget would need an ADR. Resident-byte stats in `RenderStats` would help games decide what to unload. Keep backend handles out of `Assets` and loader outputs.
 
 ### Retained Mesh Extraction Allocation
 
 - Status: Open
 - Source: plan [`0027.01`](archive/plans/0027.01-core-extraction-scratch-seam.md)
 - Deferred because: Primitive scratch makes warmed sprite/text extraction allocation-free, but each extracted `RenderMesh` still allocates owned vertex and index vectors.
-- Revisit when: Mesh-heavy scenes show frame-time or allocation pressure, or primitive storage is redesigned.
+- Revisit when: Mesh-heavy scenes show frame-time or allocation pressure, games rebuild meshes whenever the camera moves (perspective floor strips, tiled backgrounds), or primitive storage is redesigned.
 - Notes: Keep this separate from `engine-gl` batch scratch.
 
 ### Advanced 2D Renderer Features
@@ -52,7 +111,16 @@ these come next.
 - Status: Open
 - Source: [ADR 0009](adr/0009-retained-mode-renderer.md), [ADR 0010](adr/0010-gl-family-baseline.md)
 - Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, and color transforms; other primitives were not needed yet.
-- Revisit when: A game or helper needs runtime atlas packing, dirty-rect glyph uploads, reordering non-contiguous state, texture arrays, materials or custom shaders, render targets, untextured geometry, GPU palette lookup, or full color matrices.
+- Revisit when: A game or helper needs any of these:
+  - runtime atlas packing, or atlases over palette variants (one texture per indexed sprite means about one draw call per sprite);
+  - dirty-rect glyph uploads;
+  - reordering non-contiguous state;
+  - texture arrays, materials, or custom shaders;
+  - render targets, including a logical-resolution offscreen presentation mode so every host rasterizes identical pixels (needs an ADR under 0011);
+  - untextured geometry or a solid-color source;
+  - linear filtering on sprites;
+  - GPU palette lookup (see the Palette Variant Memory Footprint spike);
+  - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0010](adr/0010-gl-family-baseline.md)).
 
 ## Text
@@ -65,12 +133,23 @@ these come next.
 - Revisit when: A game needs shaping (HarfBuzz-class), fallback fonts, locale-aware wrapping, rich text, UI widgets, subpixel/LCD antialiasing, MSDF text, or tuning of the scale-bin cache from real examples.
 - Notes: Reuse the shared render-quad seam. The Kenney TTF fixtures have no non-zero kerning pair, so stronger kerning tests need a new committed fixture.
 
+### Text Measurement and Non-Uniform Text Scale
+
+- Status: Open
+- Source: [ADR 0013](adr/0013-text-rendering.md), `crates/engine-core/src/text/`
+- Deferred because: Text has no measurement API, and its size is a uniform integer pixel size, so games cannot size boxes around text or draw bitmap text at fractional or unequal x/y scales without a layer per string.
+- Revisit when: Menus or HUDs size elements from their text, or content authored at one resolution is scaled to another.
+- Notes:
+  - `measure_text(font, size, &str) -> Vec2` following the same layout rules as `Text`.
+  - A per-item `scale(Vec2)` applied after layout.
+  - Smaller items: a face index for TrueType collections (`.ttc`), and per-`Text` palette selection for indexed bitmap font pages (today each palette needs its own `Font`).
+
 ### Broad Bitmap Font Format Coverage
 
 - Status: Open
 - Source: [ADR 0013](adr/0013-text-rendering.md), plan [`0017.03`](archive/plans/0017.03-bitmap-font-mugen-example.md)
-- Deferred because: The example parses only legacy M.U.G.E.N FNT v1 and the 8-bit RLE PCX shape its fixture needs.
-- Revisit when: A game or helper needs BMFont/AngelCode, alpha-mask bitmap text, other PCX variants, or a public font-format helper crate. M.U.G.E.N-specific formats (such as SFF-backed FNT v2) are out of scope; the engine is general-purpose.
+- Deferred because: The example parses only one legacy FNT v1 bitmap font layout and the 8-bit RLE PCX shape its fixture needs.
+- Revisit when: A game or helper needs BMFont/AngelCode, alpha-mask bitmap text, other PCX variants, or a public font-format helper crate. Formats tied to one game's content ecosystem (such as fonts stored inside a sprite archive) are out of scope; the engine is general-purpose.
 - Notes: Parsers stay in helpers. Convert every format to `BitmapFontData` before creating a `Font`.
 
 ## Assets and Loading
@@ -80,8 +159,44 @@ these come next.
 - Status: Open
 - Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md)
 - Deferred because: Virtual paths cover the asset root and parent-relative dependencies only.
-- Revisit when: A game or helper needs multiple asset sources, subasset labels, hot reload, asset processors or meta files, or remote/VFS source routing.
-- Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access.
+- Revisit when: A game or helper needs subasset labels, hot reload, asset processors or meta files, or remote source routing.
+- Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access. Multiple and user-supplied sources, path case policy, and metadata queries are tracked in their own entries below.
+
+### User-Supplied Content Sources
+
+- Status: Open
+- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-wasm/src/loader.rs`, `crates/engine-native/src/desktop/loader.rs`, `crates/engine-libretro/src/core.rs`
+- Deferred because: Assets come from one host-owned root: the working directory on native, the origin root on web, and the `.rge` marker's directory on libretro. Players cannot point a game at content they own, and the web build cannot read local files at all.
+- Revisit when: A game ships without its content (mods, user-owned data packs), or is deployed under a URL subpath.
+- Notes:
+  - Mountable, host-owned sources: origin, directory, archive, and a user store.
+  - Web: directory picker, drag-and-drop, or a zip, copied into OPFS or IndexedDB with an index. This is separate from `ctx.storage`, which has a 16 MiB cap.
+  - Native: a content-root override (CLI or environment).
+  - Wasm: a base-URL option for subpath deployments.
+  - Libretro: game-declared content extensions.
+  - Archives as a source add a dependency (ADR 0023).
+  - Loaders still never touch files. Needs an ADR extending 0008.
+
+### Asset Path Resolution and Metadata Queries
+
+- Status: Open
+- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-core/src/loading/path.rs`
+- Deferred because: Paths are exact-case and reject `..` and `\`. The only way to learn whether a file exists is to load it and wait for the failure, which is a 404 on web. Every read is a whole file.
+- Revisit when: A game loads content authored on case-insensitive filesystems, resolves files through search lists, or needs a small part of many large files (for example previews from a large roster of packed files).
+- Notes:
+  - Opt-in case-insensitive, component-wise resolution with an ambiguity error, and case-folded dedup keys.
+  - `..` allowed while it stays inside the root.
+  - Async `probe(path)` and `list(dir)`, answered from the source or its index.
+  - Ranged reads: `Range` requests on web, seek on native and libretro.
+  - Decide in one ADR together with User-Supplied Content Sources.
+
+### Libretro Synchronous Load Pump
+
+- Status: Open
+- Source: [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-libretro/src/loader.rs`
+- Deferred because: Libretro reads and decodes up to 8 requests per `retro_run` on the core thread with no time budget, so one large asset stalls video and audio for that frame.
+- Revisit when: Libretro games load large assets after startup, for example between levels or matches.
+- Notes: Time-budget the pump like the wasm decode queue, or move file reads and built-in decodes to engine threads; libretro already has OS threads (ADR 0022). Custom loaders on web are tracked in Wasm Off-Main-Thread Decoding.
 
 ### Full Default Loader Coverage
 
@@ -115,22 +230,66 @@ these come next.
 - Source: [ADR 0014](adr/0014-direct-call-audio.md)
 - Deferred because: A `PlaybackHandle` cannot report that a non-looping sound finished, so games cannot sequence music or reuse voice slots without guessing durations.
 - Revisit when: Before the first public release.
-- Notes: Stay within the direct-call model (no event queue): for example a queryable playback state that becomes finished on every backend, including streamed wasm media. Previously listed under Audio Playback API Extensions.
+- Notes: Stay within the direct-call model (no event queue): for example a queryable playback state that becomes finished on every backend, including streamed wasm media. The core already learns of completion from backend `Finished` events. It is also needed for priority sound channels (do not interrupt a sound that is still playing) and for voice caps enforced by games. Previously listed under Audio Playback API Extensions.
 
 ### Audio Playback API Extensions
 
 - Status: Open
 - Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
 - Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on all three hosts; richer control was not needed yet.
-- Revisit when: A game needs initial-paused playback, seeking or position queries, fades or crossfades, completion callbacks (completion state is its own v1 entry), loop tags or cue points embedded in assets, streamed URL sources, more streaming codecs, loop regions on streamed wasm music, or `PlayParams` parity such as pan on every backend.
-- Notes: Stay within the direct-call model. There is no event queue.
+- Revisit when: A game needs any of these:
+  - initial-paused playback, seeking, or position queries;
+  - fades or crossfades;
+  - completion callbacks (completion state is its own v1 entry);
+  - loop tags or cue points embedded in assets;
+  - streamed URL sources;
+  - group gain buses or a stop-all;
+  - game-supplied streamed PCM sources (software synths, tracker playback, custom codecs).
+- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. Pan parity and streamed loop regions have their own entries.
+
+### Pan on Wasm
+
+- Status: Open (v1)
+- Source: [ADR 0014](adr/0014-direct-call-audio.md), `crates/engine-wasm/src/audio/`
+- Deferred because: The web backend ignores `PlayParams::pan`. There is no panner node, so positional sound works only on native and libretro.
+- Revisit when: Before the first public release.
+- Notes:
+  - Use a per-voice splitter, two gains, and a merger implementing the software mixer's `stereo_gains` balance law. Do not use `StereoPannerNode`: it is equal-power and would diverge from the other hosts.
+  - Apply live updates through `set_params`.
+  - Add a host-conformance case.
+
+### Streamed Music: OGG and Loop Regions
+
+- Status: Open (v1)
+- Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md), `crates/engine-audio/src/audio/decoder.rs`, `crates/engine-audio/src/audio/stream.rs`
+- Deferred because:
+  - The software mixer streams only MP3, so OGG longer than 30 s fails on native and libretro, even though ADR 0015 says OGG streams there.
+  - Streamed playback ignores `loop_region` on every host: wasm logs it, and the software path drops it silently.
+  - Loop regions are `f32` seconds with an explicit end.
+- Revisit when: Before the first public release, since the ADR and the code disagree. Earlier if a game ships long OGG music, or music with an intro followed by a loop section.
+- Notes:
+  - Stream OGG via `lewton` through the MP3 worker transport.
+  - Add sample-frame loop constructors with an open end (end of file), and seek or decode forward on wrap in the stream worker.
+  - Wasm media elements can only wrap best-effort from `currentTime`; sample-exact wrapping needs an AudioWorklet stream.
+  - Amend ADR 0014's streamed-loop consequence. Until then, warn on the software path.
+
+### Software Mixer Resampling and Output Latency
+
+- Status: Open
+- Source: `crates/engine-audio/src/audio/mixer.rs`, `crates/engine-native/src/desktop/runtime.rs`
+- Deferred because: The software mixer resamples with nearest-neighbor, which sounds harsh on low-rate sources (8–22 kHz). Native output uses a 1 s ring with no target fill level or drift control, so its latency is unknown.
+- Revisit when: Games use low-rate sound effects, or need tight audio/visual sync.
+- Notes:
+  - Linear interpolation in `Playback::mix_into` and in the streamed consumer: one extra read and lerp per sample, with no allocation.
+  - Keep the native ring near 2–3 frames, trim or pad to absorb drift, and report the fill level in diagnostics.
+  - Measure latency per host on a device with an audio sink.
 
 ### Wasm Audio Unlock Contract
 
 - Status: Open
 - Source: [ADR 0014](adr/0014-direct-call-audio.md), plan [`0026.01`](archive/plans/0026.01-wasm-runtime-diagnostics-lifecycle.md)
 - Deferred because: Playback requested before the browser's audio unlock is dropped with a console diagnostic; games cannot observe unlock state.
-- Revisit when: A game needs queued pre-unlock playback or a game-visible unlock state or callback.
+- Revisit when: A game needs queued pre-unlock playback or a game-visible unlock state or callback, for example looping music started on its first screen, before any user gesture.
 - Notes: This is a host contract question, not a game UI mandate. Games decide how to prompt the player.
 
 ### Browser Audio Automation Coverage
@@ -142,6 +301,38 @@ these come next.
 - Notes: Exercise concurrent `decodeAudioData` limits, pending encoded bytes, media element and Blob URL caps, per-frame install polling, cleanup of rejected buffers, and codec error reporting under `wasm-bindgen-test` or an equivalent runner.
 
 ## Input
+
+### Native Analog Stick Direction
+
+- Status: Open (v1)
+- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-native/src/desktop/input/controller.rs`, `crates/engine-core/src/host/controller.rs`
+- Deferred because: Found by code review and not tested with a pad. gilrs reports stick Y as up-positive, the native host passes it through unchanged, and the shared mapper treats negative Y as up, so pushing the left stick up most likely reads as Down on desktop.
+- Revisit when: Before the first public release.
+- Notes: Negate `LeftStickY` in the native host and add a test. The D-pad and the web and libretro paths are unaffected.
+
+### Full Physical Keyboard Vocabulary
+
+- Status: Open
+- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-core/src/input/config.rs`
+- Deferred because: `KeyboardKey` has 45 keys: letters, digits, arrows, Enter, Escape, Space, and Shift. It lacks punctuation, function keys, Ctrl/Alt/Meta, Tab, editing and navigation keys, Pause, ScrollLock, and the numpad.
+- Revisit when: A game's default layout or debug keys use any of these, for example when two players share one keyboard.
+- Notes:
+  - Extend to the W3C `KeyboardEvent.code` physical set, mapped on winit and the DOM.
+  - Replace the wasm `u64` key mask with a bitset.
+  - On web, document which keys the engine consumes. Browser shortcuts such as Ctrl+T and Ctrl+1..8 cannot be intercepted.
+
+### Ordered Input Events Within a Frame
+
+- Status: Open
+- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-core/src/input/snapshot.rs`
+- Deferred because: Input is sampled as levels once per `frame`, so a press and release between two samples is lost, and the order of transitions within one frame is unknown.
+- Revisit when: A game runs its own fixed tick at a rate other than the display's, or recognizes timed button sequences (combos, charge inputs, simultaneous presses).
+- Notes:
+  - A bounded, allocation-free list of control and raw transitions since the previous frame, with sequence numbers and host timestamps. Level snapshots stay.
+  - Native: winit and gilrs events; gilrs events are drained and discarded today.
+  - Web: DOM events with `timeStamp`.
+  - Libretro: synthesized from polling.
+  - This reports what the host saw and adds no framework tick, so it does not touch Fixed-Tick Input Buffering, Replay, and Netplay Semantics.
 
 ### Text Input and IME
 
@@ -165,7 +356,22 @@ these come next.
 - Source: [ADR 0016](adr/0016-portable-input.md)
 - Deferred because: Bindings are static game-declared keyboard defaults, and controllers use the fixed shared mapping.
 - Revisit when: A game or editor needs user-configurable controls, game-declared gamepad bindings, persisted controller profiles, or localized button labels.
-- Notes: Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral. User bindings are saved through `ctx.storage` ([ADR 0021](adr/0021-persistent-game-storage.md)), not a separate mechanism; their stored format needs an ADR.
+- Notes:
+  - Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral.
+  - User bindings are saved through `ctx.storage` ([ADR 0021](adr/0021-persistent-game-storage.md)), not a separate mechanism; their stored format needs an ADR.
+  - Bindings become owned runtime data, which supersedes ADR 0016's static `&'static` tables.
+  - "Press a key or button" capture needs raw device snapshots: every key, plus per-slot physical buttons and axes, connection state, and a stable id and name.
+  - Also needed: controller-to-player assignment and hot-plug events.
+  - Libretro frontends do their own remapping, so expose an input capability flag that lets games hide their key-configuration screens there.
+  - Decide whether rebinding is engine-owned or games map raw devices themselves. Doing both doubles the API surface.
+
+### Libretro System Buttons
+
+- Status: Open
+- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-libretro/src/input.rs`
+- Deferred because: Libretro always passes an empty `SystemInputSnapshot`, so `SystemButton::Menu` and `Back` never fire there, and games have no keyboard to fall back on.
+- Revisit when: A libretro game needs pause or back navigation.
+- Notes: Map them from the RetroPad (for example Start, Select+Start, or L3/R3) and name the mapping in the input descriptors.
 
 ### Haptics and Libretro Keyboard Input
 
@@ -217,7 +423,59 @@ these come next.
 - Revisit when: Browser automation needs structured assertions, or a product needs host diagnostic callbacks or a visible shell status.
 - Notes: Games show their own errors and can emit `HostEffect::ReportError`. The engine does not prescribe game screens.
 
+### Frame Pacing, Time, and Focus for Games
+
+- Status: Open
+- Source: [`principles.md`](principles.md) (non-goals), [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-core/src/game.rs`, host runtimes
+- Deferred because:
+  - `FrameContext` gives only `dt`, and each host derives it differently: native caps it at 250 ms, wasm does not cap it, and libretro uses a constant 1/60 s.
+  - Games get no pacing mode, no monotonic or wall clock (`Instant` and `SystemTime` panic on `wasm32-unknown-unknown`), and no focus state.
+- Revisit when: A game runs a fixed-step simulation, seeds randomness from time, measures its own frame cost, or pauses when the window loses focus.
+- Notes:
+  - Report, do not schedule. That keeps the "no framework-owned fixed tick" non-goal.
+  - Add: a pacing mode (`Fixed { hz }` on libretro, `Variable` elsewhere), monotonic elapsed time, a wall-clock or entropy seed, and a focus or visibility flag.
+  - Also: one shared dt cap applied on wasm too, and a native frame limiter for when the swap interval cannot be set (the `Poll` loop spins today).
+  - Later: a configurable libretro frame rate via `SET_SYSTEM_AV_INFO`.
+  - This is a public API shape, so it needs an ADR.
+
+### Leveled Host Logging
+
+- Status: Open
+- Source: [ADR 0004](adr/0004-error-handling.md), `crates/engine-core/src/effects.rs`
+- Deferred because: `HostEffect::ReportError` is the only portable output, libretro shows every report on screen, and `eprintln!` from game code is lost on web.
+- Revisit when: Games need to log content warnings or diagnostics on every host.
+- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0023 update. Route it to stderr, the browser console, and the libretro logger, never the frontend OSD.
+
+### Window and Display Host Effects
+
+- Status: Open
+- Source: [ADR 0002](adr/0002-three-hosts-one-game.md), `crates/engine-core/src/effects.rs`
+- Deferred because: Host effects cover quit, output size, title, error reports, and graphics reset. There is no control over fullscreen, cursor, vsync, icon, or resizing, and native vsync is fixed at 1.
+- Revisit when: A game offers display options in its settings.
+- Notes:
+  - `SetFullscreen` (on web, deferred to the next user gesture) and `SetCursorVisible`.
+  - Native only: `SetVsync`, window icon, resizable flag. Libretro ignores all of them.
+  - Related small queries: launch options (argv, URL query, `.rge` marker contents) and preferred locale.
+
+### Frame Capture and File Export
+
+- Status: Open
+- Source: `crates/engine-glow/src/capture.rs`
+- Deferred because: Framebuffer readback exists only for diagnostics and smoke tests, and games cannot hand a file to the user.
+- Revisit when: A game offers screenshots or exports user data.
+- Notes:
+  - `HostEffect::CaptureFrame`, with the RGBA delivered on a later frame.
+  - `ExportFile { name, bytes }`: user directory on native, Blob download on web, save directory on libretro.
+
 ## Helpers and Documentation
+
+### Stale Indexed-Image Calls in the Guide
+
+- Status: Open
+- Source: `spec/references/game-engine-guide.md` (around line 448 and Appendix A)
+- Deferred because: Found during review. The guide's indexed-image examples still use `get_or_create_palette_variant` and `create_indexed_image(indices, w, h)`. The current API is `palette_variant(...)` and `create_indexed_image(IndexedImageData)`.
+- Revisit when: The guide is next edited, or when the palette variant spike changes the API anyway.
+- Notes: Fix together with any API change from the Palette Variant Memory Footprint spike.
 
 ### Gameplay and World Helpers
 

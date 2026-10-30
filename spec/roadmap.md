@@ -42,6 +42,9 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
    - ~~Wasm decode stalls~~: bursts are budgeted and built-in images decode
      in Web Workers ([ADR 0022](adr/0022-threading-and-workers.md)); other
      large single assets stay in the backlog;
+   - **Palette Variant Memory Footprint spike (high priority, next):**
+     measure the cost of full RGBA copies per palette on every host, then
+     recommend an ADR (memory policy, or a GPU palette path);
    - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and
@@ -56,7 +59,10 @@ Mobile app runners are cancelled (plan `0037`), not deferred.
 
 Before the first public launch, also finish the backlog entries marked
 `Open (v1)`: Sound Playback Completion, User-Rebindable Input (saved through
-`ctx.storage`), and removing the deprecated handle `id()` methods. Persistent
+`ctx.storage`), removing the deprecated handle `id()` methods, and the defects
+found in the 2026-10-29 requirements review: Weighted Blending Over
+Transparent Texels, Native Analog Stick Direction, Pan on Wasm, and Streamed
+Music (OGG and loop regions). Persistent
 game storage ([ADR 0021](adr/0021-persistent-game-storage.md)) and background
 workers with off-main-thread image decoding
 ([ADR 0022](adr/0022-threading-and-workers.md)) are done.
