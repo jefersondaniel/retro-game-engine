@@ -1,9 +1,13 @@
 name: Docs
 
+# CI runs only when asked, to keep Actions spending down: add the `run-ci`
+# label to a pull request (it runs once on the PR's current commit), or start
+# it by hand for any branch with `gh workflow run docs.yml --ref <branch>`.
+# Pushes, including merges to main, do not run it.
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [labeled]
+  workflow_dispatch:
 
 env:
   CARGO_BUILD_JOBS: 2
@@ -11,12 +15,16 @@ env:
 permissions:
   contents: read
 
+# Keyed by label too: a no-op run for an unrelated label must not cancel CI.
 concurrency:
-  group: docs-${{ github.ref }}
+  group: docs-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: true
 
 jobs:
   docs:
+    # Runs for the `run-ci` label only. Engine regressions removes the label;
+    # this run was already started by the same event.
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-ci'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

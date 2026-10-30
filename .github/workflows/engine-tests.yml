@@ -1,15 +1,41 @@
 name: Engine regressions
 
+# CI runs only when asked, to keep Actions spending down: add the `run-ci`
+# label to a pull request (it runs once on the PR's current commit), or start
+# it by hand for any branch with `gh workflow run engine-tests.yml --ref <branch>`.
+# Pushes, including merges to main, do not run it.
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [labeled]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Keyed by label too: a no-op run for an unrelated label must not cancel CI.
+concurrency:
+  group: engine-tests-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
 jobs:
+  # Other labels also fire `labeled`; their runs skip every job and cost
+  # nothing. The label is removed as soon as CI starts, so it works as a
+  # "run once" button.
+  run-ci:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-ci'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh pr edit "$PR" --remove-label run-ci
+
   deterministic-tests:
+    needs: run-ci
     runs-on: ubuntu-latest
     env:
       CARGO_BUILD_JOBS: 2
@@ -24,6 +50,7 @@ jobs:
       - run: bash scripts/tests/production_source_checks.sh
 
   android-compile:
+    needs: run-ci
     # Compile and link only; Android runtime evidence comes from device runs
     # (ADR 0024). The runner image ships an Android SDK and NDK.
     runs-on: ubuntu-latest
@@ -39,6 +66,7 @@ jobs:
       - run: scripts/android/cargo.sh build --target aarch64-linux-android -p clear-color --features native --lib
 
   apple-compile:
+    needs: run-ci
     # macOS desktop and iOS compile and link only; runtime evidence comes from
     # the macOS smoke script and Simulator or device runs (ADR 0027).
     runs-on: macos-latest
@@ -56,6 +84,7 @@ jobs:
       - run: scripts/ios/build_app.sh -p clear-color --out target/ios-ci
 
   windows-tests:
+    needs: run-ci
     # Unit tests and links on real Windows (MSVC). Rendering and audio evidence
     # comes from the native smoke script, which can also run the Windows build
     # under Wine on Linux (NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc).

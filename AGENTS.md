@@ -90,9 +90,13 @@ CARGO_BUILD_JOBS=2 nice -n 19 scripts/android/cargo.sh check --target armv7-linu
 IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo check --target aarch64-apple-ios -p engine-native  # iOS-only code (macOS with Xcode)
 ```
 
-Leave the full suite below to CI, once a branch is ready for review. Run a
-heavier tool locally (for example headless Chrome) only when you need it to
-investigate behavior that unit tests can't show.
+Leave the full suite below to CI, once a branch is ready for review. CI does
+not start on its own: it runs when the user adds the `run-ci` label to a PR
+(or starts the workflows by hand), because Actions minutes cost money. Don't
+add the label or start CI workflows yourself unless the user asks; say in
+the PR that CI has not run yet. Run a heavier tool locally (for example
+headless Chrome) only when you need it to investigate behavior that unit
+tests can't show.
 
 ```sh
 cargo fmt --check
