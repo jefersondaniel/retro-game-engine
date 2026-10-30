@@ -49,7 +49,7 @@ that hold the full history.
 | [0007](0007-submit-and-forget-loading.md) | Submit-and-forget loading over channels | Accepted |
 | [0008](0008-custom-loaders-and-asset-paths.md) | Custom loaders, `Asset` marker, and virtual asset paths | Accepted |
 | [0009](0009-retained-mode-renderer.md) | Retained-mode renderer with typed items | Accepted |
-| [0010](0010-gl-family-baseline.md) | WebGL1/GLES2-compatible GL-family baseline | Accepted |
+| [0010](0010-gl-family-baseline.md) | WebGL1/GLES2-compatible GL-family baseline | Superseded by 0026 |
 | [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted |
 | [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Accepted |
 | [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
@@ -65,3 +65,4 @@ that hold the full history.
 | [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Superseded by 0025 |
 | [0024](0024-android-app-host.md) | One `Game` implementation also runs as an Android app | Accepted |
 | [0025](0025-external-dependencies.md) | External dependency set and policy (Android host) | Accepted |
+| [0026](0026-gl-family-baseline-with-core-profile.md) | GL-family baseline with a core-profile dialect for macOS | Accepted |

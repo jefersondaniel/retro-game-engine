@@ -1,6 +1,6 @@
 # 0010. WebGL1/GLES2-compatible GL-family baseline
 
-- Status: Accepted
+- Status: Superseded by 0026
 - Date: 2026-10-29
 - Origin: [0008](../archive/plans/0008-renderer-quad-batching.md), [0013.02](../archive/plans/0013.02-retained-textured-meshes.md), [0020](../archive/plans/0020-per-item-color-transform.md), [0027](../archive/plans/0027-shared-opengl-family-backend-foundation.md), [0027.02](../archive/plans/0027.02-engine-gl-capabilities-layout.md), [0027.03](../archive/plans/0027.03-gl-texture-residency-policy.md), [0036](../archive/plans/0036-libretro-platform.md), [0036.01](../archive/plans/0036.01-shared-gl-executor.md)
 

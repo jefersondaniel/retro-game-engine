@@ -2,8 +2,11 @@
 //!
 //! The runtime owns one GL context for one winit window. Surface creation and
 //! resizing stay here so the frame loop can treat the drawable as the
-//! already-current default framebuffer. Desktop asks for an OpenGL 2.1
-//! compatibility context; Android asks for GLES 3.0 and falls back to GLES 2.0.
+//! already-current default framebuffer. Windows and Linux ask for an OpenGL
+//! 2.1 compatibility context. macOS asks for a 3.2 core context: its CGL
+//! backend only offers legacy 2.1 or core profiles, and glutin always picks the
+//! newest one (4.1 core), so the renderer runs its core dialect there. Android
+//! asks for GLES 3.0 and falls back to GLES 2.0.
 //!
 //! Android destroys the native window whenever the activity pauses. The
 //! runtime then calls `suspend_surface`, which releases the context and drops
@@ -117,7 +120,16 @@ impl WindowedContext {
 }
 
 /// Context APIs to try in order, with the matching renderer context kind.
-#[cfg(not(target_os = "android"))]
+#[cfg(target_os = "macos")]
+fn context_requests() -> [(ContextApi, Option<GlProfile>, LibretroGlContext); 1] {
+    [(
+        ContextApi::OpenGl(Some(Version::new(3, 2))),
+        Some(GlProfile::Core),
+        LibretroGlContext::OpenGlCore,
+    )]
+}
+
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
 fn context_requests() -> [(ContextApi, Option<GlProfile>, LibretroGlContext); 1] {
     [(
         ContextApi::OpenGl(Some(Version::new(2, 1))),

@@ -239,7 +239,7 @@ impl GlCapabilities {
             DesktopGlProfile::Compatibility => {
                 Self::baseline(limits, crate::ShaderDialect::Glsl120Compat)
             }
-            DesktopGlProfile::Core => Self::unsupported_core(limits),
+            DesktopGlProfile::Core => Self::baseline(limits, crate::ShaderDialect::Glsl150Core),
         }
     }
 
@@ -251,7 +251,9 @@ impl GlCapabilities {
             LibretroGlContext::OpenGlEs2 | LibretroGlContext::OpenGlEs3 => {
                 Self::baseline(limits, crate::ShaderDialect::GlslEs100)
             }
-            LibretroGlContext::OpenGlCore => Self::unsupported_core(limits),
+            LibretroGlContext::OpenGlCore => {
+                Self::baseline(limits, crate::ShaderDialect::Glsl150Core)
+            }
         }
     }
 
@@ -315,16 +317,6 @@ impl GlCapabilities {
             submission: SubmissionCaps::baseline_2d(),
             texture: TextureCaps::baseline_2d(),
             shader: ShaderSupport::Dialect(dialect),
-            path: SubmissionPath::DynamicVertex,
-        }
-    }
-
-    const fn unsupported_core(limits: GlLimits) -> Self {
-        Self {
-            limits,
-            submission: SubmissionCaps::baseline_2d(),
-            texture: TextureCaps::baseline_2d(),
-            shader: ShaderSupport::Unsupported("core GL profiles require deferred Glsl150Core"),
             path: SubmissionPath::DynamicVertex,
         }
     }

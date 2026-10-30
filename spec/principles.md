@@ -17,7 +17,7 @@ principle are not allowed.
   [ADR 0003](adr/0003-workspace-crate-boundaries.md)
 - Every framework or host change must compile and behave correctly on all
   four hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
-  [ADR 0010](adr/0010-gl-family-baseline.md)
+  [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - No hard dependency on macroquad or miniquad.
   [ADR 0025](adr/0025-external-dependencies.md)
 

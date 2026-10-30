@@ -109,7 +109,7 @@ these come next.
 ### Advanced 2D Renderer Features
 
 - Status: Open
-- Source: [ADR 0009](adr/0009-retained-mode-renderer.md), [ADR 0010](adr/0010-gl-family-baseline.md)
+- Source: [ADR 0009](adr/0009-retained-mode-renderer.md), [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, and color transforms; other primitives were not needed yet.
 - Revisit when: A game or helper needs any of these:
   - runtime atlas packing, or atlases over palette variants (one texture per indexed sprite means about one draw call per sprite);
@@ -121,7 +121,7 @@ these come next.
   - linear filtering on sprites;
   - GPU palette lookup (see the Palette Variant Memory Footprint spike);
   - full color matrices.
-- Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0010](adr/0010-gl-family-baseline.md)).
+- Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
 
 ## Text
 
@@ -395,7 +395,7 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0024](adr/0024-android-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
-- Deferred because: All four hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures.
+- Deferred because: All four hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs on one device (Samsung SM-J260M, Mali-T720, Android 8.1, 32-bit): all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures.
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
 - Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices). Keep compile checks, harness captures, and device evidence clearly separated in reports.
 

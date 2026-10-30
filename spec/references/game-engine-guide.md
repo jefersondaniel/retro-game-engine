@@ -3137,7 +3137,7 @@ That context and scratch are host-runner-only. The context lets the framework ch
 
 For libretro, `GlFrameTarget` physical size means the core drawable/current hardware framebuffer size for the current `retro_run`, not the frontend presentation window; hosts should not bake frontend letterbox bars into the submitted core output.
 
-OpenGL-family hosts normalize platform queries before constructing the planner: wasm/WebGL1 uses `GlCapabilities::webgl1(limits)`, desktop compatibility GL uses `GlCapabilities::desktop_gl(DesktopGlProfile::Compatibility, limits)`, and libretro maps the frontend-owned context into `GlCapabilities::libretro(mapped_context, limits)`. Core-profile GL contexts are intentionally rejected until a future `Glsl150Core` plan.
+OpenGL-family hosts normalize platform queries before constructing the planner: wasm/WebGL1 uses `GlCapabilities::webgl1(limits)`, desktop compatibility GL uses `GlCapabilities::desktop_gl(DesktopGlProfile::Compatibility, limits)`, desktop core-profile GL 3.2+ (the native host on macOS) uses `DesktopGlProfile::Core` with the `Glsl150Core` dialect and an engine-owned VAO, and libretro maps the frontend-owned context into `GlCapabilities::libretro(mapped_context, limits)` ([ADR 0026](../adr/0026-gl-family-baseline-with-core-profile.md)).
 
 Selected draw-state data:
 
