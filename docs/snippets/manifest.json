@@ -456,6 +456,18 @@
     "block": "reference-text-measure"
   },
   {
+    "page": "docs/reference/asset-source.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-source",
+    "block": "reference-asset-source"
+  },
+  {
+    "page": "docs/reference/asset-queries.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-queries",
+    "block": "reference-asset-queries"
+  },
+  {
     "page": "docs/reference/text-mutation.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-text",

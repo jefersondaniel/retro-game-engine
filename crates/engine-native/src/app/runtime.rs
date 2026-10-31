@@ -33,9 +33,9 @@ use super::event_loop::create_event_loop;
 use super::frame_pacing::{NativeFrameDriver, NativeFrameLimiter};
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 use super::input::NativeInput;
-use super::loader::NativeLoadWorkerPool;
 use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
 use engine_audio::SoftwareAudioBackend;
+use engine_core::host::load_workers::LoadWorkerPool;
 
 #[path = "runtime_capture.rs"]
 mod capture_policy;
@@ -272,7 +272,7 @@ fn should_resize_surface_for_window_event(event: &WindowEvent) -> bool {
 struct NativeRuntime<G: Game> {
     adapter: GameAdapter<G>,
     assets: Assets,
-    _loader_pool: NativeLoadWorkerPool,
+    _loader_pool: LoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
     storage: Storage,
@@ -321,11 +321,14 @@ impl<G: Game> NativeRuntime<G> {
         let mut runtime_builder =
             RuntimeBuilder::new().context("native runtime failed to allocate resource owner")?;
         let mut assets = runtime_builder.take_assets()?;
+        assets.set_path_case(config.asset_path_case);
         for loader in G::loaders() {
             assets
                 .register_boxed(loader)
                 .context("native runtime failed to register a game loader")?;
         }
+        let sources = super::loader::host_sources(config.asset_path_case)
+            .context("native asset sources failed to open")?;
         let dependency_requester: Arc<dyn LoadDependencyRequester> = assets.dependency_requester();
         let load_channels = assets
             .load_channels()
@@ -375,11 +378,13 @@ impl<G: Game> NativeRuntime<G> {
         // Requests submitted by Game::new remain queued until all fallible game
         // construction is complete. Otherwise an error could join a worker
         // waiting for an Assets reservation before Assets itself is dropped.
-        let (adapter, loader_pool) = NativeLoadWorkerPool::start_after(
+        let (adapter, loader_pool) = LoadWorkerPool::start_after(
             || GameAdapter::<G>::new(&mut first_ctx).context("native game construction failed"),
+            "engine-native",
             load_channels.requests,
             load_channels.completions,
             dependency_requester,
+            sources,
         )
         .context("native asset load worker startup failed")?;
 

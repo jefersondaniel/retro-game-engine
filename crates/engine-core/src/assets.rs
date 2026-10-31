@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod request;
+mod sources;
 
 use request::{
     AssetLoadShared, BuiltInDependencyReservation, PendingImageReadiness, PendingRendererHandle,
@@ -29,6 +30,7 @@ pub struct Assets {
     completion_tx: CompletedLoadTx,
     completion_rx: Receiver<CompletedLoad>,
     reservation_rx: Option<Receiver<BuiltInDependencyReservation>>,
+    user_content_revision: u64,
 }
 
 pub(crate) const MAX_DEPENDENCY_RESERVATIONS_PER_PREPARE: usize = 64;
@@ -52,6 +54,7 @@ impl Assets {
             completion_tx,
             completion_rx,
             reservation_rx: Some(reservation_rx),
+            user_content_revision: 0,
         })
     }
 

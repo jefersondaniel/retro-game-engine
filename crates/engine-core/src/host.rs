@@ -12,7 +12,9 @@ use crate::{
 };
 
 #[doc(hidden)]
-pub use crate::loading::{DecodedImage, ImageDecodeJob};
+pub use crate::loading::{
+    complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob, USER_SOURCE,
+};
 #[doc(hidden)]
 pub use crate::renderer::RendererOutputContext;
 #[doc(hidden)]
@@ -38,8 +40,13 @@ pub const MAX_FRAME_DT: std::time::Duration = std::time::Duration::from_millis(2
 pub mod controller;
 #[doc(hidden)]
 pub mod input;
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub mod load_workers;
 #[doc(hidden)]
 pub mod logging;
+#[doc(hidden)]
+pub mod sources;
 
 /// `ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):
 /// `Game::workers` validated, one thread per worker.

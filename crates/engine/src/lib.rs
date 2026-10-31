@@ -78,7 +78,8 @@ macro_rules! run {
 
 pub mod prelude {
     pub use crate::{
-        run, uvec2, vec2, ActionBinding, Asset, AssetLoadFailed, AssetPath, AssetReadiness, Assets,
+        run, uvec2, vec2, ActionBinding, Asset, AssetEntry, AssetEntryKind, AssetListing,
+        AssetLoadFailed, AssetPath, AssetPathCase, AssetProbe, AssetReadiness, AssetSource, Assets,
         Atlas, AtlasRegion, AtlasRegionRect, Audio, AudioConfig, AudioGroupId, BinaryAsset,
         BinaryAssetData, BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder,
         BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect,

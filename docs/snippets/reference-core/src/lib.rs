@@ -340,6 +340,80 @@ pub fn centered_title(
 }
 // ANCHOR_END: reference-text-measure
 
+// ANCHOR: reference-asset-source
+/// Files the game already holds in memory, for example unpacked from its
+/// own archive format at startup.
+pub struct MemoryPack {
+    files: std::collections::HashMap<String, Vec<u8>>,
+}
+
+impl AssetSource for MemoryPack {
+    fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+        self.files
+            .get(path)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("{path:?} is not in the pack"))
+    }
+
+    fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
+        Ok(self
+            .files
+            .get(path)
+            .map(|bytes| AssetEntry::file(path, bytes.len() as u64)))
+    }
+
+    fn list(&self, _directory: &str) -> anyhow::Result<Vec<AssetEntry>> {
+        Ok(self
+            .files
+            .iter()
+            .map(|(name, bytes)| AssetEntry::file(name.clone(), bytes.len() as u64))
+            .collect())
+    }
+}
+
+/// Mount the pack, then load from it like any other path.
+pub fn load_from_pack(ctx: &mut FrameContext<'_>, pack: MemoryPack) -> anyhow::Result<Image> {
+    ctx.assets.mount("pack", pack)?;
+    Ok(ctx.assets.load_image("pack://title.png"))
+}
+// ANCHOR_END: reference-asset-source
+
+// ANCHOR: reference-asset-queries
+/// Finds the definition files in each folder of `chars/`, then reads only
+/// the 32-byte header of each sprite file.
+pub struct RosterScan {
+    listing: Option<Handle<AssetListing>>,
+    headers: Vec<BinaryAsset>,
+}
+
+impl RosterScan {
+    pub fn start(ctx: &mut FrameContext<'_>) -> Self {
+        Self {
+            listing: Some(ctx.assets.list("user://chars")),
+            headers: Vec::new(),
+        }
+    }
+
+    pub fn poll(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let Some(listing) = self.listing else {
+            return Ok(());
+        };
+        let names: Vec<String> = match ctx.assets.get(listing)? {
+            Some(listing) => listing.directories().map(|dir| dir.name.clone()).collect(),
+            None => return Ok(()), // still listing (or failed: see ctx.assets.error)
+        };
+        for name in names {
+            let sprites = format!("user://chars/{name}/{name}.sff");
+            self.headers
+                .push(ctx.assets.load_binary_range(&sprites, 0..32));
+        }
+        ctx.assets.unload(listing)?;
+        self.listing = None;
+        Ok(())
+    }
+}
+// ANCHOR_END: reference-asset-queries
+
 // ANCHOR: reference-bitmap-font
 pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
     let page_id = BitmapFontPageId::new(0);

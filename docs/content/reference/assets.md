@@ -46,7 +46,7 @@ pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
 struct Assets
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L26)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -58,11 +58,16 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Assets::binary_status](#api-engine-3a-3aAssets-3a-3abinary-5fstatus) | <code>fn binary_status(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation. |
 | [engine::Assets::error](#api-engine-3a-3aAssets-3a-3aerror) | <code>fn error&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself. |
 | [engine::Assets::get](#api-engine-3a-3aAssets-3a-3aget) | <code>fn get&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetRead&lt;'_, T&gt;&gt;&gt;</code> | Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished. |
+| [engine::Assets::list](#api-engine-3a-3aAssets-3a-3alist) | <code>fn list(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;engine::AssetListing&gt;</code> | List the entries directly inside directory `path` (`&quot;&quot;` or `&quot;user://&quot;` for a source's root), sorted by name. Each call is a fresh query; a missing directory fails the handle. |
 | [engine::Assets::load](#api-engine-3a-3aAssets-3a-3aload) | <code>fn load&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry. |
 | [engine::Assets::load_audio](#api-engine-3a-3aAssets-3a-3aload-5faudio) | <code>fn load_audio(&amp;mut self, path: &amp;str) -&gt; engine::Sound</code> | Reserves an audio-owned Sound. It may be passed to play while loading; actual start also depends on the host's start gate and installation result. |
 | [engine::Assets::load_binary](#api-engine-3a-3aAssets-3a-3aload-5fbinary) | <code>fn load_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback. |
+| [engine::Assets::load_binary_range](#api-engine-3a-3aAssets-3a-3aload-5fbinary-5frange) | <code>fn load_binary_range(&amp;mut self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::BinaryAsset</code> | Read bytes `range` of the file at `path`, for formats that keep an index of their contents (read the header, then the parts needed). A range past the end of the file is shortened; one starting past it fails. Requests for the same path and range share a handle. |
 | [engine::Assets::load_image](#api-engine-3a-3aAssets-3a-3aload-5fimage) | <code>fn load_image(&amp;mut self, path: &amp;str) -&gt; engine::Image</code> | Reserves a renderer Image that can be assigned to a pending sprite immediately. Decoder selection uses ImageData, but storage and readiness are separate from generic ImageData loads. |
 | [engine::Assets::load_ttf](#api-engine-3a-3aAssets-3a-3aload-5fttf) | <code>fn load_ttf(&amp;mut self, path: &amp;str) -&gt; engine::Font</code> | Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation. |
+| [engine::Assets::mount](#api-engine-3a-3aAssets-3a-3amount) | <code>fn mount(&amp;mut self, name: &amp;str, source: impl engine::AssetSource) -&gt; engine::Result&lt;()&gt;</code> | Serve `name://...` paths from `source`, replacing an earlier mount of the same name. Names are two or more lowercase letters, digits, or `-`; `user` and URL schemes are reserved. Loads already started keep the source they started with. |
+| [engine::Assets::path_case](#api-engine-3a-3aAssets-3a-3apath-5fcase) | <code>fn path_case(&amp;self) -&gt; engine::AssetPathCase</code> | How hosts match path case (`GameConfig::asset_path_case`). |
+| [engine::Assets::probe](#api-engine-3a-3aAssets-3a-3aprobe) | <code>fn probe(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;engine::AssetProbe&gt;</code> | Ask whether a file or directory exists at `path`, and its size. Each call is a fresh query; `unload` the handle once read. |
 | [engine::Assets::readiness](#api-engine-3a-3aAssets-3a-3areadiness) | <code>fn readiness&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;engine::AssetReadiness&lt;'_, T&gt;&gt;</code> | Return the current state of a custom asset handle with one store lookup. |
 | [engine::Assets::register_boxed](#api-engine-3a-3aAssets-3a-3aregister-5fboxed) | <code>fn register_boxed(&amp;mut self, loader: engine::BoxedLoader) -&gt; engine::Result&lt;()&gt;</code> | Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection. |
 | [engine::Assets::register_loader](#api-engine-3a-3aAssets-3a-3aregister-5floader) | <code>fn register_loader&lt;L: engine::Loader&gt;(&amp;mut self, loader: L) -&gt; engine::Result&lt;()&gt;</code> | Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically. |
@@ -70,6 +75,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Assets::take_binary](#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::StreamPayload&gt;</code> | Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry. |
 | [engine::Assets::unload](#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
 | [engine::Assets::unload_binary](#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
+| [engine::Assets::unmount](#api-engine-3a-3aAssets-3a-3aunmount) | <code>fn unmount(&amp;mut self, name: &amp;str) -&gt; bool</code> | Stop serving `name://`. Later loads from it fail; handles already loaded stay. Returns whether a source was mounted under that name. |
+| [engine::Assets::user_content_revision](#api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision) | <code>fn user_content_revision(&amp;self) -&gt; u64</code> | Changes whenever the host adds player content to `user://` (a browser import or drop); list again when it does. |
 
 <a id="api-engine-3a-3aAssets-3a-3abinary-5ferror"></a>
 
@@ -87,7 +94,7 @@ impl engine::Assets
 
 Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L170)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L173)
 
 <a id="api-engine-3a-3aAssets-3a-3abinary-5fstatus"></a>
 
@@ -105,7 +112,7 @@ impl engine::Assets
 
 Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L166)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L169)
 
 <a id="api-engine-3a-3aAssets-3a-3aerror"></a>
 
@@ -123,7 +130,7 @@ impl engine::Assets
 
 Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L152)
 
 <a id="api-engine-3a-3aAssets-3a-3aget"></a>
 
@@ -141,7 +148,27 @@ impl engine::Assets
 
 Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L148)
+
+<a id="api-engine-3a-3aAssets-3a-3alist"></a>
+
+#### `engine::Assets::list`
+
+```rust
+fn list(&mut self, path: &str) -> engine::Handle<engine::AssetListing>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+List the entries directly inside directory `path` (`""` or
+`"user://"` for a source's root), sorted by name. Each call is a
+fresh query; a missing directory fails the handle.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L57)
 
 <a id="api-engine-3a-3aAssets-3a-3aload"></a>
 
@@ -159,7 +186,7 @@ impl engine::Assets
 
 Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L80)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5faudio"></a>
 
@@ -177,7 +204,7 @@ impl engine::Assets
 
 Reserves an audio-owned Sound. It may be passed to play while loading; actual start also depends on the host's start gate and installation result.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L112)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fbinary"></a>
 
@@ -195,7 +222,28 @@ impl engine::Assets
 
 Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L87)
+
+<a id="api-engine-3a-3aAssets-3a-3aload-5fbinary-5frange"></a>
+
+#### `engine::Assets::load_binary_range`
+
+```rust
+fn load_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Read bytes `range` of the file at `path`, for formats that keep an
+index of their contents (read the header, then the parts needed). A
+range past the end of the file is shortened; one starting past it
+fails. Requests for the same path and range share a handle.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L65)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fimage"></a>
 
@@ -213,7 +261,7 @@ impl engine::Assets
 
 Reserves a renderer Image that can be assigned to a pending sprite immediately. Decoder selection uses ImageData, but storage and readiness are separate from generic ImageData loads.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L96)
 
 <a id="api-engine-3a-3aAssets-3a-3aload-5fttf"></a>
 
@@ -231,7 +279,65 @@ impl engine::Assets
 
 Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L125)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L128)
+
+<a id="api-engine-3a-3aAssets-3a-3amount"></a>
+
+#### `engine::Assets::mount`
+
+```rust
+fn mount(&mut self, name: &str, source: impl engine::AssetSource) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Serve `name://...` paths from `source`, replacing an earlier mount of
+the same name. Names are two or more lowercase letters, digits, or
+`-`; `user` and URL schemes are reserved. Loads already started keep
+the source they started with.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L29)
+
+<a id="api-engine-3a-3aAssets-3a-3apath-5fcase"></a>
+
+#### `engine::Assets::path_case`
+
+```rust
+fn path_case(&self) -> engine::AssetPathCase
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+How hosts match path case (`GameConfig::asset_path_case`).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L79)
+
+<a id="api-engine-3a-3aAssets-3a-3aprobe"></a>
+
+#### `engine::Assets::probe`
+
+```rust
+fn probe(&mut self, path: &str) -> engine::Handle<engine::AssetProbe>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Ask whether a file or directory exists at `path`, and its size. Each
+call is a fresh query; `unload` the handle once read.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L50)
 
 <a id="api-engine-3a-3aAssets-3a-3areadiness"></a>
 
@@ -254,7 +360,7 @@ alive without holding the generic asset-store lock. `AssetReadiness::Failed`
 returns the original loader error behind an `Arc`, preserving downcasts
 and identity across repeated polls.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L162)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L165)
 
 <a id="api-engine-3a-3aAssets-3a-3aregister-5fboxed"></a>
 
@@ -272,7 +378,7 @@ impl engine::Assets
 
 Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L65)
 
 <a id="api-engine-3a-3aAssets-3a-3aregister-5floader"></a>
 
@@ -290,7 +396,7 @@ impl engine::Assets
 
 Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L61)
 
 <a id="api-engine-3a-3aAssets-3a-3astatus"></a>
 
@@ -308,7 +414,7 @@ impl engine::Assets
 
 Reports the generic entry's coarse loading/ready/failed state. Foreign or unloaded handles return a query error instead of becoming valid through a repeated poll.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L141)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L144)
 
 <a id="api-engine-3a-3aAssets-3a-3atake-5fbinary"></a>
 
@@ -326,7 +432,7 @@ impl engine::Assets
 
 Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L177)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L180)
 
 <a id="api-engine-3a-3aAssets-3a-3aunload"></a>
 
@@ -344,7 +450,7 @@ impl engine::Assets
 
 Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L181)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L184)
 
 <a id="api-engine-3a-3aAssets-3a-3aunload-5fbinary"></a>
 
@@ -363,7 +469,45 @@ impl engine::Assets
 Release a binary asset, including pending, failed, or already taken data.
 Copied handles become stale; unloading stale or foreign handles is a no-op.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L189)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L192)
+
+<a id="api-engine-3a-3aAssets-3a-3aunmount"></a>
+
+#### `engine::Assets::unmount`
+
+```rust
+fn unmount(&mut self, name: &str) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Stop serving `name://`. Later loads from it fail; handles already
+loaded stay. Returns whether a source was mounted under that name.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L44)
+
+<a id="api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision"></a>
+
+#### `engine::Assets::user_content_revision`
+
+```rust
+fn user_content_revision(&self) -> u64
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Assets
+```
+
+Changes whenever the host adds player content to `user://` (a browser
+import or drop); list again when it does.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L85)
 
 ### Engine trait implementations
 
@@ -390,7 +534,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L37)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L39)
 
 <a id="api-engine-3a-3aAssets-3a-3aimpl-3a-3acore-3a-3aops-3a-3aDrop-3a-3adrop"></a>
 
@@ -410,7 +554,7 @@ Closes this facade’s dependency reservation coordinator as its owner is releas
 
 [Trait documentation: `core::ops::Drop`](https://doc.rust-lang.org/stable/core/ops/trait.Drop.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L437)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L440)
 
 ### Trait implementation inventory
 

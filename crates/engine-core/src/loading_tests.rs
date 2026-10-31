@@ -604,9 +604,9 @@ fn invalid_dependency_path_fails_parent_loader() {
         assets.dependency_requester(),
     );
     let error = deps
-        .load_image(AssetPath::relative("../escape.png"))
+        .load_image(AssetPath::relative("../../../../escape.png"))
         .expect_err("invalid path");
-    assert!(error.to_string().contains("may not contain '..'"));
+    assert!(error.to_string().contains("leaves the source's root"));
 }
 
 #[test]

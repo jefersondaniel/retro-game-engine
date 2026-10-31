@@ -61,6 +61,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
 
     let mut runtime_builder = RuntimeBuilder::new()?;
     let mut assets = runtime_builder.take_assets()?;
+    assets.set_path_case(config.asset_path_case);
     for loader in G::loaders() {
         assets.register_boxed(loader)?;
     }
@@ -142,6 +143,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         presentation_size: size,
         frame: 0,
         frame_clock,
+        asset_path_case: config.asset_path_case,
         stopped: false,
         diagnostics,
     };
@@ -196,6 +198,7 @@ struct WasmRuntime<G: Game> {
     presentation_size: UVec2,
     frame: u64,
     frame_clock: FrameClock,
+    asset_path_case: engine_core::AssetPathCase,
     stopped: bool,
     diagnostics: Diagnostics,
 }
@@ -372,6 +375,7 @@ impl<G: Game> WasmRuntime<G> {
                     self.decode_scheduler.clone(),
                     self.off_thread_decoder.clone(),
                     self.diagnostics.clone(),
+                    self.asset_path_case,
                 ),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => return,

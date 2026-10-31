@@ -104,7 +104,7 @@ these come next.
 - Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md)
 - Deferred because: Virtual paths cover the asset root and parent-relative dependencies only.
 - Revisit when: A game or helper needs subasset labels, hot reload, asset processors or meta files, or remote source routing.
-- Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access. Multiple and user-supplied sources, path case policy, and metadata queries are tracked in their own entries below.
+- Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access. Sources, path case policy, metadata queries, and ranged reads are decided in [ADR 0039](adr/0039-asset-sources-and-queries.md); writable sources and an IndexedDB fallback for browsers without the origin private file system remain.
 
 ### User-Supplied Content Sources
 
@@ -120,27 +120,6 @@ these come next.
   - Libretro: game-declared content extensions.
   - Archives as a source add a dependency (ADR 0038).
   - Loaders still never touch files. Needs an ADR extending 0008.
-
-### Asset Path Resolution and Metadata Queries
-
-- Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-core/src/loading/path.rs`
-- Deferred because: Paths are exact-case and reject `..` and `\`. The only way to learn whether a file exists is to load it and wait for the failure, which is a 404 on web. Every read is a whole file.
-- Revisit when: A game loads content authored on case-insensitive filesystems, resolves files through search lists, or needs a small part of many large files (for example previews from a large roster of packed files).
-- Notes:
-  - Opt-in case-insensitive, component-wise resolution with an ambiguity error, and case-folded dedup keys.
-  - `..` allowed while it stays inside the root.
-  - Async `probe(path)` and `list(dir)`, answered from the source or its index.
-  - Ranged reads: `Range` requests on web, seek on native and libretro.
-  - Decide in one ADR together with User-Supplied Content Sources.
-
-### Libretro Synchronous Load Pump
-
-- Status: Open
-- Source: [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-libretro/src/loader.rs`
-- Deferred because: Libretro reads and decodes up to 8 requests per `retro_run` on the core thread with no time budget, so one large asset stalls video and audio for that frame.
-- Revisit when: Libretro games load large assets after startup, for example between levels or matches.
-- Notes: Time-budget the pump like the wasm decode queue, or move file reads and built-in decodes to engine threads; libretro already has OS threads (ADR 0022). Custom loaders on web are tracked in Wasm Off-Main-Thread Decoding.
 
 ### Full Default Loader Coverage
 

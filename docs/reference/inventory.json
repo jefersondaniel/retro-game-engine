@@ -227,13 +227,241 @@
         "wasm"
       ]
     },
+    "engine::AssetEntry": {
+      "hidden": false,
+      "symbol": "engine::AssetEntry",
+      "kind": "struct",
+      "signature": "struct AssetEntry",
+      "docs": "One file or directory, as a source stores it.",
+      "source": "crates/engine-core/src/loading/source.rs#L30",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetEntry",
+          "symbol": "engine::AssetEntry::directory",
+          "kind": "function",
+          "signature": "fn directory(name: impl core::convert::Into<alloc::string::String>) -> Self",
+          "docs": "A directory entry; its size is 0.",
+          "source": "crates/engine-core/src/loading/source.rs#L51",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetEntry::field::kind",
+          "kind": "field",
+          "signature": "kind: engine::AssetEntryKind",
+          "docs": "File or directory.",
+          "source": "crates/engine-core/src/loading/source.rs#L35",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetEntry::field::name",
+          "kind": "field",
+          "signature": "name: alloc::string::String",
+          "docs": "The last path component with the case the source stores, which may\ndiffer from the request under `AssetPathCase::Insensitive`.",
+          "source": "crates/engine-core/src/loading/source.rs#L33",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetEntry::field::size",
+          "kind": "field",
+          "signature": "size: u64",
+          "docs": "Size in bytes; 0 for directories.",
+          "source": "crates/engine-core/src/loading/source.rs#L37",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetEntry",
+          "symbol": "engine::AssetEntry::file",
+          "kind": "function",
+          "signature": "fn file(name: impl core::convert::Into<alloc::string::String>, size: u64) -> Self",
+          "docs": "A file entry, as sources return from `probe` and `list`.",
+          "source": "crates/engine-core/src/loading/source.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetEntry",
+          "symbol": "engine::AssetEntry::is_directory",
+          "kind": "function",
+          "signature": "fn is_directory(&self) -> bool",
+          "docs": "Whether this is a directory.",
+          "source": "crates/engine-core/src/loading/source.rs#L65",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetEntry",
+          "symbol": "engine::AssetEntry::is_file",
+          "kind": "function",
+          "signature": "fn is_file(&self) -> bool",
+          "docs": "Whether this is a file.",
+          "source": "crates/engine-core/src/loading/source.rs#L60",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AssetEntry",
+        "impl core::cmp::Eq for engine::AssetEntry",
+        "impl core::cmp::PartialEq for engine::AssetEntry",
+        "impl core::fmt::Debug for engine::AssetEntry",
+        "impl core::marker::Send for engine::AssetEntry",
+        "impl core::marker::Sync for engine::AssetEntry",
+        "impl core::marker::Unpin for engine::AssetEntry",
+        "impl core::panic::RefUnwindSafe for engine::AssetEntry",
+        "impl core::panic::UnwindSafe for engine::AssetEntry",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AssetEntry": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AssetEntry": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AssetEntry": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::AssetEntry": "core::fmt::Debug",
+        "impl core::marker::Send for engine::AssetEntry": "core::marker::Send",
+        "impl core::marker::Sync for engine::AssetEntry": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AssetEntry": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AssetEntry": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AssetEntry": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::AssetEntry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AssetEntry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AssetEntry": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::AssetEntry"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::AssetEntryKind": {
+      "hidden": false,
+      "symbol": "engine::AssetEntryKind",
+      "kind": "enum",
+      "signature": "enum AssetEntryKind",
+      "docs": "Whether a directory entry is a file or a directory.",
+      "source": "crates/engine-core/src/loading/source.rs#L21",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetEntryKind::Directory",
+          "kind": "variant",
+          "signature": "Directory",
+          "docs": "A directory that `Assets::list` can open.",
+          "source": "crates/engine-core/src/loading/source.rs#L25",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetEntryKind::File",
+          "kind": "variant",
+          "signature": "File",
+          "docs": "A readable file.",
+          "source": "crates/engine-core/src/loading/source.rs#L23",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AssetEntryKind",
+        "impl core::cmp::Eq for engine::AssetEntryKind",
+        "impl core::cmp::PartialEq for engine::AssetEntryKind",
+        "impl core::fmt::Debug for engine::AssetEntryKind",
+        "impl core::marker::Copy for engine::AssetEntryKind",
+        "impl core::marker::Send for engine::AssetEntryKind",
+        "impl core::marker::Sync for engine::AssetEntryKind",
+        "impl core::marker::Unpin for engine::AssetEntryKind",
+        "impl core::panic::RefUnwindSafe for engine::AssetEntryKind",
+        "impl core::panic::UnwindSafe for engine::AssetEntryKind",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AssetEntryKind": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AssetEntryKind": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AssetEntryKind": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::AssetEntryKind": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::AssetEntryKind": "core::marker::Copy",
+        "impl core::marker::Send for engine::AssetEntryKind": "core::marker::Send",
+        "impl core::marker::Sync for engine::AssetEntryKind": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AssetEntryKind": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AssetEntryKind": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AssetEntryKind": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::AssetEntryKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::AssetEntryKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AssetEntryKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AssetEntryKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::AssetEntryKind"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::AssetKind": {
       "hidden": false,
       "symbol": "engine::AssetKind",
       "kind": "enum",
       "signature": "enum AssetKind",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L41",
+      "source": "crates/engine-core/src/loading.rs#L48",
       "dependency": false,
       "members": [
         {
@@ -243,7 +471,7 @@
           "kind": "variant",
           "signature": "Binary",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L45",
+          "source": "crates/engine-core/src/loading.rs#L52",
           "links": {}
         },
         {
@@ -253,7 +481,7 @@
           "kind": "variant",
           "signature": "Custom",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L46",
+          "source": "crates/engine-core/src/loading.rs#L53",
           "links": {}
         },
         {
@@ -263,7 +491,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L44",
+          "source": "crates/engine-core/src/loading.rs#L51",
           "links": {}
         },
         {
@@ -273,7 +501,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L42",
+          "source": "crates/engine-core/src/loading.rs#L49",
           "links": {}
         },
         {
@@ -283,7 +511,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L43",
+          "source": "crates/engine-core/src/loading.rs#L50",
           "links": {}
         }
       ],
@@ -348,13 +576,124 @@
         "wasm"
       ]
     },
+    "engine::AssetListing": {
+      "hidden": false,
+      "symbol": "engine::AssetListing",
+      "kind": "struct",
+      "signature": "struct AssetListing",
+      "docs": "The answer to `Assets::list`: a directory's entries, sorted by name.",
+      "source": "crates/engine-core/src/loading/source.rs#L112",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetListing",
+          "symbol": "engine::AssetListing::directories",
+          "kind": "function",
+          "signature": "fn directories(&self) -> impl core::iter::Iterator<Item = &engine::AssetEntry>",
+          "docs": "The subdirectories, sorted by name.",
+          "source": "crates/engine-core/src/loading/source.rs#L134",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetListing",
+          "symbol": "engine::AssetListing::entries",
+          "kind": "function",
+          "signature": "fn entries(&self) -> &[engine::AssetEntry]",
+          "docs": "Every entry, sorted by name.",
+          "source": "crates/engine-core/src/loading/source.rs#L124",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetListing",
+          "symbol": "engine::AssetListing::files",
+          "kind": "function",
+          "signature": "fn files(&self) -> impl core::iter::Iterator<Item = &engine::AssetEntry>",
+          "docs": "The files, sorted by name.",
+          "source": "crates/engine-core/src/loading/source.rs#L129",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetListing",
+          "symbol": "engine::AssetListing::new",
+          "kind": "function",
+          "signature": "fn new(entries: alloc::vec::Vec<engine::AssetEntry>) -> Self",
+          "docs": "Hosts build answers; the entries are sorted here.",
+          "source": "crates/engine-core/src/loading/source.rs#L118",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AssetListing",
+        "impl core::cmp::Eq for engine::AssetListing",
+        "impl core::cmp::PartialEq for engine::AssetListing",
+        "impl core::default::Default for engine::AssetListing",
+        "impl core::fmt::Debug for engine::AssetListing",
+        "impl core::marker::Send for engine::AssetListing",
+        "impl core::marker::Sync for engine::AssetListing",
+        "impl core::marker::Unpin for engine::AssetListing",
+        "impl core::panic::RefUnwindSafe for engine::AssetListing",
+        "impl core::panic::UnwindSafe for engine::AssetListing",
+        "impl engine::Asset for engine::AssetListing",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AssetListing": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AssetListing": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AssetListing": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::AssetListing": "core::default::Default",
+        "impl core::fmt::Debug for engine::AssetListing": "core::fmt::Debug",
+        "impl core::marker::Send for engine::AssetListing": "core::marker::Send",
+        "impl core::marker::Sync for engine::AssetListing": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AssetListing": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AssetListing": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AssetListing": "core::panic::UnwindSafe",
+        "impl engine::Asset for engine::AssetListing": "engine::Asset",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::AssetListing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AssetListing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AssetListing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::AssetListing"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::AssetLoadFailed": {
       "hidden": false,
       "symbol": "engine::AssetLoadFailed",
       "kind": "struct",
       "signature": "struct AssetLoadFailed",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L59",
+      "source": "crates/engine-core/src/loading.rs#L66",
       "dependency": false,
       "members": [
         {
@@ -364,7 +703,7 @@
           "kind": "field",
           "signature": "asset_type_name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L63",
+          "source": "crates/engine-core/src/loading.rs#L70",
           "links": {}
         },
         {
@@ -374,7 +713,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L60",
+          "source": "crates/engine-core/src/loading.rs#L67",
           "links": {}
         },
         {
@@ -384,7 +723,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetKind",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L62",
+          "source": "crates/engine-core/src/loading.rs#L69",
           "links": {}
         },
         {
@@ -394,7 +733,7 @@
           "kind": "field",
           "signature": "loader_name: core::option::Option<&'static str>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L65",
+          "source": "crates/engine-core/src/loading.rs#L72",
           "links": {}
         },
         {
@@ -404,7 +743,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L61",
+          "source": "crates/engine-core/src/loading.rs#L68",
           "links": {}
         },
         {
@@ -414,7 +753,7 @@
           "kind": "field",
           "signature": "route: engine::LoaderRoute",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L64",
+          "source": "crates/engine-core/src/loading.rs#L71",
           "links": {}
         },
         {
@@ -424,7 +763,7 @@
           "kind": "field",
           "signature": "source: anyhow::Error",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L67",
+          "source": "crates/engine-core/src/loading.rs#L74",
           "links": {}
         },
         {
@@ -434,7 +773,7 @@
           "kind": "function",
           "signature": "fn for_request(request: &engine::LoadRequest, source: anyhow::Error) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L72",
+          "source": "crates/engine-core/src/loading.rs#L79",
           "links": {}
         }
       ],
@@ -501,7 +840,7 @@
       "kind": "enum",
       "signature": "enum AssetPath",
       "docs": "",
-      "source": "crates/engine-core/src/loading/path.rs#L18",
+      "source": "crates/engine-core/src/loading/path.rs#L22",
       "dependency": false,
       "members": [
         {
@@ -511,7 +850,7 @@
           "kind": "variant",
           "signature": "Relative(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L19",
+          "source": "crates/engine-core/src/loading/path.rs#L23",
           "links": {}
         },
         {
@@ -521,7 +860,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L19",
+          "source": "crates/engine-core/src/loading/path.rs#L23",
           "links": {}
         },
         {
@@ -531,7 +870,7 @@
           "kind": "variant",
           "signature": "Root(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L20",
+          "source": "crates/engine-core/src/loading/path.rs#L24",
           "links": {}
         },
         {
@@ -541,7 +880,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L20",
+          "source": "crates/engine-core/src/loading/path.rs#L24",
           "links": {}
         },
         {
@@ -551,7 +890,7 @@
           "kind": "function",
           "signature": "fn relative(path: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L24",
+          "source": "crates/engine-core/src/loading/path.rs#L28",
           "links": {}
         },
         {
@@ -561,7 +900,7 @@
           "kind": "function",
           "signature": "fn root(path: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L28",
+          "source": "crates/engine-core/src/loading/path.rs#L32",
           "links": {}
         }
       ],
@@ -615,6 +954,228 @@
       },
       "aliases": [
         "engine::prelude::AssetPath"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::AssetPathCase": {
+      "hidden": false,
+      "symbol": "engine::AssetPathCase",
+      "kind": "enum",
+      "signature": "enum AssetPathCase",
+      "docs": "How hosts match path components against stored names.",
+      "source": "crates/engine-core/src/loading/path.rs#L39",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetPathCase::Exact",
+          "kind": "variant",
+          "signature": "Exact",
+          "docs": "`Hero.png` and `hero.png` are different files.",
+          "source": "crates/engine-core/src/loading/path.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetPathCase::Insensitive",
+          "kind": "variant",
+          "signature": "Insensitive",
+          "docs": "Each component matches regardless of case, as on Windows. An exact\nmatch wins; several names that differ only in case are an error.\nRequests for the same file in different cases share one handle.",
+          "source": "crates/engine-core/src/loading/path.rs#L46",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AssetPathCase",
+        "impl core::cmp::Eq for engine::AssetPathCase",
+        "impl core::cmp::PartialEq for engine::AssetPathCase",
+        "impl core::default::Default for engine::AssetPathCase",
+        "impl core::fmt::Debug for engine::AssetPathCase",
+        "impl core::marker::Copy for engine::AssetPathCase",
+        "impl core::marker::Send for engine::AssetPathCase",
+        "impl core::marker::Sync for engine::AssetPathCase",
+        "impl core::marker::Unpin for engine::AssetPathCase",
+        "impl core::panic::RefUnwindSafe for engine::AssetPathCase",
+        "impl core::panic::UnwindSafe for engine::AssetPathCase",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AssetPathCase": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AssetPathCase": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AssetPathCase": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::AssetPathCase": "core::default::Default",
+        "impl core::fmt::Debug for engine::AssetPathCase": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::AssetPathCase": "core::marker::Copy",
+        "impl core::marker::Send for engine::AssetPathCase": "core::marker::Send",
+        "impl core::marker::Sync for engine::AssetPathCase": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AssetPathCase": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AssetPathCase": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AssetPathCase": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::AssetPathCase": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::AssetPathCase": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AssetPathCase": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AssetPathCase": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::AssetPathCase"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::AssetProbe": {
+      "hidden": false,
+      "symbol": "engine::AssetProbe",
+      "kind": "struct",
+      "signature": "struct AssetProbe",
+      "docs": "The answer to `Assets::probe`: the entry at a path, if any.",
+      "source": "crates/engine-core/src/loading/source.rs#L72",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetProbe",
+          "symbol": "engine::AssetProbe::entry",
+          "kind": "function",
+          "signature": "fn entry(&self) -> core::option::Option<&engine::AssetEntry>",
+          "docs": "What is at the path, with the name as stored.",
+          "source": "crates/engine-core/src/loading/source.rs#L83",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetProbe",
+          "symbol": "engine::AssetProbe::exists",
+          "kind": "function",
+          "signature": "fn exists(&self) -> bool",
+          "docs": "Whether anything is at the path.",
+          "source": "crates/engine-core/src/loading/source.rs#L88",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetProbe",
+          "symbol": "engine::AssetProbe::is_directory",
+          "kind": "function",
+          "signature": "fn is_directory(&self) -> bool",
+          "docs": "Whether a directory is at the path.",
+          "source": "crates/engine-core/src/loading/source.rs#L98",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetProbe",
+          "symbol": "engine::AssetProbe::is_file",
+          "kind": "function",
+          "signature": "fn is_file(&self) -> bool",
+          "docs": "Whether a file is at the path.",
+          "source": "crates/engine-core/src/loading/source.rs#L93",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetProbe",
+          "symbol": "engine::AssetProbe::new",
+          "kind": "function",
+          "signature": "fn new(entry: core::option::Option<engine::AssetEntry>) -> Self",
+          "docs": "Hosts build answers; games read them through `Assets::get`.",
+          "source": "crates/engine-core/src/loading/source.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::AssetProbe",
+          "symbol": "engine::AssetProbe::size",
+          "kind": "function",
+          "signature": "fn size(&self) -> core::option::Option<u64>",
+          "docs": "The file size in bytes, or `None` when nothing is there.",
+          "source": "crates/engine-core/src/loading/source.rs#L103",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AssetProbe",
+        "impl core::cmp::Eq for engine::AssetProbe",
+        "impl core::cmp::PartialEq for engine::AssetProbe",
+        "impl core::fmt::Debug for engine::AssetProbe",
+        "impl core::marker::Send for engine::AssetProbe",
+        "impl core::marker::Sync for engine::AssetProbe",
+        "impl core::marker::Unpin for engine::AssetProbe",
+        "impl core::panic::RefUnwindSafe for engine::AssetProbe",
+        "impl core::panic::UnwindSafe for engine::AssetProbe",
+        "impl engine::Asset for engine::AssetProbe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AssetProbe": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AssetProbe": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AssetProbe": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::AssetProbe": "core::fmt::Debug",
+        "impl core::marker::Send for engine::AssetProbe": "core::marker::Send",
+        "impl core::marker::Sync for engine::AssetProbe": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AssetProbe": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AssetProbe": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AssetProbe": "core::panic::UnwindSafe",
+        "impl engine::Asset for engine::AssetProbe": "engine::Asset",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::AssetProbe": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AssetProbe": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AssetProbe": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::AssetProbe"
       ],
       "availability": [
         "libretro",
@@ -811,13 +1372,75 @@
         "wasm"
       ]
     },
+    "engine::AssetSource": {
+      "hidden": false,
+      "symbol": "engine::AssetSource",
+      "kind": "trait",
+      "signature": "trait AssetSource: core::marker::Send + core::marker::Sync + 'static",
+      "docs": "A namespace of readable files: `name://path` once mounted with\n`Assets::mount`.\n\nPaths arrive normalized and without the `name://` prefix: `/`-separated,\nno `.` or `..`, and `\"\"` for the source's root in `list`. Under\n`AssetPathCase::Insensitive` a source should match case-insensitively.\nSources run on load threads (and on the browser main thread), so keep\neach call short: decompress or index up front, not per read.",
+      "source": "crates/engine-core/src/loading/source.rs#L149",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetSource::list",
+          "kind": "function",
+          "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
+          "docs": "The entries directly inside directory `path`. A missing directory is\nan error.",
+          "source": "crates/engine-core/src/loading/source.rs#L165",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetSource::probe",
+          "kind": "function",
+          "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
+          "docs": "The entry at `path`, or `None` when there is nothing there.",
+          "source": "crates/engine-core/src/loading/source.rs#L161",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetSource::read",
+          "kind": "function",
+          "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
+          "docs": "The whole file.",
+          "source": "crates/engine-core/src/loading/source.rs#L151",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetSource::read_range",
+          "kind": "function",
+          "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<alloc::vec::Vec<u8>>",
+          "docs": "Bytes `range` of the file, shortened at its end. The default reads\nthe whole file and copies the range out.",
+          "source": "crates/engine-core/src/loading/source.rs#L155",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [
+        "engine::prelude::AssetSource"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::Assets": {
       "hidden": false,
       "symbol": "engine::Assets",
       "kind": "struct",
       "signature": "struct Assets",
       "docs": "",
-      "source": "crates/engine-core/src/assets.rs#L25",
+      "source": "crates/engine-core/src/assets.rs#L26",
       "dependency": false,
       "members": [
         {
@@ -827,7 +1450,7 @@
           "kind": "function",
           "signature": "fn binary_error(&self, binary: engine::BinaryAsset) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L170",
+          "source": "crates/engine-core/src/assets.rs#L173",
           "links": {}
         },
         {
@@ -837,7 +1460,7 @@
           "kind": "function",
           "signature": "fn binary_status(&self, binary: engine::BinaryAsset) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L166",
+          "source": "crates/engine-core/src/assets.rs#L169",
           "links": {}
         },
         {
@@ -847,7 +1470,7 @@
           "kind": "function",
           "signature": "fn dependency_requester(&self) -> alloc::sync::Arc<dyn engine::LoadDependencyRequester>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L73",
+          "source": "crates/engine-core/src/assets.rs#L76",
           "links": {}
         },
         {
@@ -857,7 +1480,7 @@
           "kind": "function",
           "signature": "fn error<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L149",
+          "source": "crates/engine-core/src/assets.rs#L152",
           "links": {}
         },
         {
@@ -867,7 +1490,7 @@
           "kind": "function",
           "signature": "fn get<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<engine::AssetRead<'_, T>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L145",
+          "source": "crates/engine-core/src/assets.rs#L148",
           "links": {}
         },
         {
@@ -877,7 +1500,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L37",
+          "source": "crates/engine-core/src/assets.rs#L39",
           "links": {}
         },
         {
@@ -887,7 +1510,17 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L437",
+          "source": "crates/engine-core/src/assets.rs#L440",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::list",
+          "kind": "function",
+          "signature": "fn list(&mut self, path: &str) -> engine::Handle<engine::AssetListing>",
+          "docs": "List the entries directly inside directory `path` (`\"\"` or\n`\"user://\"` for a source's root), sorted by name. Each call is a\nfresh query; a missing directory fails the handle.",
+          "source": "crates/engine-core/src/assets/sources.rs#L57",
           "links": {}
         },
         {
@@ -897,7 +1530,7 @@
           "kind": "function",
           "signature": "fn load<T: engine::Asset>(&mut self, path: &str) -> engine::Handle<T>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L77",
+          "source": "crates/engine-core/src/assets.rs#L80",
           "links": {}
         },
         {
@@ -907,7 +1540,7 @@
           "kind": "function",
           "signature": "fn load_audio(&mut self, path: &str) -> engine::Sound",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L109",
+          "source": "crates/engine-core/src/assets.rs#L112",
           "links": {}
         },
         {
@@ -917,7 +1550,17 @@
           "kind": "function",
           "signature": "fn load_binary(&mut self, path: &str) -> engine::BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L84",
+          "source": "crates/engine-core/src/assets.rs#L87",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::load_binary_range",
+          "kind": "function",
+          "signature": "fn load_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset",
+          "docs": "Read bytes `range` of the file at `path`, for formats that keep an\nindex of their contents (read the header, then the parts needed). A\nrange past the end of the file is shortened; one starting past it\nfails. Requests for the same path and range share a handle.",
+          "source": "crates/engine-core/src/assets/sources.rs#L65",
           "links": {}
         },
         {
@@ -927,7 +1570,7 @@
           "kind": "function",
           "signature": "fn load_channels(&mut self) -> core::option::Option<engine::LoadChannels>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L66",
+          "source": "crates/engine-core/src/assets.rs#L69",
           "links": {}
         },
         {
@@ -937,7 +1580,7 @@
           "kind": "function",
           "signature": "fn load_image(&mut self, path: &str) -> engine::Image",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L93",
+          "source": "crates/engine-core/src/assets.rs#L96",
           "links": {}
         },
         {
@@ -947,7 +1590,37 @@
           "kind": "function",
           "signature": "fn load_ttf(&mut self, path: &str) -> engine::Font",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L125",
+          "source": "crates/engine-core/src/assets.rs#L128",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::mount",
+          "kind": "function",
+          "signature": "fn mount(&mut self, name: &str, source: impl engine::AssetSource) -> engine::Result<()>",
+          "docs": "Serve `name://...` paths from `source`, replacing an earlier mount of\nthe same name. Names are two or more lowercase letters, digits, or\n`-`; `user` and URL schemes are reserved. Loads already started keep\nthe source they started with.",
+          "source": "crates/engine-core/src/assets/sources.rs#L29",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::note_user_content_changed",
+          "kind": "function",
+          "signature": "fn note_user_content_changed(&mut self)",
+          "docs": "",
+          "source": "crates/engine-core/src/assets/sources.rs#L95",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::path_case",
+          "kind": "function",
+          "signature": "fn path_case(&self) -> engine::AssetPathCase",
+          "docs": "How hosts match path case (`GameConfig::asset_path_case`).",
+          "source": "crates/engine-core/src/assets/sources.rs#L79",
           "links": {}
         },
         {
@@ -957,7 +1630,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L193",
+          "source": "crates/engine-core/src/assets.rs#L196",
           "links": {}
         },
         {
@@ -967,7 +1640,7 @@
           "kind": "function",
           "signature": "fn prepare_audio(&mut self, audio: &mut engine::Audio) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L317",
+          "source": "crates/engine-core/src/assets.rs#L320",
           "links": {}
         },
         {
@@ -977,7 +1650,17 @@
           "kind": "function",
           "signature": "fn prepare_renderer(&mut self, renderer: &mut engine::Renderer) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L359",
+          "source": "crates/engine-core/src/assets.rs#L362",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::probe",
+          "kind": "function",
+          "signature": "fn probe(&mut self, path: &str) -> engine::Handle<engine::AssetProbe>",
+          "docs": "Ask whether a file or directory exists at `path`, and its size. Each\ncall is a fresh query; `unload` the handle once read.",
+          "source": "crates/engine-core/src/assets/sources.rs#L50",
           "links": {}
         },
         {
@@ -987,7 +1670,7 @@
           "kind": "function",
           "signature": "fn readiness<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::AssetReadiness<'_, T>>",
           "docs": "Return the current state of a custom asset handle with one store lookup.\n\n`AssetReadiness::Ready` carries an [`AssetRead`] that keeps the ready value\nalive without holding the generic asset-store lock. `AssetReadiness::Failed`\nreturns the original loader error behind an `Arc`, preserving downcasts\nand identity across repeated polls.",
-          "source": "crates/engine-core/src/assets.rs#L162",
+          "source": "crates/engine-core/src/assets.rs#L165",
           "links": {
             "`AssetRead`": "engine::AssetRead"
           }
@@ -999,7 +1682,7 @@
           "kind": "function",
           "signature": "fn register_boxed(&mut self, loader: engine::BoxedLoader) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L62",
+          "source": "crates/engine-core/src/assets.rs#L65",
           "links": {}
         },
         {
@@ -1009,7 +1692,17 @@
           "kind": "function",
           "signature": "fn register_loader<L: engine::Loader>(&mut self, loader: L) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L58",
+          "source": "crates/engine-core/src/assets.rs#L61",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::set_path_case",
+          "kind": "function",
+          "signature": "fn set_path_case(&mut self, case: engine::AssetPathCase)",
+          "docs": "",
+          "source": "crates/engine-core/src/assets/sources.rs#L90",
           "links": {}
         },
         {
@@ -1019,7 +1712,7 @@
           "kind": "function",
           "signature": "fn status<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L141",
+          "source": "crates/engine-core/src/assets.rs#L144",
           "links": {}
         },
         {
@@ -1029,7 +1722,7 @@
           "kind": "function",
           "signature": "fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<engine::StreamPayload>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L177",
+          "source": "crates/engine-core/src/assets.rs#L180",
           "links": {}
         },
         {
@@ -1039,7 +1732,7 @@
           "kind": "function",
           "signature": "fn unload<T: engine::Asset>(&mut self, handle: engine::Handle<T>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L181",
+          "source": "crates/engine-core/src/assets.rs#L184",
           "links": {}
         },
         {
@@ -1049,7 +1742,27 @@
           "kind": "function",
           "signature": "fn unload_binary(&mut self, binary: engine::BinaryAsset) -> engine::Result<()>",
           "docs": "Release a binary asset, including pending, failed, or already taken data.\nCopied handles become stale; unloading stale or foreign handles is a no-op.",
-          "source": "crates/engine-core/src/assets.rs#L189",
+          "source": "crates/engine-core/src/assets.rs#L192",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::unmount",
+          "kind": "function",
+          "signature": "fn unmount(&mut self, name: &str) -> bool",
+          "docs": "Stop serving `name://`. Later loads from it fail; handles already\nloaded stay. Returns whether a source was mounted under that name.",
+          "source": "crates/engine-core/src/assets/sources.rs#L44",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::user_content_revision",
+          "kind": "function",
+          "signature": "fn user_content_revision(&self) -> u64",
+          "docs": "Changes whenever the host adds player content to `user://` (a browser\nimport or drop); list again when it does.",
+          "source": "crates/engine-core/src/assets/sources.rs#L85",
           "links": {}
         }
       ],
@@ -5018,7 +5731,7 @@
       "kind": "struct",
       "signature": "struct CompletedLoad",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L113",
+      "source": "crates/engine-core/src/loading.rs#L129",
       "dependency": false,
       "members": [
         {
@@ -5028,7 +5741,7 @@
           "kind": "function",
           "signature": "fn failed_error(request: &engine::LoadRequest, error: anyhow::Error) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L136",
+          "source": "crates/engine-core/src/loading.rs#L152",
           "links": {}
         },
         {
@@ -5038,7 +5751,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L114",
+          "source": "crates/engine-core/src/loading.rs#L130",
           "links": {}
         },
         {
@@ -5048,7 +5761,7 @@
           "kind": "field",
           "signature": "result: core::result::Result<engine::LoadedAsset, alloc::sync::Arc<anyhow::Error>>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L115",
+          "source": "crates/engine-core/src/loading.rs#L131",
           "links": {}
         },
         {
@@ -5058,7 +5771,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L119",
+          "source": "crates/engine-core/src/loading.rs#L135",
           "links": {}
         }
       ],
@@ -5111,7 +5824,7 @@
       "kind": "type_alias",
       "signature": "type CompletedLoadTx = std::sync::mpsc::Sender<engine::CompletedLoad>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L173",
+      "source": "crates/engine-core/src/loading.rs#L189",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -6447,7 +7160,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L75",
+      "source": "crates/engine-core/src/game.rs#L80",
       "dependency": false,
       "members": [
         {
@@ -6457,7 +7170,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L91",
+          "source": "crates/engine-core/src/game.rs#L96",
           "links": {}
         },
         {
@@ -6467,7 +7180,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L93",
+          "source": "crates/engine-core/src/game.rs#L98",
           "links": {}
         },
         {
@@ -6477,7 +7190,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
-          "source": "crates/engine-core/src/game.rs#L79",
+          "source": "crates/engine-core/src/game.rs#L84",
           "links": {}
         },
         {
@@ -6487,7 +7200,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L85",
+          "source": "crates/engine-core/src/game.rs#L90",
           "links": {}
         },
         {
@@ -6497,7 +7210,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L76",
+          "source": "crates/engine-core/src/game.rs#L81",
           "links": {}
         },
         {
@@ -6507,7 +7220,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L101",
+          "source": "crates/engine-core/src/game.rs#L106",
           "links": {}
         },
         {
@@ -6517,7 +7230,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L86",
+          "source": "crates/engine-core/src/game.rs#L91",
           "links": {}
         },
         {
@@ -6527,7 +7240,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L89",
+          "source": "crates/engine-core/src/game.rs#L94",
           "links": {}
         },
         {
@@ -6537,7 +7250,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L90",
+          "source": "crates/engine-core/src/game.rs#L95",
           "links": {}
         },
         {
@@ -6547,7 +7260,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L92",
+          "source": "crates/engine-core/src/game.rs#L97",
           "links": {}
         },
         {
@@ -6557,7 +7270,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L95",
+          "source": "crates/engine-core/src/game.rs#L100",
           "links": {}
         },
         {
@@ -6567,7 +7280,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L81",
+          "source": "crates/engine-core/src/game.rs#L86",
           "links": {}
         },
         {
@@ -6577,7 +7290,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L97",
+          "source": "crates/engine-core/src/game.rs#L102",
           "links": {}
         }
       ],
@@ -6954,6 +7667,16 @@
         {
           "hidden": false,
           "impl_context": null,
+          "symbol": "engine::GameConfig::field::asset_path_case",
+          "kind": "field",
+          "signature": "asset_path_case: engine::AssetPathCase",
+          "docs": "How asset paths match stored names. `Insensitive` suits content\nauthored on Windows.",
+          "source": "crates/engine-core/src/game.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
           "symbol": "engine::GameConfig::field::audio",
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
@@ -6997,8 +7720,8 @@
           "symbol": "engine::GameConfig::field::storage_id",
           "kind": "field",
           "signature": "storage_id: engine::StorageId",
-          "docs": "Identity for saved data; unset disables `ctx.storage` writes.",
-          "source": "crates/engine-core/src/game.rs#L58",
+          "docs": "Identity for saved data; unset disables `ctx.storage` writes. It\nalso names the game's `user://` directory under libretro.",
+          "source": "crates/engine-core/src/game.rs#L59",
           "links": {}
         },
         {
@@ -7018,7 +7741,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L62",
+          "source": "crates/engine-core/src/game.rs#L66",
           "links": {}
         }
       ],
@@ -9440,7 +10163,7 @@
       "kind": "struct",
       "signature": "struct InvalidAssetPath",
       "docs": "",
-      "source": "crates/engine-core/src/loading/path.rs#L12",
+      "source": "crates/engine-core/src/loading/path.rs#L16",
       "dependency": false,
       "members": [
         {
@@ -9450,7 +10173,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L13",
+          "source": "crates/engine-core/src/loading/path.rs#L17",
           "links": {}
         },
         {
@@ -9460,7 +10183,7 @@
           "kind": "field",
           "signature": "reason: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading/path.rs#L14",
+          "source": "crates/engine-core/src/loading/path.rs#L18",
           "links": {}
         }
       ],
@@ -11935,7 +12658,7 @@
       "kind": "struct",
       "signature": "struct LoadChannels",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L175",
+      "source": "crates/engine-core/src/loading.rs#L191",
       "dependency": false,
       "members": [
         {
@@ -11945,7 +12668,7 @@
           "kind": "field",
           "signature": "completions: engine::CompletedLoadTx",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L177",
+          "source": "crates/engine-core/src/loading.rs#L193",
           "links": {}
         },
         {
@@ -11955,7 +12678,7 @@
           "kind": "field",
           "signature": "requests: engine::LoadRequestRx",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L176",
+          "source": "crates/engine-core/src/loading.rs#L192",
           "links": {}
         }
       ],
@@ -12006,7 +12729,7 @@
       "kind": "trait",
       "signature": "trait LoadDependencyRequester: core::marker::Send + core::marker::Sync",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L181",
+      "source": "crates/engine-core/src/loading.rs#L197",
       "dependency": false,
       "members": [
         {
@@ -12016,7 +12739,7 @@
           "kind": "function",
           "signature": "fn load_audio_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L190",
+          "source": "crates/engine-core/src/loading.rs#L206",
           "links": {}
         },
         {
@@ -12026,7 +12749,7 @@
           "kind": "function",
           "signature": "fn load_binary_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::BinaryAsset>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L192",
+          "source": "crates/engine-core/src/loading.rs#L208",
           "links": {}
         },
         {
@@ -12036,7 +12759,7 @@
           "kind": "function",
           "signature": "fn load_custom_dependency(&self, parent_path: &str, path: engine::AssetPath, output_type: core::any::TypeId, output_name: &'static str) -> engine::Result<engine::GenericHandleKey>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L182",
+          "source": "crates/engine-core/src/loading.rs#L198",
           "links": {}
         },
         {
@@ -12046,7 +12769,7 @@
           "kind": "function",
           "signature": "fn load_image_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L189",
+          "source": "crates/engine-core/src/loading.rs#L205",
           "links": {}
         },
         {
@@ -12056,7 +12779,7 @@
           "kind": "function",
           "signature": "fn load_ttf_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L191",
+          "source": "crates/engine-core/src/loading.rs#L207",
           "links": {}
         }
       ],
@@ -12076,7 +12799,7 @@
       "kind": "struct",
       "signature": "struct LoadDeps",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L196",
+      "source": "crates/engine-core/src/loading.rs#L212",
       "dependency": false,
       "members": [
         {
@@ -12086,7 +12809,7 @@
           "kind": "function",
           "signature": "fn load<T: engine::Asset>(&self, path: engine::AssetPath) -> engine::Result<engine::Handle<T>>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L217",
+          "source": "crates/engine-core/src/loading.rs#L233",
           "links": {}
         },
         {
@@ -12096,7 +12819,7 @@
           "kind": "function",
           "signature": "fn load_audio(&self, path: engine::AssetPath) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L237",
+          "source": "crates/engine-core/src/loading.rs#L253",
           "links": {}
         },
         {
@@ -12106,7 +12829,7 @@
           "kind": "function",
           "signature": "fn load_binary(&self, path: engine::AssetPath) -> engine::Result<engine::BinaryAsset>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L251",
+          "source": "crates/engine-core/src/loading.rs#L267",
           "links": {}
         },
         {
@@ -12116,7 +12839,7 @@
           "kind": "function",
           "signature": "fn load_image(&self, path: engine::AssetPath) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L230",
+          "source": "crates/engine-core/src/loading.rs#L246",
           "links": {}
         },
         {
@@ -12126,7 +12849,7 @@
           "kind": "function",
           "signature": "fn load_ttf(&self, path: engine::AssetPath) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L244",
+          "source": "crates/engine-core/src/loading.rs#L260",
           "links": {}
         },
         {
@@ -12136,7 +12859,7 @@
           "kind": "function",
           "signature": "fn new(parent_path: alloc::string::String, requester: alloc::sync::Arc<dyn engine::LoadDependencyRequester>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L203",
+          "source": "crates/engine-core/src/loading.rs#L219",
           "links": {}
         }
       ],
@@ -12188,13 +12911,128 @@
         "wasm"
       ]
     },
+    "engine::LoadOperation": {
+      "hidden": false,
+      "symbol": "engine::LoadOperation",
+      "kind": "enum",
+      "signature": "enum LoadOperation",
+      "docs": "What a request asks of its source.",
+      "source": "crates/engine-core/src/loading/source.rs#L184",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadOperation::List",
+          "kind": "variant",
+          "signature": "List",
+          "docs": "`Assets::list`.",
+          "source": "crates/engine-core/src/loading/source.rs#L192",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadOperation::Probe",
+          "kind": "variant",
+          "signature": "Probe",
+          "docs": "`Assets::probe`.",
+          "source": "crates/engine-core/src/loading/source.rs#L190",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadOperation::Read",
+          "kind": "variant",
+          "signature": "Read",
+          "docs": "The whole file, decoded by the request's loader.",
+          "source": "crates/engine-core/src/loading/source.rs#L186",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadOperation::ReadRange",
+          "kind": "variant",
+          "signature": "ReadRange(core::ops::Range<u64>)",
+          "docs": "Part of a file, as raw bytes (`load_binary_range`).",
+          "source": "crates/engine-core/src/loading/source.rs#L188",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadOperation::ReadRange::field::0",
+          "kind": "field",
+          "signature": "0: core::ops::Range<u64>",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/source.rs#L188",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::LoadOperation",
+        "impl core::cmp::Eq for engine::LoadOperation",
+        "impl core::cmp::PartialEq for engine::LoadOperation",
+        "impl core::fmt::Debug for engine::LoadOperation",
+        "impl core::marker::Send for engine::LoadOperation",
+        "impl core::marker::Sync for engine::LoadOperation",
+        "impl core::marker::Unpin for engine::LoadOperation",
+        "impl core::panic::RefUnwindSafe for engine::LoadOperation",
+        "impl core::panic::UnwindSafe for engine::LoadOperation",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::LoadOperation": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::LoadOperation": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::LoadOperation": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::LoadOperation": "core::fmt::Debug",
+        "impl core::marker::Send for engine::LoadOperation": "core::marker::Send",
+        "impl core::marker::Sync for engine::LoadOperation": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::LoadOperation": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::LoadOperation": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::LoadOperation": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::LoadOperation": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::LoadOperation": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::LoadOperation": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::LoadRequest": {
       "hidden": false,
       "symbol": "engine::LoadRequest",
       "kind": "struct",
       "signature": "struct LoadRequest",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L91",
+      "source": "crates/engine-core/src/loading.rs#L98",
       "dependency": false,
       "members": [
         {
@@ -12204,7 +13042,7 @@
           "kind": "field",
           "signature": "asset_type: core::any::TypeId",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L95",
+          "source": "crates/engine-core/src/loading.rs#L102",
           "links": {}
         },
         {
@@ -12214,7 +13052,7 @@
           "kind": "field",
           "signature": "asset_type_name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L96",
+          "source": "crates/engine-core/src/loading.rs#L103",
           "links": {}
         },
         {
@@ -12224,7 +13062,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L92",
+          "source": "crates/engine-core/src/loading.rs#L99",
           "links": {}
         },
         {
@@ -12234,7 +13072,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetKind",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L94",
+          "source": "crates/engine-core/src/loading.rs#L101",
           "links": {}
         },
         {
@@ -12244,7 +13082,17 @@
           "kind": "field",
           "signature": "loader: core::option::Option<engine::BoxedLoader>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L98",
+          "source": "crates/engine-core/src/loading.rs#L105",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadRequest::field::operation",
+          "kind": "field",
+          "signature": "operation: engine::LoadOperation",
+          "docs": "What to do: read and decode, read a range, probe, or list.",
+          "source": "crates/engine-core/src/loading.rs#L107",
           "links": {}
         },
         {
@@ -12254,7 +13102,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L93",
+          "source": "crates/engine-core/src/loading.rs#L100",
           "links": {}
         },
         {
@@ -12264,7 +13112,27 @@
           "kind": "field",
           "signature": "route: engine::LoaderRoute",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L97",
+          "source": "crates/engine-core/src/loading.rs#L104",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadRequest::field::source",
+          "kind": "field",
+          "signature": "source: engine::RequestSource",
+          "docs": "Who answers: the game's content, `user://`, or a mounted source.",
+          "source": "crates/engine-core/src/loading.rs#L109",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::LoadRequest::field::source_path",
+          "kind": "field",
+          "signature": "source_path: alloc::string::String",
+          "docs": "`path` inside its source: without the `name://` prefix, and `\"\"`\nfor a source's root.",
+          "source": "crates/engine-core/src/loading.rs#L112",
           "links": {}
         },
         {
@@ -12274,7 +13142,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L102",
+          "source": "crates/engine-core/src/loading.rs#L116",
           "links": {}
         }
       ],
@@ -12332,7 +13200,7 @@
       "kind": "type_alias",
       "signature": "type LoadRequestRx = std::sync::mpsc::Receiver<engine::LoadRequest>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L172",
+      "source": "crates/engine-core/src/loading.rs#L188",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -12351,7 +13219,7 @@
       "kind": "enum",
       "signature": "enum LoadedAsset",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L149",
+      "source": "crates/engine-core/src/loading.rs#L165",
       "dependency": false,
       "members": [
         {
@@ -12361,7 +13229,7 @@
           "kind": "variant",
           "signature": "Binary(engine::BinaryAssetData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L153",
+          "source": "crates/engine-core/src/loading.rs#L169",
           "links": {}
         },
         {
@@ -12371,7 +13239,7 @@
           "kind": "field",
           "signature": "0: engine::BinaryAssetData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L153",
+          "source": "crates/engine-core/src/loading.rs#L169",
           "links": {}
         },
         {
@@ -12381,7 +13249,7 @@
           "kind": "variant",
           "signature": "Custom { type_id: core::any::TypeId, value: alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync> }",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L154",
+          "source": "crates/engine-core/src/loading.rs#L170",
           "links": {}
         },
         {
@@ -12391,7 +13259,7 @@
           "kind": "field",
           "signature": "type_id: core::any::TypeId",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L155",
+          "source": "crates/engine-core/src/loading.rs#L171",
           "links": {}
         },
         {
@@ -12401,7 +13269,7 @@
           "kind": "field",
           "signature": "value: alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L156",
+          "source": "crates/engine-core/src/loading.rs#L172",
           "links": {}
         },
         {
@@ -12411,7 +13279,7 @@
           "kind": "variant",
           "signature": "Font(engine::TtfFontData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L152",
+          "source": "crates/engine-core/src/loading.rs#L168",
           "links": {}
         },
         {
@@ -12421,7 +13289,7 @@
           "kind": "field",
           "signature": "0: engine::TtfFontData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L152",
+          "source": "crates/engine-core/src/loading.rs#L168",
           "links": {}
         },
         {
@@ -12431,7 +13299,7 @@
           "kind": "variant",
           "signature": "Image(engine::ImageData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L150",
+          "source": "crates/engine-core/src/loading.rs#L166",
           "links": {}
         },
         {
@@ -12441,7 +13309,7 @@
           "kind": "field",
           "signature": "0: engine::ImageData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L150",
+          "source": "crates/engine-core/src/loading.rs#L166",
           "links": {}
         },
         {
@@ -12451,7 +13319,7 @@
           "kind": "variant",
           "signature": "Sound(engine::SoundData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L151",
+          "source": "crates/engine-core/src/loading.rs#L167",
           "links": {}
         },
         {
@@ -12461,7 +13329,7 @@
           "kind": "field",
           "signature": "0: engine::SoundData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L151",
+          "source": "crates/engine-core/src/loading.rs#L167",
           "links": {}
         }
       ],
@@ -12564,7 +13432,7 @@
       "kind": "enum",
       "signature": "enum LoaderRoute",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L50",
+      "source": "crates/engine-core/src/loading.rs#L57",
       "dependency": false,
       "members": [
         {
@@ -12574,7 +13442,7 @@
           "kind": "variant",
           "signature": "Binary",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L54",
+          "source": "crates/engine-core/src/loading.rs#L61",
           "links": {}
         },
         {
@@ -12584,7 +13452,7 @@
           "kind": "variant",
           "signature": "BuiltIn",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L51",
+          "source": "crates/engine-core/src/loading.rs#L58",
           "links": {}
         },
         {
@@ -12594,7 +13462,7 @@
           "kind": "variant",
           "signature": "BuiltInWasmStreamedMp3",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L52",
+          "source": "crates/engine-core/src/loading.rs#L59",
           "links": {}
         },
         {
@@ -12604,7 +13472,7 @@
           "kind": "variant",
           "signature": "Custom",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L53",
+          "source": "crates/engine-core/src/loading.rs#L60",
           "links": {}
         }
       ],
@@ -16880,7 +17748,7 @@
       "kind": "trait",
       "signature": "trait ReadSeek: std::io::Read + std::io::Seek",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L35",
+      "source": "crates/engine-core/src/loading.rs#L42",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -19139,6 +20007,114 @@
         "impl core::marker::StructuralPartialEq for engine::RendererConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl core::marker::UnsafeUnpin for engine::RendererConfig": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::RequestSource": {
+      "hidden": false,
+      "symbol": "engine::RequestSource",
+      "kind": "enum",
+      "signature": "enum RequestSource",
+      "docs": "Which source answers a request.",
+      "source": "crates/engine-core/src/loading/source.rs#L197",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RequestSource::Content",
+          "kind": "variant",
+          "signature": "Content",
+          "docs": "The game's own content root.",
+          "source": "crates/engine-core/src/loading/source.rs#L199",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RequestSource::Game",
+          "kind": "variant",
+          "signature": "Game(alloc::sync::Arc<dyn engine::AssetSource>)",
+          "docs": "A source the game mounted.",
+          "source": "crates/engine-core/src/loading/source.rs#L203",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RequestSource::Game::field::0",
+          "kind": "field",
+          "signature": "0: alloc::sync::Arc<dyn engine::AssetSource>",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/source.rs#L203",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::RequestSource::User",
+          "kind": "variant",
+          "signature": "User",
+          "docs": "`user://`.",
+          "source": "crates/engine-core/src/loading/source.rs#L201",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::fmt::Debug for engine::RequestSource",
+          "symbol": "engine::RequestSource::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/loading/source.rs#L207",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::RequestSource",
+        "impl !core::panic::UnwindSafe for engine::RequestSource",
+        "impl core::clone::Clone for engine::RequestSource",
+        "impl core::fmt::Debug for engine::RequestSource",
+        "impl core::marker::Send for engine::RequestSource",
+        "impl core::marker::Sync for engine::RequestSource",
+        "impl core::marker::Unpin for engine::RequestSource",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::RequestSource": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::RequestSource": "core::panic::UnwindSafe",
+        "impl core::clone::Clone for engine::RequestSource": "core::clone::Clone",
+        "impl core::fmt::Debug for engine::RequestSource": "core::fmt::Debug",
+        "impl core::marker::Send for engine::RequestSource": "core::marker::Send",
+        "impl core::marker::Sync for engine::RequestSource": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::RequestSource": "core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::RequestSource": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::RequestSource": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
@@ -21734,7 +22710,7 @@
       "kind": "type_alias",
       "signature": "type StreamPayload = alloc::boxed::Box<dyn engine::ReadSeek + core::marker::Send + 'static>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L38",
+      "source": "crates/engine-core/src/loading.rs#L45",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -25068,7 +26044,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L274",
+      "source": "crates/engine-core/src/host.rs#L281",
       "dependency": false,
       "members": [
         {
@@ -25078,7 +26054,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L283",
+          "source": "crates/engine-core/src/host.rs#L290",
           "links": {}
         },
         {
@@ -25088,7 +26064,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L287",
+          "source": "crates/engine-core/src/host.rs#L294",
           "links": {}
         },
         {
@@ -25098,7 +26074,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L293",
+          "source": "crates/engine-core/src/host.rs#L300",
           "links": {}
         },
         {
@@ -25108,7 +26084,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L297",
+          "source": "crates/engine-core/src/host.rs#L304",
           "links": {}
         },
         {
@@ -25118,7 +26094,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L279",
+          "source": "crates/engine-core/src/host.rs#L286",
           "links": {}
         }
       ],
@@ -25142,7 +26118,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L268",
+      "source": "crates/engine-core/src/host.rs#L275",
       "dependency": false,
       "members": [
         {
@@ -25152,7 +26128,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L269",
+          "source": "crates/engine-core/src/host.rs#L276",
           "links": {}
         },
         {
@@ -25162,7 +26138,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L270",
+          "source": "crates/engine-core/src/host.rs#L277",
           "links": {}
         }
       ],
@@ -25394,7 +26370,7 @@
       "kind": "constant",
       "signature": "const MAX_FRAME_DT: core::time::Duration = _",
       "docs": "Longest `dt` any host delivers. A longer stall (a breakpoint, a slow\nload, a busy main thread) reaches the game as this much time, so a\nfixed-step game catches up a bounded number of steps.",
-      "source": "crates/engine-core/src/host.rs#L35",
+      "source": "crates/engine-core/src/host.rs#L37",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -25552,7 +26528,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths.",
-      "source": "crates/engine-core/src/host.rs#L201",
+      "source": "crates/engine-core/src/host.rs#L208",
       "dependency": false,
       "members": [
         {
@@ -25562,7 +26538,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L219",
+          "source": "crates/engine-core/src/host.rs#L226",
           "links": {}
         },
         {
@@ -25572,7 +26548,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L231",
+          "source": "crates/engine-core/src/host.rs#L238",
           "links": {}
         },
         {
@@ -25582,7 +26558,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L215",
+          "source": "crates/engine-core/src/host.rs#L222",
           "links": {}
         },
         {
@@ -25592,7 +26568,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L227",
+          "source": "crates/engine-core/src/host.rs#L234",
           "links": {}
         },
         {
@@ -25602,7 +26578,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L223",
+          "source": "crates/engine-core/src/host.rs#L230",
           "links": {}
         },
         {
@@ -25612,7 +26588,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L206",
+          "source": "crates/engine-core/src/host.rs#L213",
           "links": {}
         }
       ],
@@ -25713,7 +26689,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L87",
+      "source": "crates/engine-core/src/host.rs#L94",
       "dependency": false,
       "members": [
         {
@@ -25723,7 +26699,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L115",
+          "source": "crates/engine-core/src/host.rs#L122",
           "links": {}
         },
         {
@@ -25733,7 +26709,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L125",
+          "source": "crates/engine-core/src/host.rs#L132",
           "links": {}
         },
         {
@@ -25743,7 +26719,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L143",
+          "source": "crates/engine-core/src/host.rs#L150",
           "links": {}
         },
         {
@@ -25753,7 +26729,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L152",
+          "source": "crates/engine-core/src/host.rs#L159",
           "links": {}
         },
         {
@@ -25763,7 +26739,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L134",
+          "source": "crates/engine-core/src/host.rs#L141",
           "links": {}
         }
       ],
@@ -25814,7 +26790,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L96",
+      "source": "crates/engine-core/src/host.rs#L103",
       "dependency": false,
       "members": [
         {
@@ -25824,7 +26800,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L98",
+          "source": "crates/engine-core/src/host.rs#L105",
           "links": {}
         },
         {
@@ -25834,7 +26810,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L102",
+          "source": "crates/engine-core/src/host.rs#L109",
           "links": {}
         },
         {
@@ -25844,7 +26820,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L100",
+          "source": "crates/engine-core/src/host.rs#L107",
           "links": {}
         }
       ],
@@ -25913,7 +26889,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L108",
+      "source": "crates/engine-core/src/host.rs#L115",
       "dependency": false,
       "members": [
         {
@@ -25923,7 +26899,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L110",
+          "source": "crates/engine-core/src/host.rs#L117",
           "links": {}
         }
       ],
@@ -26115,6 +27091,25 @@
         "native"
       ]
     },
+    "engine::host::USER_SOURCE": {
+      "hidden": true,
+      "symbol": "engine::host::USER_SOURCE",
+      "kind": "constant",
+      "signature": "const USER_SOURCE: &str = \"user\"",
+      "docs": "The source prefix reserved for content the player supplies.",
+      "source": "crates/engine-core/src/loading/path.rs#L50",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::host::WorkerExecutor": {
       "hidden": true,
       "symbol": "engine::host::WorkerExecutor",
@@ -26245,6 +27240,25 @@
           "links": {}
         }
       ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::complete_query": {
+      "hidden": true,
+      "symbol": "engine::host::complete_query",
+      "kind": "function",
+      "signature": "fn complete_query<T: engine::Asset>(request: &engine::LoadRequest, answer: engine::Result<T>) -> engine::CompletedLoad",
+      "docs": "Deliver a probe or listing answer (or its failure) for `request`.",
+      "source": "crates/engine-core/src/loading/source.rs#L253",
+      "dependency": false,
+      "members": [],
       "trait_impls": [],
       "trait_symbols": {},
       "compiler_trait_exclusions": {},
@@ -26436,7 +27450,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L243",
+      "source": "crates/engine-core/src/host.rs#L250",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26672,6 +27686,199 @@
         "native"
       ]
     },
+    "engine::host::load_workers": {
+      "hidden": true,
+      "symbol": "engine::host::load_workers",
+      "kind": "module",
+      "signature": "mod load_workers",
+      "docs": "Threaded asset loading for hosts with OS threads (native desktop,\nAndroid, iOS, and libretro).\n\nThe game thread only drains completions in `Assets::prepare`. Worker\nthreads take requests, answer them against the host's blocking sources\n(`loading::serve_request`: reads, ranged reads, probes, listings, and\nmounted game sources), decode, and send `CompletedLoad`s back. Dropping\nthe pool stops and joins every worker, which libretro needs because the\nfrontend may unload the core's code afterwards. Drop `Assets` first: a\nworker can be waiting on an owner-thread dependency reservation, which\n`Assets` releases when it closes.",
+      "source": "crates/engine-core/src/host/load_workers.rs#L1",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::load_workers::HostSources": {
+      "hidden": true,
+      "symbol": "engine::host::load_workers::HostSources",
+      "kind": "struct",
+      "signature": "struct HostSources",
+      "docs": "The sources a host serves requests from.",
+      "source": "crates/engine-core/src/host/load_workers.rs#L30",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::load_workers::HostSources::field::content",
+          "kind": "field",
+          "signature": "content: alloc::sync::Arc<dyn engine::AssetSource>",
+          "docs": "The game's own content.",
+          "source": "crates/engine-core/src/host/load_workers.rs#L32",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::load_workers::HostSources::field::user",
+          "kind": "field",
+          "signature": "user: core::option::Option<alloc::sync::Arc<dyn engine::AssetSource>>",
+          "docs": "`user://`, where the host has player content.",
+          "source": "crates/engine-core/src/host/load_workers.rs#L34",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::host::load_workers::HostSources",
+        "impl !core::panic::UnwindSafe for engine::host::load_workers::HostSources",
+        "impl core::clone::Clone for engine::host::load_workers::HostSources",
+        "impl core::marker::Send for engine::host::load_workers::HostSources",
+        "impl core::marker::Sync for engine::host::load_workers::HostSources",
+        "impl core::marker::Unpin for engine::host::load_workers::HostSources",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::host::load_workers::HostSources": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::host::load_workers::HostSources": "core::panic::UnwindSafe",
+        "impl core::clone::Clone for engine::host::load_workers::HostSources": "core::clone::Clone",
+        "impl core::marker::Send for engine::host::load_workers::HostSources": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::load_workers::HostSources": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::load_workers::HostSources": "core::marker::Unpin",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::host::load_workers::HostSources": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::load_workers::HostSources": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::load_workers::LOAD_WORKERS": {
+      "hidden": true,
+      "symbol": "engine::host::load_workers::LOAD_WORKERS",
+      "kind": "constant",
+      "signature": "const LOAD_WORKERS: usize = 2",
+      "docs": "Threads each pool starts: one can block on a large read while the other\nkeeps small loads moving.",
+      "source": "crates/engine-core/src/host/load_workers.rs#L26",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::load_workers::LoadWorkerPool": {
+      "hidden": true,
+      "symbol": "engine::host::load_workers::LoadWorkerPool",
+      "kind": "struct",
+      "signature": "struct LoadWorkerPool",
+      "docs": "",
+      "source": "crates/engine-core/src/host/load_workers.rs#L37",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl core::ops::Drop for engine::host::load_workers::LoadWorkerPool",
+          "symbol": "engine::host::load_workers::LoadWorkerPool::impl::core::ops::Drop::drop",
+          "kind": "trait_function",
+          "signature": "fn drop(&mut self)",
+          "docs": "",
+          "source": "crates/engine-core/src/host/load_workers.rs#L129",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::load_workers::LoadWorkerPool",
+          "symbol": "engine::host::load_workers::LoadWorkerPool::start",
+          "kind": "function",
+          "signature": "fn start(name: &str, requests: engine::LoadRequestRx, completions: engine::CompletedLoadTx, deps: alloc::sync::Arc<dyn engine::LoadDependencyRequester>, sources: engine::host::load_workers::HostSources) -> engine::Result<Self>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/load_workers.rs#L58",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::load_workers::LoadWorkerPool",
+          "symbol": "engine::host::load_workers::LoadWorkerPool::start_after",
+          "kind": "function",
+          "signature": "fn start_after<T>(initialize: impl core::ops::FnOnce() -> engine::Result<T>, name: &str, requests: engine::LoadRequestRx, completions: engine::CompletedLoadTx, deps: alloc::sync::Arc<dyn engine::LoadDependencyRequester>, sources: engine::host::load_workers::HostSources) -> engine::Result<(T, Self)>",
+          "docs": "Finish game construction before starting any worker that can request\nan owner-thread reservation; requests queued meanwhile wait.",
+          "source": "crates/engine-core/src/host/load_workers.rs#L45",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl !core::panic::RefUnwindSafe for engine::host::load_workers::LoadWorkerPool",
+        "impl !core::panic::UnwindSafe for engine::host::load_workers::LoadWorkerPool",
+        "impl core::marker::Send for engine::host::load_workers::LoadWorkerPool",
+        "impl core::marker::Sync for engine::host::load_workers::LoadWorkerPool",
+        "impl core::marker::Unpin for engine::host::load_workers::LoadWorkerPool",
+        "impl core::ops::Drop for engine::host::load_workers::LoadWorkerPool",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl !core::panic::RefUnwindSafe for engine::host::load_workers::LoadWorkerPool": "core::panic::RefUnwindSafe",
+        "impl !core::panic::UnwindSafe for engine::host::load_workers::LoadWorkerPool": "core::panic::UnwindSafe",
+        "impl core::marker::Send for engine::host::load_workers::LoadWorkerPool": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::load_workers::LoadWorkerPool": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::load_workers::LoadWorkerPool": "core::marker::Unpin",
+        "impl core::ops::Drop for engine::host::load_workers::LoadWorkerPool": "core::ops::Drop",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::host::load_workers::LoadWorkerPool": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::load_workers::LoadWorkerPool": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
     "engine::host::logging": {
       "hidden": true,
       "symbol": "engine::host::logging",
@@ -26754,7 +27961,7 @@
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L185",
+      "source": "crates/engine-core/src/host.rs#L192",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26773,7 +27980,342 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L258",
+      "source": "crates/engine-core/src/host.rs#L265",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::serve_request": {
+      "hidden": true,
+      "symbol": "engine::host::serve_request",
+      "kind": "function",
+      "signature": "fn serve_request(request: &engine::LoadRequest, content: &dyn engine::AssetSource, user: core::option::Option<&dyn engine::AssetSource>, deps: engine::LoadDeps) -> engine::CompletedLoad",
+      "docs": "Answer `request` with blocking calls on `content`, `user` (when the host\nhas a user directory), or the request's own game source.",
+      "source": "crates/engine-core/src/loading/source.rs#L218",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::sources": {
+      "hidden": true,
+      "symbol": "engine::host::sources",
+      "kind": "module",
+      "signature": "mod sources",
+      "docs": "Host building blocks for asset sources (ADR 0039).\n\n[`AssetIndex`] parses `asset-index.txt`, the listing that sources which\ncannot list themselves (the web origin, the Android APK) ship at their\nroot, and answers lookups, probes, and listings from it under either path\ncase policy. [`DirectorySource`] serves a directory tree with blocking\nfilesystem calls for the hosts that have one (desktop, iOS, libretro, and\nuser directories). Both take paths already normalized by `Assets`.",
+      "source": "crates/engine-core/src/host/sources.rs#L1",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::sources::ASSET_INDEX_FILE": {
+      "hidden": true,
+      "symbol": "engine::host::sources::ASSET_INDEX_FILE",
+      "kind": "constant",
+      "signature": "const ASSET_INDEX_FILE: &str = \"asset-index.txt\"",
+      "docs": "The index file's name at a source root.",
+      "source": "crates/engine-core/src/host/sources.rs#L13",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::sources::AssetIndex": {
+      "hidden": true,
+      "symbol": "engine::host::sources::AssetIndex",
+      "kind": "struct",
+      "signature": "struct AssetIndex",
+      "docs": "Files listed by `asset-index.txt`: one `<size in bytes> <path>` line per\nfile, paths relative to the source root with `/` separators, `#`\ncomments and blank lines ignored. Directories are implied by paths.",
+      "source": "crates/engine-core/src/host/sources.rs#L19",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::AssetIndex",
+          "symbol": "engine::host::sources::AssetIndex::is_empty",
+          "kind": "function",
+          "signature": "fn is_empty(&self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L66",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::AssetIndex",
+          "symbol": "engine::host::sources::AssetIndex::len",
+          "kind": "function",
+          "signature": "fn len(&self) -> usize",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::AssetIndex",
+          "symbol": "engine::host::sources::AssetIndex::list",
+          "kind": "function",
+          "signature": "fn list(&self, directory: &str, case: engine::AssetPathCase) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
+          "docs": "Entries directly inside `directory` (`\"\"` for the root).",
+          "source": "crates/engine-core/src/host/sources.rs#L92",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::AssetIndex",
+          "symbol": "engine::host::sources::AssetIndex::parse",
+          "kind": "function",
+          "signature": "fn parse(text: &str) -> engine::Result<Self>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::AssetIndex",
+          "symbol": "engine::host::sources::AssetIndex::probe",
+          "kind": "function",
+          "signature": "fn probe(&self, path: &str, case: engine::AssetPathCase) -> engine::Result<core::option::Option<engine::AssetEntry>>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L75",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::AssetIndex",
+          "symbol": "engine::host::sources::AssetIndex::resolve",
+          "kind": "function",
+          "signature": "fn resolve(&self, path: &str, case: engine::AssetPathCase) -> engine::Result<core::option::Option<&str>>",
+          "docs": "The stored path of file `path`, or `None` when it is not listed.",
+          "source": "crates/engine-core/src/host/sources.rs#L71",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::host::sources::AssetIndex",
+        "impl core::default::Default for engine::host::sources::AssetIndex",
+        "impl core::fmt::Debug for engine::host::sources::AssetIndex",
+        "impl core::marker::Send for engine::host::sources::AssetIndex",
+        "impl core::marker::Sync for engine::host::sources::AssetIndex",
+        "impl core::marker::Unpin for engine::host::sources::AssetIndex",
+        "impl core::panic::RefUnwindSafe for engine::host::sources::AssetIndex",
+        "impl core::panic::UnwindSafe for engine::host::sources::AssetIndex",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::host::sources::AssetIndex": "core::clone::Clone",
+        "impl core::default::Default for engine::host::sources::AssetIndex": "core::default::Default",
+        "impl core::fmt::Debug for engine::host::sources::AssetIndex": "core::fmt::Debug",
+        "impl core::marker::Send for engine::host::sources::AssetIndex": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::sources::AssetIndex": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::sources::AssetIndex": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::host::sources::AssetIndex": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::host::sources::AssetIndex": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::host::sources::AssetIndex": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::sources::AssetIndex": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::sources::DirectorySource": {
+      "hidden": true,
+      "symbol": "engine::host::sources::DirectorySource",
+      "kind": "struct",
+      "signature": "struct DirectorySource",
+      "docs": "A directory tree served with blocking filesystem calls.",
+      "source": "crates/engine-core/src/host/sources.rs#L177",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::AssetSource for engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::impl::engine::AssetSource::list",
+          "kind": "trait_function",
+          "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L304",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::AssetSource for engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::impl::engine::AssetSource::probe",
+          "kind": "trait_function",
+          "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L286",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::AssetSource for engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::impl::engine::AssetSource::read",
+          "kind": "trait_function",
+          "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L263",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::AssetSource for engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::impl::engine::AssetSource::read_range",
+          "kind": "trait_function",
+          "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<alloc::vec::Vec<u8>>",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L268",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::new",
+          "kind": "function",
+          "signature": "fn new(root: impl core::convert::Into<std::path::PathBuf>, case: engine::AssetPathCase) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L186",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::resolve",
+          "kind": "function",
+          "signature": "fn resolve(&self, path: &str) -> engine::Result<core::option::Option<std::path::PathBuf>>",
+          "docs": "The filesystem path for `path`, or `None` when nothing matches.\nExact paths are not checked for existence; the caller's call\nreports a missing file.",
+          "source": "crates/engine-core/src/host/sources.rs#L206",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::root",
+          "kind": "function",
+          "signature": "fn root(&self) -> &std::path::Path",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L199",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::sources::DirectorySource",
+          "symbol": "engine::host::sources::DirectorySource::with_hint",
+          "kind": "function",
+          "signature": "fn with_hint(self, hint: &'static str) -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/host/sources.rs#L194",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::host::sources::DirectorySource",
+        "impl core::fmt::Debug for engine::host::sources::DirectorySource",
+        "impl core::marker::Send for engine::host::sources::DirectorySource",
+        "impl core::marker::Sync for engine::host::sources::DirectorySource",
+        "impl core::marker::Unpin for engine::host::sources::DirectorySource",
+        "impl core::panic::RefUnwindSafe for engine::host::sources::DirectorySource",
+        "impl core::panic::UnwindSafe for engine::host::sources::DirectorySource",
+        "impl engine::AssetSource for engine::host::sources::DirectorySource",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::host::sources::DirectorySource": "core::clone::Clone",
+        "impl core::fmt::Debug for engine::host::sources::DirectorySource": "core::fmt::Debug",
+        "impl core::marker::Send for engine::host::sources::DirectorySource": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::sources::DirectorySource": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::sources::DirectorySource": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::host::sources::DirectorySource": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::host::sources::DirectorySource": "core::panic::UnwindSafe",
+        "impl engine::AssetSource for engine::host::sources::DirectorySource": "engine::AssetSource",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::host::sources::DirectorySource": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::sources::DirectorySource": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native"
+      ]
+    },
+    "engine::host::split_source": {
+      "hidden": true,
+      "symbol": "engine::host::split_source",
+      "kind": "function",
+      "signature": "fn split_source(path: &str) -> (core::option::Option<&str>, &str)",
+      "docs": "Split a normalized path into its source name (`None` for the game's\ncontent) and the path inside that source.",
+      "source": "crates/engine-core/src/loading/path.rs#L65",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26792,7 +28334,7 @@
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
       "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):\n`Game::workers` validated, one thread per worker.",
-      "source": "crates/engine-core/src/host.rs#L48",
+      "source": "crates/engine-core/src/host.rs#L55",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26876,6 +28418,25 @@
       "aliases": [
         "engine::prelude::run"
       ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::slice_range": {
+      "hidden": false,
+      "symbol": "engine::slice_range",
+      "kind": "function",
+      "signature": "fn slice_range(bytes: &[u8], range: core::ops::Range<u64>) -> engine::Result<&[u8]>",
+      "docs": "The part of `bytes` in `range`, shortened at the end. A range starting\npast the end is an error; one starting exactly at the end is empty.",
+      "source": "crates/engine-core/src/loading/source.rs#L170",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
       "availability": [
         "libretro",
         "native",

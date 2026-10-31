@@ -10,9 +10,9 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::{
-    Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig, Projection,
-    RenderStats, Renderer, SampledInputs, Storage, StorageBackend, StorageId, WorkerRegistry,
-    Workers,
+    AssetPathCase, Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig,
+    Projection, RenderStats, Renderer, SampledInputs, Storage, StorageBackend, StorageId,
+    WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -54,8 +54,12 @@ pub struct GameConfig {
     pub projection: Projection,
     pub audio: AudioConfig,
     pub input: InputConfig,
-    /// Identity for saved data; unset disables `ctx.storage` writes.
+    /// Identity for saved data; unset disables `ctx.storage` writes. It
+    /// also names the game's `user://` directory under libretro.
     pub storage_id: StorageId,
+    /// How asset paths match stored names. `Insensitive` suits content
+    /// authored on Windows.
+    pub asset_path_case: AssetPathCase,
 }
 
 impl Default for GameConfig {
@@ -67,6 +71,7 @@ impl Default for GameConfig {
             audio: AudioConfig::default(),
             input: InputConfig::default(),
             storage_id: StorageId::unset(),
+            asset_path_case: AssetPathCase::Exact,
         }
     }
 }

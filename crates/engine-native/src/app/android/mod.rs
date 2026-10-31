@@ -79,6 +79,21 @@ pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// The length of APK asset `path`, or `None` when it is not a file.
+pub(super) fn apk_asset_len(path: &str) -> Option<u64> {
+    let name = CString::new(path).ok()?;
+    let asset = android_app().asset_manager().open(&name)?;
+    Some(asset.length() as u64)
+}
+
+/// The file names directly inside APK directory `path` (`""` for the root).
+/// Android lists files only, never subdirectories.
+pub(super) fn apk_dir_files(path: &str) -> Option<Vec<String>> {
+    let name = CString::new(path).ok()?;
+    let dir = android_app().asset_manager().open_dir(&name)?;
+    Some(dir.filter_map(|name| name.into_string().ok()).collect())
+}
+
 /// Hide the system bars. Call again on resume and on focus gain: Android
 /// shows them again whenever the window loses focus.
 pub(super) fn request_immersive_mode() {

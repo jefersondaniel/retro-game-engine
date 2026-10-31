@@ -369,6 +369,41 @@
       "page": "asset-path",
       "family": "Loading"
     },
+    "engine::AssetPathCase": {
+      "audience": "game",
+      "page": "asset-path",
+      "family": "Loading"
+    },
+    "engine::AssetSource": {
+      "audience": "game",
+      "page": "asset-source",
+      "family": "Loading"
+    },
+    "engine::slice_range": {
+      "audience": "game",
+      "page": "asset-source",
+      "family": "Loading"
+    },
+    "engine::AssetProbe": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
+    "engine::AssetListing": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
+    "engine::AssetEntry": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
+    "engine::AssetEntryKind": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
     "engine::StreamPayload": {
       "audience": "game",
       "page": "stream-payload",
@@ -810,6 +845,14 @@
       "reason": "Host loading/transport protocol; games use Assets or implement Loader."
     },
     "engine::LoadedAsset": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::LoadOperation": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::RequestSource": {
       "audience": "host",
       "reason": "Host loading/transport protocol; games use Assets or implement Loader."
     },

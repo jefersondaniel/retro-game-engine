@@ -9,8 +9,8 @@
 use crate::{
     audio::{AudioPump, FPS},
     input::Input,
-    loader::LoadPump,
 };
+use engine_core::host::load_workers::LoadWorkerPool;
 use engine_core::{
     host::{
         finish_storage_blocking, load_storage_blocking, refresh_renderer_backend_caps_for_reset,
@@ -34,8 +34,10 @@ const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) struct Session<G: Game> {
     adapter: GameAdapter<G>,
+    // Before the pool: dropping Assets releases workers waiting on
+    // owner-thread dependency reservations, so the pool can join them.
     assets: Assets,
-    loader: LoadPump,
+    _loader: LoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
     storage: Storage,
@@ -78,6 +80,7 @@ impl<G: Game> Session<G> {
             let audio_pump = AudioPump::new(config.audio)?;
             let mut builder = RuntimeBuilder::new()?;
             let mut assets = builder.take_assets()?;
+            assets.set_path_case(config.asset_path_case);
             for loader in G::loaders() {
                 assets.register_boxed(loader)?;
             }
@@ -121,8 +124,20 @@ impl<G: Game> Session<G> {
                 workers: &mut workers,
                 host_effects: &mut effects,
             });
-            let adapter = match adapter {
-                Ok(adapter) => adapter,
+            // Start load threads only after construction succeeds, as on
+            // native: a failure must not join a loader waiting on Assets.
+            let started_loads = adapter.and_then(|adapter| {
+                let loader = LoadWorkerPool::start(
+                    "engine-libretro",
+                    channels.requests,
+                    channels.completions,
+                    deps,
+                    crate::loader::host_sources(root, config.asset_path_case),
+                )?;
+                Ok((adapter, loader))
+            });
+            let (adapter, loader) = match started_loads {
+                Ok(started) => started,
                 Err(error) => {
                     shutdown_workers(&mut workers);
                     return Err(error);
@@ -133,7 +148,7 @@ impl<G: Game> Session<G> {
             Ok(Self {
                 adapter,
                 assets,
-                loader: LoadPump::new(root, channels, deps),
+                _loader: loader,
                 renderer,
                 audio,
                 storage,
@@ -249,7 +264,6 @@ impl<G: Game> Session<G> {
             &mut self.input,
         );
         self.resolver.resolve(&mut self.input);
-        self.loader.advance();
         self.assets.prepare()?;
         self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;

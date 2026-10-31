@@ -560,22 +560,23 @@ run_source_check \
     "$log_dir/source_native_worker_startup_errors.log" \
     '
 set -euo pipefail
-if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/app crates/engine-audio/src --glob "!**/tests/**"; then
+if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/app crates/engine-audio/src crates/engine-core/src/host/load_workers.rs --glob "!**/tests/**"; then
     echo "bare thread::spawn found in native desktop runtime; use ThreadBuilder and propagate startup errors" >&2
     exit 1
 fi
-rg -n "pub\\(super\\) fn join_worker_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-native/src/app/diagnostics.rs
-rg -n "native worker .* panicked during shutdown" crates/engine-native/src/app/diagnostics.rs
-rg -n "worker_join_warning_names_worker_and_panic_payload" crates/engine-native/src/app/diagnostics.rs
-rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/app/loader.rs crates/engine-audio/src/audio/stream/worker.rs
+rg -n "fn join_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-core/src/host/load_workers.rs
+rg -n "panicked during shutdown" crates/engine-core/src/host/load_workers.rs
+rg -n "join_with_warning\\(worker\\)" crates/engine-core/src/host/load_workers.rs
+rg -n "join_worker_with_warning\\(" crates/engine-audio/src/audio/stream/worker.rs
 rg -n "join_worker_with_warning\\(handle\\)" crates/engine-audio/src/audio/decoder.rs
 if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/app crates/engine-audio/src; then
     echo "native worker join failure is ignored" >&2
     exit 1
 fi
-rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/app/loader.rs
-rg -n "engine-native-load-worker-" crates/engine-native/src/app/loader.rs
-rg -n "native asset load worker .* failed to start" crates/engine-native/src/app/loader.rs
+rg -n "ThreadBuilder::new\\(\\)" crates/engine-core/src/host/load_workers.rs
+rg -n "load-worker-" crates/engine-core/src/host/load_workers.rs
+rg -n "asset load worker .* failed to start" crates/engine-core/src/host/load_workers.rs
+rg -n "LoadWorkerPool::start_after" crates/engine-native/src/app/runtime.rs
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/decoder.rs
 rg -n "engine-audio-audio-decode-worker" crates/engine-audio/src/audio/decoder.rs
 rg -n "software audio decode worker failed to start" crates/engine-audio/src/audio/decoder.rs

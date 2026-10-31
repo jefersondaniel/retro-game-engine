@@ -1,96 +1,35 @@
-//! Synchronous content-root loading between frontend ticks.
+//! Libretro asset sources.
 //!
-//! Requests are count-bounded, not time-bounded: one decode may still delay a
-//! tick. Dependency reservations use the framework's owner-thread path.
-use engine_core::{
-    decode_load_request_with_deps, CompletedLoad, LoadChannels, LoadDependencyRequester, LoadDeps,
-};
-use std::{
-    path::{Component, Path, PathBuf},
-    sync::Arc,
-};
+//! Loads run on the shared `engine_core::host::load_workers` threads (ADR
+//! 0039), so a large read or decode never stalls `retro_run`; the session
+//! joins them on unload. The game's content is the directory holding the
+//! `.rge` marker (or the frontend's system directory without content),
+//! served by `DirectorySource`.
 
-pub(crate) struct LoadPump {
-    root: PathBuf,
-    channels: LoadChannels,
-    deps: Arc<dyn LoadDependencyRequester>,
-}
-impl LoadPump {
-    pub fn new(
-        root: PathBuf,
-        channels: LoadChannels,
-        deps: Arc<dyn LoadDependencyRequester>,
-    ) -> Self {
-        Self {
-            root,
-            channels,
-            deps,
-        }
-    }
-    pub fn advance(&mut self) {
-        for _ in 0..8 {
-            let Ok(request) = self.channels.requests.try_recv() else {
-                break;
-            };
-            let result =
-                asset_path(&self.root, &request.path).and_then(|path| Ok(std::fs::read(path)?));
-            let completed = match result {
-                Ok(bytes) => decode_load_request_with_deps(
-                    &request,
-                    bytes,
-                    LoadDeps::new(request.path.clone(), self.deps.clone()),
-                ),
-                Err(error) => CompletedLoad::failed_error(&request, error),
-            };
-            if self.channels.completions.send(completed).is_err() {
-                break;
-            }
-        }
-    }
-}
-fn asset_path(root: &Path, path: &str) -> anyhow::Result<PathBuf> {
-    anyhow::ensure!(
-        !path.is_empty() && !path.contains([':', '\\']) && !Path::new(path).is_absolute(),
-        "asset path must be relative to the content root: {path}"
-    );
-    anyhow::ensure!(
-        Path::new(path)
-            .components()
-            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir)),
-        "asset path escapes content root: {path}"
-    );
-    Ok(root.join(path))
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn asset_paths_are_content_relative() {
-        for path in [
-            "../secret",
-            "/secret",
-            "C:\\secret",
-            "https://host/file",
-            "a/../../secret",
-            "",
-        ] {
-            assert!(asset_path(Path::new("/content"), path).is_err());
-        }
-        assert_eq!(
-            asset_path(Path::new("/content"), "images/sprite.png").unwrap(),
-            Path::new("/content/images/sprite.png")
-        );
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use engine_core::host::load_workers::HostSources;
+use engine_core::host::sources::DirectorySource;
+use engine_core::AssetPathCase;
+
+pub(crate) fn host_sources(root: PathBuf, case: AssetPathCase) -> HostSources {
+    HostSources {
+        content: Arc::new(DirectorySource::new(root, case)),
+        user: None,
     }
 }
 
 #[cfg(test)]
 mod conformance_tests {
     use super::*;
+    use engine_core::host::load_workers::LoadWorkerPool;
     use engine_core::{
-        host::RuntimeBuilder, Asset, AssetPath, BinaryAsset, Image, ImageData, Loader,
-        RendererConfig, ResourceStatus, StreamPayload,
+        host::RuntimeBuilder, Asset, AssetPath, Assets, BinaryAsset, Image, ImageData, LoadDeps,
+        Loader, RendererConfig, ResourceStatus, StreamPayload,
     };
     use std::io::Read;
+    use std::time::{Duration, Instant};
 
     struct FixtureRoot(PathBuf);
     impl FixtureRoot {
@@ -123,7 +62,7 @@ mod conformance_tests {
         fn load(&self, _: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output> {
             Ok(Composite {
                 image: deps.load_image(AssetPath::relative("child.pixel"))?,
-                binary: deps.load_binary(AssetPath::relative("child.bin"))?,
+                binary: deps.load_binary(AssetPath::relative("../scene/child.bin"))?,
             })
         }
     }
@@ -140,61 +79,77 @@ mod conformance_tests {
         }
     }
 
+    /// Run frames until `done` or a generous timeout; loads are on threads.
+    fn frames_until(assets: &mut Assets, mut done: impl FnMut(&mut Assets) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done(assets) {
+            assert!(Instant::now() < deadline, "loads did not finish");
+            std::thread::sleep(Duration::from_millis(5));
+            assets.prepare().unwrap();
+        }
+    }
+
     #[test]
-    fn synchronous_composite_load_reserves_children_on_owner_thread() -> anyhow::Result<()> {
+    fn threaded_composite_load_reserves_children_on_owner_thread() -> anyhow::Result<()> {
         let root = FixtureRoot::new();
-        std::fs::write(root.0.join("scene/parent.scene"), [])?;
+        std::fs::write(root.0.join("scene/Parent.scene"), [])?;
         std::fs::write(root.0.join("scene/child.pixel"), [255, 0, 0, 255])?;
         std::fs::write(root.0.join("scene/child.bin"), b"dependency")?;
         let mut builder = RuntimeBuilder::new()?;
         let mut assets = builder.take_assets()?;
         let mut renderer = builder.take_renderer(RendererConfig::default())?;
+        assets.set_path_case(AssetPathCase::Insensitive);
         assets.register_loader(CompositeLoader)?;
         assets.register_loader(PixelLoader)?;
         let channels = assets.load_channels().unwrap();
-        let mut pump = LoadPump::new(root.0.clone(), channels, assets.dependency_requester());
-        let handle = assets.load::<Composite>("scene/parent.scene");
-        assert_eq!(assets.status(handle)?, ResourceStatus::Loading);
-        pump.advance();
-        assets.prepare()?;
+        let handle = assets.load::<Composite>("SCENE/parent.scene");
+        let _pool = LoadWorkerPool::start(
+            "test",
+            channels.requests,
+            channels.completions,
+            assets.dependency_requester(),
+            host_sources(root.0.clone(), AssetPathCase::Insensitive),
+        )?;
+        frames_until(&mut assets, |assets| {
+            assets.status(handle).unwrap() != ResourceStatus::Loading
+        });
+        let (image, binary) = {
+            let parent = assets.get(handle)?.expect("parent completed");
+            (parent.image, parent.binary)
+        };
+        frames_until(&mut assets, |assets| {
+            assets.binary_status(binary).unwrap() == ResourceStatus::Ready
+        });
         assets.prepare_renderer(&mut renderer)?;
         renderer.prepare()?;
-        let parent = assets
-            .get(handle)?
-            .expect("parent completed without blocking on children");
-        assert_eq!(renderer.image_status(parent.image)?, ResourceStatus::Ready);
-        assert_eq!(assets.binary_status(parent.binary)?, ResourceStatus::Ready);
+        assert_eq!(renderer.image_status(image)?, ResourceStatus::Ready);
         let mut contents = String::new();
-        assets
-            .take_binary(parent.binary)?
-            .read_to_string(&mut contents)?;
+        assets.take_binary(binary)?.read_to_string(&mut contents)?;
         assert_eq!(contents, "dependency");
         Ok(())
     }
 
     #[test]
-    fn one_advance_is_request_bounded_and_missing_files_fail_their_handles() -> anyhow::Result<()> {
+    fn missing_files_fail_their_handles() -> anyhow::Result<()> {
         let root = FixtureRoot::new();
         let mut builder = RuntimeBuilder::new()?;
         let mut assets = builder.take_assets()?;
         let channels = assets.load_channels().unwrap();
-        let mut pump = LoadPump::new(root.0.clone(), channels, assets.dependency_requester());
         let handles: Vec<_> = (0..9)
             .map(|n| assets.load_binary(&format!("missing-{n}.bin")))
             .collect();
-        pump.advance();
-        assets.prepare()?;
-        assert_eq!(
+        let _pool = LoadWorkerPool::start(
+            "test",
+            channels.requests,
+            channels.completions,
+            assets.dependency_requester(),
+            host_sources(root.0.clone(), AssetPathCase::Exact),
+        )?;
+        frames_until(&mut assets, |assets| {
             handles
                 .iter()
-                .filter(|handle| assets.binary_status(**handle).unwrap() == ResourceStatus::Failed)
-                .count(),
-            8
-        );
-        assert_eq!(assets.binary_status(handles[8])?, ResourceStatus::Loading);
-        pump.advance();
-        assets.prepare()?;
-        assert_eq!(assets.binary_status(handles[8])?, ResourceStatus::Failed);
+                .all(|handle| assets.binary_status(*handle).unwrap() == ResourceStatus::Failed)
+        });
         assert!(assets.binary_error(handles[8])?.is_some());
         Ok(())
     }

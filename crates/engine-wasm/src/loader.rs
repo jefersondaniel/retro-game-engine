@@ -5,10 +5,15 @@
 //! to decode workers (`loader/off_thread.rs`), queues every other synchronous
 //! decode on the budgeted `DecodeScheduler` (`loader/decode_queue.rs`), and
 //! returns decoded completions to `Assets` without blocking the game frame.
+//! Ranged reads, probes, listings, and case-insensitive lookups on the origin
+//! live in `loader/origin.rs`; sources the game mounts run on the same
+//! budgeted queue, since their calls are synchronous.
 
+use engine_core::host::{complete_query, serve_request};
 use engine_core::{
-    decode_load_request_with_deps, CompletedLoad, CompletedLoadTx, LoadDependencyRequester,
-    LoadDeps, LoadRequest, LoadedAsset, LoaderRoute, SoundData,
+    decode_load_request_with_deps, AssetEntry, AssetListing, AssetPathCase, AssetProbe,
+    AssetSource, CompletedLoad, CompletedLoadTx, LoadDependencyRequester, LoadDeps, LoadOperation,
+    LoadRequest, LoadedAsset, LoaderRoute, RequestSource, SoundData,
 };
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
@@ -19,6 +24,7 @@ use crate::diagnostics::Diagnostics;
 
 mod decode_queue;
 mod off_thread;
+mod origin;
 
 pub(crate) use decode_queue::DecodeScheduler;
 pub(crate) use off_thread::OffThreadDecoder;
@@ -35,11 +41,82 @@ pub(crate) fn spawn_load(
     decode_scheduler: DecodeScheduler,
     off_thread: OffThreadDecoder,
     diagnostics: Diagnostics,
+    case: AssetPathCase,
 ) {
     spawn_local(async move {
         let context = LoadDiagnosticContext::from_request(&request);
+        match &request.source {
+            RequestSource::Content => {}
+            RequestSource::Game(_) => {
+                serve_game_source(
+                    request,
+                    completions,
+                    dependency_requester,
+                    decode_scheduler,
+                    diagnostics,
+                );
+                return;
+            }
+            RequestSource::User => {
+                let error = anyhow::anyhow!("user:// content is not available in browsers yet");
+                deliver(
+                    &completions,
+                    CompletedLoad::failed_error(&request, error),
+                    &diagnostics,
+                );
+                return;
+            }
+        }
+        let path = request.source_path.clone();
+        let completed = match request.operation.clone() {
+            LoadOperation::Read => None,
+            LoadOperation::Probe => Some(complete_query(
+                &request,
+                origin::probe(&path, case).await.map(AssetProbe::new),
+            )),
+            LoadOperation::List => Some(complete_query(
+                &request,
+                origin::list(&path, case).await.map(AssetListing::new),
+            )),
+            LoadOperation::ReadRange(range) => {
+                let bytes = match origin::resolve(&path, case).await {
+                    Ok(path) => origin::read_range(&path, range).await,
+                    Err(error) => Err(error),
+                };
+                match bytes {
+                    Ok(bytes) => Some(decode_load_request_with_deps(
+                        &request,
+                        bytes,
+                        LoadDeps::new(request.path.clone(), dependency_requester.clone()),
+                    )),
+                    Err(error) => Some(CompletedLoad::failed_error(&request, error)),
+                }
+            }
+        };
+        if let Some(completed) = completed {
+            if let Err(error) = &completed.result {
+                diagnostics.asset_fetch_failed(format_load_stage_failure(
+                    &context,
+                    "source query",
+                    error,
+                ));
+            }
+            deliver(&completions, completed, &diagnostics);
+            return;
+        }
+        let path = match origin::resolve(&path, case).await {
+            Ok(path) => path,
+            Err(error) => {
+                deliver(
+                    &completions,
+                    CompletedLoad::failed_error(&request, error),
+                    &diagnostics,
+                );
+                return;
+            }
+        };
         if should_stream_from_url(&request) {
-            let completed = match streamed_sound_completion(&request) {
+            let completed = match streamed_sound_completion(&request, &path) {
                 Ok(completed) => completed,
                 Err(error) => {
                     diagnostics.asset_decode_failed(format_load_stage_failure(
@@ -53,7 +130,7 @@ pub(crate) fn spawn_load(
             deliver(&completions, completed, &diagnostics);
             return;
         }
-        match fetch_asset_bytes(&context).await {
+        match fetch_asset_bytes(&path).await {
             Ok(bytes) => {
                 let (request, bytes, completions) = if OffThreadDecoder::handles(&request) {
                     match off_thread.submit(request, bytes, context.clone(), completions) {
@@ -83,6 +160,39 @@ pub(crate) fn spawn_load(
             }
         }
     });
+}
+
+/// Answer a request from a game-mounted source on the budgeted queue: its
+/// calls are synchronous, like a decode.
+fn serve_game_source(
+    request: LoadRequest,
+    completions: CompletedLoadTx,
+    dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
+    decode_scheduler: DecodeScheduler,
+    diagnostics: Diagnostics,
+) {
+    decode_scheduler.push(Box::new(move || {
+        let deps = LoadDeps::new(request.path.clone(), dependency_requester);
+        let completed = serve_request(&request, &NoContent, None, deps);
+        deliver(&completions, completed, &diagnostics);
+    }));
+}
+
+/// Stands in for the origin when serving game sources, which never reach it.
+struct NoContent;
+
+impl AssetSource for NoContent {
+    fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+        anyhow::bail!("{path:?} is not served here")
+    }
+
+    fn probe(&self, _: &str) -> anyhow::Result<Option<AssetEntry>> {
+        Ok(None)
+    }
+
+    fn list(&self, path: &str) -> anyhow::Result<Vec<AssetEntry>> {
+        anyhow::bail!("{path:?} is not served here")
+    }
 }
 
 /// Decode on the browser main thread through the time-budgeted queue.
@@ -134,18 +244,18 @@ fn should_stream_from_url(request: &LoadRequest) -> bool {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"))
 }
 
-fn streamed_sound_completion(request: &LoadRequest) -> anyhow::Result<CompletedLoad> {
+fn streamed_sound_completion(request: &LoadRequest, path: &str) -> anyhow::Result<CompletedLoad> {
     Ok(CompletedLoad {
         id: request.id,
         result: Ok(LoadedAsset::Sound(SoundData::streamed_url(
-            asset_url(&request.path)?,
+            asset_url(path)?,
             "audio/mpeg",
         )?)),
     })
 }
 
-async fn fetch_asset_bytes(context: &LoadDiagnosticContext) -> Result<Vec<u8>, FetchFailure> {
-    let url = asset_url(&context.path).map_err(|error| FetchFailure {
+async fn fetch_asset_bytes(path: &str) -> Result<Vec<u8>, FetchFailure> {
+    let url = asset_url(path).map_err(|error| FetchFailure {
         stage: FetchFailureStage::UrlValidation,
         url: None,
         status: None,
@@ -443,6 +553,9 @@ mod tests {
             asset_type_name: "engine_core::SoundData",
             route: LoaderRoute::BuiltInWasmStreamedMp3,
             loader: None,
+            operation: LoadOperation::Read,
+            source: RequestSource::Content,
+            source_path: "examples/assets/music.mp3".to_string(),
         };
         assert!(should_stream_from_url(&request));
     }
