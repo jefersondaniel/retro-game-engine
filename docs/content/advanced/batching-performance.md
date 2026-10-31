@@ -1,97 +1,92 @@
 +++
-title = "Batching And Performance"
+title = "Performance"
 weight = 50
 +++
 
-## From Retained Items To Draws
+## When To Care
 
-Game code creates sprites, meshes, and text once. Before presenting a frame, the
-framework extracts those retained items in visible order into backend-neutral
-primitives:
+A typical 2D game, with a few hundred sprites and some text, runs well
+without any of this. Read on when:
 
-```text
-retained resources/items
-        -> ordered quads and meshes
-        -> contiguous compatible batches
-        -> texture/buffer actions and draw calls
-```
+- the game slows down with many sprites, such as thousands of bullets or
+  particles;
+- it targets slow phones or handheld devices;
+- a new level or screen stutters when it first appears.
 
-Sprites and text glyphs become quads. A retained mesh remains an explicit mesh
-primitive. CPU mirrors let the framework re-extract after graphics reset without
-asking game code to rebuild ordinary resources.
+Measure before changing anything: the [numbers below](#measure-with-render-stats)
+show where the time goes.
 
-## Contiguous Batching Preserves Correctness
+## How Drawing Works
 
-The renderer first respects `(layer priority, item z, insertion order)`. It then
-combines only adjacent primitives whose backend state is compatible. Texture,
-filter, primitive pipeline, blend, clip/scissor, wrap, projection/target, and
-uniform-affecting state can split a batch.
+The graphics chip (GPU) draws from its own copies of your images, called
+**textures**. Each frame, the engine turns your sprites, text, and meshes
+into **draw calls**, requests to the GPU to draw a group of shapes. Draw
+calls are the main cost: each takes time no matter how few sprites it
+draws, so 1,000 sprites in 1 draw call are far cheaper than 1,000 sprites in
+1,000.
 
-```text
-image A / alpha
-image A / alpha   -> one batch
-image B / alpha   -> second batch
-image A / alpha   -> third batch, not moved across image B
-```
+The engine groups sprites into one draw call, a **batch**, when they are
+drawn one after another and share the same texture and settings. It never
+reorders your sprites to group them, because that would change what covers
+what. So the way to fewer draw calls is to make neighbors in drawing order
+look alike to the GPU.
 
-Reordering the last item beside the first two could change transparency and is
-therefore not a legal optimization. Source rectangle, quad position, item ID,
-and glyph character are vertex data rather than automatic batch breaks.
+## What Splits A Batch, And What To Do
 
-The current GL-family default caps a quad batch at 4,096 quads so indices remain
-portable and bounded. Capability validation can reduce that limit for a host.
+| Splits a batch | What to do |
+|---|---|
+| Sprites from different image files, interleaved | Pack pictures that are drawn together into one spritesheet |
+| Alternating blend modes (normal, add, normal, add) | Put glows and other additive sprites on their own layer or `z`, so they draw together |
+| Different clips | Group clipped items, or clip a whole layer once |
+| Text between sprites | Put text on its own layer (a HUD layer above the world) |
+| A mesh between sprites | Meshes and sprites never share a batch; keep meshes next to each other in drawing order |
 
-## Game-Side Practices That Matter
+These do **not** split a batch: different positions, sizes, rotations, flips,
+colors, or different pictures of the same spritesheet. A whole level drawn
+from one tileset is one batch.
 
-- Submit loads during setup/state transitions instead of parsing in `frame`.
-- Create layers/items once and mutate retained state.
-- Reuse image/atlas/font resources so adjacent content can share state.
-- Group naturally adjacent items by layer/z when their visual ordering permits
-  it; never distort gameplay order solely to chase one draw call.
-- Avoid rebuilding `MeshGeometry`, palette variants, or bitmap font pages every
-  frame.
-- Avoid changing text strings when the displayed value did not change.
+Indexed (palette) sprites up to 512 pixels on a side share large shared
+textures, so they batch together whatever their palettes; bigger ones, and
+full-color images, each use their own texture.
 
-Texture installation and backend upload are separate. A resource can be ready
-in the framework but upload lazily when first drawn or after reset.
+## Measure With Render Stats
 
-Indexed images upload once as one byte per pixel, and a palette variant adds
-only a shared 1 KiB palette row, so many palettes over many frames cost little
-memory. Indexed images up to 512 pixels a side share 2048 x 2048 index atlas
-pages, so consecutive draws from those pages share a batch whatever their
-palettes; larger indexed images and RGBA images switch textures. Retained meshes also keep geometry that
-must be extracted and uploaded; prefer a few reusable meshes over rebuilding
-deformed geometry every frame when a transform or UV mutation is sufficient.
+`ctx.render_stats` describes the last frame that was drawn:
 
-## Measure With RenderStats
+| Field | Meaning |
+|---|---|
+| `draw_calls` | Draw calls sent to the GPU: the main number to watch |
+| `batches` | Groups the engine formed; close to `draw_calls` |
+| `primitive_counts.quads`, `.meshes`, `.total` | How many sprites and text letters (quads) and meshes were drawn |
+| `texture_uploads` | Images copied to the GPU in that frame |
+| `deferred_texture_uploads` | Images that did not fit this frame's upload allowance and wait for a later frame |
+| `resident_texture_bytes` | GPU memory used by textures |
+| `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU |
 
-Compare a representative frame's extracted primitive count with batches and draw
-calls. Many quads with few batches is expected for a compatible sprite/text
-run. A high batch count can be correct when textures, clips, blend modes, or
-ordering alternate.
-
-Texture uploads, buffer uploads, and uploaded vertex bytes expose work applied
-by the previous render attempt. They are coarse observations, not GPU timing,
-budget controls, or stable performance guarantees.
-
-Hosts limit texture uploads to a per-frame byte budget (8 MiB by default; the
-first upload of a frame is always allowed). When a frame needs more, the
-remaining textures upload on later frames and the sprites, meshes, and text
-that use them are skipped until then. `deferred_texture_uploads` is non-zero
-while that is happening.
-
-A loading screen that must show content on the exact frame it is first used
-prewarms it and waits for `Renderer::has_pending_work` to turn false. That
-also covers images still loading and requests not rendered yet:
+Log them while playing to see a scene's cost:
 
 ```rust
-for source in &round_sprites {
-    ctx.renderer.prewarm(source); // every frame of the loading screen
-}
-if !ctx.renderer.has_pending_work() {
-    // every prewarmed and retained image is on the GPU
+if ctx.input.keyboard().key(KeyboardKey::F3).pressed() {
+    let stats = ctx.render_stats;
+    engine::log::info!(
+        "{} draw calls for {} quads, {} uploads",
+        stats.draw_calls, stats.primitive_counts.quads, stats.texture_uploads
+    );
 }
 ```
+
+Many quads with few draw calls is a well-batched scene. A draw call count
+close to the quad count means neighbors keep switching texture or settings;
+the table above shows what to group.
+
+## First Appearance Stutters
+
+An image is copied to the GPU the first time it is drawn. To keep frames
+smooth, the engine copies at most about 8 MiB per frame; a level that shows
+many new images at once has some of them appear a frame or two late. For
+content that must be visible the moment it appears, use a loading screen that
+**prewarms** it: [Loading screens](/concepts/assets-loading/#loading-screens)
+shows how.
 
 ## Texture Size And Memory
 
@@ -119,18 +114,16 @@ Watching the resident bytes while a scene plays shows whether its textures
 fit the budget. When they don't, textures keep being dropped and uploaded
 again, which shows up as `texture_uploads` every frame.
 
-## Current Limits
+## Work Your Game Controls
 
-The current dynamic path uploads the planned frame geometry span rather than a
-fully compacted drawable-only span. Retained mesh extraction still allocates
-owned vertex/index vectors per mesh. Geometry upload budgets, ring/fence
-policies, and non-contiguous state reordering remain backlog work.
+- Load files when a screen starts, not in the middle of play.
+- Create sprites once and change them; do not destroy and recreate them each
+  frame.
+- Change text only when the shown value changes: changing text lays out its
+  letters again.
+- Avoid rebuilding large meshes, palette variants, or bitmap fonts every
+  frame; change positions and transforms instead.
+- Move heavy calculations to a [background worker](/concepts/background-work/).
 
-Large content transitions should measure installation separately from steady
-state. Record first-use texture uploads, glyph page creation, palette conversion,
-and reset rebuilds so a fast warmed scene does not hide a disruptive loading
-spike.
-
-Profile the visible runtime before designing around these limits. Start with
-[Mesh Basics](/examples/mesh-basics/) and [Text HUD](/examples/text-hud/) while
-watching the previous-frame `RenderStats` values.
+The [Mesh Basics](/examples/mesh-basics/) and [Text HUD](/examples/text-hud/)
+examples are good places to watch the numbers change.

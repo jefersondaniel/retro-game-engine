@@ -111,9 +111,10 @@ wait:
 // The player reached a checkpoint.
 ctx.storage.set("slot-1", serde_json::to_vec(&self.progress)?)?;
 ctx.storage.flush();
-``` Before the game exits, the desktop, Android,
-iOS, and libretro hosts write everything pending, waiting a few seconds at
-most.
+```
+
+Before the game exits, the desktop, Android, iOS, and libretro hosts write
+everything pending, waiting a few seconds at most.
 
 ## Failure Is Visible, Not Fatal
 

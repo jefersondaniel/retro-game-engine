@@ -1,96 +1,76 @@
 +++
-title = "Portability Guidance"
+title = "Portable Games"
 weight = 80
 +++
 
-## The Portable Core
+## One Game Everywhere
 
-Portable game code has a narrow shape:
-
-```rust
-use engine::prelude::*;
-
-impl Game for MyGame {
-    // Declare startup intent and controls.
-    // Load through Assets.
-    // Render and play audio through FrameContext services.
-}
-```
-
-The same module must compile without target `cfg` branches. Host-specific
-launchers, manifests, HTML, frontend metadata, and deployment scripts wrap that
-module rather than fork it.
+The engine runs the same game code on desktop, in browsers, on Android and
+iOS, and in RetroArch. That only holds if the game itself stays portable:
+it uses the engine for everything that touches the platform, and contains no
+platform-specific code. This page lists the habits that keep it that way and
+the platform differences a portable game still has to handle well.
+[Platforms](/concepts/host-targets/) has the table of what differs where.
 
 ## Do And Avoid
 
-| Do | Avoid |
-|---|---|
-| Load virtual asset paths through `Assets` | `std::fs`, browser fetch or libretro VFS in game code |
-| Declare `KeyboardBinding`/`ActionBinding` | Reading raw winit/DOM/controller APIs |
-| Use logical coordinates and viewport projection | Multiplying positions/font sizes by window size or DPR |
-| Push `HostEffect` intent | Importing a host runner to resize/quit/report |
-| Keep loader output pure Rust | Putting GL/WebAudio/window handles in `Asset` values |
-| Rebuild only game-owned reset state | Reaching into backend GPU resources |
+| Do | Avoid | Why |
+|---|---|---|
+| Load files with `ctx.assets` | `std::fs` | Browsers have no file system; phones package files differently |
+| Bind keys in `config`, read player buttons | Reading keys directly for gameplay | RetroArch has no keyboard; phones have touch |
+| Use `ctx.time` | `std::time::Instant`, `SystemTime` | They crash in browsers |
+| Log with `engine::log` | `println!`, `eprintln!` | Lost in browsers and on Android |
+| Positions in game pixels | Multiplying by the window size | The engine scales; the window size varies |
+| `ctx.host_effects` for fullscreen, quitting, the title | Window or browser crates | The host owns the window |
+| Heavy work in [workers](/concepts/background-work/) | `std::thread::spawn` | Browsers have no threads |
+| One code path for every platform | `#[cfg(target_os = ...)]` in game code | One path is one thing to test, and the engine already handles the differences |
 
-## Threading And Data Boundaries
+## Differences A Portable Game Still Handles
 
-The game thread is single-threaded. `Renderer` and `Audio` are deliberately not
-`Send` or `Sync`, and `frame` contains only synchronous calls. This makes
-retained mutation predictable across hosts.
+Some differences come from the platforms themselves. Handle them by asking
+the engine a question, never by checking which platform it is:
 
-Background logic the game owns runs in [workers](/concepts/background-work/):
-isolated actors that exchange serde messages with the game thread, as OS
-threads on desktop, Android, iOS, and libretro and as Web Workers in the browser.
+- **Sound starts after the first click in a browser.** Check
+  `ctx.audio.is_unlocked()` and show "click to enable sound" while it is
+  false.
+- **Some players have no keyboard.** Check
+  `ctx.input.capabilities().has_keyboard()` before showing key names in
+  hints; show button names instead.
+- **RetroArch has its own controls menu.** Hide yours when
+  `ctx.input.capabilities().host_remaps_controls()` is true.
+- **RetroArch runs exactly 60 frames per second.** Check
+  `ctx.time.pacing()` if your game runs fixed steps
+  ([Fixed-step simulation](/advanced/time-and-simulation/#on-retroarch-one-step-per-frame)).
+- **Players switch away.** `ctx.focused` turns false when the window or
+  app goes to the background; pause there. Held keys are released for you.
+- **The graphics device can be lost** (a browser reclaiming it, a phone
+  resuming). The game keeps running; pictures reappear on their own after a
+  few frames. Nothing to do unless you drew outside the engine.
+- **Requests may be ignored.** Fullscreen on a phone, a cursor on a
+  touchscreen: each platform does what it can.
 
-Loader work can run on native worker pools, a browser async task, or a
-synchronous libretro pump. Therefore loader outputs and dependency data carry
-`Send + 'static` (and `Sync` when shared) bounds even if one host currently runs
-them synchronously. Backend-native handles never cross this boundary.
+Asking questions like these keeps working as platforms change: a phone with
+a keyboard attached simply answers "yes, there is a keyboard".
 
-## Environment Policies You Must Respect
+## Threads
 
-- Some hosts gate audio, input, storage, or focus behind user interaction and
-  lifecycle policy.
-- Focus/suspension transitions can release held input and reset elapsed time.
-- Directory reads, URL fetches, packaged assets, and frontend VFS access still
-  use the same virtual root path strings.
-- Physical output scale is host policy; game layout remains logical.
-- Framework CPU mirrors make ordinary resources reset-safe;
-  `on_graphics_reset` is for extra game-owned state.
-- A host can lose its graphics context (for example, a browser reclaiming
-  WebGL). Frames keep running while it is lost and nothing is drawn; after the
-  restore, `on_graphics_reset` runs and textures reappear over a few frames.
-- Host effects are requests, not identical operating-system guarantees.
+Your game's functions run on one thread, and the engine's renderer and audio
+are only usable there. Background work goes through
+[workers](/concepts/background-work/), which become threads on desktop and
+phones and Web Workers in browsers, with the same code.
 
-These differences belong in gameplay policy only when they are observable
-portable facts. For example, a game can show “press a button to enable audio”
-without importing browser APIs.
+File loading is already in the background on every platform; the browser
+does the heaviest part (picture decoding) in the background too, and the
+rest in small steps between frames.
 
-## Keep Capability Checks Out Of Game Logic
+## Before You Ship
 
-Runtime availability changes as hosts mature. Do not encode a temporary support
-matrix into game state or docs examples. Depend on the stable `Game` contract,
-keep host packaging separate, and record environment-specific verification in
-release reports. If a game truly needs an optional capability, expose a portable
-policy/state seam rather than branching on a target name.
+1. Keep the game in one crate, with a thin `main.rs` (one `engine::run!`
+   line) for desktop.
+2. Depend only on the `engine` crate, not on its internal crates.
+3. Run the game on every platform you ship to: compiling for a platform does
+   not show that sound plays or touch works there.
+4. Do not commit build output (`.wasm`, generated JavaScript, APKs).
 
-## Packaging Checklist
-
-1. Keep shared logic under one neutral game crate.
-2. Import the public facade, not internal framework/host crates.
-3. Keep host wrappers thin and free of gameplay state.
-4. Keep generated JS/wasm/binaries outside source control.
-5. Check every configured host target after API changes.
-6. Record API compilation separately from visible, audible, and input runtime evidence.
-
-See [Host Contract](/concepts/host-targets/) for stable responsibilities and
-[Host Integration](/advanced/host-integration/) for content roots, source, and
-artifact boundaries.
-
-[Android app support](/advanced/android/) covers APK packaging and the
-Android lifecycle. [iOS app support](/advanced/ios/) covers app bundles,
-signing, and the iOS lifecycle.
-
-[Libretro platform support](/advanced/libretro/) describes its std-host
-requirements and ARM build commands. A portable frontend API does not remove
-the need for an OS-compatible shared library, filesystem access and threads.
+Platform guides: [Android](/advanced/android/), [iOS](/advanced/ios/),
+[Windows](/advanced/windows/), [Libretro](/advanced/libretro/).

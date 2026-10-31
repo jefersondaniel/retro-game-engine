@@ -97,7 +97,7 @@ iOS 17 and newer.
 
 ## Policies your game owns
 
-- **Quitting.** `HostEffect::RequestQuit` saves pending data and ends the
+- **Quitting.** `engine::HostEffect::RequestQuit` saves pending data and ends the
   process. Apple's guidelines discourage apps that quit themselves, so a game
   for the App Store should not offer a quit action on iOS.
 - **Touch controls.** There is no on-screen gamepad. Design for the pointer, or

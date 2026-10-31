@@ -47,7 +47,7 @@ python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 
 For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.
 
-For libretro, load `target/debug/libblend_clip.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
+For libretro, load `target/debug/libblend_clip.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.
 

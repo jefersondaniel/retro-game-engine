@@ -123,5 +123,5 @@ To share the game, give players three things: the core
 your asset folder next to that `.rge` file. They open the `.rge` file with
 your core in RetroArch.
 
-Continue with [Libretro platform support](/advanced/libretro/) for lifecycle,
+Continue with [Libretro](/advanced/libretro/) for lifecycle,
 asset loading, OpenGL compatibility and ARM builds.

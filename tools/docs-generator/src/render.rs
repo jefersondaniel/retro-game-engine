@@ -188,7 +188,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
     out.push_str("For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.\n\n");
     if example.hosts.libretro {
         out.push_str(&format!(
-            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro platform support](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
+            "For libretro, load `target/debug/lib{}.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.\n\n",
             example.crate_name
         ));
     }
