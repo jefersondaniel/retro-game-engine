@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use std::time::Instant;
 
 use glow::HasContext;
-use glutin::config::{ConfigSurfaceTypes, ConfigTemplateBuilder};
+use glutin::config::{Api, ConfigSurfaceTypes, ConfigTemplateBuilder};
 use glutin::context::{ContextApi, ContextAttributesBuilder, PossiblyCurrentContext, Version};
 use glutin::display::{Display, DisplayApiPreference};
 use glutin::prelude::*;
@@ -30,6 +30,7 @@ pub fn create() -> Result<Gl, String> {
         .map_err(|e| format!("EGL display: {e}"))?;
         let template = ConfigTemplateBuilder::new()
             .with_surface_type(ConfigSurfaceTypes::PBUFFER)
+            .with_api(Api::GLES2)
             .with_alpha_size(8)
             .build();
         let config = display
@@ -38,7 +39,9 @@ pub fn create() -> Result<Gl, String> {
             .next()
             .ok_or("no EGL pbuffer config")?;
         let attributes = ContextAttributesBuilder::new()
-            .with_context_api(ContextApi::Gles(Some(Version::new(3, 0))))
+            // GLES 2.0: the engine baseline, and all that Utgard (Mali-400/450)
+            // drivers offer.
+            .with_context_api(ContextApi::Gles(Some(Version::new(2, 0))))
             .build(None);
         let context = display
             .create_context(&config, &attributes)
@@ -84,6 +87,23 @@ pub fn info(gl: &glow::Context) -> Vec<(String, String)> {
                 gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE).to_string(),
             ),
             ("extensions".into(), interesting.join(" ")),
+            ("fragment float precision".into(), {
+                // Utgard reports no highp in fragment shaders (fp16 only).
+                let format = |precision| {
+                    let f = gl.get_shader_precision_format(glow::FRAGMENT_SHADER, precision);
+                    f.map_or("?".to_string(), |f| {
+                        format!(
+                            "range {}..{} precision {} bits",
+                            f.range_min, f.range_max, f.precision
+                        )
+                    })
+                };
+                format!(
+                    "highp {} | mediump {}",
+                    format(glow::HIGH_FLOAT),
+                    format(glow::MEDIUM_FLOAT)
+                )
+            }),
         ]
     }
 }
@@ -144,6 +164,77 @@ void main() {
     gl_FragColor = texture2D(u_palette, vec2(index * (255.0 / 256.0) + (0.5 / 256.0), v_row));
 }";
 
+// `BENCH_SHADER=engine` (or `engine-direct`) swaps in the engine's sprite
+// fragment shader (`crates/engine-gl/src/shader.rs`): a texture coordinate
+// computed in the fragment shader (`u_repeat ? fract(uv) : uv`) and the
+// ColorTransform math. The per-vertex color inputs come from uniforms so the
+// compiler cannot fold them away. `engine-direct` samples the varying as is,
+// which is the fast path on Utgard. `PALETTE` and `PALETTE_ATLAS` add the
+// palette lookup to the same body.
+const VERTEX_ENGINE: &str = "
+attribute vec2 a_pos;
+attribute vec2 a_uv;
+uniform vec4 u_color;
+uniform vec3 u_color_add;
+uniform vec2 u_color_fx;
+uniform float u_rows;
+varying vec2 v_uv;
+varying float v_row;
+varying vec4 v_color;
+varying vec3 v_color_add;
+varying vec2 v_color_fx;
+void main() {
+#ifdef PALETTE_ATLAS
+    float row = floor(a_uv.x * 0.5);
+    v_uv = vec2(a_uv.x - row * 2.0, a_uv.y);
+    v_row = (row + 0.5) / u_rows;
+#else
+    v_uv = a_uv;
+    v_row = 0.5;
+#endif
+    v_color = u_color;
+    v_color_add = u_color_add;
+    v_color_fx = u_color_fx;
+    gl_Position = vec4(a_pos, 0.0, 1.0);
+}";
+
+const FRAG_ENGINE: &str = "
+precision mediump float;
+uniform sampler2D u_tex;
+uniform sampler2D u_palette;
+uniform bool u_repeat;
+uniform vec2 u_source_scale;
+varying vec2 v_uv;
+varying float v_row;
+varying vec4 v_color;
+varying vec3 v_color_add;
+varying vec2 v_color_fx;
+void main() {
+#ifdef DIRECT_UV
+    vec2 uv = v_uv;
+#else
+    vec2 uv = u_repeat ? fract(v_uv) : v_uv;
+#endif
+#ifdef PALETTE
+    float index = texture2D(u_tex, uv).r;
+    vec4 sampled = texture2D(u_palette, vec2(index * (255.0 / 256.0) + (0.5 / 256.0), v_row));
+#else
+    vec4 sampled = texture2D(u_tex, uv);
+#endif
+    float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
+    float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
+    vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
+    rgb = rgb * v_color.rgb + v_color_add;
+    rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
+    vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
+    gl_FragColor = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
+}";
+
+/// Which fragment shader family the programs use (`BENCH_SHADER`).
+pub fn shader_family() -> String {
+    std::env::var("BENCH_SHADER").unwrap_or_else(|_| "minimal".to_string())
+}
+
 /// Source UV rectangle for the palette atlas program: palette `row` encoded
 /// into U.
 pub fn palette_row_uv(uv: [f32; 4], row: usize) -> [f32; 4] {
@@ -195,12 +286,40 @@ unsafe fn compile(gl: &glow::Context, vertex: &str, fragment: &str) -> glow::Nat
     if let Some(location) = gl.get_uniform_location(program, "u_palette") {
         gl.uniform_1_i32(Some(&location), 1);
     }
+    // Neutral ColorTransform for the engine shader family.
+    if let Some(location) = gl.get_uniform_location(program, "u_color") {
+        gl.uniform_4_f32(Some(&location), 1.0, 1.0, 1.0, 1.0);
+    }
+    if let Some(location) = gl.get_uniform_location(program, "u_source_scale") {
+        gl.uniform_2_f32(Some(&location), 1.0, 1.0);
+    }
     program
 }
 
 impl Programs {
     pub fn new(gl: &glow::Context) -> Self {
         unsafe {
+            let family = shader_family();
+            if family.starts_with("engine") {
+                let direct = if family == "engine-direct" {
+                    "#define DIRECT_UV\n"
+                } else {
+                    ""
+                };
+                let source = |defines: &str, body: &str| format!("{direct}{defines}{body}");
+                let engine = |defines: &str| {
+                    compile(
+                        gl,
+                        &source(defines, VERTEX_ENGINE),
+                        &source(defines, FRAG_ENGINE),
+                    )
+                };
+                return Self {
+                    rgba: engine(""),
+                    palette: engine("#define PALETTE\n"),
+                    palette_atlas: engine("#define PALETTE\n#define PALETTE_ATLAS\n"),
+                };
+            }
             Self {
                 rgba: compile(gl, VERTEX, FRAG_RGBA),
                 palette: compile(gl, VERTEX, FRAG_PALETTE),

@@ -24,6 +24,19 @@ Without a dump the set mode uses a synthetic set shaped like a 720p
 character. The scene mode needs three dumps and composes one game frame: big
 stage sprites, small HUD pieces with many palettes, and two characters.
 
+Environment switches:
+
+- `BENCH_SHADER=minimal|engine|engine-direct`: the fragment shader family.
+  `minimal` only fetches; `engine` is the engine's sprite shader (computed
+  coordinate and ColorTransform math); `engine-direct` is the same math
+  sampling the varying directly.
+- `SCENE_SCALE=1`: draw the scene 1:1 on whole pixels, where nearest sampling
+  has no ties, so the printed output hashes compare runs pixel for pixel.
+
+The bench builds for API 22 (`ANDROID_API=22`) and uses a GLES 2.0 context,
+so it also runs on Utgard devices such as Mali-450 TV sticks. With several
+devices attached, select one with `ANDROID_SERIAL`.
+
 ## Dump format (`IDXS` v1, little endian)
 
 Game data is never committed here; a converter outside the repository writes

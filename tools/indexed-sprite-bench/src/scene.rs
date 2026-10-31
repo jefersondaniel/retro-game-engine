@@ -25,6 +25,9 @@ use crate::gl::{self, Draw, PixelFormat, Programs, Shading, Target, INDEX8, RGBA
 use crate::sprites::{self, Color, Sprite, SpriteSet};
 
 const MIB: f64 = 1024.0 * 1024.0;
+/// Default draw scale (720p content into the 960x540 target); `SCENE_SCALE=1`
+/// draws 1:1 on whole pixels, where nearest sampling has no ties, to check
+/// precision.
 const SCALE: f32 = 0.75;
 /// Sprites wider or taller than this keep their own texture in the hybrids.
 const BIG: u32 = 1024;
@@ -128,14 +131,19 @@ pub fn run(stage_path: &str, hud_path: &str, character_path: &str) {
     let row =
         |set: usize, palette: usize| first_row[set] + palette.min(sets[set].palettes.len() - 1);
 
-    // The frame.
+    // The frame. Destinations start on whole pixels.
+    let scale: f32 = std::env::var("SCENE_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(SCALE);
+    let at = |x: f32, y: f32, w: f32, h: f32| [x.floor(), y.floor(), w, h];
     let mut pieces: Vec<Piece> = Vec::new();
     for sprite in &stage.sprites {
-        let (w, h) = (sprite.width as f32 * SCALE, sprite.height as f32 * SCALE);
+        let (w, h) = (sprite.width as f32 * scale, sprite.height as f32 * scale);
         pieces.push(Piece {
             sprite,
             palette: row(0, sprite.palette),
-            dest: [(960.0 - w) / 2.0, 0.0, w, h],
+            dest: at((960.0 - w) / 2.0, 0.0, w, h),
         });
     }
     let standing = character
@@ -147,11 +155,11 @@ pub fn run(stage_path: &str, hud_path: &str, character_path: &str) {
     for (player, x) in [(0usize, 330.0f32), (1, 630.0)] {
         let sprite = &character.sprites[standing];
         let palette = if player == 0 { sprite.palette } else { 1 };
-        let (w, h) = (sprite.width as f32 * SCALE, sprite.height as f32 * SCALE);
+        let (w, h) = (sprite.width as f32 * scale, sprite.height as f32 * scale);
         pieces.push(Piece {
             sprite,
             palette: row(2, palette),
-            dest: [x - w / 2.0, 40.0, w, h],
+            dest: at(x - w / 2.0, 40.0, w, h),
         });
     }
     let (mut x, mut y, mut shelf) = (8.0f32, 532.0f32, 0.0f32);
@@ -161,7 +169,7 @@ pub fn run(stage_path: &str, hud_path: &str, character_path: &str) {
         .filter(|s| s.width.max(s.height) <= SMALL_MAX && s.pixels() > 1)
         .take(40)
     {
-        let (w, h) = (sprite.width as f32 * SCALE, sprite.height as f32 * SCALE);
+        let (w, h) = (sprite.width as f32 * scale, sprite.height as f32 * scale);
         if x + w > 952.0 {
             x = 8.0;
             y -= shelf + 4.0;
@@ -170,7 +178,7 @@ pub fn run(stage_path: &str, hud_path: &str, character_path: &str) {
         pieces.push(Piece {
             sprite,
             palette: row(1, sprite.palette),
-            dest: [x, y - h, w, h],
+            dest: at(x, y - h, w, h),
         });
         x += w + 4.0;
         shelf = shelf.max(h);
@@ -215,6 +223,10 @@ pub fn run(stage_path: &str, hud_path: &str, character_path: &str) {
 
     let context = gl::create().expect("GL context");
     let g = &context.gl;
+    for (key, value) in gl::info(g) {
+        println!("{key}: {value}");
+    }
+    println!("shader family: {} | scale {scale}", gl::shader_family());
     let target = Target::new(g, 960, 540);
     let programs = Programs::new(g);
 
@@ -487,11 +499,78 @@ pub fn run(stage_path: &str, hud_path: &str, character_path: &str) {
         }
     }
 
+    // 6. One shared palette texture rewritten before every draw that changes
+    // palette: a common first design. A tiled GPU defers drawing to the end of
+    // the frame, so the driver must keep a copy of the texture for every
+    // pending draw that read the old contents, or flush.
+    {
+        let mut made: HashMap<*const Sprite, glow::NativeTexture> = HashMap::new();
+        for p in &pieces {
+            made.entry(key(p)).or_insert_with(|| {
+                gl::texture(
+                    g,
+                    INDEX8,
+                    p.sprite.width,
+                    p.sprite.height,
+                    Some(&p.sprite.indices),
+                )
+            });
+        }
+        let shared = gl::texture(g, RGBA8, 256, 1, None);
+        let rows: Vec<Vec<u8>> = palettes
+            .iter()
+            .map(|p| sprites::palette_texture(p))
+            .collect();
+        target.set_quads(
+            g,
+            &pieces
+                .iter()
+                .map(|p| target.quad(p.dest, WHOLE))
+                .collect::<Vec<_>>(),
+        );
+        programs.use_for(g, Shading::Palette);
+        let mut frame = || {
+            let mut current = usize::MAX;
+            for (k, p) in pieces.iter().enumerate() {
+                if p.palette != current {
+                    gl::sub_image(g, shared, RGBA8, (0, 0, 256, 1), &rows[p.palette]);
+                    current = p.palette;
+                }
+                let draw = Draw {
+                    texture: made[&key(p)],
+                    palette: Some(shared),
+                    first_quad: k,
+                    quads: 1,
+                };
+                gl::draw(g, &[draw]);
+            }
+        };
+        let frame_ms = gl::time_frames(g, &target, 120, &mut frame);
+        target.begin(g);
+        frame();
+        let name = "index8 per sprite, one palette texture rewritten per draw";
+        outputs.push((name, target.read(g)));
+        println!(
+            "{name:<44} {:>3} draws {frame_ms:>7.2} ms/frame | palette rewritten {} times per frame",
+            pieces.len(),
+            pieces.windows(2).filter(|w| w[0].palette != w[1].palette).count() + 1
+        );
+        gl::delete_textures(g, made.into_values().chain([shared]));
+    }
+
     // Each index8 layout must match its RGBA8 counterpart exactly. Atlas and
     // per-sprite layouts differ slightly from each other at 0.75 scale: some
     // pixel centers land exactly on texel edges, and nearest sampling breaks
     // those ties differently for different UV ranges.
-    for (rgba, indexed) in [(0, 1), (2, 3), (2, 4)] {
+    // A hash per layout compares runs with different shader families: equal
+    // hashes at SCENE_SCALE=1 mean the same pixels.
+    for (name, pixels) in &outputs {
+        let hash = pixels.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+        });
+        println!("output hash {hash:016x} \"{name}\"");
+    }
+    for (rgba, indexed) in [(0, 1), (2, 3), (2, 4), (0, 5)] {
         let differing = outputs[rgba]
             .1
             .chunks(4)
