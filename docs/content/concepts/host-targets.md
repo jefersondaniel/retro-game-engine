@@ -29,7 +29,7 @@ themselves. Each has an API that lets the same code handle all of them:
 
 | Situation | Where | What your game does |
 |---|---|---|
-| Sound starts only after the first click or key press | Browser | Show "Click to enable sound" while `ctx.audio.is_unlocked()` is false ([Audio](/concepts/audio/#loading-and-start-behavior)) |
+| Sound starts only after the first click or key press | Browser | Show "Click to enable sound" while `ctx.audio.is_unlocked()` is false ([Audio](/concepts/audio/#sounds-that-are-still-loading)) |
 | Fullscreen and file pickers open only on a click or key press | Browser | Show a prompt; the request completes on the player's next press ([The frame context](/concepts/frame-context/#requesting-host-actions)) |
 | There is no keyboard | RetroArch | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](/concepts/input/)) |
 | The player remaps controls in the frontend | RetroArch | Hide your own controls screen when `ctx.input.capabilities().host_remaps_controls()` is true |

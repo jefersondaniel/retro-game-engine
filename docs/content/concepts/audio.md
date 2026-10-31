@@ -3,53 +3,71 @@ title = "Audio"
 weight = 100
 +++
 
-## Three Audio Identities
+## Playing A Sound
 
-- `Sound` is a store-backed asset handle for decoded, encoded, or streamed
-  source data, or for a PCM stream the game feeds itself.
-- `PlaybackHandle` identifies one queued/active playback event for transport
-  control.
-- `AudioGroupId` is a retained runtime bucket for controlling related voices.
-
-The game-facing API is direct-call. There is no event queue to construct and
-drain:
+Load a sound once, then play it whenever something happens:
 
 ```rust
-let jump = ctx.assets.load_audio("game/jump.ogg");
-let handle = ctx.audio.play(
-    jump,
-    PlayParams::default().volume(0.7).pitch(1.05),
+// In new: load the sound and keep its handle in your game struct.
+let jump_sound = ctx.assets.load_audio("game/sounds/jump.ogg");
+
+// In frame, when the player jumps:
+ctx.audio.play(self.jump_sound, PlayParams::default())?;
+```
+
+Three types take part:
+
+| Type | What it is |
+|---|---|
+| `Sound` | A loaded sound file, returned by `load_audio`. Load it once; play it as often as you like. |
+| `PlaybackHandle` | One playing instance, returned by `play`. Keep it to pause, stop, or change that one playback, such as the music. Sound effects usually ignore it. |
+| `AudioGroupId` | A volume control shared by several playbacks, such as all music ([Volume groups](#volume-groups)). |
+
+Playing the same sound twice plays it twice, overlapping: two quick coin
+pickups make two coin sounds.
+
+## Volume, Pan, And Pitch
+
+`PlayParams` sets how one playback sounds:
+
+| Setting | Default | Range and meaning |
+|---|---|---|
+| `volume(v)` | `1.0` | `0.0` is silent, `1.0` is the file's own loudness |
+| `pan(p)` | `0.0` (center) | `-1.0` is full left, `1.0` full right |
+| `pitch(p)` | `1.0` | `2.0` plays an octave higher and twice as fast; `0.5` an octave lower and half speed |
+| `looped()` | off | Repeats the whole sound until stopped |
+| `loop_region(...)` | none | Plays an intro once, then repeats a part ([Looping](#looping)) |
+| `group(g)` | none | Puts the playback in a volume group |
+
+```rust
+// A hit sound that comes from where the enemy is, a little random in pitch
+// so repeated hits do not sound identical (`variation` from your own RNG).
+let pan = (enemy_x / screen_width) * 2.0 - 1.0;
+ctx.audio.play(
+    hit_sound,
+    PlayParams::default().pan(pan).pitch(1.0 + variation * 0.1),
 )?;
 ```
 
-Default parameters are volume 1, center pan 0, pitch 1, one-shot playback, no
-loop region, and no group. Pan runs from -1.0 (full left) to 1.0 (full
-right) and sounds the same on every host, so a hit can come from where it
-happened on screen:
+Pan and pitch sound the same on every platform.
 
-```rust
-let pan = (enemy_x / screen_width) * 2.0 - 1.0;
-ctx.audio.play(hit_sound, PlayParams::default().pan(pan))?;
-```
+## Which Files To Use
 
-Pitch changes speed and pitch together (`2.0` is an octave up, twice as
-fast). Software-mixing hosts resample with linear interpolation, so pitched
-sounds and sounds at other sample rates stay clean.
+| File | Use it for |
+|---|---|
+| WAV | Short sound effects; no decoding work |
+| OGG (Vorbis) | Effects and music; much smaller than WAV |
+| MP3 | Music, when that is what you have |
 
-Generated/helper audio can bypass file loading with validated PCM:
+Long music (over 30 seconds) is played while it is read, a little at a time,
+instead of being loaded whole into memory, so a three-minute track costs
+little memory. Short sounds are loaded whole and start instantly. The engine
+picks automatically; [Advanced audio](/advanced/advanced-audio/) has the
+details.
 
-```rust
-let pcm = DecodedPcm::new(sample_rate, channels, interleaved_i16_samples)?;
-let sound = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;
-```
-
-The audio subsystem still owns installation and backend state; game code keeps
-the returned `Sound` handle rather than a device-native object.
-
-`GameConfig::audio` configures software-mixer output. Its default is 48,000 Hz,
-two channels, and both values must be non-zero. Software-mixer hosts consume
-that format when constructing output; graph-style backends such as WebAudio can
-ignore it because the host graph owns its device format.
+A game that generates sound itself, such as a synthesizer, can also make a
+`Sound` from raw samples (`ctx.audio.create_sound(SoundPayload::Pcm(...))`) or
+stream them ([Game-fed PCM streams](#game-fed-pcm-streams)).
 
 ## Knowing When A Sound Ends
 
@@ -110,22 +128,21 @@ is empty it plays silence, and it continues when samples arrive. Latency is the
 buffer, plus about 0.15 s scheduled ahead in a browser. See the
 [PCM Stream example](/examples/pcm-stream/).
 
-## Loading And Start Behavior
+## Sounds That Are Still Loading
 
-`play` accepts a still-loading sound. On hosts whose start gate is open, the
-playback queues and starts after installation. If loading fails, the queued
-playback is removed.
+You can call `play` before the sound has finished loading: the playback
+waits and starts as soon as the sound is ready. If the file fails to load,
+the playback is dropped and the engine logs why. For most effects that is all
+you need. For a cue that must start on time, such as music on a beat, start
+it only once `ctx.audio.sound_status(sound)? == ResourceStatus::Ready`, and
+show `ctx.audio.sound_error(sound)?` if it failed.
 
-Native streamed playback has a 16-worker active-or-retiring budget. A direct
-`play` of a ready stream returns an actionable capacity error when that budget is
-full. A stream accepted while loading stays queued if installation reaches the
-same limit and retries automatically after an existing worker finishes shutdown.
-
-Browser autoplay policy is different: sound cannot play until the player's
-first click, tap, or key press. Until then, `ctx.audio.is_unlocked()` is false,
-looping voices such as music stay queued and start on unlock, and one-shot
-sound effects are dropped rather than saved for a late burst. Every other host
-is always unlocked. Prompt the player in your own screen if audio matters:
+**In a browser**, sound cannot play until the player's first click, tap, or
+key press: browsers block it. Until then `ctx.audio.is_unlocked()` is false.
+Looping sounds such as music wait and start on the unlock; one-shot effects
+requested before it are dropped, so they do not all play at once late. Every
+other platform is always unlocked. Ask for the click on your own screen if
+sound matters:
 
 ```rust
 // The title music can be started right away; it waits for the unlock.
@@ -133,11 +150,6 @@ if !ctx.audio.is_unlocked() {
     // draw "Click or press any key to enable sound"
 }
 ```
-
-For casual sound effects, play-on-loading is convenient. For a timing-critical
-music cue, gate the first play on
-`ctx.audio.sound_status(sound)? == ResourceStatus::Ready` and surface
-`ctx.audio.sound_error(sound)?` if it fails.
 
 ## Volume Groups
 
@@ -160,31 +172,41 @@ ctx.audio.set_group_volume(music, 0.4)?;
 ctx.audio.set_group_volume(effects, 1.0)?;
 ```
 
-## Transport
+## Pausing And Stopping
 
-Each `play` returns a handle that controls that one playback. Groups and
-`stop_all` control many at once, for example when quitting to the title
-screen with music, ambience, and effects still playing:
+Each `play` returns a `PlaybackHandle` that controls that one playback. Keep
+the handles of sounds you will need to control, such as the music.
+
+**A pause menu** pauses the music, then resumes it:
 
 ```rust
-ctx.audio.pause(music_handle)?;              // pause menu
-ctx.audio.resume(music_handle)?;
-ctx.audio.set_params(music_handle, PlayParams::default().volume(0.4))?;
-ctx.audio.stop(music_handle);
-ctx.audio.stop_group(effects)?;              // silence every effect
-ctx.audio.destroy_group(effects)?;
-ctx.audio.stop_all();                        // back to the title screen
+// Opening the pause menu.
+ctx.audio.pause(self.music)?;
+
+// Closing it.
+ctx.audio.resume(self.music)?;
 ```
 
-Pausing a queued sound prevents it from starting until resumed. Operations on a
-stopped, finished, failed, or host-suppressed playback are accepted no-ops.
-A group's volume multiplies each member's own volume, now and for later plays,
-so one group for music and one for sound effects give players two volume
-settings. Destroying a group stops members and makes later group operations
-stale. `stop_all` stops every playback at once.
+**Changing a playing sound**, for example lowering the music under
+dialogue, replaces its settings:
 
-`play(); pause();` is not a guaranteed initial-paused constructor: an already
-ready sound may start briefly. Initial-paused playback is not implemented.
+```rust
+ctx.audio.set_params(self.music, PlayParams::default().volume(0.4))?;
+```
+
+**Leaving a level** stops its sounds:
+
+```rust
+ctx.audio.stop(self.music);           // one playback
+ctx.audio.stop_group(self.effects)?;  // every playback in a group
+ctx.audio.stop_all();                 // everything
+```
+
+`pause`, `resume`, `set_params`, and `stop_group` return a `Result`;
+`stop` and `stop_all` cannot fail. Pausing or stopping a playback that has
+already ended does nothing. A sound paused while still loading starts only
+when resumed. Calling `pause` right after `play` may let a ready sound be
+heard for an instant: there is no way to start a sound already paused.
 
 ## Looping
 
@@ -226,18 +248,17 @@ streamed music sample-exactly. Browser media elements can only loop a whole
 file, so a streamed browser voice seeks back to the loop start once per frame,
 which is accurate to about a frame.
 
-## Backend Policy And Cleanup
+## Freeing Sounds
 
-Hosts may implement audio through a software mixer, an audio graph, streamed
-media, or another environment service. `GameConfig::audio` defines the format
-software mixers consume; graph backends may adapt to their device format. Games
-should not branch on backend type or use playback completion timing as
-authoritative simulation input.
+`ctx.audio.unload_sound(sound)` frees a sound's memory and stops every
+playback of it, so unloading a level's music also silences it. Calling it
+twice is harmless.
 
-`Audio::unload_sound` is idempotent and tears down backend state plus queued or
-active playbacks for that sound. `Audio::sound_status` and `Audio::sound_error`
-are the authoritative queries for the owner-scoped handle.
+Do not use the moment a sound ends to drive game rules, such as ending a
+level: how long playback takes depends on the platform's audio device. Use
+your own timers for rules, and sound for feedback.
 
-**Next:** browse [Platform Scene](/examples/platform-scene/) for streamed music,
-resident loop regions, pause/resume, and gameplay SFX. See
-[Advanced Audio](/advanced/advanced-audio/) for readiness and format trade-offs.
+**Next:** [Assets and loading](/concepts/assets-loading/) covers loading
+files in more depth. The [Platform Scene example](/examples/platform-scene/)
+has music, looping, pause, and sound effects;
+[Advanced audio](/advanced/advanced-audio/) covers formats and limits.

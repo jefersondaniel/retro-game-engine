@@ -1,90 +1,117 @@
 +++
-title = "Layers, Z-Order, And Transforms"
+title = "Layers And Camera"
 weight = 70
 +++
 
-## Retained Rendering
+## Layers Are Stacked Sheets
 
-The renderer stores resources and items until you change or destroy them. A
-typical scene has three kinds of identity:
-
-- asset handles such as `Image` and `Font` identify source data;
-- `LayerId` identifies shared ordering, transform, and clip state;
-- `ItemId` identifies a retained sprite, mesh, or text item.
-
-Create them once, store their IDs in your game, then send typed mutations from
-later frames. You do not submit every draw call again each frame.
-
-## Layers And Draw Order
-
-Layers provide coarse scene ordering. Items add a signed `z` within their layer.
-The complete stable draw key is:
-
-```text
-(layer.priority, item.z, insertion_order)
-```
-
-Higher priority and higher z draw later. Equal values preserve creation order,
-so the renderer never needs an arbitrary texture sort that changes visuals.
+Think of layers as sheets of glass stacked on top of each other: the sky at
+the back, then distant hills, then the level and its characters, then the
+score and health bar on top. Every sprite, text, and mesh lives on exactly
+one layer, and layers decide what covers what.
 
 ```rust
-let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-let effects = ctx.renderer.create_layer(LayerConfig { priority: 50 })?;
+let sky = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+let world = ctx.renderer.create_layer(LayerConfig { priority: 10 })?;
 let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+```
 
+A layer with a higher `priority` is drawn later, on top. The numbers only
+matter relative to each other; leaving gaps (0, 10, 100) makes room to add a
+layer in between later.
+
+Within one layer, each item's `z` decides the order: higher `z` is drawn on
+top. Items with the same `z` draw in the order you created them. So the full
+rule is: layer priority first, then `z`, then creation order.
+
+```rust
+// On the world layer, the player (z 10) covers the coins (z 0).
+let coin = ctx.renderer.create_sprite(SpriteSource::Image(coin_image), SpriteInit::new(world))?;
 let player = ctx.renderer.create_sprite(
     SpriteSource::Image(player_image),
-    SpriteInit::new(world).z(10).position(vec2(160.0, 240.0)),
+    SpriteInit::new(world).z(10),
 )?;
 ```
 
-## Coordinate And Transform Rules
+## Coordinates
 
-Logical coordinates start at the top-left. X increases right, Y increases down,
-and positive rotation turns clockwise on screen.
+Positions are in your game's pixels (the logical resolution set in
+`config`), counted from the top-left corner of the screen: x grows to the
+right, y grows downwards. A positive rotation turns clockwise.
 
-`Transform2D` provides identity, translation, scale, uniform scale, rotation,
-and shear.
-Composition uses `parent * child`, where the child is applied first:
+## A Camera Is A Layer Offset
 
-```rust
-let camera = Transform2D::translation(vec2(-camera_x, -camera_y));
-let shake = Transform2D::translation(shake_offset);
-ctx.renderer.set_layer_transform(world, shake * camera)?;
-```
+The engine has no camera object; you do not need one. A layer can be moved
+as a whole with a **layer transform**: move the world layer left, and the whole
+level scrolls left, while the HUD layer stays where it is.
 
-Sprite-local transforms apply origin, scale/flip, rotation, then position before
-the layer transform. Setting an origin to the sprite center makes rotation and
-scale happen around that point.
-
-## Camera-Like Movement And HUDs
-
-The framework intentionally has no camera object. A game/helper computes the
-transform that its world needs and applies it to a layer. Keep the HUD on a
-separate identity-transform layer:
+To follow the player, move the world layer by minus the camera position:
 
 ```rust
-let viewport = ctx.renderer.viewport();
-let camera = Transform2D::translation(vec2(
-    viewport.size.x as f32 * 0.5 - self.player_position.x,
-    viewport.size.y as f32 * 0.65 - self.player_position.y,
-));
-ctx.renderer.set_layer_transform(self.world_layer, camera)?;
+// The camera's top-left corner, in level coordinates, centered on the player.
+let screen = ctx.renderer.viewport().size.as_vec2();
+let camera = self.player_position - screen / 2.0;
+ctx.renderer.set_layer_transform(
+    self.world,
+    Transform2D::translation(-camera),
+)?;
 ```
 
-This is enough for scrolling, parallax helpers, screen shake, and fixed overlays
-without coupling gameplay to a framework scene system.
+Sprites on the world layer keep their level coordinates: a coin at
+x = 3000 stays at x = 3000, and appears on screen when the camera gets
+there. The HUD layer has no transform, so the score stays in the corner.
 
-## Layer Clips And Lifetime
+To keep the camera inside the level, clamp it before using it:
 
-`set_layer_clip` applies one clip to every item in a layer;
-`clear_layer_clip` removes it. A layer-space clip follows the layer transform,
-while a screen-space clip remains fixed in logical output coordinates. An item
-clip intersects the layer clip.
+```rust
+let camera = camera.clamp(Vec2::ZERO, self.level_size - screen);
+```
 
-Destroying a layer is idempotent and cascades to all sprites, meshes, and text
-items in that layer.
+## Parallax Scrolling
 
-**Next:** [Images and Palettes](/concepts/images-palettes/) introduces drawable
-source resources. [Platform Scene](/examples/platform-scene/) shows a moving
-world layer and fixed HUD together.
+Distant things seem to move slower. Give each background layer a fraction of
+the camera movement:
+
+```rust
+// The hills move at half speed, the clouds at a fifth.
+ctx.renderer.set_layer_transform(self.hills, Transform2D::translation(-camera * 0.5))?;
+ctx.renderer.set_layer_transform(self.clouds, Transform2D::translation(-camera * 0.2))?;
+ctx.renderer.set_layer_transform(self.world, Transform2D::translation(-camera))?;
+```
+
+## Screen Shake And Zoom
+
+A layer transform can combine several moves. `Transform2D` has
+`translation`, `scale`, `scale_uniform`, `rotation`, and `shear`, and
+combines with `*`: in `a * b`, `b` is applied first, then `a`.
+
+```rust
+// Zoom in 2x around the screen center, with a little shake on top.
+let center = screen / 2.0;
+let zoom = Transform2D::translation(center)
+    * Transform2D::scale_uniform(2.0)
+    * Transform2D::translation(-center);
+let shake = Transform2D::translation(vec2(self.shake_x, 0.0));
+ctx.renderer.set_layer_transform(self.world, shake * zoom * Transform2D::translation(-camera))?;
+```
+
+Read it right to left: move the level by the camera, zoom around the
+center, then shake.
+
+## Clipping A Layer
+
+`set_layer_clip` limits a whole layer to a rectangle, for example a minimap
+window or a split-screen half; `clear_layer_clip` removes the limit.
+[Blending, clipping, color effects](/concepts/blending-clipping/#clipping)
+explains clips.
+
+## Removing A Layer
+
+`ctx.renderer.destroy_layer(layer)` removes the layer and every item on it.
+It is the quickest way to clear a whole screen when the player moves on, as
+the [Change screens](/tutorials/release-a-scene/) tutorial does.
+
+**Next:** [Changing items](/concepts/typed-mutations-diagnostics/) lists
+everything you can change on sprites, text, and meshes. The
+[Platform Scene example](/examples/platform-scene/) shows a scrolling world
+layer under a fixed HUD.

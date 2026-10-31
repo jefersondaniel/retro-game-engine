@@ -1,86 +1,129 @@
 +++
-title = "Images, Indexed Images, And Palettes"
+title = "Images And Palettes"
 weight = 60
 +++
 
-## RGBA Images
+## Images
 
-Most games request PNG/JPEG content asynchronously:
+An **image** is a picture: loaded from a PNG or JPEG file, or built in memory
+by your code. An image is not on screen by itself; a sprite or mesh shows it.
 
 ```rust
-let image = ctx.assets.load_image("game/player.png");
+let image = ctx.assets.load_image("game/sprites/player.png");
 ```
 
-`Image` is a store-backed handle. A sprite or mesh can use it while it is still
-loading. Query `Renderer::image_status`, `image_error`, or `image_dimensions`
-when gameplay/tooling genuinely needs readiness, failure text, or dimensions.
-Dimensions are `None` until known and are returned as `(width, height)` in
-source pixels.
+The handle comes back at once and the file loads in the background; a sprite
+can use the handle straight away. When your code needs to know more, ask the
+renderer:
 
-Generated content can create an immediately ready RGBA image:
+| Call | Answers |
+|---|---|
+| `ctx.renderer.image_status(image)?` | `Loading`, `Ready`, or `Failed` |
+| `ctx.renderer.image_error(image)?` | Why it failed, if it did |
+| `ctx.renderer.image_dimensions(image)?` | `Some((width, height))` in pixels, once known |
+
+A game can also make an image from pixels it computed, such as a generated
+map or a pattern:
 
 ```rust
-let image = ctx.renderer.create_image(
-    ImageData::rgba8(width, height, rgba_bytes)?,
-)?;
+// A 2 x 2 checkerboard: four RGBA pixels, 4 bytes each.
+let pixels = vec![
+    255, 255, 255, 255,   0, 0, 0, 255,
+    0, 0, 0, 255,         255, 255, 255, 255,
+];
+let checker = ctx.renderer.create_image(ImageData::rgba8(2, 2, pixels)?)?;
 ```
 
-Constructors validate non-zero dimensions, exact buffer length, and the active
-backend texture-size cap. A ready CPU resource can still require a lazy backend
-texture upload on first use; readiness is not a promise that a GPU upload has
-already happened.
+Images larger than the device's graphics chip accepts
+(`ctx.renderer.max_texture_size()`) still work on sprites: the engine splits
+them into tiles. Meshes cannot show such images.
 
-## Indexed Images And Palette Variants
+## Palettes: Recoloring For Free
 
-An indexed image stores one `u8` palette index per pixel. It is source data, not
-a directly drawable texture. Pair it with 1 to 256 colors and a mask policy to
-create an RGBA `PaletteVariant`:
+Retro consoles stored pictures as **indexed images**: each pixel holds a
+number from 0 to 255 instead of a color, and a separate **palette** says which
+color each number is. Swapping the palette recolors the whole picture
+instantly, with no new image. Games use it for:
+
+- player 2 wearing different colors than player 1;
+- team colors, or enemies that come in red, blue, and gold versions;
+- flashing a character white when hit, or water that shimmers by shifting
+  its blues.
+
+The engine draws indexed images the same way, so one indexed image can be
+shown with many palettes. Each combination of an indexed image and a palette
+is a **palette variant**, and a sprite shows a variant:
 
 ```rust
-let indexed = ctx.renderer.create_indexed_image(
-    IndexedImageData::new(16, 16, indices)?,
-)?;
-let palette = Palette::from_colors(vec![
+// A 16 x 16 indexed picture: `indices` is 256 numbers, one per pixel.
+let fighter = ctx.renderer.create_indexed_image(IndexedImageData::new(16, 16, indices)?)?;
+
+// Number 0 is the background, 1 the skin, 2 the clothes.
+let player_1 = Palette::from_colors(vec![
     Color::rgba(0.0, 0.0, 0.0, 0.0),
-    Color::rgb(0.20, 0.76, 1.00),
-    Color::WHITE,
+    Color::rgb(0.96, 0.80, 0.69),
+    Color::rgb(0.20, 0.40, 0.90), // blue clothes
 ])?;
-let variant = ctx.renderer.palette_variant(
-    indexed,
-    palette,
-    MaskPolicy::Index0Transparent,
+let player_2 = Palette::from_colors(vec![
+    Color::rgba(0.0, 0.0, 0.0, 0.0),
+    Color::rgb(0.96, 0.80, 0.69),
+    Color::rgb(0.90, 0.20, 0.20), // red clothes
+])?;
+
+let blue = ctx.renderer.palette_variant(fighter, player_1, MaskPolicy::Index0Transparent)?;
+let red = ctx.renderer.palette_variant(fighter, player_2, MaskPolicy::Index0Transparent)?;
+
+let p1 = ctx.renderer.create_sprite(SpriteSource::PaletteVariant(blue), SpriteInit::new(world))?;
+let p2 = ctx.renderer.create_sprite(
+    SpriteSource::PaletteVariant(red),
+    SpriteInit::new(world).position(vec2(200.0, 0.0)),
 )?;
 ```
 
-`MaskPolicy::Opaque` uses every palette alpha as supplied.
-`Index0Transparent` forces index zero transparent, a common retro-sprite rule.
-Every host draws a variant with a palette lookup in the shader: the indices
-upload once as an 8-bit texture, and the palette with its mask applied becomes
-one row of a renderer-owned palette page.
+A palette holds 1 to 256 colors. The mask policy decides transparency:
 
-Draw the result with either `SpriteSource::PaletteVariant(variant)` or
-`MeshSource::PaletteVariant(variant)`.
+| `MaskPolicy` | Effect |
+|---|---|
+| `Index0Transparent` | Number 0 is always transparent, whatever its color: the usual rule for retro sprites |
+| `Opaque` | Every color is used as given, including its alpha |
 
-## Sharing And Updating Palettes
+## Where Indexed Images Come From
 
-The renderer deduplicates variants by indexed source, palette contents, and mask
-policy. Identical requests may return the same handle. Calling
-`update_palette_variant` mutates that store entry and removes it from future
-cache sharing.
+`load_image` always gives a full-color image, so indexed pictures come from
+your own code:
 
-Create separate initial variants when two actors need independent team colors;
-do not assume that mutating one alias leaves another alias unchanged.
+- **From a file:** decode an 8-bit paletted PNG, or your game's own format,
+  into the numbers and the colors, for example with the
+  [png](https://docs.rs/png) crate or your own loader
+  ([Your own file formats](/advanced/custom-asset-pipelines/)). Then call
+  `IndexedImageData::new(width, height, indices)` and `Palette::from_colors`.
+- **Built in code:** generate the numbers, as the
+  [Palette Sprite example](/examples/palette-sprite/) does.
 
-Creating or updating a variant writes at most one 1 KiB palette row, and the
-host re-uploads that page once. It is cheap enough for state transitions and
-customization; still avoid doing it every frame.
+## Changing A Palette Later
 
-## Cleanup
+`ctx.renderer.update_palette_variant(variant, palette)` changes the colors of
+an existing variant: every sprite showing it changes at once. That is how to
+make a hit flash or a shimmer.
 
-`unload_indexed_image` cascades through all variants based on it. Destroying a
-variant removes retained sprites/meshes that use that source. `unload_image`
-similarly removes dependent atlas resources and drawable items.
+One thing to watch: when you ask for the same indexed image and the same
+colors twice, the engine may return the same variant both times. If two
+enemies share a red variant and you flash one of them white with
+`update_palette_variant`, both flash. Give each enemy that needs its own
+effects its own variant: create them with slightly different palettes, or
+create the flash palette as a separate variant and switch the sprite's source
+to it.
 
-**Next:** [Atlases and Sprites](/concepts/atlases-sprites/) uses these image
-sources in the main retained 2D item. [Palette Sprite](/examples/palette-sprite/)
-shows two swappable variants built entirely in memory.
+Changing a palette is cheap (one small upload), fine for a flash or a
+team change; avoid changing palettes every frame for many sprites.
+
+## Freeing Images
+
+When a level ends and its pictures are no longer needed,
+`ctx.renderer.unload_image(image)` frees an image; sprites and atlas regions
+using it disappear with it. `unload_indexed_image` frees an indexed image and
+all its variants. See [Freeing resources](/concepts/resource-lifetime/).
+
+**Next:** [Layers and camera](/concepts/layers-transforms/) orders what is
+on screen and scrolls the world. The [Palette Sprite example](/examples/palette-sprite/)
+shows two palettes swapping on one picture.

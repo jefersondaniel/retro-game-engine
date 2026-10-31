@@ -3,61 +3,61 @@ title = "Assets And Loading"
 weight = 110
 +++
 
-## Three Responsibilities
+## Ask Now, Use Right Away
 
-Loading is split so I/O and parsing do not execute inside `Game::frame`:
-
-1. `Assets` reserves typed handles, deduplicates requests, and dispatches bytes
-   to loaders.
-2. The host load pump fetches and parses data outside the game callback.
-3. `Renderer` and `Audio` install subsystem-owned payloads between frames.
-
-Game code sees synchronous calls that return handles immediately:
+Games need files: pictures, sounds, fonts, level data. Reading a file takes
+time, and a game that waited for each file would freeze. So the engine never
+makes your code wait. You ask for a file and get a **handle** back at once,
+like a ticket; the file loads in the background, and the handle starts
+working when it is ready.
 
 ```rust
-let image = ctx.assets.load_image(
-    "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png",
-);
-let sound = ctx.assets.load_audio(
-    "examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg",
-);
-let font = ctx.assets.load_ttf(
-    "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf",
-);
-let bytes = ctx.assets.load_binary("game/data.bin");
-let stage: Handle<StageData> = ctx.assets.load("game/stage.json");
+let player = ctx.assets.load_image("game/sprites/player.png"); // Image
+let jump = ctx.assets.load_audio("game/sounds/jump.ogg");      // Sound
+let font = ctx.assets.load_ttf("game/fonts/ui.ttf");           // Font
+let level = ctx.assets.load_binary("game/levels/1.dat");      // BinaryAsset: raw bytes
 ```
 
-The built-in paths cover images, sounds, TTF fonts, raw binary data, and custom
-`Asset` values. A handle is a key into a central store, not the loaded payload.
+| Call | Loads | Handle |
+|---|---|---|
+| `load_image` | PNG or JPEG pictures | `Image` |
+| `load_audio` | WAV, OGG, or MP3 sounds | `Sound` |
+| `load_ttf` | TrueType fonts (`.ttf`, `.ttc`) | `Font` |
+| `load_binary` | Any file, as raw bytes | `BinaryAsset` |
+| `load::<T>` | Your own file formats, read by your loader | `Handle<T>` ([Your own file formats](/advanced/custom-asset-pipelines/)) |
 
-Native decodes on loader threads. The web host decodes built-in PNG and JPEG
-images in Web Workers; fonts, sounds, and custom loaders still run on the
-browser main thread from a time-budgeted queue, so one very large custom asset
-can still delay a frame there. For heavy custom processing, load the bytes as
-binary data and hand them to a [job pool](/concepts/background-work/).
+The paths are explained in [Writing paths](#writing-paths); the short
+version is that they start from your game's content folder and use `/`.
 
-## Submit And Forget
+## Use A Handle Before It Is Ready
 
-Create pending renderer/audio items directly from loading handles when the API
-supports it:
+You do not need to wait for a picture before using it. Make the sprite right
+away; it shows nothing until the picture has loaded, then appears:
 
 ```rust
-let image = ctx.assets.load_image(PLAYER_PATH);
-let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+let image = ctx.assets.load_image("game/sprites/player.png");
+let world = ctx.renderer.create_layer(LayerConfig::default())?;
 let player = ctx.renderer.create_sprite(
     SpriteSource::Image(image),
-    SpriteInit::new(layer).position(vec2(48.0, 48.0)),
+    SpriteInit::new(world).position(vec2(48.0, 48.0)),
 )?;
 ```
 
-The sprite exists immediately and draws nothing until the image is installed.
-Likewise, `audio.play` can queue a still-loading sound when the host start gate
-allows it. This avoids readiness plumbing for ordinary presentation resources.
+The same goes for text with a loading font, and for `ctx.audio.play` with a
+loading sound: it starts when the sound is ready. Most games never check
+whether a picture or sound has loaded.
 
-Loads are deduplicated by normalized path and asset type. Loading the same PNG
-as an image twice shares the request; loading the same path as another custom
-asset type is a distinct route.
+Asking twice for the same file returns the same handle and loads it once.
+
+If a file is missing or broken, its sprite or sound never appears and the
+engine logs a warning that names the file ([Logging](/concepts/frame-context/#logging)).
+
+Files load on background threads on desktop and phones. In a browser,
+pictures decode in the background too; sounds, fonts, and your own formats
+are processed between frames, a little at a time, so a very large file of
+your own format can still cause a hiccup there. For heavy processing, load
+the bytes with `load_binary` and work on them in a
+[background job](/concepts/background-work/).
 
 ## Loading Screens
 
@@ -99,35 +99,58 @@ reach 0 instead: it only describes the previous frame, so it reads 0 on the
 loading screen's first frame, and it does not see images that are still
 loading.
 
-## Status, Failure, And Strict Readiness
+## Waiting For Data Before Going On
 
-Built-in renderer and audio owners expose status/error queries. Custom assets
-have a single readiness match:
+Pictures and sounds can be used before they are ready, but some data cannot:
+your game cannot build a level before it has read the level file. For those,
+check the handle each frame until it is ready.
+
+**Raw bytes** (`load_binary`): wait for `Ready`, then take the bytes:
 
 ```rust
-match ctx.assets.readiness(self.stage)? {
-    AssetReadiness::Loading => {}
-    AssetReadiness::Ready(stage) if self.scene.is_none() => {
-        // Copy what construction needs, then end the readiness borrow.
-        let setup = stage.setup.clone();
-        self.scene = Some(self.spawn_stage(setup)?);
+// In the game struct: `level_file: Option<BinaryAsset>`.
+if let Some(file) = self.level_file {
+    match ctx.assets.binary_status(file)? {
+        ResourceStatus::Ready => {
+            let mut bytes = Vec::new();
+            ctx.assets.take_binary(file)?.read_to_end(&mut bytes)?; // std::io::Read
+            self.level_file = None;
+            self.start_level(ctx, &bytes)?;
+        }
+        ResourceStatus::Failed => {
+            let error = ctx.assets.binary_error(file)?;
+            anyhow::bail!("level file could not be loaded: {error:?}");
+        }
+        _ => {} // still loading: try again next frame
     }
-    AssetReadiness::Ready(_) => {}
-    AssetReadiness::Failed(error) => return Err(anyhow::anyhow!(error.to_string())),
 }
 ```
 
-Use strict readiness when timing or pure-data dependencies matter. Do not poll
-an image before creating a sprite just because it is asynchronous; the pending
-resource path already handles that case.
+`take_binary` hands the bytes over once; the handle is empty afterwards.
 
-Materialize ready data once. A game-owned `Option`, screen enum, or preparation
-state should transition from requested to active and retain the resources that
-must later be destroyed. Re-running construction on every ready frame would
-duplicate layers, items, or playback.
+**Your own formats** (`load::<T>`): `ctx.assets.readiness(handle)?` returns
+`Loading`, `Ready(data)`, or `Failed(error)`:
 
-`BinaryAsset` is different: `take_binary` moves out its bytes once. All copied
-aliases refer to the same one-shot payload.
+```rust
+match ctx.assets.readiness(self.level)? {
+    AssetReadiness::Loading => {} // show the loading screen
+    AssetReadiness::Ready(level) if self.world.is_none() => {
+        // Copy what you need out of `level`, then build the world once.
+        let layout = level.layout.clone();
+        self.world = Some(World::build(ctx, &layout)?);
+    }
+    AssetReadiness::Ready(_) => {} // already built
+    AssetReadiness::Failed(error) => anyhow::bail!("level failed: {error}"),
+}
+```
+
+Build from ready data **once**: keep a flag or an `Option`, as above,
+because the handle stays ready on every later frame and building again
+would duplicate everything on screen.
+
+**Pictures, sounds, and fonts** have the same kind of check when you need
+it: `ctx.renderer.image_status(image)?`, `ctx.audio.sound_status(sound)?`,
+`ctx.renderer.font_status(font)?`, each with a matching `_error` call.
 
 ## Where Files Come From
 
@@ -445,25 +468,18 @@ while reading player files in a browser is asynchronous, so a source cannot
 reach into another source's files on every host. Loading the archive's bytes
 through `ctx.assets` works the same everywhere.
 
-## Custom Loaders
+## Your Own File Formats
 
-A custom `Loader` receives a seekable stream plus `LoadDeps` and returns pure
-Rust data. It never receives `Renderer`, `Audio`, browser objects, filesystem
-handles, or GPU handles. Register loaders through `Game::loaders()` before
-`new` runs.
+Level files, dialogue scripts, and spritesheet descriptions are formats of
+your own. You can read them yourself from `load_binary` bytes, as above, or
+write a **loader**: a function that turns a file's bytes into your own Rust
+type. A registered loader runs in the background like the built-in ones,
+can ask for the files the format refers to (the tileset picture a level
+names), and makes `ctx.assets.load::<Level>("levels/1.json")` work.
+[Your own file formats](/advanced/custom-asset-pipelines/) shows how, and the
+[Custom Loader Atlas example](/examples/custom-loader-atlas/) is a complete
+one.
 
-Dependencies can complete out of order. Store their handles in the parsed asset
-and decide on the game thread when enough data is ready to construct retained
-resources. [Custom Asset Pipelines](/advanced/custom-asset-pipelines/) walks
-through that pattern.
-
-For large archives, split parsing, dependency requests, and resource
-materialization into explicit phases. A parsed archive can be ready before all
-images/audio are installed, and a screen can become usable incrementally. Avoid
-turning “load everything” into one frame of palette conversion, font creation,
-texture upload, or mesh allocation.
-
-**Next:** [Resource Lifetime](/concepts/resource-lifetime/) explains who owns
-the central entries and what copying or dropping a handle does. Study
-[Bouncing Sprite](/examples/bouncing-sprite/) for ordinary pending image/audio
-use and [Custom Loader Atlas](/examples/custom-loader-atlas/) for dependencies.
+**Next:** [Saving data](/concepts/saving-data/) keeps settings and progress
+between sessions. [Freeing resources](/concepts/resource-lifetime/) explains
+when to unload files.

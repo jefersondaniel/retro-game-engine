@@ -3,9 +3,22 @@ title = "Text And Fonts"
 weight = 90
 +++
 
-## Fonts Are Assets, Text Is Retained State
+## Two Kinds Of Font
 
-Load a TTF font, create text once, and mutate its content later:
+Games draw text with one of two kinds of font:
+
+| Kind | What it is | Pick it for |
+|---|---|---|
+| **TrueType** (`.ttf`, `.ttc`) | Letter outlines that can be drawn at any size | Menus, dialogue, anything with many sizes or languages |
+| **Bitmap** | A picture with every letter drawn by an artist, plus a list of where each letter sits | Pixel-art games that want letters exactly as drawn |
+
+Both are used the same way afterwards: you load the font once, create a
+**text item** on a layer, and change its text when the game changes. A text
+item stays on screen like a sprite until you destroy it.
+
+## Showing Text
+
+Load a font, create the text once, and change it later:
 
 ```rust
 let font = ctx.assets.load_ttf("game/font.ttf");
@@ -103,55 +116,61 @@ Glyphs are stretched, not redrawn at the new size: bitmap fonts stretch
 exactly, pixel for pixel, while TrueType text gets soft when enlarged. For
 big, crisp TrueType text, raise `font_size_px` instead.
 
-## Layout Options
+## Wrapping, Alignment, And Sharpness
 
-`TextOptions::default()` uses left alignment, no maximum width,
-`TextSnap::Auto`, and nearest filtering.
+`TextOptions` controls layout. Pass it with `.options(...)` on `TextInit` or
+`TextMutation`:
 
 ```rust
-let options = TextOptions::default()
-    .align(TextAlign::Center)
-    .max_width(320.0)
-    .filter(TextureFilter::Nearest)
-    .snap(TextSnap::Always);
+// A dialogue box: wrap at 280 pixels, centered.
+let dialogue = ctx.renderer.create_text(
+    TextInit::new(font, hud)
+        .text("The bridge is out. You will have to find another way across.")
+        .position(vec2(160.0, 130.0))
+        .options(TextOptions::default().max_width(280.0).align(TextAlign::Center)),
+)?;
 ```
 
-Maximum width performs simple whitespace wrapping while explicit newlines start
-new paragraphs. Alignment positions lines relative to the text position.
-`TextSnap::Auto` currently behaves like `Always`, snapping final glyph origins
-in physical output space for stable HUD text. Use `Never` for smoothly tweened
-labels. Logical layout does not change when output scale/DPR changes.
+| Option | Default | What it does |
+|---|---|---|
+| `max_width(w)` | No limit | Wraps lines at spaces so none is wider than `w` pixels. `\n` in the text always starts a new line. |
+| `align(...)` | `Left` | `Left`: lines start at the position. `Center`: lines are centered on the position. `Right`: lines end at it. |
+| `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in. |
+| `filter(...)` | `Nearest` | `Nearest` keeps hard pixel edges; `Linear` smooths text that is scaled up. |
 
-Nearest filtering preserves hard pixel edges; linear filtering can suit scaled
-anti-aliased TTF output. Test the choice at the actual output scale.
+Font sizes and positions are in game pixels. On a large or high-resolution
+screen the engine draws TrueType letters with more detail automatically, so
+text stays sharp without any change to your layout.
 
-## TTF And Bitmap Fonts
+## Bitmap Fonts
 
-TTF fonts are rasterized into reusable atlas pages. The host's physical output
-scale can trigger sharper rerasterization while positions and font sizes remain
-logical. Glyph creation and dirty page uploads are budgeted, so a large new
-character set can appear over more than one render rather than blocking one
-frame.
+A bitmap font is a picture of every letter plus a list of where each letter
+sits in it. The engine does not read a particular bitmap font file format,
+because there are many; your code reads the font's files (for example
+AngelCode BMFont `.fnt` files, which many tools export) and builds a
+`BitmapFontData` from them, then calls `ctx.renderer.create_bitmap_font(data)`.
+The result is a `Font` used exactly like a TrueType one.
+[Advanced text](/advanced/advanced-text/) shows how to build one.
 
-Legacy formats remain helper-owned. A parser converts them into validated
-`BitmapFontData`, then game code calls `Renderer::create_bitmap_font`. Bitmap
-fonts use their authored glyph/page metrics and can preserve indexed palette
-colors or modulate by text color according to their color mode.
+## What Text Can And Cannot Do
 
-## Current Typography Boundary
+| Works | Does not work yet |
+|---|---|
+| Latin, Greek, and Cyrillic alphabets, Chinese, Japanese, and Korean characters | Scripts whose letters change shape by position: Arabic, Hebrew right-to-left text, Devanagari, Thai |
+| Kerning (letter pairs fitted together) | Several fonts in one text item, bold or colored words inside a line |
+| Wrapping at spaces | Falling back to another font for missing letters: a letter the font lacks shows nothing |
 
-The current TTF layout is one Unicode codepoint to one glyph with horizontal
-kerning and simple whitespace wrapping. It does not provide complex shaping,
-fallback fonts, locale-aware line breaking, rich text, LCD/subpixel rendering,
-or MSDF text. Do not use it for scripts that require shaping without a helper or
-future framework slice.
+A big new set of characters, such as a first screen of Japanese dialogue, can
+take a frame or two to appear while the engine prepares the letters. Show it
+first on a loading screen if it must appear instantly.
 
-Unloading a font removes retained text that references it. Query font status or
-error only when a UI needs to expose loading failure; ordinary pending text can
-simply wait to draw.
+## Fonts That Load Or Fail
 
-**Next:** [Audio](/concepts/audio/) completes the main game-facing services.
-Study [Text HUD](/examples/text-hud/) for TTF options. For bitmap content, write
-a helper-owned loader that converts authored pages and metrics into validated
-`BitmapFontData`; [Content-Driven Games](/advanced/content-driven-games/)
-explains that translation boundary.
+Text can be created before its font has loaded; it appears when the font is
+ready. If the font file is missing, the text never appears and the engine
+logs why. `ctx.renderer.font_status(font)?` and `font_error(font)?` let a
+game check, for example to fall back to another font.
+`ctx.renderer.unload_font(font)` frees a font and removes the text using it.
+
+**Next:** [Audio](/concepts/audio/) adds sound effects and music. The
+[Text HUD example](/examples/text-hud/) shows the text options live.

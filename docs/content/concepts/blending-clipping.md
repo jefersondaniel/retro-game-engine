@@ -1,5 +1,5 @@
 +++
-title = "Blending And Clipping"
+title = "Blending, Clipping, And Color Effects"
 weight = 140
 +++
 
@@ -50,13 +50,18 @@ both weights from 0 to 255, where 255 means 100%:
 
 ```rust
 // A ghostly afterimage that copies the character's current frame.
-ctx.renderer.create_sprite(
+let ghost = ctx.renderer.create_sprite(
     current_frame,
     SpriteInit::new(world)
         .position(previous_position)
         .blend(BlendMode::alpha_src_dst_u8(64, 191)),
 )?;
+self.afterimages.push((ghost, 0.2)); // remove it after 0.2 seconds
 ```
+
+Keep afterimages in a list with a timer, and remove each one with
+`ctx.renderer.destroy_item(ghost)` when its time is up, or they pile up on
+screen.
 
 Blend modes cover the common 2D compositing effects without custom shaders.
 A game converting another tool's blend settings maps them onto these modes.
@@ -128,30 +133,52 @@ ctx.renderer.update_sprite(
 )?;
 ```
 
-## Four Clip Spaces
+## Clipping
 
-Layer and item clips answer different questions:
+A **clip** is a rectangle that limits where something is drawn: anything
+outside it is cut off. Games use clips for:
 
-| Clip | Follows |
-|---|---|
-| `ItemClip::Local` | The item's local transform and layer transform |
-| `ItemClip::Screen` | Fixed logical screen coordinates |
-| `LayerClip::Layer` | The layer transform |
-| `LayerClip::Screen` | Fixed logical screen coordinates for every layer item |
+- a health bar that fills: clip the full bar's picture to the current
+  health;
+- a minimap or a split-screen half: clip a whole layer to its window;
+- a scrolling dialogue box: clip the text to the box so lines that scroll out
+  disappear at its edge;
+- a character portrait inside a frame.
+
+A clip goes on one item (`ItemClip`) or on a whole layer (`LayerClip`), and
+its rectangle is measured in one of two ways:
+
+| Clip | The rectangle is measured | Use it when |
+|---|---|---|
+| `ItemClip::local_xywh(x, y, w, h)` | In the item's own pixels, so it moves and scales with the item | Cutting part of a picture: a filling health bar |
+| `ItemClip::screen_xywh(x, y, w, h)` | In screen pixels, fixed | Keeping an item inside a fixed window on screen |
+| `LayerClip::layer_xywh(x, y, w, h)` | In the layer's coordinates, so it scrolls with the layer's camera | A window that belongs to the level |
+| `LayerClip::screen_xywh(x, y, w, h)` | In screen pixels, fixed | A minimap or split-screen half |
+
+A health bar that shows the current health, from a 100 x 8 picture of a full
+bar:
 
 ```rust
-let clip = ItemClip::screen_xywh(32.0, 32.0, 160.0, 90.0)?;
-ctx.renderer.update_sprite(self.portrait, SpriteMutation::new().clip(clip))?;
+let fill = self.health as f32 / self.max_health as f32; // 0.0 to 1.0
+let clip = ItemClip::local_xywh(0.0, 0.0, 100.0 * fill.max(0.01), 8.0)?;
+ctx.renderer.update_sprite(self.health_bar, SpriteMutation::new().clip(clip))?;
 ```
 
-Rectangles require finite coordinates and strictly positive size. Layer and
-item clips intersect, then clamp to the logical viewport. Fractional edges round
-outward when converted to a backend scissor.
+A dialogue box whose text layer only shows inside the box:
 
-Backends use rectangular scissors. A rotated local/layer clip therefore becomes
-the conservative axis-aligned bounds of its transformed corners; pixels inside
-that bounding rectangle can overdraw beyond the conceptual rotated shape. Use a
-mesh/material solution when a true rotated mask is required.
+```rust
+ctx.renderer.set_layer_clip(self.dialogue, LayerClip::screen_xywh(16.0, 120.0, 288.0, 48.0)?)?;
+```
 
-**Next:** [Meshes](/concepts/meshes/) covers custom triangle geometry. Explore
-[Blend and Clip](/examples/blend-clip/) to compare modes and clip spaces live.
+A clip rectangle needs a width and height above zero (hence the `max(0.01)`
+above). When an item and its layer both have clips, only the part inside
+both is drawn. `SpriteMutation::new().clear_clip()` and
+`ctx.renderer.clear_layer_clip(layer)` remove a clip.
+
+Clips are always upright rectangles. If a layer or item is rotated, its clip
+becomes the upright box around the rotated rectangle, so a little more can
+show at the corners.
+
+**Next:** [Meshes](/concepts/meshes/) draws shapes other than rectangles.
+The [Blend and Clip example](/examples/blend-clip/) shows every blend mode and
+clip kind live.
