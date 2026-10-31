@@ -1,8 +1,9 @@
 //! Backend-neutral texture residency policy for OpenGL-family hosts.
 //!
 //! This module plans pure texture lifecycle actions from `BatchFrame` batches. It
-//! tracks resident identity, upload revisions, sampler state, drawable-frame
-//! grace pruning, the per-frame upload budget (`budget.rs`, ADR 0020), and
+//! tracks resident identity, upload revisions, sampler state, the resident
+//! byte budget with least-recently-drawn eviction (`budget.rs`, ADR 0030), the
+//! per-frame upload budget (`budget.rs`, ADR 0020), and
 //! context-loss cleanup without storing or returning any backend-native
 //! GL/WebGL/libretro handles. Host renderers interpret the action plan through
 //! their platform APIs, skip draws the plan marks as deferred, and then commit
@@ -20,8 +21,8 @@ use crate::texture::{TextureIdentity, TextureRevision, TextureSize, TextureUploa
 
 mod budget;
 
-pub use budget::TextureUploadBudget;
-use budget::UploadAllowance;
+use budget::{plan_evictions, UploadAllowance};
+pub use budget::{TextureResidentBudget, TextureUploadBudget};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DrawableFrameIndex(u64);
@@ -42,19 +43,6 @@ pub struct TextureUseOrdinal(u32);
 impl TextureUseOrdinal {
     pub const fn new(index: u32) -> Self {
         Self(index)
-    }
-
-    pub const fn get(self) -> u32 {
-        self.0
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct UnusedFrameGrace(u32);
-
-impl UnusedFrameGrace {
-    pub const fn frames(frames: u32) -> Self {
-        Self(frames)
     }
 
     pub const fn get(self) -> u32 {
@@ -124,14 +112,14 @@ impl SamplerKey {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextureResidencyPolicy {
-    unused_grace: UnusedFrameGrace,
+    resident_budget: TextureResidentBudget,
     upload_budget: TextureUploadBudget,
 }
 
 impl TextureResidencyPolicy {
-    pub const fn new(unused_grace: UnusedFrameGrace) -> Self {
+    pub const fn new(resident_budget: TextureResidentBudget) -> Self {
         Self {
-            unused_grace,
+            resident_budget,
             upload_budget: TextureUploadBudget::bytes_per_frame(
                 TextureUploadBudget::DEFAULT_BYTES_PER_FRAME,
             ),
@@ -143,8 +131,8 @@ impl TextureResidencyPolicy {
         self
     }
 
-    pub const fn unused_grace(self) -> UnusedFrameGrace {
-        self.unused_grace
+    pub const fn resident_budget(self) -> TextureResidentBudget {
+        self.resident_budget
     }
 
     pub const fn upload_budget(self) -> TextureUploadBudget {
@@ -154,7 +142,7 @@ impl TextureResidencyPolicy {
 
 impl Default for TextureResidencyPolicy {
     fn default() -> Self {
-        Self::new(UnusedFrameGrace::frames(2))
+        Self::new(TextureResidentBudget::default())
     }
 }
 
@@ -232,8 +220,11 @@ pub struct TextureUploadStats {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TextureResidencyStats {
     pub resident_count: u32,
+    /// Bytes resident once this frame's uploads and evictions apply.
+    pub resident_bytes: u64,
     pub live_count: u32,
-    pub expired_count: u32,
+    /// Residents deleted to bring resident bytes within the budget.
+    pub evicted_count: u32,
     pub delete_actions: u32,
     pub sampler_updates: u32,
     pub uploads: TextureUploadStats,
@@ -245,30 +236,36 @@ pub struct TextureResidencyScratchCapacities {
     pub actions: usize,
     pub planned_residents: usize,
     pub live_keys: usize,
-    pub expired_keys: usize,
+    pub eviction_candidates: usize,
     pub deferred: usize,
 }
 
+/// Textures one batch can sample: its texture, plus a palette page for
+/// indexed batches (ADR 0030).
+const MAX_TEXTURES_PER_BATCH: usize = 2;
+
 impl TextureResidencyScratchCapacities {
     pub const fn for_batches(batches: usize) -> Self {
+        let uses = batches.saturating_mul(MAX_TEXTURES_PER_BATCH);
         Self {
-            uses: batches,
-            actions: batches.saturating_mul(3),
-            planned_residents: batches,
-            live_keys: batches,
-            expired_keys: batches,
-            deferred: batches,
+            uses,
+            actions: uses.saturating_mul(3),
+            planned_residents: uses,
+            live_keys: uses,
+            eviction_candidates: uses,
+            deferred: uses,
         }
     }
 
     pub const fn for_frame(batches: usize, residents: usize) -> Self {
+        let uses = batches.saturating_mul(MAX_TEXTURES_PER_BATCH);
         Self {
-            uses: batches,
-            actions: batches.saturating_mul(3).saturating_add(residents),
-            planned_residents: batches.saturating_add(residents),
-            live_keys: batches,
-            expired_keys: residents,
-            deferred: batches,
+            uses,
+            actions: uses.saturating_mul(3).saturating_add(residents),
+            planned_residents: uses.saturating_add(residents),
+            live_keys: uses,
+            eviction_candidates: residents,
+            deferred: uses,
         }
     }
 }
@@ -279,7 +276,8 @@ pub struct TextureResidencyScratch {
     actions: Vec<TextureAction>,
     planned_residents: HashMap<ResidentTextureKey, ResidentTexture>,
     live_keys: HashSet<ResidentTextureKey>,
-    expired_keys: Vec<ResidentTextureKey>,
+    /// Residents not drawn this frame, oldest first once sorted.
+    eviction_candidates: Vec<EvictionCandidate>,
     /// Textures deferred this frame; later uses of them are deferred too.
     deferred_keys: HashSet<ResidentTextureKey>,
     /// Use ordinals whose draws hosts must skip this frame.
@@ -313,9 +311,9 @@ impl TextureResidencyScratch {
             "live texture keys",
         )?;
         reserve_vec(
-            &mut self.expired_keys,
-            capacities.expired_keys,
-            "expired texture keys",
+            &mut self.eviction_candidates,
+            capacities.eviction_candidates,
+            "texture eviction candidates",
         )?;
         reserve_set(
             &mut self.deferred_keys,
@@ -335,7 +333,7 @@ impl TextureResidencyScratch {
         self.actions.clear();
         self.planned_residents.clear();
         self.live_keys.clear();
-        self.expired_keys.clear();
+        self.eviction_candidates.clear();
         self.deferred_keys.clear();
         self.deferred_uses.clear();
         self.pending_frame = None;
@@ -347,7 +345,7 @@ impl TextureResidencyScratch {
         self.actions = Vec::new();
         self.planned_residents = HashMap::new();
         self.live_keys = HashSet::new();
-        self.expired_keys = Vec::new();
+        self.eviction_candidates = Vec::new();
         self.deferred_keys = HashSet::new();
         self.deferred_uses = HashSet::new();
         self.pending_frame = None;
@@ -360,7 +358,7 @@ impl TextureResidencyScratch {
             actions: self.actions.capacity(),
             planned_residents: self.planned_residents.capacity(),
             live_keys: self.live_keys.capacity(),
-            expired_keys: self.expired_keys.capacity(),
+            eviction_candidates: self.eviction_candidates.capacity(),
             deferred: self
                 .deferred_keys
                 .capacity()
@@ -373,9 +371,14 @@ impl TextureResidencyScratch {
 struct ResidentTexture {
     revision: TextureRevision,
     size: TextureSize,
+    /// GPU bytes, counted per format, against the resident budget.
+    bytes: u64,
     sampler: Option<SamplerKey>,
     last_used: DrawableFrameIndex,
 }
+
+/// A resident not drawn this frame: when it was last drawn, its bytes, key.
+type EvictionCandidate = (DrawableFrameIndex, u64, ResidentTextureKey);
 
 #[derive(Debug, Clone)]
 struct TextureFrameUse {
@@ -483,7 +486,7 @@ impl TextureResidency {
             policy.upload_budget(),
             scratch,
         )?;
-        plan_prune_actions(frame, *policy, scratch)?;
+        plan_evictions(policy.resident_budget(), scratch)?;
         finish_stats(&self.residents, scratch);
         Ok(())
     }
@@ -510,7 +513,7 @@ impl TextureResidency {
             policy.upload_budget(),
             scratch,
         )?;
-        plan_prune_actions(frame, *policy, scratch)?;
+        plan_evictions(policy.resident_budget(), scratch)?;
         finish_stats(&self.residents, scratch);
         Ok(())
     }
@@ -533,7 +536,7 @@ impl TextureResidency {
         if let Err(error) = scratch.reserve(TextureResidencyScratchCapacities {
             actions: self.residents.len(),
             planned_residents: self.residents.len(),
-            expired_keys: self.residents.len(),
+            eviction_candidates: self.residents.len(),
             ..TextureResidencyScratchCapacities::default()
         }) {
             scratch.clear();
@@ -601,6 +604,7 @@ impl TextureResidency {
                     ResidentTexture {
                         revision: upload.revision(),
                         size: upload.size(),
+                        bytes: upload.bytes(),
                         sampler: self
                             .residents
                             .get(key)
@@ -661,7 +665,7 @@ impl TextureActionPlan<'_> {
 fn collect_uses(batches: &[Batch], scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> {
     scratch
         .uses
-        .try_reserve(batches.len())
+        .try_reserve(batches.len() * MAX_TEXTURES_PER_BATCH)
         .map_err(|_| GlPlanError::capacity("texture frame uses"))?;
     for (index, batch) in batches.iter().enumerate() {
         let ordinal = TextureUseOrdinal::new(index as u32);
@@ -677,7 +681,7 @@ fn collect_submission_uses(
 ) -> anyhow::Result<()> {
     scratch
         .uses
-        .try_reserve(drawable_batches.len())
+        .try_reserve(drawable_batches.len() * MAX_TEXTURES_PER_BATCH)
         .map_err(|_| GlPlanError::capacity("texture frame uses"))?;
     for drawable in drawable_batches {
         let batch =
@@ -691,22 +695,32 @@ fn collect_submission_uses(
     Ok(())
 }
 
+/// Record the textures one draw samples: its texture and, for indexed
+/// batches, the palette page. Both share the draw's ordinal, so if either is
+/// deferred the draw is skipped.
 fn collect_one_use(
     batch: &Batch,
     ordinal: TextureUseOrdinal,
     scratch: &mut TextureResidencyScratch,
 ) {
-    let key = ResidentTextureKey::new(batch.texture.identity());
-    let sampler = SamplerKey::new(batch.key.filter);
-    scratch.live_keys.insert(key);
-    scratch.uses.push(TextureFrameUse {
-        key,
-        revision: batch.texture.revision(),
-        size: batch.texture.size(),
-        upload: batch.texture.upload_source(),
-        sampler,
-        ordinal,
-    });
+    let uploads = std::iter::once((batch.texture.upload_source(), batch.key.filter)).chain(
+        batch
+            .texture
+            .palette_upload_source()
+            .map(|upload| (upload, TextureFilter::Nearest)),
+    );
+    for (upload, filter) in uploads {
+        let key = ResidentTextureKey::new(upload.identity());
+        scratch.live_keys.insert(key);
+        scratch.uses.push(TextureFrameUse {
+            key,
+            revision: upload.revision(),
+            size: upload.size(),
+            upload,
+            sampler: SamplerKey::new(filter),
+            ordinal,
+        });
+    }
 }
 
 fn plan_usage_actions(
@@ -738,7 +752,7 @@ fn plan_usage_actions(
         };
 
         if let Some(reason) = upload_reason {
-            let bytes = use_record.size.rgba8_bytes();
+            let bytes = use_record.upload.bytes();
             if !allowance.try_grant(bytes) {
                 // Keep the old resident (if any) alive: the key stays live, so
                 // pruning skips it, and the upload is planned again next frame.
@@ -763,12 +777,13 @@ fn plan_usage_actions(
                 }
             };
             push_action(&mut scratch.actions, action)?;
-            record_upload(&mut scratch.stats.uploads, use_record.size, reason);
+            record_upload(&mut scratch.stats.uploads, bytes, reason);
             scratch.planned_residents.insert(
                 use_record.key,
                 ResidentTexture {
                     revision: use_record.revision,
                     size: use_record.size,
+                    bytes,
                     sampler: resident.and_then(|resident| resident.sampler),
                     last_used: frame,
                 },
@@ -797,52 +812,23 @@ fn plan_usage_actions(
     Ok(())
 }
 
-fn plan_prune_actions(
-    frame: DrawableFrameIndex,
-    policy: TextureResidencyPolicy,
-    scratch: &mut TextureResidencyScratch,
-) -> anyhow::Result<()> {
-    let grace = policy.unused_grace().get() as u64;
-    scratch.expired_keys.clear();
-    scratch
-        .expired_keys
-        .try_reserve(scratch.planned_residents.len())
-        .map_err(|_| GlPlanError::capacity("expired texture keys"))?;
-    for (key, resident) in &scratch.planned_residents {
-        if scratch.live_keys.contains(key) {
-            continue;
-        }
-        let unused_frames = frame.get().saturating_sub(resident.last_used.get());
-        if unused_frames > grace {
-            scratch.expired_keys.push(*key);
-        }
-    }
-    scratch.stats.expired_count = scratch.expired_keys.len() as u32;
-    for index in 0..scratch.expired_keys.len() {
-        let key = scratch.expired_keys[index];
-        push_action(&mut scratch.actions, TextureAction::DeleteResident { key })?;
-        scratch.stats.delete_actions += 1;
-        scratch.planned_residents.remove(&key);
-    }
-    Ok(())
-}
-
 fn finish_stats(
     residents: &HashMap<ResidentTextureKey, ResidentTexture>,
     scratch: &mut TextureResidencyScratch,
 ) {
     scratch.stats.resident_count = residents.len() as u32;
+    scratch.stats.resident_bytes = scratch
+        .planned_residents
+        .values()
+        .map(|resident| resident.bytes)
+        .sum();
     scratch.stats.live_count = scratch.live_keys.len() as u32;
 }
 
-fn record_upload(stats: &mut TextureUploadStats, size: TextureSize, reason: TextureUploadReason) {
+fn record_upload(stats: &mut TextureUploadStats, bytes: u64, reason: TextureUploadReason) {
     stats.planned_uploads += 1;
-    stats.planned_upload_bytes = TextureUploadBytes::new(
-        stats
-            .planned_upload_bytes
-            .get()
-            .saturating_add(size.rgba8_bytes()),
-    );
+    stats.planned_upload_bytes =
+        TextureUploadBytes::new(stats.planned_upload_bytes.get().saturating_add(bytes));
     match reason {
         TextureUploadReason::FirstUse => stats.first_use_uploads += 1,
         TextureUploadReason::RevisionChanged => stats.revision_uploads += 1,

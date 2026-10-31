@@ -28,6 +28,8 @@ members = [
     "tools/docs-generator",
 ]
 resolver = "2"
+# Android-only research tool with its own workspace (see its README).
+exclude = ["tools/indexed-sprite-bench"]
 
 [workspace.package]
 edition = "2021"

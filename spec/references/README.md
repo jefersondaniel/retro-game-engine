@@ -18,6 +18,7 @@ a short summary below it.
 | [`macroquad.md`](./macroquad.md) | `macroquad` / `miniquad` / `quad-snd` internals | Closest-in-spirit Rust precedent: small, single-threaded, portable to native + mobile + wasm with one rendering backend. |
 | [`libretro.md`](./libretro.md) | Authoring libretro cores with `libretro-core-rs` | Spec and idioms for the libretro host target — one of the engine’s three supported hosts. |
 | [`bevy-examples.md`](./bevy-examples.md) | Bevy's examples + documentation pipeline | Concrete patterns for organising in-repo examples, runnable WASM galleries, and versioned prose docs. |
+| [`indexed-sprite-measurements.md`](./indexed-sprite-measurements.md) | Indexed sprite memory, upload, and draw measurements on three low-end Android GPUs | The evidence behind ADR 0030's GPU palettes, index atlases, tiles, and resident budget. |
 
 ---
 
@@ -31,8 +32,8 @@ Defines the user-facing `Game` trait (`config`, `loaders`, `new`, `frame`,
 seam, and the three reference host runners (`engine::native`,
 `engine::wasm`, `engine::libretro`). Encodes
 already-decided choices — `anyhow`/`thiserror` errors, owner-scoped store-backed
-asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, CPU-only
-indexed→RGBA conversion, single-threaded game thread, no fixed-tick
+asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, GPU
+palette lookup for indexed images, single-threaded game thread, no fixed-tick
 loop, no save-state support.
 
 **Use it when**: deciding any public-API shape, changing the framework
@@ -112,6 +113,15 @@ recipe phased into day-one minimum, six-month plan, and pre-1.0 goals.
 generator, designing the WASM examples gallery, choosing a docs
 site generator, writing CI gates for examples, or planning the docs
 versioning story for a release.
+
+### `indexed-sprite-measurements.md`
+
+Measurements from `tools/indexed-sprite-bench` on Mali-450 (Utgard), Mali-T720,
+and Adreno 308: CPU conversion and RGBA memory before ADR 0030, shader and
+atlas layout comparisons, and the engine's frame times, draws, and uploads
+after each step of the indexed sprite work. **Use it when**: changing the
+indexed path, the sprite shader, texture residency, or atlas layout, to
+compare against the recorded numbers.
 
 ---
 

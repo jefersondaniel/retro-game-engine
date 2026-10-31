@@ -4,7 +4,7 @@ title = "ImageData"
 
 `ImageData` holds portable RGBA8 pixels before or independently of renderer installation. It is useful for procedural images, custom loaders and inspecting decoded content without requesting a GPU resource.
 
-The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. The renderer additionally validates current backend texture limits when installing it. Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
+The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. Any size installs: sprites draw an image larger than the GPU's maximum texture size as tiles, while meshes draw nothing from it. Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
 
 ## Use it
 

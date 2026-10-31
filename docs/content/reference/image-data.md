@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `ImageData` holds portable RGBA8 pixels before or independently of renderer installation. It is useful for procedural images, custom loaders and inspecting decoded content without requesting a GPU resource.
 
-The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. The renderer additionally validates current backend texture limits when installing it. Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
+The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. Any size installs: sprites draw an image larger than the GPU's maximum texture size as tiles, while meshes draw nothing from it. Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
 
 ## Use it
 
@@ -49,7 +49,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::ImageData::Rgba8::field::width](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth) | <code>width: u32</code> | Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent. |
 | [engine::ImageData::dimensions](#api-engine-3a-3aImageData-3a-3adimensions) | <code>fn dimensions(&amp;self) -&gt; (u32, u32)</code> | Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size. |
 | [engine::ImageData::pixels](#api-engine-3a-3aImageData-3a-3apixels) | <code>fn pixels(&amp;self) -&gt; &amp;[u8]</code> | Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image. |
-| [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Renderer installation additionally validates device texture limits. |
+| [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles. |
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8"></a>
 
@@ -149,7 +149,7 @@ Implementation bounds:
 impl engine::ImageData
 ```
 
-Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Renderer installation additionally validates device texture limits.
+Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L71)
 

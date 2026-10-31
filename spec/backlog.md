@@ -33,70 +33,18 @@ these come next.
 
 ## Rendering and GPU
 
-### Palette Variant Memory Footprint (Spike)
+### Index Atlas Compaction
 
-- Status: Open (high priority)
-- Source: [ADR 0012](adr/0012-indexed-images-cpu-palettes.md), [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), `crates/engine-core/src/renderer/resources.rs`
-- Deferred because: Every `PaletteVariant` is a full RGBA8 conversion, held as a GPU texture and also as a CPU mirror kept for reset rebuilds, so each palette costs 8 bytes per source pixel; nobody has measured whether that holds up for large indexed sprite sets.
-- Revisit when: Now, as an investigation spike, before games ship large indexed sprite sets with several palettes each.
+- Status: Open
+- Source: [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md), `crates/engine-core/src/renderer/index_atlas.rs`
+- Deferred because: Pages are shelf-packed, and an unloaded image's space is reclaimed only when its whole page empties; games that load sprite sets up front, as measured, never need more.
+- Revisit when: A game loads and unloads indexed images during play and its atlas pages keep growing, or page uploads show up in frame times.
 - Notes:
-  - Estimate from a real 281-sprite indexed set: 0.9 MiB compressed, 22 Mpx (21 MiB of indices), about 85 MiB of RGBA per palette on each of the CPU and GPU. Two such sets with one palette each reach about 340 MiB before backgrounds.
-  - Measure resident CPU and GPU bytes, conversion time, and upload pacing on every host with a generated fixture of that size, including a tiled-GPU Android device.
-  - Compare, in order:
-    1. Rebuild variants from indices and palette after a reset instead of keeping the RGBA mirror.
-    2. An optional 16-bit RGB5_A1 upload format (core in GLES2/WebGL1).
-    3. LRU eviction of variants not drawn recently.
-    4. Only if those fall short: an optional GPU palette lookup (an 8-bit index texture plus a 256×1 palette texture). This changes the "CPU-only conversion" principle and needs an ADR superseding 0012.
-  - Also check whether variants can share atlases (see Advanced 2D Renderer Features).
-  - Deliver the measurements and a recommended ADR.
-
-### Weighted Blending Over Transparent Texels
-
-- Status: Open (v1)
-- Source: [ADR 0009](adr/0009-retained-mode-renderer.md), `crates/engine-gl/src/state.rs` (`weighted`), guide §3.6
-- Deferred because: Found by code review and not yet reproduced. `AlphaSrcDst` and `AddSrcDst` scale the destination by the constant `dst` weight for every fragment of the quad, including fully transparent texels, so a masked sprite darkens its whole bounding rectangle.
-- Revisit when: Before the first public release, or earlier if a game draws masked sprites with weighted blends (shadows, reflections, translucent effects).
-- Notes:
-  - Shader-free fix: premultiply after the color transform in the fixed shader, and lower every mode to `ONE, ONE_MINUS_SRC_ALPHA` with source scale `(src, 1 - dst)`.
-  - This also stops `Add1`, and `AddSrcDst` with a color `add`, from lighting transparent texels.
-  - It changes documented blend semantics: amend ADR 0009 and update the guide, docs, and `blend-clip`.
-  - Add a pixel test over a masked sprite.
-
-### Color Transform Order and Grayscale Weights
-
-- Status: Open
-- Source: [ADR 0009](adr/0009-retained-mode-renderer.md), `crates/engine-gl/src/shader.rs`, `crates/engine-core/src/renderer/color.rs`
-- Deferred because: The fixed shader runs desaturate, multiply, add, then invert, with Rec.601 luma, so per-draw color effects defined with invert before the multiply, or with other grayscale weights, cannot be expressed exactly.
-- Revisit when: A game drives palette-style color effects (flashes, tints, inversion, fades) through `ColorTransform` instead of re-converting palettes every frame.
-- Notes:
-  - Candidates: invert ahead of the multiply (check existing users), luma weights as a parameter, documenting that `color_mod` and `add` are signed and unclamped, and a constructor for the add/multiply/invert form.
-  - The vertex layout can stay at 13 floats. Keep the CPU mirror in `renderer/color.rs` in sync.
-  - Per-draw effects cost no texture uploads, which keeps ADR 0012's per-frame palette animation unnecessary.
-  - Decide together with Weighted Blending Over Transparent Texels, in the same ADR 0009 amendment.
-
-### Per-Item Affine Transforms
-
-- Status: Open
-- Source: [ADR 0009](adr/0009-retained-mode-renderer.md)
-- Deferred because: Sprites and meshes take position, scale, rotation, origin, and flips; shear or a general affine is only available per layer.
-- Revisit when: A game needs sheared shadows, skewed backgrounds, or a scale and flip applied in two stages, without a layer or a hand-built 4-vertex mesh per item.
-- Notes: An optional `Transform2D` or skew on `SpriteInit`/`SpriteMutation` and on meshes, applied after the origin and before the position. This only changes extraction.
-
-### Texture Prewarm and Renderer Capability Queries
-
-- Status: Open
-- Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), `crates/engine-core/src/renderer/install.rs`
-- Deferred because: Textures upload on first draw, and a draw whose upload does not fit the per-frame budget is skipped for that frame. Games also cannot query the maximum texture size, which is only checked when a resource is created.
-- Revisit when: A game cannot tolerate a sprite missing on the first frame it appears (for example an action frame mid-gameplay), or ships images larger than 2048 px on a side.
-- Notes: `Renderer::prewarm(&[SpriteSource])`, paced by the same host-owned budget during loading screens, plus `max_texture_size()` so games can split large images. The budget stays host-owned, which fits ADR 0020.
-
-### Geometry Upload Budgeting and Prompt Texture Deletion
-
-- Status: Open
-- Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plans [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md), [`0016`](archive/plans/0016-image-readiness-install-semantics.md)
-- Deferred because: ADR 0020 paces texture uploads (including reset rebuilds) with a per-frame budget, but every frame still uploads the full `BatchFrame` geometry span, and unloaded textures are deleted only after the residency grace window.
-- Revisit when: Geometry-heavy scenes show upload cost, or games unload many large textures and need GPU memory back immediately.
-- Notes: Candidates are uploading only the drawable part of the geometry, chunked/ring/fence buffer policies, map-buffer/orphaning choices, and a renderer-to-host seam for deleting textures right after unload. A game-configurable texture budget would need an ADR. Resident-byte stats in `RenderStats` would help games decide what to unload. Keep backend handles out of `Assets` and loader outputs.
+  - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
+  - Adding an image re-uploads its whole page (4 MiB at 2048 x 2048) in the next frame. Images created during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet.
+  - All pages of a large set upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late; see Texture Prewarm.
+  - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (index atlas or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
+  - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
 ### Retained Mesh Extraction Allocation
 
@@ -112,14 +60,13 @@ these come next.
 - Source: [ADR 0009](adr/0009-retained-mode-renderer.md), [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, and color transforms; other primitives were not needed yet.
 - Revisit when: A game or helper needs any of these:
-  - runtime atlas packing, or atlases over palette variants (one texture per indexed sprite means about one draw call per sprite);
+  - runtime atlas packing for RGBA images (indexed images already share index atlas pages);
   - dirty-rect glyph uploads;
   - reordering non-contiguous state;
   - texture arrays, materials, or custom shaders;
   - render targets, including a logical-resolution offscreen presentation mode so every host rasterizes identical pixels (needs an ADR under 0011);
   - untextured geometry or a solid-color source;
   - linear filtering on sprites;
-  - GPU palette lookup (see the Palette Variant Memory Footprint spike);
   - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
 
@@ -511,14 +458,6 @@ these come next.
 
 ## Helpers and Documentation
 
-### Stale Indexed-Image Calls in the Guide
-
-- Status: Open
-- Source: `spec/references/game-engine-guide.md` (around line 448 and Appendix A)
-- Deferred because: Found during review. The guide's indexed-image examples still use `get_or_create_palette_variant` and `create_indexed_image(indices, w, h)`. The current API is `palette_variant(...)` and `create_indexed_image(IndexedImageData)`.
-- Revisit when: The guide is next edited, or when the palette variant spike changes the API anyway.
-- Notes: Fix together with any API change from the Palette Variant Memory Footprint spike.
-
 ### Gameplay and World Helpers
 
 - Status: Open
@@ -547,4 +486,7 @@ these come next.
 - **Background workers:** `ctx.workers` actors and `JobPool`s on OS threads (native, libretro) and Web Workers (wasm), with an inline fallback and test executor; built-in images decode off the browser main thread (ADR 0022, branch `chore/refactor`).
 - **Persistent game storage:** `ctx.storage` key-value store with pluggable `StorageBackend`s and host defaults (files on desktop and libretro, IndexedDB on web) (ADR 0021, branch `chore/refactor`). Unblocks User-Rebindable Input.
 - **Wasm decode bursts:** decodes run from a time-budgeted main-thread queue so bursts spread over frames, with slow-decode warnings (branch `chore/refactor`). Off-main-thread decoding remains open.
+- **Stale indexed-image calls in the guide:** examples use `palette_variant` and `create_indexed_image(IndexedImageData)` (branch `perf/indexed-sprites`).
+- **Palette variant memory footprint (spike):** decided in ADR 0030 and done on branch `perf/indexed-sprites`: GPU palette lookup from index textures and shared palette rows, index atlas pages for small indexed images, tiles for images larger than the maximum texture size, and a resident byte budget with least-recently-drawn eviction. Measurements are in `references/indexed-sprite-measurements.md`.
+- **Sprite shader sampled the wrong texels:** the fragment shader computed its coordinate at `mediump` (fp16 on Mali and Adreno), which cannot address every texel of 2048- and 3200-wide textures. Shader variants now sample the varying directly unless the draw repeats, and skip the ColorTransform math without a color effect (branch `perf/indexed-sprites`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

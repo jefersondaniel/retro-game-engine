@@ -2,10 +2,10 @@
 //!
 //! Host renderers map these values to WebGL/GLES/desktop GL/libretro calls. The
 //! module centralizes viewport, clear, blend, scissor, shader source-scale, and
-//! repeat semantics without exposing raw GL constants. Coordinates are canonical
+//! shader program selection without exposing raw GL constants. Coordinates are canonical
 //! lower-left physical pixels after one explicit origin conversion.
 
-use engine_core::{BlendMode, Color, PhysicalScissorRect, TextureWrap};
+use engine_core::{BlendMode, Color, PhysicalScissorRect};
 
 use crate::frame_target::{GlFrameTarget, PhysicalTargetSize, ScissorOrigin};
 
@@ -18,7 +18,9 @@ pub enum StateCommand {
     Viewport(GlViewport),
     Blend(BlendCommand),
     SourceScale(SourceScale),
-    Repeat(RepeatCommand),
+    /// Use the program compiled for this variant. Uniform values are per
+    /// program, so hosts reapply the current source scale and resolution.
+    Program(crate::ShaderVariant),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -105,19 +107,6 @@ impl ClearCommand {
 pub enum ScissorCommand {
     Disable,
     Enable(GlScissorRect),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct RepeatCommand {
-    pub shader_repeat: bool,
-}
-
-impl RepeatCommand {
-    pub const fn from_wrap(wrap: TextureWrap) -> Self {
-        Self {
-            shader_repeat: matches!(wrap, TextureWrap::Repeat),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -12,6 +12,8 @@ pub enum VertexSemantic {
     Color,
     ColorAdd,
     ColorFx,
+    /// Palette row coordinate of indexed draws.
+    Palette,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +83,7 @@ impl VertexLayout {
             (VertexSemantic::Color, "a_color", 4, 16),
             (VertexSemantic::ColorAdd, "a_color_add", 3, 32),
             (VertexSemantic::ColorFx, "a_color_fx", 2, 44),
+            (VertexSemantic::Palette, "a_palette", 1, 52),
         ];
         if self.attributes.len() != expected.len() {
             return Err(crate::GlPlanError::InvalidLayout("unexpected attribute count").into());

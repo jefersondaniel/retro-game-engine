@@ -51,7 +51,7 @@ that hold the full history.
 | [0009](0009-retained-mode-renderer.md) | Retained-mode renderer with typed items | Accepted |
 | [0010](0010-gl-family-baseline.md) | WebGL1/GLES2-compatible GL-family baseline | Superseded by 0026 |
 | [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted |
-| [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Accepted |
+| [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Superseded by 0030 |
 | [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
 | [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Accepted |
 | [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Accepted |
@@ -69,3 +69,4 @@ that hold the full history.
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Accepted |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
+| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Accepted |

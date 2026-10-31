@@ -1,11 +1,31 @@
-//! Shared baseline shader contract for OpenGL-family hosts.
+//! Shared shader contract and per-variant sources for OpenGL-family hosts.
 //!
-//! `engine-gl` owns shader semantics and source strings, but hosts still own
-//! compile/link calls and backend-native program handles. The dialects cover
-//! WebGL1/GLES2 (GLSL ES 1.00), compatibility-profile GL (GLSL 1.20), and
-//! core-profile GL 3.2+ (GLSL 1.50). macOS exposes modern OpenGL only as a core
-//! profile, so the native desktop host needs the core dialect there. All three
-//! sources implement the same contract and must stay behaviorally identical.
+//! `engine-gl` owns shader semantics and source text; hosts own compile/link
+//! calls and program handles. One template serves every dialect: WebGL1/GLES2
+//! (GLSL ES 1.00), compatibility-profile GL (GLSL 1.20), and core-profile GL
+//! 3.2+ (GLSL 1.50, which macOS needs). A per-dialect prelude maps keywords
+//! (`ATTRIBUTE`, `VARYING`, `TEXTURE`, `FRAG_COLOR`) so the body cannot drift
+//! between dialects.
+//!
+//! Draws pick a `ShaderVariant`, and hosts compile every variant at startup:
+//!
+//! - Without `repeat`, the fragment shader samples the interpolated varying
+//!   directly. A coordinate computed in the fragment shader runs at `mediump`
+//!   on GLES, which is fp16 on Mali and Adreno and cannot address every texel
+//!   of a texture wider than about 2048 pixels; it sampled the wrong texels on
+//!   every phone measured (backlog: Sprite Shader Samples the Wrong Texels).
+//!   With `repeat`, the shader needs `fract`, and runs it at `highp` where the
+//!   GPU has it.
+//! - Without `color_effects`, the shader only modulates by the vertex color.
+//!   The ColorTransform math (add, invert, desaturate) was the largest per-pixel
+//!   cost on every GPU measured, and most draws don't use it.
+//! - With `palette`, `u_texture` is an 8-bit index texture (`.r` is index /
+//!   255) and the color comes from row `v_palette` of the palette page on unit
+//!   1 (ADR 0030). `index * 255/256 + 0.5/256` lands on texel centers, which
+//!   fp16 (`mediump`) resolves exactly for 256 entries.
+//!
+//! Attribute locations are fixed by the contract order (`a_position` is 0, and
+//! so on), so every program shares one vertex attribute setup.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ShaderDialect {
@@ -14,18 +34,74 @@ pub enum ShaderDialect {
     Glsl150Core,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Which compiled program a batch draws with.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct ShaderVariant {
+    /// Texture coordinates wrap (`TextureWrap::Repeat`) in the shader.
+    pub repeat: bool,
+    /// The draw uses ColorTransform add, invert, or desaturate.
+    pub color_effects: bool,
+    /// The texture holds palette indices, looked up in a palette page.
+    pub palette: bool,
+}
+
+impl ShaderVariant {
+    pub const COUNT: usize = 8;
+
+    /// Every variant, in `index` order.
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::new(false, false),
+        Self::new(true, false),
+        Self::new(false, true),
+        Self::new(true, true),
+        Self::new(false, false).with_palette(true),
+        Self::new(true, false).with_palette(true),
+        Self::new(false, true).with_palette(true),
+        Self::new(true, true).with_palette(true),
+    ];
+
+    pub const fn new(repeat: bool, color_effects: bool) -> Self {
+        Self {
+            repeat,
+            color_effects,
+            palette: false,
+        }
+    }
+
+    pub const fn with_palette(mut self, palette: bool) -> Self {
+        self.palette = palette;
+        self
+    }
+
+    /// Dense index into `ALL`, for host program tables.
+    pub const fn index(self) -> usize {
+        self.repeat as usize | (self.color_effects as usize) << 1 | (self.palette as usize) << 2
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShaderSource {
     pub dialect: ShaderDialect,
-    pub vertex: &'static str,
-    pub fragment: &'static str,
+    pub variant: ShaderVariant,
+    pub vertex: String,
+    pub fragment: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShaderContract {
+    /// Attribute names; each one's position is its bound location.
     pub attributes: &'static [&'static str],
     pub uniforms: &'static [&'static str],
-    pub varyings: &'static [&'static str],
+}
+
+impl ShaderContract {
+    /// The fixed location hosts bind `name` to before linking.
+    pub fn attribute_location(&self, name: &str) -> Option<u32> {
+        self.attributes
+            .iter()
+            .position(|attribute| *attribute == name)
+            .map(|location| location as u32)
+    }
 }
 
 pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
@@ -35,123 +111,76 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_color",
         "a_color_add",
         "a_color_fx",
+        "a_palette",
     ],
-    uniforms: &["u_texture", "u_resolution", "u_repeat", "u_source_scale"],
-    varyings: &["v_tex_coord", "v_color", "v_color_add", "v_color_fx"],
+    // `u_palette` exists only in palette variants.
+    uniforms: &["u_texture", "u_resolution", "u_source_scale", "u_palette"],
 };
 
-pub const GLSL_ES_100_SOURCE: ShaderSource = ShaderSource {
-    dialect: ShaderDialect::GlslEs100,
-    vertex: r#"
-attribute vec2 a_position;
-attribute vec2 a_tex_coord;
-attribute vec4 a_color;
-attribute vec3 a_color_add;
-attribute vec2 a_color_fx;
-uniform vec2 u_resolution;
-varying vec2 v_tex_coord;
-varying vec4 v_color;
-varying vec3 v_color_add;
-varying vec2 v_color_fx;
+const ES100_VERTEX_PRELUDE: &str = "#define ATTRIBUTE attribute
+#define VARYING varying
+#define UV_PRECISION highp
+";
 
-void main() {
-    vec2 zero_to_one = a_position / u_resolution;
-    vec2 clip = zero_to_one * 2.0 - 1.0;
-    gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
-    v_tex_coord = a_tex_coord;
-    v_color = a_color;
-    v_color_add = a_color_add;
-    v_color_fx = a_color_fx;
-}
-"#,
-    fragment: r#"
+// Fragment shaders on GLES may lack highp (Utgard Mali is fp16 only).
+const ES100_FRAGMENT_PRELUDE: &str = "#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define UV_PRECISION highp
+#else
+#define UV_PRECISION mediump
+#endif
 precision mediump float;
+#define VARYING varying
+#define TEXTURE texture2D
+#define FRAG_COLOR gl_FragColor
+";
 
-uniform sampler2D u_texture;
-uniform bool u_repeat;
-uniform vec2 u_source_scale;
-varying vec2 v_tex_coord;
-varying vec4 v_color;
-varying vec3 v_color_add;
-varying vec2 v_color_fx;
+const GLSL120_VERTEX_PRELUDE: &str = "#version 120
+#define ATTRIBUTE attribute
+#define VARYING varying
+#define UV_PRECISION
+";
 
-void main() {
-    vec2 uv = u_repeat ? fract(v_tex_coord) : v_tex_coord;
-    vec4 sampled = texture2D(u_texture, uv);
-    float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
-    float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
-    rgb = rgb * v_color.rgb + v_color_add;
-    rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
-    vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
-    gl_FragColor = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
-}
-"#,
-};
-
-pub const GLSL_120_COMPAT_SOURCE: ShaderSource = ShaderSource {
-    dialect: ShaderDialect::Glsl120Compat,
-    vertex: r#"#version 120
-attribute vec2 a_position;
-attribute vec2 a_tex_coord;
-attribute vec4 a_color;
-attribute vec3 a_color_add;
-attribute vec2 a_color_fx;
-uniform vec2 u_resolution;
-varying vec2 v_tex_coord;
-varying vec4 v_color;
-varying vec3 v_color_add;
-varying vec2 v_color_fx;
-
-void main() {
-    vec2 zero_to_one = a_position / u_resolution;
-    vec2 clip = zero_to_one * 2.0 - 1.0;
-    gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
-    v_tex_coord = a_tex_coord;
-    v_color = a_color;
-    v_color_add = a_color_add;
-    v_color_fx = a_color_fx;
-}
-"#,
-    fragment: r#"#version 120
-uniform sampler2D u_texture;
-uniform bool u_repeat;
-uniform vec2 u_source_scale;
-varying vec2 v_tex_coord;
-varying vec4 v_color;
-varying vec3 v_color_add;
-varying vec2 v_color_fx;
-
-void main() {
-    vec2 uv = u_repeat ? fract(v_tex_coord) : v_tex_coord;
-    vec4 sampled = texture2D(u_texture, uv);
-    float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
-    float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
-    rgb = rgb * v_color.rgb + v_color_add;
-    rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
-    vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
-    gl_FragColor = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
-}
-"#,
-};
+const GLSL120_FRAGMENT_PRELUDE: &str = "#version 120
+#define VARYING varying
+#define UV_PRECISION
+#define TEXTURE texture2D
+#define FRAG_COLOR gl_FragColor
+";
 
 // Core profile removes `attribute`/`varying`, `texture2D`, and `gl_FragColor`.
 // A single fragment output is bound to color attachment 0 without a layout
 // qualifier, which GLSL 1.50 lacks.
-pub const GLSL_150_CORE_SOURCE: ShaderSource = ShaderSource {
-    dialect: ShaderDialect::Glsl150Core,
-    vertex: r#"#version 150
-in vec2 a_position;
-in vec2 a_tex_coord;
-in vec4 a_color;
-in vec3 a_color_add;
-in vec2 a_color_fx;
+const GLSL150_VERTEX_PRELUDE: &str = "#version 150
+#define ATTRIBUTE in
+#define VARYING out
+#define UV_PRECISION
+";
+
+const GLSL150_FRAGMENT_PRELUDE: &str = "#version 150
+#define VARYING in
+#define UV_PRECISION
+#define TEXTURE texture
+#define FRAG_COLOR o_color
+out vec4 o_color;
+";
+
+const VERTEX_BODY: &str = "
+ATTRIBUTE vec2 a_position;
+ATTRIBUTE vec2 a_tex_coord;
+ATTRIBUTE vec4 a_color;
+ATTRIBUTE vec3 a_color_add;
+ATTRIBUTE vec2 a_color_fx;
+ATTRIBUTE float a_palette;
 uniform vec2 u_resolution;
-out vec2 v_tex_coord;
-out vec4 v_color;
-out vec3 v_color_add;
-out vec2 v_color_fx;
+VARYING UV_PRECISION vec2 v_tex_coord;
+VARYING vec4 v_color;
+#ifdef COLOR_EFFECTS
+VARYING vec3 v_color_add;
+VARYING vec2 v_color_fx;
+#endif
+#ifdef PALETTE
+VARYING float v_palette;
+#endif
 
 void main() {
     vec2 zero_to_one = a_position / u_resolution;
@@ -159,39 +188,78 @@ void main() {
     gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
     v_tex_coord = a_tex_coord;
     v_color = a_color;
+#ifdef COLOR_EFFECTS
     v_color_add = a_color_add;
     v_color_fx = a_color_fx;
+#endif
+#ifdef PALETTE
+    v_palette = a_palette;
+#endif
 }
-"#,
-    fragment: r#"#version 150
+";
+
+// Without COLOR_EFFECTS the result equals the full math with an identity
+// transform: mix(x, y, 0.0) and + 0.0 are exact.
+const FRAGMENT_BODY: &str = "
 uniform sampler2D u_texture;
-uniform bool u_repeat;
 uniform vec2 u_source_scale;
-in vec2 v_tex_coord;
-in vec4 v_color;
-in vec3 v_color_add;
-in vec2 v_color_fx;
-out vec4 o_color;
+VARYING UV_PRECISION vec2 v_tex_coord;
+VARYING vec4 v_color;
+#ifdef COLOR_EFFECTS
+VARYING vec3 v_color_add;
+VARYING vec2 v_color_fx;
+#endif
+#ifdef PALETTE
+uniform sampler2D u_palette;
+VARYING float v_palette;
+#endif
 
 void main() {
-    vec2 uv = u_repeat ? fract(v_tex_coord) : v_tex_coord;
-    vec4 sampled = texture(u_texture, uv);
+#ifdef REPEAT
+    UV_PRECISION vec2 uv = fract(v_tex_coord);
+    vec4 sampled = TEXTURE(u_texture, uv);
+#else
+    vec4 sampled = TEXTURE(u_texture, v_tex_coord);
+#endif
+#ifdef PALETTE
+    sampled = TEXTURE(u_palette, vec2(sampled.r * (255.0 / 256.0) + (0.5 / 256.0), v_palette));
+#endif
+#ifdef COLOR_EFFECTS
     float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
     float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
     vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
     rgb = rgb * v_color.rgb + v_color_add;
     rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
     vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
-    o_color = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
+#else
+    vec4 source = clamp(sampled * v_color, 0.0, 1.0);
+#endif
+    FRAG_COLOR = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
 }
-"#,
-};
+";
 
-pub const fn shader_source(dialect: ShaderDialect) -> ShaderSource {
-    match dialect {
-        ShaderDialect::GlslEs100 => GLSL_ES_100_SOURCE,
-        ShaderDialect::Glsl120Compat => GLSL_120_COMPAT_SOURCE,
-        ShaderDialect::Glsl150Core => GLSL_150_CORE_SOURCE,
+/// Vertex and fragment source for one dialect and variant.
+pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSource {
+    let (vertex_prelude, fragment_prelude) = match dialect {
+        ShaderDialect::GlslEs100 => (ES100_VERTEX_PRELUDE, ES100_FRAGMENT_PRELUDE),
+        ShaderDialect::Glsl120Compat => (GLSL120_VERTEX_PRELUDE, GLSL120_FRAGMENT_PRELUDE),
+        ShaderDialect::Glsl150Core => (GLSL150_VERTEX_PRELUDE, GLSL150_FRAGMENT_PRELUDE),
+    };
+    let mut defines = String::new();
+    if variant.repeat {
+        defines.push_str("#define REPEAT\n");
+    }
+    if variant.color_effects {
+        defines.push_str("#define COLOR_EFFECTS\n");
+    }
+    if variant.palette {
+        defines.push_str("#define PALETTE\n");
+    }
+    ShaderSource {
+        dialect,
+        variant,
+        vertex: format!("{vertex_prelude}{defines}{VERTEX_BODY}"),
+        fragment: format!("{fragment_prelude}{defines}{FRAGMENT_BODY}"),
     }
 }
 

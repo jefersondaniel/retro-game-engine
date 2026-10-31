@@ -5,11 +5,18 @@
 //! `ResidentTextureKey -> WebGlTexture` handles and applies ordered
 //! `TextureAction`s. Upload pacing is decided by the shared plan's per-frame
 //! budget (ADR 0020); this module applies whatever the plan contains.
+//!
+//! Draw textures, uploads, and sampler changes use unit 0. Indexed batches
+//! (ADR 0030) also sample a palette page on unit 1; binding it switches the
+//! active unit and back. Index textures upload as one-byte `LUMINANCE`, the
+//! WebGL1 single-channel format; the shader reads `.r`.
 
 use std::collections::HashMap;
 
 use engine_core::TextureFilter;
-use engine_gl::{DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureUploadSource};
+use engine_gl::{
+    DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat, TextureUploadSource,
+};
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
 use crate::browser::js_error;
@@ -18,6 +25,7 @@ use crate::browser::js_error;
 pub(super) struct WebGlTextures {
     handles: HashMap<ResidentTextureKey, WebGlTexture>,
     bound: Option<ResidentTextureKey>,
+    bound_palette: Option<ResidentTextureKey>,
     diagnostics: TextureDiagnostics,
 }
 
@@ -78,9 +86,30 @@ impl WebGlTextures {
         Ok(true)
     }
 
+    /// Bind an indexed batch's palette page on unit 1, leaving unit 0 active.
+    pub(super) fn bind_palette_for_draw(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        key: ResidentTextureKey,
+    ) -> anyhow::Result<bool> {
+        let texture = self
+            .handles
+            .get(&key)
+            .ok_or_else(|| anyhow::anyhow!("missing resident WebGL palette page for draw"))?;
+        if self.bound_palette == Some(key) {
+            return Ok(false);
+        }
+        gl.active_texture(WebGlRenderingContext::TEXTURE1);
+        gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
+        gl.active_texture(WebGlRenderingContext::TEXTURE0);
+        self.bound_palette = Some(key);
+        Ok(true)
+    }
+
     pub(super) fn forget_all_after_context_loss(&mut self) {
         self.handles.clear();
         self.bound = None;
+        self.bound_palette = None;
     }
 
     pub(super) fn delete_all_with_current_context(&mut self, gl: &WebGlRenderingContext) {
@@ -88,6 +117,17 @@ impl WebGlTextures {
             gl.delete_texture(Some(&texture));
         }
         self.bound = None;
+        self.bound_palette = None;
+    }
+
+    // A deleted name may be reused, so the cache must not claim it is bound.
+    fn forget_binding(&mut self, key: ResidentTextureKey) {
+        if self.bound == Some(key) {
+            self.bound = None;
+        }
+        if self.bound_palette == Some(key) {
+            self.bound_palette = None;
+        }
     }
 
     pub(super) fn len(&self) -> usize {
@@ -147,10 +187,10 @@ impl WebGlTextures {
                 self.handles.insert(*key, texture);
                 self.bound = Some(*key);
                 self.diagnostics.texture_uploads += 1;
-                self.diagnostics.texture_upload_bytes += upload.size().rgba8_bytes();
+                self.diagnostics.texture_upload_bytes += upload.bytes();
                 Ok(TextureDiagnostics {
                     texture_uploads: 1,
-                    texture_upload_bytes: upload.size().rgba8_bytes(),
+                    texture_upload_bytes: upload.bytes(),
                     sampler_changes: 0,
                 })
             }
@@ -161,10 +201,10 @@ impl WebGlTextures {
                 upload_texture(gl, texture, upload, "texture")?;
                 self.bound = Some(*key);
                 self.diagnostics.texture_uploads += 1;
-                self.diagnostics.texture_upload_bytes += upload.size().rgba8_bytes();
+                self.diagnostics.texture_upload_bytes += upload.bytes();
                 Ok(TextureDiagnostics {
                     texture_uploads: 1,
-                    texture_upload_bytes: upload.size().rgba8_bytes(),
+                    texture_upload_bytes: upload.bytes(),
                     sampler_changes: 0,
                 })
             }
@@ -185,16 +225,12 @@ impl WebGlTextures {
                 if let Some(texture) = self.handles.remove(key) {
                     gl.delete_texture(Some(&texture));
                 }
-                if self.bound == Some(*key) {
-                    self.bound = None;
-                }
+                self.forget_binding(*key);
                 Ok(TextureDiagnostics::default())
             }
             TextureAction::ForgetResident { key } => {
                 self.handles.remove(key);
-                if self.bound == Some(*key) {
-                    self.bound = None;
-                }
+                self.forget_binding(*key);
                 Ok(TextureDiagnostics::default())
             }
             TextureAction::ForgetAllResidents => {
@@ -232,15 +268,19 @@ fn upload_texture(
     label: &str,
 ) -> anyhow::Result<()> {
     let size = upload.size();
+    let format = match upload.format() {
+        TextureFormat::Rgba8 => WebGlRenderingContext::RGBA,
+        TextureFormat::Index8 => WebGlRenderingContext::LUMINANCE,
+    };
     gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
     gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
         WebGlRenderingContext::TEXTURE_2D,
         0,
-        WebGlRenderingContext::RGBA as i32,
+        format as i32,
         size.width_px() as i32,
         size.height_px() as i32,
         0,
-        WebGlRenderingContext::RGBA,
+        format,
         WebGlRenderingContext::UNSIGNED_BYTE,
         Some(upload.pixels()),
     )
@@ -310,16 +350,27 @@ mod tests {
                 })
                 .upload_source()
             }
-            TextureIdentity::PaletteVariant { id } => engine_gl::BatchTexture::PaletteVariant {
-                snapshot: engine_core::ImageSnapshot {
-                    id,
-                    width: 1,
-                    height: 1,
-                    pixels: Arc::from(vec![255, 255, 255, 255].into_boxed_slice()),
-                },
+            TextureIdentity::IndexedImage { id } => indexed(id, 1).upload_source(),
+            TextureIdentity::PalettePage { id } => indexed(1, id)
+                .palette_upload_source()
+                .expect("indexed textures carry a palette page"),
+        }
+    }
+
+    fn indexed(id: u64, page: u64) -> engine_gl::BatchTexture {
+        engine_gl::BatchTexture::Indexed {
+            indices: engine_core::IndexTextureSnapshot {
+                id,
+                revision: 0,
+                width: 1,
+                height: 1,
+                indices: Arc::from(vec![1].into_boxed_slice()),
+            },
+            palette: engine_core::PalettePageTexture {
+                id: page,
                 revision: 1,
-            }
-            .upload_source(),
+                pixels: Arc::from(vec![0; 256 * 256 * 4].into_boxed_slice()),
+            },
         }
     }
 

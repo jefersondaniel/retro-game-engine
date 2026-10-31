@@ -54,8 +54,9 @@ let variant = ctx.renderer.palette_variant(
 
 `MaskPolicy::Opaque` uses every palette alpha as supplied.
 `Index0Transparent` forces index zero transparent, a common retro-sprite rule.
-Conversion is CPU-only so host renderers receive ordinary RGBA mirrors without
-a palette shader contract.
+Every host draws a variant with a palette lookup in the shader: the indices
+upload once as an 8-bit texture, and the palette with its mask applied becomes
+one row of a renderer-owned palette page.
 
 Draw the result with either `SpriteSource::PaletteVariant(variant)` or
 `MeshSource::PaletteVariant(variant)`.
@@ -70,9 +71,9 @@ cache sharing.
 Create separate initial variants when two actors need independent team colors;
 do not assume that mutating one alias leaves another alias unchanged.
 
-Palette conversion allocates and rebuilds the RGBA CPU mirror. Prefer palette
-creation/update during setup, state transitions, or infrequent customization
-instead of every hot frame.
+Creating or updating a variant writes at most one 1 KiB palette row, and the
+host re-uploads that page once. It is cheap enough for state transitions and
+customization; still avoid doing it every frame.
 
 ## Cleanup
 

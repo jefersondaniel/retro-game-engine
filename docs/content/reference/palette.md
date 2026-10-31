@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `Palette` is an ordered collection of one to 256 finite colors used to interpret indexed pixels. Each source byte selects a color by position; changing the order changes the meaning of existing indexed content.
 
-The palette is pure data. A PaletteVariant retains the chosen palette and converted RGBA pixels. Conversion validates every unmasked index, so a short palette cannot silently read beyond its colors.
+The palette is pure data. A PaletteVariant retains the chosen palette, and the renderer stores it, with the mask applied, as a palette row shared by every variant with the same colors and policy. Creating a variant validates every unmasked index, so a short palette cannot silently read beyond its colors.
 
 ## Use it
 
@@ -44,7 +44,7 @@ pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResour
 struct Palette
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L94)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L97)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,7 +73,7 @@ impl engine::Palette
 
 Borrows the ordered color entries without modifying an existing variant. Rebuild or explicitly update a variant to change shared rendering.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L133)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L136)
 
 <a id="api-engine-3a-3aPalette-3a-3afrom-5fcolors"></a>
 
@@ -91,7 +91,7 @@ impl engine::Palette
 
 Builds an ordered palette of one to 256 finite colors. Position determines the meaning of each indexed byte; invalid palette lengths or nonfinite channels return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L103)
 
 <a id="api-engine-3a-3aPalette-3a-3ais-5fempty"></a>
 
@@ -109,7 +109,7 @@ impl engine::Palette
 
 Reports whether the palette has no entries. Validated public construction rejects empty palettes, so a successfully constructed palette is nonempty.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L132)
 
 <a id="api-engine-3a-3aPalette-3a-3alen"></a>
 
@@ -127,7 +127,7 @@ impl engine::Palette
 
 Returns the number of defined color entries, which bounds every unmasked palette lookup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L125)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L128)
 
 ### Engine trait implementations
 
@@ -154,7 +154,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L139)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L142)
 
 <a id="api-engine-3a-3aPalette-3a-3aimpl-3a-3acore-3a-3ahash-3a-3aHash-3a-3ahash"></a>
 
@@ -174,7 +174,7 @@ Hashes the palette’s ordered channel-bit identity used by variant cache keys. 
 
 [Trait documentation: `core::hash::Hash`](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L152)
 
 ### Trait implementation inventory
 

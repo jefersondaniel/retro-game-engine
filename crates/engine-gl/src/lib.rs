@@ -53,18 +53,17 @@ pub use layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSeman
 pub use residency::{
     AppliedTextureActionPrefix, DrawableFrameIndex, ResidentTextureKey, SamplerKey, TextureAction,
     TextureActionPlan, TextureResidency, TextureResidencyPolicy, TextureResidencyScratch,
-    TextureResidencyScratchCapacities, TextureResidencyStats, TextureUploadBudget,
-    TextureUploadBytes, TextureUploadReason, TextureUploadStats, TextureUseOrdinal,
-    UnusedFrameGrace,
+    TextureResidencyScratchCapacities, TextureResidencyStats, TextureResidentBudget,
+    TextureUploadBudget, TextureUploadBytes, TextureUploadReason, TextureUploadStats,
+    TextureUseOrdinal,
 };
 pub use shader::{
-    shader_source, ShaderContract, ShaderDialect, ShaderSource, GLSL_120_COMPAT_SOURCE,
-    GLSL_ES_100_SOURCE, STANDARD_SHADER_CONTRACT,
+    shader_source, ShaderContract, ShaderDialect, ShaderSource, ShaderVariant,
+    STANDARD_SHADER_CONTRACT,
 };
 pub use state::{
     lower_blend, BlendCommand, BlendConstant, BlendEquation, BlendFactor, ClearCommand,
-    GlClearColor, GlScissorRect, GlViewport, RepeatCommand, ScissorCommand, SourceScale,
-    StateCommand,
+    GlClearColor, GlScissorRect, GlViewport, ScissorCommand, SourceScale, StateCommand,
 };
 pub use submission::{
     BatchIndex, DrawCommand, DrawOrdinal, DrawableBatch, IndexBufferByteOffset, IndexCount,
@@ -72,7 +71,7 @@ pub use submission::{
     SubmissionScratchCapacities, SubmissionStats, VertexBase,
 };
 pub use texture::{
-    BatchTexture, BatchTextureKey, TextureIdentity, TextureRevision, TextureSize,
+    BatchTexture, BatchTextureKey, TextureFormat, TextureIdentity, TextureRevision, TextureSize,
     TextureUploadSource,
 };
 #[allow(deprecated)]

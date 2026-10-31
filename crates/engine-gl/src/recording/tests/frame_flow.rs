@@ -162,7 +162,7 @@ fn fully_clipped_batch_records_no_draw_or_texture_but_keeps_buffer_residual() {
 
 #[test]
 fn revision_and_filter_actions_precede_matching_draw_ordinals() {
-    let warm_primitives = [palette_quad(9, 1, 0.0, TextureFilter::Nearest)];
+    let warm_primitives = [revisioned_quad(9, 1, 0.0, TextureFilter::Nearest)];
     let warm_frame = batch_frame(&warm_primitives);
     let mut capacity = BufferCapacityState::new();
     let mut residency = TextureResidency::new();
@@ -189,8 +189,8 @@ fn revision_and_filter_actions_precede_matching_draw_ordinals() {
     drop(warm_submission);
 
     let primitives = [
-        palette_quad(9, 2, 0.0, TextureFilter::Nearest),
-        palette_quad(9, 2, 2.0, TextureFilter::Linear),
+        revisioned_quad(9, 2, 0.0, TextureFilter::Nearest),
+        revisioned_quad(9, 2, 2.0, TextureFilter::Linear),
     ];
     let frame = batch_frame(&primitives);
     let submission = plan_submission(&frame, &capacity, &mut submission_scratch);

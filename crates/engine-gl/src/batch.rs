@@ -12,8 +12,10 @@ use engine_core::{
 use crate::capabilities::{
     GlCapabilities, GlLimits, GlPlanError, SubmissionPath, ValidatedCapabilities,
 };
+use crate::shader::ShaderVariant;
 use crate::texture::{
-    batch_texture, batch_texture_key, texture_size, BatchTexture, BatchTextureKey,
+    batch_texture, batch_texture_key, palette_coordinate, texture_size, BatchTexture,
+    BatchTextureKey,
 };
 use crate::vertex::{
     append_primitive_geometry, primitive_index_count, primitive_vertex_count, FLOATS_PER_VERTEX,
@@ -24,9 +26,21 @@ use crate::vertex::{
 pub struct BatchKey {
     pub texture: BatchTextureKey,
     pub filter: TextureFilter,
-    pub wrap: TextureWrap,
+    pub shader: ShaderVariant,
     pub path: SubmissionPath,
     pub state: RenderPrimitiveState,
+}
+
+impl BatchKey {
+    /// Whether a primitive with `next` can join a batch with this key. Color
+    /// effects don't split batches: the batch upgrades to the effects program.
+    fn accepts(&self, next: &BatchKey) -> bool {
+        self.texture == next.texture
+            && self.filter == next.filter
+            && self.shader.repeat == next.shader.repeat
+            && self.path == next.path
+            && self.state == next.state
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -317,10 +331,11 @@ fn append_primitive(
     let key = BatchKey {
         texture: batch_texture_key(render_texture),
         filter: texture_filter(render_texture),
-        wrap: primitive_wrap(primitive),
+        shader: primitive_shader(primitive),
         path: capabilities.path,
         state: primitive_state(primitive),
     };
+    let key_color_effects = key.shader.color_effects;
     let needed_vertices = primitive_vertex_count(primitive);
     let needed_indices = primitive_index_count(primitive);
     validate_primitive_geometry(
@@ -349,12 +364,16 @@ fn append_primitive(
         &mut frame.indices,
         primitive,
         texture_size(render_texture),
+        palette_coordinate(render_texture),
         local_base_vertex as u16,
     );
     let batch = frame
         .batches
         .last_mut()
         .expect("batch should exist after insertion");
+    // One color-effect primitive switches its whole batch to the effects
+    // program; identity transforms give the same result there.
+    batch.key.shader.color_effects |= key_color_effects;
     batch.vertex_count += needed_vertices;
     batch.index_count += needed_indices;
     batch.quad_count += match primitive {
@@ -460,7 +479,7 @@ fn batch_fits(
     let Some(batch) = frame.batches.last() else {
         return false;
     };
-    if &batch.key != key || batch.quad_count >= limits.max_quads_per_batch {
+    if !batch.key.accepts(key) || batch.quad_count >= limits.max_quads_per_batch {
         return false;
     }
     if batch.vertex_count + needed_vertices > u16::MAX as usize + 1 {
@@ -505,10 +524,19 @@ fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
     }
 }
 
-fn primitive_wrap(primitive: &RenderPrimitive) -> TextureWrap {
+fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
+    let palette = matches!(primitive_texture(primitive), RenderTexture::Indexed { .. });
     match primitive {
-        RenderPrimitive::Quad(_) => TextureWrap::ClampToEdge,
-        RenderPrimitive::Mesh(mesh) => mesh.wrap,
+        RenderPrimitive::Quad(quad) => {
+            ShaderVariant::new(false, !quad.color_transform.is_identity()).with_palette(palette)
+        }
+        RenderPrimitive::Mesh(mesh) => ShaderVariant::new(
+            mesh.wrap == TextureWrap::Repeat,
+            mesh.vertices
+                .iter()
+                .any(|vertex| !vertex.color_transform.is_identity()),
+        )
+        .with_palette(palette),
     }
 }
 
@@ -522,9 +550,10 @@ fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {
 fn texture_filter(texture: &RenderTexture) -> TextureFilter {
     match texture {
         RenderTexture::Image { filter, .. }
-        | RenderTexture::PaletteVariant { filter, .. }
         | RenderTexture::GlyphAtlas { filter, .. }
         | RenderTexture::BitmapFontPage { filter, .. } => *filter,
+        // Interpolated indices are meaningless.
+        RenderTexture::Indexed { .. } => TextureFilter::Nearest,
     }
 }
 

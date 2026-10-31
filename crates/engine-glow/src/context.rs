@@ -112,6 +112,11 @@ impl DriverContext {
         self.core_profile
     }
 
+    /// Core profiles removed `LUMINANCE`; index textures use `R8` there.
+    pub(super) fn is_core_profile(&self) -> bool {
+        self.core_profile
+    }
+
     pub(super) fn is_shared(&self) -> bool {
         self.ownership == ContextOwnership::Shared
     }
@@ -141,6 +146,8 @@ impl DriverContext {
             gl.use_program(None);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
             gl.bind_buffer(glow::ELEMENT_ARRAY_BUFFER, None);
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, None);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, None);
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
@@ -196,7 +203,11 @@ impl DriverContext {
                 gl.disable(glow::RASTERIZER_DISCARD);
             }
             if self.sampler_objects {
+                // A frontend sampler (a mipmap filter, say) on either unit
+                // would override the draw texture's or the palette page's
+                // sampling; an incomplete palette page samples black.
                 gl.bind_sampler(0, None);
+                gl.bind_sampler(1, None);
             }
             if self.framebuffer_srgb {
                 gl.disable(glow::FRAMEBUFFER_SRGB);

@@ -29,7 +29,7 @@ mod textures;
 mod upload;
 
 use buffers::GlBuffers;
-use shader::StandardProgram;
+use shader::ShaderPrograms;
 use state::GlState;
 use textures::GlTextures;
 
@@ -39,7 +39,7 @@ use submission::{map_render_stats, submit_commands};
 
 pub struct GlowRenderer {
     gl: glow::Context,
-    program: StandardProgram,
+    program: ShaderPrograms,
     buffers: GlBuffers,
     state: GlState,
     textures: GlTextures,
@@ -94,7 +94,7 @@ impl GlowRenderer {
     ) -> anyhow::Result<Self> {
         let driver = DriverContext::new(&gl, context, ownership, max_output_size)?;
         let capabilities = GlCapabilities::libretro(context, GlLimits::baseline_2d());
-        let mut program = StandardProgram::new(&gl, driver.dialect())?;
+        let mut program = ShaderPrograms::new(&gl, driver.dialect())?;
         let mut buffers = match GlBuffers::new(&gl, driver.needs_owned_vertex_array()) {
             Ok(buffers) => buffers,
             Err(error) => {
@@ -115,7 +115,7 @@ impl GlowRenderer {
             program,
             buffers,
             state: GlState::default(),
-            textures: GlTextures::default(),
+            textures: GlTextures::new(driver.is_core_profile()),
             primitive_scratch: RenderPrimitiveScratch::new(),
             batch_planner,
             batch_scratch: BatchScratch::new(),

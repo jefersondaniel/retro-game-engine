@@ -62,6 +62,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::ColorTransform::grayscale](#api-engine-3a-3aColorTransform-3a-3agrayscale) | <code>fn grayscale(amount: f32) -&gt; Self</code> | Creates a desaturation effect with amount clamped to zero through one. Other components start at identity. |
 | [engine::ColorTransform::identity](#api-engine-3a-3aColorTransform-3a-3aidentity) | <code>const fn identity() -&gt; Self</code> | Creates zero additive RGB, no inversion and zero desaturation. Ordinary item modulation still applies separately. |
 | [engine::ColorTransform::inverted](#api-engine-3a-3aColorTransform-3a-3ainverted) | <code>const fn inverted() -&gt; Self</code> | Creates inversion with no additive RGB or desaturation. Inversion affects RGB, not sampled alpha. |
+| [engine::ColorTransform::is_identity](#api-engine-3a-3aColorTransform-3a-3ais-5fidentity) | <code>fn is_identity(self) -&gt; bool</code> | Whether the transform leaves colors unchanged. Renderers draw these with a cheaper shader that skips the add, invert, and desaturate math. |
 | [engine::ColorTransform::is_inverted](#api-engine-3a-3aColorTransform-3a-3ais-5finverted) | <code>const fn is_inverted(self) -&gt; bool</code> | Reports whether the inversion component is active, without evaluating a sampled pixel. |
 | [engine::ColorTransform::with_invert](#api-engine-3a-3aColorTransform-3a-3awith-5finvert) | <code>const fn with_invert(self) -&gt; Self</code> | Enables RGB inversion without discarding additive color or desaturation settings. |
 | [engine::ColorTransform::without_invert](#api-engine-3a-3aColorTransform-3a-3awithout-5finvert) | <code>const fn without_invert(self) -&gt; Self</code> | Disables inversion while preserving additive color and desaturation. |
@@ -82,7 +83,7 @@ impl engine::ColorTransform
 
 Replaces additive RGB while preserving inversion/desaturation. Input alpha is ignored for the additive operation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L87)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L97)
 
 <a id="api-engine-3a-3aColorTransform-3a-3aadd-5fcolor"></a>
 
@@ -118,7 +119,7 @@ impl engine::ColorTransform
 
 Replaces desaturation with a value clamped to zero through one, preserving the other effect components.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L92)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L102)
 
 <a id="api-engine-3a-3aColorTransform-3a-3adesaturate-5famount"></a>
 
@@ -136,7 +137,7 @@ impl engine::ColorTransform
 
 Returns the clamped desaturation fraction, where zero preserves sampled color and one uses grayscale luminance.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L93)
 
 <a id="api-engine-3a-3aColorTransform-3a-3aflash"></a>
 
@@ -210,6 +211,25 @@ Creates inversion with no additive RGB or desaturation. Inversion affects RGB, n
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L67)
 
+<a id="api-engine-3a-3aColorTransform-3a-3ais-5fidentity"></a>
+
+#### `engine::ColorTransform::is_identity`
+
+```rust
+fn is_identity(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ColorTransform
+```
+
+Whether the transform leaves colors unchanged. Renderers draw these
+with a cheaper shader that skips the add, invert, and desaturate math.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L81)
+
 <a id="api-engine-3a-3aColorTransform-3a-3ais-5finverted"></a>
 
 #### `engine::ColorTransform::is_inverted`
@@ -226,7 +246,7 @@ impl engine::ColorTransform
 
 Reports whether the inversion component is active, without evaluating a sampled pixel.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L89)
 
 <a id="api-engine-3a-3aColorTransform-3a-3awith-5finvert"></a>
 
@@ -244,7 +264,7 @@ impl engine::ColorTransform
 
 Enables RGB inversion without discarding additive color or desaturation settings.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L107)
 
 <a id="api-engine-3a-3aColorTransform-3a-3awithout-5finvert"></a>
 
@@ -262,7 +282,7 @@ impl engine::ColorTransform
 
 Disables inversion while preserving additive color and desaturation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L102)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L112)
 
 ### Engine trait implementations
 
@@ -288,7 +308,7 @@ Produces identity color effects with zero desaturation/additive RGB and no inver
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L119)
 
 ### Trait implementation inventory
 

@@ -42,7 +42,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Asset resources are store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`). Built-in handles are slim `Copy` keys into a per-runtime resource owner shared by `Assets`, `Renderer`, and `Audio`; owner subsystems provide explicit unload/destroy calls for built-in resources.
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets. Built-in handles and renderer/audio runtime IDs carry private owner identity, so equal local IDs from independent runtimes never alias.
 - **Host runners compose framework facades through one `engine_core::host::RuntimeBuilder`.** The builder allocates one process-unique owner and lets the host take `Assets`, `Renderer`, and `Audio` exactly once. Ordinary game code receives these facades through `FrameContext` and never constructs them.
-- CPU-only indexed → RGBA conversion (no shader)
+- Indexed images draw with a GPU palette lookup: 8-bit index textures plus renderer-owned palette rows, with no RGBA copy on any host ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md))
 - **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). The implemented native loader uses worker-capable loading and wasm uses an async browser task. Libretro uses a synchronous pump. Heavy parsing stays outside `Game::frame`, subject to the wasm main-task caveat documented below. Game-owned background logic runs in message-passing workers (`ctx.workers`, see *Background Workers*).
 - **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker/load pump; `Assets::prepare` binds completed payloads to their handles and routes image/font/sound payloads to subsystem install queues before handles become `Ready`
 - No hard dependency on macroquad/miniquad
@@ -447,7 +447,7 @@ For embedded assets, custom decoders, or in-memory generation, the consumer subs
 
 ```rust
 let img:  Image         = ctx.renderer.create_image(ImageData::Rgba8 { … })?;     // Ready
-let idx:  IndexedImage  = ctx.renderer.create_indexed_image(indices, w, h)?;       // Ready
+let idx:  IndexedImage  = ctx.renderer.create_indexed_image(IndexedImageData::new(w, h, indices)?)?; // Ready
 let snd:  Sound         = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;         // Ready (Pcm path)
 let font: Font          = ctx.renderer.create_ttf_font(ttf_data)?;                     // Ready
 ```
@@ -1032,7 +1032,7 @@ In order:
 
 1. **Retained mode** — so existing games port with minimal changes.
 2. **Explicit asset handles** — `Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, and `BinaryAsset` give full control, no hidden magic, easy debugging.
-3. **CPU indexed → RGBA** — reliable performance on old tiled GPUs (no shader texture lookups).
+3. **GPU palette lookup** — one 8-bit texture per indexed image, palettes as shared rows, no RGBA copies; measured on old tiled GPUs, including Mali-450 (Utgard).
 4. **Singleton output `Viewport`** — owned by `Renderer` and mutable only through the logical-viewport API. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
 5. **Deterministic ordering** — `(layer.priority, item.z, insertion_order)` triples define draw order. No implicit reordering.
 6. **Single-threaded + libretro friendly** — no thread surprises; background work runs in message-passing workers that share no state with the game.
@@ -1080,6 +1080,8 @@ pub enum ImageData {
 
 `create_image` returns a `Ready` handle directly (the data is already decoded and accepted by the renderer resource store). `Image` readiness does not guarantee that a backend texture has already been uploaded this frame; host renderers may still upload lazily on first draw and report backend diagnostics through render/host logs. Same shape applies to `create_indexed_image(IndexedImageData::new(width, height, indices)?) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves.
 
+Images and indexed images may be larger than the GPU's maximum texture size (often 2048 or 4096 on older devices). A sprite drawing one is split into a quad per tile, each tile its own texture no larger than the limit; the renderer copies the tiles the first time the image is drawn and keeps them until it is unloaded or a graphics reset changes the limit. A mesh draws nothing from such an image, because its UVs may cross tile edges ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md)).
+
 #### Indexed images and palette variants
 
 Indexed pixel data is **not drawable on its own** — it's just indices into a palette that doesn't exist yet. To draw it, you pair it with a palette → `PaletteVariant`. (Assume `hero: IndexedImage` was produced by a helper from `create_indexed_image`.)
@@ -1098,7 +1100,7 @@ let team_blue: PaletteVariant = ctx.renderer.palette_variant(
 )?;
 ```
 
-`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle and shares the converted RGBA texture on the GPU. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette.
+`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette. Creating a variant copies no pixels: the source's indices upload once as an 8-bit texture, and every variant with the same palette and mask policy shares one row of a renderer-owned palette page. Indexed images no larger than 512 pixels on a side are packed into shared 2048 x 2048 index atlas pages, so sprites from many images, with any palettes, draw in a few batches; larger images keep a texture of their own. A mesh whose UVs repeat or leave the 0..1 range samples a standalone copy of its image instead of the page.
 
 To re-tint a shared variant later, mutate that handle in place:
 
@@ -1108,7 +1110,7 @@ ctx.renderer.update_palette_variant(team_red, Palette::from_colors(new_red_color
 
 Copied palette-variant handles alias the same store entry. Updating one alias updates all aliases that refer to that entry, then removes the entry from future cache sharing. If you want independent team colors, call `palette_variant` for each palette and swap sprite sources instead of mutating an existing shared handle.
 
-**Why this shape?** The CPU index→RGBA conversion is non-trivial; it's chosen specifically to avoid shader texture lookups on tiled mobile GPUs. Caching the result per `(source, palette, mask_policy)` tuple lets many sprites share one converted texture, and lets you re-tint one team without touching the other.
+**Why this shape?** The shader looks each index up in the variant's palette row, so a palette costs one 1 KiB row instead of an RGBA copy of every sprite, re-tinting writes at most one row, and draws of one image with different palettes still batch together. Measured on Mali-450 (Utgard), Mali-T720, and Adreno 308, the lookup is exact; it adds a texture fetch per pixel, but removes the conversion stalls and the RGBA memory per variant ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md)). Caching per `(source, palette, mask_policy)` still lets you re-tint one team without touching the other.
 
 ### 3.2 Updating Items — Typed Mutations
 
@@ -1170,7 +1172,7 @@ renderer.update_sprite(
 // Sprite source swap (e.g. switch to a different palette variant)
 renderer.update_sprite(
     item_id,
-    SpriteMutation::new().source(SpriteSource::PaletteVariant(team_blue.clone())),
+    SpriteMutation::new().source(SpriteSource::PaletteVariant(team_blue)),
 )?;
 
 // Mesh
@@ -1237,7 +1239,7 @@ For sprite-sheet metadata that already yields several rectangles, `Renderer::atl
 
 `create_sprite` takes a `SpriteSource` plus a `SpriteInit` for per-item state. `SpriteMutation` can update the source and the same per-item state, so creation and update use one vocabulary.
 
-**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is converted to a `PaletteVariant`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
+**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is paired with a palette as a `PaletteVariant`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
 
 ```rust
 pub enum SpriteSource {
@@ -1287,7 +1289,7 @@ pub struct SpriteInit {
 }
 
 let item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(team_red.clone()),
+    SpriteSource::PaletteVariant(team_red),
     SpriteInit::new(world_layer)
         .position(vec2(200.0, 300.0))
         .origin(vec2(16.0, 16.0))
@@ -1414,7 +1416,7 @@ renderer.set_layer_transform(hud_layer,   Transform2D::identity())?;
 
 // Within world: characters at z=0, sparks/explods at z=100
 let char_item  = renderer.create_sprite(
-    SpriteSource::PaletteVariant(char_variant.clone()),
+    SpriteSource::PaletteVariant(char_variant),
     SpriteInit::new(world_layer).z(0),
 )?;
 let spark_item = renderer.create_sprite(
@@ -3152,7 +3154,7 @@ primitives.clear();
 draw_result?;
 ```
 
-That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The default residency policy keeps unused residents through two drawable frames and prunes on the third; surface-unavailable skipped frames do not age residents or require GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Shader-mediated `u_repeat` is the shared repeat baseline and does not imply sampler repeat or linear-repeat equivalence. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB of RGBA8, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
+That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform add, invert, desaturate). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
 
 For libretro, `GlFrameTarget` physical size means the core drawable/current hardware framebuffer size for the current `retro_run`, not the frontend presentation window; hosts should not bake frontend letterbox bars into the submitted core output.
 
@@ -3252,7 +3254,7 @@ This appendix shows how M.U.G.E.N-specific concepts map onto the generic primiti
 
 SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `Assets::take_binary(binary)` is one-shot — calling it consumes the stream cell, so subsequent callers (and copies) see `Err`.
 
-**Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `get_or_create_palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
+**Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
 
 **Pattern 2 — parse from `BinaryAsset` (one-off preload/tooling code).** Use only when the archive truly has a single consumer (a quick test fixture, a one-off dump tool). This path intentionally does helper parsing in caller code; keep it in a loading/pre-fight phase, not in timing-critical gameplay frames:
 
@@ -3269,9 +3271,9 @@ if self.kfm_indexed.is_empty()
     let stream = ctx.assets.take_binary(self.sff)?;               // consume the seekable bytes
     let parser = SffParser::new(stream)?;
     let frame  = parser.read_frame(/* group */ 5000, /* image */ 0)?;
-    let img: IndexedImage = ctx.renderer.create_indexed_image(
-        frame.indices, frame.width, frame.height,
-    )?;
+    let img: IndexedImage = ctx.renderer.create_indexed_image(IndexedImageData::new(
+        frame.width, frame.height, frame.indices,
+    )?)?;
     self.kfm_indexed.insert((5000, 0), img);
 }
 ```
@@ -3283,17 +3285,17 @@ The resulting `IndexedImage` is a store-backed handle; pair it with a palette to
 Same character indices, different team colors, on screen at the same time:
 
 ```rust
-let p1 = renderer.get_or_create_palette_variant(&img, p1_palette, MaskPolicy::Index0Transparent)?;
-let p2 = renderer.get_or_create_palette_variant(&img, p2_palette, MaskPolicy::Index0Transparent)?;
+let p1 = renderer.palette_variant(img, p1_palette, MaskPolicy::Index0Transparent)?;
+let p2 = renderer.palette_variant(img, p2_palette, MaskPolicy::Index0Transparent)?;
 
 let p1_item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(p1.clone()),
+    SpriteSource::PaletteVariant(p1),
     SpriteInit::new(world_layer)
         .z(0)
         .position(vec2(200.0, 300.0)),
 )?;
 let p2_item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(p2.clone()),
+    SpriteSource::PaletteVariant(p2),
     SpriteInit::new(world_layer)
         .z(0)
         .position(vec2(600.0, 300.0)),

@@ -1,7 +1,8 @@
 //! Primitive geometry expansion for the shared OpenGL-family vertex stream.
 //!
-//! The emitted vertex format is the canonical 13-float layout consumed by the
-//! shader contract. Hosts upload the resulting slices through their own GL API;
+//! The emitted vertex format is the canonical 14-float layout consumed by the
+//! shader contract. The last float is the palette row coordinate of indexed
+//! draws (ADR 0030), constant across a primitive and 0 for other textures. Hosts upload the resulting slices through their own GL API;
 //! this module only writes CPU-side vertex and index data.
 
 use engine_core::{Color, ColorTransform, RenderMesh, RenderPrimitive, RenderQuad, RenderVertex};
@@ -9,7 +10,7 @@ use engine_core::{Color, ColorTransform, RenderMesh, RenderPrimitive, RenderQuad
 use crate::layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
 use crate::texture::TextureSize;
 
-pub const FLOATS_PER_VERTEX: usize = 13;
+pub const FLOATS_PER_VERTEX: usize = 14;
 pub const VERTICES_PER_QUAD: usize = 4;
 pub const INDICES_PER_QUAD: usize = 6;
 pub const DEFAULT_MAX_QUADS_PER_BATCH: usize = 4096;
@@ -20,7 +21,7 @@ pub const DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH: usize = DEFAULT_MAX_GEOMETRY_BYTES
 
 const F32_SIZE: usize = std::mem::size_of::<f32>();
 
-const STANDARD_ATTRIBUTES: [VertexAttribute; 5] = [
+const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
     VertexAttribute {
         semantic: VertexSemantic::Position,
         name: "a_position",
@@ -61,6 +62,14 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 5] = [
         normalized: false,
         offset_bytes: 11 * F32_SIZE,
     },
+    VertexAttribute {
+        semantic: VertexSemantic::Palette,
+        name: "a_palette",
+        component_type: VertexComponentType::F32,
+        components: 1,
+        normalized: false,
+        offset_bytes: 13 * F32_SIZE,
+    },
 ];
 
 pub const STANDARD_VERTEX_LAYOUT: VertexLayout =
@@ -85,13 +94,21 @@ pub(crate) fn append_primitive_geometry(
     indices: &mut Vec<u16>,
     primitive: &RenderPrimitive,
     texture_size: TextureSize,
+    palette: f32,
     local_base_vertex: u16,
 ) {
     match primitive {
-        RenderPrimitive::Quad(quad) => {
-            push_quad(vertices, indices, quad, texture_size, local_base_vertex)
+        RenderPrimitive::Quad(quad) => push_quad(
+            vertices,
+            indices,
+            quad,
+            texture_size,
+            palette,
+            local_base_vertex,
+        ),
+        RenderPrimitive::Mesh(mesh) => {
+            push_mesh(vertices, indices, mesh, palette, local_base_vertex)
         }
-        RenderPrimitive::Mesh(mesh) => push_mesh(vertices, indices, mesh, local_base_vertex),
     }
 }
 
@@ -100,6 +117,7 @@ fn push_quad(
     indices: &mut Vec<u16>,
     quad: &RenderQuad,
     texture_size: TextureSize,
+    palette: f32,
     base: u16,
 ) {
     let width = texture_size.width_px() as f32;
@@ -112,21 +130,45 @@ fn push_quad(
     let t = quad.color_transform;
     let [top_left, top_right, bottom_left, bottom_right] = quad.positions;
 
-    push_vertex(vertices, top_left.x, top_left.y, u0, v0, c, t);
-    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c, t);
-    push_vertex(vertices, bottom_left.x, bottom_left.y, u0, v1, c, t);
-    push_vertex(vertices, bottom_right.x, bottom_right.y, u1, v1, c, t);
+    push_vertex(vertices, top_left.x, top_left.y, u0, v0, c, t, palette);
+    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c, t, palette);
+    push_vertex(
+        vertices,
+        bottom_left.x,
+        bottom_left.y,
+        u0,
+        v1,
+        c,
+        t,
+        palette,
+    );
+    push_vertex(
+        vertices,
+        bottom_right.x,
+        bottom_right.y,
+        u1,
+        v1,
+        c,
+        t,
+        palette,
+    );
     indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
 }
 
-fn push_mesh(vertices: &mut Vec<f32>, indices: &mut Vec<u16>, mesh: &RenderMesh, base: u16) {
+fn push_mesh(
+    vertices: &mut Vec<f32>,
+    indices: &mut Vec<u16>,
+    mesh: &RenderMesh,
+    palette: f32,
+    base: u16,
+) {
     for vertex in &mesh.vertices {
-        push_render_vertex(vertices, *vertex);
+        push_render_vertex(vertices, *vertex, palette);
     }
     indices.extend(mesh.indices.iter().map(|index| base + *index as u16));
 }
 
-fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex) {
+fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex, palette: f32) {
     push_vertex(
         vertices,
         vertex.position.x,
@@ -135,9 +177,11 @@ fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex) {
         vertex.uv.y,
         vertex.color,
         vertex.color_transform,
+        palette,
     );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn push_vertex(
     vertices: &mut Vec<f32>,
     x: f32,
@@ -146,6 +190,7 @@ fn push_vertex(
     v: f32,
     color: Color,
     transform: ColorTransform,
+    palette: f32,
 ) {
     let add = transform.add_color();
     vertices.extend_from_slice(&[
@@ -162,5 +207,6 @@ fn push_vertex(
         add.b,
         if transform.is_inverted() { 1.0 } else { 0.0 },
         transform.desaturate_amount(),
+        palette,
     ]);
 }

@@ -11,8 +11,7 @@ use std::collections::HashMap;
 use thunderdome::{Arena, Index};
 
 use crate::renderer::indexed::{
-    IndexedImage, IndexedImageData, IndexedImageState, PaletteVariant, PaletteVariantKey,
-    PaletteVariantState,
+    IndexedImage, IndexedImageState, PaletteVariant, PaletteVariantKey, PaletteVariantState,
 };
 use crate::{
     Atlas, AtlasRegion, AtlasRegionRect, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound,
@@ -89,13 +88,6 @@ impl ResourceStores {
         let image = Image::from_index(self.owner, index);
         self.images[index] = ImageState::Ready(ImagePayload::new(texture_id, data));
         image
-    }
-
-    pub(crate) fn image_handles(&self) -> Vec<Image> {
-        self.images
-            .iter()
-            .map(|(index, _)| Image::from_index(self.owner, index))
-            .collect()
     }
 
     pub(crate) fn image(&self, image: Image) -> Option<&ImageState> {
@@ -319,16 +311,8 @@ impl ResourceStores {
             .unwrap_or_default()
     }
 
-    pub(crate) fn insert_indexed_image(&mut self, data: IndexedImageData) -> IndexedImage {
-        let (width, height, indices) = data.into_parts();
-        IndexedImage::from_index(
-            self.owner,
-            self.indexed_images.insert(IndexedImageState {
-                width,
-                height,
-                indices,
-            }),
-        )
+    pub(crate) fn insert_indexed_image(&mut self, state: IndexedImageState) -> IndexedImage {
+        IndexedImage::from_index(self.owner, self.indexed_images.insert(state))
     }
 
     pub(crate) fn indexed_image(&self, image: IndexedImage) -> Option<&IndexedImageState> {
@@ -350,13 +334,6 @@ impl ResourceStores {
 
     pub(crate) fn insert_palette_variant(&mut self, state: PaletteVariantState) -> PaletteVariant {
         PaletteVariant::from_index(self.owner, self.palette_variants.insert(state))
-    }
-
-    pub(crate) fn palette_variant_handles(&self) -> Vec<PaletteVariant> {
-        self.palette_variants
-            .iter()
-            .map(|(index, _)| PaletteVariant::from_index(self.owner, index))
-            .collect()
     }
 
     pub(crate) fn palette_variant(&self, variant: PaletteVariant) -> Option<&PaletteVariantState> {

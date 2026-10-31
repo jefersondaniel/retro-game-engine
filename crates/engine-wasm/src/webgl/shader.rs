@@ -1,114 +1,114 @@
-//! WebGL shader program and descriptor-driven vertex layout binding.
+//! WebGL shader programs (one per `ShaderVariant`) and the descriptor-driven
+//! vertex layout they share.
 //!
-//! This module compiles the shared GLSL ES 1.00 shader source from `engine-gl`,
-//! looks up attributes/uniforms by the shared shader contract, and applies the
-//! standard vertex layout descriptors for each WebGL draw. Attribute byte offsets
-//! are derived from `STANDARD_VERTEX_LAYOUT`; draw-time `vertex_base` is folded
-//! into those offsets because WebGL1 has no `drawElementsBaseVertex`.
+//! This module compiles the shared GLSL ES 1.00 sources from `engine-gl` for
+//! every variant at startup, binds attribute locations to the shared contract
+//! order before linking, and applies the standard vertex layout for each draw.
+//! Attribute byte offsets come from `STANDARD_VERTEX_LAYOUT`; draw-time
+//! `vertex_base` is folded into those offsets because WebGL1 has no
+//! `drawElementsBaseVertex`. Uniform values are program state, so each program
+//! receives the frame resolution and current source scale when selected.
 
 use engine_core::UVec2;
 use engine_gl::{
-    shader_source, ShaderDialect, VertexAttribute, VertexBase, VertexComponentType,
-    STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
+    shader_source, ShaderDialect, ShaderVariant, SourceScale, VertexAttribute, VertexBase,
+    VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
 };
 use web_sys::{WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlUniformLocation};
 
-pub(super) struct StandardProgram {
-    program: WebGlProgram,
-    attributes: Vec<BoundAttribute>,
-    uniforms: StandardUniforms,
+pub(super) struct ShaderPrograms {
+    programs: Vec<VariantProgram>,
+    current: Option<ShaderVariant>,
+    resolution: UVec2,
+    source_scale: SourceScale,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
 
-#[derive(Clone)]
-struct BoundAttribute {
-    descriptor: VertexAttribute,
-    location: u32,
+struct VariantProgram {
+    program: WebGlProgram,
+    resolution: WebGlUniformLocation,
+    source_scale: WebGlUniformLocation,
+    applied_resolution: Option<UVec2>,
+    applied_source_scale: Option<SourceScale>,
 }
 
-pub(super) struct StandardUniforms {
-    pub(super) texture: WebGlUniformLocation,
-    pub(super) resolution: WebGlUniformLocation,
-    pub(super) repeat: WebGlUniformLocation,
-    pub(super) source_scale: WebGlUniformLocation,
-}
-
-impl StandardProgram {
+impl ShaderPrograms {
     pub(super) fn new(gl: &WebGlRenderingContext) -> anyhow::Result<Self> {
-        let source = shader_source(ShaderDialect::GlslEs100);
-        let vertex_shader =
-            compile_shader(gl, WebGlRenderingContext::VERTEX_SHADER, source.vertex)?;
-        let fragment_shader =
-            match compile_shader(gl, WebGlRenderingContext::FRAGMENT_SHADER, source.fragment) {
-                Ok(shader) => shader,
+        let mut programs = Self {
+            programs: Vec::with_capacity(ShaderVariant::COUNT),
+            current: None,
+            resolution: UVec2::ONE,
+            source_scale: SourceScale::ONE,
+            last_vertex_base: None,
+            frame_attribute_applications: 0,
+        };
+        for variant in ShaderVariant::ALL {
+            match VariantProgram::new(gl, variant) {
+                Ok(program) => programs.programs.push(program),
                 Err(error) => {
-                    gl.delete_shader(Some(&vertex_shader));
+                    programs.delete_with_current_context(gl);
                     return Err(error);
                 }
-            };
-        let program = link_program(gl, &vertex_shader, &fragment_shader)?;
-        let result = (|| -> anyhow::Result<Self> {
-            let attributes = STANDARD_VERTEX_LAYOUT
-                .attributes()
-                .iter()
-                .copied()
-                .map(|descriptor| {
-                    let location = attrib_location(gl, &program, descriptor.name)?;
-                    Ok(BoundAttribute {
-                        descriptor,
-                        location,
-                    })
-                })
-                .collect::<anyhow::Result<Vec<_>>>()?;
-            let uniforms = StandardUniforms {
-                texture: uniform_location(gl, &program, uniform_name("u_texture")?)?,
-                resolution: uniform_location(gl, &program, uniform_name("u_resolution")?)?,
-                repeat: uniform_location(gl, &program, uniform_name("u_repeat")?)?,
-                source_scale: uniform_location(gl, &program, uniform_name("u_source_scale")?)?,
-            };
-
-            Ok(Self {
-                program: program.clone(),
-                attributes,
-                uniforms,
-                last_vertex_base: None,
-                frame_attribute_applications: 0,
-            })
-        })();
-        if result.is_err() {
-            gl.delete_program(Some(&program));
+            }
         }
-        result
+        Ok(programs)
     }
 
     pub(super) fn delete_with_current_context(&mut self, gl: &WebGlRenderingContext) {
         gl.use_program(None);
-        gl.delete_program(Some(&self.program));
-        self.attributes.clear();
+        for program in self.programs.drain(..) {
+            gl.delete_program(Some(&program.program));
+        }
+        self.current = None;
         self.last_vertex_base = None;
     }
 
-    pub(super) fn program(&self) -> &WebGlProgram {
-        &self.program
-    }
-
-    pub(super) fn uniforms(&self) -> &StandardUniforms {
-        &self.uniforms
-    }
-
+    /// Start a frame: no program is selected until the plan's first
+    /// `StateCommand::Program`, which precedes every first draw.
     pub(super) fn bind_for_frame(&mut self, gl: &WebGlRenderingContext, logical_size: UVec2) {
-        gl.use_program(Some(&self.program));
+        self.resolution = logical_size;
+        self.current = None;
         gl.active_texture(WebGlRenderingContext::TEXTURE0);
-        gl.uniform1i(Some(&self.uniforms.texture), 0);
-        for attribute in &self.attributes {
-            gl.enable_vertex_attrib_array(attribute.location);
+        for location in 0..STANDARD_SHADER_CONTRACT.attributes.len() as u32 {
+            gl.enable_vertex_attrib_array(location);
         }
-        gl.uniform2f(
-            Some(&self.uniforms.resolution),
-            logical_size.x as f32,
-            logical_size.y as f32,
-        );
+    }
+
+    pub(super) fn use_variant(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        variant: ShaderVariant,
+    ) -> bool {
+        if self.current == Some(variant) {
+            return false;
+        }
+        let program = &mut self.programs[variant.index()];
+        gl.use_program(Some(&program.program));
+        if program.applied_resolution != Some(self.resolution) {
+            gl.uniform2f(
+                Some(&program.resolution),
+                self.resolution.x as f32,
+                self.resolution.y as f32,
+            );
+            program.applied_resolution = Some(self.resolution);
+        }
+        program.apply_source_scale(gl, self.source_scale);
+        self.current = Some(variant);
+        true
+    }
+
+    /// Returns whether the current program's uniform changed.
+    pub(super) fn set_source_scale(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        scale: SourceScale,
+    ) -> bool {
+        self.source_scale = scale;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_source_scale(gl, scale),
+            None => false,
+        }
     }
 
     pub(super) fn apply_vertex_layout(
@@ -119,15 +119,10 @@ impl StandardProgram {
         if self.last_vertex_base == Some(vertex_base) {
             return Ok(());
         }
-        for descriptor in STANDARD_VERTEX_LAYOUT.attributes() {
+        for (location, descriptor) in STANDARD_VERTEX_LAYOUT.attributes().iter().enumerate() {
             let pointer = attribute_pointer_for(*descriptor, vertex_base.get() as usize);
-            let bound = self
-                .attributes
-                .iter()
-                .find(|attribute| attribute.descriptor.name == pointer.name)
-                .ok_or_else(|| anyhow::anyhow!("attribute {} was not bound", pointer.name))?;
             gl.vertex_attrib_pointer_with_i32(
-                bound.location,
+                location as u32,
                 pointer.components as i32,
                 pointer.webgl_component_type,
                 pointer.normalized,
@@ -142,6 +137,7 @@ impl StandardProgram {
 
     pub(super) fn invalidate_attribute_cache(&mut self) {
         self.last_vertex_base = None;
+        self.current = None;
     }
 
     pub(super) fn reset_frame_diagnostics(&mut self) {
@@ -150,6 +146,54 @@ impl StandardProgram {
 
     pub(super) fn attribute_applications(&self) -> u32 {
         self.frame_attribute_applications
+    }
+}
+
+impl VariantProgram {
+    fn new(gl: &WebGlRenderingContext, variant: ShaderVariant) -> anyhow::Result<Self> {
+        let source = shader_source(ShaderDialect::GlslEs100, variant);
+        let vertex_shader =
+            compile_shader(gl, WebGlRenderingContext::VERTEX_SHADER, &source.vertex)?;
+        let fragment_shader =
+            match compile_shader(gl, WebGlRenderingContext::FRAGMENT_SHADER, &source.fragment) {
+                Ok(shader) => shader,
+                Err(error) => {
+                    gl.delete_shader(Some(&vertex_shader));
+                    return Err(error);
+                }
+            };
+        let program = link_program(gl, &vertex_shader, &fragment_shader)?;
+        let result = (|| -> anyhow::Result<Self> {
+            let texture = uniform_location(gl, &program, "u_texture")?;
+            gl.use_program(Some(&program));
+            gl.uniform1i(Some(&texture), 0);
+            // Only palette programs declare the page sampler; the others
+            // would have it optimized away.
+            if variant.palette {
+                let palette = uniform_location(gl, &program, "u_palette")?;
+                gl.uniform1i(Some(&palette), 1);
+            }
+            Ok(Self {
+                program: program.clone(),
+                resolution: uniform_location(gl, &program, "u_resolution")?,
+                source_scale: uniform_location(gl, &program, "u_source_scale")?,
+                applied_resolution: None,
+                applied_source_scale: None,
+            })
+        })();
+        if result.is_err() {
+            gl.delete_program(Some(&program));
+        }
+        result
+    }
+
+    fn apply_source_scale(&mut self, gl: &WebGlRenderingContext, scale: SourceScale) -> bool {
+        if self.applied_source_scale == Some(scale) {
+            return false;
+        }
+        gl.uniform2f(Some(&self.source_scale), scale.rgb, scale.alpha);
+        self.applied_source_scale = Some(scale);
+        true
     }
 }
 
@@ -193,20 +237,6 @@ fn webgl_component_type(component_type: VertexComponentType) -> u32 {
     }
 }
 
-fn uniform_name(name: &'static str) -> anyhow::Result<&'static str> {
-    STANDARD_SHADER_CONTRACT
-        .uniforms
-        .iter()
-        .copied()
-        .find(|uniform| *uniform == name)
-        .ok_or_else(|| anyhow::anyhow!("shared shader contract is missing {name}"))
-}
-
-#[cfg(test)]
-fn wasm_adapter_uniform_names() -> [&'static str; 4] {
-    ["u_texture", "u_resolution", "u_repeat", "u_source_scale"]
-}
-
 fn compile_shader(
     gl: &WebGlRenderingContext,
     shader_type: u32,
@@ -244,6 +274,9 @@ fn link_program(
     };
     gl.attach_shader(&program, vertex_shader);
     gl.attach_shader(&program, fragment_shader);
+    for (location, name) in STANDARD_SHADER_CONTRACT.attributes.iter().enumerate() {
+        gl.bind_attrib_location(&program, location as u32, name);
+    }
     gl.link_program(&program);
     gl.detach_shader(&program, vertex_shader);
     gl.detach_shader(&program, fragment_shader);
@@ -264,26 +297,14 @@ fn link_program(
     }
 }
 
-fn attrib_location(
-    gl: &WebGlRenderingContext,
-    program: &WebGlProgram,
-    name: &str,
-) -> anyhow::Result<u32> {
-    if !STANDARD_SHADER_CONTRACT.attributes.contains(&name) {
-        anyhow::bail!("attribute {name} is not in the shared shader contract");
-    }
-    let location = gl.get_attrib_location(program, name);
-    if location < 0 {
-        anyhow::bail!("shader attribute {name} was not found")
-    }
-    Ok(location as u32)
-}
-
 fn uniform_location(
     gl: &WebGlRenderingContext,
     program: &WebGlProgram,
     name: &str,
 ) -> anyhow::Result<WebGlUniformLocation> {
+    if !STANDARD_SHADER_CONTRACT.uniforms.contains(&name) {
+        anyhow::bail!("uniform {name} is not in the shared shader contract");
+    }
     gl.get_uniform_location(program, name)
         .ok_or_else(|| anyhow::anyhow!("shader uniform {name} was not found"))
 }
@@ -291,31 +312,25 @@ fn uniform_location(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine_gl::{shader_source, ShaderDialect};
     use std::collections::HashMap;
 
     #[test]
-    fn standard_shader_source_is_shared_glsl_es_100() {
-        let source = shader_source(ShaderDialect::GlslEs100);
-        assert!(source.vertex.contains("attribute vec2 a_position"));
-        assert!(source.fragment.contains("uniform bool u_repeat"));
+    fn every_variant_has_glsl_es_100_source() {
+        for variant in ShaderVariant::ALL {
+            let source = shader_source(ShaderDialect::GlslEs100, variant);
+            assert!(source.vertex.contains("#define ATTRIBUTE attribute"));
+            assert!(source.fragment.contains("precision mediump float"));
+        }
     }
 
     #[test]
-    fn required_uniform_and_attribute_names_come_from_shared_contracts() {
+    fn attribute_locations_follow_the_layout_order() {
         let attributes = STANDARD_VERTEX_LAYOUT
             .attributes()
             .iter()
             .map(|attribute| attribute.name)
             .collect::<Vec<_>>();
         assert_eq!(attributes, STANDARD_SHADER_CONTRACT.attributes);
-        for uniform in wasm_adapter_uniform_names() {
-            assert!(STANDARD_SHADER_CONTRACT.uniforms.contains(&uniform));
-        }
-        assert_eq!(
-            wasm_adapter_uniform_names(),
-            STANDARD_SHADER_CONTRACT.uniforms
-        );
     }
 
     #[test]

@@ -1,0 +1,24 @@
+[package]
+name = "indexed-sprite-bench"
+version = "0.0.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "On-device measurements for indexed sprite storage, upload, and drawing (palette variant spike)."
+
+# Standalone: an Android-only research tool, kept out of the engine workspace
+# so it never joins wasm, libretro, or docs builds.
+[workspace]
+
+[dependencies]
+anyhow = "1.0"
+# Engine mode drives the engine's own renderer (src/engine.rs).
+engine-core = { path = "../../crates/engine-core" }
+engine-gl = { path = "../../crates/engine-gl" }
+engine-glow = { path = "../../crates/engine-glow" }
+glow = "0.17"
+glutin = { version = "0.32", default-features = false, features = ["egl"] }
+raw-window-handle = "0.6"
+
+[profile.release]
+debug = false

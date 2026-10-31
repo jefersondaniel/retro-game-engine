@@ -1,6 +1,6 @@
 # 0012. Indexed images become CPU-converted palette variants
 
-- Status: Accepted
+- Status: Superseded by [0030](0030-gpu-palettes-atlases-and-large-images.md)
 - Date: 2026-10-29
 - Origin: [0013](../archive/plans/0013-renderer-indexed-images-and-meshes.md), [0013.01](../archive/plans/0013.01-indexed-image-palette-variants.md)
 

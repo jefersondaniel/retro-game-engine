@@ -122,7 +122,8 @@ pub(crate) fn image_quad_with_pixels(id: u64, x: f32, pixels: Arc<[u8]>) -> Rend
     })
 }
 
-pub(crate) fn palette_quad(
+/// A quad whose texture changes pixels with `revision` (a glyph atlas page).
+pub(crate) fn revisioned_quad(
     id: u64,
     revision: u64,
     x: f32,
@@ -130,14 +131,14 @@ pub(crate) fn palette_quad(
 ) -> RenderPrimitive {
     RenderPrimitive::Quad(RenderQuad {
         item: ItemId::from_raw_for_tests(id),
-        texture: RenderTexture::PaletteVariant {
-            snapshot: ImageSnapshot {
+        texture: RenderTexture::GlyphAtlas {
+            page: engine_core::GlyphAtlasTexture {
                 id,
+                version: revision,
                 width: 2,
                 height: 2,
                 pixels: Arc::from(vec![revision as u8; 16].into_boxed_slice()),
             },
-            revision,
             filter,
         },
         source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("source rect"),

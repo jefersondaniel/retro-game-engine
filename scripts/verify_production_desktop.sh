@@ -612,7 +612,7 @@ rg -n "fn delete_with_current_context\\(&mut self, gl: &glow::Context\\)" crates
 rg -n "gl\\.delete_buffer\\(self\\.vertex\\)" crates/engine-glow/src/buffers.rs
 rg -n "gl\\.delete_buffer\\(self\\.index\\)" crates/engine-glow/src/buffers.rs
 rg -n "fn delete_with_current_context\\(&mut self, gl: &glow::Context\\)" crates/engine-glow/src/shader.rs
-rg -n "gl\\.delete_program\\(self\\.program\\)" crates/engine-glow/src/shader.rs
+rg -n "gl\\.delete_program\\(program\\.program\\)" crates/engine-glow/src/shader.rs
 rg -n "gl\\.delete_program\\(program\\)" crates/engine-glow/src/shader.rs
 '
 

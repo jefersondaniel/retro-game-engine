@@ -1,20 +1,18 @@
 //! Shared OpenGL/GLES adapter for shared semantic state commands.
 
 use engine_gl::{
-    BlendCommand, BlendEquation, BlendFactor, ClearCommand, FramebufferIntent, RepeatCommand,
-    ScissorCommand, SourceScale, StateCommand,
+    BlendCommand, BlendEquation, BlendFactor, ClearCommand, FramebufferIntent, ScissorCommand,
+    StateCommand,
 };
 use glow::HasContext;
 
-use super::shader::StandardUniforms;
+use super::shader::ShaderPrograms;
 
 #[derive(Debug, Default)]
 pub(super) struct GlState {
     blend: Option<BlendCommand>,
     scissor: Option<ScissorCommand>,
     viewport: Option<engine_gl::GlViewport>,
-    repeat: Option<RepeatCommand>,
-    source_scale: Option<SourceScale>,
     effective_changes: u32,
 }
 
@@ -22,7 +20,7 @@ impl GlState {
     pub(super) fn apply(
         &mut self,
         gl: &glow::Context,
-        uniforms: &StandardUniforms,
+        programs: &mut ShaderPrograms,
         command: StateCommand,
     ) -> anyhow::Result<()> {
         match command {
@@ -69,21 +67,13 @@ impl GlState {
             }
             StateCommand::Blend(command) => self.apply_blend(gl, command),
             StateCommand::SourceScale(scale) => {
-                if self.source_scale != Some(scale) {
-                    unsafe {
-                        gl.uniform_2_f32(Some(&uniforms.source_scale), scale.rgb, scale.alpha);
-                    }
-                    self.source_scale = Some(scale);
+                if programs.set_source_scale(gl, scale) {
                     self.effective_changes += 1;
                 }
                 Ok(())
             }
-            StateCommand::Repeat(command) => {
-                if self.repeat != Some(command) {
-                    unsafe {
-                        gl.uniform_1_i32(Some(&uniforms.repeat), i32::from(command.shader_repeat));
-                    }
-                    self.repeat = Some(command);
+            StateCommand::Program(variant) => {
+                if programs.use_variant(gl, variant) {
                     self.effective_changes += 1;
                 }
                 Ok(())
@@ -95,8 +85,6 @@ impl GlState {
         self.blend = None;
         self.scissor = None;
         self.viewport = None;
-        self.repeat = None;
-        self.source_scale = None;
     }
 
     pub(super) fn reset_frame_diagnostics(&mut self) {

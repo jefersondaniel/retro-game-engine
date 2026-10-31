@@ -157,7 +157,7 @@ fn full_default_quad_run_stays_one_batch_at_new_stride() {
             * std::mem::size_of::<f32>()
             + DEFAULT_MAX_QUADS_PER_BATCH * INDICES_PER_QUAD * std::mem::size_of::<u16>()
     );
-    assert_eq!(frame.stats().total_geometry_bytes, 901_120);
+    assert_eq!(frame.stats().total_geometry_bytes, 966_656);
 }
 
 #[test]
@@ -216,8 +216,18 @@ fn color_and_transform_are_vertex_data_not_batch_keys() {
     let frame = build_quads(&quads);
 
     assert_eq!(frame.batches().len(), 1);
+    assert!(frame.batches()[0].key.shader.color_effects);
     assert_eq!(frame.vertices()[4..8], [0.7, 0.8, 0.9, 1.0]);
     assert_eq!(frame.vertices()[8..13], [0.2, 0.3, 0.4, 1.0, 0.6]);
+}
+
+#[test]
+fn identity_transforms_draw_without_the_color_effect_program() {
+    let quads = vec![image_quad(1, 0.0), image_quad(1, 2.0)];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    assert!(!frame.batches()[0].key.shader.color_effects);
+    assert!(!frame.batches()[0].key.shader.repeat);
 }
 
 #[test]
@@ -225,7 +235,7 @@ fn vertex_stride_and_transform_offsets_match_layout_contract() {
     let quad = image_quad(1, 0.0);
     let frame = build_quads(&[quad]);
 
-    assert_eq!(FLOATS_PER_VERTEX, 13);
+    assert_eq!(FLOATS_PER_VERTEX, 14);
     assert_eq!(STANDARD_VERTEX_LAYOUT.stride_bytes(), FLOATS_PER_VERTEX * 4);
     assert_eq!(
         frame.vertices().len(),
@@ -321,30 +331,65 @@ fn primitive_stats_distinguish_quads_meshes_and_total() {
     assert_eq!(stats.extracted_quads, stats.extracted_primitives.quads);
 }
 
+fn indexed_texture(id: u64, page: u64, page_revision: u64, row: u32) -> RenderTexture {
+    RenderTexture::Indexed {
+        indices: engine_core::IndexTextureSnapshot {
+            id,
+            revision: 0,
+            width: 2,
+            height: 2,
+            indices: Arc::from(vec![1u8; 4].into_boxed_slice()),
+        },
+        palette: engine_core::PalettePageTexture {
+            id: page,
+            revision: page_revision,
+            pixels: Arc::from(vec![0u8; 256 * 256 * 4].into_boxed_slice()),
+        },
+        palette_row: row,
+    }
+}
+
 #[test]
-fn palette_variant_revision_splits_texture_keys() {
+fn indexed_quads_with_different_rows_of_one_page_share_a_batch() {
     let mut first = image_quad(1, 0.0);
-    let snapshot = ImageSnapshot {
-        id: 77,
-        width: 2,
-        height: 2,
-        pixels: Arc::from(vec![255; 16].into_boxed_slice()),
-    };
-    first.texture = RenderTexture::PaletteVariant {
-        snapshot: snapshot.clone(),
-        revision: 1,
-        filter: TextureFilter::Nearest,
-    };
+    first.texture = indexed_texture(77, 5, 1, 0);
     let mut second = image_quad(1, 2.0);
-    second.texture = RenderTexture::PaletteVariant {
-        snapshot,
-        revision: 2,
-        filter: TextureFilter::Nearest,
-    };
+    second.texture = indexed_texture(77, 5, 1, 9);
 
     let frame = build_quads(&[first, second]);
 
-    assert_eq!(frame.batches().len(), 2);
+    assert_eq!(frame.batches().len(), 1);
+    let batch = &frame.batches()[0];
+    assert!(batch.key.shader.palette);
+    assert_eq!(batch.key.filter, TextureFilter::Nearest);
+    let palette_float = FLOATS_PER_VERTEX - 1;
+    assert_eq!(frame.vertices()[palette_float], 0.5 / 256.0);
+    assert_eq!(
+        frame.vertices()[4 * FLOATS_PER_VERTEX + palette_float],
+        9.5 / 256.0
+    );
+}
+
+#[test]
+fn palette_page_revision_and_page_split_indexed_batches() {
+    let mut first = image_quad(1, 0.0);
+    first.texture = indexed_texture(77, 5, 1, 0);
+    let mut second = image_quad(1, 2.0);
+    second.texture = indexed_texture(77, 5, 2, 0);
+    let mut third = image_quad(1, 4.0);
+    third.texture = indexed_texture(77, 6, 2, 0);
+
+    let frame = build_quads(&[first, second, third]);
+
+    assert_eq!(frame.batches().len(), 3);
+    assert_eq!(
+        frame.batches()[0].texture.format(),
+        crate::TextureFormat::Index8
+    );
+    assert_eq!(
+        frame.batches()[0].texture.palette_identity(),
+        Some(crate::TextureIdentity::PalettePage { id: 5 })
+    );
 }
 
 fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {

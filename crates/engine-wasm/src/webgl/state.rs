@@ -1,25 +1,23 @@
 //! WebGL adapter for shared semantic state commands.
 //!
-//! `engine-gl` performs blend/scissor/repeat/source-scale lowering; this module
+//! `engine-gl` performs blend/scissor/program/source-scale lowering; this module
 //! only maps those semantic commands to WebGL constants and calls. It keeps a
 //! small effective-state cache for diagnostics and to avoid redundant global
 //! WebGL state changes, but it does not duplicate renderer semantic decisions.
 
 use engine_gl::{
     BlendCommand, BlendEquation, BlendFactor, ClearCommand, FramebufferIntent, GlScissorRect,
-    GlViewport, RepeatCommand, ScissorCommand, SourceScale, StateCommand,
+    GlViewport, ScissorCommand, StateCommand,
 };
 use web_sys::WebGlRenderingContext;
 
-use super::shader::StandardUniforms;
+use super::shader::ShaderPrograms;
 
 #[derive(Debug, Default)]
 pub(super) struct WebGlState {
     blend: Option<BlendCommand>,
     scissor: Option<ScissorCommand>,
     viewport: Option<GlViewport>,
-    repeat: Option<RepeatCommand>,
-    source_scale: Option<SourceScale>,
     effective_changes: u32,
     scissor_changes: u32,
 }
@@ -28,7 +26,7 @@ impl WebGlState {
     pub(super) fn apply(
         &mut self,
         gl: &WebGlRenderingContext,
-        uniforms: &StandardUniforms,
+        programs: &mut ShaderPrograms,
         command: StateCommand,
     ) -> anyhow::Result<()> {
         match command {
@@ -58,17 +56,13 @@ impl WebGlState {
             }
             StateCommand::Blend(command) => self.apply_blend(gl, command),
             StateCommand::SourceScale(scale) => {
-                if self.source_scale != Some(scale) {
-                    gl.uniform2f(Some(&uniforms.source_scale), scale.rgb, scale.alpha);
-                    self.source_scale = Some(scale);
+                if programs.set_source_scale(gl, scale) {
                     self.effective_changes += 1;
                 }
                 Ok(())
             }
-            StateCommand::Repeat(command) => {
-                if self.repeat != Some(command) {
-                    gl.uniform1i(Some(&uniforms.repeat), i32::from(command.shader_repeat));
-                    self.repeat = Some(command);
+            StateCommand::Program(variant) => {
+                if programs.use_variant(gl, variant) {
                     self.effective_changes += 1;
                 }
                 Ok(())
@@ -80,8 +74,6 @@ impl WebGlState {
         self.blend = None;
         self.scissor = None;
         self.viewport = None;
-        self.repeat = None;
-        self.source_scale = None;
     }
 
     pub(super) fn reset_frame_diagnostics(&mut self) {
@@ -206,18 +198,6 @@ mod tests {
             blend_factor(multiply.src_rgb),
             WebGlRenderingContext::DST_COLOR
         );
-    }
-
-    #[test]
-    fn repeat_command_maps_to_shader_boolean() {
-        let repeat = RepeatCommand {
-            shader_repeat: true,
-        };
-        let clamp = RepeatCommand {
-            shader_repeat: false,
-        };
-        assert!(repeat.shader_repeat);
-        assert!(!clamp.shader_repeat);
     }
 
     #[test]

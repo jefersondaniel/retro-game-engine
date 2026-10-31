@@ -1,10 +1,11 @@
 //! Indexed image and palette-variant renderer resources.
 //!
 //! Indexed images store source palette indices and are not drawable by
-//! themselves. `PaletteVariant` converts one indexed source with one palette and
-//! mask policy into an RGBA CPU mirror that renderer backends can upload like a
-//! texture. This module stays pure Rust; backend texture objects live in host
-//! crates.
+//! themselves. A `PaletteVariant` pairs one indexed source with one palette and
+//! mask policy, held as a row of the renderer's palette pages
+//! (`palette_rows.rs`); hosts draw it with a palette lookup on the GPU (ADR
+//! 0030), so nothing here converts pixels to RGBA. This module stays pure
+//! Rust; backend texture objects live in host crates.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -12,6 +13,8 @@ use std::sync::Arc;
 
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::{Color, Result};
+
+use super::index_atlas::AtlasSlot;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IndexedImage {
@@ -216,69 +219,84 @@ impl PaletteVariantKey {
     }
 }
 
+/// Renderer-side indexed image: indices hosts upload as an 8-bit index
+/// texture (ADR 0030), shared by every frame's extraction without copies.
 #[derive(Debug, Clone)]
 pub(crate) struct IndexedImageState {
+    /// The image's own texture id: its texture when stored on its own, and
+    /// the key of its tiles or of a standalone copy (`tiles.rs`).
+    pub(crate) texture_id: u64,
     pub(crate) width: u32,
     pub(crate) height: u32,
-    pub(crate) indices: Vec<u8>,
+    /// Largest index in the image, so palette checks don't rescan pixels.
+    pub(crate) max_index: u8,
+    pub(crate) storage: IndexStorage,
+}
+
+/// Where an indexed image's indices live.
+#[derive(Debug, Clone)]
+pub(crate) enum IndexStorage {
+    /// A texture of its own: images larger than `ATLAS_MAX_IMAGE`.
+    Own(Arc<[u8]>),
+    /// A region of a shared index atlas page (`index_atlas.rs`).
+    Atlas(AtlasSlot),
 }
 
 #[derive(Debug, Clone)]
 pub(crate) struct PaletteVariantState {
-    pub(crate) texture_id: u64,
     pub(crate) source: IndexedImage,
     pub(crate) palette: Palette,
     pub(crate) policy: MaskPolicy,
     pub(crate) cache_key: Option<PaletteVariantKey>,
-    pub(crate) payload: Option<PaletteVariantPayload>,
-    pub(crate) failure: Option<String>,
+    /// The variant's row in the renderer's palette pages.
+    pub(crate) row: PaletteRow,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct PaletteVariantPayload {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) pixels: Arc<[u8]>,
-    pub(crate) revision: u64,
+/// One 256-entry row of a palette page: `page` indexes the renderer's pages,
+/// `row` the row within it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct PaletteRow {
+    pub(crate) page: u32,
+    pub(crate) row: u32,
 }
 
-pub(crate) fn convert_palette_variant(
+/// Rejects a palette that some drawn pixel of the image would index past.
+/// Index 0 is not drawn under `MaskPolicy::Index0Transparent`.
+pub(crate) fn check_palette_indices(
     indexed: &IndexedImageState,
     palette: &Palette,
     policy: MaskPolicy,
-    revision: u64,
-) -> Result<PaletteVariantPayload> {
-    let pixel_count = checked_pixel_len(indexed.width, indexed.height)?;
-    let rgba_len = pixel_count
-        .checked_mul(4)
-        .ok_or_else(|| anyhow::anyhow!("converted palette variant byte length overflows"))?;
-    let mut pixels = Vec::new();
-    pixels.try_reserve_exact(rgba_len)?;
-    pixels.resize(rgba_len, 0);
+) -> Result<()> {
+    let index = indexed.max_index;
+    if policy == MaskPolicy::Index0Transparent && index == 0 {
+        return Ok(());
+    }
+    if usize::from(index) >= palette.len() {
+        anyhow::bail!(
+            "indexed image references palette index {index}, but palette has {} colors",
+            palette.len()
+        );
+    }
+    Ok(())
+}
 
-    for (offset, index) in indexed.indices.iter().copied().enumerate() {
-        let base = offset * 4;
+/// The RGBA8 texels of a palette row: the palette's colors with the mask
+/// applied, then transparent black up to 256 entries (never sampled, since
+/// `check_palette_indices` rejects indices past the palette).
+pub(crate) fn palette_row_texels(palette: &Palette, policy: MaskPolicy) -> [u8; 1024] {
+    let mut texels = [0u8; 1024];
+    for (index, color) in palette.colors.iter().enumerate() {
         if policy == MaskPolicy::Index0Transparent && index == 0 {
             continue;
         }
-        let Some(color) = palette.colors.get(index as usize) else {
-            anyhow::bail!(
-                "indexed image references palette index {index}, but palette has {} colors",
-                palette.len()
-            );
-        };
-        pixels[base] = color_channel_to_u8(color.r);
-        pixels[base + 1] = color_channel_to_u8(color.g);
-        pixels[base + 2] = color_channel_to_u8(color.b);
-        pixels[base + 3] = color_channel_to_u8(color.a);
+        texels[index * 4..index * 4 + 4].copy_from_slice(&[
+            color_channel_to_u8(color.r),
+            color_channel_to_u8(color.g),
+            color_channel_to_u8(color.b),
+            color_channel_to_u8(color.a),
+        ]);
     }
-
-    Ok(PaletteVariantPayload {
-        width: indexed.width,
-        height: indexed.height,
-        pixels: Arc::from(pixels.into_boxed_slice()),
-        revision,
-    })
+    texels
 }
 
 fn checked_pixel_len(width: u32, height: u32) -> Result<usize> {

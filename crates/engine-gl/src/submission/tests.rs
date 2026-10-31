@@ -15,8 +15,8 @@ use crate::allocation_counter::count_allocations;
 use crate::{
     build_render_batches, AppliedBufferActionPrefix, BatchIndex, BlendEquation, BlendFactor,
     BufferAction, BufferKind, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlLimits,
-    GlLogicalResolution, ScissorOrigin, TextureAction, TextureResidency, TextureResidencyPolicy,
-    TextureResidencyScratch, TextureUseOrdinal,
+    GlLogicalResolution, ScissorOrigin, ShaderVariant, TextureAction, TextureResidency,
+    TextureResidencyPolicy, TextureResidencyScratch, TextureUseOrdinal,
 };
 
 fn target() -> GlFrameTarget {
@@ -339,7 +339,7 @@ fn all_blend_modes_lower_to_semantic_values() {
 }
 
 #[test]
-fn repeat_uses_shader_uniform_policy_and_state_transitions_are_minimized() {
+fn repeat_selects_its_program_and_state_transitions_are_minimized() {
     let frame = frame_for_primitives(vec![
         RenderPrimitive::Mesh(mesh(
             1,
@@ -356,21 +356,16 @@ fn repeat_uses_shader_uniform_policy_and_state_transitions_are_minimized() {
     ]);
     let mut scratch = SubmissionScratch::default();
     let plan = plan(target(), &frame, &BufferCapacityState::new(), &mut scratch);
-    let repeat_commands = plan
+    let program_commands = plan
         .state_commands()
         .iter()
         .filter_map(|command| match command {
-            StateCommand::Repeat(repeat) => Some(*repeat),
+            StateCommand::Program(variant) => Some(*variant),
             _ => None,
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        repeat_commands,
-        vec![RepeatCommand {
-            shader_repeat: true
-        }]
-    );
+    assert_eq!(program_commands, vec![ShaderVariant::new(true, false)]);
     assert_eq!(
         plan.draw_commands().len(),
         1,

@@ -4,7 +4,7 @@ title = "Palette"
 
 `Palette` is an ordered collection of one to 256 finite colors used to interpret indexed pixels. Each source byte selects a color by position; changing the order changes the meaning of existing indexed content.
 
-The palette is pure data. A PaletteVariant retains the chosen palette and converted RGBA pixels. Conversion validates every unmasked index, so a short palette cannot silently read beyond its colors.
+The palette is pure data. A PaletteVariant retains the chosen palette, and the renderer stores it, with the mask applied, as a palette row shared by every variant with the same colors and policy. Creating a variant validates every unmasked index, so a short palette cannot silently read beyond its colors.
 
 ## Use it
 

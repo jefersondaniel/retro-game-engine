@@ -42,7 +42,7 @@ fn recorder_does_not_retain_texture_payloads_after_scratch_clear() {
 #[test]
 fn recorder_covers_palette_glyph_and_bitmap_texture_summaries() {
     let primitives = [
-        palette_quad(10, 1, 0.0, TextureFilter::Nearest),
+        revisioned_quad(10, 1, 0.0, TextureFilter::Nearest),
         glyph_quad(11, 1, 2.0),
         bitmap_quad(12, 0, 1, 4.0),
     ];

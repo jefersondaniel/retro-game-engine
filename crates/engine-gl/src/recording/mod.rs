@@ -275,7 +275,7 @@ pub(crate) fn record_startup_contract(
 ) -> anyhow::Result<RecordedStartup> {
     let validated = capabilities.validate()?;
     STANDARD_VERTEX_LAYOUT.validate_standard()?;
-    let source = shader_source(validated.dialect);
+    let source = shader_source(validated.dialect, crate::ShaderVariant::default());
     Ok(RecordedStartup {
         path: validated.path,
         shader_dialect: source.dialect,
@@ -407,7 +407,7 @@ fn recorded_texture_event(action: &TextureAction) -> RecordedTextureEvent {
             revision: upload.revision(),
             size: upload.size(),
             reason: *reason,
-            upload_bytes: TextureUploadBytes::new(upload.size().rgba8_bytes()),
+            upload_bytes: TextureUploadBytes::new(upload.bytes()),
         },
         TextureAction::UploadExisting {
             key,
@@ -421,7 +421,7 @@ fn recorded_texture_event(action: &TextureAction) -> RecordedTextureEvent {
             revision: upload.revision(),
             size: upload.size(),
             reason: *reason,
-            upload_bytes: TextureUploadBytes::new(upload.size().rgba8_bytes()),
+            upload_bytes: TextureUploadBytes::new(upload.bytes()),
         },
         TextureAction::SetSampler {
             key,

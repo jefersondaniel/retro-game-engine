@@ -67,10 +67,13 @@ pub enum RenderTexture {
         snapshot: ImageSnapshot,
         filter: TextureFilter,
     },
-    PaletteVariant {
-        snapshot: ImageSnapshot,
-        revision: u64,
-        filter: TextureFilter,
+    /// A palette variant: an 8-bit index texture drawn through one row of a
+    /// palette page (ADR 0030). Always sampled with nearest filtering, since
+    /// interpolated indices are meaningless.
+    Indexed {
+        indices: IndexTextureSnapshot,
+        palette: PalettePageTexture,
+        palette_row: u32,
     },
     GlyphAtlas {
         page: GlyphAtlasTexture,
@@ -80,6 +83,38 @@ pub enum RenderTexture {
         page: BitmapFontPageTexture,
         filter: TextureFilter,
     },
+}
+
+/// Width and height of a palette page texture: 256 palettes of 256 RGBA8
+/// colors.
+pub const PALETTE_PAGE_SIZE: u32 = 256;
+
+/// Pixels of an indexed image or index atlas page, one byte per texel, for
+/// upload as an index texture. `revision` changes when an atlas page gains
+/// an image; a texture of one image keeps revision 0.
+#[derive(Debug, Clone)]
+pub struct IndexTextureSnapshot {
+    pub id: u64,
+    pub revision: u64,
+    pub width: u32,
+    pub height: u32,
+    pub indices: Arc<[u8]>,
+}
+
+/// A `PALETTE_PAGE_SIZE` square RGBA8 texture whose rows are palettes.
+#[derive(Debug, Clone)]
+pub struct PalettePageTexture {
+    pub id: u64,
+    pub revision: u64,
+    pub pixels: Arc<[u8]>,
+}
+
+impl PalettePageTexture {
+    /// The texture coordinate of the center of `row`, which every vertex of
+    /// a draw with that row carries.
+    pub fn row_coordinate(row: u32) -> f32 {
+        (row as f32 + 0.5) / PALETTE_PAGE_SIZE as f32
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
