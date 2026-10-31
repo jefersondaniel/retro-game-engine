@@ -1,13 +1,13 @@
 +++
-title = "Run a game on Android"
+title = "Run on Android"
 weight = 5
 template = "page.html"
 +++
 
-An Android build is your game packaged as an app. The phone's activity loads
-your game library, and the engine's native host supplies the screen, touch,
-gamepad keys, and audio. Your game still implements `Game` and starts with
-`engine::run!(MyGame)`. Nothing in the game code changes.
+An Android build is your game packaged as an app you can install on a phone
+or tablet. The app loads your game as a library, and the engine provides the
+screen, touch, gamepad, and sound. Your game code does not change: the same
+`Game` and the same `engine::run!(MyGame)` line work on the phone.
 
 This walkthrough runs the repository's `bouncing-sprite` example on a phone,
 then explains how to package your own game. Run commands from the repository
@@ -32,7 +32,7 @@ debugging, connect it, and accept the prompt. `adb devices` should list it.
 ## Build, install, and start an APK
 
 ```sh
-CARGO_BUILD_JOBS=2 scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
+scripts/android/build_apk.sh -p bouncing-sprite --assets examples/assets --run
 ```
 
 The script builds the game library with the `native` feature, writes an app
@@ -66,12 +66,15 @@ native = ["engine/native"]
 Then name the crate and each asset directory your game loads from:
 
 ```sh
-scripts/android/build_apk.sh -p my-game --assets assets --app-id com.example.mygame --label "My Game" --run
+scripts/android/build_apk.sh -p my-game --assets my-game/assets --app-id com.example.mygame --label "My Game" --run
 ```
 
-Each `--assets` directory keeps its workspace-relative path inside the APK, so
-`ctx.assets.load_image("assets/player.png")` loads the same file on desktop and
-on the phone. `--orientation portrait` switches the default landscape
+`--assets` names each folder your game loads files from, as a path from the
+repository root. The app keeps the same path inside, so
+`ctx.assets.load_image("my-game/assets/player.png")` from the
+[Quick Start](/quick-start/) loads the same file on the desktop and on the
+phone. `--app-id` is the app's unique name on the phone, written like a
+reversed web address; `--label` is the name under its icon. `--orientation portrait` switches the default landscape
 orientation.
 
 ## Make it feel like a phone game
@@ -79,10 +82,15 @@ orientation.
 - **Touch:** the first finger is `ctx.input.pointer()`. Its primary button
   stays down until that finger lifts. Draw your own on-screen buttons if the
   game needs more than pointing.
-- **Back:** the Back key arrives as `SystemButton::Back` and does not close the
-  app by itself. Bind it with `ActionBinding::system("back", SystemButton::Back)`
-  and, on your title screen, push `HostEffect::RequestQuit` onto
-  `ctx.host_effects`.
+- **Back:** the phone's Back button arrives as the system Back button and
+  does not close the app by itself, so it can mean "back to the menu" in your
+  game. No binding is needed. To quit from the title screen:
+
+  ```rust
+  if ctx.input.system().back().pressed() {
+      ctx.host_effects.push(engine::HostEffect::RequestQuit);
+  }
+  ```
 - **Gamepads:** buttons and the D-pad drive player 1 through the usual
   controller mapping.
 - **Saving:** `ctx.storage` writes into the app's private data directory.

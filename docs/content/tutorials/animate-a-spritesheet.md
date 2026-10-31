@@ -1,148 +1,315 @@
 +++
-title = "Animate a spritesheet"
+title = "Animate it"
 weight = 2
 template = "page.html"
 +++
 
-An atlas gives named regions of one image to retained sprites. Animation is game state: a frame index and elapsed time choose which region a sprite displays. The engine does not require an animation component or a scene graph.
+The character from [Move a character](/tutorials/move-a-sprite/) slides
+along the ground with its legs still. In this tutorial it plays a walk
+animation while it moves, stands still when you let go, and turns to face the
+way it walks.
 
-This walkthrough builds on [moving a sprite](/tutorials/move-a-sprite/). It uses three 128 × 128 frames from the committed character sheet. The final game displays a character cycling through those regions.
+## The Plan
 
-## Describe the regions
+An animation is a few pictures shown one after the other. Game art usually
+keeps them in one image called a **spritesheet**: every pose of a character,
+side by side. Showing one pose means showing one rectangle of that image.
 
-Load the image, create its atlas handle, and select rectangles in image pixels. Each region remains tied to that atlas. Coordinates below belong to this particular sheet; replacing the image requires checking its layout.
+So the game:
+
+1. loads the spritesheet once and cuts it into the rectangles it needs: one
+   standing pose and two walking poses;
+2. every frame, picks which rectangle the sprite shows: the standing pose
+   when still, the walking poses in turn when moving;
+3. mirrors the sprite when walking left.
+
+The engine does not run animations for you; your game decides which picture
+to show and when. That keeps animation rules, such as "only animate while
+walking", in plain Rust you control.
+
+## Cut The Spritesheet Into Pictures
 
 <!-- BEGIN COMPILED: animation-create -->
 
 ```rust
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        let sheet = ctx.assets.load_image("examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png");
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
+
+        // One image holds every character picture; an atlas lets us cut it up.
+        let sheet = ctx.assets.load_image(
+            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
+        );
         let atlas = ctx.renderer.create_atlas(sheet)?;
-        let frames = [(774, 645), (129, 774), (258, 774)]
-            .into_iter()
-            .map(|(x, y)| {
-                ctx.renderer
-                    .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
-            })
-            .collect::<anyhow::Result<Vec<_>>>()?;
-        let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let sprite = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(frames[0]),
-            SpriteInit::new(layer).position(vec2(256.0, 116.0)),
+        // Each picture is a 128 x 128 rectangle of the sheet. The positions
+        // come from the XML file that ships next to it.
+        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+            ctx.renderer
+                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+        };
+        let idle = picture(645, 0)?; // character_beige_idle
+        let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
+
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        // The position is now the middle of the character's top edge (see the
+        // origin below), so the middle of the screen is simply SCREEN.x / 2.
+        let position = vec2(SCREEN.x / 2.0, GROUND_Y);
+        let character = ctx.renderer.create_sprite(
+            SpriteSource::AtlasRegion(idle),
+            SpriteInit::new(world)
+                .position(position)
+                // Flipping mirrors a sprite around its origin, which starts at
+                // the top-left corner. Moving the origin to the middle of the
+                // top edge makes the character flip in place.
+                .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)),
         )?;
         Ok(Self {
-            sprite,
-            frames,
-            index: 0,
-            elapsed: 0.0,
+            character,
+            position,
+            idle,
+            walk,
+            walk_frame: 0,
+            frame_timer: 0.0,
         })
     }
 ```
 <!-- END COMPILED: animation-create -->
 
-## Advance the retained sprite
+- **The spritesheet** is one PNG holding every pose of four characters. Open
+  `examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png`
+  to see it.
+- **`create_atlas`** marks that image as a sheet to cut up. An atlas can be
+  made while the image is still loading.
+- **`atlas_region`** names one rectangle of it: x, y, width, and height in
+  the image's pixels. The numbers come from the `.xml` file next to the PNG,
+  which the art's author ships with it:
+  `<SubTexture name="character_beige_walk_a" x="0" y="129" width="128" height="128"/>`.
+  Art tools such as TexturePacker and Aseprite write similar files. A game
+  with many animations reads that file instead of typing numbers;
+  [Your own file formats](/advanced/custom-asset-pipelines/) shows how.
+- **The sprite starts on the standing pose**:
+  `SpriteSource::AtlasRegion(idle)` instead of a whole image.
+- **The origin moves to the middle.** A sprite's origin is the point of the
+  picture that sits at its position, and the point it flips and rotates
+  around. It starts at the top-left corner, so a flipped sprite would mirror
+  around its left edge and jump a whole width to the left. Setting the origin
+  to the middle of the top edge, `vec2(CHARACTER_SIZE / 2.0, 0.0)`, makes it
+  flip in place. The position now means "the middle of the character's top
+  edge", which is why the start position is simply `SCREEN.x / 2.0` and the
+  clamp keeps half a character away from each edge.
 
-Keep the frame index and timer in the game. Once the accumulated time reaches 160 ms, select the next region and mutate the sprite's source. The capped frame delta deliberately slows animation after a long interruption rather than racing through missed frames.
+## Pick The Picture Each Frame
+
+The walking code is the same as in the first tutorial. What is new is
+choosing the picture:
 
 <!-- BEGIN COMPILED: animation-update -->
 
 ```rust
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        self.elapsed += ctx.dt.as_secs_f32().min(0.1);
-        if self.elapsed >= 0.16 {
-            self.elapsed -= 0.16;
-            self.index = (self.index + 1) % self.frames.len();
-            ctx.renderer.update_sprite(
-                self.sprite,
-                SpriteMutation::new().source(SpriteSource::AtlasRegion(self.frames[self.index])),
-            )?;
+        let p1 = ctx.input.players().p1();
+        let mut direction = 0.0;
+        if p1.left().is_down() {
+            direction -= 1.0;
         }
-        Ok(())
+        if p1.right().is_down() {
+            direction += 1.0;
+        }
+        let seconds = ctx.dt.as_secs_f32();
+        self.position.x += direction * WALK_SPEED * seconds;
+        self.position.x = self
+            .position
+            .x
+            .clamp(CHARACTER_SIZE / 2.0, SCREEN.x - CHARACTER_SIZE / 2.0);
+
+        // Pick the picture: standing still shows the idle picture; walking
+        // switches between the two walk pictures every FRAME_TIME seconds.
+        let picture = if direction == 0.0 {
+            self.frame_timer = 0.0;
+            self.idle
+        } else {
+            self.frame_timer += seconds;
+            if self.frame_timer >= FRAME_TIME {
+                self.frame_timer -= FRAME_TIME;
+                self.walk_frame = (self.walk_frame + 1) % self.walk.len();
+            }
+            self.walk[self.walk_frame]
+        };
+
+        let mut change = SpriteMutation::new()
+            .position(self.position)
+            .source(SpriteSource::AtlasRegion(picture));
+        // The art faces right; mirror it while walking left. When standing
+        // still, keep facing the way the character last walked.
+        if direction != 0.0 {
+            change = change.flip_h(direction < 0.0);
+        }
+        ctx.renderer.update_sprite(self.character, change)
     }
 ```
 <!-- END COMPILED: animation-update -->
 
-All frames reuse one underlying image. No image loading or new sprite creation occurs in the frame loop.
+- **`frame_timer`** adds up the time since the walk picture last changed.
+  Every `FRAME_TIME` (0.15 seconds) it switches to the other walk picture.
+  Counting real time with `ctx.dt`, rather than counting frames, keeps the
+  animation speed the same on any screen.
+- **Standing still** shows the idle picture and resets the timer, so the next
+  walk starts from its first picture.
+- **One `update_sprite` call** changes the position, the picture
+  (`.source`), and the facing (`.flip_h`) together.
+- **`flip_h(true)`** mirrors the picture left to right. The art faces right,
+  so the sprite is mirrored while walking left. When the character stops,
+  the code sends no flip change, so it keeps facing the way it last walked.
 
-## Run and experiment
+## Run It
 
-Run the exact game shown on this page from the repository root:
-
-```sh
+```bash
 cargo run -p learning-paths-snippet --features native --bin animate-a-spritesheet
 ```
 
-Edit `docs/snippets/learning-paths/src/animation.rs` and run the same command again. Try changing the frame interval to 0.3 seconds or reversing the frame order.
+The character stands still, then walks with moving legs while you hold an
+arrow key, facing the way it goes.
 
-## Troubleshooting and next references
+Things to try:
 
-If the character is missing, check the working directory and sheet path. Unexpected fragments usually mean the region rectangles do not match the sheet layout.
+- Change `FRAME_TIME` to `0.08` for a hurried walk.
+- Show `character_beige_jump` (x 774, y 0 in the XML) while the Up arrow is
+  held.
+- Use another character: the XML lists green, pink, purple, and yellow
+  versions of every pose.
 
-Read [Atlases and sprites](/concepts/atlases-sprites/) and [Sprite Animation](/examples/sprite-animation/) for a broader treatment. The [API reference](/reference/) lists the owner methods and types used here.
+## What You Learned
 
-## Complete checked game
+- A spritesheet is one image; an atlas region is one picture in it.
+- Animating means switching the sprite's picture over time, with your own
+  timer.
+- `flip_h` makes one set of pictures serve both directions; a centered
+  origin makes the sprite flip in place.
 
-This is the source compiled by that command. The small native launcher calls this same `Game` implementation; host packaging does not duplicate the game logic. See [host targets](/concepts/host-targets/) for current runtime availability.
+Next, [Score and sound](/tutorials/add-text-and-sound/) adds coins to
+collect. For more, see
+[Sprites and spritesheets](/concepts/atlases-sprites/).
+
+## The Complete Game
 
 <!-- BEGIN COMPILED: animation-game -->
 
 ```rust
 use engine::prelude::*;
 
-/// The spritesheet walkthrough's complete game.
+const SCREEN: Vec2 = Vec2::new(640.0, 360.0);
+const CHARACTER_SIZE: f32 = 128.0;
+const GROUND_Y: f32 = SCREEN.y - CHARACTER_SIZE - 40.0;
+const WALK_SPEED: f32 = 200.0;
+/// How long each walk frame stays on screen, in seconds.
+const FRAME_TIME: f32 = 0.15;
+
+const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
+];
+
 pub struct SpriteAnimationGame {
-    sprite: ItemId,
-    frames: Vec<AtlasRegion>,
-    index: usize,
-    elapsed: f32,
+    character: ItemId,
+    position: Vec2,
+    /// The standing picture, shown when the character is not walking.
+    idle: AtlasRegion,
+    /// The two walking pictures, shown one after the other.
+    walk: [AtlasRegion; 2],
+    /// Which walk picture is showing, and for how long it has been.
+    walk_frame: usize,
+    frame_timer: f32,
 }
 
 impl Game for SpriteAnimationGame {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Animate a spritesheet",
+            title: "Animate it",
             internal_resolution: uvec2(640, 360),
+            input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
             ..GameConfig::default()
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-        let sheet = ctx.assets.load_image("examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png");
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
+
+        // One image holds every character picture; an atlas lets us cut it up.
+        let sheet = ctx.assets.load_image(
+            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
+        );
         let atlas = ctx.renderer.create_atlas(sheet)?;
-        let frames = [(774, 645), (129, 774), (258, 774)]
-            .into_iter()
-            .map(|(x, y)| {
-                ctx.renderer
-                    .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
-            })
-            .collect::<anyhow::Result<Vec<_>>>()?;
-        let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let sprite = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(frames[0]),
-            SpriteInit::new(layer).position(vec2(256.0, 116.0)),
+        // Each picture is a 128 x 128 rectangle of the sheet. The positions
+        // come from the XML file that ships next to it.
+        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+            ctx.renderer
+                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+        };
+        let idle = picture(645, 0)?; // character_beige_idle
+        let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
+
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        // The position is now the middle of the character's top edge (see the
+        // origin below), so the middle of the screen is simply SCREEN.x / 2.
+        let position = vec2(SCREEN.x / 2.0, GROUND_Y);
+        let character = ctx.renderer.create_sprite(
+            SpriteSource::AtlasRegion(idle),
+            SpriteInit::new(world)
+                .position(position)
+                // Flipping mirrors a sprite around its origin, which starts at
+                // the top-left corner. Moving the origin to the middle of the
+                // top edge makes the character flip in place.
+                .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)),
         )?;
         Ok(Self {
-            sprite,
-            frames,
-            index: 0,
-            elapsed: 0.0,
+            character,
+            position,
+            idle,
+            walk,
+            walk_frame: 0,
+            frame_timer: 0.0,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        self.elapsed += ctx.dt.as_secs_f32().min(0.1);
-        if self.elapsed >= 0.16 {
-            self.elapsed -= 0.16;
-            self.index = (self.index + 1) % self.frames.len();
-            ctx.renderer.update_sprite(
-                self.sprite,
-                SpriteMutation::new().source(SpriteSource::AtlasRegion(self.frames[self.index])),
-            )?;
+        let p1 = ctx.input.players().p1();
+        let mut direction = 0.0;
+        if p1.left().is_down() {
+            direction -= 1.0;
         }
-        Ok(())
+        if p1.right().is_down() {
+            direction += 1.0;
+        }
+        let seconds = ctx.dt.as_secs_f32();
+        self.position.x += direction * WALK_SPEED * seconds;
+        self.position.x = self
+            .position
+            .x
+            .clamp(CHARACTER_SIZE / 2.0, SCREEN.x - CHARACTER_SIZE / 2.0);
+
+        // Pick the picture: standing still shows the idle picture; walking
+        // switches between the two walk pictures every FRAME_TIME seconds.
+        let picture = if direction == 0.0 {
+            self.frame_timer = 0.0;
+            self.idle
+        } else {
+            self.frame_timer += seconds;
+            if self.frame_timer >= FRAME_TIME {
+                self.frame_timer -= FRAME_TIME;
+                self.walk_frame = (self.walk_frame + 1) % self.walk.len();
+            }
+            self.walk[self.walk_frame]
+        };
+
+        let mut change = SpriteMutation::new()
+            .position(self.position)
+            .source(SpriteSource::AtlasRegion(picture));
+        // The art faces right; mirror it while walking left. When standing
+        // still, keep facing the way the character last walked.
+        if direction != 0.0 {
+            change = change.flip_h(direction < 0.0);
+        }
+        ctx.renderer.update_sprite(self.character, change)
     }
 }
 ```
 <!-- END COMPILED: animation-game -->
-
-Continue with [Add text and sound feedback](/tutorials/add-text-and-sound/).
