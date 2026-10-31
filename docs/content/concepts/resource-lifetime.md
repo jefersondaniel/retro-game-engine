@@ -1,92 +1,98 @@
 +++
-title = "Resource Lifetime And Stale Handles"
+title = "Freeing Resources"
 weight = 160
 +++
 
-## Handles Are Keys, Not Owners
+## Do You Need This?
 
-Asset handles such as `Image`, `Sound`, `Font`, `AtlasRegion`, and `Handle<T>`
-are small `Copy` keys into runtime-owned stores. Copying a handle does not clone
-the resource or extend an ownership count. Dropping a copy does nothing.
+Everything your game loads or puts on screen stays until you remove it. A
+small game can simply keep everything for its whole run: a few levels' worth
+of pictures and sounds fits easily in memory.
 
-Built-in resource handles, renderer item/layer IDs, audio group IDs, and
-playback handles carry private process-local owner identity. Equal local debug
-IDs from independently built runtimes therefore cannot alias. Custom hosts must
-construct `Assets`, `Renderer`, and `Audio` from one
-`engine_core::host::RuntimeBuilder`; ordinary game code receives those facades
-through `FrameContext`.
+Freeing things matters when:
 
-The subsystem owner controls lifetime explicitly:
+- **the game has many levels or areas**, and keeping all of their files would
+  use more and more memory;
+- **it runs on phones or handhelds**, which have far less memory than a PC;
+- **players play for hours**, loading new content as they go.
 
-| Resource | Release operation |
-|---|---|
-| Generic custom asset | `Assets::unload(handle)` |
-| Binary asset | `Assets::unload_binary(asset)` |
-| Image / indexed image | `Renderer::unload_image` / `unload_indexed_image` |
-| Palette variant | `Renderer::destroy_palette_variant` |
-| Atlas / region | `Renderer::destroy_atlas` / `destroy_atlas_region` |
-| Font | `Renderer::unload_font` |
-| Sound | `Audio::unload_sound` |
+The usual moment is a screen change: when the player leaves a level, free
+what only that level used. The [Change screens](/tutorials/release-a-scene/)
+tutorial does exactly that.
 
-This makes teardown deterministic and keeps backend cleanup in the subsystem
-that owns it.
+## What To Free, And How
 
-## Retained IDs
+There are two kinds of things to free: what is **on screen**, and what was
+**loaded**.
 
-Layers, sprites, meshes, text items, and audio groups are runtime objects with
-opaque IDs. Destroy them explicitly:
+| To free | Call | Also removes |
+|---|---|---|
+| One sprite, text, or mesh | `ctx.renderer.destroy_item(id)` | |
+| A whole layer | `ctx.renderer.destroy_layer(layer)` | Every item on it |
+| An image | `ctx.renderer.unload_image(image)` | Sprites, meshes, and atlas regions that show it |
+| An indexed image | `ctx.renderer.unload_indexed_image(image)` | Its palette variants and what shows them |
+| A spritesheet atlas | `ctx.renderer.destroy_atlas(atlas)` | Its regions and what shows them |
+| A font | `ctx.renderer.unload_font(font)` | Text using it |
+| A sound | `ctx.audio.unload_sound(sound)` | Every playback of it (they stop) |
+| A volume group | `ctx.audio.destroy_group(group)` | Stops its playbacks |
+| Raw bytes or your own format | `ctx.assets.unload_binary(file)`, `ctx.assets.unload(handle)` | |
 
-```rust
-ctx.renderer.destroy_item(self.player)?;
-ctx.renderer.destroy_layer(self.world_layer)?;
-ctx.audio.destroy_group(self.voice_group)?;
-```
-
-`PlaybackHandle` is an event/transport handle rather than a retained resource
-ID. `stop`, `pause`, `resume`, and `set_params` accept a playback that has
-already stopped or finished as a no-op. Those transport operations also treat a
-foreign playback handle as a no-op, so an equal local ID cannot affect another
-runtime's voice.
-
-## Idempotence, Cascades, And Stale Access
-
-Unload and destroy operations are idempotent: cleanup code may call them more
-than once. Operations that require a live entry return `StaleHandle` through
-`anyhow::Error` after release instead of panicking.
-
-Generation checks ensure an old key never resolves to an unrelated resource
-that later reused the same storage slot.
-
-Using a built-in resource handle or retained item/layer/group ID with the wrong
-runtime owner in a non-idempotent operation returns a context-wrapped,
-downcastable `StaleHandle` before mutation. Foreign unload/destroy calls and
-foreign playback transport remain no-ops and cannot affect the true owner.
-
-Cascades preserve the retained graph:
-
-- destroying a layer destroys its sprites, meshes, and text items;
-- unloading an image invalidates dependent atlases/regions and removes drawable
-  content that can no longer resolve;
-- unloading a font invalidates text that references it;
-- destroying an audio group stops its members;
-- unloading a sound removes backend state and stops queued/active playback for
-  that sound.
-
-## Handling A Stale Error
-
-Most game code should propagate the error with `?`. Tools or teardown code can
-downcast when the distinction matters:
+A level that loaded a spritesheet, a music track, and an effect, and put a
+world layer and a HUD layer on screen, frees itself like this:
 
 ```rust
-if let Err(error) = ctx.renderer.update_sprite(self.sprite, mutation) {
-    if error.downcast_ref::<engine::StaleHandle>().is_none() {
-        return Err(error);
-    }
+fn leave_level(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    // What is on screen: destroying the layers removes their items.
+    ctx.renderer.destroy_layer(self.world)?;
+    ctx.renderer.destroy_layer(self.hud)?;
+    // What was loaded.
+    ctx.renderer.destroy_atlas(self.atlas)?;
+    ctx.renderer.unload_image(self.sheet)?;
+    ctx.audio.unload_sound(self.music)?; // also stops the music
+    ctx.audio.unload_sound(self.hit_sound)?;
+    Ok(())
 }
 ```
 
-Avoid persisting raw debug IDs. Handles and IDs are opaque process-local keys,
-not save-file identities.
+Keep things every screen uses, such as the UI font or the menu sound, in
+your game struct and never free them; load them once in `new`.
 
-**Next:** [Layers and Transforms](/concepts/layers-transforms/) builds the
-retained scene graph whose lifetime you now understand.
+## Handles Are Labels, Not Owners
+
+A handle such as `Image`, `Sound`, or `ItemId` is a small label, and you can
+copy it freely. Copying does not copy the file, and dropping a copy does not
+free anything: only the calls above free things. So:
+
+- forgetting to free something keeps it in memory (a leak, but harmless in a
+  small game);
+- freeing something while a copy of its label is still in use makes that
+  copy point at nothing.
+
+Freeing something twice does nothing the second time, so cleanup code does
+not need to track what is already gone.
+
+## When A Label Points At Nothing
+
+Using a label whose thing was freed returns an error from the engine call:
+for example, updating a sprite that was removed when its layer was destroyed.
+That usually means the game kept an ID it should have dropped, and `?` will
+end the game with an error that says what kind of handle it was.
+
+If your game expects this sometimes, for example an enemy whose sprite may
+already be gone, check for that one error and carry on:
+
+```rust
+let result = ctx.renderer.update_sprite(enemy.sprite, SpriteMutation::new().position(enemy.position));
+if let Err(error) = result {
+    if error.downcast_ref::<engine::StaleHandle>().is_none() {
+        return Err(error); // a different problem: report it
+    }
+    enemy.alive = false; // its sprite is gone; stop updating it
+}
+```
+
+The cleaner fix is to remove the enemy from your own list at the moment you
+destroy its sprite.
+
+**Next:** [Background work](/concepts/background-work/) runs heavy
+calculations without slowing the game.

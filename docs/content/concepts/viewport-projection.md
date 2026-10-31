@@ -1,43 +1,51 @@
 +++
-title = "Viewport, Projection, And Pointer Mapping"
+title = "Screen Size And Scaling"
 weight = 130
 +++
 
-## Keep Four Spaces Separate
+## A Fixed-Size Game Screen
 
-The output model is easiest to understand with explicit vocabulary:
-
-- **logical space** is where game positions, sizes, clips, and font sizes live;
-- **presentation space** is the host window/canvas area;
-- **physical output** is the backing-store/device-pixel surface;
-- **projected content** is the physical rectangle where the logical scene fits.
-
-Game code normally works only in logical space. The host owns presentation size,
-device-pixel ratio, backing-store scale, and final projection.
-
-## Choose A Projection
-
-`GameConfig::internal_resolution` and `projection` establish the startup
-`ViewportConfig`.
-
-| Projection | Behavior |
-|---|---|
-| `Letterbox` | Preserve aspect ratio, center content, leave bars as needed |
-| `IntegerScale` | Use the largest whole-number scale; below 1x, fall back to fractional letterbox |
-| `Stretch` | Fill output with independent X/Y scale, allowing distortion |
+Your game draws on a virtual screen of a fixed size that you choose, for
+example 320 x 180 pixels. Every position, size, and font size in your game
+uses that screen's pixels. The engine then scales the whole picture to fit
+whatever it runs on: a small window, a 4K monitor, a phone held sideways.
+Your game never needs to know the real window size.
 
 ```rust
 fn config() -> GameConfig {
     GameConfig {
-        internal_resolution: uvec2(320, 180),
-        projection: Projection::IntegerScale,
+        internal_resolution: uvec2(320, 180), // the game screen; default 640 x 480
+        projection: Projection::IntegerScale, // how it fills the window
         ..GameConfig::default()
     }
 }
 ```
 
-Do not multiply game coordinates or font sizes by browser DPR. The wasm host
-uses DPR privately to improve output quality while preserving logical layout.
+## Choosing The Resolution
+
+Pick a size with the shape (aspect ratio) of the screens you target, small
+enough for your art:
+
+| Resolution | Shape | Scales evenly to | Good for |
+|---|---|---|---|
+| 320 x 180 | 16:9 | 1280 x 720 (4x), 1920 x 1080 (6x), 4K (12x) | Chunky pixel art |
+| 384 x 216 | 16:9 | 1920 x 1080 (5x), 4K (10x) | Pixel art with a bit more room |
+| 640 x 360 | 16:9 | 1280 x 720 (2x), 1920 x 1080 (3x), 4K (6x) | Detailed pixel art, larger sprites |
+| 320 x 240 | 4:3 | 640 x 480, 960 x 720 | A classic console look |
+
+On a screen of a different shape, such as a tall phone or an ultrawide
+monitor, the projection below decides what fills the rest.
+
+## Choosing How It Fills The Window
+
+| `Projection` | What you see | Pick it when |
+|---|---|---|
+| `Letterbox` (default) | The game as large as fits, keeping its shape; bars fill the rest | Most games |
+| `IntegerScale` | The game at a whole multiple (2x, 3x, …) of its size, centered; wider bars | Pixel art: every game pixel becomes the same number of screen pixels, so none look uneven |
+| `Stretch` | Fills the whole window, distorting the shape | Rarely; only when every pixel of window must be used |
+
+`IntegerScale` falls back to `Letterbox` when the window is smaller than the
+game screen. The bars show the clear color (`ctx.renderer.set_clear_color`).
 
 ## Choose A Render Resolution
 
@@ -71,38 +79,36 @@ current value, and `ctx.renderer.set_render_resolution(..)` switches from the
 next rendered frame. Libretro always draws at the logical size, whatever the
 setting, because the frontend does the enlarging.
 
-## Change Logical Size At Runtime
+## Changing The Game Screen While Running
+
+A settings menu can switch the game screen's size or projection, for
+example a "pixel perfect" option, or a zoom setting that shows more of the
+level:
 
 ```rust
-let next = ViewportConfig::letterbox(uvec2(640, 360));
-ctx.renderer.set_logical_viewport(next)?;
+// Show twice as much of the level, at the same art size.
+ctx.renderer.set_logical_viewport(ViewportConfig::letterbox(uvec2(640, 360)))?;
+
+// Or keep the size and switch to whole-number scaling.
+ctx.renderer.set_logical_viewport(ViewportConfig::integer_scale(uvec2(320, 180)))?;
 ```
 
-The setter rejects zero axes and sizes above
-`renderer.max_logical_viewport_size()`. On error, the previous viewport remains
-active. The concrete `InvalidLogicalViewport` error can be downcast from
-`anyhow::Error` when a settings UI needs to distinguish bad input.
+The new size applies to drawing at once; mouse and touch positions use it from
+the next frame. A size of zero, or one larger than
+`ctx.renderer.max_logical_viewport_size()`, is refused and the old size
+stays.
 
-Rendering/layout queries see the new viewport immediately. Input was sampled by
-the host before `frame`, so pointer coordinates use the new viewport on the next
-sampled frame. This one-frame boundary is intentional.
+Changing the game screen does not resize the window. A desktop game can ask
+for a window size with `engine::HostEffect::RequestOutputSize`, which other
+platforms ignore.
 
-`HostEffect::RequestOutputSize` asks a host to resize its output; it is separate
-from changing the renderer's logical size and may not be supported everywhere.
+## Mouse And Touch Positions
 
-## Pointer Mapping
+`ctx.input.pointer().position()` is already in game-screen pixels, whatever
+the window size or scaling: a click on a sprite at `(100, 50)` reads as
+`(100, 50)`. Over the bars, outside the game screen, it is `None`.
+[Input](/concepts/input/#system-pointer-and-text) has the details.
 
-Hosts project presentation coordinates through the same fit used for rendering.
-Inside content, `ctx.input.pointer().position()` returns logical coordinates.
-In bars or outside the surface:
-
-- `position()` is `None`;
-- `is_inside()` is false;
-- pointer delta is zero;
-- a bar-started press does not become a logical pointer action.
-
-This keeps game hit testing independent of window size, browser zoom, and DPR.
-
-**Next:** [Blending and Clipping](/concepts/blending-clipping/) uses logical and
-screen-space rectangles. [Logical Viewport](/examples/logical-viewport/) lets
-you toggle modes with `V` and observe next-frame pointer remapping.
+**Next:** [Blending, clipping, color effects](/concepts/blending-clipping/)
+adds glows, shadows, and flashes. The [Logical Viewport example](/examples/logical-viewport/)
+switches projections live with `V`.
