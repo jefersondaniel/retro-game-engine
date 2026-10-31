@@ -2,7 +2,7 @@
 title = "TtfFontData"
 +++
 
-`TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route.
+`TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route. A `.ttc` collection packs several faces (say, regular and bold) in one file: `from_bytes` and `load_ttf` use the first, and `TtfFontData::from_collection(bytes, index)` picks another.
 
 Creating a Font from the data does not pre-rasterize every possible glyph. The renderer manages glyph work as text is used. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
 

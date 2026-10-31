@@ -93,6 +93,32 @@ if !ctx.renderer.has_pending_work() {
 }
 ```
 
+## Texture Size And Memory
+
+Two queries help a game that builds or splits its own images, such as a
+sprite packer:
+
+- `ctx.renderer.max_texture_size()` is the largest image side, in pixels, the
+  device's GPU accepts; older phones accept less than desktops.
+  Larger images still draw; the engine cuts them into tiles. Packing your own
+  atlases no larger than this avoids the tiling.
+- `ctx.render_stats.resident_texture_bytes` is how much GPU memory textures
+  use after the last frame. Hosts keep it under a budget (64 MiB by default)
+  by dropping the textures drawn least recently, which upload again when next
+  drawn.
+
+```rust
+let atlas_side = ctx.renderer.max_texture_size().min(4096);
+engine::log::debug!(
+    "textures: {} KiB on the GPU",
+    ctx.render_stats.resident_texture_bytes / 1024
+);
+```
+
+Watching the resident bytes while a scene plays shows whether its textures
+fit the budget. When they don't, textures keep being dropped and uploaded
+again, which shows up as `texture_uploads` every frame.
+
 ## Current Limits
 
 The current dynamic path uploads the planned frame geometry span rather than a

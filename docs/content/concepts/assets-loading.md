@@ -252,7 +252,9 @@ prompt for that second press:
 
 ```rust
 // The player selected "Add levels" in your menu:
-ctx.host_effects.push(HostEffect::ImportUserContent(UserContentImport::Folder));
+ctx.host_effects.push(engine::HostEffect::ImportUserContent(
+    engine::UserContentImport::Folder,
+));
 self.prompt = Some("Press any key to choose your levels folder");
 
 // Every frame: new files arrived, so look again.

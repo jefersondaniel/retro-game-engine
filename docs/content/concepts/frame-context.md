@@ -110,6 +110,9 @@ diagnostics and smoke tests, not gameplay decisions.
 
 ## Requesting Host Actions
 
+Some things belong to the host rather than the game: the window, the browser
+page, the app. The game asks for them by pushing a `HostEffect` onto
+`ctx.host_effects`; the host carries the request out after the frame.
 `HostEffect` is exported as `engine::HostEffect` rather than by the prelude:
 
 ```rust
@@ -118,14 +121,70 @@ ctx.host_effects.push(engine::HostEffect::SetWindowTitle(
 ));
 ```
 
-Available requests are quit, output-size change, window-title change, error
-reporting, and graphics reset. They express intent; a host may apply them
-differently or be unable to honor them. In particular, an output-size request is
-not a replacement for changing the renderer's logical viewport.
+| Request | What it does |
+|---|---|
+| `RequestQuit` | Close the game (a browser page stops its loop) |
+| `SetWindowTitle(text)` | The window or tab title |
+| `SetFullscreen(on)` | Enter or leave fullscreen |
+| `SetCursorVisible(visible)` | Show or hide the mouse cursor over the game |
+| `ImportUserContent(kind)` | Let a browser player add files to `user://` (see [Player Content](/concepts/assets-loading/#player-content-user)) |
+| `RequestOutputSize { width, height }` | Resize the window; not the same as changing the logical viewport |
+| `ReportError(text)` | Show an error to the player where the host can (libretro puts it on screen) |
+| `RequestGraphicsReset` | Rebuild GPU resources |
+
+Requests express intent, and each host does what it can. A fullscreen
+toggle and a hidden cursor for a mouse-free game, for example:
+
+```rust
+if ctx.input.keyboard().key(KeyboardKey::F11).pressed() {
+    self.fullscreen = !self.fullscreen;
+    ctx.host_effects.push(engine::HostEffect::SetFullscreen(self.fullscreen));
+}
+ctx.host_effects.push(engine::HostEffect::SetCursorVisible(false));
+```
+
+Desktop switches to borderless fullscreen on the current monitor. A browser
+only allows fullscreen during a click or key press, so the page enters on the
+player's next one; the player can also leave with Escape without telling the
+game. Android and iOS are always fullscreen, and libretro leaves the window to
+the frontend. Only desktop and browsers have a cursor to hide.
 
 Emit host requests from `frame` or `on_graphics_reset`. Requests made during
 `new` are not supported. Set initial options through `Game::config()` and return
 an error from `new` if startup cannot proceed.
+
+## Logging
+
+Diagnostics such as "this level pack has no music, playing silence" go
+through `engine::log`, the standard Rust [`log`](https://docs.rs/log) crate
+re-exported by the engine. Don't use `println!` or `eprintln!`: in a browser
+or on Android their output is lost.
+
+```rust
+engine::log::info!("loaded {} level packs", self.packs.len());
+engine::log::warn!("{name}: missing music, playing silence");
+engine::log::error!("save file is damaged: {error:#}");
+```
+
+Each host sends log lines where its developers look:
+
+| Host | Log output |
+|---|---|
+| Desktop and iOS | stderr (the terminal, or the Xcode console) |
+| Android | logcat, at the matching priority |
+| Browser | The developer console |
+| Libretro | The frontend's log (RetroArch's log window or file), never its on-screen messages |
+
+Messages at `Info` and above are shown by default. Show more while
+debugging, or less in a release:
+
+```rust
+engine::log::set_max_level(engine::log::LevelFilter::Debug);
+```
+
+Libraries your game uses that log through the `log` crate end up in the same
+place. To show an error to the player rather than the developer, use
+`HostEffect::ReportError` instead.
 
 **Next:** [Host Targets](/concepts/host-targets/) explains which runtime owns
 these services on each platform. [Input](/concepts/input/) then shows how the
