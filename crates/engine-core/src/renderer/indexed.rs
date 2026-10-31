@@ -88,6 +88,25 @@ impl IndexedImageData {
         &self.indices
     }
 
+    /// A copy no wider or taller than `max_side`, keeping the aspect ratio.
+    ///
+    /// Palette indices cannot be averaged, so each new pixel copies the
+    /// original pixel at its center (like `ShrinkFilter::Nearest`). An image
+    /// that already fits is returned unchanged. The engine never shrinks
+    /// images by itself.
+    pub fn shrunk_to_fit(&self, max_side: u32) -> Result<Self> {
+        if max_side == 0 {
+            anyhow::bail!("cannot shrink an image to fit a maximum side of 0");
+        }
+        let size = (self.width, self.height);
+        let target = crate::image::shrink::fitted_size(size.0, size.1, max_side);
+        if target == size {
+            return Ok(self.clone());
+        }
+        let indices = crate::image::shrink::nearest(&self.indices, 1, size, target);
+        Self::new(target.0, target.1, indices)
+    }
+
     pub(crate) fn into_parts(self) -> (u32, u32, Vec<u8>) {
         (self.width, self.height, self.indices)
     }

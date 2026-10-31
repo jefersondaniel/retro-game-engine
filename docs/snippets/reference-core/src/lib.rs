@@ -111,6 +111,24 @@ pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
 }
 // ANCHOR_END: reference-image-data
 
+// ANCHOR: reference-shrink-filter
+/// Turn loaded pixels into an image a mesh can draw on this device.
+/// Returns `None` while the file is still loading.
+pub fn mesh_image(
+    ctx: &mut FrameContext<'_>,
+    pixels: Handle<ImageData>,
+) -> anyhow::Result<Option<Image>> {
+    let data = match ctx.assets.readiness(pixels)? {
+        AssetReadiness::Loading => return Ok(None),
+        AssetReadiness::Failed(error) => anyhow::bail!("background failed to load: {error}"),
+        AssetReadiness::Ready(data) => data,
+    };
+    let max_side = ctx.renderer.max_texture_size();
+    let fitted = data.shrunk_to_fit(max_side, ShrinkFilter::Average)?;
+    Ok(Some(ctx.renderer.create_image(fitted)?))
+}
+// ANCHOR_END: reference-shrink-filter
+
 // ANCHOR: reference-assets
 pub fn inspect_pixels(ctx: &mut FrameContext<'_>, pixels: Handle<ImageData>) -> anyhow::Result<()> {
     match ctx.assets.readiness(pixels)? {

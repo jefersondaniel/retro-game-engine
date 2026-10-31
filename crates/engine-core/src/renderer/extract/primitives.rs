@@ -7,7 +7,9 @@
 //! geometry and carry its transform, so warmed extraction allocates nothing
 //! for meshes either; hosts expand vertices while filling vertex buffers.
 //! Items skipped because their image or font is still loading are noted for
-//! `Renderer::has_pending_work`.
+//! `Renderer::has_pending_work`. A mesh whose image is larger than the
+//! maximum texture size is skipped too (it cannot be tiled like a sprite) and
+//! logs one warning, so the missing mesh is not a silent mystery.
 
 use glam::vec2;
 
@@ -147,6 +149,8 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 prepare_standalone_mesh_source(renderer, item);
                 if let Some(mesh) = extract_mesh(renderer, item) {
                     primitives.push(RenderPrimitive::Mesh(mesh));
+                } else if let Some(size) = oversized_mesh_source(renderer, item) {
+                    warn_oversized_mesh(renderer, item, size);
                 } else if renderer
                     .meshes
                     .get(&item)
@@ -371,9 +375,7 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     let state = state::mesh_state(renderer, mesh, layer)?;
     let (texture, uv_rect) = mesh_source_texture(renderer, mesh)?;
     // Mesh UVs may cross tile edges, so meshes cannot draw tiled sources.
-    if tile_source(&texture)
-        .is_some_and(|source| renderer.tiles.needs_tiles(source.width, source.height))
-    {
+    if oversized_source(renderer, &texture).is_some() {
         return None;
     }
     Some(RenderMesh {
@@ -387,6 +389,47 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
         color_transform: mesh.color_transform,
         state,
     })
+}
+
+/// The size of a ready mesh source too large for one texture, if it is.
+fn oversized_mesh_source(renderer: &Renderer, item: ItemId) -> Option<glam::UVec2> {
+    let mesh = renderer.meshes.get(&item)?;
+    let (texture, _) = mesh_source_texture(renderer, mesh)?;
+    oversized_source(renderer, &texture)
+}
+
+fn oversized_source(renderer: &Renderer, texture: &RenderTexture) -> Option<glam::UVec2> {
+    tile_source(texture)
+        .filter(|source| renderer.tiles.needs_tiles(source.width, source.height))
+        .map(|source| glam::uvec2(source.width, source.height))
+}
+
+#[cfg(test)]
+impl Renderer {
+    pub(crate) fn mesh_warned_oversized(&self, item: ItemId) -> bool {
+        self.meshes
+            .get(&item)
+            .is_some_and(|mesh| mesh.warned_oversized)
+    }
+}
+
+/// Log, once per mesh and source, why the mesh draws nothing.
+fn warn_oversized_mesh(renderer: &mut Renderer, item: ItemId, size: glam::UVec2) {
+    let max = renderer.max_texture_size();
+    let Some(mesh) = renderer.meshes.get_mut(&item) else {
+        return;
+    };
+    if mesh.warned_oversized {
+        return;
+    }
+    mesh.warned_oversized = true;
+    log::warn!(
+        "mesh {} draws nothing: its image is {}x{}, larger than this GPU's maximum texture \
+         size of {max}; shrink the image to fit (ImageData::shrunk_to_fit) or split the mesh",
+        item.raw(),
+        size.x,
+        size.y,
+    );
 }
 
 fn render_source(

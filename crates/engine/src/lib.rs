@@ -93,11 +93,12 @@ pub mod prelude {
         MeshMutation, MeshSource, MeshVertex, Outbox, Palette, PaletteTextModulation,
         PaletteVariant, PcmStreamConfig, PlayParams, PlaybackHandle, PlaybackStatus, PlayerButton,
         PlayerId, PointerButton, PortableControl, Projection, RenderResolution,
-        RendererBackendCaps, ResourceStatus, Sound, SoundPayload, SpriteInit, SpriteMutation,
-        SpriteSource, Storage, StorageBackend, StorageError, StorageId, StorageStatus,
-        StreamPayload, SystemButton, TextAlign, TextInit, TextMutation, TextOptions, TextSnap,
-        TextureFilter, TextureWrap, Transform2D, TtfFontData, UVec2, Vec2, ViewportConfig, Worker,
-        WorkerError, WorkerHandle, WorkerRegistry, WorkerStatus, Workers, MAX_ACTIONS,
-        MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+        RendererBackendCaps, ResourceStatus, ShrinkFilter, Sound, SoundPayload, SpriteInit,
+        SpriteMutation, SpriteSource, Storage, StorageBackend, StorageError, StorageId,
+        StorageStatus, StreamPayload, SystemButton, TextAlign, TextInit, TextMutation, TextOptions,
+        TextSnap, TextureFilter, TextureWrap, Transform2D, TtfFontData, UVec2, Vec2,
+        ViewportConfig, Worker, WorkerError, WorkerHandle, WorkerRegistry, WorkerStatus, Workers,
+        MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS,
+        MAX_PLAYERS,
     };
 }

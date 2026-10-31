@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `ImageData` holds portable RGBA8 pixels before or independently of renderer installation. It is useful for procedural images, custom loaders and inspecting decoded content without requesting a GPU resource.
 
-The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. Any size installs: sprites draw an image larger than the GPU's maximum texture size as tiles, while meshes draw nothing from it. Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
+The checked constructor requires nonzero dimensions and exactly width × height × 4 bytes. Any size installs: sprites draw an image larger than the GPU's maximum texture size as tiles, while meshes draw nothing from it. `shrunk_to_fit` makes a smaller copy when a mesh needs one ([ShrinkFilter](/reference/shrink-filter/) shows how). Generic Assets loading returns this pure data; create_image converts it into an owner-managed drawable resource.
 
 ## Use it
 
@@ -35,7 +35,7 @@ pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
 enum ImageData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L68)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -49,7 +49,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::ImageData::Rgba8::field::width](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth) | <code>width: u32</code> | Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent. |
 | [engine::ImageData::dimensions](#api-engine-3a-3aImageData-3a-3adimensions) | <code>fn dimensions(&amp;self) -&gt; (u32, u32)</code> | Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size. |
 | [engine::ImageData::pixels](#api-engine-3a-3aImageData-3a-3apixels) | <code>fn pixels(&amp;self) -&gt; &amp;[u8]</code> | Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image. |
-| [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles. |
+| [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles, but meshes draw nothing from them. |
+| [engine::ImageData::shrunk_to_fit](#api-engine-3a-3aImageData-3a-3ashrunk-5fto-5ffit) | <code>fn shrunk_to_fit(&amp;self, max_side: u32, filter: engine::ShrinkFilter) -&gt; engine::Result&lt;Self&gt;</code> | A copy no wider or taller than `max_side`, keeping the aspect ratio. |
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8"></a>
 
@@ -61,7 +62,7 @@ Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]> }
 
 Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L69)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aheight"></a>
 
@@ -73,7 +74,7 @@ height: u32
 
 Source-pixel height; a zero dimension is rejected by validated construction or installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L71)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3apixels"></a>
 
@@ -85,7 +86,7 @@ pixels: alloc::sync::Arc<[u8]>
 
 Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L72)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth"></a>
 
@@ -97,7 +98,7 @@ width: u32
 
 Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L64)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L70)
 
 <a id="api-engine-3a-3aImageData-3a-3adimensions"></a>
 
@@ -115,7 +116,7 @@ impl engine::ImageData
 
 Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L91)
 
 <a id="api-engine-3a-3aImageData-3a-3apixels"></a>
 
@@ -133,7 +134,7 @@ impl engine::ImageData
 
 Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L97)
 
 <a id="api-engine-3a-3aImageData-3a-3argba8"></a>
 
@@ -149,9 +150,33 @@ Implementation bounds:
 impl engine::ImageData
 ```
 
-Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles.
+Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles, but meshes draw nothing from them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L71)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L77)
+
+<a id="api-engine-3a-3aImageData-3a-3ashrunk-5fto-5ffit"></a>
+
+#### `engine::ImageData::shrunk_to_fit`
+
+```rust
+fn shrunk_to_fit(&self, max_side: u32, filter: engine::ShrinkFilter) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ImageData
+```
+
+A copy no wider or taller than `max_side`, keeping the aspect ratio.
+
+An image that already fits is returned as is, without copying pixels.
+The engine never shrinks images by itself; call this when an image
+must fit a size, such as `ctx.renderer.max_texture_size()` for an
+image a mesh draws, then pass the result to `create_image`. Shrinking
+a large image takes a moment; do it on a loading screen.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L116)
 
 ### Trait implementation inventory
 

@@ -62,6 +62,18 @@ these come next.
   - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
 
+### Meshes Over Tiled Images
+
+- Status: Open
+- Source: [ADR 0041](adr/0041-explicit-image-shrinking.md), `crates/engine-core/src/renderer/extract/primitives.rs`
+- Deferred because: A mesh over an image larger than the maximum texture size now warns once and games shrink or split the image themselves; drawing it exactly needs triangle clipping, which no game has asked for yet.
+- Revisit when: A game needs full-detail mesh pictures larger than 4096 pixels on devices with that limit, and shipping smaller or split pictures is not enough.
+- Notes:
+  - Clip each triangle against the tile grid in texture space (Sutherland-Hodgman), re-triangulate each piece, and remap its UVs to the tile it falls in; draw one sub-mesh per tile from the tiles `TileCache` already builds for sprites.
+  - The clip depends only on geometry, UV rectangle, and tile size, so cache it like tiles; moving the mesh costs nothing. Nearest sampling plus identically computed shared clip vertices keeps the result seam-free, as with sprite tiles.
+  - `TextureWrap::Repeat` also needs cuts at every whole-image period, so pieces grow with repeat count; cap them and keep the warning beyond the cap.
+  - Godot never drew meshes over oversized textures: 3.x `LargeTexture::get_rid()` returned an empty RID, and 4.x removed the class.
+
 ### Geometry Upload Budgeting
 
 - Status: Open

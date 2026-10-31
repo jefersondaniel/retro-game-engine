@@ -48,7 +48,7 @@ pub use generic_assets::{
     Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
 };
 pub use glam::{uvec2, vec2, UVec2, Vec2};
-pub use image::{Image, ImageData, ImageSnapshot};
+pub use image::{Image, ImageData, ImageSnapshot, ShrinkFilter};
 pub use input::{
     ActionBinding, ActionInputSnapshot, ButtonState, ControlEvent, ControlEventKind,
     ControllerAxis, ControllerButton, ControllerSet, ControllerSlot, ControllerSnapshot,

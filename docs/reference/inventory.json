@@ -9134,7 +9134,7 @@
       "kind": "struct",
       "signature": "struct Image",
       "docs": "",
-      "source": "crates/engine-core/src/image.rs#L15",
+      "source": "crates/engine-core/src/image.rs#L21",
       "dependency": false,
       "members": [
         {
@@ -9144,7 +9144,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L25",
+          "source": "crates/engine-core/src/image.rs#L31",
           "links": {}
         },
         {
@@ -9154,7 +9154,7 @@
           "kind": "function",
           "signature": "fn id(&self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L21",
+          "source": "crates/engine-core/src/image.rs#L27",
           "links": {}
         },
         {
@@ -9164,7 +9164,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L35",
+          "source": "crates/engine-core/src/image.rs#L41",
           "links": {}
         }
       ],
@@ -9237,7 +9237,7 @@
       "kind": "enum",
       "signature": "enum ImageData",
       "docs": "",
-      "source": "crates/engine-core/src/image.rs#L62",
+      "source": "crates/engine-core/src/image.rs#L68",
       "dependency": false,
       "members": [
         {
@@ -9247,7 +9247,7 @@
           "kind": "variant",
           "signature": "Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]> }",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L63",
+          "source": "crates/engine-core/src/image.rs#L69",
           "links": {}
         },
         {
@@ -9257,7 +9257,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L65",
+          "source": "crates/engine-core/src/image.rs#L71",
           "links": {}
         },
         {
@@ -9267,7 +9267,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L66",
+          "source": "crates/engine-core/src/image.rs#L72",
           "links": {}
         },
         {
@@ -9277,7 +9277,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L64",
+          "source": "crates/engine-core/src/image.rs#L70",
           "links": {}
         },
         {
@@ -9287,7 +9287,7 @@
           "kind": "function",
           "signature": "fn dimensions(&self) -> (u32, u32)",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L85",
+          "source": "crates/engine-core/src/image.rs#L91",
           "links": {}
         },
         {
@@ -9297,7 +9297,7 @@
           "kind": "function",
           "signature": "fn pixels(&self) -> &[u8]",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L91",
+          "source": "crates/engine-core/src/image.rs#L97",
           "links": {}
         },
         {
@@ -9307,7 +9307,17 @@
           "kind": "function",
           "signature": "fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec<u8>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L71",
+          "source": "crates/engine-core/src/image.rs#L77",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::ImageData",
+          "symbol": "engine::ImageData::shrunk_to_fit",
+          "kind": "function",
+          "signature": "fn shrunk_to_fit(&self, max_side: u32, filter: engine::ShrinkFilter) -> engine::Result<Self>",
+          "docs": "A copy no wider or taller than `max_side`, keeping the aspect ratio.\n\nAn image that already fits is returned as is, without copying pixels.\nThe engine never shrinks images by itself; call this when an image\nmust fit a size, such as `ctx.renderer.max_texture_size()` for an\nimage a mesh draws, then pass the result to `create_image`. Shrinking\na large image takes a moment; do it on a loading screen.",
+          "source": "crates/engine-core/src/image.rs#L116",
           "links": {}
         }
       ],
@@ -9433,7 +9443,7 @@
       "kind": "struct",
       "signature": "struct ImageSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/image.rs#L54",
+      "source": "crates/engine-core/src/image.rs#L60",
       "dependency": false,
       "members": [
         {
@@ -9443,7 +9453,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L57",
+          "source": "crates/engine-core/src/image.rs#L63",
           "links": {}
         },
         {
@@ -9453,7 +9463,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L55",
+          "source": "crates/engine-core/src/image.rs#L61",
           "links": {}
         },
         {
@@ -9463,7 +9473,7 @@
           "kind": "field",
           "signature": "pixels: alloc::sync::Arc<[u8]>",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L58",
+          "source": "crates/engine-core/src/image.rs#L64",
           "links": {}
         },
         {
@@ -9473,7 +9483,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/image.rs#L56",
+          "source": "crates/engine-core/src/image.rs#L62",
           "links": {}
         }
       ],
@@ -9770,6 +9780,16 @@
           "signature": "fn new(width: u32, height: u32, indices: alloc::vec::Vec<u8>) -> engine::Result<Self>",
           "docs": "",
           "source": "crates/engine-core/src/renderer/indexed.rs#L61",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::IndexedImageData",
+          "symbol": "engine::IndexedImageData::shrunk_to_fit",
+          "kind": "function",
+          "signature": "fn shrunk_to_fit(&self, max_side: u32) -> engine::Result<Self>",
+          "docs": "A copy no wider or taller than `max_side`, keeping the aspect ratio.\n\nPalette indices cannot be averaged, so each new pixel copies the\noriginal pixel at its center (like `ShrinkFilter::Nearest`). An image\nthat already fits is returned unchanged. The engine never shrinks\nimages by itself.",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L97",
           "links": {}
         },
         {
@@ -14084,7 +14104,7 @@
       "kind": "enum",
       "signature": "enum MaskPolicy",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L158",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L177",
       "dependency": false,
       "members": [
         {
@@ -14094,7 +14114,7 @@
           "kind": "variant",
           "signature": "Index0Transparent",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L160",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L179",
           "links": {}
         },
         {
@@ -14104,7 +14124,7 @@
           "kind": "variant",
           "signature": "Opaque",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L159",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L178",
           "links": {}
         }
       ],
@@ -15381,7 +15401,7 @@
       "kind": "struct",
       "signature": "struct Palette",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L97",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L116",
       "dependency": false,
       "members": [
         {
@@ -15391,7 +15411,7 @@
           "kind": "function",
           "signature": "fn colors(&self) -> &[engine::Color]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L136",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L155",
           "links": {}
         },
         {
@@ -15401,7 +15421,7 @@
           "kind": "function",
           "signature": "fn from_colors(colors: impl core::convert::Into<alloc::vec::Vec<engine::Color>>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L103",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L122",
           "links": {}
         },
         {
@@ -15411,7 +15431,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L142",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L161",
           "links": {}
         },
         {
@@ -15421,7 +15441,7 @@
           "kind": "trait_function",
           "signature": "fn hash<H: core::hash::Hasher>(&self, state: &mut H)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L152",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L171",
           "links": {}
         },
         {
@@ -15431,7 +15451,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L132",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L151",
           "links": {}
         },
         {
@@ -15441,7 +15461,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L128",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L147",
           "links": {}
         }
       ],
@@ -15689,7 +15709,7 @@
       "kind": "struct",
       "signature": "struct PaletteVariant",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L164",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L183",
       "dependency": false,
       "members": [
         {
@@ -15699,7 +15719,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L169",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L188",
           "links": {}
         },
         {
@@ -15709,7 +15729,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L179",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L198",
           "links": {}
         }
       ],
@@ -19680,7 +19700,7 @@
           "kind": "function",
           "signature": "fn create_text(&mut self, init: engine::TextInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L493",
+          "source": "crates/engine-core/src/renderer.rs#L494",
           "links": {}
         },
         {
@@ -19720,7 +19740,7 @@
           "kind": "function",
           "signature": "fn destroy_item(&mut self, item: engine::ItemId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L595",
+          "source": "crates/engine-core/src/renderer.rs#L596",
           "links": {}
         },
         {
@@ -19862,7 +19882,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L608",
+          "source": "crates/engine-core/src/renderer.rs#L609",
           "links": {}
         },
         {
@@ -19884,7 +19904,7 @@
           "kind": "function",
           "signature": "fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L612",
+          "source": "crates/engine-core/src/renderer.rs#L613",
           "links": {}
         },
         {
@@ -19904,7 +19924,7 @@
           "kind": "function",
           "signature": "fn render(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L616",
+          "source": "crates/engine-core/src/renderer.rs#L617",
           "links": {}
         },
         {
@@ -19914,7 +19934,7 @@
           "kind": "function",
           "signature": "fn render_primitives(&mut self) -> alloc::vec::Vec<engine::RenderPrimitive>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L638",
+          "source": "crates/engine-core/src/renderer.rs#L639",
           "links": {}
         },
         {
@@ -19924,7 +19944,7 @@
           "kind": "function",
           "signature": "fn render_primitives_into(&mut self, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L652",
+          "source": "crates/engine-core/src/renderer.rs#L653",
           "links": {}
         },
         {
@@ -19934,7 +19954,7 @@
           "kind": "function",
           "signature": "fn render_quads(&mut self) -> alloc::vec::Vec<engine::RenderQuad>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L626",
+          "source": "crates/engine-core/src/renderer.rs#L627",
           "links": {}
         },
         {
@@ -19944,7 +19964,7 @@
           "kind": "function",
           "signature": "fn render_quads_into(&mut self, quads: &mut alloc::vec::Vec<engine::RenderQuad>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L633",
+          "source": "crates/engine-core/src/renderer.rs#L634",
           "links": {}
         },
         {
@@ -19964,7 +19984,7 @@
           "kind": "function",
           "signature": "fn render_sprites(&self) -> alloc::vec::Vec<engine::RenderSprite>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L621",
+          "source": "crates/engine-core/src/renderer.rs#L622",
           "links": {}
         },
         {
@@ -20094,7 +20114,7 @@
           "kind": "function",
           "signature": "fn update_text(&mut self, item: engine::ItemId, mutation: engine::TextMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L527",
+          "source": "crates/engine-core/src/renderer.rs#L528",
           "links": {}
         },
         {
@@ -20157,7 +20177,7 @@
       "kind": "struct",
       "signature": "struct RendererBackendCaps",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L813",
+      "source": "crates/engine-core/src/renderer.rs#L814",
       "dependency": false,
       "members": [
         {
@@ -20167,7 +20187,7 @@
           "kind": "field",
           "signature": "max_logical_viewport_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L815",
+          "source": "crates/engine-core/src/renderer.rs#L816",
           "links": {}
         },
         {
@@ -20177,7 +20197,7 @@
           "kind": "field",
           "signature": "max_texture_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L814",
+          "source": "crates/engine-core/src/renderer.rs#L815",
           "links": {}
         },
         {
@@ -20187,7 +20207,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L819",
+          "source": "crates/engine-core/src/renderer.rs#L820",
           "links": {}
         }
       ],
@@ -20260,7 +20280,7 @@
       "kind": "struct",
       "signature": "struct RendererConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L796",
+      "source": "crates/engine-core/src/renderer.rs#L797",
       "dependency": false,
       "members": [
         {
@@ -20270,7 +20290,7 @@
           "kind": "field",
           "signature": "backend_caps: engine::RendererBackendCaps",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L799",
+          "source": "crates/engine-core/src/renderer.rs#L800",
           "links": {}
         },
         {
@@ -20280,7 +20300,7 @@
           "kind": "field",
           "signature": "clear_color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L798",
+          "source": "crates/engine-core/src/renderer.rs#L799",
           "links": {}
         },
         {
@@ -20290,7 +20310,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L797",
+          "source": "crates/engine-core/src/renderer.rs#L798",
           "links": {}
         },
         {
@@ -20300,7 +20320,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L803",
+          "source": "crates/engine-core/src/renderer.rs#L804",
           "links": {}
         }
       ],
@@ -20917,6 +20937,97 @@
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
       },
       "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::ShrinkFilter": {
+      "hidden": false,
+      "symbol": "engine::ShrinkFilter",
+      "kind": "enum",
+      "signature": "enum ShrinkFilter",
+      "docs": "How `ImageData::shrunk_to_fit` turns several pixels into one.",
+      "source": "crates/engine-core/src/image.rs#L135",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ShrinkFilter::Average",
+          "kind": "variant",
+          "signature": "Average",
+          "docs": "Each new pixel is the average of the pixels it covers. Smooth, and\nbest for painted or photographic pictures.",
+          "source": "crates/engine-core/src/image.rs#L138",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ShrinkFilter::Nearest",
+          "kind": "variant",
+          "signature": "Nearest",
+          "docs": "Each new pixel copies the original pixel at its center. Keeps hard\npixel-art edges and exact colors, but drops whole rows and columns.",
+          "source": "crates/engine-core/src/image.rs#L141",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::ShrinkFilter",
+        "impl core::cmp::Eq for engine::ShrinkFilter",
+        "impl core::cmp::PartialEq for engine::ShrinkFilter",
+        "impl core::fmt::Debug for engine::ShrinkFilter",
+        "impl core::marker::Copy for engine::ShrinkFilter",
+        "impl core::marker::Send for engine::ShrinkFilter",
+        "impl core::marker::Sync for engine::ShrinkFilter",
+        "impl core::marker::Unpin for engine::ShrinkFilter",
+        "impl core::panic::RefUnwindSafe for engine::ShrinkFilter",
+        "impl core::panic::UnwindSafe for engine::ShrinkFilter",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::ShrinkFilter": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::ShrinkFilter": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::ShrinkFilter": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::ShrinkFilter": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::ShrinkFilter": "core::marker::Copy",
+        "impl core::marker::Send for engine::ShrinkFilter": "core::marker::Send",
+        "impl core::marker::Sync for engine::ShrinkFilter": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::ShrinkFilter": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::ShrinkFilter": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::ShrinkFilter": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::ShrinkFilter": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::ShrinkFilter": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::ShrinkFilter": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::ShrinkFilter": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::ShrinkFilter"
+      ],
       "availability": [
         "libretro",
         "native",

@@ -193,23 +193,52 @@ fn oversized_loads_install_and_their_regions_become_ready() -> Result<()> {
 }
 
 #[test]
-fn meshes_draw_nothing_from_oversized_sources() -> Result<()> {
+fn meshes_draw_nothing_from_oversized_sources_and_warn_once() -> Result<()> {
     let mut renderer = capped_renderer(2)?;
     let big = renderer.create_image(numbered_image(4, 4)?)?;
     let small = renderer.create_image(numbered_image(2, 2)?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
-    renderer.create_mesh(MeshInit::new(
+    let big_mesh = renderer.create_mesh(MeshInit::new(
         layer,
         MeshSource::Image(big),
         unit_quad_geometry()?,
     ))?;
-    renderer.create_mesh(MeshInit::new(
+    let small_mesh = renderer.create_mesh(MeshInit::new(
         layer,
         MeshSource::Image(small),
         unit_quad_geometry()?,
     ))?;
 
     assert_eq!(renderer.render_primitives().len(), 1);
+    assert!(renderer.mesh_warned_oversized(big_mesh));
+    assert!(!renderer.mesh_warned_oversized(small_mesh));
+
+    // A source that fits clears the warning and draws again.
+    renderer.update_mesh(
+        big_mesh,
+        MeshMutation::new().source(MeshSource::Image(small)),
+    )?;
+    assert!(!renderer.mesh_warned_oversized(big_mesh));
+    assert_eq!(renderer.render_primitives().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_shrunk_image_fits_and_draws_on_a_mesh() -> Result<()> {
+    let mut renderer = capped_renderer(2)?;
+    let max_side = renderer.max_texture_size();
+    let fitted = numbered_image(4, 4)?.shrunk_to_fit(max_side, ShrinkFilter::Nearest)?;
+    assert_eq!(fitted.dimensions(), (2, 2));
+    let image = renderer.create_image(fitted)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mesh = renderer.create_mesh(MeshInit::new(
+        layer,
+        MeshSource::Image(image),
+        unit_quad_geometry()?,
+    ))?;
+
+    assert_eq!(renderer.render_primitives().len(), 1);
+    assert!(!renderer.mesh_warned_oversized(mesh));
     Ok(())
 }
 
