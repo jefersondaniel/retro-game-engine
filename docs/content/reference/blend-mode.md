@@ -4,7 +4,7 @@ title = "BlendMode"
 generated_by = "docs-generator"
 +++
 
-`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction and explicitly weighted source/destination composition.
+`BlendMode` controls how a rendered item combines with the pixels already in the target. Alpha blending is the ordinary sprite/text default; other modes support additive light, subtraction, multiplication and explicitly weighted source/destination composition. In every mode a fully transparent pixel leaves the screen unchanged, so a sprite's transparent background never shows, whatever the mode ([Blend modes](/concepts/blending-clipping/#blend-modes)).
 
 Blend mode belongs to retained draw state, not the image resource. It can change batching boundaries because adjacent items must have compatible blending to share a draw. Preserve item order when choosing effects; the engine does not reorder overlapping objects to optimize a mode.
 
@@ -46,29 +46,31 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 enum BlendMode
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L13)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L20)
 
 Available in the checked configurations: libretro, native, wasm.
+
+How an item's color combines with what is already drawn (ADR 0032).
+
+`S` is the item's color after the color transform, `a` its alpha
+(texture alpha times `color_mod` alpha), and `D` the destination. Every
+mode weights the source by `a`, so fully transparent texels leave the
+destination unchanged in every mode: masked sprites never touch their
+bounding rectangle. Results clamp to `0.0..=1.0`.
 
 ### Members
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::BlendMode::Add](#api-engine-3a-3aBlendMode-3a-3aAdd) | <code>Add</code> | Adds the alpha-weighted source to the destination, useful for light-like effects. The current backend shares this behavior with AddAlpha. |
-| [engine::BlendMode::Add1](#api-engine-3a-3aBlendMode-3a-3aAdd1) | <code>Add1</code> | Adds the source directly with unit source and destination factors. Unlike Add, its RGB source factor is not source alpha. |
-| [engine::BlendMode::AddAlpha](#api-engine-3a-3aBlendMode-3a-3aAddAlpha) | <code>AddAlpha</code> | Adds alpha-weighted source to destination. It currently shares the backend composition used by Add. |
-| [engine::BlendMode::AddSrcDst](#api-engine-3a-3aBlendMode-3a-3aAddSrcDst) | <code>AddSrcDst { src: u8, dst: u8 }</code> | Additive composition with explicit byte-normalized source/destination weights. This draw-state choice may split otherwise adjacent batches. |
-| [engine::BlendMode::AddSrcDst::field::dst](#api-engine-3a-3aBlendMode-3a-3aAddSrcDst-3a-3afield-3a-3adst) | <code>dst: u8</code> | Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition. |
-| [engine::BlendMode::AddSrcDst::field::src](#api-engine-3a-3aBlendMode-3a-3aAddSrcDst-3a-3afield-3a-3asrc) | <code>src: u8</code> | Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha. |
-| [engine::BlendMode::Alpha](#api-engine-3a-3aBlendMode-3a-3aAlpha) | <code>Alpha</code> | Uses conventional source-alpha composition over the destination. This is the default for retained items. |
-| [engine::BlendMode::AlphaSrcDst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) | <code>AlphaSrcDst { src: u8, dst: u8 }</code> | Alpha composition with explicit source/destination weights normalized from bytes. Use the named constructor to make weight intent clear. |
-| [engine::BlendMode::AlphaSrcDst::field::dst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3adst) | <code>dst: u8</code> | Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition. |
-| [engine::BlendMode::AlphaSrcDst::field::src](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3asrc) | <code>src: u8</code> | Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha. |
-| [engine::BlendMode::Multiply](#api-engine-3a-3aBlendMode-3a-3aMultiply) | <code>Multiply</code> | Uses destination color as the source RGB factor to darken or tint existing pixels. The backend defines separate alpha factors. |
-| [engine::BlendMode::None](#api-engine-3a-3aBlendMode-3a-3aNone) | <code>None</code> | Disables blending so the drawn source replaces destination pixels. Transparent source texels are not an instruction to preserve the destination in this mode. |
-| [engine::BlendMode::Subtract](#api-engine-3a-3aBlendMode-3a-3aSubtract) | <code>Subtract</code> | Subtracts alpha-weighted source color from the destination. Draw order still matters for overlapping items. |
-| [engine::BlendMode::add_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aadd-5fsrc-5fdst-5fu8) | <code>const fn add_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | Builds weighted additive composition using byte source/destination weights. Item alpha and texture sampling remain separate from these explicit factors. |
-| [engine::BlendMode::alpha_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8) | <code>const fn alpha_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | Builds weighted alpha composition using source and destination weights expressed as bytes. Weights normalize by 255 in the backend. |
+| [engine::BlendMode::Add](#api-engine-3a-3aBlendMode-3a-3aAdd) | <code>Add</code> | `D + S·a`. |
+| [engine::BlendMode::Alpha](#api-engine-3a-3aBlendMode-3a-3aAlpha) | <code>Alpha</code> | `S·a + D·(1 - a)`, standard transparency. The default. |
+| [engine::BlendMode::AlphaSrcDst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) | <code>AlphaSrcDst { src: u8, dst: u8 }</code> | `S·src + D·dst` where opaque, with weights in `0..=255` units (255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals `Add`, and `(255 - w, w)` is a translucent draw with weight `w` on the destination. |
+| [engine::BlendMode::AlphaSrcDst::field::dst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3adst) | <code>dst: u8</code> | Destination weight from 0 through 255, where 255 is 1.0. It applies under opaque texels; transparent texels keep the full destination. |
+| [engine::BlendMode::AlphaSrcDst::field::src](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3asrc) | <code>src: u8</code> | Source weight from 0 through 255, where 255 is 1.0. It multiplies the alpha-weighted source color. |
+| [engine::BlendMode::Multiply](#api-engine-3a-3aBlendMode-3a-3aMultiply) | <code>Multiply</code> | `D·S` where opaque, blending toward `D` as `a` falls. |
+| [engine::BlendMode::None](#api-engine-3a-3aBlendMode-3a-3aNone) | <code>None</code> | Replace: writes `S·a` and `a`, ignoring the destination. |
+| [engine::BlendMode::Subtract](#api-engine-3a-3aBlendMode-3a-3aSubtract) | <code>Subtract</code> | `D - S·a`. |
+| [engine::BlendMode::alpha_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8) | <code>const fn alpha_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | [`BlendMode::AlphaSrcDst`] with source and destination weights in `0..=255` units. |
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAdd"></a>
 
@@ -78,69 +80,11 @@ Available in the checked configurations: libretro, native, wasm.
 Add
 ```
 
-Adds the alpha-weighted source to the destination, useful for light-like effects. The current backend shares this behavior with AddAlpha.
+`D + S·a`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L16)
+Adds the alpha-weighted source to the destination, useful for light-like effects. Transparent texels add nothing.
 
-<a id="api-engine-3a-3aBlendMode-3a-3aAdd1"></a>
-
-#### `engine::BlendMode::Add1`
-
-```rust
-Add1
-```
-
-Adds the source directly with unit source and destination factors. Unlike Add, its RGB source factor is not source alpha.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L18)
-
-<a id="api-engine-3a-3aBlendMode-3a-3aAddAlpha"></a>
-
-#### `engine::BlendMode::AddAlpha`
-
-```rust
-AddAlpha
-```
-
-Adds alpha-weighted source to destination. It currently shares the backend composition used by Add.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L19)
-
-<a id="api-engine-3a-3aBlendMode-3a-3aAddSrcDst"></a>
-
-#### `engine::BlendMode::AddSrcDst`
-
-```rust
-AddSrcDst { src: u8, dst: u8 }
-```
-
-Additive composition with explicit byte-normalized source/destination weights. This draw-state choice may split otherwise adjacent batches.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L22)
-
-<a id="api-engine-3a-3aBlendMode-3a-3aAddSrcDst-3a-3afield-3a-3adst"></a>
-
-#### `engine::BlendMode::AddSrcDst::field::dst`
-
-```rust
-dst: u8
-```
-
-Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L22)
-
-<a id="api-engine-3a-3aBlendMode-3a-3aAddSrcDst-3a-3afield-3a-3asrc"></a>
-
-#### `engine::BlendMode::AddSrcDst::field::src`
-
-```rust
-src: u8
-```
-
-Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L22)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L26)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAlpha"></a>
 
@@ -150,9 +94,11 @@ Source contribution weight from zero through 255, normalized to zero through one
 Alpha
 ```
 
+`S·a + D·(1 - a)`, standard transparency. The default.
+
 Uses conventional source-alpha composition over the destination. This is the default for retained items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L15)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L24)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst"></a>
 
@@ -162,9 +108,14 @@ Uses conventional source-alpha composition over the destination. This is the def
 AlphaSrcDst { src: u8, dst: u8 }
 ```
 
-Alpha composition with explicit source/destination weights normalized from bytes. Use the named constructor to make weight intent clear.
+`S·src + D·dst` where opaque, with weights in `0..=255` units
+(255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals
+`Add`, and `(255 - w, w)` is a translucent draw with weight `w` on
+the destination.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L21)
+Weighted blend S·src + D·dst on opaque texels, fading toward the unchanged destination as source alpha falls, so masked sprites never darken their bounding rectangle. Different weights split batches.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L35)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3adst"></a>
 
@@ -174,9 +125,9 @@ Alpha composition with explicit source/destination weights normalized from bytes
 dst: u8
 ```
 
-Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition.
+Destination weight from 0 through 255, where 255 is 1.0. It applies under opaque texels; transparent texels keep the full destination.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L21)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L35)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3asrc"></a>
 
@@ -186,9 +137,9 @@ Destination contribution weight from zero through 255, normalized by the backend
 src: u8
 ```
 
-Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha.
+Source weight from 0 through 255, where 255 is 1.0. It multiplies the alpha-weighted source color.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L21)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L35)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aMultiply"></a>
 
@@ -198,9 +149,11 @@ Source contribution weight from zero through 255, normalized to zero through one
 Multiply
 ```
 
-Uses destination color as the source RGB factor to darken or tint existing pixels. The backend defines separate alpha factors.
+`D·S` where opaque, blending toward `D` as `a` falls.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L20)
+Multiplies the destination by the source color to darken or tint existing pixels, fading toward the unchanged destination as source alpha falls.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L30)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aNone"></a>
 
@@ -210,9 +163,11 @@ Uses destination color as the source RGB factor to darken or tint existing pixel
 None
 ```
 
-Disables blending so the drawn source replaces destination pixels. Transparent source texels are not an instruction to preserve the destination in this mode.
+Replace: writes `S·a` and `a`, ignoring the destination.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L14)
+Disables blending: the item writes its premultiplied color and alpha over the destination. Transparent texels write zero rather than preserving the destination.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L22)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aSubtract"></a>
 
@@ -222,27 +177,11 @@ Disables blending so the drawn source replaces destination pixels. Transparent s
 Subtract
 ```
 
+`D - S·a`.
+
 Subtracts alpha-weighted source color from the destination. Draw order still matters for overlapping items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L17)
-
-<a id="api-engine-3a-3aBlendMode-3a-3aadd-5fsrc-5fdst-5fu8"></a>
-
-#### `engine::BlendMode::add_src_dst_u8`
-
-```rust
-const fn add_src_dst_u8(src: u8, dst: u8) -> Self
-```
-
-Implementation bounds:
-
-```rust
-impl engine::BlendMode
-```
-
-Builds weighted additive composition using byte source/destination weights. Item alpha and texture sampling remain separate from these explicit factors.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L28)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8"></a>
 
@@ -258,9 +197,12 @@ Implementation bounds:
 impl engine::BlendMode
 ```
 
-Builds weighted alpha composition using source and destination weights expressed as bytes. Weights normalize by 255 in the backend.
+[`BlendMode::AlphaSrcDst`](/reference/blend-mode/#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights in
+`0..=255` units.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L26)
+Builds a weighted blend from source and destination weights in 0..=255 units, where 255 is 1.0. (255, 255) equals Add; (255 - w, w) is a translucent draw.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L41)
 
 ### Engine trait implementations
 
@@ -286,7 +228,7 @@ Chooses Alpha composition, the conventional source-over mode used by retained it
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L47)
 
 ### Trait implementation inventory
 

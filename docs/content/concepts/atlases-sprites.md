@@ -62,13 +62,43 @@ loaders translate XML/JSON/legacy metadata into `AtlasRegionRect` values.
 Sprite-local geometry is transformed in this order:
 
 1. subtract `origin`;
-2. apply scale and horizontal/vertical flips;
-3. rotate in y-down logical coordinates;
-4. add `position`;
-5. apply the layer transform.
+2. apply the item's `local_transform` (identity unless set);
+3. apply scale and horizontal/vertical flips;
+4. rotate in y-down logical coordinates;
+5. add `position`;
+6. apply the layer transform.
 
 Use `flip_h(true)` and `flip_v(true)` for facing. Negative scale remains valid
 transform math, but the direct flags make gameplay intent clearer.
+
+## Extra Shapes: `local_transform`
+
+Position, scale, flips, and rotation cover most needs. `local_transform`
+adds any other `Transform2D` close to the image, before those, for shapes
+they cannot make. The common one is **shear**, which slants an image like a
+parallelogram: `Transform2D::shear(vec2(k, 0.0))` moves each row sideways by
+`k` times its height.
+
+A shadow on the floor, made from the character's own frame: squash it
+vertically, flip it upside down, slant it away from the light, and make it
+dark and half transparent.
+
+```rust
+let shadow = ctx.renderer.create_sprite(
+    current_frame.clone(),
+    SpriteInit::new(floor_layer)
+        .origin(feet)                 // the shadow hangs from the feet
+        .position(vec2(x, ground_y))
+        .local_transform(Transform2D::shear(vec2(-0.6, 0.0)))
+        .scale(vec2(1.0, -0.3))       // flip and squash
+        .color_mod(Color::rgba(0.0, 0.0, 0.0, 0.5)),
+)?;
+```
+
+`local_transform` also gives a second, independent scale stage: content that
+describes "scale the image, then scale the character" keeps the first in
+`local_transform` and the second in `scale`. Meshes have the same option on
+`MeshInit` and `MeshMutation`.
 
 ## Animation Is Source Mutation
 

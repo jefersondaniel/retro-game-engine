@@ -50,7 +50,7 @@ impl Game for ReferenceGame {
 trait Game: core::marker::Sized + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L19)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L20)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -76,7 +76,7 @@ fn config() -> engine::GameConfig
 
 Declares startup title, logical viewport, audio and input before subsystem construction. Override selected defaults rather than sending configuration effects from new.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L20)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L21)
 
 <a id="api-engine-3a-3aGame-3a-3aframe"></a>
 
@@ -88,7 +88,7 @@ fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>
 
 Advances game state from the sampled input and elapsed dt, then mutates retained presentation. The callback is synchronous; request loads instead of doing host I/O or expensive parsing here.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L43)
 
 <a id="api-engine-3a-3aGame-3a-3aloaders"></a>
 
@@ -100,7 +100,7 @@ fn loaders() -> alloc::vec::Vec<engine::BoxedLoader>
 
 Returns application format loaders to register before new submits assets. Duplicate extension/output registrations reject startup instead of overriding formats by order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L24)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L25)
 
 <a id="api-engine-3a-3aGame-3a-3anew"></a>
 
@@ -112,7 +112,7 @@ fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>
 
 Constructs game state once with initialized facade services. Reserve assets and retain resource IDs here; return an error to reject startup. Host effects emitted here are unsupported.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L41)
 
 <a id="api-engine-3a-3aGame-3a-3aon-5fgraphics-5freset"></a>
 
@@ -124,7 +124,7 @@ fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::
 
 Reasserts extra game-side state after host graphics recovery. Framework CPU mirrors support resource reconstruction; this hook is not a request to create a GPU context yourself.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L45)
 
 <a id="api-engine-3a-3aGame-3a-3astorage"></a>
 
@@ -138,7 +138,7 @@ Where saved data lives. `None` uses the host default: files in the
 user's data directory on desktop, the frontend save directory on
 libretro, and IndexedDB in the browser.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L31)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L32)
 
 <a id="api-engine-3a-3aGame-3a-3aworkers"></a>
 
@@ -152,7 +152,7 @@ Workers and jobs this game can start through `ctx.workers`. Every
 host builds workers from this list, including a Web Worker that runs
 its own copy of the game, so keep it free of side effects.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L39)
 
 
 

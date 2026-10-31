@@ -10,7 +10,7 @@ fn main() -> anyhow::Result<()> {
     {
         engine_native::smoke::AudioSmokeOutcome::Device(report) => {
             println!(
-                "native audio smoke observed callback output after {} fills: callbacks={}, drained_samples={}, non_zero_samples={}, underrun_samples={}, dropped_samples={}, stream_errors={}, routes={{generated_pcm:{}, resident_wav:{}, encoded_ogg:{}, streamed_mp3:{}}}",
+                "native audio smoke observed callback output after {} fills: callbacks={}, drained_samples={}, non_zero_samples={}, underrun_samples={}, dropped_samples={}, stream_errors={}, queued_samples={}, routes={{generated_pcm:{}, resident_wav:{}, encoded_ogg:{}, streamed_mp3:{}}}",
                 report.fills,
                 report.diagnostics.callbacks,
                 report.diagnostics.drained_samples,
@@ -18,6 +18,7 @@ fn main() -> anyhow::Result<()> {
                 report.diagnostics.underrun_samples,
                 report.diagnostics.dropped_samples,
                 report.diagnostics.stream_errors,
+                report.diagnostics.queued_samples_after_push,
                 report.routes.generated_pcm,
                 report.routes.resident_wav,
                 report.routes.encoded_ogg,

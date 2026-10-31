@@ -120,9 +120,9 @@ pub fn rows() -> &'static [CoverageRow] {
         },
         CoverageRow {
             guide: "guide §3.11, §6 Audio",
-            feature: "Audio playback, groups, pause/resume",
+            feature: "Audio playback, groups, pause/resume, PCM streams",
             page: "/concepts/audio/",
-            example: "platform-scene",
+            example: "platform-scene, pcm-stream",
             snippet: "example source",
             status: "prose/API + source example checked",
         },

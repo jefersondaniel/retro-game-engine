@@ -53,9 +53,9 @@ that hold the full history.
 | [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted |
 | [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Superseded by 0030 |
 | [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
-| [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Accepted |
-| [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Accepted |
-| [0016](0016-portable-input.md) | Portable player input and controller mapping | Accepted |
+| [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Superseded by 0034 |
+| [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Superseded by 0035 |
+| [0016](0016-portable-input.md) | Portable player input and controller mapping | Superseded by 0036 |
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
 | [0018](0018-external-dependencies.md) | External dependency set and policy | Superseded by 0023 |
 | [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Superseded by 0029 |
@@ -70,4 +70,13 @@ that hold the full history.
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Accepted |
-| [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Accepted |
+| [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
+| [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
+| [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
+| [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |
+| [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
+| [0036](0036-input-events-raw-devices-and-runtime-bindings.md) | Input: shared collector, ordered events, raw devices, and runtime bindings | Accepted |
+| [0037](0037-frame-time-pacing-and-focus.md) | Frame time, pacing, and focus on `FrameContext` | Accepted |
+| [0038](0038-log-facade-and-window-effects.md) | Game logging through the `log` facade, window host effects, and the dependency set | Accepted |
+| [0039](0039-asset-sources-and-queries.md) | Asset sources, path policy, metadata queries, and ranged reads | Accepted |
+| [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted |

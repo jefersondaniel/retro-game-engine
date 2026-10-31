@@ -4,7 +4,7 @@ title = "AudioGroupId"
 
 Use an audio group to stop a related set of voices together, such as dialogue belonging to the current scene. `AudioGroupId` identifies the group inside its owning `Audio` service. Assign each voice to the group with `PlayParams::group` when starting playback.
 
-A group is a membership bucket, not a mixer bus with its own volume or effects. `stop_group` stops current members and leaves the group available for later plays. `destroy_group` stops its members and releases the group; later non-cleanup uses are stale errors.
+A group also scales volume: `set_group_volume` multiplies each member's own volume, including voices started later, so a music group and an effects group give players separate volume settings. It has no effects of its own. `stop_group` stops current members and leaves the group available for later plays. `destroy_group` stops its members and releases the group; later non-cleanup uses are stale errors.
 
 ## Example
 

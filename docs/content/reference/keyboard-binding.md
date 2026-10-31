@@ -31,11 +31,13 @@ Put the binding in `InputConfig::with_keyboard`. Read `ctx.input.players().p1().
 struct KeyboardBinding
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L192)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L125)
 
 Available in the checked configurations: libretro, native, wasm.
 
-Static mapping from a physical keyboard key to a portable control.
+Maps a physical keyboard key to a portable control. `InputConfig` holds
+the game's defaults; `ctx.input_bindings.set_keyboard` replaces them at
+runtime.
 
 ### Members
 
@@ -57,7 +59,7 @@ control: engine::PortableControl
 
 Portable destination control. Player destinations include a logical slot that must exist in InputConfig.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L194)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L127)
 
 <a id="api-engine-3a-3aKeyboardBinding-3a-3afield-3a-3akey"></a>
 
@@ -69,7 +71,7 @@ key: engine::KeyboardKey
 
 Physical keyboard position to map, independent of the typed character or active text layout.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L193)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L126)
 
 <a id="api-engine-3a-3aKeyboardBinding-3a-3anew"></a>
 
@@ -87,7 +89,7 @@ impl engine::KeyboardBinding
 
 Bind the physical key to an explicitly constructed PortableControl. Startup validation checks the target player slot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L198)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L131)
 
 <a id="api-engine-3a-3aKeyboardBinding-3a-3aplayer"></a>
 
@@ -105,7 +107,7 @@ impl engine::KeyboardBinding
 
 Create a mapping to a particular logical player slot and button. Use engine arcade-style action names rather than assuming physical gamepad face labels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L202)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L135)
 
 <a id="api-engine-3a-3aKeyboardBinding-3a-3asystem"></a>
 
@@ -123,7 +125,7 @@ impl engine::KeyboardBinding
 
 Create a mapping to Back or Menu without assigning a player slot. The game decides what the sampled system request does.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L206)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L139)
 
 ### Trait implementation inventory
 

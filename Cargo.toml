@@ -18,6 +18,7 @@ members = [
     "examples/mesh-basics",
     "examples/logical-viewport",
     "examples/palette-sprite",
+    "examples/pcm-stream",
     "examples/platform-scene",
     "examples/sprite-animation",
     "examples/text-hud",
@@ -49,6 +50,7 @@ glutin = "0.32"
 glutin-winit = "0.5"
 hound = "3.5"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+log = "0.4"
 puremp3 = "0.1"
 quick-xml = { version = "0.38", default-features = false }
 raw-window-handle = "0.6"

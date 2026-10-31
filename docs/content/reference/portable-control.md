@@ -37,7 +37,7 @@ This selects a control; it does not report whether the control is pressed. Read 
 enum PortableControl
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L112)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -63,7 +63,7 @@ Player { player: engine::PlayerId, button: engine::PlayerButton }
 
 A logical player slot paired with one of its portable directional/action buttons.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L114)
 
 <a id="api-engine-3a-3aPortableControl-3a-3aPlayer-3a-3afield-3a-3abutton"></a>
 
@@ -75,7 +75,7 @@ button: engine::PlayerButton
 
 Directional or arcade-style action button belonging to that slot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L116)
 
 <a id="api-engine-3a-3aPortableControl-3a-3aPlayer-3a-3afield-3a-3aplayer"></a>
 
@@ -87,7 +87,7 @@ player: engine::PlayerId
 
 Logical player slot, which must fall inside the configured player count.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L115)
 
 <a id="api-engine-3a-3aPortableControl-3a-3aPointer"></a>
 
@@ -99,7 +99,7 @@ Pointer(engine::PointerButton)
 
 A primary pointer control without a player slot; query pointer position separately.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L118)
 
 <a id="api-engine-3a-3aPortableControl-3a-3aPointer-3a-3afield-3a-3a0"></a>
 
@@ -111,7 +111,7 @@ A primary pointer control without a player slot; query pointer position separate
 
 The portable primary pointer button to bind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L118)
 
 <a id="api-engine-3a-3aPortableControl-3a-3aSystem"></a>
 
@@ -123,7 +123,7 @@ System(engine::SystemButton)
 
 A system-wide Back or Menu control without a player slot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L113)
 
 <a id="api-engine-3a-3aPortableControl-3a-3aSystem-3a-3afield-3a-3a0"></a>
 
@@ -135,7 +135,7 @@ A system-wide Back or Menu control without a player slot.
 
 The portable Back/Menu control to bind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L113)
 
 ### Trait implementation inventory
 

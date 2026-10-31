@@ -48,7 +48,7 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 struct Renderer
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L169)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L171)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -80,15 +80,22 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::destroy_palette_variant](#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant) | <code>fn destroy_palette_variant(&amp;mut self, variant: engine::PaletteVariant) -&gt; engine::Result&lt;()&gt;</code> | Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent. |
 | [engine::Renderer::font_error](#api-engine-3a-3aRenderer-3a-3afont-5ferror) | <code>fn font_error(&amp;self, font: engine::Font) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message. |
 | [engine::Renderer::font_status](#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
+| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a texture upload to a later frame (so a draw was skipped), or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the retained scene use is on the GPU. |
 | [engine::Renderer::image_dimensions](#api-engine-3a-3aRenderer-3a-3aimage-5fdimensions) | <code>fn image_dimensions(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;(u32, u32)&gt;&gt;</code> | Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error. |
 | [engine::Renderer::image_error](#api-engine-3a-3aRenderer-3a-3aimage-5ferror) | <code>fn image_error(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction. |
 | [engine::Renderer::image_status](#api-engine-3a-3aRenderer-3a-3aimage-5fstatus) | <code>fn image_status(&amp;self, image: engine::Image) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query. |
 | [engine::Renderer::max_logical_viewport_size](#api-engine-3a-3aRenderer-3a-3amax-5flogical-5fviewport-5fsize) | <code>fn max_logical_viewport_size(&amp;self) -&gt; engine::UVec2</code> | Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit. |
+| [engine::Renderer::max_texture_size](#api-engine-3a-3aRenderer-3a-3amax-5ftexture-5fsize) | <code>fn max_texture_size(&amp;self) -&gt; u32</code> | The largest texture side the host's GPU accepts. Images larger than this still draw, as tiles (ADR 0030); games that pack or split their own images can size them from it. |
+| [engine::Renderer::measure_text](#api-engine-3a-3aRenderer-3a-3ameasure-5ftext) | <code>fn measure_text(&amp;self, font: engine::Font, font_size_px: u32, text: &amp;str) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box `text` covers when drawn with `font` at `font_size_px` and no wrapping: the widest line by the line count times the line height, in logical units, before any `scale`. Lines break at `\n`. `None` while the font is loading or after it failed. |
 | [engine::Renderer::palette_variant](#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
+| [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image, index atlas page and palette page, or every tile of an image larger than the maximum texture size. Real draws get the frame's upload budget first (ADR 0020), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](Self::has_pending_work) is false, after which the first draw of every requested source is not skipped. A source whose image is still loading is uploaded once it arrives. |
+| [engine::Renderer::render_resolution](#api-engine-3a-3aRenderer-3a-3arender-5fresolution) | <code>fn render_resolution(&amp;self) -&gt; engine::RenderResolution</code> | Where hosts rasterize: at the output's resolution or at the logical size. Starts as `GameConfig::render_resolution`. |
 | [engine::Renderer::set_clear_color](#api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor) | <code>fn set_clear_color(&amp;mut self, color: engine::Color)</code> | Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites. |
 | [engine::Renderer::set_layer_clip](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip) | <code>fn set_layer_clip(&amp;mut self, layer: engine::LayerId, clip: engine::LayerClip) -&gt; engine::Result&lt;()&gt;</code> | Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved. |
 | [engine::Renderer::set_layer_transform](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform) | <code>fn set_layer_transform(&amp;mut self, layer: engine::LayerId, transform: engine::Transform2D) -&gt; engine::Result&lt;()&gt;</code> | Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item. |
 | [engine::Renderer::set_logical_viewport](#api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport) | <code>fn set_logical_viewport(&amp;mut self, viewport: engine::ViewportConfig) -&gt; engine::Result&lt;()&gt;</code> | Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping. |
+| [engine::Renderer::set_render_resolution](#api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution) | <code>fn set_render_resolution(&amp;mut self, resolution: engine::RenderResolution)</code> | Switch rasterization from the next rendered frame. Games can offer both as a display option. |
+| [engine::Renderer::text_size](#api-engine-3a-3aRenderer-3a-3atext-5fsize) | <code>fn text_size(&amp;self, item: engine::ItemId) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box a retained `Text` item covers from its position, after wrapping at `max_width` and its `scale` (as magnitudes; a mirrored item extends the other way). `None` while its font is loading or after it failed. |
 | [engine::Renderer::unload_font](#api-engine-3a-3aRenderer-3a-3aunload-5ffont) | <code>fn unload_font(&amp;mut self, font: engine::Font) -&gt; engine::Result&lt;()&gt;</code> | Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive. |
 | [engine::Renderer::unload_image](#api-engine-3a-3aRenderer-3a-3aunload-5fimage) | <code>fn unload_image(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;()&gt;</code> | Removes the owned image and cascades cleanup through dependent atlas resources and retained items. Copies of the handle do not retain the image. |
 | [engine::Renderer::unload_indexed_image](#api-engine-3a-3aRenderer-3a-3aunload-5findexed-5fimage) | <code>fn unload_indexed_image(&amp;mut self, image: engine::IndexedImage) -&gt; engine::Result&lt;()&gt;</code> | Removes the indexed source, its palette variants and their dependent items. Keep source ownership explicit even if game code mainly uses variants. |
@@ -228,7 +235,7 @@ impl engine::Renderer
 
 Returns the current background clear color. This is independent of retained item color modulation and blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L222)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L230)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip"></a>
 
@@ -246,7 +253,7 @@ impl engine::Renderer
 
 Removes the layer's clip without changing its transform or the clips of individual items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L279)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L309)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fatlas"></a>
 
@@ -339,7 +346,7 @@ impl engine::Renderer
 
 Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L244)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L274)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fmesh"></a>
 
@@ -357,7 +364,7 @@ impl engine::Renderer
 
 Creates retained indexed geometry with its source, layer and draw state. Atlas-region UV/wrap restrictions are validated before insertion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L380)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L413)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fsprite"></a>
 
@@ -375,7 +382,7 @@ impl engine::Renderer
 
 Creates a retained textured quad from source and initialization. Pending sources are allowed; the returned ItemId persists through later typed updates.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L302)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L332)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5ftext"></a>
 
@@ -393,7 +400,7 @@ impl engine::Renderer
 
 Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L457)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L493)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fttf-5ffont"></a>
 
@@ -465,7 +472,7 @@ impl engine::Renderer
 
 Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L556)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L595)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5flayer"></a>
 
@@ -483,7 +490,7 @@ impl engine::Renderer
 
 Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L289)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L319)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
 
@@ -501,7 +508,7 @@ impl engine::Renderer
 
 Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L302)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L305)
 
 <a id="api-engine-3a-3aRenderer-3a-3afont-5ferror"></a>
 
@@ -538,6 +545,32 @@ impl engine::Renderer
 Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L202)
+
+<a id="api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork"></a>
+
+#### `engine::Renderer::has_pending_work`
+
+```rust
+fn has_pending_work(&self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Whether the renderer is still catching up: an image or font that a
+retained item or a prewarm request uses is still loading, the last render put
+off a texture upload to a later frame (so a draw was skipped), or a
+source prewarmed this frame has not been uploaded yet. Call it after
+this frame's [`prewarm`](Self::prewarm) requests; once it is false,
+everything those requests and the retained scene use is on the GPU.
+
+Sources that failed to load count as done: check asset errors
+separately.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L90)
 
 <a id="api-engine-3a-3aRenderer-3a-3aimage-5fdimensions"></a>
 
@@ -609,7 +642,50 @@ impl engine::Renderer
 
 Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L230)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L238)
+
+<a id="api-engine-3a-3aRenderer-3a-3amax-5ftexture-5fsize"></a>
+
+#### `engine::Renderer::max_texture_size`
+
+```rust
+fn max_texture_size(&self) -> u32
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+The largest texture side the host's GPU accepts. Images larger than
+this still draw, as tiles (ADR 0030); games that pack or split their
+own images can size them from it.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L245)
+
+<a id="api-engine-3a-3aRenderer-3a-3ameasure-5ftext"></a>
+
+#### `engine::Renderer::measure_text`
+
+```rust
+fn measure_text(&self, font: engine::Font, font_size_px: u32, text: &str) -> engine::Result<core::option::Option<engine::Vec2>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+The box `text` covers when drawn with `font` at `font_size_px` and no
+wrapping: the widest line by the line count times the line height,
+in logical units, before any `scale`. Lines break at `\n`. `None`
+while the font is loading or after it failed.
+
+This does not allocate, so a game can measure every frame.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/text_metrics.rs#L23)
 
 <a id="api-engine-3a-3aRenderer-3a-3apalette-5fvariant"></a>
 
@@ -629,6 +705,51 @@ Returns the cached or new variant for source, palette and mask policy. Identical
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L75)
 
+<a id="api-engine-3a-3aRenderer-3a-3aprewarm"></a>
+
+#### `engine::Renderer::prewarm`
+
+```rust
+fn prewarm(&mut self, source: &engine::SpriteSource)
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Ask the next render to upload the textures `source` draws from, and
+keep them recently used, without drawing anything: its image, index
+atlas page and palette page, or every tile of an image larger than the
+maximum texture size. Real draws get the frame's upload budget first
+(ADR 0020), so a large set takes several frames. Requests last one
+render: repeat them each frame of a loading screen until
+[`has_pending_work`](Self::has_pending_work) is false, after which
+the first draw of every requested source is not skipped. A source
+whose image is still loading is uploaded once it arrives.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L77)
+
+<a id="api-engine-3a-3aRenderer-3a-3arender-5fresolution"></a>
+
+#### `engine::Renderer::render_resolution`
+
+```rust
+fn render_resolution(&self) -> engine::RenderResolution
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Where hosts rasterize: at the output's resolution or at the logical
+size. Starts as `GameConfig::render_resolution`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L264)
+
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor"></a>
 
 #### `engine::Renderer::set_clear_color`
@@ -645,7 +766,7 @@ impl engine::Renderer
 
 Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L240)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L258)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip"></a>
 
@@ -663,7 +784,7 @@ impl engine::Renderer
 
 Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L269)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L299)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
 
@@ -681,7 +802,7 @@ impl engine::Renderer
 
 Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L259)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L289)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
 
@@ -699,7 +820,47 @@ impl engine::Renderer
 
 Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L234)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L252)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution"></a>
+
+#### `engine::Renderer::set_render_resolution`
+
+```rust
+fn set_render_resolution(&mut self, resolution: engine::RenderResolution)
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Switch rasterization from the next rendered frame. Games can offer
+both as a display option.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L270)
+
+<a id="api-engine-3a-3aRenderer-3a-3atext-5fsize"></a>
+
+#### `engine::Renderer::text_size`
+
+```rust
+fn text_size(&self, item: engine::ItemId) -> engine::Result<core::option::Option<engine::Vec2>>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+The box a retained `Text` item covers from its position, after
+wrapping at `max_width` and its `scale` (as magnitudes; a mirrored
+item extends the other way). `None` while its font is loading or
+after it failed.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/text_metrics.rs#L52)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5ffont"></a>
 
@@ -717,7 +878,7 @@ impl engine::Renderer
 
 Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L328)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L331)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5fimage"></a>
 
@@ -771,7 +932,7 @@ impl engine::Renderer
 
 Validates the resulting source/geometry/wrap combination and patches only selected fields. Invalid updates preserve the existing retained mesh.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L401)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L434)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant"></a>
 
@@ -811,7 +972,7 @@ impl engine::Renderer
 
 Patches only the fields selected by SpriteMutation. Wrong-kind/stale IDs fail; unchanged source, transform and draw properties remain retained.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L323)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L353)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5ftext"></a>
 
@@ -829,7 +990,7 @@ impl engine::Renderer
 
 Patches the selected text fields. Content/font/size/options changes invalidate layout as needed without replacing the ItemId.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L491)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L527)
 
 <a id="api-engine-3a-3aRenderer-3a-3aviewport"></a>
 
@@ -847,7 +1008,7 @@ impl engine::Renderer
 
 Returns the current logical viewport configuration. It does not report the host's physical drawable dimensions.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L226)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L234)
 
 ### Trait implementation inventory
 

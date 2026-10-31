@@ -42,7 +42,7 @@ pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
 enum RenderPath
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L63)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -63,7 +63,7 @@ Advanced
 
 Reserved for a future advanced path selected by a host renderer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L68)
 
 <a id="api-engine-3a-3aRenderPath-3a-3aDynamicVertex"></a>
 
@@ -75,7 +75,7 @@ DynamicVertex
 
 Dynamic vertex/index buffers updated by the host renderer each frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L66)
 
 ### Trait implementation inventory
 

@@ -24,6 +24,8 @@ pub struct EngineCore<G: Game> {
     owner: Option<ThreadId>,
     token: u64,
     root: Option<PathBuf>,
+    /// `user://`: `<system dir>/<storage id>/` (ADR 0039).
+    user_root: Option<PathBuf>,
     save_root: Option<PathBuf>,
     devices: Vec<ControllerDevice>,
     failed: bool,
@@ -37,6 +39,7 @@ impl<G: Game> Default for EngineCore<G> {
             owner: None,
             token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             root: None,
+            user_root: None,
             save_root: None,
             devices: Vec::new(),
             failed: false,
@@ -86,6 +89,7 @@ impl<G: Game> EngineCore<G> {
             }
         });
         self.root = None;
+        self.user_root = None;
         self.save_root = None;
         self.soft_reset = false;
     }
@@ -144,7 +148,8 @@ impl<G: Game> EngineCore<G> {
                     Ok(())
                 })?;
             }
-            let session = Session::<G>::new(self.config, root, save_root, gl)?;
+            let session =
+                Session::<G>::new(self.config, root, self.user_root.clone(), save_root, gl)?;
             SESSION.with(|slot| *slot.borrow_mut() = Some((self.token, Box::new(session))));
             self.soft_reset = false;
         }
@@ -167,6 +172,7 @@ impl<G: Game> Core for EngineCore<G> {
     }
     fn on_set_environment(&mut self, env: &mut Environment<'_>) {
         env.set_support_no_game(true);
+        crate::logging::install(env.logger());
     }
     fn load_game(&mut self, game: Option<GameInfo<'_>>, rt: &mut Runtime<'_>) -> bool {
         let result = (|| -> anyhow::Result<()> {
@@ -207,6 +213,11 @@ impl<G: Game> Core for EngineCore<G> {
                 })?)
                 .join("retro-game-engine"),
             });
+            self.user_root = rt
+                .environment()
+                .system_directory()
+                .zip(self.config.storage_id.as_str())
+                .map(|(system, id)| PathBuf::from(system).join(id));
             // Libretro convention: without a frontend save directory, saves go
             // next to the content (the asset root).
             self.save_root = rt.environment().save_directory().map(PathBuf::from);

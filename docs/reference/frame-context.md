@@ -2,7 +2,7 @@
 title = "FrameContext"
 +++
 
-`FrameContext` lends a game the current frame's services. It combines elapsed time and immutable sampled input with mutable asset, renderer and audio owners. Keep gameplay state and copied resource IDs in your `Game`, rather than trying to retain the borrowed context.
+`FrameContext` lends a game the current frame's services. It combines elapsed time and immutable sampled input with mutable input bindings and asset, renderer and audio owners. Keep gameplay state and copied resource IDs in your `Game`, rather than trying to retain the borrowed context.
 
 The input snapshot was captured before the callback. `render_stats` describes the previous render attempt; it is not a prediction for this callback's mutations. Emit host effects during frames or reset callbacks, and use `GameConfig` for initial configuration.
 

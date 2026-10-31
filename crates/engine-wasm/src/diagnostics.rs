@@ -108,7 +108,7 @@ impl Diagnostics {
     pub(crate) fn audio_locked_playback_suppressed(&self) {
         self.warn(
             DiagnosticKey::AudioSuppress,
-            "Browser audio is locked. Interact with the canvas/page to unlock audio. Sounds requested before unlock are suppressed and are not queued; trigger the sound again after unlock.",
+            "Browser audio is locked until the first click, tap, or key press on the page. Looping sounds requested before then start on unlock; one-shot sounds are dropped.",
         );
     }
 
@@ -130,10 +130,17 @@ impl Diagnostics {
         );
     }
 
-    pub(crate) fn streamed_loop_region_ignored(&self) {
+    pub(crate) fn pcm_stream_failed(&self, error: &anyhow::Error) {
+        self.error(
+            DiagnosticKey::AudioPlayback,
+            format!("failed to schedule PCM stream audio: {error:#}"),
+        );
+    }
+
+    pub(crate) fn streamed_loop_region_rate_unknown(&self) {
         self.warn(
             DiagnosticKey::AudioPlayback,
-            "wasm streamed audio ignores loop regions; falling back to whole-file looping",
+            "streamed audio has no known sample rate; a loop region given in frames is placed at the output rate",
         );
     }
 

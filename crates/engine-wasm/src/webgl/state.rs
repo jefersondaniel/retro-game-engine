@@ -109,12 +109,6 @@ impl WebGlState {
                 blend_factor(command.src_alpha),
                 blend_factor(command.dst_alpha),
             );
-            gl.blend_color(
-                command.constant.r,
-                command.constant.g,
-                command.constant.b,
-                command.constant.a,
-            );
         } else {
             gl.disable(WebGlRenderingContext::BLEND);
         }
@@ -172,7 +166,6 @@ fn blend_factor(factor: BlendFactor) -> u32 {
         BlendFactor::SrcAlpha => WebGlRenderingContext::SRC_ALPHA,
         BlendFactor::OneMinusSrcAlpha => WebGlRenderingContext::ONE_MINUS_SRC_ALPHA,
         BlendFactor::DstColor => WebGlRenderingContext::DST_COLOR,
-        BlendFactor::ConstantAlpha => WebGlRenderingContext::CONSTANT_ALPHA,
     }
 }
 
@@ -202,9 +195,11 @@ mod tests {
 
     #[test]
     fn source_scale_preserves_weighted_alpha_semantics() {
+        // Premultiplied weighted blending (ADR 0032): the source weight scales
+        // color, and the destination keeps 1 - dst of itself.
         let scale = engine_gl::lower_blend(BlendMode::alpha_src_dst_u8(128, 64)).source_scale;
-        assert_eq!(scale.rgb, 1.0);
-        assert!((scale.alpha - 128.0 / 255.0).abs() < 0.0001);
+        assert!((scale.rgb - 128.0 / 255.0).abs() < 0.0001);
+        assert!((scale.alpha - (1.0 - 64.0 / 255.0)).abs() < 0.0001);
     }
 
     #[test]

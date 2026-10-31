@@ -48,7 +48,7 @@ pub fn create_flag(ctx: &mut FrameContext<'_>) -> anyhow::Result<FlagResources> 
 struct SpriteMutation
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L127)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L138)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -64,6 +64,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SpriteMutation::color_transform](#api-engine-3a-3aSpriteMutation-3a-3acolor-5ftransform) | <code>fn color_transform(self, color_transform: engine::ColorTransform) -&gt; Self</code> | Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::SpriteMutation::flip_h](#api-engine-3a-3aSpriteMutation-3a-3aflip-5fh) | <code>fn flip_h(self, flip_h: bool) -&gt; Self</code> | Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::SpriteMutation::flip_v](#api-engine-3a-3aSpriteMutation-3a-3aflip-5fv) | <code>fn flip_v(self, flip_v: bool) -&gt; Self</code> | Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. Only this selected patch property changes; unmentioned fields are preserved. |
+| [engine::SpriteMutation::local_transform](#api-engine-3a-3aSpriteMutation-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::shear` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::SpriteMutation::new](#api-engine-3a-3aSpriteMutation-3a-3anew) | <code>fn new() -&gt; Self</code> | Creates an empty partial update; applying it leaves the retained item unchanged. |
 | [engine::SpriteMutation::origin](#api-engine-3a-3aSpriteMutation-3a-3aorigin) | <code>fn origin(self, origin: engine::Vec2) -&gt; Self</code> | Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::SpriteMutation::position](#api-engine-3a-3aSpriteMutation-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved. |
@@ -89,7 +90,7 @@ impl engine::SpriteMutation
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L207)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L228)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aclear-5fclip"></a>
 
@@ -107,7 +108,7 @@ impl engine::SpriteMutation
 
 Removes this item’s clip. A layer-level clip still applies if configured. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L217)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L238)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aclear-5fcolor-5ftransform"></a>
 
@@ -125,7 +126,7 @@ impl engine::SpriteMutation
 
 Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L202)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L223)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aclip"></a>
 
@@ -143,7 +144,7 @@ impl engine::SpriteMutation
 
 Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L212)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L233)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3acolor-5fmod"></a>
 
@@ -161,7 +162,7 @@ impl engine::SpriteMutation
 
 Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L192)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L213)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3acolor-5ftransform"></a>
 
@@ -179,7 +180,7 @@ impl engine::SpriteMutation
 
 Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L197)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L218)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aflip-5fh"></a>
 
@@ -197,7 +198,7 @@ impl engine::SpriteMutation
 
 Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L182)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L203)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aflip-5fv"></a>
 
@@ -215,7 +216,28 @@ impl engine::SpriteMutation
 
 Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L187)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L208)
+
+<a id="api-engine-3a-3aSpriteMutation-3a-3alocal-5ftransform"></a>
+
+#### `engine::SpriteMutation::local_transform`
+
+```rust
+fn local_transform(self, transform: engine::Transform2D) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::SpriteMutation
+```
+
+An extra transform applied to the item's local coordinates after the
+origin offset and before scale, flips, rotation, and position: for
+example `Transform2D::shear` for a leaning shadow, or a first scale and
+flip stage under the item's own. Identity by default.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L198)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3anew"></a>
 
@@ -233,7 +255,7 @@ impl engine::SpriteMutation
 
 Creates an empty partial update; applying it leaves the retained item unchanged.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L143)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L155)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aorigin"></a>
 
@@ -251,7 +273,7 @@ impl engine::SpriteMutation
 
 Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L177)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L189)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3aposition"></a>
 
@@ -269,7 +291,7 @@ impl engine::SpriteMutation
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L157)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L169)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3arotation"></a>
 
@@ -287,7 +309,7 @@ impl engine::SpriteMutation
 
 Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L172)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L184)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3ascale"></a>
 
@@ -305,7 +327,7 @@ impl engine::SpriteMutation
 
 Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L167)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L179)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3ascale-5funiform"></a>
 
@@ -323,7 +345,7 @@ impl engine::SpriteMutation
 
 Sets the same local scale factor on both axes while preserving the other transform components. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L162)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L174)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3asource"></a>
 
@@ -341,7 +363,7 @@ impl engine::SpriteMutation
 
 Replaces the texture resource while retaining the item ID and unmentioned state. The owner validates liveness and source-specific restrictions before applying the patch.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L147)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L159)
 
 <a id="api-engine-3a-3aSpriteMutation-3a-3az"></a>
 
@@ -359,7 +381,7 @@ impl engine::SpriteMutation
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L152)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L164)
 
 ### Trait implementation inventory
 

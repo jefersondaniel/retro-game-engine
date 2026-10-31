@@ -149,7 +149,7 @@ fn warmed_bitmap_text_extraction_allocates_zero_after_pages_are_resident() -> Re
 }
 
 #[test]
-fn mesh_extraction_residual_allocation_is_labeled() -> Result<()> {
+fn warmed_mesh_extraction_does_not_allocate() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -168,10 +168,8 @@ fn mesh_extraction_residual_allocation_is_labeled() -> Result<()> {
         extract_render_primitives_into(&mut renderer, context, &mut scratch);
     });
 
-    assert!(
-        allocations > 0,
-        "RenderMesh still owns extracted vertex/index Vecs; this expected residual is tracked in spec/backlog.md"
-    );
+    // Extracted meshes share the item's geometry (an `Arc` clone).
+    assert_eq!(allocations, 0);
     assert_eq!(scratch.len(), 1);
     Ok(())
 }

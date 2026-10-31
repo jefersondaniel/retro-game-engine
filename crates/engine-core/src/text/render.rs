@@ -11,7 +11,7 @@ use crate::renderer::{
     AtlasRegionRect, BitmapFontPageTexture, ItemId, RenderPrimitive, RenderPrimitiveState,
     RenderQuad, RenderTexture, RendererOutputContext,
 };
-use crate::text::{TextAlign, TextItem, TextSnap, TtfGlyphCache};
+use crate::text::{line_metrics, LineMetrics, TextAlign, TextItem, TextSnap, TtfGlyphCache};
 use crate::{BitmapGlyphRect, FontPayload, Transform2D};
 
 #[derive(Clone, Copy)]
@@ -37,20 +37,11 @@ pub(crate) fn render_text_primitives(
         state,
         bitmap_font_id,
     } = context;
-    let (ascent, line_height) = match payload {
-        FontPayload::Ttf(font_data) => {
-            let line_metrics = font_data
-                .font()
-                .horizontal_line_metrics(text.font_size as f32);
-            line_metrics
-                .map(|metrics| (metrics.ascent, metrics.new_line_size))
-                .unwrap_or((text.font_size as f32, text.font_size as f32))
-        }
-        FontPayload::Bitmap(font_data) => {
-            let scale = text.font_size as f32 / font_data.native_glyph_height_px() as f32;
-            (0.0, font_data.line_height_px() * scale)
-        }
-    };
+    let LineMetrics {
+        ascent,
+        line_height,
+    } = line_metrics(payload, text.font_size);
+    let transform = transform * text.local_transform();
 
     text.with_layout_lines(payload, |lines| {
         let ttf_scale = match payload {

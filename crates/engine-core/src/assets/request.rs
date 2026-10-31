@@ -17,12 +17,15 @@ use std::sync::Mutex;
 use std::thread::ThreadId;
 
 use crate::generic_assets::{self, GenericAssetStore, GenericHandleKey};
-use crate::loading::{resolve_asset_path, LoadDependencyRequester};
+use crate::loading::{dedup_key, resolve_asset_path, LoadDependencyRequester};
+use crate::loading::{split_source, USER_SOURCE};
 use crate::resources::{with_registered_store_mut, ResourceOwner, ResourceOwnerId, ResourceStores};
 use crate::{
-    Asset, AssetKind, AssetPath, BinaryAsset, BinaryAssetData, BoxedLoader, DecoderRegistry, Font,
-    Handle, Image, LoadRequest, Result, Sound,
+    Asset, AssetKind, AssetPath, AssetPathCase, AssetSource, BinaryAsset, BinaryAssetData,
+    BoxedLoader, DecoderRegistry, Font, Handle, Image, LoadOperation, LoadRequest, RequestSource,
+    Result, Sound,
 };
+use std::sync::Arc;
 
 pub(super) struct AssetLoadShared {
     request_tx: Sender<LoadRequest>,
@@ -87,6 +90,14 @@ struct AssetLoadState {
     generic_by_path: HashMap<(String, TypeId), GenericHandleKey>,
     generic_by_request: HashMap<u64, GenericRequest>,
     next_request_id: u64,
+    path_case: AssetPathCase,
+    mounts: HashMap<String, Arc<dyn AssetSource>>,
+}
+
+impl std::fmt::Debug for dyn AssetSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AssetSource")
+    }
 }
 
 impl AssetLoadState {
@@ -134,23 +145,112 @@ impl AssetLoadShared {
         id
     }
 
+    pub(super) fn path_case(&self) -> AssetPathCase {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .path_case
+    }
+
+    pub(super) fn set_path_case(&self, case: AssetPathCase) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .path_case = case;
+    }
+
+    /// Mount `source` as `name://`, replacing an earlier mount.
+    pub(super) fn mount(&self, name: &str, source: Arc<dyn AssetSource>) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .mounts
+            .insert(name.to_string(), source);
+    }
+
+    pub(super) fn unmount(&self, name: &str) -> bool {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .mounts
+            .remove(name)
+            .is_some()
+    }
+
+    /// Build the request for normalized `path`, choosing its source. An
+    /// unmounted source is an error, which fails the handle.
+    #[allow(clippy::too_many_arguments)]
+    fn new_request(
+        state: &AssetLoadState,
+        id: u64,
+        path: &str,
+        kind: AssetKind,
+        asset_type: TypeId,
+        asset_type_name: &'static str,
+        operation: LoadOperation,
+        loader: Option<BoxedLoader>,
+    ) -> Result<LoadRequest> {
+        let (source_name, source_path) = split_source(path);
+        let source =
+            match source_name {
+                None => RequestSource::Content,
+                Some(USER_SOURCE) => RequestSource::User,
+                Some(name) => {
+                    RequestSource::Game(state.mounts.get(name).cloned().ok_or_else(|| {
+                        anyhow::anyhow!("no asset source is mounted as {name}://")
+                    })?)
+                }
+            };
+        let route = loader
+            .as_ref()
+            .map_or(crate::LoaderRoute::Binary, |loader| loader.route(kind));
+        Ok(LoadRequest {
+            id,
+            path: path.to_string(),
+            kind,
+            asset_type,
+            asset_type_name,
+            route,
+            loader,
+            operation,
+            source,
+            source_path: source_path.to_string(),
+        })
+    }
+
     pub(super) fn load_image_root(&self, owner: &ResourceOwner, path: &str) -> Image {
         owner.with_store_mut(|stores| self.load_image_root_in(stores, path))
     }
 
     fn load_image_root_in(&self, stores: &mut ResourceStores, path: &str) -> Image {
         let mut state = self.state.lock().expect("asset load state poisoned");
-        if let Some(image) = state.images_by_path.get(path) {
+        let key = dedup_key(path, state.path_case);
+        if let Some(image) = state.images_by_path.get(&key) {
             if stores.image(*image).is_some() {
                 return *image;
             }
-            state.images_by_path.remove(path);
+            state.images_by_path.remove(&key);
         }
         let id = Self::next_id(&mut state);
         let image = stores.insert_loading_image();
-        state.images_by_path.insert(path.to_string(), image);
-        let loader = match self.registry.loader_for::<crate::ImageData>(path) {
-            Ok(loader) => loader,
+        state.images_by_path.insert(key, image);
+        let loaded = self
+            .registry
+            .loader_for::<crate::ImageData>(path)
+            .and_then(|loader| {
+                Self::new_request(
+                    &state,
+                    id,
+                    path,
+                    AssetKind::Image,
+                    TypeId::of::<crate::ImageData>(),
+                    std::any::type_name::<crate::ImageData>(),
+                    LoadOperation::Read,
+                    Some(loader),
+                )
+            });
+        let request = match loaded {
+            Ok(request) => request,
             Err(error) => {
                 *stores.image_mut(image).expect("new loading handle") =
                     crate::resources::ImageState::Failed(error.to_string());
@@ -161,15 +261,6 @@ impl AssetLoadShared {
             }
         };
         state.images_by_request.insert(id, image);
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Image,
-            asset_type: TypeId::of::<crate::ImageData>(),
-            asset_type_name: std::any::type_name::<crate::ImageData>(),
-            route: loader.route(AssetKind::Image),
-            loader: Some(loader),
-        };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
             if let Some(state) = stores.image_mut(image) {
@@ -187,17 +278,33 @@ impl AssetLoadShared {
 
     fn load_audio_root_in(&self, stores: &mut ResourceStores, path: &str) -> Sound {
         let mut state = self.state.lock().expect("asset load state poisoned");
-        if let Some(sound) = state.sounds_by_path.get(path) {
+        let key = dedup_key(path, state.path_case);
+        if let Some(sound) = state.sounds_by_path.get(&key) {
             if stores.sound(*sound).is_some() {
                 return *sound;
             }
-            state.sounds_by_path.remove(path);
+            state.sounds_by_path.remove(&key);
         }
         let id = Self::next_id(&mut state);
         let sound = stores.insert_loading_sound();
-        state.sounds_by_path.insert(path.to_string(), sound);
-        let loader = match self.registry.loader_for::<crate::SoundData>(path) {
-            Ok(loader) => loader,
+        state.sounds_by_path.insert(key, sound);
+        let loaded = self
+            .registry
+            .loader_for::<crate::SoundData>(path)
+            .and_then(|loader| {
+                Self::new_request(
+                    &state,
+                    id,
+                    path,
+                    AssetKind::Sound,
+                    TypeId::of::<crate::SoundData>(),
+                    std::any::type_name::<crate::SoundData>(),
+                    LoadOperation::Read,
+                    Some(loader),
+                )
+            });
+        let request = match loaded {
+            Ok(request) => request,
             Err(error) => {
                 *stores.sound_mut(sound).expect("new loading handle") =
                     crate::resources::SoundState::Failed(error.to_string());
@@ -206,15 +313,6 @@ impl AssetLoadShared {
             }
         };
         state.sounds_by_request.insert(id, sound);
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Sound,
-            asset_type: TypeId::of::<crate::SoundData>(),
-            asset_type_name: std::any::type_name::<crate::SoundData>(),
-            route: loader.route(AssetKind::Sound),
-            loader: Some(loader),
-        };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
             if let Some(state) = stores.sound_mut(sound) {
@@ -232,17 +330,33 @@ impl AssetLoadShared {
 
     fn load_ttf_root_in(&self, stores: &mut ResourceStores, path: &str) -> Font {
         let mut state = self.state.lock().expect("asset load state poisoned");
-        if let Some(font) = state.fonts_by_path.get(path) {
+        let key = dedup_key(path, state.path_case);
+        if let Some(font) = state.fonts_by_path.get(&key) {
             if stores.font(*font).is_some() {
                 return *font;
             }
-            state.fonts_by_path.remove(path);
+            state.fonts_by_path.remove(&key);
         }
         let id = Self::next_id(&mut state);
         let font = stores.insert_loading_font();
-        state.fonts_by_path.insert(path.to_string(), font);
-        let loader = match self.registry.loader_for::<crate::TtfFontData>(path) {
-            Ok(loader) => loader,
+        state.fonts_by_path.insert(key, font);
+        let loaded = self
+            .registry
+            .loader_for::<crate::TtfFontData>(path)
+            .and_then(|loader| {
+                Self::new_request(
+                    &state,
+                    id,
+                    path,
+                    AssetKind::Font,
+                    TypeId::of::<crate::TtfFontData>(),
+                    std::any::type_name::<crate::TtfFontData>(),
+                    LoadOperation::Read,
+                    Some(loader),
+                )
+            });
+        let request = match loaded {
+            Ok(request) => request,
             Err(error) => {
                 *stores.font_mut(font).expect("new loading handle") =
                     crate::resources::FontState::Failed(error.to_string());
@@ -250,15 +364,6 @@ impl AssetLoadShared {
             }
         };
         state.fonts_by_request.insert(id, font);
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Font,
-            asset_type: TypeId::of::<crate::TtfFontData>(),
-            asset_type_name: std::any::type_name::<crate::TtfFontData>(),
-            route: loader.route(AssetKind::Font),
-            loader: Some(loader),
-        };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
             if let Some(state) = stores.font_mut(font) {

@@ -43,7 +43,8 @@ let player = ctx.renderer.create_sprite(
 Logical coordinates start at the top-left. X increases right, Y increases down,
 and positive rotation turns clockwise on screen.
 
-`Transform2D` provides identity, translation, scale, uniform scale, and rotation.
+`Transform2D` provides identity, translation, scale, uniform scale, rotation,
+and shear.
 Composition uses `parent * child`, where the child is applied first:
 
 ```rust

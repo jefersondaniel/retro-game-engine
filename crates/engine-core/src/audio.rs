@@ -6,12 +6,14 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::ops::Range;
 
-use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner, SoundState};
+use crate::resources::{OwnedId, ResourceOwner, SoundState};
 use crate::{HandleKind, Result, StaleHandle};
 
 mod backend;
+mod groups;
+mod loop_region;
+mod pcm_stream;
 mod playback;
 mod sound;
 
@@ -20,6 +22,9 @@ pub use backend::{
     AudioBackend, BackendInstall, BackendPlay, BackendPlayDeferredReason, BackendPlaybackEvent,
     BackendResume, BackendStartGate,
 };
+use groups::{group_scaled, AudioGroup};
+pub use loop_region::LoopRegion;
+pub use pcm_stream::PcmStreamConfig;
 use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
 pub use sound::{DecodedPcm, Sound, SoundData, SoundPayload, StreamedAudioSource};
 
@@ -76,55 +81,6 @@ impl AudioGroupId {
     }
 }
 
-/// A playback loop region expressed in seconds from the start of a resident sound.
-///
-/// Loop regions are chosen when `Audio::play` is called. Later
-/// `Audio::set_params` calls can adjust live parameters, but cannot add,
-/// replace, or clear a loop region for an existing queued or active voice.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LoopRegion {
-    start_seconds: f32,
-    end_seconds: f32,
-}
-
-impl LoopRegion {
-    /// Builds a loop region from `start..end` seconds.
-    ///
-    /// Both bounds must be finite, `start` must be non-negative, and `start`
-    /// must be less than `end`. Duration-relative checks happen in the backend
-    /// when the resident sound's decoded duration is known.
-    pub fn seconds(range: Range<f32>) -> Result<Self> {
-        if !range.start.is_finite() || !range.end.is_finite() {
-            anyhow::bail!("loop region bounds must be finite seconds");
-        }
-        if range.start < 0.0 {
-            anyhow::bail!("loop region start must be non-negative");
-        }
-        if range.start >= range.end {
-            anyhow::bail!("loop region start must be before end");
-        }
-        Ok(Self {
-            start_seconds: range.start,
-            end_seconds: range.end,
-        })
-    }
-
-    /// Returns the loop start in seconds from the beginning of the sound.
-    pub fn start_seconds(self) -> f32 {
-        self.start_seconds
-    }
-
-    /// Returns the loop end in seconds from the beginning of the sound.
-    pub fn end_seconds(self) -> f32 {
-        self.end_seconds
-    }
-
-    /// Returns `end_seconds - start_seconds`.
-    pub fn duration_seconds(self) -> f32 {
-        self.end_seconds - self.start_seconds
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlayParams {
     pub volume: f32,
@@ -176,7 +132,8 @@ impl PlayParams {
         self
     }
 
-    /// Selects a resident intro-to-loop region and implies looping.
+    /// Plays an intro, then loops `region` until stopped; implies looping.
+    /// Works on resident and streamed sounds.
     ///
     /// The region is captured only by `Audio::play`. Calling
     /// `Audio::set_params(handle, params.loop_region(...))` on an existing
@@ -222,6 +179,27 @@ impl BackendPlaybackId {
     }
 }
 
+/// The lifecycle of one playback (`Audio::playback_status`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlaybackStatus {
+    /// Accepted while its sound is still loading; starts when it is ready.
+    Queued,
+    /// Producing sound, or resuming.
+    Playing,
+    /// Paused with its position kept; `resume` continues it.
+    Paused,
+    /// Finished, stopped, failed, or never started. The handle is dead: a
+    /// later `play` returns a new one.
+    Stopped,
+}
+
+impl PlaybackStatus {
+    /// Queued, playing, or paused: the voice still holds its place.
+    pub const fn is_alive(self) -> bool {
+        !matches!(self, Self::Stopped)
+    }
+}
+
 pub struct Audio {
     owner: ResourceOwner,
     config: AudioConfig,
@@ -230,6 +208,9 @@ pub struct Audio {
     next_playback_id: u64,
     groups: HashMap<AudioGroupId, AudioGroup>,
     playbacks: PlaybackRegistry,
+    /// Looping voices and PCM streams requested while the host blocked sound;
+    /// they start once it unlocks (`Audio::is_unlocked`).
+    awaiting_unlock: Vec<PlaybackHandle>,
     pending_installs: HashMap<u64, (Sound, SoundData)>,
     backend_sounds: HashMap<Sound, BackendSoundId>,
 }
@@ -261,6 +242,7 @@ impl Audio {
             next_playback_id: 1,
             groups: HashMap::new(),
             playbacks: PlaybackRegistry::default(),
+            awaiting_unlock: Vec::new(),
             pending_installs: HashMap::new(),
             backend_sounds: HashMap::new(),
         })
@@ -296,6 +278,11 @@ impl Audio {
             }
         }
 
+        if !self.awaiting_unlock.is_empty() && self.backend.is_unlocked() {
+            for handle in std::mem::take(&mut self.awaiting_unlock) {
+                self.playbacks.mark_start_candidate(handle);
+            }
+        }
         self.process_start_candidates()?;
         Ok(())
     }
@@ -304,69 +291,22 @@ impl Audio {
         self.backend.fill(buffer);
     }
 
-    pub fn create_group(&mut self) -> Result<AudioGroupId> {
-        let id = AudioGroupId(OwnedId::new(self.owner.id(), self.next_group_id));
-        self.next_group_id += 1;
-        self.groups.insert(id, AudioGroup);
-        Ok(id)
+    /// Whether the host lets sound play yet. Browsers block audio until the
+    /// player's first click, tap, or key press; every other host is always
+    /// unlocked. While locked, `play` keeps looping voices (music) queued and
+    /// starts them on unlock, and drops one-shot voices, since a sound effect
+    /// that plays late would be wrong. Games decide whether to prompt.
+    pub fn is_unlocked(&self) -> bool {
+        self.backend.is_unlocked()
     }
 
-    pub fn destroy_group(&mut self, group: AudioGroupId) -> Result<()> {
-        if group.owner() != self.owner.id() {
-            return Ok(());
-        }
-        if self.groups.remove(&group).is_some() {
-            let handles = self.playbacks.handles_for_group(group);
-            for handle in handles {
-                self.stop(handle);
-            }
-        }
-        Ok(())
-    }
-
-    pub fn stop_group(&mut self, group: AudioGroupId) -> Result<()> {
-        if group.owner() != self.owner.id() {
-            return Err(foreign_handle_error(
-                HandleKind::AudioGroup,
-                group.raw(),
-                "AudioGroupId",
-                "Audio",
-            ));
-        }
-        if !self.groups.contains_key(&group) {
-            return Err(StaleHandle {
-                kind: HandleKind::AudioGroup,
-                id: group.raw(),
-            }
-            .into());
-        }
-
-        let handles = self.playbacks.handles_for_group(group);
-        for handle in handles {
+    /// Stops every playback, queued, playing, or paused. Groups keep their
+    /// volume.
+    pub fn stop_all(&mut self) {
+        self.awaiting_unlock.clear();
+        for handle in self.playbacks.handles() {
             self.stop(handle);
         }
-        Ok(())
-    }
-
-    fn validate_playback_group(&self, group: Option<AudioGroupId>) -> Result<()> {
-        if let Some(group) = group {
-            if group.owner() != self.owner.id() {
-                return Err(foreign_handle_error(
-                    HandleKind::AudioGroup,
-                    group.raw(),
-                    "AudioGroupId",
-                    "Audio",
-                ));
-            }
-            if !self.groups.contains_key(&group) {
-                return Err(StaleHandle {
-                    kind: HandleKind::AudioGroup,
-                    id: group.raw(),
-                }
-                .into());
-            }
-        }
-        Ok(())
     }
 
     pub fn play(&mut self, sound: Sound, params: PlayParams) -> Result<PlaybackHandle> {
@@ -382,14 +322,25 @@ impl Audio {
             .into());
         }
         self.validate_playback_group(params.group)?;
+        let pcm_stream = self.pcm_stream_config(sound).is_some();
+        if pcm_stream {
+            if params.loop_region.is_some() {
+                anyhow::bail!("a PCM stream has no end, so it cannot take a loop region");
+            }
+            if !self.playbacks.handles_for_sound(sound).is_empty() {
+                anyhow::bail!("a PCM stream plays one voice at a time; stop its voice first");
+            }
+        }
 
         let handle = PlaybackHandle(OwnedId::new(self.owner.id(), self.next_playback_id));
         self.next_playback_id += 1;
 
-        if matches!(
+        let locked = matches!(
             self.backend.playback_start_gate(),
             BackendStartGate::Suppress
-        ) {
+        );
+        // Long-lived voices wait for the unlock; one-shots would play late.
+        if locked && !params.looping && !pcm_stream {
             return Ok(handle);
         }
 
@@ -402,6 +353,10 @@ impl Audio {
                 state: PlaybackState::Queued { paused: false },
             },
         );
+        if locked {
+            self.awaiting_unlock.push(handle);
+            return Ok(handle);
+        }
         if let Err(error) = self.try_start_candidate(handle, DeferredStartPolicy::ReturnError) {
             self.remove_playback(handle, false);
             return Err(error);
@@ -416,6 +371,26 @@ impl Audio {
         self.remove_playback(handle, true);
     }
 
+    /// Where a playback is in its life, as of the last `prepare` (which the
+    /// host runs before every frame). A non-looping voice becomes
+    /// [`PlaybackStatus::Stopped`] on every backend once it has played to
+    /// its end; so does a stopped, failed, or suppressed voice, and a handle
+    /// from another `Audio`. Use it to sequence music, keep a sound from
+    /// interrupting itself, or reuse a limited set of voices.
+    pub fn playback_status(&self, handle: PlaybackHandle) -> PlaybackStatus {
+        if handle.owner() != self.owner.id() {
+            return PlaybackStatus::Stopped;
+        }
+        match self.playbacks.get(handle).map(|playback| playback.state) {
+            None => PlaybackStatus::Stopped,
+            Some(PlaybackState::Queued { paused: true })
+            | Some(PlaybackState::Active { paused: true, .. }) => PlaybackStatus::Paused,
+            Some(PlaybackState::Queued { paused: false }) => PlaybackStatus::Queued,
+            Some(PlaybackState::Active { paused: false, .. })
+            | Some(PlaybackState::ResumePending { .. }) => PlaybackStatus::Playing,
+        }
+    }
+
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {
         if handle.owner() != self.owner.id() || self.playbacks.get(handle).is_none() {
             return Ok(());
@@ -426,7 +401,8 @@ impl Audio {
         };
         let effective = effective_play_params(params, playback.captured_loop_region);
         if let Some(backend_playback) = playback.state.backend_playback() {
-            self.backend.set_params(backend_playback, &effective)?;
+            self.backend
+                .set_params(backend_playback, &group_scaled(&self.groups, effective))?;
         }
         playback.params = effective;
         Ok(())
@@ -488,7 +464,10 @@ impl Audio {
             PlaybackState::Active {
                 backend_playback,
                 paused: true,
-            } => match self.backend.resume(backend_playback, &playback.params)? {
+            } => match self.backend.resume(
+                backend_playback,
+                &group_scaled(&self.groups, playback.params),
+            )? {
                 BackendResume::Resumed => {
                     playback.state = PlaybackState::Active {
                         backend_playback,
@@ -595,7 +574,8 @@ impl Audio {
             return Ok(());
         }
         let sound = playback.sound;
-        let params = playback.params;
+        let params = group_scaled(&self.groups, playback.params);
+        let waits_for_unlock = params.looping || self.pcm_stream_config(sound).is_some();
 
         if let Some(backend_id) = self.sound_backend_id(sound) {
             match self.backend.play(backend_id, &params) {
@@ -622,6 +602,9 @@ impl Audio {
                         self.playbacks.mark_start_candidate(handle);
                     }
                 },
+                Ok(BackendPlay::Suppressed) if waits_for_unlock => {
+                    self.awaiting_unlock.push(handle);
+                }
                 Ok(BackendPlay::Suppressed) => self.remove_playback(handle, false),
             }
             return Ok(());
@@ -674,6 +657,3 @@ impl fmt::Debug for Audio {
             .finish_non_exhaustive()
     }
 }
-
-#[derive(Debug, Clone)]
-struct AudioGroup;

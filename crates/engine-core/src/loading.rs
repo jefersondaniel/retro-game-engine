@@ -20,16 +20,23 @@ mod defaults;
 mod off_thread;
 mod path;
 mod registry;
+mod source;
 
 pub use builtin::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
     decode_sound_data,
 };
 pub use off_thread::{DecodedImage, ImageDecodeJob};
-pub(crate) use path::{normalize_root_path, resolve_asset_path};
-pub use path::{AssetPath, InvalidAssetPath};
+pub(crate) use path::{
+    dedup_key, normalize_directory_path, normalize_root_path, resolve_asset_path, valid_source_name,
+};
+pub use path::{split_source, AssetPath, AssetPathCase, InvalidAssetPath, USER_SOURCE};
 pub use registry::{
     BoxedLoader, DecoderRegistry, DuplicateLoaderRegistration, Loader, MissingLoader,
+};
+pub use source::{
+    complete_query, serve_request, slice_range, AssetEntry, AssetEntryKind, AssetListing,
+    AssetProbe, AssetSource, LoadOperation, RequestSource,
 };
 
 pub trait ReadSeek: Read + Seek {}
@@ -96,6 +103,13 @@ pub struct LoadRequest {
     pub asset_type_name: &'static str,
     pub route: LoaderRoute,
     pub loader: Option<BoxedLoader>,
+    /// What to do: read and decode, read a range, probe, or list.
+    pub operation: LoadOperation,
+    /// Who answers: the game's content, `user://`, or a mounted source.
+    pub source: RequestSource,
+    /// `path` inside its source: without the `name://` prefix, and `""`
+    /// for a source's root.
+    pub source_path: String,
 }
 
 impl std::fmt::Debug for LoadRequest {
@@ -106,6 +120,8 @@ impl std::fmt::Debug for LoadRequest {
             .field("kind", &self.kind)
             .field("asset_type_name", &self.asset_type_name)
             .field("route", &self.route)
+            .field("operation", &self.operation)
+            .field("source", &self.source)
             .finish()
     }
 }

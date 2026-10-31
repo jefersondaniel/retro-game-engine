@@ -528,6 +528,7 @@ dependencies = [
  "glam",
  "hound",
  "image",
+ "log",
  "postcard",
  "puremp3",
  "serde",
@@ -1663,6 +1664,14 @@ dependencies = [
 
 [[package]]
 name = "palette-sprite"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "engine",
+]
+
+[[package]]
+name = "pcm-stream"
 version = "0.1.0"
 dependencies = [
  "anyhow",

@@ -4,7 +4,7 @@ title = "InputConfig"
 
 Declare the controls your game understands before it starts. `InputConfig` chooses player slots, keyboard-to-control bindings, and optional names such as `"jump"`. Return it in `GameConfig::input` so the host can sample devices into the same portable vocabulary.
 
-The default declares one player and no keyboard or named-action bindings. Bindings are static slices; they are startup declarations rather than a runtime rebinding system. Multiple controls may contribute to one named action. Keyboard bindings map physical positions, not typed characters.
+The default declares one player and no keyboard or named-action bindings. Keyboard bindings here are the starting defaults; change them while the game runs through [InputBindings](/reference/input-bindings/). Multiple controls may contribute to one named action. Keyboard bindings map physical positions, not typed characters.
 
 ## Example
 

@@ -8,23 +8,100 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use engine_core::{BackendPlaybackEvent, BackendPlaybackId, BackendResume, LoopRegion, PlayParams};
+use engine_core::{BackendPlaybackEvent, BackendPlaybackId, BackendResume, PlayParams};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{
-    AudioBuffer, AudioBufferSourceNode, AudioContext, Event, GainNode, HtmlAudioElement,
+    AudioBuffer, AudioBufferSourceNode, AudioContext, AudioNode, ChannelCountMode,
+    ChannelInterpretation, ChannelMergerNode, ChannelSplitterNode, Event, GainNode,
+    HtmlAudioElement, MediaElementAudioSourceNode,
 };
 
+use super::pcm_stream::PcmPlayback;
 use super::transport_math::{
-    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset, ResumeOffset,
+    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset,
+    resolve_loop_seconds, stereo_gains, LoopSeconds, ResumeOffset,
 };
 use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
 
+/// One voice's volume and pan: `input` upmixes the source to stereo (a mono
+/// source plays on both sides), a splitter feeds one gain per side, and a
+/// merger joins them at the destination. Gains follow `stereo_gains`.
+pub(super) struct VoiceOutput {
+    input: GainNode,
+    splitter: ChannelSplitterNode,
+    left: GainNode,
+    right: GainNode,
+    merger: ChannelMergerNode,
+}
+
+impl VoiceOutput {
+    pub(super) fn new(context: &AudioContext, params: &PlayParams) -> anyhow::Result<Self> {
+        let gain = || {
+            context
+                .create_gain()
+                .map_err(|error| js_error("failed to create Web Audio gain", error))
+        };
+        let input = gain()?;
+        input.set_channel_count(2);
+        input.set_channel_count_mode(ChannelCountMode::Explicit);
+        input.set_channel_interpretation(ChannelInterpretation::Speakers);
+        let splitter = context
+            .create_channel_splitter_with_number_of_outputs(2)
+            .map_err(|error| js_error("failed to create Web Audio splitter", error))?;
+        let merger = context
+            .create_channel_merger_with_number_of_inputs(2)
+            .map_err(|error| js_error("failed to create Web Audio merger", error))?;
+        let (left, right) = (gain()?, gain()?);
+        let connect = |result: Result<AudioNode, wasm_bindgen::JsValue>| {
+            result.map_err(|error| js_error("failed to connect Web Audio voice", error))
+        };
+        connect(input.connect_with_audio_node(&splitter))?;
+        connect(splitter.connect_with_audio_node_and_output(&left, 0))?;
+        connect(splitter.connect_with_audio_node_and_output(&right, 1))?;
+        connect(left.connect_with_audio_node_and_output_and_input(&merger, 0, 0))?;
+        connect(right.connect_with_audio_node_and_output_and_input(&merger, 0, 1))?;
+        connect(merger.connect_with_audio_node(&context.destination()))?;
+        let output = Self {
+            input,
+            splitter,
+            left,
+            right,
+            merger,
+        };
+        output.set_params(params);
+        Ok(output)
+    }
+
+    pub(super) fn input(&self) -> &AudioNode {
+        &self.input
+    }
+
+    pub(super) fn set_params(&self, params: &PlayParams) {
+        let (left, right) = stereo_gains(params.volume, params.pan);
+        self.left.gain().set_value(left);
+        self.right.gain().set_value(right);
+    }
+
+    pub(super) fn disconnect(&self) {
+        for node in [
+            &*self.input as &AudioNode,
+            &self.splitter,
+            &self.left,
+            &self.right,
+            &self.merger,
+        ] {
+            let _ = node.disconnect();
+        }
+    }
+}
+
 pub(super) enum WebAudioPlayback {
     Buffer(BufferPlayback),
     Media(MediaPlayback),
+    Pcm(PcmPlayback),
 }
 
 impl WebAudioPlayback {
@@ -32,6 +109,7 @@ impl WebAudioPlayback {
         playback: BackendPlaybackId,
         context: AudioContext,
         buffer: AudioBuffer,
+        source_rate: u32,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
@@ -39,6 +117,7 @@ impl WebAudioPlayback {
             playback,
             context,
             buffer,
+            source_rate,
             params,
             completions,
         )?))
@@ -46,13 +125,24 @@ impl WebAudioPlayback {
 
     pub(super) fn media(
         playback: BackendPlaybackId,
+        context: &AudioContext,
         element: HtmlAudioElement,
+        source_rate: u32,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
         diagnostics: Diagnostics,
     ) -> anyhow::Result<Self> {
         element.set_loop(params.looping);
-        element.set_volume(params.volume.max(0.0) as f64);
+        // Volume and pan come from the voice's gains; the element plays at
+        // full volume into the graph.
+        element.set_volume(1.0);
+        let source = context
+            .create_media_element_source(&element)
+            .map_err(|error| js_error("failed to route streamed audio into Web Audio", error))?;
+        let output = VoiceOutput::new(context, params)?;
+        source
+            .connect_with_audio_node(output.input())
+            .map_err(|error| js_error("failed to connect streamed audio", error))?;
         let ended_listener = media_finished_listener(playback, Rc::clone(&completions));
         element
             .add_event_listener_with_callback("ended", ended_listener.as_ref().unchecked_ref())
@@ -64,8 +154,15 @@ impl WebAudioPlayback {
         Ok(Self::Media(MediaPlayback {
             playback,
             element,
+            source,
+            output,
             generation: 0,
             resume_pending: false,
+            loop_window: params.loop_region.map(|region| MediaLoop {
+                start: region.start_seconds(source_rate),
+                end: region.end_seconds(source_rate),
+                last_time: 0.0,
+            }),
             completions,
             diagnostics,
             _ended_listener: ended_listener,
@@ -77,6 +174,7 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(mut playback) => playback.stop(),
             Self::Media(mut playback) => playback.stop(),
+            Self::Pcm(mut playback) => playback.stop(),
         }
     }
 
@@ -87,6 +185,10 @@ impl WebAudioPlayback {
                 playback.pause();
                 Ok(())
             }
+            Self::Pcm(playback) => {
+                playback.pause();
+                Ok(())
+            }
         }
     }
 
@@ -94,6 +196,7 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(playback) => playback.resume(params),
             Self::Media(playback) => playback.resume(),
+            Self::Pcm(playback) => Ok(playback.resume(params)),
         }
     }
 
@@ -101,6 +204,10 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(playback) => playback.set_params(params),
             Self::Media(playback) => {
+                playback.set_params(params);
+                Ok(())
+            }
+            Self::Pcm(playback) => {
                 playback.set_params(params);
                 Ok(())
             }
@@ -114,6 +221,16 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(playback) => playback.resolve_completion(completion),
             Self::Media(playback) => playback.resolve_completion(completion),
+            // Stream voices never finish on their own.
+            Self::Pcm(_) => None,
+        }
+    }
+
+    /// Once per frame: moves a streamed voice with a loop region back to its
+    /// loop start. Resident voices loop in the audio graph and need nothing.
+    pub(super) fn follow_loop_region(&mut self) {
+        if let Self::Media(playback) = self {
+            playback.follow_loop_region();
         }
     }
 }
@@ -124,8 +241,10 @@ pub(super) struct BufferPlayback {
     buffer: AudioBuffer,
     source: Option<AudioBufferSourceNode>,
     source_ended: Option<Closure<dyn FnMut(Event)>>,
-    gain: GainNode,
+    output: VoiceOutput,
     params: PlayParams,
+    /// The loop region resolved for this buffer, fixed at play time.
+    loop_seconds: Option<LoopSeconds>,
     started_at: f64,
     accumulated_offset: f64,
     paused: bool,
@@ -138,24 +257,24 @@ impl BufferPlayback {
         playback: BackendPlaybackId,
         context: AudioContext,
         buffer: AudioBuffer,
+        source_rate: u32,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
-        let gain = context
-            .create_gain()
-            .map_err(|error| js_error("failed to create Web Audio gain", error))?;
-        gain.gain().set_value(params.volume.max(0.0));
-        gain.connect_with_audio_node(&context.destination())
-            .map_err(|error| js_error("failed to connect Web Audio gain", error))?;
-
+        let loop_seconds = params
+            .loop_region
+            .map(|region| resolve_loop_seconds(region, source_rate, buffer.duration()))
+            .transpose()?;
+        let output = VoiceOutput::new(&context, params)?;
         let mut playback = Self {
             playback,
             context,
             buffer,
             source: None,
             source_ended: None,
-            gain,
+            output,
             params: *params,
+            loop_seconds,
             started_at: 0.0,
             accumulated_offset: 0.0,
             paused: false,
@@ -168,7 +287,7 @@ impl BufferPlayback {
 
     fn stop(&mut self) {
         self.stop_source();
-        let _ = self.gain.disconnect();
+        self.output.disconnect();
     }
 
     fn pause(&mut self) -> anyhow::Result<()> {
@@ -183,7 +302,7 @@ impl BufferPlayback {
 
     fn resume(&mut self, params: &PlayParams) -> anyhow::Result<BackendResume> {
         self.params = *params;
-        self.gain.gain().set_value(params.volume.max(0.0));
+        self.output.set_params(params);
         if !self.paused {
             return Ok(BackendResume::Resumed);
         }
@@ -191,7 +310,7 @@ impl BufferPlayback {
         match normalize_resume_offset(
             self.accumulated_offset,
             self.buffer.duration(),
-            self.params.loop_region,
+            self.loop_seconds,
             self.params.looping,
         ) {
             ResumeOffset::Finished => Ok(BackendResume::Finished),
@@ -213,12 +332,13 @@ impl BufferPlayback {
         self.accumulated_offset = normalize_playback_offset(
             self.accumulated_offset,
             self.buffer.duration(),
-            &self.params,
+            self.loop_seconds,
+            self.params.looping,
         );
         self.params = *params;
-        self.gain.gain().set_value(params.volume.max(0.0));
+        self.output.set_params(params);
         if let Some(source) = &self.source {
-            if self.params.loop_region.is_none() {
+            if self.loop_seconds.is_none() {
                 source.set_loop(self.params.looping);
             }
             source
@@ -239,7 +359,8 @@ impl BufferPlayback {
         self.accumulated_offset = normalize_playback_offset(
             self.accumulated_offset,
             self.buffer.duration(),
-            &self.params,
+            self.loop_seconds,
+            self.params.looping,
         );
         self.started_at = self.context.current_time();
     }
@@ -262,12 +383,12 @@ impl BufferPlayback {
             .create_buffer_source()
             .map_err(|error| js_error("failed to create Web Audio source", error))?;
         source.set_buffer(Some(&self.buffer));
-        configure_source_looping(&source, self.buffer.duration(), &self.params)?;
+        configure_source_looping(&source, self.loop_seconds, self.params.looping);
         source
             .playback_rate()
             .set_value(self.params.pitch.max(0.01));
         source
-            .connect_with_audio_node(&self.gain)
+            .connect_with_audio_node(self.output.input())
             .map_err(|error| js_error("failed to connect Web Audio source", error))?;
         let completion =
             source_finished_listener(self.playback, generation, Rc::clone(&self.completions));
@@ -315,15 +436,57 @@ impl Drop for BufferPlayback {
 pub(super) struct MediaPlayback {
     playback: BackendPlaybackId,
     element: HtmlAudioElement,
+    /// The element's route into the graph; kept so it can be disconnected.
+    source: MediaElementAudioSourceNode,
+    output: VoiceOutput,
     generation: u64,
     resume_pending: bool,
+    loop_window: Option<MediaLoop>,
     completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     diagnostics: Diagnostics,
     _ended_listener: Closure<dyn FnMut(Event)>,
     _error_listener: Closure<dyn FnMut(Event)>,
 }
 
+/// A streamed voice's loop region in seconds. Media elements can only loop
+/// the whole file, so the backend checks the element's time once per frame
+/// and seeks back: best effort, accurate to a frame or so.
+struct MediaLoop {
+    start: f64,
+    /// `None` loops through the end of the file.
+    end: Option<f64>,
+    last_time: f64,
+}
+
+/// A backwards jump bigger than this means the element wrapped to 0.
+const MEDIA_WRAP_THRESHOLD_SECONDS: f64 = 0.25;
+
 impl MediaPlayback {
+    fn follow_loop_region(&mut self) {
+        let Some(window) = &mut self.loop_window else {
+            return;
+        };
+        if self.element.paused() {
+            return;
+        }
+        let time = self.element.current_time();
+        let past_end = window.end.filter(|end| time >= *end);
+        // Without an end, or with one past the end of the file, the element
+        // loops the whole file: catch the wrap to 0 and skip the intro.
+        let wrapped = time + MEDIA_WRAP_THRESHOLD_SECONDS < window.last_time && time < window.start;
+        let target = match (past_end, wrapped) {
+            (Some(end), _) => Some(window.start + (time - end)),
+            (None, true) => Some(window.start + time),
+            (None, false) => None,
+        };
+        if let Some(target) = target {
+            self.element.set_current_time(target);
+            window.last_time = target;
+        } else {
+            window.last_time = time;
+        }
+    }
+
     fn stop(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.resume_pending = false;
@@ -331,6 +494,8 @@ impl MediaPlayback {
         let _ = self.element.pause();
         self.element.set_src("");
         self.element.load();
+        let _ = self.source.disconnect();
+        self.output.disconnect();
     }
 
     fn pause(&mut self) {
@@ -375,7 +540,7 @@ impl MediaPlayback {
     }
 
     fn set_params(&self, params: &PlayParams) {
-        self.element.set_volume(params.volume.max(0.0) as f64);
+        self.output.set_params(params);
         self.element.set_loop(params.looping);
     }
 
@@ -484,75 +649,14 @@ fn media_finished_listener(
 
 fn configure_source_looping(
     source: &AudioBufferSourceNode,
-    duration_seconds: f64,
-    params: &PlayParams,
-) -> anyhow::Result<()> {
-    let Some(region) = params.loop_region else {
-        source.set_loop(params.looping);
-        return Ok(());
+    loop_seconds: Option<LoopSeconds>,
+    looping: bool,
+) {
+    let Some(LoopSeconds { start, end }) = loop_seconds else {
+        source.set_loop(looping);
+        return;
     };
-
-    let (start, end) = validate_loop_region_duration(region, duration_seconds)?;
-
     source.set_loop(true);
     source.set_loop_start(start);
     source.set_loop_end(end);
-    Ok(())
-}
-
-fn validate_loop_region_duration(
-    region: LoopRegion,
-    duration_seconds: f64,
-) -> anyhow::Result<(f64, f64)> {
-    let start = region.start_seconds() as f64;
-    let end = region.end_seconds() as f64;
-    // LoopRegion uses f32 seconds, so an exact endpoint such as 0.1 must
-    // compare at that precision even though WebAudio reports an f64 duration.
-    let public_duration = duration_seconds as f32;
-    if region.start_seconds() >= public_duration || region.end_seconds() > public_duration {
-        anyhow::bail!(
-            "loop region {:.3}..{:.3}s exceeds resident sound duration {:.3}s",
-            start,
-            end,
-            duration_seconds
-        );
-    }
-    Ok((start, end.min(duration_seconds)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exact_clip_endpoints_accept_f32_rounding_and_clamp_browser_end() {
-        for duration in [0.1_f64, 0.2] {
-            let region = LoopRegion::seconds(0.0..duration as f32).unwrap();
-            assert_eq!(
-                validate_loop_region_duration(region, duration).unwrap(),
-                (0.0, duration)
-            );
-        }
-    }
-
-    #[test]
-    fn validates_loop_region_against_resident_duration() {
-        let region = LoopRegion::seconds(0.05..0.24).unwrap();
-        assert_eq!(
-            validate_loop_region_duration(region, 0.277).unwrap(),
-            (0.05000000074505806, 0.23999999463558197)
-        );
-
-        let start_past_duration = LoopRegion::seconds(0.3..0.4).unwrap();
-        let error = validate_loop_region_duration(start_past_duration, 0.277).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("exceeds resident sound duration"));
-
-        let end_past_duration = LoopRegion::seconds(0.05..0.4).unwrap();
-        let error = validate_loop_region_duration(end_past_duration, 0.277).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("exceeds resident sound duration"));
-    }
 }

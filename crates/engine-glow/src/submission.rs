@@ -139,6 +139,7 @@ pub(super) fn map_render_stats(
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
     deferred_texture_uploads: u32,
+    resident_texture_bytes: u64,
 ) -> RenderStats {
     RenderStats {
         primitive_counts: RenderPrimitiveStats {
@@ -150,6 +151,7 @@ pub(super) fn map_render_stats(
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
         deferred_texture_uploads,
+        resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         path: match batch_stats.path {

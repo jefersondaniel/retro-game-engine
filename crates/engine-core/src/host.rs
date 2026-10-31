@@ -8,11 +8,13 @@
 use crate::resources::ResourceOwner;
 use crate::{
     Assets, Audio, AudioBackend, AudioConfig, FrameContext, Game, RenderPrimitive, Renderer,
-    RendererBackendCaps, RendererConfig, Result, SampledInputs,
+    RendererBackendCaps, RendererConfig, Result,
 };
 
 #[doc(hidden)]
-pub use crate::loading::{DecodedImage, ImageDecodeJob};
+pub use crate::loading::{
+    complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob, USER_SOURCE,
+};
 #[doc(hidden)]
 pub use crate::renderer::RendererOutputContext;
 #[doc(hidden)]
@@ -29,8 +31,22 @@ pub use crate::worker::{
     InlineExecutor, LinkEvent, Payload, PayloadKind, WorkerExecutor, WorkerInstance, WorkerLink,
 };
 
+/// Longest `dt` any host delivers. A longer stall (a breakpoint, a slow
+/// load, a busy main thread) reaches the game as this much time, so a
+/// fixed-step game catches up a bounded number of steps.
+pub const MAX_FRAME_DT: std::time::Duration = std::time::Duration::from_millis(250);
+
 #[doc(hidden)]
 pub mod controller;
+#[doc(hidden)]
+pub mod input;
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub mod load_workers;
+#[doc(hidden)]
+pub mod logging;
+#[doc(hidden)]
+pub mod sources;
 
 /// `ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):
 /// `Game::workers` validated, one thread per worker.
@@ -253,11 +269,6 @@ pub fn render_primitives_for_host(
     let mut scratch = RenderPrimitiveScratch::new();
     extract_render_primitives_into(renderer, context, &mut scratch);
     scratch.primitives
-}
-
-#[doc(hidden)]
-pub trait InputSource {
-    fn sample_into(&mut self, out: &mut SampledInputs);
 }
 
 #[doc(hidden)]

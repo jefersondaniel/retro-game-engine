@@ -461,7 +461,7 @@ fn primitive_max_index(primitive: &RenderPrimitive) -> Option<usize> {
     match primitive {
         RenderPrimitive::Quad(_) => Some(3),
         RenderPrimitive::Mesh(mesh) => mesh
-            .indices
+            .indices()
             .iter()
             .copied()
             .map(|index| index as usize)
@@ -532,9 +532,7 @@ fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
         }
         RenderPrimitive::Mesh(mesh) => ShaderVariant::new(
             mesh.wrap == TextureWrap::Repeat,
-            mesh.vertices
-                .iter()
-                .any(|vertex| !vertex.color_transform.is_identity()),
+            !mesh.color_transform.is_identity(),
         )
         .with_palette(palette),
     }

@@ -9,8 +9,8 @@
 use crate::{
     audio::{AudioPump, FPS},
     input::Input,
-    loader::LoadPump,
 };
+use engine_core::host::load_workers::LoadWorkerPool;
 use engine_core::{
     host::{
         finish_storage_blocking, load_storage_blocking, refresh_renderer_backend_caps_for_reset,
@@ -21,7 +21,10 @@ use engine_core::{
 use engine_glow::{ContextOwnership, GlowRenderer};
 use glow::HasContext;
 use libretro::{ControllerDevice, Runtime};
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime},
+};
 
 pub(crate) const MAX_GEOMETRY: u32 = 2048;
 const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
@@ -31,8 +34,10 @@ const STORAGE_FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) struct Session<G: Game> {
     adapter: GameAdapter<G>,
+    // Before the pool: dropping Assets releases workers waiting on
+    // owner-thread dependency reservations, so the pool can join them.
     assets: Assets,
-    loader: LoadPump,
+    _loader: LoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
     storage: Storage,
@@ -41,18 +46,33 @@ pub(crate) struct Session<G: Game> {
     audio_pump: AudioPump,
     input_source: Input,
     resolver: InputResolver,
-    raw: SampledInputs,
+    input_bindings: InputBindings,
     input: SampledInputs,
     effects: Vec<HostEffect>,
     frame: u64,
+    /// Origin of `ctx.time.elapsed()`.
+    started: Instant,
     stats: RenderStats,
     gl: Option<GlowRenderer>,
     geometry: UVec2,
+}
+
+/// Libretro calls `retro_run` exactly `FPS` times per emulated second, and
+/// the core never loses focus: the frontend stops calling it instead.
+fn frame_time(started: Instant) -> FrameTime {
+    FrameTime::new_for_host(
+        started.elapsed(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default(),
+        FramePacing::Fixed { hz: FPS },
+    )
 }
 impl<G: Game> Session<G> {
     pub fn new(
         config: GameConfig,
         root: PathBuf,
+        user_root: Option<PathBuf>,
         save_root: PathBuf,
         gl: GlowRenderer,
     ) -> anyhow::Result<Self> {
@@ -61,6 +81,7 @@ impl<G: Game> Session<G> {
             let audio_pump = AudioPump::new(config.audio)?;
             let mut builder = RuntimeBuilder::new()?;
             let mut assets = builder.take_assets()?;
+            assets.set_path_case(config.asset_path_case);
             for loader in G::loaders() {
                 assets.register_boxed(loader)?;
             }
@@ -76,6 +97,7 @@ impl<G: Game> Session<G> {
                 backend_caps: gl.backend_caps(),
                 ..Default::default()
             })?;
+            renderer.set_render_resolution(config.render_resolution);
             let mut audio = builder.take_audio_with_backend(
                 config.audio,
                 Box::new(engine_audio::SoftwareAudioBackend::new(config.audio)?),
@@ -85,12 +107,17 @@ impl<G: Game> Session<G> {
                 StorageDriver::start(config.storage_id, backend)?;
             load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
             let input = SampledInputs::empty_for_host_config(&input_config);
+            let mut input_bindings = InputBindings::for_host_config(&input_config);
             let mut effects = Vec::new();
             let mut workers = thread_workers::<G>()?;
+            let started = Instant::now();
             let adapter = GameAdapter::<G>::new(&mut FrameContext {
                 frame: 0,
                 dt: Duration::ZERO,
+                time: frame_time(started),
+                focused: true,
                 input: &input,
+                input_bindings: &mut input_bindings,
                 render_stats: RenderStats::default(),
                 assets: &mut assets,
                 renderer: &mut renderer,
@@ -99,8 +126,20 @@ impl<G: Game> Session<G> {
                 workers: &mut workers,
                 host_effects: &mut effects,
             });
-            let adapter = match adapter {
-                Ok(adapter) => adapter,
+            // Start load threads only after construction succeeds, as on
+            // native: a failure must not join a loader waiting on Assets.
+            let started_loads = adapter.and_then(|adapter| {
+                let loader = LoadWorkerPool::start(
+                    "engine-libretro",
+                    channels.requests,
+                    channels.completions,
+                    deps,
+                    crate::loader::host_sources(root, user_root, config.asset_path_case),
+                )?;
+                Ok((adapter, loader))
+            });
+            let (adapter, loader) = match started_loads {
+                Ok(started) => started,
                 Err(error) => {
                     shutdown_workers(&mut workers);
                     return Err(error);
@@ -111,7 +150,7 @@ impl<G: Game> Session<G> {
             Ok(Self {
                 adapter,
                 assets,
-                loader: LoadPump::new(root, channels, deps),
+                _loader: loader,
                 renderer,
                 audio,
                 storage,
@@ -120,10 +159,11 @@ impl<G: Game> Session<G> {
                 audio_pump,
                 input_source: Input::new(&input_config),
                 resolver: InputResolver::new(&input_config),
-                raw: SampledInputs::empty_for_host_config(&input_config),
                 input,
+                input_bindings,
                 effects,
                 frame: 0,
+                started,
                 stats: RenderStats::default(),
                 gl: None,
                 geometry: config.internal_resolution,
@@ -194,7 +234,10 @@ impl<G: Game> Session<G> {
         self.adapter.on_graphics_reset(&mut FrameContext {
             frame: self.frame,
             dt: Duration::ZERO,
+            time: frame_time(self.started),
+            focused: true,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -213,10 +256,16 @@ impl<G: Game> Session<G> {
         if self.gl.is_none() {
             return Ok(());
         }
-        self.input_source
-            .sample(rt, devices, self.renderer.viewport().size, &mut self.raw);
-        self.resolver.resolve_into(&self.raw, &mut self.input);
-        self.loader.advance();
+        self.input_source.sample(
+            rt,
+            devices,
+            self.renderer.viewport().size,
+            // Libretro paces frames; its input clock is frame time.
+            Duration::from_secs_f64(self.frame as f64 / FPS as f64),
+            &self.input_bindings,
+            &mut self.input,
+        );
+        self.resolver.resolve(&mut self.input);
         self.assets.prepare()?;
         self.assets.prepare_renderer(&mut self.renderer)?;
         self.assets.prepare_audio(&mut self.audio)?;
@@ -226,7 +275,10 @@ impl<G: Game> Session<G> {
         self.adapter.frame(&mut FrameContext {
             frame: self.frame,
             dt: Duration::from_secs_f64(1.0 / FPS as f64),
+            time: frame_time(self.started),
+            focused: true,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -269,7 +321,12 @@ impl<G: Game> Session<G> {
                     rt.set_message(message, 180);
                 }
                 HostEffect::RequestGraphicsReset => reset = true,
-                HostEffect::RequestOutputSize { .. } | HostEffect::SetWindowTitle(_) => {}
+                // The frontend owns the window, fullscreen, and cursor.
+                HostEffect::RequestOutputSize { .. }
+                | HostEffect::SetWindowTitle(_)
+                | HostEffect::SetFullscreen(_)
+                | HostEffect::SetCursorVisible(_)
+                | HostEffect::ImportUserContent(_) => {}
             }
         }
         if reset {

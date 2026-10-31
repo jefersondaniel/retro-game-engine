@@ -45,3 +45,108 @@ fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow
     }
     Ok(())
 }
+
+/// Mono `samples` at `source_rate`, played into a mono mixer at `output_rate`.
+fn mono_output(
+    source_rate: u32,
+    output_rate: u32,
+    samples: Vec<i16>,
+    params: PlayParams,
+    frames: usize,
+) -> anyhow::Result<Vec<i16>> {
+    let config = AudioConfig {
+        sample_rate: output_rate,
+        channels: 1,
+    };
+    let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
+    let BackendInstall::Ready(sound) = backend.install_sound(
+        1,
+        &SoundPayload::Pcm(DecodedPcm::new(source_rate, 1, samples)?),
+    )?
+    else {
+        panic!("PCM should install immediately");
+    };
+    backend.play(sound, &params)?;
+    let mut output = vec![0; frames];
+    backend.fill(&mut output);
+    Ok(output)
+}
+
+#[test]
+fn upsampled_voices_interpolate_between_source_frames() -> anyhow::Result<()> {
+    // Twice the rate: every other output sample is a midpoint, and a one-shot
+    // holds its last frame instead of blending past its end.
+    assert_eq!(
+        mono_output(2, 4, vec![0, 100], PlayParams::default(), 5)?,
+        vec![0, 50, 100, 100, 0]
+    );
+    // A looping sound blends its last frame back toward its first.
+    assert_eq!(
+        mono_output(2, 4, vec![0, 100], PlayParams::default().looped(), 5)?,
+        vec![0, 50, 100, 50, 0]
+    );
+    // Equal rates stay sample for sample.
+    assert_eq!(
+        mono_output(4, 4, vec![7, -7, 9, -9], PlayParams::default(), 4)?,
+        vec![7, -7, 9, -9]
+    );
+    Ok(())
+}
+
+#[test]
+fn resident_loop_regions_play_the_intro_once_then_repeat_the_region() -> anyhow::Result<()> {
+    use engine_core::LoopRegion;
+
+    let samples = vec![1, 2, 3, 4];
+    let region = |region| PlayParams::default().loop_region(region);
+    assert_eq!(
+        mono_output(4, 4, samples.clone(), region(LoopRegion::frames(1..3)?), 8)?,
+        vec![1, 2, 3, 2, 3, 2, 3, 2]
+    );
+    // An open end loops through the end of the sound.
+    assert_eq!(
+        mono_output(4, 4, samples.clone(), region(LoopRegion::frames(2..)?), 8)?,
+        vec![1, 2, 3, 4, 3, 4, 3, 4]
+    );
+    // Seconds resolve at the sound's rate: 0.25 s is frame 1 at 4 Hz.
+    assert_eq!(
+        mono_output(
+            4,
+            4,
+            samples.clone(),
+            region(LoopRegion::seconds(0.25..)?),
+            6
+        )?,
+        vec![1, 2, 3, 4, 2, 3]
+    );
+    assert!(mono_output(4, 4, samples, region(LoopRegion::frames(1..5)?), 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn pcm_streams_play_what_the_game_pushes() -> anyhow::Result<()> {
+    use engine_core::PcmStreamConfig;
+
+    let mut backend = SoftwareAudioBackend::new(AudioConfig {
+        sample_rate: 8,
+        channels: 1,
+    })?;
+    let config = PcmStreamConfig::new(8, 1).buffer_frames(4);
+    let BackendInstall::Ready(stream) =
+        backend.install_sound(1, &SoundPayload::PcmStream(config))?
+    else {
+        panic!("PCM streams install immediately");
+    };
+    assert_eq!(backend.push_pcm(stream, &[1, 2, 3, 4, 5])?, 4);
+    assert_eq!(backend.pcm_stream_free_frames(stream), 0);
+    backend.play(stream, &PlayParams::default())?;
+
+    let mut output = [0; 6];
+    backend.fill(&mut output);
+    assert_eq!(output, [1, 2, 3, 4, 0, 0]);
+    assert_eq!(backend.pcm_stream_free_frames(stream), 4);
+    // An empty stream keeps its voice: nothing finished.
+    assert!(backend.poll_playback_events().is_empty());
+    assert!(backend.push_pcm(BackendSoundId::new(99), &[0]).is_err());
+    Ok(())
+}

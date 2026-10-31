@@ -1,0 +1,27 @@
+[package]
+name = "pcm-stream"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow.workspace = true
+engine = { path = "../../crates/engine" }
+
+[package.metadata.example]
+name = "PCM Stream"
+description = "Synthesizes a tone in game code and plays it through a PCM stream."
+category = "Basics"
+wasm = true
+native = true
+libretro = true
+android = true
+ios = true

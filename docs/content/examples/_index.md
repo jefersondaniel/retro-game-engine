@@ -28,6 +28,7 @@ Small examples that introduce one engine concept at a time.
 - [`Custom Loader Atlas`](/examples/custom-loader-atlas/) - Loads Kenney TextureAtlas XML through an example-owned custom loader.
 - [`Logical Viewport`](/examples/logical-viewport/) - Demonstrates runtime logical viewport changes, projection, and pointer mapping.
 - [`Mesh Basics`](/examples/mesh-basics/) - Draws textured meshes from image, atlas-region, and palette-variant sources.
+- [`PCM Stream`](/examples/pcm-stream/) - Synthesizes a tone in game code and plays it through a PCM stream.
 - [`Palette Sprite`](/examples/palette-sprite/) - Draws a sprite from in-memory indexed pixels with swappable palettes.
 - [`Platform Scene`](/examples/platform-scene/) - Shows layers, resident and streamed audio controls, and a fixed HUD.
 - [`Sprite Animation`](/examples/sprite-animation/) - Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.

@@ -1,13 +1,21 @@
 //! Wasm input sampler tests grouped by browser input source.
 
 use super::*;
-use engine_core::host::controller::{
-    HostControllerButton, HostControllerFrame, HostControllerSlot,
-};
 use engine_core::{
-    uvec2, vec2, ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton, Vec2,
-    MAX_PLAYERS,
+    uvec2, vec2, ActionBinding, InputConfig, InputResolver, KeyboardBinding, PlayerButton,
+    PlayerId, SystemButton, Vec2, MAX_PLAYERS,
 };
+
+/// Test shorthand: unmodified key events at time zero.
+impl BrowserInputState {
+    fn handle_key_down(&mut self, key: KeyboardKey, repeat: bool) -> bool {
+        self.handle_key(key, true, repeat, false, Duration::ZERO)
+    }
+
+    fn handle_key_up(&mut self, key: KeyboardKey) -> bool {
+        self.handle_key(key, false, false, false, Duration::ZERO)
+    }
+}
 
 const FIGHTER_KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowUp, PlayerId::P1, PlayerButton::Up),
@@ -96,13 +104,77 @@ mod keyboard {
     }
 
     #[test]
-    fn no_implicit_keys_are_consumed_or_sampled() {
+    fn unbound_keys_are_raw_only() {
         let config = InputConfig::default().validate().unwrap();
         let mut state = BrowserInputState::new(&config);
 
-        assert!(!state.handle_key_down(KeyboardKey::KeyA, false));
-        assert!(!state.handle_key_up(KeyboardKey::KeyA));
-        assert!(!state.sample().players().p1().a().is_down());
+        state.handle_key_down(KeyboardKey::KeyA, false);
+        let sample = state.sample();
+        assert!(!sample.players().p1().a().is_down());
+        assert!(sample.keyboard().key(KeyboardKey::KeyA).pressed());
+    }
+
+    #[test]
+    fn page_keeps_browser_shortcuts_tab_and_function_keys() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let time = Duration::ZERO;
+        // Unbound keys: kept unless modified, Tab, or F1-F12.
+        assert!(state.handle_key(KeyboardKey::Space, true, false, false, time));
+        assert!(!state.handle_key(KeyboardKey::KeyT, true, false, true, time));
+        assert!(!state.handle_key(KeyboardKey::Tab, true, false, false, time));
+        assert!(!state.handle_key(KeyboardKey::F5, true, false, false, time));
+        // Bound keys are always kept, even with a modifier held.
+        assert!(state.handle_key(KeyboardKey::KeyA, true, false, true, time));
+        assert!(state.sample().keyboard().key(KeyboardKey::KeyT).is_down());
+    }
+
+    #[test]
+    fn runtime_bindings_change_which_keys_drive_players() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let mut inputs = SampledInputs::empty_for_host_config(&config);
+        let mut bindings = InputBindings::for_host_config(&config);
+        bindings
+            .set_keyboard(&[KeyboardBinding::player(
+                KeyboardKey::KeyQ,
+                PlayerId::P1,
+                PlayerButton::A,
+            )])
+            .unwrap();
+        state.sample_into(&bindings, &mut inputs);
+        assert!(state.handle_key_down(KeyboardKey::KeyQ, false));
+        state.handle_key_down(KeyboardKey::KeyA, false);
+        state.sample_into(&bindings, &mut inputs);
+        assert!(inputs.players().p1().a().pressed());
+        state.handle_key_up(KeyboardKey::KeyQ);
+        state.sample_into(&bindings, &mut inputs);
+        assert!(!inputs.players().p1().a().is_down(), "A is no longer bound");
+    }
+
+    #[test]
+    fn tap_between_frames_reaches_the_player() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        state.handle_key(
+            KeyboardKey::KeyA,
+            true,
+            false,
+            false,
+            Duration::from_millis(3),
+        );
+        state.handle_key(
+            KeyboardKey::KeyA,
+            false,
+            false,
+            false,
+            Duration::from_millis(9),
+        );
+        let sample = state.sample();
+        let a = sample.players().p1().a();
+        assert!(a.pressed() && a.released() && !a.is_down());
+        assert_eq!(sample.control_events().len(), 2);
+        assert_eq!(sample.device_events().len(), 2);
     }
 
     #[test]
@@ -323,6 +395,37 @@ mod gamepad {
     }
 
     #[test]
+    fn browser_standard_extra_buttons_and_right_stick_are_raw() {
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::standard()
+                .with_button(6, true)
+                .with_button(11, true)
+                .with_axis(2, 0.5)
+                .with_axis(3, -0.25),
+        )]);
+        let pad = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(pad.is_connected());
+        assert!(pad
+            .button(engine_core::ControllerButton::LeftTrigger)
+            .pressed());
+        assert!(pad
+            .button(engine_core::ControllerButton::RightStick)
+            .pressed());
+        assert_eq!(pad.axis(engine_core::ControllerAxis::RightX), 0.5);
+        assert_eq!(pad.axis(engine_core::ControllerAxis::RightY), -0.25);
+        for &button in PlayerButton::ALL {
+            assert!(
+                !sample.players().p1().button(button).is_down(),
+                "{button:?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_standard_button_indices_map_to_player_buttons() {
         let cases = [
             (0, PlayerButton::A),
@@ -433,13 +536,12 @@ mod gamepad {
             .unwrap();
         let mut state = BrowserInputState::new(&config);
         let mut resolver = InputResolver::new(&config);
-        let raw = state.sample_with_synthetic_gamepads(&[Some(
+        let mut inputs = state.sample_with_synthetic_gamepads(&[Some(
             SyntheticGamepad::standard().with_button(0, true),
         )]);
-        let mut resolved = SampledInputs::empty_for_host_config(&config);
-        resolver.resolve_into(&raw, &mut resolved);
-        assert!(raw.players().p1().a().pressed());
-        assert!(resolved.action("attack").pressed());
+        resolver.resolve(&mut inputs);
+        assert!(inputs.players().p1().a().pressed());
+        assert!(inputs.action("attack").pressed());
     }
 
     #[test]
@@ -504,51 +606,6 @@ mod allocation {
     use super::*;
 
     #[test]
-    fn synthetic_gamepad_retained_path_reuses_storage_after_warmup() {
-        const BINDINGS: &[ActionBinding] = &[
-            ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::A),
-            ActionBinding::player(
-                "p16_start",
-                PlayerId::from_index(MAX_PLAYERS - 1),
-                PlayerButton::Start,
-            ),
-        ];
-        let config = InputConfig::default()
-            .with_actions(BINDINGS)
-            .with_player_count(MAX_PLAYERS)
-            .validate()
-            .unwrap();
-        let mut state = BrowserInputState::new(&config);
-        let mut resolver = InputResolver::new(&config);
-        let mut resolved = SampledInputs::empty_for_host_config(&config);
-        let mut p1 = HostControllerFrame::new();
-        p1.set_button(HostControllerButton::South, true);
-        let mut p16 = HostControllerFrame::new();
-        p16.set_button(HostControllerButton::Start, true);
-
-        let mut raw = state.sample_with_gamepad_frames(&[(0, p1), (MAX_PLAYERS - 1, p16)]);
-        resolver.resolve_into(&raw, &mut resolved);
-        let allocations = crate::allocation_counter::count_allocations(|| {
-            for _ in 0..16 {
-                state.gamepad.begin_frame();
-                state
-                    .gamepad
-                    .set_slot_frame(HostControllerSlot::from_index(0), p1);
-                state
-                    .gamepad
-                    .set_slot_frame(HostControllerSlot::from_index(MAX_PLAYERS - 1), p16);
-                state.write_player_snapshots_from_current_inputs(&mut raw);
-                state.gamepad.advance_frame();
-                resolver.resolve_into(&raw, &mut resolved);
-            }
-        });
-
-        assert_eq!(allocations, 0);
-        assert!(resolved.action("p1_a").is_down());
-        assert!(resolved.action("p16_start").is_down());
-    }
-
-    #[test]
     fn retained_sample_and_resolve_path_reuses_storage_after_warmup() {
         const BINDINGS: &[ActionBinding] = &[
             ActionBinding::player("p1_a", PlayerId::P1, PlayerButton::A),
@@ -581,20 +638,40 @@ mod allocation {
             .unwrap();
         let mut state = BrowserInputState::new(&config);
         let mut resolver = InputResolver::new(&config);
-        let mut raw = SampledInputs::empty_for_host_config(&config);
-        let mut resolved = SampledInputs::empty_for_host_config(&config);
+        let mut inputs = SampledInputs::empty_for_host_config(&config);
+        let pads = [
+            Some(SyntheticGamepad::standard().with_button(0, true)),
+            Some(SyntheticGamepad::standard().with_button(9, true)),
+        ];
         state.handle_key_down(KeyboardKey::KeyA, false);
         state.handle_key_down(KeyboardKey::Enter, false);
+        poll_synthetic_gamepads_for_frame(
+            &pads,
+            &mut state.host,
+            &mut state.gamepad_diagnostics,
+            Duration::ZERO,
+        );
+        let bindings = InputBindings::for_host_config(&config);
+        state.finish_sample(Duration::ZERO, &bindings, &mut inputs);
+        resolver.resolve(&mut inputs);
 
-        state.sample_into(&mut raw);
-        resolver.resolve_into(&raw, &mut resolved);
         let allocations = crate::allocation_counter::count_allocations(|| {
-            for _ in 0..16 {
-                state.sample_into(&mut raw);
-                resolver.resolve_into(&raw, &mut resolved);
+            for frame in 1..17u64 {
+                let time = Duration::from_millis(frame * 16);
+                state.handle_key(KeyboardKey::KeyA, frame % 2 == 0, false, false, time);
+                poll_synthetic_gamepads_for_frame(
+                    &pads,
+                    &mut state.host,
+                    &mut state.gamepad_diagnostics,
+                    time,
+                );
+                state.finish_sample(time, &bindings, &mut inputs);
+                resolver.resolve(&mut inputs);
             }
         });
 
         assert_eq!(allocations, 0);
+        assert!(inputs.action("p1_a").is_down());
+        assert!(inputs.action("p16_start").is_down());
     }
 }

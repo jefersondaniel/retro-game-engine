@@ -28,6 +28,35 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 
 <!-- API: engine::Projection -->
 
+## Render resolution
+
+`RenderResolution` has two values. `RenderResolution::Output`, the default,
+rasterizes at the output's physical resolution, so rotated or scaled sprites
+and TrueType text stay smooth on large screens.
+`RenderResolution::Logical` (in `GameConfig::render_resolution`, or
+`Renderer::set_render_resolution` at run time) renders each frame at the
+logical size instead and scales it up with nearest filtering, the look of
+low-resolution games; every host then shows the same pixels. Libretro always
+renders at the logical size. Pair it with `Projection::IntegerScale` so every
+logical pixel gets the same number of screen pixels.
+
+<!-- BEGIN COMPILED: reference-render-resolution -->
+
+```rust
+/// A display option: chunky pixels at the game's resolution, or smooth
+/// rotation and scaling at the screen's.
+pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
+    ctx.renderer.set_render_resolution(if pixel_perfect {
+        RenderResolution::Logical
+    } else {
+        RenderResolution::Output
+    });
+}
+```
+<!-- END COMPILED: reference-render-resolution -->
+
+<!-- API: engine::RenderResolution -->
+
 ## Continue
 
 Related types: [ViewportConfig](/reference/viewport-config/), [InvalidLogicalViewport](/reference/invalid-logical-viewport/), [Renderer](/reference/renderer/).

@@ -1,21 +1,35 @@
-//! Read-facing input snapshots plus explicitly host-named write seams.
+//! Input snapshots games read through `ctx.input`, plus host-named write
+//! seams.
 //!
-//! Games receive `SampledInputs` through `FrameContext` and read immutable
-//! button states. Host runners in sibling crates use the `_for_host` methods to
-//! populate retained snapshots without exposing generic mutation as game API.
+//! `SampledInputs` holds one frame's sample: player and system buttons after
+//! bindings, the pointer, every keyboard key, every controller slot, and the
+//! ordered events since the previous frame. The host collector
+//! (`host::input::HostInput`) writes it; games only read it.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use glam::Vec2;
 
-use super::{PlayerButton, PlayerId, PointerButton, SystemButton, ValidatedInputConfig};
+use super::{
+    ControlEvent, ControllerSet, DeviceEvent, InputCapabilities, KeyboardSnapshot, PlayerButton,
+    PlayerId, PointerButton, SystemButton, ValidatedInputConfig,
+};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SampledInputs {
-    system: SystemInputSnapshot,
-    players: PlayerInputSet,
-    pointer: PointerInputSnapshot,
-    text: TextInputSnapshot,
+    pub(crate) system: SystemInputSnapshot,
+    pub(crate) players: PlayerInputSet,
+    pub(crate) pointer: PointerInputSnapshot,
+    pub(crate) text: TextInputSnapshot,
+    pub(crate) keyboard: KeyboardSnapshot,
+    pub(crate) controllers: ControllerSet,
+    pub(crate) control_events: Vec<ControlEvent>,
+    pub(crate) control_events_overflowed: bool,
+    pub(crate) device_events: Vec<DeviceEvent>,
+    pub(crate) device_events_overflowed: bool,
+    pub(crate) sample_time: Duration,
+    pub(crate) capabilities: InputCapabilities,
     pub(crate) actions: ActionInputSnapshot,
 }
 
@@ -26,23 +40,15 @@ impl SampledInputs {
             players: PlayerInputSet::empty_for_host_config(input_config),
             pointer: PointerInputSnapshot::default(),
             text: TextInputSnapshot::default(),
+            keyboard: KeyboardSnapshot::default(),
+            controllers: ControllerSet::default(),
+            control_events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
+            control_events_overflowed: false,
+            device_events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
+            device_events_overflowed: false,
+            sample_time: Duration::ZERO,
+            capabilities: InputCapabilities::new_for_host(),
             actions: ActionInputSnapshot::with_capacity(input_config.action_count()),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn from_snapshots_for_test(
-        system: SystemInputSnapshot,
-        players: PlayerInputSet,
-        pointer: PointerInputSnapshot,
-        text: TextInputSnapshot,
-    ) -> Self {
-        Self {
-            system,
-            players,
-            pointer,
-            text,
-            actions: ActionInputSnapshot::default(),
         }
     }
 
@@ -66,25 +72,57 @@ impl SampledInputs {
         self.actions.action(name)
     }
 
-    pub fn set_raw_snapshots_for_host(
-        &mut self,
-        system: SystemInputSnapshot,
-        players: &PlayerInputSet,
-        pointer: PointerInputSnapshot,
-        text: TextInputSnapshot,
-    ) {
-        self.system = system;
-        self.players.copy_from(players);
-        self.pointer = pointer;
-        self.text = text;
-        self.actions.states.clear();
+    /// Every keyboard key, bound or not.
+    pub fn keyboard(&self) -> &KeyboardSnapshot {
+        &self.keyboard
     }
 
-    pub(crate) fn copy_raw_from(&mut self, raw: &SampledInputs) {
-        self.system = raw.system;
-        self.players.copy_from(&raw.players);
-        self.pointer = raw.pointer.clone();
-        self.text = raw.text.clone();
+    /// Every controller slot, with raw buttons and sticks.
+    pub fn controllers(&self) -> &ControllerSet {
+        &self.controllers
+    }
+
+    /// Player and system button changes since the previous frame, oldest
+    /// first, whatever key or pad moved them. Read these for gameplay and
+    /// menus when order or timing within a frame matters (button
+    /// sequences, a fixed tick). A tap shorter than a frame appears as a
+    /// press and a release.
+    pub fn control_events(&self) -> &[ControlEvent] {
+        &self.control_events
+    }
+
+    /// True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
+    /// player and system events happened since the previous frame and
+    /// [`control_events`](Self::control_events) was cut short.
+    pub fn control_events_overflowed(&self) -> bool {
+        self.control_events_overflowed
+    }
+
+    /// Physical key and controller changes since the previous frame,
+    /// oldest first, before any binding: keys, pad buttons, and pads
+    /// connecting or leaving. Read these for controls screens and
+    /// developer shortcuts, where the device matters rather than the
+    /// player.
+    pub fn device_events(&self) -> &[DeviceEvent] {
+        &self.device_events
+    }
+
+    /// True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
+    /// device events happened since the previous frame and
+    /// [`device_events`](Self::device_events) was cut short.
+    pub fn device_events_overflowed(&self) -> bool {
+        self.device_events_overflowed
+    }
+
+    /// When the host took this sample, on the clock event times use. Only
+    /// differences between times are meaningful.
+    pub fn sample_time(&self) -> Duration {
+        self.sample_time
+    }
+
+    /// What this host's input offers, such as whether it has a keyboard.
+    pub fn capabilities(&self) -> InputCapabilities {
+        self.capabilities
     }
 }
 
@@ -98,6 +136,10 @@ impl Default for SampledInputs {
     }
 }
 
+/// One control's state this frame. `pressed` and `released` report any
+/// press or release since the previous frame, so a tap shorter than a frame
+/// reads as pressed and released while not down, and a quick release and
+/// re-press reads as both while down.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct ButtonState {
     is_down: bool,
@@ -125,6 +167,14 @@ impl ButtonState {
     pub fn released(self) -> bool {
         self.released
     }
+
+    pub(crate) const fn from_edges(is_down: bool, pressed: bool, released: bool) -> Self {
+        Self {
+            is_down,
+            pressed,
+            released,
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -134,7 +184,7 @@ pub struct SystemInputSnapshot {
 }
 
 impl SystemInputSnapshot {
-    pub const fn from_buttons_for_host(back: ButtonState, menu: ButtonState) -> Self {
+    pub(crate) const fn from_buttons_for_host(back: ButtonState, menu: ButtonState) -> Self {
         Self { back, menu }
     }
 
@@ -207,19 +257,11 @@ impl PlayerInputSet {
             .map(|(index, player)| (PlayerId::from_index(index), player))
     }
 
-    pub fn player_mut_for_host(&mut self, player: PlayerId) -> Option<&mut PlayerInputSnapshot> {
+    pub(crate) fn player_mut_for_host(
+        &mut self,
+        player: PlayerId,
+    ) -> Option<&mut PlayerInputSnapshot> {
         self.players.get_mut(player.index())
-    }
-
-    pub fn reset_to_empty_for_host(&mut self, input_config: &ValidatedInputConfig) {
-        self.players.clear();
-        self.players
-            .resize(input_config.player_count(), PlayerInputSnapshot::default());
-    }
-
-    pub(crate) fn copy_from(&mut self, other: &Self) {
-        self.players.clear();
-        self.players.extend_from_slice(&other.players);
     }
 }
 
@@ -240,12 +282,13 @@ pub struct PlayerInputSnapshot {
 }
 
 impl PlayerInputSnapshot {
-    pub fn with_button_for_host(mut self, button: PlayerButton, state: ButtonState) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_button_for_host(mut self, button: PlayerButton, state: ButtonState) -> Self {
         self.set_button_for_host(button, state);
         self
     }
 
-    pub fn set_button_for_host(&mut self, button: PlayerButton, state: ButtonState) {
+    pub(crate) fn set_button_for_host(&mut self, button: PlayerButton, state: ButtonState) {
         match button {
             PlayerButton::Up => self.up = state,
             PlayerButton::Down => self.down = state,
@@ -367,7 +410,7 @@ impl PointerInputSnapshot {
 pub struct TextInputSnapshot;
 
 impl TextInputSnapshot {
-    pub fn empty_for_host() -> Self {
+    pub(crate) fn empty_for_host() -> Self {
         Self
     }
 

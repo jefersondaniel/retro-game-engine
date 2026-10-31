@@ -91,10 +91,13 @@ impl FrameClock {
             self.last_timestamp_ms = Some(timestamp_ms);
             return Duration::ZERO;
         }
+        // Capped like every host, so a long main-thread stall does not
+        // arrive as one huge step.
         let dt = self
             .last_timestamp_ms
             .map(|last| Duration::from_secs_f64(((timestamp_ms - last) / 1000.0).max(0.0)))
-            .unwrap_or(Duration::ZERO);
+            .unwrap_or(Duration::ZERO)
+            .min(engine_core::host::MAX_FRAME_DT);
         self.last_timestamp_ms = Some(timestamp_ms);
         dt
     }
@@ -260,6 +263,13 @@ mod tests {
         reset.reset_next_dt();
         assert_eq!(clock.advance(10_000.0), Duration::ZERO);
         assert_eq!(clock.advance(10_016.0), Duration::from_millis(16));
+    }
+
+    #[test]
+    fn frame_clock_caps_long_stalls() {
+        let mut clock = FrameClock::new();
+        assert_eq!(clock.advance(100.0), Duration::ZERO);
+        assert_eq!(clock.advance(5_100.0), engine_core::host::MAX_FRAME_DT);
     }
 
     #[test]

@@ -40,9 +40,68 @@ let font = ctx
 Use this only when bytes are already in memory. Normal content should load
 through `Assets` so parsing stays outside the game callback.
 
+**Font collections.** A `.ttc` file packs several fonts (faces) into one,
+for example a regular and a bold weight. `load_ttf` uses the first face; pick
+another with `TtfFontData::from_collection`:
+
+```rust
+let regular = ctx.assets.load_ttf("fonts/ui.ttc");                  // face 0
+let bold = ctx.renderer.create_ttf_font(TtfFontData::from_collection(ttc_bytes, 1)?)?; // face 1
+```
+
 `TextInit` defaults to an empty string, 16 logical pixels, z 0, position zero,
 white, identity color transform, alpha blend, no clip, and default options.
 Font size must be non-zero.
+
+## Measuring Text
+
+Laying out a menu, a speech box, or a centered title means knowing how big
+the text is before deciding where to put it. `measure_text` answers that for
+any string, without creating an item:
+
+```rust
+// Center "ROUND 1" on screen.
+if let Some(size) = ctx.renderer.measure_text(font, 32, "ROUND 1")? {
+    let screen = ctx.renderer.viewport().size.as_vec2();
+    let position = (screen - size) / 2.0;
+    ctx.renderer.update_text(self.title, TextMutation::new().position(position))?;
+}
+```
+
+The size is in logical pixels: the widest line by the number of lines times
+the line height. It is `None` while the font is still loading (or failed),
+so try again on a later frame. It allocates nothing, so measuring every
+frame is fine.
+
+`text_size(item)` measures a text item that already exists, after its
+wrapping and scale, for example to size a box drawn behind a label:
+
+```rust
+if let Some(size) = ctx.renderer.text_size(self.label)? {
+    self.resize_panel(ctx, size + vec2(16.0, 8.0))?; // 8 px of padding around it
+}
+```
+
+## Stretching Text
+
+`scale` stretches a text item, independently on each axis, around its
+position. Wrapping and alignment happen first, so the stretched block keeps
+its layout:
+
+```rust
+// A wide "K.O." banner: twice as wide as tall.
+ctx.renderer.create_text(
+    TextInit::new(font, hud)
+        .text("K.O.")
+        .font_size_px(32)
+        .scale(vec2(2.0, 1.0)),
+)?;
+```
+
+`scale_uniform(s)` stretches both axes equally, and negative values mirror.
+Glyphs are stretched, not redrawn at the new size: bitmap fonts stretch
+exactly, pixel for pixel, while TrueType text gets soft when enlarged. For
+big, crisp TrueType text, raise `font_size_px` instead.
 
 ## Layout Options
 

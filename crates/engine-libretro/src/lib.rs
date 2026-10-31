@@ -8,6 +8,7 @@ mod audio;
 mod core;
 mod input;
 mod loader;
+mod logging;
 mod runtime;
 #[doc(hidden)]
 pub use core::EngineCore;

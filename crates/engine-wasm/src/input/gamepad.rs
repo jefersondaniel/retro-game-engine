@@ -1,17 +1,22 @@
 //! Browser Gamepad API adapter for the wasm input facade.
 //!
 //! This module is the only browser-specific controller boundary. It polls
-//! `navigator.getGamepads()`, accepts W3C `mapping == "standard"` devices in
-//! this slice, translates standard button and axis indices into
-//! `HostControllerFrame`, and leaves portable edge state to `engine-core`.
+//! `navigator.getGamepads()` once per frame, accepts W3C
+//! `mapping == "standard"` devices, translates standard button and axis
+//! indices into `HostControllerFrame`, and hands frames to
+//! `engine_core::host::input`, which owns mapping, edges, and events. Each
+//! pad's `Gamepad.timestamp` (same clock as DOM event times) stamps its
+//! changes. Slot N is `getGamepads()[N]`; non-standard pads read as
+//! disconnected.
 
-use engine_core::host::controller::HostControllerInput;
+use std::time::Duration;
+
+use engine_core::host::input::HostInput;
 #[cfg(any(test, target_arch = "wasm32"))]
-use engine_core::host::controller::{
-    HostControllerAxis, HostControllerButton, HostControllerFrame, HostControllerSlot,
+use engine_core::{
+    host::controller::HostControllerFrame, ControllerAxis, ControllerButton, ControllerSlot,
+    MAX_CONTROLLERS,
 };
-#[cfg(any(test, target_arch = "wasm32"))]
-use engine_core::MAX_PLAYERS;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::{JsCast, JsValue};
 #[cfg(target_arch = "wasm32")]
@@ -87,9 +92,9 @@ impl BrowserGamepadDiagnostics {
 
 #[cfg(target_arch = "wasm32")]
 pub(super) fn poll_gamepads_for_frame(
-    player_count: usize,
-    input: &mut HostControllerInput,
+    host: &mut HostInput,
     diagnostics: &mut BrowserGamepadDiagnostics,
+    now: Duration,
 ) {
     let Some(window) = web_sys::window() else {
         diagnostics.log_missing_get_gamepads();
@@ -104,37 +109,41 @@ pub(super) fn poll_gamepads_for_frame(
         }
     };
 
-    let slot_count = (player_count as u32)
-        .min(gamepads.length())
-        .min(MAX_PLAYERS as u32);
-    for slot_index in 0..slot_count {
-        let value = gamepads.get(slot_index);
-        if value.is_null() || value.is_undefined() {
-            continue;
-        }
-        let Ok(gamepad) = value.dyn_into::<Gamepad>() else {
+    for slot_index in 0..MAX_CONTROLLERS {
+        let slot = ControllerSlot::from_index(slot_index);
+        let gamepad = (slot_index < gamepads.length() as usize)
+            .then(|| gamepads.get(slot_index as u32))
+            .and_then(|value| value.dyn_into::<Gamepad>().ok())
+            .filter(Gamepad::connected);
+        let Some(gamepad) = gamepad else {
+            host.disconnect_controller(slot, now);
             continue;
         };
         if gamepad.mapping() != GamepadMappingType::Standard {
             diagnostics.log_non_standard();
+            host.disconnect_controller(slot, now);
             continue;
         }
 
+        let time = Duration::from_secs_f64((gamepad.timestamp() / 1000.0).max(0.0)).min(now);
+        if !host.is_controller_connected(slot) {
+            host.connect_controller(slot, &gamepad.id(), time);
+        }
         let buttons = gamepad.buttons();
         let axes = gamepad.axes();
         let frame = standard_gamepad_frame(
             |index| standard_button_pressed(&buttons, index),
             |index| standard_axis_value(&axes, index),
         );
-        input.set_slot_frame(HostControllerSlot::from_index(slot_index as usize), frame);
+        host.controller(slot, frame, time);
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn poll_gamepads_for_frame(
-    _player_count: usize,
-    _input: &mut HostControllerInput,
+    _host: &mut HostInput,
     _diagnostics: &mut BrowserGamepadDiagnostics,
+    _now: Duration,
 ) {
 }
 
@@ -147,8 +156,10 @@ fn standard_gamepad_frame(
     for (index, button) in STANDARD_BUTTONS {
         frame.set_button(button, button_pressed(index));
     }
-    frame.set_normalized_axis(HostControllerAxis::LeftX, axis_value(0));
-    frame.set_normalized_axis(HostControllerAxis::LeftY, axis_value(1));
+    frame.set_normalized_axis(ControllerAxis::LeftX, axis_value(0));
+    frame.set_normalized_axis(ControllerAxis::LeftY, axis_value(1));
+    frame.set_normalized_axis(ControllerAxis::RightX, axis_value(2));
+    frame.set_normalized_axis(ControllerAxis::RightY, axis_value(3));
     frame
 }
 
@@ -183,19 +194,25 @@ fn log_warning(message: &str) {
 fn log_warning(_message: &str) {}
 
 #[cfg(any(test, target_arch = "wasm32"))]
-const STANDARD_BUTTONS: [(u32, HostControllerButton); 12] = [
-    (0, HostControllerButton::South),
-    (1, HostControllerButton::East),
-    (2, HostControllerButton::West),
-    (3, HostControllerButton::North),
-    (4, HostControllerButton::LeftShoulder),
-    (5, HostControllerButton::RightShoulder),
-    (8, HostControllerButton::Select),
-    (9, HostControllerButton::Start),
-    (12, HostControllerButton::DpadUp),
-    (13, HostControllerButton::DpadDown),
-    (14, HostControllerButton::DpadLeft),
-    (15, HostControllerButton::DpadRight),
+/// W3C standard gamepad button indices. Index 16 (the center button) is
+/// left out: browsers and systems usually keep it.
+const STANDARD_BUTTONS: [(u32, ControllerButton); 16] = [
+    (0, ControllerButton::South),
+    (1, ControllerButton::East),
+    (2, ControllerButton::West),
+    (3, ControllerButton::North),
+    (4, ControllerButton::LeftShoulder),
+    (5, ControllerButton::RightShoulder),
+    (6, ControllerButton::LeftTrigger),
+    (7, ControllerButton::RightTrigger),
+    (8, ControllerButton::Select),
+    (9, ControllerButton::Start),
+    (10, ControllerButton::LeftStick),
+    (11, ControllerButton::RightStick),
+    (12, ControllerButton::DpadUp),
+    (13, ControllerButton::DpadDown),
+    (14, ControllerButton::DpadLeft),
+    (15, ControllerButton::DpadRight),
 ];
 
 #[cfg(test)]
@@ -238,23 +255,25 @@ impl SyntheticGamepad {
 #[cfg(test)]
 pub(super) fn poll_synthetic_gamepads_for_frame(
     gamepads: &[Option<SyntheticGamepad>],
-    player_count: usize,
-    input: &mut HostControllerInput,
+    host: &mut HostInput,
     diagnostics: &mut BrowserGamepadDiagnostics,
+    now: Duration,
 ) {
-    let slot_count = player_count.min(gamepads.len()).min(MAX_PLAYERS);
-    for (slot_index, gamepad) in gamepads.iter().take(slot_count).enumerate() {
-        let Some(gamepad) = gamepad else {
+    for slot_index in 0..MAX_CONTROLLERS {
+        let slot = ControllerSlot::from_index(slot_index);
+        let Some(gamepad) = gamepads.get(slot_index).copied().flatten() else {
+            host.disconnect_controller(slot, now);
             continue;
         };
         if !gamepad.standard {
             diagnostics.log_non_standard();
+            host.disconnect_controller(slot, now);
             continue;
         }
         let frame = standard_gamepad_frame(
             |index| gamepad.buttons[index as usize],
             |index| gamepad.axes[index as usize],
         );
-        input.set_slot_frame(HostControllerSlot::from_index(slot_index), frame);
+        host.controller(slot, frame, now);
     }
 }

@@ -42,17 +42,9 @@ these come next.
 - Notes:
   - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
   - Adding an image re-uploads its whole page (4 MiB at 2048 x 2048) in the next frame. Images created during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet.
-  - All pages of a large set upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late; see Texture Prewarm.
+  - All pages of a large set upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late unless the game prewarms them (ADR 0033).
   - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (index atlas or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
-
-### Retained Mesh Extraction Allocation
-
-- Status: Open
-- Source: plan [`0027.01`](archive/plans/0027.01-core-extraction-scratch-seam.md)
-- Deferred because: Primitive scratch makes warmed sprite/text extraction allocation-free, but each extracted `RenderMesh` still allocates owned vertex and index vectors.
-- Revisit when: Mesh-heavy scenes show frame-time or allocation pressure, games rebuild meshes whenever the camera moves (perspective floor strips, tiled backgrounds), or primitive storage is redesigned.
-- Notes: Keep this separate from `engine-gl` batch scratch.
 
 ### Advanced 2D Renderer Features
 
@@ -64,11 +56,19 @@ these come next.
   - dirty-rect glyph uploads;
   - reordering non-contiguous state;
   - texture arrays, materials, or custom shaders;
-  - render targets, including a logical-resolution offscreen presentation mode so every host rasterizes identical pixels (needs an ADR under 0011);
+  - general render targets and post-processing (the logical-resolution presentation target is done, [ADR 0040](adr/0040-logical-render-resolution.md); a smooth upscale filter for it is open);
   - untextured geometry or a solid-color source;
   - linear filtering on sprites;
   - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
+
+### Geometry Upload Budgeting
+
+- Status: Open
+- Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plan [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md)
+- Deferred because: ADR 0020 paces texture uploads, but every frame still uploads the full `BatchFrame` geometry span.
+- Revisit when: Geometry-heavy scenes show upload cost.
+- Notes: Candidates are uploading only the drawable part of the geometry, chunked, ring, or fenced buffer policies, and map-buffer or orphaning choices. Prompt texture deletion is covered by the resident byte budget ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
 ## Text
 
@@ -80,16 +80,13 @@ these come next.
 - Revisit when: A game needs shaping (HarfBuzz-class), fallback fonts, locale-aware wrapping, rich text, UI widgets, subpixel/LCD antialiasing, MSDF text, or tuning of the scale-bin cache from real examples.
 - Notes: Reuse the shared render-quad seam. The Kenney TTF fixtures have no non-zero kerning pair, so stronger kerning tests need a new committed fixture.
 
-### Text Measurement and Non-Uniform Text Scale
+### Bitmap Font Palette Selection per Text
 
 - Status: Open
-- Source: [ADR 0013](adr/0013-text-rendering.md), `crates/engine-core/src/text/`
-- Deferred because: Text has no measurement API, and its size is a uniform integer pixel size, so games cannot size boxes around text or draw bitmap text at fractional or unequal x/y scales without a layer per string.
-- Revisit when: Menus or HUDs size elements from their text, or content authored at one resolution is scaled to another.
-- Notes:
-  - `measure_text(font, size, &str) -> Vec2` following the same layout rules as `Text`.
-  - A per-item `scale(Vec2)` applied after layout.
-  - Smaller items: a face index for TrueType collections (`.ttc`), and per-`Text` palette selection for indexed bitmap font pages (today each palette needs its own `Font`).
+- Source: [ADR 0013](adr/0013-text-rendering.md), `crates/engine-core/src/font/bitmap.rs`
+- Deferred because: Indexed bitmap font pages convert to RGBA when the font is built, so each palette of the same font needs its own `Font`. Measurement (`Renderer::measure_text`, `text_size`), per-item `scale(Vec2)`, and TrueType collection faces are done.
+- Revisit when: A game draws one bitmap font in many palettes and the per-palette fonts cost too much memory.
+- Notes: Keep pages as indices and draw through the indexed-image palette path (ADR 0012), choosing the palette row per `Text`.
 
 ### Broad Bitmap Font Format Coverage
 
@@ -107,48 +104,32 @@ these come next.
 - Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md)
 - Deferred because: Virtual paths cover the asset root and parent-relative dependencies only.
 - Revisit when: A game or helper needs subasset labels, hot reload, asset processors or meta files, or remote source routing.
-- Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access. Multiple and user-supplied sources, path case policy, and metadata queries are tracked in their own entries below.
+- Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access. Sources, path case policy, metadata queries, and ranged reads are decided in [ADR 0039](adr/0039-asset-sources-and-queries.md); writable sources and an IndexedDB fallback for browsers without the origin private file system remain.
 
-### User-Supplied Content Sources
+### User Content Follow-ups
 
 - Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-wasm/src/loader.rs`, `crates/engine-native/src/app/loader.rs`, `crates/engine-libretro/src/core.rs`
-- Deferred because: Assets come from one host-owned root: the working directory on native, the origin root on web, and the `.rge` marker's directory on libretro. Players cannot point a game at content they own, and the web build cannot read local files at all.
-- Revisit when: A game ships without its content (mods, user-owned data packs), or is deployed under a URL subpath.
+- Source: [ADR 0039](adr/0039-asset-sources-and-queries.md), `crates/engine-wasm/src/user_content.rs`
+- Deferred because: `user://` covers reading player content on every host. Browsers without the origin private file system (or without writable streams) cannot import, folders dropped on the canvas are skipped, and games cannot delete imported files or learn the import progress.
+- Revisit when: Players report a browser that cannot import, or a game manages its imported content.
 - Notes:
-  - Mountable, host-owned sources: origin, directory, archive, and a user store.
-  - Web: directory picker, drag-and-drop, or a zip, copied into OPFS or IndexedDB with an index. This is separate from `ctx.storage`, which has a 16 MiB cap.
-  - Native: a content-root override (CLI or environment).
-  - Wasm: a base-URL option for subpath deployments.
-  - Libretro: game-declared content extensions.
-  - Archives as a source add a dependency (ADR 0031).
-  - Loaders still never touch files. Needs an ADR extending 0008.
+  - IndexedDB fallback for browsers without the origin private file system.
+  - Dropped folders through `webkitGetAsEntry`.
+  - A remove operation and import progress events.
+  - Libretro: game-declared content extensions, so a frontend can load a user file directly instead of a `.rge` marker.
 
-### Asset Path Resolution and Metadata Queries
+### Archive Sources Read From Another Source
 
 - Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-core/src/loading/path.rs`
-- Deferred because: Paths are exact-case and reject `..` and `\`. The only way to learn whether a file exists is to load it and wait for the failure, which is a 404 on web. Every read is a whole file.
-- Revisit when: A game loads content authored on case-insensitive filesystems, resolves files through search lists, or needs a small part of many large files (for example previews from a large roster of packed files).
-- Notes:
-  - Opt-in case-insensitive, component-wise resolution with an ambiguity error, and case-folded dedup keys.
-  - `..` allowed while it stays inside the root.
-  - Async `probe(path)` and `list(dir)`, answered from the source or its index.
-  - Ranged reads: `Range` requests on web, seek on native and libretro.
-  - Decide in one ADR together with User-Supplied Content Sources.
-
-### Libretro Synchronous Load Pump
-
-- Status: Open
-- Source: [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-libretro/src/loader.rs`
-- Deferred because: Libretro reads and decodes up to 8 requests per `retro_run` on the core thread with no time budget, so one large asset stalls video and audio for that frame.
-- Revisit when: Libretro games load large assets after startup, for example between levels or matches.
-- Notes: Time-budget the pump like the wasm decode queue, or move file reads and built-in decodes to engine threads; libretro already has OS threads (ADR 0022). Custom loaders on web are tracked in Wasm Off-Main-Thread Decoding.
+- Source: [ADR 0039](adr/0039-asset-sources-and-queries.md)
+- Deferred because: A mounted `AssetSource` answers synchronously and cannot read files from another source, so a game loads an archive's bytes with `load_binary` and mounts a source over them; the archive stays in memory while mounted. Browser `user://` reads are asynchronous, so a synchronous reader over another source's file does not work on the browser main thread.
+- Revisit when: A game needs archives too large to hold in memory, especially in a browser.
+- Notes: Options include mounting a source over a `Read + Seek` view of another source's file on load threads (native, libretro), and origin private file system sync access handles from a Web Worker in browsers.
 
 ### Full Default Loader Coverage
 
 - Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), [ADR 0035](adr/0035-audio-formats-streaming-and-pcm-streams.md)
 - Deferred because: Built-in loaders cover PNG/JPEG, WAV/OGG/MP3, TTF, and raw bytes; other formats are left to custom loaders.
 - Revisit when: A helper needs another image, audio, or font format by default, or a host needs its own decode/I/O policy.
 - Notes: See Broad Bitmap Font Format Coverage before adding a default font parser.
@@ -171,73 +152,19 @@ these come next.
 
 ## Audio
 
-### Sound Playback Completion
-
-- Status: Open (v1)
-- Source: [ADR 0014](adr/0014-direct-call-audio.md)
-- Deferred because: A `PlaybackHandle` cannot report that a non-looping sound finished, so games cannot sequence music or reuse voice slots without guessing durations.
-- Revisit when: Before the first public release.
-- Notes: Stay within the direct-call model (no event queue): for example a queryable playback state that becomes finished on every backend, including streamed wasm media. The core already learns of completion from backend `Finished` events. It is also needed for priority sound channels (do not interrupt a sound that is still playing) and for voice caps enforced by games. Previously listed under Audio Playback API Extensions.
-
 ### Audio Playback API Extensions
 
 - Status: Open
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+- Source: [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md), [ADR 0035](adr/0035-audio-formats-streaming-and-pcm-streams.md)
 - Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on every host; richer control was not needed yet.
 - Revisit when: A game needs any of these:
   - initial-paused playback, seeking, or position queries;
   - fades or crossfades;
-  - completion callbacks (completion state is its own v1 entry);
+  - completion callbacks (completion state is `Audio::playback_status`);
   - loop tags or cue points embedded in assets;
   - streamed URL sources;
-  - group gain buses or a stop-all;
-  - game-supplied streamed PCM sources (software synths, tracker playback, custom codecs).
-- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. Pan parity and streamed loop regions have their own entries.
-
-### Pan on Wasm
-
-- Status: Open (v1)
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), `crates/engine-wasm/src/audio/`
-- Deferred because: The web backend ignores `PlayParams::pan`. There is no panner node, so positional sound works only on native and libretro.
-- Revisit when: Before the first public release.
-- Notes:
-  - Use a per-voice splitter, two gains, and a merger implementing the software mixer's `stereo_gains` balance law. Do not use `StereoPannerNode`: it is equal-power and would diverge from the other hosts.
-  - Apply live updates through `set_params`.
-  - Add a host-conformance case.
-
-### Streamed Music: OGG and Loop Regions
-
-- Status: Open (v1)
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md), `crates/engine-audio/src/audio/decoder.rs`, `crates/engine-audio/src/audio/stream.rs`
-- Deferred because:
-  - The software mixer streams only MP3, so OGG longer than 30 s fails on native and libretro, even though ADR 0015 says OGG streams there.
-  - Streamed playback ignores `loop_region` on every host: wasm logs it, and the software path drops it silently.
-  - Loop regions are `f32` seconds with an explicit end.
-- Revisit when: Before the first public release, since the ADR and the code disagree. Earlier if a game ships long OGG music, or music with an intro followed by a loop section.
-- Notes:
-  - Stream OGG via `lewton` through the MP3 worker transport.
-  - Add sample-frame loop constructors with an open end (end of file), and seek or decode forward on wrap in the stream worker.
-  - Wasm media elements can only wrap best-effort from `currentTime`; sample-exact wrapping needs an AudioWorklet stream.
-  - Amend ADR 0014's streamed-loop consequence. Until then, warn on the software path.
-
-### Software Mixer Resampling and Output Latency
-
-- Status: Open
-- Source: `crates/engine-audio/src/audio/mixer.rs`, `crates/engine-native/src/app/runtime.rs`
-- Deferred because: The software mixer resamples with nearest-neighbor, which sounds harsh on low-rate sources (8–22 kHz). Native output uses a 1 s ring with no target fill level or drift control, so its latency is unknown.
-- Revisit when: Games use low-rate sound effects, or need tight audio/visual sync.
-- Notes:
-  - Linear interpolation in `Playback::mix_into` and in the streamed consumer: one extra read and lerp per sample, with no allocation.
-  - Keep the native ring near 2–3 frames, trim or pad to absorb drift, and report the fill level in diagnostics.
-  - Measure latency per host on a device with an audio sink.
-
-### Wasm Audio Unlock Contract
-
-- Status: Open
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), plan [`0026.01`](archive/plans/0026.01-wasm-runtime-diagnostics-lifecycle.md)
-- Deferred because: Playback requested before the browser's audio unlock is dropped with a console diagnostic; games cannot observe unlock state.
-- Revisit when: A game needs queued pre-unlock playback or a game-visible unlock state or callback, for example looping music started on its first screen, before any user gesture.
-- Notes: This is a host contract question, not a game UI mandate. Games decide how to prompt the player.
+  - effects on groups (a mix bus beyond a volume multiplier).
+- Notes: Stay within the direct-call model. There is no event queue. An AudioWorklet stream on the web would make browser streamed loop seams sample-exact (media elements follow a loop region once per frame, ADR 0034) and remove the 0.15 s scheduling lookahead of web PCM streams (ADR 0035).
 
 ### Browser Audio Automation Coverage
 
@@ -248,38 +175,6 @@ these come next.
 - Notes: Exercise concurrent `decodeAudioData` limits, pending encoded bytes, media element and Blob URL caps, per-frame install polling, cleanup of rejected buffers, and codec error reporting under `wasm-bindgen-test` or an equivalent runner.
 
 ## Input
-
-### Native Analog Stick Direction
-
-- Status: Open (v1)
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-native/src/app/input/controller.rs`, `crates/engine-core/src/host/controller.rs`
-- Deferred because: Found by code review and not tested with a pad. gilrs reports stick Y as up-positive, the native host passes it through unchanged, and the shared mapper treats negative Y as up, so pushing the left stick up most likely reads as Down on desktop.
-- Revisit when: Before the first public release.
-- Notes: Negate `LeftStickY` in the native host and add a test. The D-pad and the web and libretro paths are unaffected.
-
-### Full Physical Keyboard Vocabulary
-
-- Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-core/src/input/config.rs`
-- Deferred because: `KeyboardKey` has 45 keys: letters, digits, arrows, Enter, Escape, Space, and Shift. It lacks punctuation, function keys, Ctrl/Alt/Meta, Tab, editing and navigation keys, Pause, ScrollLock, and the numpad.
-- Revisit when: A game's default layout or debug keys use any of these, for example when two players share one keyboard.
-- Notes:
-  - Extend to the W3C `KeyboardEvent.code` physical set, mapped on winit and the DOM.
-  - Replace the wasm `u64` key mask with a bitset.
-  - On web, document which keys the engine consumes. Browser shortcuts such as Ctrl+T and Ctrl+1..8 cannot be intercepted.
-
-### Ordered Input Events Within a Frame
-
-- Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-core/src/input/snapshot.rs`
-- Deferred because: Input is sampled as levels once per `frame`, so a press and release between two samples is lost, and the order of transitions within one frame is unknown.
-- Revisit when: A game runs its own fixed tick at a rate other than the display's, or recognizes timed button sequences (combos, charge inputs, simultaneous presses).
-- Notes:
-  - A bounded, allocation-free list of control and raw transitions since the previous frame, with sequence numbers and host timestamps. Level snapshots stay.
-  - Native: winit and gilrs events; gilrs events are drained and discarded today.
-  - Web: DOM events with `timeStamp`.
-  - Libretro: synthesized from polling.
-  - This reports what the host saw and adds no framework tick, so it does not touch Fixed-Tick Input Buffering, Replay, and Netplay Semantics.
 
 ### Text Input and IME
 
@@ -297,33 +192,21 @@ these come next.
 - Revisit when: A feature needs multi-touch, pointer capture, wheel scrolling, mouse lock, custom cursors, or on-screen touch controls.
 - Notes: Platform event details stay in host runners.
 
-### User-Rebindable Input and Controller Profiles
-
-- Status: Open (v1)
-- Source: [ADR 0016](adr/0016-portable-input.md)
-- Deferred because: Bindings are static game-declared keyboard defaults, and controllers use the fixed shared mapping.
-- Revisit when: A game or editor needs user-configurable controls, game-declared gamepad bindings, persisted controller profiles, or localized button labels.
-- Notes:
-  - Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral.
-  - User bindings are saved through `ctx.storage` ([ADR 0021](adr/0021-persistent-game-storage.md)), not a separate mechanism; their stored format needs an ADR.
-  - Bindings become owned runtime data, which supersedes ADR 0016's static `&'static` tables.
-  - "Press a key or button" capture needs raw device snapshots: every key, plus per-slot physical buttons and axes, connection state, and a stable id and name.
-  - Also needed: controller-to-player assignment and hot-plug events.
-  - Libretro frontends do their own remapping, so expose an input capability flag that lets games hide their key-configuration screens there.
-  - Decide whether rebinding is engine-owned or games map raw devices themselves. Doing both doubles the API surface.
-
-### Libretro System Buttons
+### Controller Profiles and Key Labels
 
 - Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-libretro/src/input.rs`
-- Deferred because: Libretro always passes an empty `SystemInputSnapshot`, so `SystemButton::Menu` and `Back` never fire there, and games have no keyboard to fall back on.
-- Revisit when: A libretro game needs pause or back navigation.
-- Notes: Map them from the RetroPad (for example Start, Select+Start, or L3/R3) and name the mapping in the input descriptors.
+- Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md)
+- Deferred because: Games can rebind keys, reassign pads, and read raw keys and pads, but the engine has no layout-aware key names, no stable controller identity across sessions, no analog trigger values, and drops browser pads without the standard mapping.
+- Revisit when: A controls screen needs to show the character a key types, remember a specific pad, read trigger pressure, or support arcade sticks that browsers do not map.
+- Notes:
+  - Key labels: winit logical keys; on the web `navigator.keyboard.getLayoutMap()` where available.
+  - Identity: gilrs UUID on desktop; the browser `Gamepad.id` string is only a model name.
+  - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
 
 ### Haptics and Libretro Keyboard Input
 
 - Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), plan [`0036.03`](archive/plans/0036.03-libretro-host.md)
+- Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md), plan [`0036.03`](archive/plans/0036.03-libretro-host.md)
 - Deferred because: Controller support covers browser standard gamepads, `gilrs` on desktop, and RetroPad polling. Haptics and libretro keyboard callbacks are not implemented.
 - Revisit when: A game needs rumble, or libretro games need keyboard input.
 - Notes: Libretro keyboard callbacks need their own ADR and may only be best-effort semantic keys if the frontend cannot provide physical positions compatible with `KeyboardKey`.
@@ -344,7 +227,7 @@ these come next.
 - Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0027](adr/0027-ios-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
 - Deferred because: All five hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. The Windows (MSVC) build passes the same script under Wine 10.15 on Linux (`NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc`), and its engine unit tests pass under Wine and on a Windows CI runner. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs: on a Samsung SM-J260M (Mali-T720, Android 8.1, 32-bit) all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures; `platform-scene` also runs with OpenSL ES audio on a Moto E5 Play (Adreno 308, Android 8.1) and on an Android 5.1 device with a Mali-450 (a Fire TV Stick, used only to validate Utgard and API 22). iOS proof is Simulator runs (iOS 26.4) of all 13 examples; see iOS App Host Follow-ups.
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
-- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), iOS runs on a physical device, and a Windows run on real hardware (Wine forwards to the host GL driver, so Windows GPU drivers are untested). Keep compile checks, harness captures, and device evidence clearly separated in reports.
+- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), iOS runs on a physical device, and a Windows run on real hardware (Wine forwards to the host GL driver, so Windows GPU drivers are untested). Also unmeasured: output latency per host on a device with an audio sink (native and Android keep a 50 ms target queue, reported as `queued_samples` by the audio smoke). Keep compile checks, harness captures, and device evidence clearly separated in reports.
 
 ### Android App Host Follow-ups
 
@@ -357,7 +240,7 @@ these come next.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
   - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.
-  - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; a `SetFullscreen` host effect (see Window and Display Host Effects) would cover both.
+  - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; Android ignores `HostEffect::SetFullscreen`, which could cover both.
   - Audio: OpenSL ES on every version (ADR 0031). AAudio on API 26+ would lower latency but needs a second backend loaded at run time; measure first. The device queue holds four 10 ms buffers, and AudioFlinger reports underruns only at start and resume while the ring fills.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
   - Evidence: no CI device or emulator run yet; CI only compiles the Android targets. When testing by hand, launch with the screen on: the test device's system force-stopped apps (`am_kill ... stop`) started while it was turning the screen off.
@@ -413,39 +296,24 @@ these come next.
 - Revisit when: Browser automation needs structured assertions, or a product needs host diagnostic callbacks or a visible shell status.
 - Notes: Games show their own errors and can emit `HostEffect::ReportError`. The engine does not prescribe game screens.
 
-### Frame Pacing, Time, and Focus for Games
+### Game-Selectable Frame Rate and Vsync
 
 - Status: Open
-- Source: [`principles.md`](principles.md) (non-goals), [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-core/src/game.rs`, host runtimes
-- Deferred because:
-  - `FrameContext` gives only `dt`, and each host derives it differently: native caps it at 250 ms, wasm does not cap it, and libretro uses a constant 1/60 s.
-  - Games get no pacing mode, no monotonic or wall clock (`Instant` and `SystemTime` panic on `wasm32-unknown-unknown`), and no focus state.
-- Revisit when: A game runs a fixed-step simulation, seeds randomness from time, measures its own frame cost, or pauses when the window loses focus.
-- Notes:
-  - Report, do not schedule. That keeps the "no framework-owned fixed tick" non-goal.
-  - Add: a pacing mode (`Fixed { hz }` on libretro, `Variable` elsewhere), monotonic elapsed time, a wall-clock or entropy seed, and a focus or visibility flag.
-  - Also: one shared dt cap applied on wasm too, and a native frame limiter for when the swap interval cannot be set (the `Poll` loop spins today).
-  - Later: a configurable libretro frame rate via `SET_SYSTEM_AV_INFO`.
-  - This is a public API shape, so it needs an ADR.
-
-### Leveled Host Logging
-
-- Status: Open
-- Source: [ADR 0004](adr/0004-error-handling.md), `crates/engine-core/src/effects.rs`
-- Deferred because: `HostEffect::ReportError` is the only portable output, libretro shows every report on screen, and `eprintln!` from game code is lost on web.
-- Revisit when: Games need to log content warnings or diagnostics on every host.
-- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0031 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
+- Source: [ADR 0037](adr/0037-frame-time-pacing-and-focus.md)
+- Deferred because: Games read pacing, time, and focus, but cannot choose vsync, cap the frame rate, or run libretro at a rate other than 60 Hz.
+- Revisit when: A game offers a vsync or frame-rate option, or targets a system whose native rate is not 60 Hz.
+- Notes: `HostEffect::SetVsync(bool)` on native (a documented no-op on web and libretro); libretro rates through `SET_SYSTEM_AV_INFO`, reported as `FramePacing::Fixed { hz }`.
 
 ### Window and Display Host Effects
 
 - Status: Open
-- Source: [ADR 0024](adr/0024-android-app-host.md), `crates/engine-core/src/effects.rs`
-- Deferred because: Host effects cover quit, output size, title, error reports, and graphics reset. There is no control over fullscreen, cursor, vsync, icon, or resizing, and native vsync is fixed at 1.
-- Revisit when: A game offers display options in its settings.
+- Source: [ADR 0038](adr/0038-log-facade-and-window-effects.md), `crates/engine-core/src/effects.rs`
+- Deferred because: Games can go fullscreen and hide the cursor, but cannot set the window icon or resizable flag, read launch options, or learn the preferred locale. Vsync is under Game-Selectable Frame Rate and Vsync.
+- Revisit when: A game ships with its own icon, needs command-line or URL options, or localizes.
 - Notes:
-  - `SetFullscreen` (on web, deferred to the next user gesture) and `SetCursorVisible`.
-  - Native only: `SetVsync`, window icon, resizable flag. Libretro ignores all of them.
-  - Related small queries: launch options (argv, URL query, `.rge` marker contents) and preferred locale.
+  - Native only: window icon, resizable flag. Libretro ignores both.
+  - Related small queries: game launch options (argv, URL query, `.rge` marker contents) and preferred locale. The engine reads only its own content-root and user-content options (ADR 0039).
+  - The browser does not tell the game when the player leaves fullscreen with Escape; a fullscreen query would.
 
 ### Frame Capture and File Export
 
@@ -490,4 +358,18 @@ these come next.
 - **Stale indexed-image calls in the guide:** examples use `palette_variant` and `create_indexed_image(IndexedImageData)` (branch `perf/indexed-sprites`).
 - **Palette variant memory footprint (spike):** decided in ADR 0030 and done on branch `perf/indexed-sprites`: GPU palette lookup from index textures and shared palette rows, index atlas pages for small indexed images, tiles for images larger than the maximum texture size, and a resident byte budget with least-recently-drawn eviction. Measurements are in `references/indexed-sprite-measurements.md`.
 - **Sprite shader sampled the wrong texels:** the fragment shader computed its coordinate at `mediump` (fp16 on Mali and Adreno), which cannot address every texel of 2048- and 3200-wide textures. Shader variants now sample the varying directly unless the draw repeats, and skip the ColorTransform math without a color effect (branch `perf/indexed-sprites`).
+- **Weighted blending over transparent texels:** the fixed shader writes premultiplied color and every blend mode lowers over it, so transparent texels never change the destination; `Add1`, `AddAlpha`, and `AddSrcDst` are removed as duplicates (ADR 0032, branch `feat/engine-gaps-v1`).
+- **Texture prewarm and renderer capability queries:** `Renderer::prewarm`, `Renderer::has_pending_work`, `max_texture_size`, and `RenderStats::resident_texture_bytes` (ADR 0033, branch `feat/engine-gaps-v1`). Per-item local transforms (shear, two-stage scale) landed with ADR 0032.
+- **Retained mesh extraction allocation:** `RenderMesh` shares its item's geometry and carries the transform, UV rectangle, and color modulation that hosts apply while filling vertex buffers, so warmed extraction allocates nothing (branch `feat/engine-gaps-v1`).
+- **Sound playback completion:** `Audio::playback_status` reports Queued, Playing, Paused, or Stopped on every backend (branch `feat/engine-gaps-v1`).
+- **Pan on wasm:** each Web Audio voice, resident or streamed media, plays through an explicit stereo gain, a splitter, two gains, and a merger that apply the software mixer's balance law (branch `feat/engine-gaps-v1`).
+- **Software mixer resampling and output latency:** voices interpolate linearly between source frames (loop-aware), and the native pump refills the output ring to a target level each frame (PR #7), now reported as `queued_samples_after_push` in diagnostics (branch `feat/engine-gaps-v1`).
+- **Streamed music: OGG and loop regions:** built-in loading streams OGG whose last page reports more than the resident budget, and the software mixer decodes it on the stream worker with lewton. `LoopRegion` takes seconds or sample frames with an open end, on resident and streamed sounds: sample-exact on the software mixer (passes end at the loop end and seek to the loop start), once per frame on browser media (ADR 0034, branch `feat/engine-gaps-v1`).
+- **Wasm audio unlock contract, group volume, and stop-all:** `Audio::is_unlocked`; looping voices requested before a browser unlock stay queued and start on it, one-shots are dropped; `Audio::set_group_volume` and `stop_all` (ADR 0034, branch `feat/engine-gaps-v1`).
+- **Game-fed PCM streams:** `Audio::create_pcm_stream`, `push_pcm`, and `pcm_stream_free_frames` on every host, with the `pcm-stream` example (ADR 0035, branch `feat/engine-gaps-v1`).
+- **Native analog stick direction:** the native host negates gilrs' up-positive stick Y to the shared down-positive convention (branch `feat/engine-gaps-v1`).
+- **Full physical keyboard vocabulary:** `KeyboardKey` covers the W3C `KeyboardEvent.code` physical set (107 keys) with `code` / `from_code`; the web host maps DOM codes through it and tracks keys in a 128-bit set (branch `feat/engine-gaps-v1`).
+- **Frame time, pacing, and focus:** `ctx.time` (monotonic `elapsed`, `unix_time`, `pacing`: `Fixed { hz: 60 }` on libretro, `Variable` elsewhere) and `ctx.focused`; one 250 ms `dt` cap on every host; native waits for the display interval when vsync is unavailable (ADR 0037, branch `feat/engine-gaps-v1`).
+- **Libretro system buttons and input capabilities:** RetroPad L3/R3 on any port drive `SystemButton::Back`/`Menu` (named in the descriptors); `ctx.input.capabilities()` reports whether the host has a keyboard and remaps controls itself (ADR 0036, branch `feat/engine-gaps-v1`).
+- **Ordered input events, raw devices, and runtime bindings:** a shared `HostInput` collector replays timestamped key and pad changes on every host; `ctx.input.control_events()` and `device_events()`, `keyboard()`, and `controllers()`; sub-frame taps kept in `ButtonState`; `ctx.input_bindings` replaces keyboard bindings and assigns pad slots to players at runtime (ADR 0036, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

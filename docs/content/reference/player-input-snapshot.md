@@ -32,7 +32,7 @@ This gives a horizontal input direction. Multiply by speed and elapsed seconds i
 struct PlayerInputSnapshot
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L227)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L269)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -70,7 +70,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled arcade action A for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L294)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L337)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3ab"></a>
 
@@ -88,7 +88,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled arcade action B for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L297)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L340)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3abutton"></a>
 
@@ -106,7 +106,7 @@ impl engine::PlayerInputSnapshot
 
 Query a portable button chosen at runtime. Returns the same ButtonState as the corresponding named accessor and does not consume edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L265)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L308)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3ac"></a>
 
@@ -124,7 +124,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled arcade action C for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L300)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L343)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3adown"></a>
 
@@ -142,7 +142,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled direction down for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L285)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L328)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3aleft"></a>
 
@@ -160,7 +160,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled direction left for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L288)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L331)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3aright"></a>
 
@@ -178,7 +178,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled direction right for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L291)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L334)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3aselect"></a>
 
@@ -196,7 +196,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled Select control for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L315)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L358)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3astart"></a>
 
@@ -214,7 +214,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled Start control for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L312)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L355)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3aup"></a>
 
@@ -232,7 +232,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled direction up for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L282)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L325)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3ax"></a>
 
@@ -250,7 +250,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled arcade action X for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L303)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L346)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3ay"></a>
 
@@ -268,7 +268,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled arcade action Y for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L306)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L349)
 
 <a id="api-engine-3a-3aPlayerInputSnapshot-3a-3az"></a>
 
@@ -286,7 +286,7 @@ impl engine::PlayerInputSnapshot
 
 Read the sampled arcade action Z for this logical player. Inspect is_down for a hold or pressed/released for transition edges.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L309)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L352)
 
 ### Trait implementation inventory
 

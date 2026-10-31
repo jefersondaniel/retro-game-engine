@@ -4,9 +4,6 @@
 //! coordinator. It owns startup display hints, per-frame host-report limiting,
 //! and redraw eligibility checks used by the winit runtime.
 
-use std::any::Any;
-use std::thread::JoinHandle;
-
 const MAX_NATIVE_HOST_REPORTS_PER_FRAME: usize = 8;
 
 pub(super) fn display_startup_hint() -> String {
@@ -73,35 +70,6 @@ pub(super) fn should_request_redraw(has_error: bool, stopped: bool) -> bool {
     !has_error && !stopped
 }
 
-pub(super) fn join_worker_with_warning(worker: JoinHandle<()>) {
-    let worker_name = worker
-        .thread()
-        .name()
-        .unwrap_or("unnamed native worker")
-        .to_owned();
-    if let Err(panic) = worker.join() {
-        eprintln!("{}", worker_join_warning(&worker_name, &*panic));
-    }
-}
-
-fn worker_join_warning(worker_name: &str, panic: &(dyn Any + Send + 'static)) -> String {
-    format!(
-        "native worker {worker_name:?} panicked during shutdown: {}. \
-         Background asset or audio work may have ended early; inspect earlier runtime diagnostics for the original failure.",
-        panic_message(panic)
-    )
-}
-
-fn panic_message(panic: &(dyn Any + Send + 'static)) -> String {
-    if let Some(message) = panic.downcast_ref::<&str>() {
-        format!("{message:?}")
-    } else if let Some(message) = panic.downcast_ref::<String>() {
-        format!("{message:?}")
-    } else {
-        "non-string panic payload".to_owned()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,23 +127,5 @@ mod tests {
     fn redraw_requests_stop_after_runtime_errors() {
         assert!(!should_request_redraw(true, false));
         assert!(!should_request_redraw(true, true));
-    }
-
-    #[test]
-    fn worker_join_warning_names_worker_and_panic_payload() {
-        let panic: Box<dyn Any + Send + 'static> = Box::new("mock worker panic");
-        let warning = worker_join_warning("engine-native-test-worker", &*panic);
-
-        assert!(warning.contains("engine-native-test-worker"));
-        assert!(warning.contains("mock worker panic"));
-        assert!(warning.contains("Background asset or audio work"));
-    }
-
-    #[test]
-    fn worker_join_warning_handles_non_string_payloads() {
-        let panic: Box<dyn Any + Send + 'static> = Box::new(42_u32);
-        let warning = worker_join_warning("engine-native-test-worker", &*panic);
-
-        assert!(warning.contains("non-string panic payload"));
     }
 }

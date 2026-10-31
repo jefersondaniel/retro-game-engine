@@ -19,7 +19,7 @@ principle are not allowed.
   five hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
   [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - No hard dependency on macroquad or miniquad.
-  [ADR 0031](adr/0031-android-api-22-and-opensl-es.md)
+  [ADR 0038](adr/0038-log-facade-and-window-effects.md)
 
 ## Threading and frames
 
@@ -67,8 +67,8 @@ principle are not allowed.
 
 - Audio is direct-call (`play` / `stop` / `set_params` / `pause` / `resume`)
   with no event queue. `AudioBackend` is a host seam that game code never
-  sees. [ADR 0014](adr/0014-direct-call-audio.md),
-  [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+  sees. [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md),
+  [ADR 0035](adr/0035-audio-formats-streaming-and-pcm-streams.md)
 
 ## API style
 

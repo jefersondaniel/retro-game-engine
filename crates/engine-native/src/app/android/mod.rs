@@ -79,10 +79,30 @@ pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// The length of APK asset `path`, or `None` when it is not a file.
+pub(super) fn apk_asset_len(path: &str) -> Option<u64> {
+    let name = CString::new(path).ok()?;
+    let asset = android_app().asset_manager().open(&name)?;
+    Some(asset.length() as u64)
+}
+
+/// The file names directly inside APK directory `path` (`""` for the root).
+/// Android lists files only, never subdirectories.
+pub(super) fn apk_dir_files(path: &str) -> Option<Vec<String>> {
+    let name = CString::new(path).ok()?;
+    let dir = android_app().asset_manager().open_dir(&name)?;
+    Some(dir.filter_map(|name| name.into_string().ok()).collect())
+}
+
 /// Hide the system bars. Call again on resume and on focus gain: Android
 /// shows them again whenever the window loses focus.
 pub(super) fn request_immersive_mode() {
     immersive::request(android_app());
+}
+
+/// The app's external files directory, where players can copy content.
+pub(super) fn external_files_root() -> Option<PathBuf> {
+    android_app().external_data_path()
 }
 
 /// The app-private directory that `FileStorage` writes into.
@@ -99,7 +119,30 @@ extern "C" {
     ) -> libc::c_int;
 }
 
+const ANDROID_LOG_VERBOSE: libc::c_int = 2;
+const ANDROID_LOG_DEBUG: libc::c_int = 3;
 const ANDROID_LOG_INFO: libc::c_int = 4;
+const ANDROID_LOG_WARN: libc::c_int = 5;
+const ANDROID_LOG_ERROR: libc::c_int = 6;
+
+/// Write one `engine::log` record to logcat with its level's priority.
+pub(super) fn write_log(level: engine_core::log::Level, line: &str) {
+    use engine_core::log::Level;
+    let priority = match level {
+        Level::Error => ANDROID_LOG_ERROR,
+        Level::Warn => ANDROID_LOG_WARN,
+        Level::Info => ANDROID_LOG_INFO,
+        Level::Debug => ANDROID_LOG_DEBUG,
+        Level::Trace => ANDROID_LOG_VERBOSE,
+    };
+    let tag = CString::new(LOG_TAG).expect("static tag has no NUL");
+    if let Ok(text) = CString::new(line.replace('\0', "")) {
+        // SAFETY: both pointers are valid NUL-terminated strings for the call.
+        unsafe {
+            __android_log_write(priority, tag.as_ptr(), text.as_ptr());
+        }
+    }
+}
 
 /// Route fds 1 and 2 through a pipe whose lines a background thread writes to
 /// logcat. Android discards process stdio otherwise. Failure is silent: there

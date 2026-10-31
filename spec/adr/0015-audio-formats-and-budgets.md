@@ -1,6 +1,6 @@
 # 0015. Built-in audio formats, resident budget, and streaming
 
-- Status: Accepted
+- Status: Superseded by [0035](0035-audio-formats-streaming-and-pcm-streams.md)
 - Date: 2026-10-29
 - Origin: [0012](../archive/plans/0012-mp3-wav-audio-loaders.md), [0029](../archive/plans/0029-native-desktop-audio-output.md), [0032.04](../archive/plans/0032.04-mp3-stream-routing.md), [0036](../archive/plans/0036-libretro-platform.md), [0036.02](../archive/plans/0036.02-shared-software-audio.md)
 

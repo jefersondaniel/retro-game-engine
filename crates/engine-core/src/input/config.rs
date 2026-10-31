@@ -8,11 +8,13 @@ use std::collections::HashSet;
 
 use anyhow::{anyhow, bail};
 
+use super::KeyboardKey;
+
 /// Maximum configured player slots supported by portable input snapshots.
 pub const MAX_PLAYERS: usize = 16;
 /// Maximum unique named actions resolved by the optional action layer.
 pub const MAX_ACTIONS: usize = 64;
-/// Maximum raw keyboard binding entries accepted during startup validation.
+/// Maximum keyboard binding entries, at startup and at runtime.
 pub const MAX_KEYBOARD_BINDINGS: usize = 256;
 /// Maximum raw action binding entries accepted during startup validation.
 pub const MAX_ACTION_BINDINGS: usize = 256;
@@ -39,12 +41,24 @@ impl PlayerId {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum SystemButton {
     Back,
     Menu,
 }
 
+impl SystemButton {
+    /// Every system button, in index order.
+    pub const ALL: &'static [Self] = &[Self::Back, Self::Menu];
+
+    /// Dense zero-based position in [`SystemButton::ALL`].
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u8)]
 pub enum PlayerButton {
     Up,
     Down,
@@ -66,6 +80,29 @@ pub enum PlayerButton {
     Select,
 }
 
+impl PlayerButton {
+    /// Every player button, in index order.
+    pub const ALL: &'static [Self] = &[
+        Self::Up,
+        Self::Down,
+        Self::Left,
+        Self::Right,
+        Self::A,
+        Self::B,
+        Self::C,
+        Self::X,
+        Self::Y,
+        Self::Z,
+        Self::Start,
+        Self::Select,
+    ];
+
+    /// Dense zero-based position in [`PlayerButton::ALL`].
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PointerButton {
     Primary,
@@ -81,113 +118,9 @@ pub enum PortableControl {
     Pointer(PointerButton),
 }
 
-/// Portable physical keyboard positions supported by host keyboard mapping.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum KeyboardKey {
-    ArrowUp,
-    ArrowDown,
-    ArrowLeft,
-    ArrowRight,
-    KeyA,
-    KeyB,
-    KeyC,
-    KeyD,
-    KeyE,
-    KeyF,
-    KeyG,
-    KeyH,
-    KeyI,
-    KeyJ,
-    KeyK,
-    KeyL,
-    KeyM,
-    KeyN,
-    KeyO,
-    KeyP,
-    KeyQ,
-    KeyR,
-    KeyS,
-    KeyT,
-    KeyU,
-    KeyV,
-    KeyW,
-    KeyX,
-    KeyY,
-    KeyZ,
-    Digit0,
-    Digit1,
-    Digit2,
-    Digit3,
-    Digit4,
-    Digit5,
-    Digit6,
-    Digit7,
-    Digit8,
-    Digit9,
-    Enter,
-    Escape,
-    Space,
-    ShiftLeft,
-    ShiftRight,
-}
-
-impl KeyboardKey {
-    pub const COUNT: usize = 45;
-    pub const ALL: [Self; Self::COUNT] = [
-        Self::ArrowUp,
-        Self::ArrowDown,
-        Self::ArrowLeft,
-        Self::ArrowRight,
-        Self::KeyA,
-        Self::KeyB,
-        Self::KeyC,
-        Self::KeyD,
-        Self::KeyE,
-        Self::KeyF,
-        Self::KeyG,
-        Self::KeyH,
-        Self::KeyI,
-        Self::KeyJ,
-        Self::KeyK,
-        Self::KeyL,
-        Self::KeyM,
-        Self::KeyN,
-        Self::KeyO,
-        Self::KeyP,
-        Self::KeyQ,
-        Self::KeyR,
-        Self::KeyS,
-        Self::KeyT,
-        Self::KeyU,
-        Self::KeyV,
-        Self::KeyW,
-        Self::KeyX,
-        Self::KeyY,
-        Self::KeyZ,
-        Self::Digit0,
-        Self::Digit1,
-        Self::Digit2,
-        Self::Digit3,
-        Self::Digit4,
-        Self::Digit5,
-        Self::Digit6,
-        Self::Digit7,
-        Self::Digit8,
-        Self::Digit9,
-        Self::Enter,
-        Self::Escape,
-        Self::Space,
-        Self::ShiftLeft,
-        Self::ShiftRight,
-    ];
-
-    pub const fn index(self) -> usize {
-        self as usize
-    }
-}
-
-/// Static mapping from a physical keyboard key to a portable control.
+/// Maps a physical keyboard key to a portable control. `InputConfig` holds
+/// the game's defaults; `ctx.input_bindings.set_keyboard` replaces them at
+/// runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyboardBinding {
     pub key: KeyboardKey,
@@ -271,13 +204,6 @@ impl InputConfig {
 
     pub fn validate(self) -> anyhow::Result<ValidatedInputConfig> {
         validate_player_count(self.player_count)?;
-        if self.keyboard_bindings.len() > MAX_KEYBOARD_BINDINGS {
-            bail!(
-                "input config has {} keyboard bindings, maximum is {}",
-                self.keyboard_bindings.len(),
-                MAX_KEYBOARD_BINDINGS
-            );
-        }
         if self.action_bindings.len() > MAX_ACTION_BINDINGS {
             bail!(
                 "input config has {} action bindings, maximum is {}",
@@ -286,15 +212,7 @@ impl InputConfig {
             );
         }
 
-        for binding in self.keyboard_bindings {
-            validate_control(binding.control, self.player_count).map_err(|error| {
-                anyhow!(
-                    "keyboard binding {:?} -> {:?} is invalid: {error}",
-                    binding.key,
-                    binding.control
-                )
-            })?;
-        }
+        validate_keyboard_bindings(self.keyboard_bindings, self.player_count)?;
 
         let mut unique_actions = HashSet::with_capacity(self.action_bindings.len());
         for binding in self.action_bindings {
@@ -368,7 +286,33 @@ pub(crate) fn validate_player_count(player_count: usize) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn validate_control(control: PortableControl, player_count: usize) -> anyhow::Result<()> {
+pub(crate) fn validate_keyboard_bindings(
+    bindings: &[KeyboardBinding],
+    player_count: usize,
+) -> anyhow::Result<()> {
+    if bindings.len() > MAX_KEYBOARD_BINDINGS {
+        bail!(
+            "{} keyboard bindings, maximum is {}",
+            bindings.len(),
+            MAX_KEYBOARD_BINDINGS
+        );
+    }
+    for binding in bindings {
+        validate_control(binding.control, player_count).map_err(|error| {
+            anyhow!(
+                "keyboard binding {:?} -> {:?} is invalid: {error}",
+                binding.key,
+                binding.control
+            )
+        })?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_control(
+    control: PortableControl,
+    player_count: usize,
+) -> anyhow::Result<()> {
     if let PortableControl::Player { player, .. } = control {
         if player.index() >= player_count {
             let Some(one_based) = player.index().checked_add(1) else {

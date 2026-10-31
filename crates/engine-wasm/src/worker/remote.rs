@@ -23,6 +23,7 @@ thread_local! {
 /// Called by the bootstrap in `bridge.js` once the module is instantiated.
 pub fn worker_main<G: Game>(name: String, start: JsValue) {
     let scope: DedicatedWorkerGlobalScope = js_sys::global().unchecked_into();
+    crate::logging::install();
     std::panic::set_hook(Box::new(|info| {
         post_failure(&info.to_string());
     }));

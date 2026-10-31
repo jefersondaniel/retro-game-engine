@@ -1,20 +1,27 @@
 //! Primitive geometry expansion for the shared OpenGL-family vertex stream.
 //!
-//! The emitted vertex format is the canonical 14-float layout consumed by the
-//! shader contract. The last float is the palette row coordinate of indexed
-//! draws (ADR 0030), constant across a primitive and 0 for other textures. Hosts upload the resulting slices through their own GL API;
-//! this module only writes CPU-side vertex and index data.
+//! The emitted vertex format is the canonical 16-float layout consumed by the
+//! shader contract. `a_color_fx` carries invert, desaturate, and the red and
+//! green grayscale weights (blue is the remainder, ADR 0032). The last float
+//! is the palette row coordinate of indexed draws (ADR 0030), constant across
+//! a primitive and 0 for other textures. Hosts upload the resulting slices
+//! through their own GL API; this module only writes CPU-side vertex and index
+//! data.
 
 use engine_core::{Color, ColorTransform, RenderMesh, RenderPrimitive, RenderQuad, RenderVertex};
 
 use crate::layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
 use crate::texture::TextureSize;
 
-pub const FLOATS_PER_VERTEX: usize = 14;
+pub const FLOATS_PER_VERTEX: usize = 16;
 pub const VERTICES_PER_QUAD: usize = 4;
 pub const INDICES_PER_QUAD: usize = 6;
 pub const DEFAULT_MAX_QUADS_PER_BATCH: usize = 4096;
-pub const DEFAULT_MAX_GEOMETRY_BYTES_PER_BATCH: usize = 1_048_576;
+/// Exactly one full default quad run, so the quad cap, not the byte cap,
+/// splits uniform quad batches.
+pub const DEFAULT_MAX_GEOMETRY_BYTES_PER_BATCH: usize = DEFAULT_MAX_QUADS_PER_BATCH
+    * (VERTICES_PER_QUAD * FLOATS_PER_VERTEX * F32_SIZE
+        + INDICES_PER_QUAD * std::mem::size_of::<u16>());
 #[deprecated(note = "use DEFAULT_MAX_GEOMETRY_BYTES_PER_BATCH")]
 #[doc(hidden)]
 pub const DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH: usize = DEFAULT_MAX_GEOMETRY_BYTES_PER_BATCH;
@@ -58,7 +65,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         semantic: VertexSemantic::ColorFx,
         name: "a_color_fx",
         component_type: VertexComponentType::F32,
-        components: 2,
+        components: 4,
         normalized: false,
         offset_bytes: 11 * F32_SIZE,
     },
@@ -68,7 +75,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         component_type: VertexComponentType::F32,
         components: 1,
         normalized: false,
-        offset_bytes: 13 * F32_SIZE,
+        offset_bytes: 15 * F32_SIZE,
     },
 ];
 
@@ -78,14 +85,14 @@ pub const STANDARD_VERTEX_LAYOUT: VertexLayout =
 pub(crate) fn primitive_vertex_count(primitive: &RenderPrimitive) -> usize {
     match primitive {
         RenderPrimitive::Quad(_) => VERTICES_PER_QUAD,
-        RenderPrimitive::Mesh(mesh) => mesh.vertices.len(),
+        RenderPrimitive::Mesh(mesh) => mesh.vertex_count(),
     }
 }
 
 pub(crate) fn primitive_index_count(primitive: &RenderPrimitive) -> usize {
     match primitive {
         RenderPrimitive::Quad(_) => INDICES_PER_QUAD,
-        RenderPrimitive::Mesh(mesh) => mesh.indices.len(),
+        RenderPrimitive::Mesh(mesh) => mesh.indices().len(),
     }
 }
 
@@ -162,10 +169,10 @@ fn push_mesh(
     palette: f32,
     base: u16,
 ) {
-    for vertex in &mesh.vertices {
-        push_render_vertex(vertices, *vertex, palette);
+    for vertex in mesh.vertices() {
+        push_render_vertex(vertices, vertex, palette);
     }
-    indices.extend(mesh.indices.iter().map(|index| base + *index as u16));
+    indices.extend(mesh.indices().iter().map(|index| base + *index as u16));
 }
 
 fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex, palette: f32) {
@@ -193,6 +200,7 @@ fn push_vertex(
     palette: f32,
 ) {
     let add = transform.add_color();
+    let weights = transform.grayscale_weights();
     vertices.extend_from_slice(&[
         x,
         y,
@@ -207,6 +215,8 @@ fn push_vertex(
         add.b,
         if transform.is_inverted() { 1.0 } else { 0.0 },
         transform.desaturate_amount(),
+        weights.red(),
+        weights.green(),
         palette,
     ]);
 }

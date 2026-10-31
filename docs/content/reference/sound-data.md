@@ -32,7 +32,7 @@ pub fn sound_data() -> anyhow::Result<engine::SoundData> {
 struct SoundData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L214)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L216)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -60,7 +60,7 @@ impl engine::SoundData
 
 Wrap nonempty encoded bytes and a MIME hint as a pure loader output. Empty bytes return an error. Construction does not decode the bytes or guarantee that every backend supports the codec.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L219)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L221)
 
 <a id="api-engine-3a-3aSoundData-3a-3afield-3a-3apayload"></a>
 
@@ -72,7 +72,7 @@ payload: engine::SoundPayload
 
 Pure sample or encoded content to install later. Loader outputs hold no backend-native audio handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L215)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L217)
 
 <a id="api-engine-3a-3aSoundData-3a-3apcm"></a>
 
@@ -90,7 +90,7 @@ impl engine::SoundData
 
 Wrap decoded sample data as a pure loader output. This does not install a Sound or start playback; use the dedicated audio loading route or Audio::create_sound for installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L228)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L230)
 
 ### Trait implementation inventory
 

@@ -384,6 +384,12 @@
     "block": "reference-draw-state"
   },
   {
+    "page": "docs/reference/grayscale-weights.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette-effect",
+    "block": "reference-palette-effect"
+  },
+  {
     "page": "docs/reference/blend-mode.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-draw-state",
@@ -442,6 +448,30 @@
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-text",
     "block": "reference-text"
+  },
+  {
+    "page": "docs/reference/text-init.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-text-measure",
+    "block": "reference-text-measure"
+  },
+  {
+    "page": "docs/reference/projection.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-render-resolution",
+    "block": "reference-render-resolution"
+  },
+  {
+    "page": "docs/reference/asset-source.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-source",
+    "block": "reference-asset-source"
+  },
+  {
+    "page": "docs/reference/asset-queries.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-queries",
+    "block": "reference-asset-queries"
   },
   {
     "page": "docs/reference/text-mutation.md",
@@ -588,6 +618,18 @@
     "block": "decoded_pcm"
   },
   {
+    "page": "docs/reference/pcm-stream-config.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "pcm_stream_config",
+    "block": "pcm_stream_config"
+  },
+  {
+    "page": "docs/reference/playback-status.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "playback_status",
+    "block": "playback_status"
+  },
+  {
     "page": "docs/reference/loop-region.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "loop_region",
@@ -700,6 +742,60 @@
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "keyboard_key",
     "block": "keyboard_key"
+  },
+  {
+    "page": "docs/reference/keyboard-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "keyboard_snapshot",
+    "block": "keyboard_snapshot"
+  },
+  {
+    "page": "docs/reference/controller-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "controller_snapshot",
+    "block": "controller_snapshot"
+  },
+  {
+    "page": "docs/reference/controller-button.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "controller_button",
+    "block": "controller_button"
+  },
+  {
+    "page": "docs/reference/input-event.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_event",
+    "block": "input_event"
+  },
+  {
+    "page": "docs/reference/input-event.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "device_event",
+    "block": "device_event"
+  },
+  {
+    "page": "docs/reference/input-bindings.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_bindings",
+    "block": "input_bindings"
+  },
+  {
+    "page": "docs/reference/input-capabilities.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_capabilities",
+    "block": "input_capabilities"
+  },
+  {
+    "page": "docs/reference/host-effect.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "host_effect_fullscreen",
+    "block": "host_effect_fullscreen"
+  },
+  {
+    "page": "docs/reference/frame-time.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "frame_time",
+    "block": "frame_time"
   },
   {
     "page": "docs/reference/player-button.md",

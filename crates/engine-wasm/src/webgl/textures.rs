@@ -106,6 +106,12 @@ impl WebGlTextures {
         Ok(true)
     }
 
+    /// Forget which textures are bound, after another pass bound its own.
+    pub(super) fn invalidate_binding(&mut self) {
+        self.bound = None;
+        self.bound_palette = None;
+    }
+
     pub(super) fn forget_all_after_context_loss(&mut self) {
         self.handles.clear();
         self.bound = None;

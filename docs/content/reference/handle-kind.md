@@ -53,7 +53,7 @@ pub fn report_resource_error(error: &anyhow::Error) {
 enum HandleKind
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L153)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L155)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -84,7 +84,7 @@ Atlas
 
 Identifies an invalid atlas image association in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L159)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L161)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aAtlasRegion"></a>
 
@@ -96,7 +96,7 @@ AtlasRegion
 
 Identifies an invalid atlas source rectangle in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L160)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L162)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aAudioGroup"></a>
 
@@ -108,7 +108,7 @@ AudioGroup
 
 Identifies an invalid audio playback group in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L165)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L167)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aBinaryAsset"></a>
 
@@ -120,7 +120,7 @@ BinaryAsset
 
 Identifies an invalid one-shot binary asset entry in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L158)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L160)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aFont"></a>
 
@@ -132,7 +132,7 @@ Font
 
 Identifies an invalid renderer font in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L156)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L158)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aGenericAsset"></a>
 
@@ -144,7 +144,7 @@ GenericAsset
 
 Identifies an invalid typed generic asset entry in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L157)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L159)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aImage"></a>
 
@@ -156,7 +156,7 @@ Image
 
 Identifies an invalid renderer image in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L154)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L156)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aIndexedImage"></a>
 
@@ -168,7 +168,7 @@ IndexedImage
 
 Identifies an invalid CPU indexed-image source in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L161)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L163)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aItem"></a>
 
@@ -180,7 +180,7 @@ Item
 
 Identifies an invalid retained sprite, mesh or text item in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L164)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L166)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aLayer"></a>
 
@@ -192,7 +192,7 @@ Layer
 
 Identifies an invalid retained layer in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L163)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L165)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aPaletteVariant"></a>
 
@@ -204,7 +204,7 @@ PaletteVariant
 
 Identifies an invalid palette variant in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L162)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L164)
 
 <a id="api-engine-3a-3aHandleKind-3a-3aSound"></a>
 
@@ -216,7 +216,7 @@ Sound
 
 Identifies an invalid audio sound resource in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L155)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L157)
 
 ### Trait implementation inventory
 

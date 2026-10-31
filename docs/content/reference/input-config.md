@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 Declare the controls your game understands before it starts. `InputConfig` chooses player slots, keyboard-to-control bindings, and optional names such as `"jump"`. Return it in `GameConfig::input` so the host can sample devices into the same portable vocabulary.
 
-The default declares one player and no keyboard or named-action bindings. Bindings are static slices; they are startup declarations rather than a runtime rebinding system. Multiple controls may contribute to one named action. Keyboard bindings map physical positions, not typed characters.
+The default declares one player and no keyboard or named-action bindings. Keyboard bindings here are the starting defaults; change them while the game runs through [InputBindings](/reference/input-bindings/). Multiple controls may contribute to one named action. Keyboard bindings map physical positions, not typed characters.
 
 ## Example
 
@@ -40,7 +40,7 @@ Use `ctx.input.action("jump").pressed()` for an edge, or `.is_down()` for a held
 struct InputConfig
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L238)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L171)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -57,7 +57,7 @@ Static input configuration returned from `Game::config()`.
 | [engine::InputConfig::player_count](#api-engine-3a-3aInputConfig-3a-3aplayer-5fcount) | <code>const fn player_count(self) -&gt; usize</code> | Return the declared logical player count. It is not the number of currently connected controllers. |
 | [engine::InputConfig::validate](#api-engine-3a-3aInputConfig-3a-3avalidate) | <code>fn validate(self) -&gt; anyhow::Result&lt;engine::ValidatedInputConfig&gt;</code> | Check player count, binding counts, unique-action count and referenced player slots. Returns the validated configuration used during host startup, or an actionable error. This does not sample hardware. |
 | [engine::InputConfig::with_actions](#api-engine-3a-3aInputConfig-3a-3awith-5factions) | <code>const fn with_actions(self, bindings: &amp;'static [engine::ActionBinding]) -&gt; Self</code> | Replace the static named-action declarations. Multiple controls may contribute to one action name; their held states are combined. |
-| [engine::InputConfig::with_keyboard](#api-engine-3a-3aInputConfig-3a-3awith-5fkeyboard) | <code>const fn with_keyboard(self, bindings: &amp;'static [engine::KeyboardBinding]) -&gt; Self</code> | Replace the static keyboard-to-portable-control declarations. These are startup defaults, not a runtime rebinding operation. |
+| [engine::InputConfig::with_keyboard](#api-engine-3a-3aInputConfig-3a-3awith-5fkeyboard) | <code>const fn with_keyboard(self, bindings: &amp;'static [engine::KeyboardBinding]) -&gt; Self</code> | Set the starting keyboard-to-portable-control bindings. Replace them while the game runs through ctx.input_bindings. |
 | [engine::InputConfig::with_player_count](#api-engine-3a-3aInputConfig-3a-3awith-5fplayer-5fcount) | <code>const fn with_player_count(self, count: usize) -&gt; Self</code> | Return configuration with the requested logical slot count. Validation requires 1 through MAX_PLAYERS; this builder does not connect controllers or validate immediately. |
 
 <a id="api-engine-3a-3aInputConfig-3a-3aaction-5fbindings"></a>
@@ -76,7 +76,7 @@ impl engine::InputConfig
 
 Return the static action-name-to-control mappings. This inspects declarations rather than sampled button state.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L268)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L201)
 
 <a id="api-engine-3a-3aInputConfig-3a-3afield-3a-3aaction-5fbindings"></a>
 
@@ -88,7 +88,7 @@ action_bindings: &'static [engine::ActionBinding]
 
 Static named-action mappings, empty by default. Action names must be declared here before snapshot queries can return a nonempty resolved state.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L240)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L173)
 
 <a id="api-engine-3a-3aInputConfig-3a-3afield-3a-3akeyboard-5fbindings"></a>
 
@@ -100,7 +100,7 @@ keyboard_bindings: &'static [engine::KeyboardBinding]
 
 Static physical-key mappings, empty by default. The host uses these declarations before delivering input snapshots.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L239)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L172)
 
 <a id="api-engine-3a-3aInputConfig-3a-3akeyboard-5fbindings"></a>
 
@@ -118,7 +118,7 @@ impl engine::InputConfig
 
 Return the configured static keyboard mappings for inspection. Empty by default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L259)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L192)
 
 <a id="api-engine-3a-3aInputConfig-3a-3aplayer-5fcount"></a>
 
@@ -136,7 +136,7 @@ impl engine::InputConfig
 
 Return the declared logical player count. It is not the number of currently connected controllers.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L250)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L183)
 
 <a id="api-engine-3a-3aInputConfig-3a-3avalidate"></a>
 
@@ -154,7 +154,7 @@ impl engine::InputConfig
 
 Check player count, binding counts, unique-action count and referenced player slots. Returns the validated configuration used during host startup, or an actionable error. This does not sample hardware.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L272)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L205)
 
 <a id="api-engine-3a-3aInputConfig-3a-3awith-5factions"></a>
 
@@ -172,7 +172,7 @@ impl engine::InputConfig
 
 Replace the static named-action declarations. Multiple controls may contribute to one action name; their held states are combined.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L263)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L196)
 
 <a id="api-engine-3a-3aInputConfig-3a-3awith-5fkeyboard"></a>
 
@@ -188,9 +188,9 @@ Implementation bounds:
 impl engine::InputConfig
 ```
 
-Replace the static keyboard-to-portable-control declarations. These are startup defaults, not a runtime rebinding operation.
+Set the starting keyboard-to-portable-control bindings. Replace them while the game runs through ctx.input_bindings.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L254)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L187)
 
 <a id="api-engine-3a-3aInputConfig-3a-3awith-5fplayer-5fcount"></a>
 
@@ -208,7 +208,7 @@ impl engine::InputConfig
 
 Return configuration with the requested logical slot count. Validation requires 1 through MAX_PLAYERS; this builder does not connect controllers or validate immediately.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L245)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L178)
 
 ### Engine trait implementations
 
@@ -234,7 +234,7 @@ impl core::default::Default for engine::InputConfig
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L328)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L246)
 
 ### Trait implementation inventory
 

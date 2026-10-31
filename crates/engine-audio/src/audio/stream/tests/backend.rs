@@ -13,7 +13,7 @@ use engine_core::{
 };
 
 use super::super::worker::{StreamWorkerReaper, MAX_STREAM_CHUNK_SAMPLES, MAX_STREAM_WORKERS};
-use super::super::StreamedSound;
+use super::super::{StreamCodec, StreamedSound};
 use super::{synthetic, test_retirement};
 use crate::allocation_counter::count_allocations;
 use crate::audio::{SoftwareAudioBackend, SoftwarePlayback, SoftwareSound};
@@ -110,7 +110,7 @@ fn stream_backend_caps_active_plus_retiring_workers_at_sixteen_until_join_ack() 
 
     let bytes =
         include_bytes!("../../../../../../examples/assets/komiku-poupi-adventures/adventure.mp3");
-    let sound_id = backend.install_streamed_mp3(200, Arc::from(&bytes[..]));
+    let sound_id = backend.install_streamed(200, Arc::from(&bytes[..]), StreamCodec::Mp3);
     let mut playbacks = Vec::new();
     for _ in 1..MAX_STREAM_WORKERS {
         let BackendPlay::Started(playback) = backend
@@ -177,7 +177,7 @@ fn stream_backend_warmed_fill_recycles_and_completes_without_allocating() {
     let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
     backend.sounds.insert(
         BackendSoundId::new(1),
-        SoftwareSound::StreamedMp3(StreamedSound::mp3(
+        SoftwareSound::Streamed(StreamedSound::mp3(
             Arc::from([]),
             StreamDiagnosticsRecorder::default(),
         )),

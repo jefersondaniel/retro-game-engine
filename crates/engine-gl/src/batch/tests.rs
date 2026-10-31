@@ -13,7 +13,8 @@ use std::sync::Arc;
 
 use engine_core::{
     vec2, AtlasRegionRect, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot,
-    ItemId, RenderClipRect, RenderMesh, RenderPrimitiveState, RenderTexture, RenderVertex,
+    ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState,
+    RenderTexture,
 };
 
 use crate::{
@@ -157,7 +158,7 @@ fn full_default_quad_run_stays_one_batch_at_new_stride() {
             * std::mem::size_of::<f32>()
             + DEFAULT_MAX_QUADS_PER_BATCH * INDICES_PER_QUAD * std::mem::size_of::<u16>()
     );
-    assert_eq!(frame.stats().total_geometry_bytes, 966_656);
+    assert_eq!(frame.stats().total_geometry_bytes, 1_097_728);
 }
 
 #[test]
@@ -235,7 +236,7 @@ fn vertex_stride_and_transform_offsets_match_layout_contract() {
     let quad = image_quad(1, 0.0);
     let frame = build_quads(&[quad]);
 
-    assert_eq!(FLOATS_PER_VERTEX, 14);
+    assert_eq!(FLOATS_PER_VERTEX, 16);
     assert_eq!(STANDARD_VERTEX_LAYOUT.stride_bytes(), FLOATS_PER_VERTEX * 4);
     assert_eq!(
         frame.vertices().len(),
@@ -394,56 +395,49 @@ fn palette_page_revision_and_page_split_indexed_batches() {
 
 fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
     let vertices = (0..vertex_count)
-        .map(|index| RenderVertex {
+        .map(|index| MeshVertex {
             position: vec2(index as f32, 0.0),
             uv: vec2(0.0, 0.0),
             color: Color::WHITE,
-            color_transform: ColorTransform::identity(),
         })
         .collect::<Vec<_>>();
-    RenderPrimitive::Mesh(RenderMesh {
-        item: ItemId::from_raw_for_tests(id),
-        texture: RenderTexture::Image {
-            snapshot: ImageSnapshot {
-                id: 99,
-                width: 2,
-                height: 2,
-                pixels: Arc::from(vec![255; 16].into_boxed_slice()),
-            },
-            filter: TextureFilter::Nearest,
-        },
-        wrap: TextureWrap::ClampToEdge,
+    let geometry = MeshGeometry::indexed_triangles(
         vertices,
-        indices: vec![0, (vertex_count / 2) as u32, (vertex_count - 1) as u32],
-        state: RenderPrimitiveState::default(),
-    })
+        vec![0, (vertex_count / 2) as u32, (vertex_count - 1) as u32],
+    )
+    .expect("test mesh geometry");
+    let texture = RenderTexture::Image {
+        snapshot: ImageSnapshot {
+            id: 99,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+        },
+        filter: TextureFilter::Nearest,
+    };
+    RenderPrimitive::Mesh(RenderMesh::new(
+        ItemId::from_raw_for_tests(id),
+        texture,
+        geometry,
+    ))
 }
 
 #[test]
 fn mesh_indices_are_rebased_and_split_before_u16_overflow() {
-    let first = render_mesh(1, 40_000);
-    let second = render_mesh(2, 40_000);
+    // Four 16,000-vertex meshes fit one batch's u16 indices; the fifth
+    // would overflow, so it starts a new batch at vertex 0.
+    let meshes = (1..=5)
+        .map(|id| render_mesh(id, 16_000))
+        .collect::<Vec<_>>();
     let caps = GlCapabilities::webgl1(
         GlLimits::baseline_2d().with_max_geometry_bytes_per_batch(10_000_000),
     );
-    let frame = build_render_batches(&[first, second], caps).expect("frame");
+    let frame = build_render_batches(&meshes, caps).expect("frame");
     assert_eq!(frame.batches().len(), 2);
-    assert_eq!(frame.indices()[0], 0);
-    assert_eq!(frame.indices()[2], 39_999);
-    assert_eq!(frame.indices()[3], 0);
-    assert_eq!(frame.indices()[5], 39_999);
-}
-
-#[test]
-fn oversized_mesh_returns_error_instead_of_truncating_indices() {
-    let oversized = render_mesh(1, u16::MAX as usize + 2);
-    let error = build_render_batches(&[oversized], capabilities()).expect_err("oversized mesh");
-    assert!(
-        error
-            .downcast_ref::<GlPlanError>()
-            .is_some_and(|error| matches!(error, GlPlanError::PrimitiveTooLarge(_))),
-        "expected GlPlanError::PrimitiveTooLarge, got {error:?}"
-    );
+    assert_eq!(frame.indices()[3 * 3], 48_000);
+    assert_eq!(frame.indices()[3 * 3 + 2], 63_999);
+    assert_eq!(frame.indices()[4 * 3], 0);
+    assert_eq!(frame.indices()[4 * 3 + 2], 15_999);
 }
 
 #[test]
@@ -462,11 +456,15 @@ fn primitive_exceeding_geometry_cap_returns_error() {
 
 #[test]
 fn failed_build_clears_partial_frame_contents() {
-    let planner = BatchPlanner::new(capabilities()).expect("planner");
+    // A geometry cap that fits the quad but not the mesh after it.
+    let planner = BatchPlanner::new(GlCapabilities::webgl1(
+        GlLimits::baseline_2d().with_max_geometry_bytes_per_batch(4_096),
+    ))
+    .expect("planner");
     let mut scratch = BatchScratch::default();
     let primitives = [
         RenderPrimitive::Quad(image_quad(1, 0.0)),
-        render_mesh(2, u16::MAX as usize + 2),
+        render_mesh(2, 1_000),
     ];
 
     let error = planner

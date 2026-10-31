@@ -1,0 +1,46 @@
++++
+title = "Controller snapshots"
++++
+
+`ctx.input.controllers()` reports every controller slot for the current frame: whether a pad is connected, the name the host gives it, each physical `ControllerButton`, and both sticks. Use it to build a "press a button" prompt, to show which pads are present, or to map pads to your own controls instead of the default `PlayerButton` mapping.
+
+A `ControllerSlot` is a desktop pad, a browser gamepad index, or a libretro port. A pad keeps its slot while it stays connected, and slots are never compacted when another pad leaves; a disconnected pad's slot can be reused by the next pad. There are at most `MAX_CONTROLLERS` slots. Names identify a model, not one physical pad, and may be empty.
+
+What each host reports:
+
+- Desktop: every pad gilrs sees, with its driver name.
+- Browser: pads with the W3C standard mapping; other pads read as disconnected.
+- Android: every pad folds into slot 0, without sticks or a name.
+- Libretro: one RetroPad per enabled player port.
+- iOS: no controllers yet.
+
+Buttons follow the same rule as keys: a press and release between two frames reads as pressed and released but not down. Sticks have no deadzone here.
+
+## Example
+
+The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+
+<!-- BEGIN COMPILED: controller_snapshot -->
+
+```rust
+/// "Press a button" capture over every connected pad.
+pub fn captured_button(ctx: &FrameContext<'_>) -> Option<(ControllerSlot, ControllerButton)> {
+    ctx.input
+        .controllers()
+        .connected()
+        .find_map(|(slot, pad)| pad.first_pressed().map(|button| (slot, button)))
+}
+```
+<!-- END COMPILED: controller_snapshot -->
+
+<!-- API: engine::ControllerSet -->
+
+<!-- API: engine::ControllerSnapshot -->
+
+<!-- API: engine::ControllerSlot -->
+
+<!-- API: engine::MAX_CONTROLLERS -->
+
+## Learn More
+
+[ControllerButton](/reference/controller-button/) names the buttons and sticks. Choose which player each slot drives with [InputBindings](/reference/input-bindings/).

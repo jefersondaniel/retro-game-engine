@@ -213,7 +213,7 @@ impl Game for BlendClip {
                     vec![0, 1, 2],
                 )?,
             )
-            .blend(BlendMode::AddAlpha),
+            .blend(BlendMode::Add),
         )?;
 
         ctx.renderer.create_sprite(

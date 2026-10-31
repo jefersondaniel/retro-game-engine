@@ -2,9 +2,16 @@
 //!
 //! This module owns host-facing renderer color data: straight-alpha `Color`, the
 //! per-item `ColorTransform` carried through extraction, and the shared CPU
-//! helper that mirrors the shader apply-order contract. Renderer backends sample
-//! texture RGB, desaturate it, multiply by `color_mod`, add RGB, optionally
-//! invert RGB, then clamp the final straight-alpha color.
+//! helper that mirrors the shader apply-order contract (ADR 0032). Renderer
+//! backends sample texture RGB, desaturate it toward its weighted gray,
+//! optionally invert it, multiply by `color_mod`, add RGB, then clamp the
+//! straight-alpha color. `color_mod` and `add` are signed and unclamped, so a
+//! negative add darkens and a `color_mod` above 1 brightens; only the result
+//! clamps.
+
+use anyhow::ensure;
+
+use crate::Result;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color {
@@ -36,11 +43,68 @@ impl Color {
     }
 }
 
+/// How desaturation weighs red, green, and blue into gray. The weights sum
+/// to 1, so white stays white.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GrayscaleWeights {
+    red: f32,
+    green: f32,
+}
+
+impl GrayscaleWeights {
+    /// ITU-R BT.601 luma: 0.299, 0.587, 0.114. The default.
+    pub const REC_601: Self = Self {
+        red: 0.299,
+        green: 0.587,
+    };
+
+    /// Custom weights. Each must be finite and non-negative, and together
+    /// they must sum to 1 (within 0.001).
+    pub fn new(red: f32, green: f32, blue: f32) -> Result<Self> {
+        ensure!(
+            [red, green, blue]
+                .iter()
+                .all(|w| w.is_finite() && *w >= 0.0),
+            "grayscale weights must be finite and non-negative, got ({red}, {green}, {blue})"
+        );
+        ensure!(
+            (red + green + blue - 1.0).abs() <= 0.001,
+            "grayscale weights must sum to 1, got ({red}, {green}, {blue})"
+        );
+        Ok(Self { red, green })
+    }
+
+    pub const fn red(self) -> f32 {
+        self.red
+    }
+
+    pub const fn green(self) -> f32 {
+        self.green
+    }
+
+    pub fn blue(self) -> f32 {
+        1.0 - self.red - self.green
+    }
+}
+
+impl Default for GrayscaleWeights {
+    fn default() -> Self {
+        Self::REC_601
+    }
+}
+
+/// A per-item color effect, applied in the shader in this order (ADR 0032):
+/// desaturate the sampled color toward its gray (`grayscale_weights`), invert
+/// it, multiply by the item's `color_mod`, add `add`, then clamp.
+///
+/// Palette-style effects of the form `(color + add) * mul` map to
+/// `color_mod = mul` and `add = add * mul`, with no texture change.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ColorTransform {
     add: Color,
     invert: bool,
     desaturate: f32,
+    weights: GrayscaleWeights,
 }
 
 impl ColorTransform {
@@ -49,15 +113,12 @@ impl ColorTransform {
             add: Color::BLACK,
             invert: false,
             desaturate: 0.0,
+            weights: GrayscaleWeights::REC_601,
         }
     }
 
     pub const fn flash(add: Color) -> Self {
-        Self {
-            add: Color::rgb(add.r, add.g, add.b),
-            invert: false,
-            desaturate: 0.0,
-        }
+        Self::identity().add(add)
     }
 
     pub fn grayscale(amount: f32) -> Self {
@@ -65,11 +126,7 @@ impl ColorTransform {
     }
 
     pub const fn inverted() -> Self {
-        Self {
-            add: Color::BLACK,
-            invert: true,
-            desaturate: 0.0,
-        }
+        Self::identity().with_invert()
     }
 
     pub const fn add_color(self) -> Color {
@@ -94,6 +151,12 @@ impl ColorTransform {
         self.desaturate
     }
 
+    pub const fn grayscale_weights(self) -> GrayscaleWeights {
+        self.weights
+    }
+
+    /// Add RGB after the multiply. Signed and unclamped: negative values
+    /// darken. Alpha is ignored.
     pub const fn add(mut self, add: Color) -> Self {
         self.add = Color::rgb(add.r, add.g, add.b);
         self
@@ -101,6 +164,12 @@ impl ColorTransform {
 
     pub fn desaturate(mut self, amount: f32) -> Self {
         self.desaturate = amount.clamp(0.0, 1.0);
+        self
+    }
+
+    /// Weights that `desaturate` uses to compute gray.
+    pub const fn with_grayscale_weights(mut self, weights: GrayscaleWeights) -> Self {
+        self.weights = weights;
         self
     }
 
@@ -121,6 +190,8 @@ impl Default for ColorTransform {
     }
 }
 
+/// CPU mirror of the shader's color transform, for tests and CPU reference
+/// paths; it must stay in step with `engine-gl`'s fragment shader.
 #[allow(dead_code)]
 pub(crate) fn apply_color_transform(
     sample: Color,
@@ -128,27 +199,89 @@ pub(crate) fn apply_color_transform(
     transform: ColorTransform,
 ) -> Color {
     let desaturate = transform.desaturate_amount();
-    let luma = sample.r * 0.299 + sample.g * 0.587 + sample.b * 0.114;
+    let weights = transform.grayscale_weights();
+    let luma = sample.r * weights.red() + sample.g * weights.green() + sample.b * weights.blue();
     let mut r = sample.r + (luma - sample.r) * desaturate;
     let mut g = sample.g + (luma - sample.g) * desaturate;
     let mut b = sample.b + (luma - sample.b) * desaturate;
-    r *= color_mod.r;
-    g *= color_mod.g;
-    b *= color_mod.b;
-    let a = sample.a * color_mod.a;
-    let add = transform.add_color();
-    r += add.r;
-    g += add.g;
-    b += add.b;
     if transform.is_inverted() {
         r = 1.0 - r;
         g = 1.0 - g;
         b = 1.0 - b;
     }
+    let add = transform.add_color();
+    r = r * color_mod.r + add.r;
+    g = g * color_mod.g + add.g;
+    b = b * color_mod.b + add.b;
+    let a = sample.a * color_mod.a;
     Color::rgba(
         r.clamp(0.0, 1.0),
         g.clamp(0.0, 1.0),
         b.clamp(0.0, 1.0),
         a.clamp(0.0, 1.0),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn close(a: Color, b: Color) -> bool {
+        [a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a]
+            .iter()
+            .all(|d| d.abs() < 1e-5)
+    }
+
+    #[test]
+    fn invert_applies_before_the_multiply_and_add() {
+        let sample = Color::rgba(0.2, 0.4, 0.6, 1.0);
+        let tint = Color::rgba(0.5, 0.5, 0.5, 1.0);
+        let transform = ColorTransform::inverted().add(Color::rgb(0.1, 0.0, -0.1));
+        assert!(close(
+            apply_color_transform(sample, tint, transform),
+            Color::rgba(0.8 * 0.5 + 0.1, 0.6 * 0.5, 0.4 * 0.5 - 0.1, 1.0)
+        ));
+    }
+
+    #[test]
+    fn palette_style_effects_map_to_color_mod_and_add() {
+        // (color + add) * mul, as palette effects define it.
+        let (add, mul) = (Color::rgb(0.25, -0.5, 0.0), Color::rgb(0.5, 2.0, 1.0));
+        let sample = Color::rgba(0.3, 0.6, 0.9, 1.0);
+        let transform =
+            ColorTransform::identity().add(Color::rgb(add.r * mul.r, add.g * mul.g, add.b * mul.b));
+        let expected = Color::rgba(
+            (0.3 + 0.25) * 0.5,
+            ((0.6_f32 - 0.5) * 2.0).clamp(0.0, 1.0),
+            0.9,
+            1.0,
+        );
+        assert!(close(
+            apply_color_transform(sample, mul, transform),
+            expected
+        ));
+    }
+
+    #[test]
+    fn desaturation_uses_the_selected_grayscale_weights() {
+        let weights = GrayscaleWeights::new(0.3125, 0.4375, 0.25).unwrap();
+        let sample = Color::rgba(1.0, 0.0, 0.0, 1.0);
+        let gray = apply_color_transform(
+            sample,
+            Color::WHITE,
+            ColorTransform::grayscale(1.0).with_grayscale_weights(weights),
+        );
+        assert!(close(gray, Color::rgba(0.3125, 0.3125, 0.3125, 1.0)));
+        let rec601 = apply_color_transform(sample, Color::WHITE, ColorTransform::grayscale(1.0));
+        assert!(close(rec601, Color::rgba(0.299, 0.299, 0.299, 1.0)));
+    }
+
+    #[test]
+    fn grayscale_weights_must_be_non_negative_and_sum_to_one() {
+        assert!(GrayscaleWeights::new(0.5, 0.5, 0.0).is_ok());
+        assert!(GrayscaleWeights::new(0.5, 0.6, 0.0).is_err());
+        assert!(GrayscaleWeights::new(-0.1, 0.6, 0.5).is_err());
+        assert!(GrayscaleWeights::new(f32::NAN, 0.5, 0.5).is_err());
+        assert!((GrayscaleWeights::REC_601.blue() - 0.114).abs() < 1e-6);
+    }
 }

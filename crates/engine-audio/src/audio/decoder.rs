@@ -364,7 +364,7 @@ fn append_resident_packet(
     limit: usize,
 ) -> anyhow::Result<()> {
     if packet.len() > limit.saturating_sub(samples.len()) {
-        anyhow::bail!("OGG exceeds resident sound budget of 30s or 8388608 bytes; use streamed MP3 for long music");
+        anyhow::bail!("OGG exceeds resident sound budget of 30s or 8388608 bytes; built-in loading streams OGG whose last page reports a longer length");
     }
     let required = samples.len() + packet.len();
     if required > samples.capacity() {
@@ -477,8 +477,7 @@ mod tests {
         );
         let pcm = decode_ogg(bytes.to_vec(), &AtomicBool::new(false))?;
 
-        assert!(pcm.sample_rate > 0);
-        assert!(pcm.channels > 0);
+        assert_eq!((pcm.sample_rate, pcm.channels), (44_100, 1));
         assert!(!pcm.samples.is_empty());
         assert!(pcm.samples.iter().any(|sample| *sample != 0));
         Ok(())

@@ -16,7 +16,9 @@ mod bitmap_font_rendering;
 mod index_atlas;
 mod output_scale_text;
 mod oversized_textures;
+mod prewarm;
 mod render_extraction_scratch;
+mod text_metrics;
 mod viewport_mutation;
 
 struct TestGame {
@@ -153,6 +155,8 @@ impl AudioBackend for SpyAudioBackend {
 #[test]
 fn adapter_constructs_and_frames_game() -> Result<()> {
     let input = SampledInputs::default();
+    let mut input_bindings =
+        InputBindings::for_host_config(&InputConfig::default().validate().unwrap());
     let mut runtime = host::RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;
     let mut renderer = runtime.take_renderer(RendererConfig::default())?;
@@ -161,7 +165,10 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
     let mut ctx = FrameContext {
         frame: 0,
         dt: Duration::ZERO,
+        time: crate::FrameTime::default(),
+        focused: true,
         input: &input,
+        input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,
@@ -843,9 +850,9 @@ fn mesh_extracts_textured_triangles_with_transform() -> Result<()> {
         panic!("expected a mesh primitive");
     };
     assert_eq!(mesh.item, item);
-    assert_eq!(mesh.indices, vec![0, 1, 2, 2, 1, 3]);
-    assert_eq!(mesh.vertices[0].position, vec2(10.0, 20.0));
-    assert_eq!(mesh.vertices[3].position, vec2(14.0, 24.0));
+    assert_eq!(mesh.indices(), [0, 1, 2, 2, 1, 3]);
+    assert_eq!(mesh.vertex(0).position, vec2(10.0, 20.0));
+    assert_eq!(mesh.vertex(3).position, vec2(14.0, 24.0));
     Ok(())
 }
 
@@ -933,19 +940,19 @@ fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<(
         panic!("expected image mesh");
     };
     assert_eq!(image_mesh.wrap, TextureWrap::Repeat);
-    assert_eq!(image_mesh.vertices[0].uv, vec2(-1.0, -0.5));
+    assert_eq!(image_mesh.vertex(0).uv, vec2(-1.0, -0.5));
     let RenderPrimitive::Mesh(variant_mesh) = &primitives[1] else {
         panic!("expected palette-variant mesh");
     };
-    assert_eq!(variant_mesh.vertices[3].uv, vec2(2.0, 1.5));
+    assert_eq!(variant_mesh.vertex(3).uv, vec2(2.0, 1.5));
     let RenderTexture::Indexed { .. } = variant_mesh.texture else {
         panic!("expected indexed mesh texture");
     };
     let RenderPrimitive::Mesh(atlas_mesh) = &primitives[2] else {
         panic!("expected atlas mesh");
     };
-    assert_eq!(atlas_mesh.vertices[0].uv, vec2(0.25, 0.5));
-    assert_eq!(atlas_mesh.vertices[3].uv, vec2(0.75, 0.75));
+    assert_eq!(atlas_mesh.vertex(0).uv, vec2(0.25, 0.5));
+    assert_eq!(atlas_mesh.vertex(3).uv, vec2(0.75, 0.75));
     Ok(())
 }
 
@@ -999,10 +1006,10 @@ fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Res
     };
     assert_eq!(mesh.item, item);
     assert_eq!(mesh.wrap, TextureWrap::Repeat);
-    assert_eq!(mesh.indices, vec![0, 1, 2]);
-    assert_eq!(mesh.vertices[0].position, vec2(3.0, 4.0));
-    assert_eq!(mesh.vertices[1].position, vec2(7.0, 4.0));
-    assert_eq!(mesh.vertices[0].color, Color::rgba(0.25, 0.25, 1.0, 0.5));
+    assert_eq!(mesh.indices(), [0, 1, 2]);
+    assert_eq!(mesh.vertex(0).position, vec2(3.0, 4.0));
+    assert_eq!(mesh.vertex(1).position, vec2(7.0, 4.0));
+    assert_eq!(mesh.vertex(0).color, Color::rgba(0.25, 0.25, 1.0, 0.5));
     let RenderTexture::Indexed { .. } = mesh.texture else {
         panic!("expected indexed mesh texture");
     };
@@ -1035,8 +1042,7 @@ fn color_transform_defaults_to_identity_for_sprite_mesh_and_text() -> Result<()>
         RenderPrimitive::Mesh(rendered)
             if rendered.item == mesh
                 && rendered
-                    .vertices
-                    .iter()
+                    .vertices()
                     .all(|vertex| vertex.color_transform == ColorTransform::identity())
     )));
     assert!(primitives.iter().any(|primitive| matches!(
@@ -1091,8 +1097,7 @@ fn color_transform_init_and_mutation_reach_extracted_primitives_without_reorderi
         RenderPrimitive::Mesh(rendered)
             if rendered.item == mesh
                 && rendered
-                    .vertices
-                    .iter()
+                    .vertices()
                     .all(|vertex| vertex.color_transform == mesh_transform)
     ));
     assert!(matches!(
@@ -1132,8 +1137,7 @@ fn color_transform_init_and_mutation_reach_extracted_primitives_without_reorderi
         RenderPrimitive::Mesh(rendered)
             if rendered.item == mesh
                 && rendered
-                    .vertices
-                    .iter()
+                    .vertices()
                     .all(|vertex| vertex.color_transform == updated_transform)
     )));
     assert!(primitives.iter().any(|primitive| matches!(
@@ -1326,6 +1330,54 @@ fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
     assert_eq!(quads[0].positions[0], vec2(120.0, 21.0));
     assert_eq!(quads[0].positions[1], vec2(100.0, 21.0));
     assert_eq!(quads[0].positions[2], vec2(120.0, 81.0));
+    Ok(())
+}
+
+#[test]
+fn local_transforms_apply_after_the_origin_and_before_scale_and_position() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(10, 20, vec![255; 10 * 20 * 4])?)?;
+    // A shadow leaning right: each pixel above the origin moves by half its
+    // height, then the sprite is squashed to a third and placed.
+    let item = renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .position(vec2(100.0, 50.0))
+            .scale(vec2(1.0, 1.0 / 3.0))
+            .origin(vec2(5.0, 20.0))
+            .local_transform(Transform2D::shear(vec2(-0.5, 0.0))),
+    )?;
+    let quads = renderer.render_quads();
+    // Top-left (0, 0) is 20 above the origin: sheared 10 right, at y = -20/3.
+    assert_eq!(quads[0].positions[0], vec2(105.0, 50.0 - 20.0 / 3.0));
+    // Bottom-left (0, 20) sits on the origin's row and does not shear.
+    assert_eq!(quads[0].positions[2], vec2(95.0, 50.0));
+
+    renderer.update_sprite(
+        item,
+        SpriteMutation::new().local_transform(Transform2D::identity()),
+    )?;
+    assert_eq!(
+        renderer.render_quads()[0].positions[0],
+        vec2(95.0, 50.0 - 20.0 / 3.0)
+    );
+
+    let mesh = renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
+            .position(vec2(10.0, 20.0))
+            .local_transform(Transform2D::shear(vec2(1.0, 0.0))),
+    )?;
+    let primitives = renderer.render_primitives();
+    let mesh_primitive = primitives
+        .iter()
+        .find_map(|primitive| match primitive {
+            RenderPrimitive::Mesh(extracted) if extracted.item == mesh => Some(extracted),
+            _ => None,
+        })
+        .expect("mesh primitive");
+    // The unit quad's (1, 1) corner shears to (2, 1).
+    assert_eq!(mesh_primitive.vertex(3).position, vec2(12.0, 21.0));
     Ok(())
 }
 

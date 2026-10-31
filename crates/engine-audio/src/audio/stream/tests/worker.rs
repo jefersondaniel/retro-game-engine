@@ -9,13 +9,13 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use engine_core::{BackendSoundId, PlayParams};
+use engine_core::{BackendSoundId, LoopRegion, PlayParams};
 
 use super::super::worker::{
     self as stream_worker, DecodePassOutcome, StreamWorker, StreamWorkerReaper,
     MAX_STREAM_CHUNK_SAMPLES, STREAM_CHUNK_BUFFER_COUNT, STREAM_RING_CHUNKS,
 };
-use super::super::{StreamConsumerState, StreamedPlayback, StreamedSound};
+use super::super::{MixFormat, StreamCodec, StreamConsumerState, StreamedPlayback, StreamedSound};
 use super::{emit_driver_chunk, retirement, synthetic, MONO_FORMAT};
 use crate::diagnostics::StreamDiagnosticsRecorder;
 
@@ -25,24 +25,24 @@ fn late_loop_real_worker_restarts_the_injected_driver_on_the_same_thread() {
     let restarted_sent = Arc::new(AtomicBool::new(false));
     let driver_passes = Arc::clone(&passes);
     let driver_restarted_sent = Arc::clone(&restarted_sent);
-    let driver = Arc::new(
-        move |_: &Arc<[u8]>,
-              generation: u64,
-              cancelled: &AtomicBool,
-              messages: &mpsc::SyncSender<stream_worker::StreamMessage>,
-              recycle: &mpsc::Receiver<Vec<i16>>| {
-            let pass = driver_passes.fetch_add(1, Ordering::AcqRel);
-            let samples: &[i16] = if pass == 0 { &[1, 2, 3, 4] } else { &[9, 10] };
-            let outcome = emit_driver_chunk(generation, cancelled, messages, recycle, samples)?;
-            if pass > 0 {
-                driver_restarted_sent.store(true, Ordering::Release);
-            }
-            Ok(outcome)
-        },
-    );
+    let driver = Arc::new(move |pass: &stream_worker::DecodePass<'_>| {
+        let generation = pass.generation;
+        let cancelled = pass.cancelled;
+        let messages = pass.messages;
+        let recycle = pass.recycle;
+
+        let pass = driver_passes.fetch_add(1, Ordering::AcqRel);
+        let samples: &[i16] = if pass == 0 { &[1, 2, 3, 4] } else { &[9, 10] };
+        let outcome = emit_driver_chunk(generation, cancelled, messages, recycle, samples)?;
+        if pass > 0 {
+            driver_restarted_sent.store(true, Ordering::Release);
+        }
+        Ok(outcome)
+    });
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
+        None,
         StreamDiagnosticsRecorder::default(),
         driver,
     )
@@ -91,27 +91,27 @@ fn late_loop_disable_after_restart_begins_discards_restart_pcm() {
     let driver_entered = Arc::clone(&second_pass_entered);
     let driver_release = Arc::clone(&release_restart_pcm);
     let driver_sent = Arc::clone(&restart_pcm_sent);
-    let driver = Arc::new(
-        move |_: &Arc<[u8]>,
-              generation: u64,
-              cancelled: &AtomicBool,
-              messages: &mpsc::SyncSender<stream_worker::StreamMessage>,
-              recycle: &mpsc::Receiver<Vec<i16>>| {
-            if driver_passes.fetch_add(1, Ordering::AcqRel) == 0 {
-                return emit_driver_chunk(generation, cancelled, messages, recycle, &[1, 2, 3, 4]);
-            }
-            driver_entered.store(true, Ordering::Release);
-            while !driver_release.load(Ordering::Acquire) {
-                thread::park_timeout(Duration::from_millis(1));
-            }
-            let outcome = emit_driver_chunk(generation, cancelled, messages, recycle, &[9, 10])?;
-            driver_sent.store(true, Ordering::Release);
-            Ok(outcome)
-        },
-    );
+    let driver = Arc::new(move |pass: &stream_worker::DecodePass<'_>| {
+        let generation = pass.generation;
+        let cancelled = pass.cancelled;
+        let messages = pass.messages;
+        let recycle = pass.recycle;
+
+        if driver_passes.fetch_add(1, Ordering::AcqRel) == 0 {
+            return emit_driver_chunk(generation, cancelled, messages, recycle, &[1, 2, 3, 4]);
+        }
+        driver_entered.store(true, Ordering::Release);
+        while !driver_release.load(Ordering::Acquire) {
+            thread::park_timeout(Duration::from_millis(1));
+        }
+        let outcome = emit_driver_chunk(generation, cancelled, messages, recycle, &[9, 10])?;
+        driver_sent.store(true, Ordering::Release);
+        Ok(outcome)
+    });
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
+        None,
         StreamDiagnosticsRecorder::default(),
         driver,
     )
@@ -192,33 +192,33 @@ fn stream_worker_cancel_escapes_when_all_four_buffers_await_recycle() {
 fn stream_worker_real_thread_cancel_escapes_after_four_in_flight_buffers() {
     let waiting_for_recycle = Arc::new(AtomicBool::new(false));
     let driver_waiting = Arc::clone(&waiting_for_recycle);
-    let driver = Arc::new(
-        move |_: &Arc<[u8]>,
-              generation: u64,
-              cancelled: &AtomicBool,
-              messages: &mpsc::SyncSender<stream_worker::StreamMessage>,
-              recycle: &mpsc::Receiver<Vec<i16>>| {
-            for sample in 0..STREAM_CHUNK_BUFFER_COUNT {
-                let outcome = emit_driver_chunk(
-                    generation,
-                    cancelled,
-                    messages,
-                    recycle,
-                    &[sample as i16 + 1],
-                )?;
-                debug_assert!(matches!(outcome, DecodePassOutcome::EndOfFile { .. }));
-            }
-            driver_waiting.store(true, Ordering::Release);
-            let Some(_fifth) = stream_worker::wait_for_recycled_buffer_for_test(recycle, cancelled)
-            else {
-                return Ok(DecodePassOutcome::Cancelled);
-            };
-            anyhow::bail!("fifth buffer unexpectedly became available")
-        },
-    );
+    let driver = Arc::new(move |pass: &stream_worker::DecodePass<'_>| {
+        let generation = pass.generation;
+        let cancelled = pass.cancelled;
+        let messages = pass.messages;
+        let recycle = pass.recycle;
+
+        for sample in 0..STREAM_CHUNK_BUFFER_COUNT {
+            let outcome = emit_driver_chunk(
+                generation,
+                cancelled,
+                messages,
+                recycle,
+                &[sample as i16 + 1],
+            )?;
+            debug_assert!(matches!(outcome, DecodePassOutcome::EndOfFile { .. }));
+        }
+        driver_waiting.store(true, Ordering::Release);
+        let Some(_fifth) = stream_worker::wait_for_recycled_buffer_for_test(recycle, cancelled)
+        else {
+            return Ok(DecodePassOutcome::Cancelled);
+        };
+        anyhow::bail!("fifth buffer unexpectedly became available")
+    });
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
+        None,
         StreamDiagnosticsRecorder::default(),
         driver,
     )
@@ -249,21 +249,16 @@ fn stream_worker_real_thread_cancel_escapes_after_four_in_flight_buffers() {
 fn stream_worker_zero_output_loop_pass_is_terminal_without_spin() {
     let passes = Arc::new(AtomicUsize::new(0));
     let driver_passes = Arc::clone(&passes);
-    let driver = Arc::new(
-        move |_: &Arc<[u8]>,
-              _: u64,
-              _: &AtomicBool,
-              _: &mpsc::SyncSender<stream_worker::StreamMessage>,
-              _: &mpsc::Receiver<Vec<i16>>| {
-            driver_passes.fetch_add(1, Ordering::AcqRel);
-            Ok(DecodePassOutcome::EndOfFile {
-                produced_pcm: false,
-            })
-        },
-    );
+    let driver = Arc::new(move |_: &stream_worker::DecodePass<'_>| {
+        driver_passes.fetch_add(1, Ordering::AcqRel);
+        Ok(DecodePassOutcome::EndOfFile {
+            produced_pcm: false,
+        })
+    });
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         true,
+        None,
         StreamDiagnosticsRecorder::default(),
         driver,
     )
@@ -298,23 +293,20 @@ fn stream_worker_drop_fallback_cancels_and_reports_unmoved_ownership() {
     let exited = Arc::new(AtomicBool::new(false));
     let driver_entered = Arc::clone(&entered);
     let driver_exited = Arc::clone(&exited);
-    let driver = Arc::new(
-        move |_: &Arc<[u8]>,
-              _: u64,
-              cancelled: &AtomicBool,
-              _: &mpsc::SyncSender<stream_worker::StreamMessage>,
-              _: &mpsc::Receiver<Vec<i16>>| {
-            driver_entered.store(true, Ordering::Release);
-            while !cancelled.load(Ordering::Acquire) {
-                thread::park_timeout(Duration::from_millis(1));
-            }
-            driver_exited.store(true, Ordering::Release);
-            Ok(DecodePassOutcome::Cancelled)
-        },
-    );
+    let driver = Arc::new(move |pass: &stream_worker::DecodePass<'_>| {
+        let cancelled = pass.cancelled;
+
+        driver_entered.store(true, Ordering::Release);
+        while !cancelled.load(Ordering::Acquire) {
+            thread::park_timeout(Duration::from_millis(1));
+        }
+        driver_exited.store(true, Ordering::Release);
+        Ok(DecodePassOutcome::Cancelled)
+    });
     let stream_worker = StreamWorker::start_with_driver(
         Arc::from([]),
         false,
+        None,
         StreamDiagnosticsRecorder::default(),
         driver,
     )
@@ -458,4 +450,55 @@ fn streamed_mp3_mixes_without_retaining_full_decoded_file() {
     }
 
     panic!("streamed MP3 did not produce non-zero samples");
+}
+
+#[test]
+fn streamed_ogg_plays_its_intro_then_repeats_the_loop_region() {
+    let bytes = include_bytes!(
+        "../../../../../../examples/assets/audio-formats/komiku-adventure-excerpt.ogg"
+    );
+    let bytes: Arc<[u8]> = Arc::from(&bytes[..]);
+    let format = MixFormat {
+        sample_rate: 22_050,
+        channels: 1,
+    };
+    let mix_all = |params: PlayParams, frames: usize| {
+        let sound = StreamedSound::new(
+            Arc::clone(&bytes),
+            StreamCodec::Ogg,
+            StreamDiagnosticsRecorder::default(),
+        );
+        let mut playback = sound
+            .play(BackendSoundId::new(1), params, 0)
+            .expect("stream worker should start");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut output = Vec::with_capacity(frames);
+        let mut block = [0_i64; 256];
+        while output.len() < frames {
+            // Mix only blocks the ring already holds, so no underrun gap
+            // lands in the output.
+            playback.mix_into(&mut [], format);
+            let wanted = block.len().min(frames - output.len());
+            if playback.available_frames() > wanted {
+                block.fill(0);
+                playback.mix_into(&mut block[..wanted], format);
+                output.extend(block[..wanted].iter().map(|sample| *sample as i16));
+            }
+            assert!(Instant::now() < deadline, "stream did not keep up");
+            thread::yield_now();
+        }
+        let mut reaper = StreamWorkerReaper::start().expect("stream reaper should start");
+        assert!(reaper.retire_blocking(retirement(playback)).is_ok());
+        reaper.shutdown();
+        output
+    };
+
+    let whole = mix_all(PlayParams::default(), 60_000);
+    let region = LoopRegion::frames(40_000..41_000).expect("valid region");
+    let looped = mix_all(PlayParams::default().loop_region(region), 43_500);
+    assert_eq!(looped[..41_000], whole[..41_000]);
+    for repeat in [41_000, 42_000] {
+        assert_eq!(looped[repeat..repeat + 1_000], whole[40_000..41_000]);
+    }
+    assert_eq!(looped[43_000..], whole[40_000..40_500]);
 }

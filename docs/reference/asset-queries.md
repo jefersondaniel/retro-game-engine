@@ -1,0 +1,68 @@
++++
+title = "Asset queries"
++++
+
+`Assets::probe(path)` asks whether a file or directory exists and its size; `Assets::list(dir)` lists a directory. Both return handles that become ready like any load, holding an `AssetProbe` or `AssetListing`. They are fresh queries every call, never shared, so `unload` each handle once read. A missing file probes as `None`; a missing directory fails its listing.
+
+`Assets::load_binary_range(path, start..end)` reads part of a file, for formats that keep an index of their contents: read the header, then only the parts you need. A range past the end is shortened; one that starts past the end fails. Requests for the same path and range share a handle.
+
+Entry names keep the case the source stores, which matters under `AssetPathCase::Insensitive`. The web origin and the Android APK cannot list themselves: they answer from `asset-index.txt`, which `scripts/asset_index.sh` writes (Android packaging runs it). Without the index, web probes use HTTP `HEAD` and listings fail.
+
+## Use it
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-asset-queries -->
+
+```rust
+/// Builds a level menu from the packs players put in `user://levels/`:
+/// one folder per pack, each with a `level.pak` whose first 64 bytes hold
+/// its title and author. Reads only those bytes, not the whole pack.
+pub struct LevelMenuScan {
+    listing: Option<Handle<AssetListing>>,
+    headers: Vec<BinaryAsset>,
+}
+
+impl LevelMenuScan {
+    pub fn start(ctx: &mut FrameContext<'_>) -> Self {
+        Self {
+            listing: Some(ctx.assets.list("user://levels")),
+            headers: Vec::new(),
+        }
+    }
+
+    pub fn poll(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let Some(listing) = self.listing else {
+            return Ok(());
+        };
+        let packs: Vec<String> = match ctx.assets.get(listing)? {
+            Some(listing) => listing.directories().map(|dir| dir.name.clone()).collect(),
+            None => return Ok(()), // still listing (or failed: see ctx.assets.error)
+        };
+        for pack in packs {
+            let level = format!("user://levels/{pack}/level.pak");
+            self.headers
+                .push(ctx.assets.load_binary_range(&level, 0..64));
+        }
+        // Listings are fresh queries: unload each one once it is read.
+        ctx.assets.unload(listing)?;
+        self.listing = None;
+        Ok(())
+    }
+}
+```
+<!-- END COMPILED: reference-asset-queries -->
+
+<!-- API: engine::AssetProbe -->
+
+<!-- API: engine::AssetListing -->
+
+<!-- API: engine::AssetEntry -->
+
+<!-- API: engine::AssetEntryKind -->
+
+## Continue
+
+Related types: [AssetSource](/reference/asset-source/), [AssetPath](/reference/asset-path/), [BinaryAsset](/reference/binary-asset/).

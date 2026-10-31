@@ -22,7 +22,7 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.6-§3.7 | Blend modes and clipping | [/concepts/blending-clipping/](/concepts/blending-clipping/) | blend-clip / example source | documented API + published example |
 | guide §3.9 | Meshes and texture sources | [/concepts/meshes/](/concepts/meshes/) | mesh-basics / example source | documented API + published example |
 | guide §3.10 | Text, TTF, bitmap fonts | [/concepts/text-fonts/](/concepts/text-fonts/) | concept docs / illustrative | documented API |
-| guide §3.11, §6 Audio | Audio playback, groups, pause/resume | [/concepts/audio/](/concepts/audio/) | platform-scene / example source | documented API + published example |
+| guide §3.11, §6 Audio | Audio playback, groups, pause/resume, PCM streams | [/concepts/audio/](/concepts/audio/) | platform-scene, pcm-stream / example source | documented API + published example |
 | guide §6 Inputs | Input, keyboard bindings, controllers, pointer | [/concepts/input/](/concepts/input/) | bouncing-sprite, logical-viewport / example source | documented API + published example |
 | guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](/concepts/resource-lifetime/) | concept docs / illustrative | documented API |
 | guide §1, Appendix B | Host targets and packaging boundaries | [/concepts/host-targets/](/concepts/host-targets/) | all examples / minimal-game::game | compiled tutorial + documented API |

@@ -246,6 +246,30 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 }
 // ANCHOR_END: reference-draw-state
 
+// ANCHOR: reference-palette-effect
+/// A palette-style flash, `(color + add) * mul` over a half-gray sprite, and a
+/// translucent shadow that darkens only the shadow's visible pixels.
+pub fn hit_flash(ctx: &mut FrameContext<'_>, item: ItemId, shadow: ItemId) -> anyhow::Result<()> {
+    let (add, mul) = (Color::rgb(0.25, 0.0, 0.0), 1.5);
+    let gray = GrayscaleWeights::new(0.3125, 0.4375, 0.25)?;
+    ctx.renderer.update_sprite(
+        item,
+        SpriteMutation::new()
+            .color_mod(Color::rgb(mul, mul, mul))
+            .color_transform(
+                ColorTransform::identity()
+                    .add(Color::rgb(add.r * mul, add.g * mul, add.b * mul))
+                    .desaturate(0.5)
+                    .with_grayscale_weights(gray),
+            ),
+    )?;
+    ctx.renderer.update_sprite(
+        shadow,
+        SpriteMutation::new().blend(BlendMode::alpha_src_dst_u8(0, 160)),
+    )
+}
+// ANCHOR_END: reference-palette-effect
+
 // ANCHOR: reference-viewport
 pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     ctx.renderer
@@ -284,7 +308,125 @@ pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result
     let data = TtfFontData::from_bytes(bytes)?;
     ctx.renderer.create_ttf_font(data)
 }
+
+/// The second face of a TrueType collection (`.ttc`).
+pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_collection(bytes, 1)?;
+    ctx.renderer.create_ttf_font(data)
+}
 // ANCHOR_END: reference-ttf-data
+
+// ANCHOR: reference-text-measure
+/// Centers a title stretched to twice its width, once its font has loaded.
+pub fn centered_title(
+    ctx: &mut FrameContext<'_>,
+    font: Font,
+    layer: LayerId,
+) -> anyhow::Result<Option<ItemId>> {
+    let Some(size) = ctx.renderer.measure_text(font, 16, "ROUND 1")? else {
+        return Ok(None); // the font is still loading
+    };
+    let scale = vec2(2.0, 1.0);
+    let x = (ctx.renderer.viewport().size.x as f32 - size.x * scale.x) / 2.0;
+    let item = ctx.renderer.create_text(
+        TextInit::new(font, layer)
+            .text("ROUND 1")
+            .font_size_px(16)
+            .position(vec2(x, 24.0))
+            .scale(scale),
+    )?;
+    debug_assert_eq!(ctx.renderer.text_size(item)?, Some(size * scale));
+    Ok(Some(item))
+}
+// ANCHOR_END: reference-text-measure
+
+// ANCHOR: reference-render-resolution
+/// A display option: chunky pixels at the game's resolution, or smooth
+/// rotation and scaling at the screen's.
+pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
+    ctx.renderer.set_render_resolution(if pixel_perfect {
+        RenderResolution::Logical
+    } else {
+        RenderResolution::Output
+    });
+}
+// ANCHOR_END: reference-render-resolution
+
+// ANCHOR: reference-asset-source
+/// Files the game already holds in memory, for example unpacked from its
+/// own archive format at startup.
+pub struct MemoryPack {
+    files: std::collections::HashMap<String, Vec<u8>>,
+}
+
+impl AssetSource for MemoryPack {
+    fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+        self.files
+            .get(path)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("{path:?} is not in the pack"))
+    }
+
+    fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
+        Ok(self
+            .files
+            .get(path)
+            .map(|bytes| AssetEntry::file(path, bytes.len() as u64)))
+    }
+
+    fn list(&self, _directory: &str) -> anyhow::Result<Vec<AssetEntry>> {
+        Ok(self
+            .files
+            .iter()
+            .map(|(name, bytes)| AssetEntry::file(name.clone(), bytes.len() as u64))
+            .collect())
+    }
+}
+
+/// Mount the pack, then load from it like any other path.
+pub fn load_from_pack(ctx: &mut FrameContext<'_>, pack: MemoryPack) -> anyhow::Result<Image> {
+    ctx.assets.mount("pack", pack)?;
+    Ok(ctx.assets.load_image("pack://title.png"))
+}
+// ANCHOR_END: reference-asset-source
+
+// ANCHOR: reference-asset-queries
+/// Builds a level menu from the packs players put in `user://levels/`:
+/// one folder per pack, each with a `level.pak` whose first 64 bytes hold
+/// its title and author. Reads only those bytes, not the whole pack.
+pub struct LevelMenuScan {
+    listing: Option<Handle<AssetListing>>,
+    headers: Vec<BinaryAsset>,
+}
+
+impl LevelMenuScan {
+    pub fn start(ctx: &mut FrameContext<'_>) -> Self {
+        Self {
+            listing: Some(ctx.assets.list("user://levels")),
+            headers: Vec::new(),
+        }
+    }
+
+    pub fn poll(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let Some(listing) = self.listing else {
+            return Ok(());
+        };
+        let packs: Vec<String> = match ctx.assets.get(listing)? {
+            Some(listing) => listing.directories().map(|dir| dir.name.clone()).collect(),
+            None => return Ok(()), // still listing (or failed: see ctx.assets.error)
+        };
+        for pack in packs {
+            let level = format!("user://levels/{pack}/level.pak");
+            self.headers
+                .push(ctx.assets.load_binary_range(&level, 0..64));
+        }
+        // Listings are fresh queries: unload each one once it is read.
+        ctx.assets.unload(listing)?;
+        self.listing = None;
+        Ok(())
+    }
+}
+// ANCHOR_END: reference-asset-queries
 
 // ANCHOR: reference-bitmap-font
 pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {

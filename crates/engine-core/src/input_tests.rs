@@ -26,7 +26,7 @@ fn button_state_tracks_down_pressed_released_edges() {
 #[test]
 fn player_snapshot_covers_all_buttons() {
     let down = ButtonState::from_down_transition(false, true);
-    for &button in crate::input::PLAYER_BUTTONS {
+    for &button in PlayerButton::ALL {
         let snapshot = PlayerInputSnapshot::default().with_button_for_host(button, down);
         assert_eq!(snapshot.button(button), down);
     }
@@ -168,51 +168,80 @@ fn pointer_snapshot_clears_outside_position_and_delta() {
     assert!(pointer.primary().released());
 }
 
+struct Sampler {
+    host: host::input::HostInput,
+    bindings: InputBindings,
+}
+
+impl Sampler {
+    fn new(config: &ValidatedInputConfig) -> Self {
+        Self {
+            host: host::input::HostInput::new(config),
+            bindings: InputBindings::for_host_config(config),
+        }
+    }
+
+    fn sample(&mut self, time_ms: u64, inputs: &mut SampledInputs) {
+        self.host.sample_into(
+            std::time::Duration::from_millis(time_ms),
+            PointerInputSnapshot::default(),
+            &self.bindings,
+            inputs,
+        );
+    }
+}
+
 #[test]
 fn action_resolver_aggregates_controls_and_edges() {
+    const KEYS: &[KeyboardBinding] = &[
+        KeyboardBinding::player(KeyboardKey::KeyZ, PlayerId::P1, PlayerButton::A),
+        KeyboardBinding::player(KeyboardKey::KeyX, PlayerId::P1, PlayerButton::B),
+    ];
     const BINDINGS: &[ActionBinding] = &[
         ActionBinding::player("jump", PlayerId::P1, PlayerButton::A),
+        ActionBinding::player("jump", PlayerId::P1, PlayerButton::B),
         ActionBinding::pointer("jump", PointerButton::Primary),
     ];
 
     let config = InputConfig::default()
+        .with_keyboard(KEYS)
         .with_actions(BINDINGS)
         .validate()
         .unwrap();
+    let mut sampler = Sampler::new(&config);
     let mut resolver = InputResolver::new(&config);
-    let mut players = PlayerInputSet::empty_for_host_config(&config);
-    players
-        .player_mut_for_host(PlayerId::P1)
-        .unwrap()
-        .set_button_for_host(
-            PlayerButton::A,
-            ButtonState::from_down_transition(false, true),
-        );
-    let raw = SampledInputs::from_snapshots_for_test(
-        SystemInputSnapshot::default(),
-        players,
-        PointerInputSnapshot::default(),
-        TextInputSnapshot::empty_for_host(),
-    );
+    let mut inputs = SampledInputs::empty_for_host_config(&config);
+    let at = std::time::Duration::from_millis;
 
-    let mut first = SampledInputs::empty_for_host_config(&config);
-    resolver.resolve_into(&raw, &mut first);
-    assert!(first.action("jump").is_down());
-    assert!(first.action("jump").pressed());
-    assert!(!first.action("missing").is_down());
+    sampler.host.key(KeyboardKey::KeyZ, true, at(1));
+    sampler.sample(16, &mut inputs);
+    resolver.resolve(&mut inputs);
+    assert!(inputs.action("jump").is_down());
+    assert!(inputs.action("jump").pressed());
+    assert!(!inputs.action("missing").is_down());
 
-    let mut second = SampledInputs::empty_for_host_config(&config);
-    resolver.resolve_into(&raw, &mut second);
-    assert!(second.action("jump").is_down());
-    assert!(!second.action("jump").pressed());
+    // A second control joining keeps the action held without a new press.
+    sampler.host.key(KeyboardKey::KeyX, true, at(20));
+    sampler.host.key(KeyboardKey::KeyZ, false, at(21));
+    sampler.sample(32, &mut inputs);
+    resolver.resolve(&mut inputs);
+    assert!(inputs.action("jump").is_down());
+    assert!(!inputs.action("jump").pressed());
+    assert!(!inputs.action("jump").released());
 
-    let mut released = SampledInputs::empty_for_host_config(&config);
-    resolver.resolve_into(
-        &SampledInputs::empty_for_host_config(&config),
-        &mut released,
-    );
-    assert!(!released.action("jump").is_down());
-    assert!(released.action("jump").released());
+    sampler.host.key(KeyboardKey::KeyX, false, at(40));
+    sampler.sample(48, &mut inputs);
+    resolver.resolve(&mut inputs);
+    assert!(!inputs.action("jump").is_down());
+    assert!(inputs.action("jump").released());
+
+    // A tap between two frames reaches the action too.
+    sampler.host.key(KeyboardKey::KeyZ, true, at(50));
+    sampler.host.key(KeyboardKey::KeyZ, false, at(52));
+    sampler.sample(64, &mut inputs);
+    resolver.resolve(&mut inputs);
+    let jump = inputs.action("jump");
+    assert!(jump.pressed() && jump.released() && !jump.is_down());
 }
 
 #[test]
@@ -231,41 +260,31 @@ fn action_resolver_reuses_storage_after_warmup() {
         ActionBinding::pointer("pointer", PointerButton::Primary),
         ActionBinding::system("back", SystemButton::Back),
     ];
+    const KEYS: &[KeyboardBinding] = &[KeyboardBinding::player(
+        KeyboardKey::KeyZ,
+        PlayerId::P1,
+        PlayerButton::A,
+    )];
 
     let config = InputConfig::default()
         .with_actions(BINDINGS)
+        .with_keyboard(KEYS)
         .with_player_count(MAX_PLAYERS)
         .validate()
         .unwrap();
+    let mut sampler = Sampler::new(&config);
     let mut resolver = InputResolver::new(&config);
-    let mut raw = SampledInputs::empty_for_host_config(&config);
-    let mut players = PlayerInputSet::empty_for_host_config(&config);
-    players
-        .player_mut_for_host(PlayerId::P1)
-        .unwrap()
-        .set_button_for_host(
-            PlayerButton::A,
-            ButtonState::from_down_transition(false, true),
-        );
-    players
-        .player_mut_for_host(PlayerId::from_index(MAX_PLAYERS - 1))
-        .unwrap()
-        .set_button_for_host(
-            PlayerButton::Start,
-            ButtonState::from_down_transition(false, true),
-        );
-    raw.set_raw_snapshots_for_host(
-        SystemInputSnapshot::from_buttons_for_host(ButtonState::default(), ButtonState::default()),
-        &players,
-        PointerInputSnapshot::default(),
-        TextInputSnapshot::empty_for_host(),
-    );
-    let mut resolved = SampledInputs::empty_for_host_config(&config);
+    let mut inputs = SampledInputs::empty_for_host_config(&config);
+    sampler
+        .host
+        .key(KeyboardKey::KeyZ, true, std::time::Duration::ZERO);
+    sampler.sample(0, &mut inputs);
+    resolver.resolve(&mut inputs);
 
-    resolver.resolve_into(&raw, &mut resolved);
     let allocations = crate::allocation_counter::count_allocations(|| {
-        for _ in 0..16 {
-            resolver.resolve_into(&raw, &mut resolved);
+        for frame in 1..17 {
+            sampler.sample(frame * 16, &mut inputs);
+            resolver.resolve(&mut inputs);
         }
     });
 
@@ -286,6 +305,27 @@ fn keyboard_bindings_are_declared_and_validated() {
     assert_eq!(config.keyboard_bindings(), KEYS);
     assert_eq!(KeyboardKey::KeyA.index(), 4);
     assert_eq!(KeyboardKey::ALL.len(), KeyboardKey::COUNT);
+}
+
+#[test]
+fn keyboard_keys_round_trip_through_their_w3c_codes() {
+    for (index, key) in KeyboardKey::ALL.iter().enumerate() {
+        assert_eq!(key.index(), index);
+        assert_eq!(KeyboardKey::from_code(key.code()), Some(*key));
+    }
+    assert_eq!(
+        KeyboardKey::ShiftRight.index(),
+        44,
+        "existing indices stay put"
+    );
+    assert_eq!(KeyboardKey::from_code("F12"), Some(KeyboardKey::F12));
+    assert_eq!(
+        KeyboardKey::from_code("NumpadEnter"),
+        Some(KeyboardKey::NumpadEnter)
+    );
+    assert_eq!(KeyboardKey::Comma.code(), "Comma");
+    assert_eq!(KeyboardKey::from_code("Fn"), None);
+    assert!(KeyboardKey::COUNT > 100);
 }
 
 #[test]

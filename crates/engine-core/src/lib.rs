@@ -9,6 +9,7 @@ pub mod host;
 mod assets;
 mod audio;
 mod audio_decode;
+mod audio_probe;
 mod effects;
 mod font;
 mod game;
@@ -20,6 +21,7 @@ mod renderer;
 mod resources;
 mod storage;
 mod text;
+mod time;
 mod transform;
 mod worker;
 
@@ -27,10 +29,12 @@ pub use assets::Assets;
 pub use audio::{
     Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay,
     BackendPlayDeferredReason, BackendPlaybackEvent, BackendPlaybackId, BackendResume,
-    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle, Sound,
-    SoundData, SoundPayload, StreamedAudioSource,
+    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PcmStreamConfig, PlayParams,
+    PlaybackHandle, PlaybackStatus, Sound, SoundData, SoundPayload, StreamedAudioSource,
 };
-pub use effects::HostEffect;
+#[doc(hidden)]
+pub use audio_probe::encoded_audio_sample_rate;
+pub use effects::{HostEffect, UserContentImport};
 pub(crate) use font::FontPayload;
 pub use font::{
     BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
@@ -46,31 +50,38 @@ pub use generic_assets::{
 pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
-    ActionBinding, ActionInputSnapshot, ButtonState, InputConfig, InputResolver, KeyboardBinding,
-    KeyboardKey, PlayerButton, PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton,
-    PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
-    TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
-    MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+    ActionBinding, ActionInputSnapshot, ButtonState, ControlEvent, ControlEventKind,
+    ControllerAxis, ControllerButton, ControllerSet, ControllerSlot, ControllerSnapshot,
+    DeviceEvent, DeviceEventKind, InputBindings, InputCapabilities, InputConfig, InputResolver,
+    KeyboardBinding, KeyboardKey, KeyboardSnapshot, PlayerButton, PlayerId, PlayerInputSet,
+    PlayerInputSnapshot, PointerButton, PointerInputSnapshot, PortableControl, SampledInputs,
+    SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS,
+    MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
 };
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
-    decode_sound_data, AssetKind, AssetLoadFailed, AssetPath, BoxedLoader, CompletedLoad,
+    decode_sound_data, slice_range, AssetEntry, AssetEntryKind, AssetKind, AssetListing,
+    AssetLoadFailed, AssetPath, AssetPathCase, AssetProbe, AssetSource, BoxedLoader, CompletedLoad,
     CompletedLoadTx, DecoderRegistry, DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels,
-    LoadDependencyRequester, LoadDeps, LoadRequest, LoadRequestRx, LoadedAsset, Loader,
-    LoaderRoute, MissingLoader, ReadSeek, StreamPayload,
+    LoadDependencyRequester, LoadDeps, LoadOperation, LoadRequest, LoadRequestRx, LoadedAsset,
+    Loader, LoaderRoute, MissingLoader, ReadSeek, RequestSource, StreamPayload,
 };
+/// The `log` facade: log with `engine::log::warn!(...)` and the host shows it
+/// where its platform keeps logs.
+pub use log;
 pub use renderer::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasRegion,
     AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform,
-    GlyphAtlasTexture, HandleKind, ImageInstallStats, IndexTextureSnapshot, IndexedImage,
-    IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerConfig, LayerId,
-    MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
-    PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
+    GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot,
+    IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip,
+    LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex,
+    Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
     PresentationRect, Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPath,
-    RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderSprite,
-    RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,
-    ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
-    TextureFilter, TextureWrap, ViewportConfig, PALETTE_PAGE_SIZE,
+    RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderResolution,
+    RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps,
+    RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation,
+    SpriteSource, StaleHandle, TextureFilter, TextureWrap, UvRect, ViewportConfig,
+    PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;
@@ -80,6 +91,7 @@ pub use storage::{
     MAX_STORAGE_VALUE_BYTES,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
+pub use time::{FramePacing, FrameTime};
 pub use transform::Transform2D;
 
 #[cfg(test)]

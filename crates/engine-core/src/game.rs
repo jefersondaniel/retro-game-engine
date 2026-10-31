@@ -10,8 +10,9 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::{
-    Assets, Audio, AudioConfig, HostEffect, InputConfig, Projection, RenderStats, Renderer,
-    SampledInputs, Storage, StorageBackend, StorageId, WorkerRegistry, Workers,
+    AssetPathCase, Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig,
+    Projection, RenderResolution, RenderStats, Renderer, SampledInputs, Storage, StorageBackend,
+    StorageId, WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -53,8 +54,15 @@ pub struct GameConfig {
     pub projection: Projection,
     pub audio: AudioConfig,
     pub input: InputConfig,
-    /// Identity for saved data; unset disables `ctx.storage` writes.
+    /// Identity for saved data; unset disables `ctx.storage` writes. It
+    /// also names the game's `user://` directory under libretro.
     pub storage_id: StorageId,
+    /// How asset paths match stored names. `Insensitive` suits content
+    /// authored on Windows.
+    pub asset_path_case: AssetPathCase,
+    /// Whether hosts rasterize at the output's resolution or at the
+    /// logical size; `Renderer::set_render_resolution` changes it later.
+    pub render_resolution: RenderResolution,
 }
 
 impl Default for GameConfig {
@@ -66,6 +74,8 @@ impl Default for GameConfig {
             audio: AudioConfig::default(),
             input: InputConfig::default(),
             storage_id: StorageId::unset(),
+            asset_path_case: AssetPathCase::Exact,
+            render_resolution: RenderResolution::Output,
         }
     }
 }
@@ -73,8 +83,19 @@ impl Default for GameConfig {
 #[derive(Debug)]
 pub struct FrameContext<'a> {
     pub frame: u64,
+    /// Time since the previous frame, capped at `host::MAX_FRAME_DT` and
+    /// zero on the first frame and after the game was hidden or suspended.
     pub dt: Duration,
+    /// Monotonic and wall-clock time, and how the host paces frames.
+    pub time: FrameTime,
+    /// True while the game's window or page has focus and is visible.
+    /// Libretro is always focused. The engine never pauses on focus loss;
+    /// the game decides.
+    pub focused: bool,
     pub input: &'a SampledInputs,
+    /// Keyboard bindings and controller assignment; changes apply from the
+    /// next frame's input.
+    pub input_bindings: &'a mut InputBindings,
     pub render_stats: RenderStats,
     pub assets: &'a mut Assets,
     pub renderer: &'a mut Renderer,

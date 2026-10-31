@@ -15,10 +15,10 @@ use std::time::{Duration, Instant};
 use anyhow::Context as _;
 use engine_core::host::{
     finish_storage_blocking, refresh_renderer_backend_caps_for_reset, thread_workers, GameAdapter,
-    HostAdapter, RuntimeBuilder, StorageDriver,
+    HostAdapter, RuntimeBuilder, StorageDriver, MAX_FRAME_DT,
 };
 use engine_core::{
-    Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputResolver,
+    Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputBindings, InputResolver,
     LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, Storage, UVec2,
     ViewportConfig, Workers,
 };
@@ -30,18 +30,18 @@ use winit::window::WindowId;
 use super::audio::{NativeAudioDiagnostics, NativeAudioDiagnosticsReader, NativeAudioOutput};
 use super::diagnostics::{should_request_redraw, HostReportLimiter};
 use super::event_loop::create_event_loop;
+use super::frame_pacing::{NativeFrameDriver, NativeFrameLimiter};
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 use super::input::NativeInput;
-use super::loader::NativeLoadWorkerPool;
 use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
 use engine_audio::SoftwareAudioBackend;
+use engine_core::host::load_workers::LoadWorkerPool;
 
 #[path = "runtime_capture.rs"]
 mod capture_policy;
 
 /// How long exit waits for workers to finish their current message.
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
-const MAX_NATIVE_FRAME_DT: Duration = Duration::from_millis(250);
 const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
 const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
 const NATIVE_AUDIO_PRIME_HZ: u32 = 60;
@@ -118,6 +118,7 @@ struct NativeApp<G: Game> {
 
 impl<G: Game> NativeApp<G> {
     fn new(options: RuntimeOptions) -> Self {
+        super::logging::install();
         Self {
             options,
             config: G::config(),
@@ -200,6 +201,9 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
             return;
         }
         state.input_collector.handle_window_event(&event);
+        if let WindowEvent::Focused(focused) = event {
+            state.focused = focused;
+        }
         if matches!(event, WindowEvent::Focused(false)) {
             state.frame_driver.reset_next_dt();
         }
@@ -230,12 +234,21 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         }
     }
 
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        if let Some(state) = self.state.as_ref() {
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(state) = self.state.as_mut() {
             if state.windowed.has_surface()
                 && should_request_redraw(self.error.is_some(), state.stopped)
             {
-                state.windowed.request_redraw();
+                // Without vsync, wait for the next display interval instead
+                // of spinning.
+                let interval = state.windowed.frame_limit();
+                match state.frame_limiter.wait_until(interval, Instant::now()) {
+                    Some(deadline) => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
+                    None => {
+                        event_loop.set_control_flow(ControlFlow::Poll);
+                        state.windowed.request_redraw();
+                    }
+                }
             }
         }
     }
@@ -259,7 +272,7 @@ fn should_resize_surface_for_window_event(event: &WindowEvent) -> bool {
 struct NativeRuntime<G: Game> {
     adapter: GameAdapter<G>,
     assets: Assets,
-    _loader_pool: NativeLoadWorkerPool,
+    _loader_pool: LoadWorkerPool,
     renderer: Renderer,
     audio: Audio,
     storage: Storage,
@@ -272,13 +285,16 @@ struct NativeRuntime<G: Game> {
     audio_pump: NativeAudioPump,
     input_collector: NativeInput,
     input_resolver: InputResolver,
-    raw_input: SampledInputs,
+    input_bindings: InputBindings,
     input: SampledInputs,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
     gl: NativeGl,
     windowed: WindowedContext,
     frame_driver: NativeFrameDriver,
+    frame_limiter: NativeFrameLimiter,
+    /// Window focus; false while an Android app is suspended.
+    focused: bool,
     pending_graphics_reset: bool,
     stopped: bool,
 }
@@ -305,11 +321,14 @@ impl<G: Game> NativeRuntime<G> {
         let mut runtime_builder =
             RuntimeBuilder::new().context("native runtime failed to allocate resource owner")?;
         let mut assets = runtime_builder.take_assets()?;
+        assets.set_path_case(config.asset_path_case);
         for loader in G::loaders() {
             assets
                 .register_boxed(loader)
                 .context("native runtime failed to register a game loader")?;
         }
+        let sources = super::loader::host_sources(config.asset_path_case)
+            .context("native asset sources failed to open")?;
         let dependency_requester: Arc<dyn LoadDependencyRequester> = assets.dependency_requester();
         let load_channels = assets
             .load_channels()
@@ -324,6 +343,7 @@ impl<G: Game> NativeRuntime<G> {
                 ..RendererConfig::default()
             })
             .context("native renderer construction failed")?;
+        renderer.set_render_resolution(config.render_resolution);
         let audio_config = config.audio;
         let mut runtime_audio =
             create_audio(&mut runtime_builder, audio_config, options.audio_mode)
@@ -334,16 +354,20 @@ impl<G: Game> NativeRuntime<G> {
         let input_collector =
             NativeInput::new(&input_config).context("native input startup failed")?;
         let input_resolver = InputResolver::new(&input_config);
-        let raw_input = SampledInputs::empty_for_host_config(&input_config);
         let input = SampledInputs::empty_for_host_config(&input_config);
+        let mut input_bindings = InputBindings::for_host_config(&input_config);
         let mut host_effects = Vec::new();
         let (storage_driver, mut storage) =
             start_storage::<G>(&config).context("native saved-data startup failed")?;
         let mut workers = thread_workers::<G>().context("native worker startup failed")?;
+        let frame_driver = NativeFrameDriver::new();
         let mut first_ctx = FrameContext {
             frame: 0,
             dt: Duration::ZERO,
+            time: frame_driver.time_now(),
+            focused: true,
             input: &input,
+            input_bindings: &mut input_bindings,
             render_stats: RenderStats::default(),
             assets: &mut assets,
             renderer: &mut renderer,
@@ -355,11 +379,13 @@ impl<G: Game> NativeRuntime<G> {
         // Requests submitted by Game::new remain queued until all fallible game
         // construction is complete. Otherwise an error could join a worker
         // waiting for an Assets reservation before Assets itself is dropped.
-        let (adapter, loader_pool) = NativeLoadWorkerPool::start_after(
+        let (adapter, loader_pool) = LoadWorkerPool::start_after(
             || GameAdapter::<G>::new(&mut first_ctx).context("native game construction failed"),
+            "engine-native",
             load_channels.requests,
             load_channels.completions,
             dependency_requester,
+            sources,
         )
         .context("native asset load worker startup failed")?;
 
@@ -384,13 +410,15 @@ impl<G: Game> NativeRuntime<G> {
             audio_pump,
             input_collector,
             input_resolver,
-            raw_input,
             input,
+            input_bindings,
             host_effects,
             render_stats: RenderStats::default(),
             gl,
             windowed,
-            frame_driver: NativeFrameDriver::new(),
+            frame_driver,
+            frame_limiter: NativeFrameLimiter::default(),
+            focused: true,
             pending_graphics_reset: false,
             stopped: false,
         })
@@ -408,6 +436,7 @@ impl<G: Game> NativeRuntime<G> {
         if let Some(output) = &self.audio_output {
             output.set_paused(true);
         }
+        self.focused = false;
         self.input_collector
             .handle_window_event(&WindowEvent::Focused(false));
         self.windowed
@@ -427,6 +456,7 @@ impl<G: Game> NativeRuntime<G> {
         if let Some(output) = &self.audio_output {
             output.set_paused(false);
         }
+        self.focused = true;
         request_full_screen();
         self.windowed.request_redraw();
         Ok(())
@@ -462,10 +492,10 @@ impl<G: Game> NativeRuntime<G> {
         self.input_collector.sample_into_for_viewport(
             self.renderer.viewport(),
             physical_output_size,
-            &mut self.raw_input,
+            &self.input_bindings,
+            &mut self.input,
         );
-        self.input_resolver
-            .resolve_into(&self.raw_input, &mut self.input);
+        self.input_resolver.resolve(&mut self.input);
 
         self.assets.prepare().with_context(|| {
             format!(
@@ -500,7 +530,10 @@ impl<G: Game> NativeRuntime<G> {
         let mut ctx = FrameContext {
             frame: frame_step.frame,
             dt: frame_step.dt,
+            time: frame_step.time,
+            focused: self.focused,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -592,6 +625,12 @@ impl<G: Game> NativeRuntime<G> {
                 NativeHostEffectAction::RequestGraphicsReset => {
                     self.pending_graphics_reset = true;
                 }
+                NativeHostEffectAction::SetFullscreen(fullscreen) => {
+                    self.windowed.set_fullscreen(fullscreen);
+                }
+                NativeHostEffectAction::SetCursorVisible(visible) => {
+                    self.windowed.set_cursor_visible(visible);
+                }
             }
         }
         if report_limiter.suppressed() > 0 {
@@ -619,7 +658,10 @@ impl<G: Game> NativeRuntime<G> {
         let mut ctx = FrameContext {
             frame,
             dt: Duration::ZERO,
+            time: self.frame_driver.time_now(),
+            focused: self.focused,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -645,51 +687,6 @@ impl<G: Game> NativeRuntime<G> {
             eprintln!("native audio output at frame {frame}: {report}");
         }
         self.last_audio_diagnostics = current;
-    }
-}
-
-#[derive(Debug)]
-struct NativeFrameDriver {
-    next_frame: u64,
-    previous_frame_started: Instant,
-    reset_next_dt: bool,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct NativeFrameStep {
-    frame: u64,
-    dt: Duration,
-}
-
-impl NativeFrameDriver {
-    fn new() -> Self {
-        Self {
-            next_frame: 0,
-            previous_frame_started: Instant::now(),
-            reset_next_dt: false,
-        }
-    }
-
-    fn reset_next_dt(&mut self) {
-        self.reset_next_dt = true;
-    }
-
-    fn begin_frame(&mut self) -> NativeFrameStep {
-        self.begin_frame_at(Instant::now())
-    }
-
-    fn begin_frame_at(&mut self, now: Instant) -> NativeFrameStep {
-        let frame = self.next_frame;
-        let reset_dt = std::mem::take(&mut self.reset_next_dt);
-        let dt = if frame == 0 || reset_dt {
-            Duration::ZERO
-        } else {
-            now.saturating_duration_since(self.previous_frame_started)
-                .min(MAX_NATIVE_FRAME_DT)
-        };
-        self.previous_frame_started = now;
-        self.next_frame = self.next_frame.saturating_add(1);
-        NativeFrameStep { frame, dt }
     }
 }
 
@@ -892,7 +889,7 @@ impl NativeAudioPump {
         if !std::mem::replace(&mut self.primed, true) {
             target = target.max(NATIVE_AUDIO_STARTUP_QUEUE);
         }
-        let target = target.min(MAX_NATIVE_FRAME_DT);
+        let target = target.min(MAX_FRAME_DT);
         (target.as_secs_f64() * self.sample_rate as f64).ceil() as usize
     }
 
@@ -921,6 +918,8 @@ enum NativeHostEffectAction {
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
+    SetFullscreen(bool),
+    SetCursorVisible(bool),
 }
 
 fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAction> {
@@ -945,6 +944,14 @@ fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAc
             HostEffect::RequestGraphicsReset => {
                 actions.push(NativeHostEffectAction::RequestGraphicsReset);
             }
+            HostEffect::SetFullscreen(fullscreen) => {
+                actions.push(NativeHostEffectAction::SetFullscreen(*fullscreen));
+            }
+            HostEffect::SetCursorVisible(visible) => {
+                actions.push(NativeHostEffectAction::SetCursorVisible(*visible));
+            }
+            // Players copy files into the user:// directory themselves.
+            HostEffect::ImportUserContent(_) => {}
         }
     }
     actions
@@ -970,81 +977,6 @@ mod tests {
         assert!(validate_internal_resolution(UVec2::new(320, 240)).is_ok());
         assert!(validate_internal_resolution(UVec2::new(0, 240)).is_err());
         assert!(validate_internal_resolution(UVec2::new(320, 0)).is_err());
-    }
-
-    #[test]
-    fn frame_driver_reports_zero_then_elapsed_dt() {
-        let start = Instant::now();
-        let mut driver = NativeFrameDriver {
-            next_frame: 0,
-            previous_frame_started: start,
-            reset_next_dt: false,
-        };
-
-        let first = driver.begin_frame_at(start + Duration::from_millis(5));
-        assert_eq!(first.frame, 0);
-        assert_eq!(first.dt, Duration::ZERO);
-
-        let second = driver.begin_frame_at(start + Duration::from_millis(21));
-        assert_eq!(second.frame, 1);
-        assert_eq!(second.dt, Duration::from_millis(16));
-    }
-
-    #[test]
-    fn frame_driver_saturates_frame_counter() {
-        let start = Instant::now();
-        let mut driver = NativeFrameDriver {
-            next_frame: u64::MAX,
-            previous_frame_started: start,
-            reset_next_dt: false,
-        };
-
-        let step = driver.begin_frame_at(start + Duration::from_millis(1));
-        assert_eq!(step.frame, u64::MAX);
-        assert_eq!(driver.next_frame, u64::MAX);
-    }
-
-    #[test]
-    fn frame_driver_caps_long_stalls() {
-        let start = Instant::now();
-        let mut driver = NativeFrameDriver {
-            next_frame: 0,
-            previous_frame_started: start,
-            reset_next_dt: false,
-        };
-
-        assert_eq!(driver.begin_frame_at(start).dt, Duration::ZERO);
-        let stalled = driver.begin_frame_at(start + Duration::from_secs(5));
-
-        assert_eq!(stalled.dt, MAX_NATIVE_FRAME_DT);
-    }
-
-    #[test]
-    fn frame_driver_resets_lifecycle_gap_once() {
-        let start = Instant::now();
-        let mut driver = NativeFrameDriver {
-            next_frame: 0,
-            previous_frame_started: start,
-            reset_next_dt: false,
-        };
-
-        assert_eq!(driver.begin_frame_at(start).dt, Duration::ZERO);
-        assert_eq!(
-            driver.begin_frame_at(start + Duration::from_millis(16)).dt,
-            Duration::from_millis(16)
-        );
-
-        driver.reset_next_dt();
-        assert_eq!(
-            driver.begin_frame_at(start + Duration::from_secs(10)).dt,
-            Duration::ZERO
-        );
-        assert_eq!(
-            driver
-                .begin_frame_at(start + Duration::from_secs(10) + Duration::from_millis(16))
-                .dt,
-            Duration::from_millis(16)
-        );
     }
 
     #[test]
@@ -1272,6 +1204,8 @@ mod tests {
             HostEffect::ReportError("diagnostic".to_owned()),
             HostEffect::RequestGraphicsReset,
             HostEffect::SetWindowTitle("second".to_owned()),
+            HostEffect::SetFullscreen(true),
+            HostEffect::SetCursorVisible(false),
             HostEffect::RequestQuit,
         ];
 
@@ -1286,6 +1220,8 @@ mod tests {
                 NativeHostEffectAction::ReportError("diagnostic".to_owned()),
                 NativeHostEffectAction::RequestGraphicsReset,
                 NativeHostEffectAction::SetWindowTitle("second".to_owned()),
+                NativeHostEffectAction::SetFullscreen(true),
+                NativeHostEffectAction::SetCursorVisible(false),
                 NativeHostEffectAction::RequestQuit,
             ]
         );

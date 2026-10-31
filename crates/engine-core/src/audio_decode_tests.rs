@@ -30,6 +30,36 @@ fn long_mp3_fixture_routes_to_streamed_payload() {
     assert!(matches!(source, StreamedAudioSource::Bytes(bytes) if !bytes.is_empty()));
 }
 
+#[test]
+fn ogg_routes_by_the_length_its_last_page_reports() {
+    let data =
+        include_bytes!("../../../examples/assets/kenney-new-platformer-pack/sounds/sfx_jump.ogg");
+    let short = decode_sound_data("jump.ogg", data.to_vec()).expect("short ogg routes");
+    assert!(matches!(
+        short.payload,
+        SoundPayload::Encoded {
+            mime: "audio/ogg",
+            ..
+        }
+    ));
+
+    // The same stream with its last granule position set to 31 s at 44.1 kHz.
+    let mut long = data.to_vec();
+    let last_page = long
+        .windows(4)
+        .rposition(|window| window == b"OggS")
+        .expect("fixture has pages");
+    long[last_page + 6..last_page + 14].copy_from_slice(&(44_100_u64 * 31).to_le_bytes());
+    let long = decode_sound_data("long.ogg", long).expect("long ogg routes");
+    assert!(matches!(
+        long.payload,
+        SoundPayload::Streamed {
+            mime: "audio/ogg",
+            source: StreamedAudioSource::Bytes(_)
+        }
+    ));
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn first_frame_mp3_estimate_routes_early_without_allocating_resident_samples() {

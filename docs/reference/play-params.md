@@ -6,10 +6,10 @@ Choose the volume, stereo position, pitch, looping, and group for one playback. 
 
 Defaults are volume 1, centered pan 0, pitch 1, one-shot playback, no loop region, and no group. Pan conventionally runs from −1 at the left to +1 at the right; pitch 2 plays at twice the source rate. Prefer finite values and positive pitch for portable playback.
 
-The current native backend applies pan and pitch. The reference browser backend
-does not apply pan; resident browser audio applies pitch, but streamed browser
-media does not. These parameters therefore describe the shared request without
-guaranteeing identical audible effects on every backend. See the
+Every host applies volume and pan with the same balance law. The software
+mixer applies pitch to every voice; in the browser, resident sounds apply pitch
+but streamed media does not. These parameters therefore describe the shared
+request without guaranteeing identical audible effects on every backend. See the
 [audio limitations](/advanced/advanced-audio/) when choosing a content route.
 
 ## Example

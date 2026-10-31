@@ -8,6 +8,8 @@ Name a system-level navigation control such as Back or Menu. These controls do n
 
 The enum describes intent, not a built-in action. Pressing Back does not automatically quit, and Menu does not automatically pause simulation. Your game handles their sampled states and may issue a `HostEffect` when an actual host action is appropriate.
 
+Where they come from: keys you bind with `KeyboardBinding::system`, Android's Back and Menu keys, and on libretro the RetroPad's L3 (Back) and R3 (Menu) on any port, which players can remap in the frontend.
+
 ## Example
 
 The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
@@ -31,7 +33,7 @@ Include this mapping in startup input configuration, then read `ctx.input.system
 enum SystemButton
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L45)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -39,8 +41,28 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
+| [engine::SystemButton::ALL](#api-engine-3a-3aSystemButton-3a-3aALL) | <code>const ALL: &amp;'static [Self]</code> | Every system button, in index order. |
 | [engine::SystemButton::Back](#api-engine-3a-3aSystemButton-3a-3aBack) | <code>Back</code> | Portable navigation-back intent. The game decides whether it leaves a screen, closes a menu, or requests host quit. |
 | [engine::SystemButton::Menu](#api-engine-3a-3aSystemButton-3a-3aMenu) | <code>Menu</code> | Portable menu intent. The game owns menu visibility and any resulting pause policy. |
+| [engine::SystemButton::index](#api-engine-3a-3aSystemButton-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | Dense zero-based position in [`SystemButton::ALL`]. |
+
+<a id="api-engine-3a-3aSystemButton-3a-3aALL"></a>
+
+#### `engine::SystemButton::ALL`
+
+```rust
+const ALL: &'static [Self]
+```
+
+Implementation bounds:
+
+```rust
+impl engine::SystemButton
+```
+
+Every system button, in index order.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L52)
 
 <a id="api-engine-3a-3aSystemButton-3a-3aBack"></a>
 
@@ -52,7 +74,7 @@ Back
 
 Portable navigation-back intent. The game decides whether it leaves a screen, closes a menu, or requests host quit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L43)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L46)
 
 <a id="api-engine-3a-3aSystemButton-3a-3aMenu"></a>
 
@@ -64,7 +86,25 @@ Menu
 
 Portable menu intent. The game owns menu visibility and any resulting pause policy.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L47)
+
+<a id="api-engine-3a-3aSystemButton-3a-3aindex"></a>
+
+#### `engine::SystemButton::index`
+
+```rust
+const fn index(self) -> usize
+```
+
+Implementation bounds:
+
+```rust
+impl engine::SystemButton
+```
+
+Dense zero-based position in [`SystemButton::ALL`](/reference/system-button/#api-engine-3a-3aSystemButton-3a-3aALL).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L55)
 
 ### Trait implementation inventory
 

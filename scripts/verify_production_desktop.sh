@@ -560,22 +560,23 @@ run_source_check \
     "$log_dir/source_native_worker_startup_errors.log" \
     '
 set -euo pipefail
-if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/app crates/engine-audio/src --glob "!**/tests/**"; then
+if rg -n "thread::spawn|std::thread::spawn" crates/engine-native/src/app crates/engine-audio/src crates/engine-core/src/host/load_workers.rs --glob "!**/tests/**"; then
     echo "bare thread::spawn found in native desktop runtime; use ThreadBuilder and propagate startup errors" >&2
     exit 1
 fi
-rg -n "pub\\(super\\) fn join_worker_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-native/src/app/diagnostics.rs
-rg -n "native worker .* panicked during shutdown" crates/engine-native/src/app/diagnostics.rs
-rg -n "worker_join_warning_names_worker_and_panic_payload" crates/engine-native/src/app/diagnostics.rs
-rg -n "join_worker_with_warning\\(worker\\)" crates/engine-native/src/app/loader.rs crates/engine-audio/src/audio/stream/worker.rs
+rg -n "fn join_with_warning\\(worker: JoinHandle<\\(\\)>\\)" crates/engine-core/src/host/load_workers.rs
+rg -n "panicked during shutdown" crates/engine-core/src/host/load_workers.rs
+rg -n "join_with_warning\\(worker\\)" crates/engine-core/src/host/load_workers.rs
+rg -n "join_worker_with_warning\\(" crates/engine-audio/src/audio/stream/worker.rs
 rg -n "join_worker_with_warning\\(handle\\)" crates/engine-audio/src/audio/decoder.rs
 if rg -n "let _ = .*\\.join\\(" crates/engine-native/src/app crates/engine-audio/src; then
     echo "native worker join failure is ignored" >&2
     exit 1
 fi
-rg -n "ThreadBuilder::new\\(\\)" crates/engine-native/src/app/loader.rs
-rg -n "engine-native-load-worker-" crates/engine-native/src/app/loader.rs
-rg -n "native asset load worker .* failed to start" crates/engine-native/src/app/loader.rs
+rg -n "ThreadBuilder::new\\(\\)" crates/engine-core/src/host/load_workers.rs
+rg -n "load-worker-" crates/engine-core/src/host/load_workers.rs
+rg -n "asset load worker .* failed to start" crates/engine-core/src/host/load_workers.rs
+rg -n "LoadWorkerPool::start_after" crates/engine-native/src/app/runtime.rs
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/decoder.rs
 rg -n "engine-audio-audio-decode-worker" crates/engine-audio/src/audio/decoder.rs
 rg -n "software audio decode worker failed to start" crates/engine-audio/src/audio/decoder.rs
@@ -585,10 +586,10 @@ if rg -n "let _ = completion_tx\\.send" crates/engine-audio/src/audio/decoder.rs
     exit 1
 fi
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/stream/worker.rs
-rg -n "engine-audio-audio-mp3-stream-worker" crates/engine-audio/src/audio/stream/worker.rs
-rg -n "software streamed MP3 worker failed to start" crates/engine-audio/src/audio/stream/worker.rs
+rg -n "engine-audio-audio-stream-worker" crates/engine-audio/src/audio/stream/worker.rs
+rg -n "software streamed audio worker failed to start" crates/engine-audio/src/audio/stream/worker.rs
 if rg -n "let _ = sender\\.send\\(StreamMessage::Error" crates/engine-audio/src/audio/stream/worker.rs; then
-    echo "native streamed MP3 worker ignores disconnected error receiver" >&2
+    echo "native streamed audio worker ignores disconnected error receiver" >&2
     exit 1
 fi
 if rg -n "let _ = mix_format" crates/engine-audio/src/audio/mixer.rs; then
@@ -731,7 +732,7 @@ fi
 
 run_source_check \
     "source:native-controller-production-path" \
-    "native desktop controller input uses gilrs, shared host mapping, stable slots, focus invalidation, and bounded event diagnostics" \
+    "native desktop controller input uses gilrs, the shared input collector, stable slots, focus release, and bounded event diagnostics" \
     "$log_dir/source_native_controller_production_path.log" \
     '
 set -euo pipefail
@@ -741,12 +742,12 @@ rg -n "controller_backend_error_message" crates/engine-native/src/app/input/cont
 rg -n "MAX_CONTROLLER_EVENTS_PER_FRAME" crates/engine-native/src/app/input/controller.rs
 rg -n "should_log_controller_event_cap" crates/engine-native/src/app/input/controller.rs
 rg -n "controller_event_cap_diagnostic_logs_once_when_cap_is_reached" crates/engine-native/src/app/input/controller.rs
-rg -n "HostControllerInput::new\\(config\\)" crates/engine-native/src/app/input/controller.rs
-rg -n "NativeGamepadId\\(usize::from\\(id\\)\\)" crates/engine-native/src/app/input/controller.rs
-rg -n "slot_policy_reuses_existing_ids_without_compaction" crates/engine-native/src/app/input/controller.rs
-rg -n "focus_invalidation_suppresses_until_raw_release" crates/engine-native/src/app/input/controller.rs
-rg -n "self\\.controller\\.invalidate_current\\(\\)" crates/engine-native/src/app/input/mod.rs
-rg -n "Button::South, HostControllerButton::South" crates/engine-native/src/app/input/controller.rs
+rg -n "host\\.controller\\(slot, frame_from_gamepad\\(&gamepad\\), time\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "Self\\(usize::from\\(id\\)\\)" crates/engine-native/src/app/input/controller.rs
+rg -n "slot_policy_reuses_ids_and_frees_slots_on_disconnect" crates/engine-native/src/app/input/controller.rs
+rg -n "focus_loss_releases_everything_and_waits_for_controller_release" crates/engine-core/src/host/input/tests.rs
+rg -n "WindowEvent::Focused\\(false\\) => self\\.host\\.release_all\\(now\\)" crates/engine-native/src/app/input/mod.rs
+rg -n "Button::South, ControllerButton::South" crates/engine-native/src/app/input/controller.rs
 rg -n "Axis::LeftStickX" crates/engine-native/src/app/input/controller.rs
 '
 

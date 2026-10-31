@@ -47,5 +47,5 @@ Diagnostics from startup failures, frame errors, asset fetch/decode failures, We
 
 - Blank page with missing `wasm_example.js`: run the `cargo build` and `wasm-bindgen` commands above so `examples/wasm/target/wasm_example.js` exists, then reload the page.
 - Asset `404` or fetch failure: serve the workspace root with `python3 -m http.server 3000 --bind 0.0.0.0 --directory .` and open `http://localhost:3000/examples/wasm/`. Serving only `examples/wasm/` prevents root-relative asset paths such as `/examples/assets/...` from resolving.
-- Browser audio locked: interact with the canvas/page, then trigger the sound again. Sounds requested before WebAudio unlock are suppressed and are not queued for a later burst.
+- Browser audio locked: click, tap, or press a key on the canvas/page. Looping sounds requested before WebAudio unlock start then; one-shot sounds requested before it are dropped, so trigger them again.
 - Focus/visibility changes: canvas blur, window blur, hidden tabs, and `pagehide` release held keyboard, pointer, and gamepad state. The next input sample reports one release edge; hidden/pagehide also resets the next delivered frame's `dt` to zero. The engine does not add pause callbacks or pause state, so pause/menu behavior remains game-owned.

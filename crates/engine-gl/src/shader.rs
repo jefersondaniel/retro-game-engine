@@ -17,8 +17,9 @@
 //!   With `repeat`, the shader needs `fract`, and runs it at `highp` where the
 //!   GPU has it.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
-//!   The ColorTransform math (add, invert, desaturate) was the largest per-pixel
-//!   cost on every GPU measured, and most draws don't use it.
+//!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
+//!   0032) was the largest per-pixel cost on every GPU measured, and most
+//!   draws don't use it.
 //! - With `palette`, `u_texture` is an 8-bit index texture (`.r` is index /
 //!   255) and the color comes from row `v_palette` of the palette page on unit
 //!   1 (ADR 0030). `index * 255/256 + 0.5/256` lands on texel centers, which
@@ -169,14 +170,14 @@ ATTRIBUTE vec2 a_position;
 ATTRIBUTE vec2 a_tex_coord;
 ATTRIBUTE vec4 a_color;
 ATTRIBUTE vec3 a_color_add;
-ATTRIBUTE vec2 a_color_fx;
+ATTRIBUTE vec4 a_color_fx;
 ATTRIBUTE float a_palette;
 uniform vec2 u_resolution;
 VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
 #ifdef COLOR_EFFECTS
 VARYING vec3 v_color_add;
-VARYING vec2 v_color_fx;
+VARYING vec4 v_color_fx;
 #endif
 #ifdef PALETTE
 VARYING float v_palette;
@@ -199,7 +200,9 @@ void main() {
 ";
 
 // Without COLOR_EFFECTS the result equals the full math with an identity
-// transform: mix(x, y, 0.0) and + 0.0 are exact.
+// transform: mix(x, y, 0.0) and + 0.0 are exact. The output is premultiplied
+// (ADR 0032): `lower_blend` relies on it so transparent texels never change
+// the destination, whatever the blend mode.
 const FRAGMENT_BODY: &str = "
 uniform sampler2D u_texture;
 uniform vec2 u_source_scale;
@@ -207,7 +210,7 @@ VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
 #ifdef COLOR_EFFECTS
 VARYING vec3 v_color_add;
-VARYING vec2 v_color_fx;
+VARYING vec4 v_color_fx;
 #endif
 #ifdef PALETTE
 uniform sampler2D u_palette;
@@ -226,15 +229,15 @@ void main() {
 #endif
 #ifdef COLOR_EFFECTS
     float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
-    float luma = dot(sampled.rgb, vec3(0.299, 0.587, 0.114));
-    vec3 rgb = mix(sampled.rgb, vec3(luma), desaturate);
-    rgb = rgb * v_color.rgb + v_color_add;
+    vec3 weights = vec3(v_color_fx.z, v_color_fx.w, 1.0 - v_color_fx.z - v_color_fx.w);
+    vec3 rgb = mix(sampled.rgb, vec3(dot(sampled.rgb, weights)), desaturate);
     rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
+    rgb = rgb * v_color.rgb + v_color_add;
     vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
 #else
     vec4 source = clamp(sampled * v_color, 0.0, 1.0);
 #endif
-    FRAG_COLOR = vec4(source.rgb * u_source_scale.x, source.a * u_source_scale.y);
+    FRAG_COLOR = vec4(source.rgb * (source.a * u_source_scale.x), source.a * u_source_scale.y);
 }
 ";
 

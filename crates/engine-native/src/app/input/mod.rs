@@ -1,14 +1,16 @@
 //! Native input sampling facade for desktop, Android, and iOS.
 //!
-//! Winit keyboard/pointer/touch events and host controllers (gilrs on
-//! desktop, gamepad key events on Android) update
-//! host-private level state. Each engine frame snapshots that state into
-//! portable `SampledInputs`, then `InputResolver` derives named actions from
-//! the game's declared bindings.
+//! Winit keyboard events, pointer and touch events, and host controllers
+//! (gilrs on desktop, gamepad key events on Android) are translated into raw
+//! transitions for `engine_core::host::input::HostInput`, stamped on one
+//! monotonic clock. Each engine frame the collector writes `SampledInputs`:
+//! bindings, controller assignment, ordered events, and raw device snapshots
+//! all come from there, not from this crate.
+
+use std::time::{Duration, Instant, SystemTime};
 
 use engine_core::{
-    host::InputSource, ButtonState, PlayerButton, PlayerId, PlayerInputSet, SampledInputs,
-    SystemButton, SystemInputSnapshot, TextInputSnapshot, UVec2, ValidatedInputConfig,
+    host::input::HostInput, InputBindings, SampledInputs, UVec2, ValidatedInputConfig,
     ViewportConfig,
 };
 use winit::event::WindowEvent;
@@ -25,195 +27,98 @@ mod keyboard;
 mod pointer;
 
 use controller::NativeControllerInput;
-use keyboard::NativeKeyboardInput;
 use pointer::NativePointerInput;
 
-const SYSTEM_BUTTON_COUNT: usize = 2;
-const PLAYER_BUTTON_COUNT: usize = 12;
-const PLAYER_BUTTONS: [PlayerButton; PLAYER_BUTTON_COUNT] = [
-    PlayerButton::Up,
-    PlayerButton::Down,
-    PlayerButton::Left,
-    PlayerButton::Right,
-    PlayerButton::A,
-    PlayerButton::B,
-    PlayerButton::C,
-    PlayerButton::X,
-    PlayerButton::Y,
-    PlayerButton::Z,
-    PlayerButton::Start,
-    PlayerButton::Select,
-];
+/// Event timestamps for the input collector: time since input startup.
+pub(super) struct NativeClock {
+    start: Instant,
+    start_wall: SystemTime,
+}
+
+impl NativeClock {
+    fn new() -> Self {
+        Self {
+            start: Instant::now(),
+            start_wall: SystemTime::now(),
+        }
+    }
+
+    fn now(&self) -> Duration {
+        self.start.elapsed()
+    }
+
+    /// Place a wall-clock event time (gilrs stamps events with
+    /// `SystemTime`) on this clock, never later than now.
+    #[cfg_attr(any(target_os = "android", target_os = "ios"), allow(dead_code))]
+    fn from_wall(&self, time: SystemTime) -> Duration {
+        time.duration_since(self.start_wall)
+            .unwrap_or(Duration::ZERO)
+            .min(self.now())
+    }
+}
 
 pub(crate) struct NativeInput {
-    config: ValidatedInputConfig,
-    keyboard: NativeKeyboardInput,
+    host: HostInput,
+    clock: NativeClock,
     pointer: NativePointerInput,
     controller: NativeControllerInput,
-    players: PlayerInputSet,
-    player_previous_down: Vec<[bool; PLAYER_BUTTON_COUNT]>,
-    player_current_down: Vec<[bool; PLAYER_BUTTON_COUNT]>,
 }
 
 impl NativeInput {
     pub(crate) fn new(config: &ValidatedInputConfig) -> anyhow::Result<Self> {
         Ok(Self {
-            config: *config,
-            keyboard: NativeKeyboardInput::new(config),
+            host: HostInput::new(config),
+            clock: NativeClock::new(),
             pointer: NativePointerInput::new(),
-            controller: NativeControllerInput::new(config)?,
-            players: PlayerInputSet::empty_for_host_config(config),
-            player_previous_down: vec![[false; PLAYER_BUTTON_COUNT]; config.player_count()],
-            player_current_down: vec![[false; PLAYER_BUTTON_COUNT]; config.player_count()],
+            controller: NativeControllerInput::new()?,
         })
     }
 
     pub(crate) fn handle_window_event(&mut self, event: &WindowEvent) {
-        self.keyboard.handle_window_event(event);
+        let now = self.clock.now();
+        match event {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: false,
+                ..
+            } => {
+                if let Some((key, down)) = keyboard::key_transition(event) {
+                    self.host.key(key, down, now);
+                }
+            }
+            WindowEvent::Focused(false) => self.host.release_all(now),
+            _ => {}
+        }
         self.pointer.handle_window_event(event);
         #[cfg(target_os = "android")]
-        self.controller.handle_window_event(event);
-        if matches!(event, WindowEvent::Focused(false)) {
-            self.controller.invalidate_current();
-        }
+        self.controller
+            .handle_window_event(event, &mut self.host, now);
     }
 
     pub(crate) fn sample_into_for_viewport(
         &mut self,
         viewport: ViewportConfig,
         physical_output_size: UVec2,
+        bindings: &InputBindings,
         out: &mut SampledInputs,
     ) {
-        self.players.reset_to_empty_for_host(&self.config);
-        self.player_previous_down.fill([false; PLAYER_BUTTON_COUNT]);
-        self.player_current_down.fill([false; PLAYER_BUTTON_COUNT]);
-        let mut system_previous_down = [false; SYSTEM_BUTTON_COUNT];
-        let mut system_current_down = [false; SYSTEM_BUTTON_COUNT];
-
-        self.keyboard.accumulate(
-            &mut system_previous_down,
-            &mut system_current_down,
-            &mut self.player_previous_down,
-            &mut self.player_current_down,
-        );
-        self.controller.accumulate(
-            &mut self.player_previous_down,
-            &mut self.player_current_down,
-        );
-        #[cfg(target_os = "android")]
-        self.controller
-            .accumulate_system(&mut system_previous_down, &mut system_current_down);
-
-        let system_back = ButtonState::from_down_transition(
-            system_previous_down[system_button_index(SystemButton::Back)],
-            system_current_down[system_button_index(SystemButton::Back)],
-        );
-        let system_menu = ButtonState::from_down_transition(
-            system_previous_down[system_button_index(SystemButton::Menu)],
-            system_current_down[system_button_index(SystemButton::Menu)],
-        );
-        for player_index in 0..self.config.player_count() {
-            let Some(snapshot) = self
-                .players
-                .player_mut_for_host(PlayerId::from_index(player_index))
-            else {
-                continue;
-            };
-            for button in PLAYER_BUTTONS {
-                let button_index = player_button_index(button);
-                snapshot.set_button_for_host(
-                    button,
-                    ButtonState::from_down_transition(
-                        self.player_previous_down[player_index][button_index],
-                        self.player_current_down[player_index][button_index],
-                    ),
-                );
-            }
-        }
-
+        self.controller.poll(&mut self.host, &self.clock);
         let pointer = self.pointer.sample(viewport, physical_output_size);
-        out.set_raw_snapshots_for_host(
-            SystemInputSnapshot::from_buttons_for_host(system_back, system_menu),
-            &self.players,
-            pointer,
-            TextInputSnapshot::empty_for_host(),
-        );
-
-        self.keyboard.advance_frame();
-        self.controller.advance_frame();
+        self.host
+            .sample_into(self.clock.now(), pointer, bindings, out);
     }
 }
 
-impl InputSource for NativeInput {
-    fn sample_into(&mut self, out: &mut SampledInputs) {
-        self.sample_into_for_viewport(ViewportConfig::default(), UVec2::ZERO, out);
-    }
-}
-
-fn system_button_index(button: SystemButton) -> usize {
-    match button {
-        SystemButton::Back => 0,
-        SystemButton::Menu => 1,
-    }
-}
-
-fn player_button_index(button: PlayerButton) -> usize {
-    match button {
-        PlayerButton::Up => 0,
-        PlayerButton::Down => 1,
-        PlayerButton::Left => 2,
-        PlayerButton::Right => 3,
-        PlayerButton::A => 4,
-        PlayerButton::B => 5,
-        PlayerButton::C => 6,
-        PlayerButton::X => 7,
-        PlayerButton::Y => 8,
-        PlayerButton::Z => 9,
-        PlayerButton::Start => 10,
-        PlayerButton::Select => 11,
-    }
-}
-
-#[cfg(test)]
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod tests {
     use super::*;
-    use engine_core::{InputConfig, KeyboardBinding, KeyboardKey};
+    use engine_core::{
+        ControllerButton, ControllerSlot, InputConfig, KeyboardBinding, KeyboardKey, PlayerButton,
+        PlayerId,
+    };
 
     #[test]
-    fn duplicate_keyboard_bindings_are_aggregated() {
-        static BINDINGS: &[KeyboardBinding] = &[
-            KeyboardBinding::player(KeyboardKey::ShiftLeft, PlayerId::P1, PlayerButton::Select),
-            KeyboardBinding::player(KeyboardKey::ShiftRight, PlayerId::P1, PlayerButton::Select),
-        ];
-        let config = InputConfig::default()
-            .with_keyboard(BINDINGS)
-            .validate()
-            .unwrap();
-        let mut input = NativeInput::new_for_test(&config);
-        let mut out = SampledInputs::empty_for_host_config(&config);
-
-        input
-            .keyboard
-            .set_key_for_test(KeyboardKey::ShiftLeft, true);
-        input
-            .keyboard
-            .set_key_for_test(KeyboardKey::ShiftRight, true);
-        input.sample_into(&mut out);
-        assert!(out.players().p1().select().pressed());
-
-        input
-            .keyboard
-            .set_key_for_test(KeyboardKey::ShiftLeft, false);
-        input
-            .keyboard
-            .set_key_for_test(KeyboardKey::ShiftRight, true);
-        input.sample_into(&mut out);
-        assert!(out.players().p1().select().is_down());
-        assert!(!out.players().p1().select().released());
-    }
-
-    #[test]
-    fn keyboard_and_controller_sources_aggregate_without_early_release() {
+    fn keyboard_and_controller_share_a_player_and_focus_loss_releases_both() {
         static BINDINGS: &[KeyboardBinding] = &[KeyboardBinding::player(
             KeyboardKey::Space,
             PlayerId::P1,
@@ -223,82 +128,44 @@ mod tests {
             .with_keyboard(BINDINGS)
             .validate()
             .unwrap();
-        let mut input = NativeInput::new_for_test(&config);
+        let mut input = NativeInput {
+            host: HostInput::new(&config),
+            clock: NativeClock::new(),
+            pointer: NativePointerInput::new(),
+            controller: NativeControllerInput::new_for_test(),
+        };
         let mut out = SampledInputs::empty_for_host_config(&config);
+        let bindings = InputBindings::for_host_config(&config);
+        let slot = ControllerSlot::from_index(0);
+        let sample = |input: &mut NativeInput, out: &mut SampledInputs| {
+            input.sample_into_for_viewport(ViewportConfig::default(), UVec2::ZERO, &bindings, out)
+        };
 
-        input.keyboard.set_key_for_test(KeyboardKey::Space, true);
-        input.controller.set_button_for_test(
-            PlayerId::P1,
-            engine_core::host::controller::HostControllerButton::South,
-            true,
-        );
-        input.sample_into(&mut out);
+        input.host.key(KeyboardKey::Space, true, input.clock.now());
+        input
+            .controller
+            .set_button_for_test(slot, ControllerButton::South, true);
+        sample(&mut input, &mut out);
         assert!(out.players().p1().a().pressed());
 
-        input.keyboard.set_key_for_test(KeyboardKey::Space, false);
-        input.sample_into(&mut out);
-        assert!(out.players().p1().a().is_down());
-        assert!(!out.players().p1().a().released());
-    }
-
-    #[test]
-    fn focus_loss_releases_keyboard_and_controller_without_stuck_repress() {
-        static BINDINGS: &[KeyboardBinding] = &[KeyboardBinding::player(
-            KeyboardKey::Space,
-            PlayerId::P1,
-            PlayerButton::A,
-        )];
-        let config = InputConfig::default()
-            .with_keyboard(BINDINGS)
-            .validate()
-            .unwrap();
-        let mut input = NativeInput::new_for_test(&config);
-        let mut out = SampledInputs::empty_for_host_config(&config);
-
-        input.keyboard.set_key_for_test(KeyboardKey::Space, true);
-        input.controller.set_button_for_test(
-            PlayerId::P1,
-            engine_core::host::controller::HostControllerButton::South,
-            true,
-        );
-        input.sample_into(&mut out);
-        assert!(out.players().p1().a().pressed());
+        input.host.key(KeyboardKey::Space, false, input.clock.now());
+        sample(&mut input, &mut out);
+        assert!(out.players().p1().a().is_down(), "the pad still holds A");
 
         input.handle_window_event(&WindowEvent::Focused(false));
-        input.sample_into(&mut out);
+        sample(&mut input, &mut out);
         assert!(out.players().p1().a().released());
-        assert!(!out.players().p1().a().is_down());
+        sample(&mut input, &mut out);
+        assert!(!out.players().p1().a().is_down(), "held through focus loss");
 
-        input.sample_into(&mut out);
-        assert!(!out.players().p1().a().pressed());
-        assert!(!out.players().p1().a().is_down());
-
-        input.controller.set_button_for_test(
-            PlayerId::P1,
-            engine_core::host::controller::HostControllerButton::South,
-            false,
-        );
-        input.sample_into(&mut out);
-        input.controller.set_button_for_test(
-            PlayerId::P1,
-            engine_core::host::controller::HostControllerButton::South,
-            true,
-        );
-        input.sample_into(&mut out);
+        input
+            .controller
+            .set_button_for_test(slot, ControllerButton::South, false);
+        sample(&mut input, &mut out);
+        input
+            .controller
+            .set_button_for_test(slot, ControllerButton::South, true);
+        sample(&mut input, &mut out);
         assert!(out.players().p1().a().pressed());
-    }
-
-    impl NativeInput {
-        fn new_for_test(config: &ValidatedInputConfig) -> Self {
-            Self {
-                config: *config,
-                keyboard: NativeKeyboardInput::new(config),
-                pointer: NativePointerInput::new(),
-                controller: NativeControllerInput::new_for_test(config),
-                players: PlayerInputSet::empty_for_host_config(config),
-                player_previous_down: vec![[false; PLAYER_BUTTON_COUNT]; config.player_count()],
-                player_current_down: vec![[false; PLAYER_BUTTON_COUNT]; config.player_count()],
-            }
-        }
     }
 }

@@ -52,7 +52,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **`Assets` owns completion settling; subsystems own backend install via `prepare`.** `Assets::prepare()` drains completed loads. Pure data loader outputs (including custom asset value types wrapped by `Handle<T>` and raw bytes wrapped as `BinaryAssetData`) flip directly to `Ready`; image/font payloads are routed through `Assets::prepare_renderer(&mut Renderer)` for renderer-owned CPU/resource install; sound payloads are routed through `Assets::prepare_audio(&mut Audio)` and `Audio::prepare()` for backend install. `Image` readiness means the decoded payload has been accepted by renderer-owned CPU/resource state and is safe for sprites/atlases/regions to resolve; backend texture upload may still be lazy. Reference host runners call these hidden `prepare` steps between frames; game code never calls them directly
 - **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`) to resident PCM, OGG Vorbis to encoded payloads accepted by native desktop and wasm backends, and MP3 (`puremp3` routing / streamed bytes) to `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). Libretro uses the shared software backend for OGG/MP3. FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `LoadedAsset`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `LoadedAsset` or asset state cells. No `multi_thread_loaders` feature gate
-- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `pause`, `resume`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backends today are native/libretro's `SoftwareAudioBackend` from `engine-audio` (Rust software mixer, resident WAV/OGG decode and streamed MP3 decode workers; native separately owns the `cpal` stream and output ring) and wasm's `WebAudioBackend` (resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, browser-owned audio graph, `fill` is a no-op). Libretro uses `engine-audio` for PCM, resident OGG and streamed MP3 and pushes `Audio::fill` output to the frontend. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref or native output stream) live entirely inside the backend implementation and never cross into framework-owned types
+- **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `pause`, `resume`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backends today are native/libretro's `SoftwareAudioBackend` from `engine-audio` (Rust software mixer, resident WAV/OGG decode and streamed MP3/OGG decode workers; native separately owns the `cpal` stream and output ring) and wasm's `WebAudioBackend` (resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, browser-owned audio graph, `fill` is a no-op). Libretro uses `engine-audio` for PCM, resident OGG and streamed MP3/OGG and pushes `Audio::fill` output to the frontend. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref or native output stream) live entirely inside the backend implementation and never cross into framework-owned types
 - Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
@@ -168,7 +168,10 @@ see *Appendix B*.
 pub struct FrameContext<'a> {
     pub frame:        u64,                   // monotonic frame counter
     pub dt:           std::time::Duration,   // elapsed time since previous frame
+    pub time:         FrameTime,             // elapsed, unix_time, pacing
+    pub focused:      bool,                  // window/page focused and visible
     pub input:        &'a SampledInputs,
+    pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub render_stats: RenderStats,           // previous host render diagnostics
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
@@ -185,8 +188,18 @@ impl SampledInputs {
     pub fn pointer(&self) -> &PointerInputSnapshot;
     pub fn text(&self) -> &TextInputSnapshot;
     pub fn action(&self, name: &str) -> ButtonState;
+    pub fn keyboard(&self) -> &KeyboardSnapshot;       // every key, bound or not
+    pub fn controllers(&self) -> &ControllerSet;       // every pad slot, raw
+    pub fn control_events(&self) -> &[ControlEvent];   // player/system buttons, ordered
+    pub fn control_events_overflowed(&self) -> bool;
+    pub fn device_events(&self) -> &[DeviceEvent];     // keys and pads, ordered
+    pub fn device_events_overflowed(&self) -> bool;
+    pub fn sample_time(&self) -> std::time::Duration; // clock of event times
+    pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
 
+/// Down now, plus any press or release since the previous frame: a tap
+/// shorter than a frame reads pressed + released while not down.
 pub struct ButtonState { /* down + pressed/released edges */ }
 impl ButtonState {
     pub fn is_down(self) -> bool;
@@ -268,7 +281,18 @@ impl InputConfig {
 }
 impl Default for InputConfig { /* one player, no implicit keyboard/actions */ }
 
-pub enum KeyboardKey { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyA /* ... */, Digit0 /* ... */, Enter, Escape, Space, ShiftLeft, ShiftRight }
+// The W3C `KeyboardEvent.code` physical set (107 keys): letters, digits,
+// punctuation, Tab/CapsLock/Backspace, Shift/Control/Alt/Meta left and right,
+// editing and navigation keys, arrows, numpad, F1..F12, PrintScreen,
+// ScrollLock, Pause. Indices are stable; new keys are appended.
+pub enum KeyboardKey { ArrowUp, /* ... */ KeyA, /* ... */ Digit0, /* ... */ Enter, Escape, Space, ShiftLeft, ShiftRight, Backquote, /* ... */ Pause }
+impl KeyboardKey {
+    pub const ALL: &'static [Self];
+    pub const COUNT: usize;
+    pub const fn index(self) -> usize;
+    pub const fn code(self) -> &'static str;          // W3C name, e.g. "KeyA"
+    pub fn from_code(code: &str) -> Option<Self>;
+}
 pub struct KeyboardBinding { pub key: KeyboardKey, pub control: PortableControl }
 impl KeyboardBinding {
     pub const fn new(key: KeyboardKey, control: PortableControl) -> Self;
@@ -291,10 +315,15 @@ pub enum HostEffect {
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
+    SetFullscreen(bool),
+    SetCursorVisible(bool),
+    ImportUserContent(UserContentImport), // Files or Folder; browsers only
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*. `SetFullscreen` switches desktop windows to borderless fullscreen on the current monitor; a browser page enters fullscreen on the player's next key or pointer press, because browsers require a user gesture, and the player can leave with Escape without the game being told. Android and iOS are always fullscreen and libretro leaves it to the frontend, so they ignore it. `SetCursorVisible` hides or shows the mouse cursor over the game on desktop and in browsers. `ImportUserContent(UserContentImport::Files | Folder)` opens a browser file or folder picker on the next user gesture and copies the choice into `user://`; other hosts ignore it.
+
+For diagnostics that the player should not see, log through `engine::log` (the re-exported `log` 0.4 facade, [ADR 0038](../adr/0038-log-facade-and-window-effects.md)) instead of `ReportError`: `engine::log::warn!("missing sound {name}")`. Each host installs a sink before `Game::new` at `Info` level: stderr on desktop and iOS, logcat with the matching priority on Android, the browser console (pages and engine Web Workers), and the libretro frontend's log, never its on-screen messages. Change the level with `engine::log::set_max_level`; a logger the game installs first is kept.
 
 `RequestOutputSize` is interpreted per host:
 
@@ -308,7 +337,7 @@ The host runner owns the outer loop, input sampling, filesystem, audio output, a
 
 Resources can be created and used in the same `frame(ctx)` call. `ctx.assets.load_image(path)` returns an `Image` handle you may immediately pass to `ctx.renderer.create_sprite(...)` — the sprite renders nothing until the image's bytes arrive (typically a frame or two later); after that it draws normally. `ctx.assets.load_audio(path)` returns a `Sound` handle you may immediately pass to `ctx.audio.play(sound, params)?` — the voice is queued and starts producing audio as soon as the active audio backend has installed the loader's payload. There is no deferred-creation rule and no framework-enforced readiness gate. (Strict-mode games — fighting / rhythm — may impose their own gate before allowing in-game `play()` calls; see *Audio Contract → Strict-mode note*.)
 
-On wasm, browser diagnostics are console-first. Startup failures, frame errors, `HostEffect::ReportError`, asset fetch/decode failures, WebAudio unlock transitions, and shell import failures are written to the browser developer console with bounded flood limiting. The engine does not add a DOM error overlay, public diagnostics callback, or game-facing wasm logging API; games that need in-game error presentation own that UI and can also emit portable `HostEffect::ReportError` messages.
+On wasm, browser diagnostics are console-first. Startup failures, frame errors, `HostEffect::ReportError`, asset fetch/decode failures, WebAudio unlock transitions, and shell import failures are written to the browser developer console with bounded flood limiting. The engine does not add a DOM error overlay or public diagnostics callback; game logs through `engine::log` go to the console unthrottled at their own level, and games that need in-game error presentation own that UI and can also emit portable `HostEffect::ReportError` messages.
 
 The split is deliberate: **`Assets` owns I/O** (path → handle), **`Renderer` owns the runtime graph** (handle + init → drawable item), **`Audio` owns the playback API and voice state** (handle + params → playing voice), while the selected `AudioBackend` owns mixing / decode. Adding a new asset kind only touches `Assets`; changing how sprites batch only touches `Renderer`.
 
@@ -330,7 +359,7 @@ let snd: SndArchive    = ctx.assets.load::<SndArchiveData>("chars/kfm/kfm.snd");
 let raw_sff: BinaryAsset = ctx.assets.load_binary("chars/kfm/kfm.sff");
 ```
 
-The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; WAV installs as resident PCM, native desktop decodes OGG to resident PCM while wasm delegates resident OGG decode to the browser, and MP3 routes to resident or streamed native playback and streamed browser media according to host policy and size. Libretro shares native software decoding. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
+The `load_audio`, `load_image`, and `load_ttf` shortcuts use the framework's default registered media loaders for common formats. `load_audio` covers WAV, OGG Vorbis, and MP3; WAV installs as resident PCM; OGG stays resident (decoded natively, or by the browser on wasm) unless its last page reports more than the resident cap, in which case it streams; MP3 routes to resident or streamed native playback and streamed browser media according to host policy and size. Libretro shares native software decoding. Paths name a source (ADR 0039): no prefix reads the game's content, `user://` content the player supplied, and `name://` a source the game mounted with `Assets::mount(name, impl AssetSource)`. The engine reads no archive format; a game wraps its own zip or pack reader in an `AssetSource`, and relative dependencies stay in their parent's source. `..` may move up within a source. `GameConfig::asset_path_case = AssetPathCase::Insensitive` matches each component regardless of case (content authored on Windows), with an error when several names differ only in case. `probe` and `list` answer metadata queries as handles; `load_binary_range` reads part of a file (HTTP `Range` on the web, seeks elsewhere). The web origin and the Android APK answer listings and case-insensitive lookups from `asset-index.txt`, written by `scripts/asset_index.sh`. `user://` is where players put their own content: desktop `--user-content <dir>` or `RGE_USER_CONTENT` (else `user-content/` in the working directory), the app's `Documents` on iOS (shared through Finder and Files), the app's external files directory on Android (`Android/data/<package>/files`), `<system dir>/<storage id>/` under libretro, and the browser's origin private file system, filled by `HostEffect::ImportUserContent` and by files dropped on the canvas (`Assets::user_content_revision()` changes after each import). The game's own content can move too: desktop `--content <dir>` or `RGE_CONTENT_DIR`, and on the web `<meta name="rge-asset-base" content="/game/">`. Native and libretro load on two shared worker threads (`engine_core::host::load_workers`), so a large read never stalls a libretro frame. `load_binary` uses the built-in raw-byte `BinaryAssetData` fallback for any extension. `load_ttf` loads the font file (outlines/metrics) — text size is specified per-text-item at creation/mutation time, not at load time. `load::<T>` is the open-ended path: a game returns `SffLoader` from `Game::loaders()` once at startup and from then on every `assets.load::<SffArchiveData>("…sff")` runs that loader on the fetched bytes and yields a `Handle<SffArchiveData>` (typically aliased as `SffArchive`) — no engine changes needed. `load_indexed_image` does not exist as a shortcut because indexed pixel data has no universal file format (unlike audio, where WAV/OGG/MP3 are standard). Game-specific archive parsers register a `Loader`; use `load_binary` only for one-off preload/tooling code that parses raw bytes explicitly.
 
 The wasm host runner includes request id, path, route/asset kind, URL/status where available, and an action hint in asset fetch/decode diagnostics. The common `404` hint is to serve the workspace root, not only `examples/wasm/`, so root-relative example asset paths resolve. These diagnostics do not change submit-and-forget loading: failed handles still settle through existing status/error APIs and `Game::frame` does not block on I/O or parsing.
 
@@ -349,7 +378,7 @@ Handles are typed: built-in `Sound`, `Image`, and `Font` are thin newtypes over 
 
 The game typically does not check the state — it just uses the handle:
 
-- `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, playback is suppressed instead of queued; interact with the page/canvas and trigger `play` again after unlock. On a `Failed` sound it is a silent no-op.
+- `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, a looping voice stays queued and starts on unlock, while a one-shot is dropped; `ctx.audio.is_unlocked()` reports the state. On a `Failed` sound it is a silent no-op.
 - `ctx.renderer.create_sprite(SpriteSource::Image(bg), …)` on a pending image creates the sprite immediately; the renderer skips drawing it until the image is ready, then draws normally.
 
 For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, one-shot `ctx.assets.take_binary(binary)?`, and idempotent `ctx.assets.unload_binary(binary)?`. Unload also releases pending, failed, or taken binary entries and lets a later load request the same path again. Missing custom-loader failures remain deduplicated until explicit unload, even if a matching loader is registered later.
@@ -425,7 +454,7 @@ For game authors on implemented hosts, this mechanism is invisible:
 `engine::run!(MyGame)` and the native/wasm host crates handle channel wiring,
 worker/task spawning, and completion drain.
 
-**Where parsing lives.** `Loader::load` runs on the host runner's load worker/pump, not inside `Game::frame`. Native uses worker-capable loading. Wasm fetches asynchronously, then decodes built-in PNG/JPEG images in two engine-owned Web Workers (`ImageDecodeJob`, outside the game's worker limit; main thread when Web Workers are unavailable) and runs every other decode on the browser main thread from a time-budgeted queue (about 8 ms per browser task, at least one decode) so a burst of assets spreads over several frames; a single large asset still delays the frame it decodes in, and decodes slower than 50 ms are reported in the console. Libretro drains a bounded synchronous request pump between frames; an individual decode can still delay frame delivery. Prepare steps bind completed pure data and install already-parsed data into engine resources. Installing an image is cheap (pixels are shared, not copied); the GPU upload happens when the texture is first drawn and is paced by a per-frame upload budget (ADR 0020): textures that don't fit are uploaded on a later frame and their draws are skipped until then, like any other not-yet-ready resource.
+**Where parsing lives.** `Loader::load` runs on the host runner's load worker/pump, not inside `Game::frame`. Native uses worker-capable loading. Wasm fetches asynchronously, then decodes built-in PNG/JPEG images in two engine-owned Web Workers (`ImageDecodeJob`, outside the game's worker limit; main thread when Web Workers are unavailable) and runs every other decode on the browser main thread from a time-budgeted queue (about 8 ms per browser task, at least one decode) so a burst of assets spreads over several frames; a single large asset still delays the frame it decodes in, and decodes slower than 50 ms are reported in the console. Libretro drains a bounded synchronous request pump between frames; an individual decode can still delay frame delivery. Prepare steps bind completed pure data and install already-parsed data into engine resources. Installing an image is cheap (pixels are shared, not copied); the GPU upload happens when the texture is first drawn and is paced by a per-frame upload budget (ADR 0020): textures that don't fit are uploaded on a later frame and their draws are skipped until then, like any other not-yet-ready resource. Content that must appear on the exact frame it is first used can be uploaded ahead: call `renderer.prewarm(&source)` for each source every frame of a loading screen until `renderer.has_pending_work()` is false (ADR 0033); it also stays true while an image a retained item or a request uses is still loading. Prewarm uploads only use budget the frame's real draws leave, and `ctx.render_stats.resident_texture_bytes` and `renderer.max_texture_size()` help size the working set.
 
 **Streamed payloads** carry a `Read + Seek` stream so indexed archives (SFF, packed atlases) can extract individual entries without buffering the whole file in helper memory. A host runner that has only a buffer can wrap one in `std::io::Cursor<Vec<u8>>`. Hosts whose backing store is naturally non-seekable (e.g. a forward HTTP body) buffer the bytes first.
 
@@ -493,13 +522,15 @@ If the platform permanently destroys the graphics context (app killed, EGL surfa
 
 ### Frame Pacing
 
-The framework does **not** own pacing.
+The framework does **not** own pacing; it reports it ([ADR 0037](../adr/0037-frame-time-pacing-and-focus.md)).
 
-- Standalone host runners can run any pacing strategy (vsync, fixed-timestep accumulator, free-run) and call `frame(ctx)` accordingly.
-- A complete libretro host normally calls one `frame(ctx)` per `retro_run()`.
-- `ctx.dt` is whatever the host runner reports as elapsed time since the previous `frame` call.
+- `ctx.time.pacing()` is `FramePacing::Fixed { hz: 60 }` on libretro (one `frame(ctx)` per `retro_run()`, constant `dt`) and `FramePacing::Variable` on desktop, mobile, and browsers (frames follow vsync or `requestAnimationFrame`).
+- `ctx.dt` is the time since the previous `frame` call, zero on the first frame and after the game was hidden, unfocused, or suspended, and capped at `engine_core::host::MAX_FRAME_DT` (250 ms) on every host.
+- `ctx.time.elapsed()` is monotonic time since startup (not capped), and `ctx.time.unix_time()` is wall-clock time; both work on `wasm32`, where `Instant` and `SystemTime` panic.
+- `ctx.focused` is false while the window or page is unfocused or hidden, or an Android app is paused; libretro is always focused. The engine does not pause the game.
+- Native desktop relies on vsync; when the swap interval cannot be set it waits until the next display interval (the monitor's refresh rate, else 60 Hz) instead of spinning.
 
-Game logic that wants a fixed-rate simulation can run its own accumulator inside `frame(ctx)` — that's a game concern, not a framework one.
+Game logic that wants a fixed-rate simulation runs one tick per frame under `Fixed` pacing and its own accumulator under `Variable` — that's a game concern, not a framework one.
 
 ### Threading
 
@@ -576,8 +607,9 @@ implemented hosts. The seams are documented for future hosts and for anyone
 porting to a new platform (see *Appendix B*).
 
 ```rust
-// Input sampling: the host runner implements the `InputSource` trait (see §6)
-// and feeds the result to each frame as `ctx.input: &SampledInputs`.
+// Input sampling: the host runner feeds raw key, pad, and system-key changes
+// to `engine_core::host::input::HostInput` (see §6), which writes
+// `ctx.input: &SampledInputs` through the game's `ctx.input_bindings`.
 
 // Runtime composition: one RuntimeBuilder gives all three facades the same
 // private resource owner. Each part can be taken exactly once.
@@ -640,7 +672,7 @@ porting to a new platform (see *Appendix B*).
 // backend texture upload may remain lazy.
 ```
 
-A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `Workers::pump` → `HostAdapter::frame` → saved-data `StorageDriver::pump` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. The wasm host follows this retained shared submission-planning sequence while keeping WebGL handles and browser context details host-local; custom host runners should follow the same scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
+A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `HostInput::sample_into` with the game's `InputBindings` into the retained frame input → `InputResolver::resolve` named actions in place → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `Workers::pump` → `HostAdapter::frame` → saved-data `StorageDriver::pump` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. The wasm host follows this retained shared submission-planning sequence while keeping WebGL handles and browser context details host-local; custom host runners should follow the same scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
@@ -648,7 +680,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
 
 - **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are store-backed. Built-in handles are slim `Copy` keys into one per-runtime store shared by the facades created from a `RuntimeBuilder`. Owner subsystems provide explicit unload/destroy calls such as `Renderer::unload_image`, `Renderer::unload_font`, `Renderer::destroy_atlas`, `Renderer::destroy_atlas_region`, and `Audio::unload_sound`.
 - **Items, layers, and groups** (`ItemId`, `LayerId`, `AudioGroupId`) are owner-tagged IDs with explicit `destroy_*` and cascading + idempotent semantics. They model retained per-frame state (a sprite slot in a layer, a voice grouping for batch-stop) rather than reusable assets.
-- **`PlaybackHandle`** is an owner-tagged event-scope handle for one voice, not a resource. `pause`, `resume`, `stop`, and `set_params` on a finished, stopped, failed, suppressed, unknown, or foreign playback handle are accepted no-ops.
+- **`PlaybackHandle`** is an owner-tagged event-scope handle for one voice, not a resource. `pause`, `resume`, `stop`, and `set_params` on a finished, stopped, failed, suppressed, unknown, or foreign playback handle are accepted no-ops. `audio.playback_status(handle)` reports `Queued`, `Playing`, `Paused`, or `Stopped` as of the last `Audio::prepare`; every backend turns a non-looping voice that played to its end into `Stopped`, so games can sequence music or keep a priority sound from being interrupted without guessing durations.
 
 **Rules:**
 
@@ -688,8 +720,8 @@ Audio uses a retained, direct-call model with store-backed `Sound` handles. The 
 
 **Audio backend is host-runner-side.** `Audio` is constructed off-frame with the backend chosen by the active host runner. Game code supplies `AudioConfig` through `Game::config()`, but it never imports a concrete backend and never branches on the platform. The current implemented audible backends are native desktop and wasm:
 
-- **`SoftwareAudioBackend`** — shared native/libretro software mixer in `engine-audio`; the native host separately owns the `cpal` output bridge. Accepts resident `SoundPayload::Pcm`, decodes resident encoded OGG through a worker, routes WAV fixtures to resident PCM, and streams long MP3 payloads through a decoder worker without making game code platform-specific. Resident decode submission uses a nonblocking, job-and-encoded-byte-bounded removable queue. Canceling queued work drops its payload promptly; canceling active work signals an atomic token checked between OGG packets; completion storage is bounded by the same accepted-job cap. Native streamed playback allows at most 16 active-or-retiring decoder workers. A direct `Audio::play` for a ready stream returns a contextual error at capacity with guidance to stop or wait for an existing stream before retrying. A playback already accepted while its sound was loading remains queued if host preparation encounters that capacity and retries through bounded preparation work; it starts after a worker join is acknowledged and frees a slot instead of failing host preparation. Stream cancellation is cooperative at codec-operation and bounded transport-wait boundaries; teardown joins accepted workers but does not promise a hard wall-clock shutdown deadline while a codec operation is in flight. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. The native host runner calls `Audio::fill` between frames with sample counts derived from elapsed frame time to advance a bounded PCM ring without tying playback speed to redraw frequency; the OS audio callback drains that ring and records callback, drain, underrun, drop, non-zero sample, and stream-error diagnostics for smoke verification. Real-device audio smoke requires non-zero callback output with no dropped output samples or runtime stream errors. Startup failures for missing devices, permissions, unsupported formats, stream build, or stream start are actionable errors and do not fall back to silent playback.
-- **Libretro software mixer** — `engine-audio` shares PCM, resident OGG and streamed MP3 behavior with native; frontend output is stereo signed 16-bit PCM.
+- **`SoftwareAudioBackend`** — shared native/libretro software mixer in `engine-audio`; the native host separately owns the `cpal` output bridge. Accepts resident `SoundPayload::Pcm`, decodes resident encoded OGG through a worker, routes WAV fixtures to resident PCM, and streams long MP3 and OGG payloads through a decoder worker per voice (which also applies loop regions) without making game code platform-specific. Resident decode submission uses a nonblocking, job-and-encoded-byte-bounded removable queue. Canceling queued work drops its payload promptly; canceling active work signals an atomic token checked between OGG packets; completion storage is bounded by the same accepted-job cap. Native streamed playback allows at most 16 active-or-retiring decoder workers. A direct `Audio::play` for a ready stream returns a contextual error at capacity with guidance to stop or wait for an existing stream before retrying. A playback already accepted while its sound was loading remains queued if host preparation encounters that capacity and retries through bounded preparation work; it starts after a worker join is acknowledged and frees a slot instead of failing host preparation. Stream cancellation is cooperative at codec-operation and bounded transport-wait boundaries; teardown joins accepted workers but does not promise a hard wall-clock shutdown deadline while a codec operation is in flight. Pause is a per-voice state bit plus preserved sample cursor: `fill` skips paused voices without advancing their cursor, and resume continues from the saved cursor. The native host runner calls `Audio::fill` between frames with sample counts derived from elapsed frame time to advance a bounded PCM ring without tying playback speed to redraw frequency; the OS audio callback drains that ring and records callback, drain, underrun, drop, non-zero sample, and stream-error diagnostics for smoke verification. Real-device audio smoke requires non-zero callback output with no dropped output samples or runtime stream errors. Startup failures for missing devices, permissions, unsupported formats, stream build, or stream start are actionable errors and do not fall back to silent playback.
+- **Libretro software mixer** — `engine-audio` shares PCM, resident OGG and streamed MP3/OGG behavior with native; frontend output is stereo signed 16-bit PCM.
 - **`WebAudioBackend`** — bridge to browser audio. Accepts resident `SoundPayload::Pcm` (uploaded to an `AudioBuffer` synchronously), resident `SoundPayload::Encoded` (decoded via `AudioContext.decodeAudioData` — asynchronous; the resulting `AudioBuffer` is stored backend-internally), and streamed compressed music payloads (played through browser media elements, with Blob URLs for buffer-backed sources). Resident pause/resume recreates one-shot `AudioBufferSourceNode`s from preserved logical offsets; streamed pause/resume uses `HTMLMediaElement.pause()` / `play()` and resolves asynchronous resume promises through backend playback events. Browser audio starts locked on many browsers; the wasm backend suppresses playback requested before unlock, logs an actionable console diagnostic, and does not queue those old requests for a later burst. Authors should trigger the sound action again after the page/canvas receives a user gesture and WebAudio unlock succeeds. `Audio::fill` is a no-op — the browser owns output. Default for wasm.
 
 `WebAudioBackend` uses backend-internal caps for pending `decodeAudioData` jobs, pending encoded bytes, accepted decoded resident bytes, pending media installs, streamed sounds, Blob-backed stream size, and per-frame install completions. `decodeAudioData` cannot be aborted: cancellation is immediate logically, but a started decode retains its job and encoded-byte charge until the promise settles. The task checks cancellation before starting browser decode; cancellation after start drops the resulting `AudioBuffer` in the task and records only a small bounded cancellation completion. Media-element and Blob resources that can be physically released are canceled immediately. These rules protect browser memory and frame time without claiming that an unabortable browser operation freed physical capacity early or adding game-facing configuration knobs.
@@ -715,6 +747,9 @@ pub struct AudioConfig {
 pub enum SoundPayload {
     /// Pre-decoded interleaved PCM. Accepted by every audible backend; installs synchronously.
     Pcm(DecodedPcm),
+    /// A game-fed stream (`Audio::create_pcm_stream`); the backend keeps a
+    /// buffer of this format that `AudioBackend::push_pcm` fills.
+    PcmStream(PcmStreamConfig),
     /// Encoded bytes; the active backend decodes on install.
     /// `mime` is a hint (e.g. "audio/wav", "audio/ogg") — backends may sniff bytes.
     /// Some future backends may decode synchronously; software mixers may reject Encoded
@@ -739,12 +774,12 @@ Built-in audio routing is predictable:
 | Asset | Installed form |
 |---|---|
 | WAV under the resident cap | Resident PCM `Sound` |
-| OGG on native desktop | Resident PCM `Sound` decoded by the native worker |
-| OGG on wasm | Resident encoded `Sound` decoded by browser `decodeAudioData` |
+| OGG on native desktop | Resident PCM `Sound` decoded by the native worker; longer than the resident cap (by its last page's granule position), a streamed `Sound` through a bounded decoder worker |
+| OGG on wasm | Resident encoded `Sound` decoded by browser `decodeAudioData`; long OGG streams through browser media playback |
 | Path-backed MP3 on wasm | Streamed `Sound` through browser media playback |
 | Short MP3 under the resident cap on native desktop | Resident PCM `Sound` decoded by `puremp3` |
 | Long MP3 on native desktop | Streamed `Sound` through a bounded decoder worker |
-| OGG/MP3 on libretro | Shared software backend: resident OGG, streamed MP3 |
+| OGG/MP3 on libretro | Shared software backend: short OGG/MP3 resident, long OGG/MP3 streamed |
 | Long uncompressed WAV over the resident cap | Failed load; use short WAV for SFX or compressed MP3/OGG for music |
 
 **No `SoundPayload::Backend` variant.** Backend-native handles (e.g. a Web Audio `AudioBuffer` ref) live entirely inside the backend's private state, indexed by `BackendSoundId`. They are never embedded in `SoundPayload`, never carried across `LoadedAsset`, and never appear in framework-owned asset cells. This keeps the load pipeline pure Rust end-to-end.
@@ -753,10 +788,16 @@ Built-in audio routing is predictable:
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoopRegion { /* private fields */ }
 impl LoopRegion {
-    pub fn seconds(range: std::ops::Range<f32>) -> anyhow::Result<Self>;
-    pub fn start_seconds(self) -> f32;
-    pub fn end_seconds(self) -> f32;
-    pub fn duration_seconds(self) -> f32;
+    // `start..end`, `start..` (loops through the end of the sound), or `..end`.
+    pub fn seconds(range: impl std::ops::RangeBounds<f32>) -> anyhow::Result<Self>;
+    // Sample frames at the sound's own rate; `start..=last` also works.
+    pub fn frames(range: impl std::ops::RangeBounds<u64>) -> anyhow::Result<Self>;
+    pub fn start_frame(self, sample_rate: u32) -> u64;
+    pub fn end_frame(self, sample_rate: u32) -> Option<u64>;       // None = end of sound
+    pub fn start_seconds(self, sample_rate: u32) -> f64;
+    pub fn end_seconds(self, sample_rate: u32) -> Option<f64>;
+    // Resolves an open end and checks the range against the sound (backends use this).
+    pub fn frame_range(self, sample_rate: u32, total_frames: u64) -> anyhow::Result<std::ops::Range<u64>>;
 }
 
 pub struct PlayParams {
@@ -764,7 +805,7 @@ pub struct PlayParams {
     pub pan:     f32,                  // -1.0..=1.0
     pub pitch:   f32,                  // 1.0 = normal; affects speed
     pub looping: bool,
-    pub loop_region: Option<LoopRegion>, // resident intro->loop region
+    pub loop_region: Option<LoopRegion>, // intro->loop region, resident or streamed
     pub group:   Option<AudioGroupId>, // for batch stop
 }
 
@@ -824,7 +865,7 @@ Use `Audio::unload_sound(sound)` to explicitly remove a built-in sound resource.
 | `Loading` / `Installing` | Voice is queued. The voice starts once `is_ready()` flips. For sounds loaded through `Assets`, that means fetch + parse/decode + backend install have all finished. For direct `create_sound` async payloads, that means the backend install has completed. The handle is valid throughout. |
 | `Failed(err)`            | Voice is a no-op (silent, finishes immediately). Diagnostic available via `Audio::sound_error(sound)`. |
 
-The table above assumes the backend start gate is open. On wasm before WebAudio unlock, the backend suppresses `play()` before retaining a voice: the returned `PlaybackHandle` is accepted for API consistency, but it is effectively finished/no-op and will not start later. The console reports that pre-unlock sounds are suppressed and not queued. Trigger `play()` again after a user gesture unlocks WebAudio.
+The table above assumes the backend start gate is open. On wasm before WebAudio unlock ([ADR 0034](../adr/0034-loop-regions-in-frames-on-every-sound.md)), `play()` keeps a looping voice (`looping` or a loop region) `Queued` and starts it in the first `prepare` after the unlock, so title music needs no game code. A one-shot is suppressed: its handle reports `Stopped` and never starts, because a sound effect that plays late would be wrong. The console reports suppressed one-shots. `Audio::is_unlocked()` is false until the unlock, and always true on other hosts.
 
 `pause`, `resume`, `stop`, and `set_params` are accepted at any state. A `pause()` on a queued voice gates backend start until `resume(handle)?` clears the pause; if the sound is already ready, resume starts the queued voice through the normal backend path. A `stop()` on a queued voice cancels it before it ever produces audio.
 
@@ -901,22 +942,35 @@ Host runner (audio output)    → audio.fill(&mut [i16])          (software-mixe
 
 `Audio::fill` delegates to the active backend. Software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
 
-**Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. The first streamed slice promises whole-file loop, volume, pause, resume, stop, unload, and group behavior; pitch/pan on streamed sounds are documented as neutral until a later plan expands transport controls. Precise intro->loop regions require resident audio in this slice.
+**Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. Streamed sounds support whole-file loops, loop regions, volume, pan, pause, resume, stop, unload, and groups; pitch applies to streams on the software mixer but not to browser media.
 
-Intro->loop requires resident audio:
+**Game-fed PCM streams** ([ADR 0035](../adr/0035-audio-formats-streaming-and-pcm-streams.md)). For audio the game makes itself, create a stream and top it up each frame; it plays through the normal `play`/groups/pause API:
+
+```rust
+let stream = ctx.audio.create_pcm_stream(PcmStreamConfig::new(32_000, 2).buffer_seconds(0.1))?;
+ctx.audio.play(stream, PlayParams::default().group(music))?;
+// every frame:
+let free = ctx.audio.pcm_stream_free_frames(stream)?;
+let samples = self.tracker.render(free); // free * 2 interleaved i16 values
+ctx.audio.push_pcm(stream, &samples)?;
+```
+
+The software mixer drains a fixed ring per stream; the web backend schedules short `AudioBuffer`s about 0.15 s ahead of the audio clock each frame, so latency is the stream buffer plus that lookahead. The `pcm-stream` example plays a retunable tone.
+
+Intro->loop works on resident and streamed sounds ([ADR 0034](../adr/0034-loop-regions-in-frames-on-every-sound.md)):
 
 ```rust
 use engine::prelude::*;
 
 let theme: Sound = ctx.assets.load_audio("audio/stage-theme.ogg");
-let region = LoopRegion::seconds(4.2..38.6)?;
+let region = LoopRegion::seconds(4.2..38.6)?; // or LoopRegion::frames(185_220..1_702_260)?
 ctx.audio.play(
     theme,
     PlayParams::default().volume(0.7).loop_region(region),
 )?;
 ```
 
-On the current wasm runtime, path-backed MP3 streams through browser media and ignores loop regions, falling back to whole-file looping. Use a short resident WAV or OGG under the resident cap for precise intro->loop playback.
+Frame bounds count at the rate the sound was encoded at, on every host; the web host reads it from the file's headers because `decodeAudioData` resamples. The software mixer loops streamed music sample-exactly: its decoder worker ends each pass at the loop end and seeks to the loop start. Browser media elements loop only whole files, so the web host checks a streamed voice once per frame and seeks back to the loop start, accurate to about a frame. Use resident audio when a browser seam must be exact.
 
 ### Persistent Storage
 
@@ -977,12 +1031,12 @@ The host uses `libretro-core-rs` for C ABI exports; game code imports no fronten
 
 The reference host runner (plan 0036, implementation under review):
 - Constructs facades from one `engine_core::host::RuntimeBuilder`, registers loaders, and wraps the game in the internal adapter.
-- Uses a `.rge` marker's parent as asset root, or `system_directory/retro-game-engine` without content. Marker contents are ignored. The current transport uses std filesystem access; VFS-only frontends remain deferred.
+- Uses a `.rge` marker's parent as asset root, or `system_directory/retro-game-engine` without content. Marker contents are ignored. The current transport uses std filesystem access on two load threads joined on unload; VFS-only frontends remain deferred.
 - Pumps bounded load requests between frames, calls prepare/install stages, then drives one game frame per `retro_run` at the advertised 60 Hz cadence. A single synchronous decode can still delay a frame.
 - Maps RetroPad ports/buttons/sticks and available pointer input into portable snapshots. Raw keyboard callbacks and haptics remain deferred.
 - Uses `engine-glow` for desktop GL 2.1 compatibility and GLES2/GLES3 baseline execution, reasserts frontend-shared state, and queries the current framebuffer each frame (including valid default framebuffer zero). Desktop core GL and non-GL APIs remain unsupported.
 - Reports logical geometry, with a 2048-pixel maximum per axis subject to hardware capability validation. Final presentation scaling belongs to the frontend.
-- Uses `engine-audio` for resident PCM/OGG and streamed MP3. Mono/stereo configuration is converted to stereo frontend samples; fractional per-frame sample counts and silence preserve audio pacing.
+- Uses `engine-audio` for resident PCM/OGG and streamed MP3/OGG. Mono/stereo configuration is converted to stereo frontend samples; fractional per-frame sample counts and silence preserve audio pacing.
 - Preserves game and CPU renderer state on graphics reset, reconstructs game state on soft reset, and never deletes GL objects after context loss.
 - Keeps runtime in owner-thread TLS behind a Send proxy. Wrong-thread calls fail with diagnostics rather than moving engine objects. Std filesystem access and OS threads are required; std-less/threadless frontends remain future work.
 
@@ -1133,6 +1187,7 @@ pub struct RenderStats {
     pub draw_calls: u32,
     pub texture_uploads: u32,
     pub deferred_texture_uploads: u32,
+    pub resident_texture_bytes: u64,
     pub buffer_uploads: u32,
     pub uploaded_vertex_bytes: u32,
     pub path: RenderPath,
@@ -1156,8 +1211,9 @@ renderer.update_sprite(
         .scale(vec2(1.5, 1.0))
         .rotation(0.25)
         .origin(vec2(16.0, 16.0))
+        .local_transform(Transform2D::shear(vec2(0.25, 0.0))) // after origin, before scale
         .flip_h(true)
-        .blend(BlendMode::AddAlpha)
+        .blend(BlendMode::Add)
         .clip(ItemClip::local_xywh(0.0, 0.0, 120.0, 16.0)?)
         .color_mod(Color::rgba(1.0, 0.8, 0.8, 1.0))
         .color_transform(ColorTransform::flash(Color::rgb(0.3, 0.15, 0.0)))
@@ -1312,7 +1368,7 @@ Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply n
 
 This is the same model Godot's `RenderingServer` follows. It keeps the renderer fully generic.
 
-`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Native desktop derives the same `ProjectionFit` from the current window drawable size. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Hosts that pass a physical render `ProjectionFit` through the hidden host seam let TTF glyphs use the actual projected content scale internally; wasm and native desktop do this now, while libretro renders at logical resolution and delegates final scaling to the frontend. Logical text layout and game-facing font sizes remain unchanged. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
+`GameConfig::internal_resolution` sets the startup logical size and `GameConfig::projection` selects how hosts fit that logical scene into a physical output: `Projection::Letterbox` (default), `Projection::IntegerScale`, or `Projection::Stretch`. `IntegerScale` uses the largest whole-number scale when at least 1x fits and falls back to fractional letterbox fit below 1x so the full logical scene stays visible. Game code can read the current logical viewport with `Renderer::viewport()` and can change the singleton logical viewport with `Renderer::set_logical_viewport(ViewportConfig)`. The setter validates non-zero logical size and the host-declared maximum from `Renderer::max_logical_viewport_size()`, returns an exported `InvalidLogicalViewport` error through `anyhow::Error`, and leaves the previous viewport unchanged on failure. To request a different output size, emit `HostEffect::RequestOutputSize`; the host runner resizes presentation/window state around the existing renderer graph and never changes the logical viewport. On wasm, the host may allocate a higher-resolution physical drawing buffer internally for crispness, then the renderer projects the current logical viewport into that buffer. Native desktop derives the same `ProjectionFit` from the current window drawable size. Host pixel scale is private policy: games should not multiply renderer sizes, pointer coordinates, or font sizes for it. Hosts that pass a physical render `ProjectionFit` through the hidden host seam let TTF glyphs use the actual projected content scale internally; wasm and native desktop do this now, while libretro renders at logical resolution and delegates final scaling to the frontend. `RenderResolution::Logical` (`GameConfig::render_resolution` or `Renderer::set_render_resolution`, [ADR 0040](../adr/0040-logical-render-resolution.md)) makes native and wasm do the same: they render the frame into a logical-size RGBA8 framebuffer object (TTF at logical size) and draw it over the projection fit's content rect with nearest filtering, so every host shows the same pixels; pair it with `Projection::IntegerScale` for even pixel sizes. Logical text layout and game-facing font sizes remain unchanged. Retained `LayerId` / `ItemId` values, asset sidecars, and CPU mirrors stay valid across logical viewport changes; if a platform must recreate GPU objects, it follows the graphics-reset path before the next `frame(ctx)`.
 
 ```rust
 // Host-side construction (the host runner does this; game code never sees it):
@@ -1356,19 +1412,17 @@ BlendMode::None
 BlendMode::Alpha          // standard alpha blend
 BlendMode::Add            // additive
 BlendMode::Subtract       // subtractive
-BlendMode::Add1           // additive with full alpha (legacy)
-BlendMode::AddAlpha       // additive with premultiplied RGB (correct AddAlpha)
 BlendMode::Multiply       // multiply
 
-// Custom source/destination weights in 0..=255 units
+// Custom source/destination weights in 0..=255 units (255 is 1.0)
 BlendMode::alpha_src_dst_u8(128, 128)
-BlendMode::add_src_dst_u8(200, 55)
+BlendMode::alpha_src_dst_u8(255, 128)
 ```
 
 Usage:
 
 ```rust
-renderer.update_sprite(item_id, SpriteMutation::new().blend(BlendMode::AddAlpha))?;
+renderer.update_sprite(item_id, SpriteMutation::new().blend(BlendMode::Add))?;
 renderer.update_mesh(item_id, MeshMutation::new().blend(BlendMode::Multiply))?;
 renderer.update_text(
     item_id,
@@ -1376,9 +1430,11 @@ renderer.update_text(
 )?;
 ```
 
-`ColorTransform` is a per-item color effect value for additive flashes, grayscale fades, inversion, and combinations. It is separate from `color_mod`: `color_mod` multiplies the sampled source, while `ColorTransform::flash(Color::rgb(...))` adds RGB, `ColorTransform::grayscale(amount)` desaturates sampled RGB by an amount in `0.0..=1.0`, and `ColorTransform::inverted()` inverts the final RGB. Chain `.add(Color)`, `.desaturate(amount)`, `.with_invert()`, and `.without_invert()` for combinations. The additive color is RGB-only; alpha in the `Color` argument is ignored. Use `.clear_color_transform()` to return an item to identity.
+`ColorTransform` is a per-item color effect value for additive flashes, grayscale fades, inversion, and combinations. It is separate from `color_mod`: `color_mod` multiplies the sampled source, while `ColorTransform::flash(Color::rgb(...))` adds RGB, `ColorTransform::grayscale(amount)` desaturates sampled RGB by an amount in `0.0..=1.0`, and `ColorTransform::inverted()` inverts the sampled RGB. Chain `.add(Color)`, `.desaturate(amount)`, `.with_grayscale_weights(GrayscaleWeights)`, `.with_invert()`, and `.without_invert()` for combinations. The order is fixed (ADR 0032): desaturate toward the weighted gray, invert, multiply by `color_mod`, add, clamp. `color_mod` and the add are signed and unclamped; only the result clamps. The additive color is RGB-only; alpha in the `Color` argument is ignored. Use `.clear_color_transform()` to return an item to identity.
 
-`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, multiplying by `color_mod`, adding RGB from `ColorTransform`, optionally inverting RGB, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. Results clamp to `0.0..=1.0`: `None` writes `S`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)` and `Sa + D.a * (1 - Sa)`; `Add` and `AddAlpha` add `S.rgb * Sa` to `D.rgb`; `Subtract` computes `D.rgb - S.rgb * Sa`; `Add1` adds full `S.rgb`; `Multiply` computes `D.rgb * S.rgb`; `AlphaSrcDst` uses `S.rgb * Sa * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`; `AddSrcDst` uses `S.rgb * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`.
+Palette-style effects defined as `(color + add) * mul` (flashes, fades to black or white, inverted hits, dimming) map to `color_mod(mul)` and `ColorTransform::identity().add(add * mul)`, so they cost no texture uploads however often they change.
+
+`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, optionally inverting it, multiplying by `color_mod`, adding RGB from `ColorTransform`, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. The fixed shader writes premultiplied color, so every mode weights the source by `Sa` and fully transparent texels leave `D` unchanged ([ADR 0032](../adr/0032-premultiplied-blending-and-color-transforms.md)). Results clamp to `0.0..=1.0`: `None` writes `S.rgb * Sa` and `Sa`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)`; `Add` is `D.rgb + S.rgb * Sa`; `Subtract` is `D.rgb - S.rgb * Sa`; `Multiply` is `D.rgb * (S.rgb * Sa + 1 - Sa)`; `AlphaSrcDst` is `S.rgb * Sa * srcw + D.rgb * (1 - Sa * (1 - dstw))`, which is `S.rgb * srcw + D.rgb * dstw` on opaque texels. Every blended mode writes alpha `a' + D.a * (1 - a')`, where `a'` is `Sa`, or `Sa * (1 - dstw)` for `AlphaSrcDst`.
 
 ### 3.7 Clipping
 
@@ -1481,6 +1537,12 @@ let hud: Font = ctx.assets.load_ttf("hud.ttf");
 let data = TtfFontData::from_bytes(include_bytes!("hud.ttf"))?;
 let font: Font = ctx.renderer.create_ttf_font(data)?;
 ```
+
+`from_bytes` and `load_ttf` also read TrueType collections (`.ttc`), taking the first face; `TtfFontData::from_collection(bytes, face_index)` picks another.
+
+#### Measuring and stretching text
+
+`Renderer::measure_text(font, font_size_px, text)` returns the logical box a string covers before any item exists (the widest line by the line count times the line height; lines break at `\n`, with no wrapping), or `None` while the font loads. It does not allocate. `Renderer::text_size(item)` reads back a retained item's box after `max_width` wrapping and scale. `TextInit::scale(Vec2)` / `TextMutation::scale(Vec2)` stretch the laid-out text around its position, independently per axis (negative mirrors); wrapping and alignment apply first. Glyphs are stretched rather than re-rasterized, which is exact for bitmap fonts; for large crisp TrueType text, raise `font_size_px` instead.
 
 #### Bitmap fonts — low-level create (helper-owned parsing)
 
@@ -1895,7 +1957,7 @@ Custom host runners live outside this section — see *Appendix B*.
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
 - ✅ Singleton output logical viewport owned by `Renderer`; initialized at construction, mutable only through `Renderer::set_logical_viewport`, and not a runtime resource. Layers/z handle compositing.
 - ✅ Direct-call audio API: `audio.play(sound, params)?` / `audio.pause(handle)?` / `audio.resume(handle)?` / `audio.stop(handle)` / `audio.set_params`; same surface on every platform. **Play-on-loading semantics:** `play()` on a not-yet-installed live `Sound` queues a voice that starts the moment `Audio::prepare` installs the payload into the active backend unless the queued voice was paused. `play()` fails for stale copied handles such as an unloaded `Sound` or destroyed `AudioGroupId`.
-- ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + shared native/libretro `SoftwareAudioBackend` (Rust mixer, resident WAV/OGG and streamed MP3 routes; native-owned `cpal` output) and wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Libretro uses the shared software mixer and frontend push output. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for audible software-mixer backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
+- ✅ **Pluggable audio backend seam (host-runner-side).** `AudioBackend` trait + shared native/libretro `SoftwareAudioBackend` (Rust mixer, resident WAV/OGG and streamed MP3/OGG routes; native-owned `cpal` output) and wasm `WebAudioBackend` (accepts `Pcm` synchronously, `Encoded` asynchronously via `decodeAudioData`, and streamed browser-media payloads). Libretro uses the shared software mixer and frontend push output. Game code never imports a backend type. `Audio::create_sound(SoundPayload)` accepts `Pcm` (the required resident payload for audible software-mixer backends), `Encoded { bytes, mime }` (per-backend support; may install asynchronously and start in `Loading`), and internal streamed payloads produced by loaders. Backend-native handles never appear in framework types — they live inside the backend, indexed by `BackendSoundId`. The framework still has no `AudioFormat` enum; loadable audio formats come from default loaders plus `Game::loaders()`, while payload install support comes from the selected `AudioBackend`.
 - ✅ Seekable streaming via `StreamPayload` (`Box<dyn ReadSeek + Send + 'static>`) for the host → framework hop. Send/Sync bounds across the load pipeline are unconditional across all targets (Send for one-shot transfer types; Send+Sync for shared types — see §6 for the split). They enable native multi-threading; on wasm they're trivially satisfied because the pipeline only carries pure Rust data — JS-side state lives inside backend implementations, never inside framework-owned types. Web hosts may buffer the whole file initially; range-backed readers are a later optimization that does not change the contract.
 - ✅ Streamed compressed music shares the same `Sound` / `load_audio` API as resident SFX; payload kind depends on the loader's output and active backend.
 - ✅ `TaskRequest` (general async work) not in scope — only file loading via `LoadRequest` / `CompletedLoad` (host-runner-facing).
@@ -1990,7 +2052,10 @@ impl<G: Game> HostAdapter for GameAdapter<G> { /* forwards into G */ }
 pub struct FrameContext<'a> {
     pub frame:        u64,
     pub dt:           std::time::Duration,
+    pub time:         FrameTime,
+    pub focused:      bool,
     pub input:        &'a SampledInputs,
+    pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub render_stats: RenderStats,
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
@@ -2006,8 +2071,18 @@ impl SampledInputs {
     pub fn pointer(&self) -> &PointerInputSnapshot;
     pub fn text(&self) -> &TextInputSnapshot;
     pub fn action(&self, name: &str) -> ButtonState;
+    pub fn keyboard(&self) -> &KeyboardSnapshot;       // every key, bound or not
+    pub fn controllers(&self) -> &ControllerSet;       // every pad slot, raw
+    pub fn control_events(&self) -> &[ControlEvent];   // player/system buttons, ordered
+    pub fn control_events_overflowed(&self) -> bool;
+    pub fn device_events(&self) -> &[DeviceEvent];     // keys and pads, ordered
+    pub fn device_events_overflowed(&self) -> bool;
+    pub fn sample_time(&self) -> std::time::Duration; // clock of event times
+    pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
 
+/// Down now, plus any press or release since the previous frame: a tap
+/// shorter than a frame reads pressed + released while not down.
 pub struct ButtonState { /* down + pressed/released edges */ }
 impl ButtonState {
     pub fn is_down(self) -> bool;
@@ -2089,7 +2164,18 @@ impl InputConfig {
 }
 impl Default for InputConfig { /* one player, no implicit keyboard/actions */ }
 
-pub enum KeyboardKey { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyA /* ... */, Digit0 /* ... */, Enter, Escape, Space, ShiftLeft, ShiftRight }
+// The W3C `KeyboardEvent.code` physical set (107 keys): letters, digits,
+// punctuation, Tab/CapsLock/Backspace, Shift/Control/Alt/Meta left and right,
+// editing and navigation keys, arrows, numpad, F1..F12, PrintScreen,
+// ScrollLock, Pause. Indices are stable; new keys are appended.
+pub enum KeyboardKey { ArrowUp, /* ... */ KeyA, /* ... */ Digit0, /* ... */ Enter, Escape, Space, ShiftLeft, ShiftRight, Backquote, /* ... */ Pause }
+impl KeyboardKey {
+    pub const ALL: &'static [Self];
+    pub const COUNT: usize;
+    pub const fn index(self) -> usize;
+    pub const fn code(self) -> &'static str;          // W3C name, e.g. "KeyA"
+    pub fn from_code(code: &str) -> Option<Self>;
+}
 pub struct KeyboardBinding { pub key: KeyboardKey, pub control: PortableControl }
 impl KeyboardBinding {
     pub const fn new(key: KeyboardKey, control: PortableControl) -> Self;
@@ -2112,6 +2198,9 @@ pub enum HostEffect {
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
+    SetFullscreen(bool),
+    SetCursorVisible(bool),
+    ImportUserContent(UserContentImport), // Files or Folder; browsers only
 }
 ```
 
@@ -2264,6 +2353,16 @@ impl Assets {
     pub fn load_image(&mut self, path: &str)                  -> Image;       // ImageData decoder, renderer-owned installed handle
     pub fn load_ttf(&mut self,   path: &str)                   -> Font;        // loads font outlines; size is per-text-item
     pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // wraps load::<BinaryAssetData> in the BinaryAsset newtype
+    pub fn load_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset; // part of a file; deduplicated by (path, range)
+
+    // Sources and metadata (ADR 0039). Paths are `[source "://"] path`: no
+    // prefix is the game's content, `user://` the player's, other prefixes
+    // name mounted game sources.
+    pub fn mount(&mut self, name: &str, source: impl AssetSource) -> anyhow::Result<()>;
+    pub fn unmount(&mut self, name: &str) -> bool;
+    pub fn probe(&mut self, path: &str) -> Handle<AssetProbe>;      // fresh query: entry or None
+    pub fn list(&mut self, directory: &str) -> Handle<AssetListing>; // fresh query: sorted entries
+    pub fn path_case(&self) -> AssetPathCase;                        // GameConfig::asset_path_case
 
     /// Generic dispatch. Looks up the loader registered for the path's
     /// extension and asset value type `T`. Returns a `Loading` handle
@@ -2497,10 +2596,16 @@ pub struct AudioConfig {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LoopRegion { /* private fields */ }
 impl LoopRegion {
-    pub fn seconds(range: std::ops::Range<f32>) -> anyhow::Result<Self>;
-    pub fn start_seconds(self) -> f32;
-    pub fn end_seconds(self) -> f32;
-    pub fn duration_seconds(self) -> f32;
+    // `start..end`, `start..` (loops through the end of the sound), or `..end`.
+    pub fn seconds(range: impl std::ops::RangeBounds<f32>) -> anyhow::Result<Self>;
+    // Sample frames at the sound's own rate; `start..=last` also works.
+    pub fn frames(range: impl std::ops::RangeBounds<u64>) -> anyhow::Result<Self>;
+    pub fn start_frame(self, sample_rate: u32) -> u64;
+    pub fn end_frame(self, sample_rate: u32) -> Option<u64>;       // None = end of sound
+    pub fn start_seconds(self, sample_rate: u32) -> f64;
+    pub fn end_seconds(self, sample_rate: u32) -> Option<f64>;
+    // Resolves an open end and checks the range against the sound (backends use this).
+    pub fn frame_range(self, sample_rate: u32, total_frames: u64) -> anyhow::Result<std::ops::Range<u64>>;
 }
 
 pub struct PlayParams {
@@ -2534,6 +2639,9 @@ pub enum SoundPayload {
     /// loaded PCM sounds become `Ready` on the `Audio::prepare` tick that
     /// installs the routed payload.
     Pcm(DecodedPcm),
+    /// Game-fed PCM stream ([ADR 0035](../adr/0035-audio-formats-streaming-and-pcm-streams.md)).
+    /// Installs `Ready` at once on every audible backend.
+    PcmStream(PcmStreamConfig),
     /// Encoded bytes; the active backend decodes on install. May install
     /// synchronously, through native worker completion, or asynchronously
     /// (e.g. `WebAudioBackend` via `decodeAudioData`). Backends that don't
@@ -2588,8 +2696,22 @@ impl Audio {
     pub fn sound_error(&self, sound: Sound) -> anyhow::Result<Option<String>>;
     pub fn unload_sound(&mut self, sound: Sound) -> anyhow::Result<()>; // idempotent
 
+    /// A sound the game feeds with its own samples (synthesizers, tracker or
+    /// MIDI players, custom codecs). Ready at once; plays one voice at a time,
+    /// takes no loop region, never ends on its own, and is silent while empty.
+    pub fn create_pcm_stream(&mut self, config: PcmStreamConfig) -> anyhow::Result<Sound>;
+    /// Appends interleaved frames; returns the frames accepted (as many as fit).
+    pub fn push_pcm(&mut self, stream: Sound, samples: &[i16]) -> anyhow::Result<usize>;
+    pub fn pcm_stream_free_frames(&self, stream: Sound) -> anyhow::Result<usize>;
+
     pub fn create_group(&mut self) -> anyhow::Result<AudioGroupId>;
     pub fn destroy_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>; // idempotent; stops members
+    /// Multiplies every member's volume, now and for later plays (default 1).
+    pub fn set_group_volume(&mut self, group: AudioGroupId, volume: f32) -> anyhow::Result<()>;
+    pub fn group_volume(&self, group: AudioGroupId) -> anyhow::Result<f32>;
+
+    /// False until a browser's first user gesture; true on every other host.
+    pub fn is_unlocked(&self) -> bool;
 
     /// Start playback. Does not fail solely because of the sound's load state —
     /// see "Play-on-loading semantics" in §1. A ready sound can return an
@@ -2613,6 +2735,9 @@ impl Audio {
 
     /// Stop every active voice in the group.
     pub fn stop_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>;
+
+    /// Stop every playback: queued, playing, or paused.
+    pub fn stop_all(&mut self);
 
     /// Update playback parameters mid-flight. No-op for a finished or unknown voice.
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> anyhow::Result<()>;
@@ -2714,6 +2839,10 @@ pub trait AudioBackend: 'static {
     /// Browser audio unlock can return `Suppress` before a user gesture.
     fn playback_start_gate(&self) -> BackendStartGate;
 
+    /// Plain unlock query behind `Audio::is_unlocked` (default true). `Audio`
+    /// retries queued looping voices once it turns true.
+    fn is_unlocked(&self) -> bool { true }
+
     /// Begin installing a sound payload into the backend. Returns whether
     /// the provided framework id is immediately usable (`Ready`) or reserved
     /// for an asynchronous install (`Pending`). Pending sounds are not usable yet —
@@ -2750,6 +2879,12 @@ pub trait AudioBackend: 'static {
     /// backend object was installed or an eventual successful backend ID is
     /// reported despite cancellation.
     fn drop_sound(&mut self, sound: BackendSoundId) {}
+
+    /// Appends whole interleaved frames to a `PcmStream` sound's buffer and
+    /// returns the frames accepted (at most its free space). The default
+    /// rejects PCM streams.
+    fn push_pcm(&mut self, sound: BackendSoundId, samples: &[i16]) -> anyhow::Result<usize>;
+    fn pcm_stream_free_frames(&self, sound: BackendSoundId) -> usize; // default 0
 
     /// `Deferred` is temporary: core returns it as a direct `Audio::play`
     /// error for a ready sound, but keeps a previously accepted loading voice
@@ -2806,62 +2941,95 @@ A third party can implement `AudioBackend` for a target the framework hasn't see
 ### Inputs
 
 ```rust
-/// Implemented by the host runner; called once per frame to produce
-/// the `SampledInputs` value surfaced to the game as `ctx.input`.
-pub trait InputSource {
-    fn sample_into(&mut self, out: &mut SampledInputs);
+// Host side (engine_core::host::input): one collector per host runner.
+impl HostInput {
+    pub fn new(config: &ValidatedInputConfig) -> Self;
+    pub fn key(&mut self, key: KeyboardKey, down: bool, time: Duration);
+    pub fn connect_controller(&mut self, slot: ControllerSlot, name: &str, time: Duration);
+    pub fn disconnect_controller(&mut self, slot: ControllerSlot, time: Duration);
+    pub fn controller(&mut self, slot: ControllerSlot, frame: HostControllerFrame, time: Duration);
+    pub fn system_button(&mut self, button: SystemButton, down: bool, time: Duration);
+    pub fn release_all(&mut self, time: Duration);        // focus loss, hidden page
+    pub fn is_key_bound(&self, key: KeyboardKey) -> bool;  // browser preventDefault policy
+    pub fn set_capabilities(&mut self, capabilities: InputCapabilities);
+    pub fn sample_into(&mut self, time: Duration, pointer: PointerInputSnapshot,
+                       bindings: &InputBindings, out: &mut SampledInputs);
 }
 ```
 
-Host runners sample platform devices into portable controls first. Browser keys,
-browser standard gamepads, native keyboard scancodes, and
-libretro controller state do not reach game code directly. Games declare static
-keyboard defaults with `KeyboardBinding` and may optionally declare named actions
-with `ActionBinding`. The shared framework resolver applies
-`GameConfig.input.action_bindings` so named actions have identical aggregate edge
-semantics on every host: an action is down when any bound portable control is
-down, `pressed()` fires only when that aggregate changes from up to down, and
-`released()` fires only when it changes from down to up. Direct reads such as
-`ctx.input.players().p1().a().pressed()` are first-class and do not require an
-action name.
+Host runners translate platform devices into raw transitions and hand them to
+the shared `HostInput` collector ([ADR 0036](../adr/0036-input-events-raw-devices-and-runtime-bindings.md)):
+physical keys with a timestamp, controller frames per slot in the W3C standard
+layout (`HostControllerFrame`: 16 `ControllerButton`s and two sticks with Y
+growing downward), connections, and host-only system keys such as Android's
+Back. Once per frame the collector replays the transitions since the previous
+sample in time order and writes `SampledInputs`: player and system buttons
+through the game's `InputBindings`, raw keyboard and controller snapshots, and
+the ordered event list. Mapping lives in the collector, so every host applies
+bindings, controller assignment, edge rules, and focus-loss suppression the
+same way.
 
-The current binding surface is intentionally portable and fighter-friendly:
+Games read three layers:
 
-- `SystemButton::{Back, Menu}` for global host/menu semantics. Start is a
-  player-owned control, not a global system button.
-- A configured `1..=MAX_PLAYERS` player set addressed by `PlayerId` (`P1` for
-  ordinary player-one examples, `PlayerId::from_index(i)` in loops). Each
-  player exposes `PlayerButton::{Up, Down, Left, Right, A, B, C, X, Y, Z,
-  Start, Select}`. The `A/B/C/X/Y/Z` labels are portable arcade/fighter action
-  labels, not physical gamepad-face labels.
-- A primary pointer button with inside-only internal-resolution coordinates.
+- **Portable controls.** `ctx.input.players()` and `ctx.input.system()` with
+  `PlayerButton::{Up, Down, Left, Right, A, B, C, X, Y, Z, Start, Select}` and
+  `SystemButton::{Back, Menu}`. `A/B/C/X/Y/Z` are portable arcade/fighter
+  labels, not gamepad face labels. Named actions (`ActionBinding`) aggregate
+  controls; an action is down while any of its controls is.
+- **Raw devices.** `ctx.input.keyboard()` reports every `KeyboardKey`, bound
+  or not; `ctx.input.controllers()` reports every `ControllerSlot` (up to
+  `MAX_CONTROLLERS`) with connection, name, buttons, and stick axes. Use them
+  for "press a key or button" capture, debug keys, or game-owned mappings.
+- **Ordered events, one list per level.** `ctx.input.control_events()` lists
+  `Player`/`System` transitions (after bindings) for gameplay;
+  `ctx.input.device_events()` lists key, pad button, and connection
+  transitions (before bindings) for controls screens. Both share a run-wide
+  `sequence` (a device event is numbered just before the control events it
+  caused) and a host `time` on the clock of `ctx.input.sample_time()`. Taps
+  shorter than a frame appear as press and release. At most
+  `MAX_INPUT_EVENTS` per list per frame; past it that list is cut and its
+  `*_overflowed()` flag is true while snapshots stay right.
 
-`InputConfig::default()` declares one player and no implicit gameplay keys.
-Games add keyboard defaults with `.with_keyboard(&[KeyboardBinding::player(...)])`
-and add optional named actions with `.with_actions(&[ActionBinding::player(...)])`.
-The wasm reference runtime honors configured `KeyboardKey` bindings through
-browser `KeyboardEvent.code`, calls `preventDefault()` only for configured keys
-while the canvas owns focus, and leaves unconfigured represented keys inert. It
-also polls W3C `mapping == "standard"` browser gamepads once per frame. The
-native desktop runtime polls `gilrs` gamepads. Both hosts translate physical
-controls through the same shared controller mapper: South -> `A`, East -> `B`,
-West -> `X`, North -> `Y`, L1 -> `C`, R1 -> `Z`, Select/Start -> player
-`Select`/`Start`, dpad and left stick -> directions with a fixed `0.35`
-deadzone. Browser slot/index `N` maps directly to `PlayerId::from_index(N)`;
-native desktop assigns gilrs gamepad ids to stable first-seen player slots
-without compaction. These are automatic host mappings; game examples should
-still teach `InputConfig`, optional `ActionBinding`, and `ctx.input.players()`
-rather than host-controller internals. Libretro maps stable RetroPad ports
-through that shared controller frame.
+`ButtonState::pressed`/`released` report any press or release since the
+previous frame, so a sub-frame tap reads as pressed and released while not
+down, on keys, pad buttons, player buttons, and actions alike.
 
-Browser lifecycle is release-only from game code's perspective. Canvas blur,
-window blur, hidden tabs, and `pagehide` clear held keyboard, pointer, and
-gamepad state so controls do not stick; the next sampled input reports one
-release edge and then settles to idle. Hidden/pagehide also resets the next
-delivered `FrameContext::dt` to `Duration::ZERO` so a hidden-tab delay is not
-delivered as one large simulation step. RAF scheduling, loading, and WebAudio
-remain browser/host-owned; the engine does not add a focus callback, pause
-callback, or wasm-only state for games to branch on.
+`InputConfig` declares the player count, the starting keyboard bindings, and
+named actions. `ctx.input_bindings` (`InputBindings`) holds the bindings in
+use: `set_keyboard`/`reset_keyboard` replace them (validated with the same
+limits), and `set_controller_player` makes a slot drive another player or
+none (slot N drives player N by default). Changes apply from the next frame;
+keys and pads held across a change drive nothing until released. Saving
+bindings is game data: store `KeyboardKey::code` names through `ctx.storage`.
+
+The default controller mapping is South -> `A`, East -> `B`, West -> `X`,
+North -> `Y`, left shoulder -> `C`, right shoulder -> `Z`, Select/Start ->
+player `Select`/`Start`, d-pad and left stick -> directions with a fixed
+`0.35` deadzone. Triggers, stick clicks, and the right stick are raw-only.
+
+Per host:
+
+- **Native desktop:** winit physical keys and gilrs pads. gilrs events are
+  drained in order with their timestamps; a new pad takes the first free slot
+  and a disconnect frees it.
+- **Android:** winit keys; every pad folds into slot 0 (no sticks); Back and
+  Menu keys are system buttons.
+- **iOS:** hardware keyboards and touch; no controllers yet.
+- **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; W3C
+  `mapping == "standard"` gamepads polled once per frame, slot N =
+  `getGamepads()[N]`, stamped with `Gamepad.timestamp`. While the canvas has
+  focus the page keeps bound keys from the browser always, and other keys too
+  unless Ctrl, Alt, or Meta is held, or the key is Tab or F1-F12.
+- **Libretro:** one RetroPad per player port, polled per `retro_run` and
+  stamped with frame time; no keyboard. L3 and R3 on any port are also
+  `SystemButton::Back` and `Menu` (named in the input descriptors).
+  `ctx.input.capabilities()` reports no keyboard and that the frontend
+  remaps controls, so games can hide their own controls screen.
+
+Focus loss, hidden tabs, and Android pause call `release_all`: every held key
+and button reports one release, and pad buttons or sticks held through it stay
+ignored until let go. Hidden/pagehide also resets the next `dt` to zero. The
+engine does not pause the game.
 
 ```rust
 const KEYS: &[KeyboardBinding] = &[
@@ -2881,29 +3049,19 @@ fn frame(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     if ctx.input.players().p1().a().pressed() {
         // jump, confirm, attack, etc.
     }
+    // Controls screen: bind the next key pressed to P1's A.
+    if let Some(key) = ctx.input.keyboard().pressed_keys().next() {
+        ctx.input_bindings.set_keyboard(&[
+            KeyboardBinding::player(key, PlayerId::P1, PlayerButton::A),
+        ])?;
+    }
     Ok(())
 }
 ```
 
-Migration guide for the breaking prototype input replacement:
-
-| Old API | New API |
-|---|---|
-| `player0()` | `p1()` |
-| `player(index)` / bare player indexes | `player(PlayerId::from_index(index))`; examples use `PlayerId::P1` |
-| `InputBinding` | `ActionBinding` |
-| `InputConfig::new(bindings)` | `InputConfig::default().with_actions(bindings)` |
-| fixed wasm gameplay keys | explicit `KeyboardBinding` declarations |
-| `SystemButton::Start` | `PlayerButton::Start` |
-| `PlayerButton::{ActionSouth, ActionEast, ActionWest, ActionNorth}` | choose the appropriate `PlayerButton::{A, B, C, X, Y, Z}` label; no aliases are provided |
-
-Raw keyboard keys, DOM event data, runtime rebinding UI, persisted binding files,
-game-declarable gamepad bindings, text input,
-libretro keyboard callbacks, haptics, and multi-touch gestures are layered on
-later APIs rather than this slice. Future controller host runners should
-translate platform devices into the shared host controller frame before writing
-`SampledInputs`, so games keep the same portable player-button and action
-semantics across hosts.
+Not covered yet: text input, multi-touch, haptics, analog trigger values,
+non-standard browser pads, per-device Android pads, and libretro keyboard
+callbacks (see the backlog).
 
 ### Renderer (selected — full surface to be expanded)
 
@@ -2958,6 +3116,11 @@ impl Renderer {
     pub fn viewport(&self) -> ViewportConfig;
     pub fn max_logical_viewport_size(&self) -> UVec2;
     pub fn set_logical_viewport(&mut self, viewport: ViewportConfig) -> anyhow::Result<()>;
+    pub fn render_resolution(&self) -> RenderResolution;          // Output (default) or Logical (ADR 0040)
+    pub fn set_render_resolution(&mut self, resolution: RenderResolution);
+    pub fn max_texture_size(&self) -> u32;
+    pub fn prewarm(&mut self, source: &SpriteSource);              // upload ahead of first use (ADR 0033)
+    pub fn has_pending_work(&self) -> bool;                        // loading, deferred, or unrendered prewarm work
 
     // --- Images: synchronous in-memory constructors ---
     //
@@ -3025,6 +3188,9 @@ impl Renderer {
 
     pub fn create_text(&mut self, init: TextInit) -> anyhow::Result<ItemId>;
     pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> anyhow::Result<()>;
+    // Box a string covers (widest line x line count * line height), None while the font loads.
+    pub fn measure_text(&self, font: Font, font_size_px: u32, text: &str) -> anyhow::Result<Option<Vec2>>;
+    pub fn text_size(&self, item: ItemId) -> anyhow::Result<Option<Vec2>>; // after wrapping and scale
 
     pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // idempotent; works for any item kind
 
@@ -3154,7 +3320,7 @@ primitives.clear();
 draw_result?;
 ```
 
-That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform add, invert, desaturate). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
+That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform desaturate, invert, add). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
 
 For libretro, `GlFrameTarget` physical size means the core drawable/current hardware framebuffer size for the current `retro_run`, not the frontend presentation window; hosts should not bake frontend letterbox bars into the submitted core output.
 
@@ -3168,15 +3334,11 @@ pub enum BlendMode {
     Alpha,
     Add,
     Subtract,
-    Add1,
-    AddAlpha,
     Multiply,
     AlphaSrcDst { src: u8, dst: u8 },
-    AddSrcDst { src: u8, dst: u8 },
 }
 impl BlendMode {
     pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self;
-    pub const fn add_src_dst_u8(src: u8, dst: u8) -> Self;
 }
 
 pub struct ColorTransform;
@@ -3187,6 +3349,7 @@ impl ColorTransform {
     pub const fn inverted() -> Self;
     pub const fn add(self, add: Color) -> Self;
     pub fn desaturate(self, amount: f32) -> Self;
+    pub const fn with_grayscale_weights(self, weights: GrayscaleWeights) -> Self;
     pub const fn with_invert(self) -> Self;
     pub const fn without_invert(self) -> Self;
 }
@@ -3348,8 +3511,8 @@ Maps directly onto the generic blend primitives:
 | M.U.G.E.N        | Framework                                    |
 |------------------|----------------------------------------------|
 | `(none)`         | `BlendMode::None`                            |
-| `A`              | `BlendMode::Alpha`                           |
-| `A1`             | `BlendMode::Add1`                            |
+| `A`              | `BlendMode::Add`                             |
+| `A1`             | `BlendMode::alpha_src_dst_u8(255, 128)`      |
 | `AS<src>D<dst>`  | `BlendMode::alpha_src_dst_u8(src, dst)`      |
 | `S`              | `BlendMode::Subtract`                        |
 
@@ -3635,8 +3798,9 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let LoadChannels { requests, completions } = assets.load_channels()
         .ok_or_else(|| anyhow::anyhow!("load channels already taken"))?;
     let deps = assets.dependency_requester();
-    let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
+    let mut host_input = engine_core::host::input::HostInput::new(&input_config);
     let mut input = SampledInputs::empty_for_host_config(&input_config);
+    let mut input_bindings = InputBindings::for_host_config(&input_config);
     let mut input_resolver = InputResolver::new(&input_config);
     // Saved data loads before the game is constructed (ADR 0021).
     let backend = G::storage().unwrap_or_else(platform_default_storage);
@@ -3649,8 +3813,9 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let mut workers = engine_core::host::thread_workers::<G>()?;
     let mut host_effects = Vec::new();
     let mut adapter = GameAdapter::<G>::new(&mut FrameContext {
-        frame: 0, dt: std::time::Duration::ZERO, input: &input,
-        render_stats: RenderStats::default(), assets: &mut assets,
+        frame: 0, dt: std::time::Duration::ZERO, time: platform_frame_time(),
+        focused: true, input: &input,
+        input_bindings: &mut input_bindings, render_stats: RenderStats::default(), assets: &mut assets,
         renderer: &mut renderer, audio: &mut audio, storage: &mut storage,
         workers: &mut workers, host_effects: &mut host_effects,
     })?;
@@ -3663,8 +3828,13 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         loop {
             // Constructor effects are unsupported; use GameConfig for startup.
             host_effects.clear();
-            platform_sample_input(&mut raw_input);
-            input_resolver.resolve_into(&raw_input, &mut input);
+            // Platform callbacks fed host_input.key(..)/controller(..) since
+            // the previous frame.
+            host_input.sample_into(
+                platform_now(), platform_pointer(), &input_bindings, &mut input,
+            );
+            input_resolver.resolve(&mut input);
+            // Capped at engine_core::host::MAX_FRAME_DT; zero after a hidden gap.
             let dt = platform_frame_delta();
 
             // A synchronous host advances queued I/O here; a worker/async host
@@ -3684,7 +3854,9 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
                     &mut renderer, platform_renderer_caps()?,
                 )?;
                 adapter.on_graphics_reset(&mut FrameContext {
-                    frame, dt, input: &input, render_stats, assets: &mut assets,
+                    frame, dt, time: platform_frame_time(), focused: platform_focused(),
+                input: &input, input_bindings: &mut input_bindings,
+                    render_stats, assets: &mut assets,
                     renderer: &mut renderer, audio: &mut audio,
                     storage: &mut storage, workers: &mut workers,
                     host_effects: &mut host_effects,
@@ -3693,7 +3865,9 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
             // Replies arrive between frames, never during one.
             workers.pump();
             adapter.frame(&mut FrameContext {
-                frame, dt, input: &input, render_stats, assets: &mut assets,
+                frame, dt, time: platform_frame_time(), focused: platform_focused(),
+                input: &input, input_bindings: &mut input_bindings,
+                render_stats, assets: &mut assets,
                 renderer: &mut renderer, audio: &mut audio,
                 storage: &mut storage, workers: &mut workers,
                 host_effects: &mut host_effects,

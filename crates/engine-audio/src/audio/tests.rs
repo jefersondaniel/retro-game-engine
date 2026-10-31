@@ -4,12 +4,13 @@ use super::*;
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 
-use engine_core::host::{GameAdapter, HostAdapter};
+use engine_core::host::{
+    controller::HostControllerFrame, input::HostInput, GameAdapter, HostAdapter,
+};
 use engine_core::{
-    decode_load_request, decode_sound_data, Assets, Audio, AudioBackend, ButtonState, DecodedPcm,
-    FrameContext, Game, HostEffect, InputResolver, PlayerButton, PlayerId, PlayerInputSet,
-    RenderStats, RendererConfig, SampledInputs, SoundPayload, SystemInputSnapshot,
-    TextInputSnapshot, ViewportConfig,
+    decode_load_request, decode_sound_data, Assets, Audio, AudioBackend, ControllerButton,
+    ControllerSlot, DecodedPcm, FrameContext, Game, HostEffect, InputBindings, InputResolver,
+    PlaybackStatus, RenderStats, RendererConfig, SampledInputs, SoundPayload, ViewportConfig,
 };
 
 #[test]
@@ -60,6 +61,51 @@ fn resident_pause_resume_preserves_cursor_and_reports_finished() {
 }
 
 #[test]
+fn playback_status_follows_a_voice_from_play_to_its_end() {
+    let config = AudioConfig {
+        sample_rate: 4,
+        channels: 1,
+    };
+    let mut runtime = engine_core::host::RuntimeBuilder::new().expect("test runtime");
+    let backend = SoftwareAudioBackend::new(config).expect("test backend");
+    let mut audio = runtime
+        .take_audio_with_backend(config, Box::new(backend))
+        .expect("software test audio");
+    let sound = audio
+        .create_sound(SoundPayload::Pcm(
+            DecodedPcm::new(4, 1, vec![10, 20, 30, 40]).unwrap(),
+        ))
+        .expect("PCM installs");
+    let voice = audio.play(sound, PlayParams::default()).expect("plays");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Playing);
+
+    let mut buffer = [0; 2];
+    audio.fill(&mut buffer);
+    audio.prepare().expect("prepare");
+    audio.pause(voice).expect("pause");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Paused);
+    audio.resume(voice).expect("resume");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Playing);
+
+    // Play out the rest, then one more sample so the mixer sees the end.
+    audio.fill(&mut buffer);
+    audio.fill(&mut [0; 1]);
+    audio.prepare().expect("prepare");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Stopped);
+    assert!(!audio.playback_status(voice).is_alive());
+
+    let stopped = audio.play(sound, PlayParams::default()).expect("plays");
+    audio.stop(stopped);
+    assert_eq!(audio.playback_status(stopped), PlaybackStatus::Stopped);
+    let looping = audio
+        .play(sound, PlayParams::default().looped())
+        .expect("plays");
+    audio.fill(&mut [0; 9]);
+    audio.prepare().expect("prepare");
+    assert_eq!(audio.playback_status(looping), PlaybackStatus::Playing);
+}
+
+#[test]
 fn streamed_mp3_payload_installs_without_resident_pcm_and_outputs_audio() {
     let config = AudioConfig {
         sample_rate: 48_000,
@@ -81,7 +127,7 @@ fn streamed_mp3_payload_installs_without_resident_pcm_and_outputs_audio() {
     };
     assert!(matches!(
         backend.sounds.get(&sound_id),
-        Some(SoftwareSound::StreamedMp3(_))
+        Some(SoftwareSound::Streamed(_))
     ));
     backend
         .play(sound_id, &PlayParams::default())
@@ -128,7 +174,7 @@ fn streamed_mp3_install_shares_payload_bytes() {
     else {
         panic!("streamed MP3 should install synchronously");
     };
-    let Some(SoftwareSound::StreamedMp3(installed)) = backend.sounds.get(&sound_id) else {
+    let Some(SoftwareSound::Streamed(installed)) = backend.sounds.get(&sound_id) else {
         panic!("streamed MP3 should retain software stream state");
     };
 
@@ -212,13 +258,17 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
         .expect("software test audio");
     let mut host_effects = Vec::<HostEffect>::new();
     let mut resolver = InputResolver::new(&input_config);
-    let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
+    let mut host_input = HostInput::new(&input_config);
     let mut input = SampledInputs::empty_for_host_config(&input_config);
+    let mut input_bindings = InputBindings::for_host_config(&input_config);
 
     let mut first_ctx = FrameContext {
         frame: 0,
         dt: Duration::ZERO,
+        time: engine_core::FrameTime::default(),
+        focused: true,
         input: &input,
+        input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,
@@ -234,25 +284,22 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
     complete_audio_requests_from_files(&channels);
     prepare_audio_until_installed(&mut assets, &mut audio);
 
-    set_player_buttons(
-        &mut raw_input,
-        &input_config,
-        &[
-            (
-                PlayerButton::Left,
-                ButtonState::from_down_transition(false, true),
-            ),
-            (
-                PlayerButton::A,
-                ButtonState::from_down_transition(false, true),
-            ),
-        ],
+    // P1 holds left and taps A on a pad in slot 0.
+    hold_pad(
+        &mut host_input,
+        &[ControllerButton::DpadLeft, ControllerButton::South],
     );
 
     let mut mix_buffer =
         vec![0; (config.audio.sample_rate / 30) as usize * config.audio.channels as usize];
     for frame in 1..=12 {
-        resolver.resolve_into(&raw_input, &mut input);
+        host_input.sample_into(
+            Duration::from_millis(frame * 100),
+            engine_core::PointerInputSnapshot::default(),
+            &input_bindings,
+            &mut input,
+        );
+        resolver.resolve(&mut input);
         assets.prepare().expect("assets prepare");
         assets
             .prepare_renderer(&mut renderer)
@@ -266,7 +313,10 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
         let mut ctx = FrameContext {
             frame,
             dt: Duration::from_millis(100),
+            time: engine_core::FrameTime::default(),
+            focused: true,
             input: &input,
+            input_bindings: &mut input_bindings,
             render_stats: RenderStats::default(),
             assets: &mut assets,
             renderer: &mut renderer,
@@ -283,20 +333,7 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
             return;
         }
 
-        set_player_buttons(
-            &mut raw_input,
-            &input_config,
-            &[
-                (
-                    PlayerButton::Left,
-                    ButtonState::from_down_transition(true, true),
-                ),
-                (
-                    PlayerButton::A,
-                    ButtonState::from_down_transition(true, false),
-                ),
-            ],
-        );
+        hold_pad(&mut host_input, &[ControllerButton::DpadLeft]);
     }
 
     panic!("shared platform-scene audio controls did not reach mixed output");
@@ -381,24 +418,12 @@ fn prepare_audio_until_installed(assets: &mut Assets, audio: &mut Audio) {
     }
 }
 
-fn set_player_buttons(
-    raw_input: &mut SampledInputs,
-    input_config: &engine_core::ValidatedInputConfig,
-    buttons: &[(PlayerButton, ButtonState)],
-) {
-    let mut players = PlayerInputSet::empty_for_host_config(input_config);
-    let p1 = players
-        .player_mut_for_host(PlayerId::P1)
-        .expect("platform-scene declares P1");
-    for &(button, state) in buttons {
-        p1.set_button_for_host(button, state);
+fn hold_pad(host_input: &mut HostInput, buttons: &[ControllerButton]) {
+    let mut frame = HostControllerFrame::new();
+    for &button in buttons {
+        frame.set_button(button, true);
     }
-    raw_input.set_raw_snapshots_for_host(
-        SystemInputSnapshot::default(),
-        &players,
-        engine_core::PointerInputSnapshot::default(),
-        TextInputSnapshot::empty_for_host(),
-    );
+    host_input.controller(ControllerSlot::from_index(0), frame, Duration::ZERO);
 }
 
 #[test]

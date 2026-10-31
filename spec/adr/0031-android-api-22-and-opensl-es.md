@@ -1,6 +1,6 @@
 # 0031. Android apps run from API 22, with OpenSL ES audio
 
-- Status: Accepted
+- Status: Superseded by [0038](0038-log-facade-and-window-effects.md) (dependency set only; the Android decisions stand)
 - Date: 2026-10-30
 - Supersedes: [0028](0028-external-dependencies.md)
 

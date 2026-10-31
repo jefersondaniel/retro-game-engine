@@ -15,15 +15,19 @@ use engine_core::{
 
 mod decoder;
 mod mixer;
+mod pcm_ring;
+mod pcm_stream;
 mod stream;
 
 use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
 use decoder::{DecodePayload, DecodeWorker};
 use mixer::{output_sample, MixFormat, Playback, ResidentSound};
+use pcm_stream::{PcmStreamPlayback, PcmStreamSound};
 use stream::worker::{Retirement, MAX_STREAM_WORKERS};
-use stream::{StreamWorkerReaper, StreamedPlayback, StreamedSound};
+use stream::{StreamCodec, StreamWorkerReaper, StreamedPlayback, StreamedSound};
 
-/// Resident PCM and bounded streamed MP3 mixer for thread-capable std hosts.
+/// Resident PCM, bounded streamed MP3/OGG, and game-fed PCM stream mixer for
+/// thread-capable std hosts.
 ///
 /// Mixing writes into the caller buffer; the host owns playback transport.
 pub struct SoftwareAudioBackend {
@@ -87,11 +91,16 @@ impl SoftwareAudioBackend {
         backend_id
     }
 
-    fn install_streamed_mp3(&mut self, sound_id: u64, bytes: Arc<[u8]>) -> BackendSoundId {
+    fn install_streamed(
+        &mut self,
+        sound_id: u64,
+        bytes: Arc<[u8]>,
+        codec: StreamCodec,
+    ) -> BackendSoundId {
         let backend_id = BackendSoundId::new(sound_id);
         self.sounds.insert(
             backend_id,
-            SoftwareSound::StreamedMp3(StreamedSound::mp3(bytes, self.diagnostics.clone())),
+            SoftwareSound::Streamed(StreamedSound::new(bytes, codec, self.diagnostics.clone())),
         );
         backend_id
     }
@@ -163,7 +172,7 @@ impl SoftwareAudioBackend {
 
     fn retire_playback(&mut self, playback: SoftwarePlayback) {
         let retirement = match playback {
-            SoftwarePlayback::Resident(_) => return,
+            SoftwarePlayback::Resident(_) | SoftwarePlayback::PcmStream(_) => return,
             SoftwarePlayback::Streamed(playback) => playback
                 .begin_retire()
                 .map(|(slot, worker)| Retirement { slot, worker }),
@@ -202,6 +211,14 @@ impl AudioBackend for SoftwareAudioBackend {
                 let backend_id = self.install_pcm(sound_id, pcm.clone());
                 Ok(BackendInstall::Ready(backend_id))
             }
+            SoundPayload::PcmStream(config) => {
+                let backend_id = BackendSoundId::new(sound_id);
+                self.sounds.insert(
+                    backend_id,
+                    SoftwareSound::PcmStream(PcmStreamSound::new(*config)),
+                );
+                Ok(BackendInstall::Ready(backend_id))
+            }
             SoundPayload::Encoded { bytes, mime } if *mime == "audio/ogg" => {
                 self.worker
                     .enqueue(sound_id, DecodePayload::Ogg(bytes.clone()))?;
@@ -210,8 +227,13 @@ impl AudioBackend for SoftwareAudioBackend {
             SoundPayload::Streamed {
                 source: StreamedAudioSource::Bytes(bytes),
                 mime,
-            } if *mime == "audio/mpeg" => {
-                let backend_id = self.install_streamed_mp3(sound_id, bytes.clone());
+            } if matches!(*mime, "audio/mpeg" | "audio/ogg") => {
+                let codec = if *mime == "audio/ogg" {
+                    StreamCodec::Ogg
+                } else {
+                    StreamCodec::Mp3
+                };
+                let backend_id = self.install_streamed(sound_id, bytes.clone(), codec);
                 Ok(BackendInstall::Ready(backend_id))
             }
             SoundPayload::Encoded { mime, .. } => {
@@ -240,7 +262,7 @@ impl AudioBackend for SoftwareAudioBackend {
         };
         let playback_id = BackendPlaybackId::new(self.next_playback_id);
         self.next_playback_id = self.next_playback_id.saturating_add(1);
-        let streamed = matches!(sound_data, SoftwareSound::StreamedMp3(_));
+        let streamed = matches!(sound_data, SoftwareSound::Streamed(_));
         let playback = if streamed {
             let Some(worker_slot) = self.acquire_stream_worker_slot() else {
                 return Ok(BackendPlay::Deferred(BackendPlayDeferredReason::Capacity {
@@ -248,7 +270,7 @@ impl AudioBackend for SoftwareAudioBackend {
                     limit: MAX_STREAM_WORKERS,
                 }));
             };
-            let SoftwareSound::StreamedMp3(streamed) = self
+            let SoftwareSound::Streamed(streamed) = self
                 .sounds
                 .get(&sound)
                 .expect("streamed sound was validated before slot acquisition")
@@ -266,14 +288,19 @@ impl AudioBackend for SoftwareAudioBackend {
                 }
             }
         } else {
-            let SoftwareSound::Resident(resident) = self
+            match self
                 .sounds
                 .get(&sound)
-                .expect("resident sound was validated before playback construction")
-            else {
-                unreachable!();
-            };
-            SoftwarePlayback::Resident(Playback::new(sound, resident, *params)?)
+                .expect("sound was validated before playback construction")
+            {
+                SoftwareSound::Resident(resident) => {
+                    SoftwarePlayback::Resident(Playback::new(sound, resident, *params)?)
+                }
+                SoftwareSound::PcmStream(_) => {
+                    SoftwarePlayback::PcmStream(PcmStreamPlayback::new(sound, *params))
+                }
+                SoftwareSound::Streamed(_) => unreachable!(),
+            }
         };
         self.playbacks.insert(playback_id, playback);
         Ok(BackendPlay::Started(playback_id))
@@ -335,6 +362,23 @@ impl AudioBackend for SoftwareAudioBackend {
         }
     }
 
+    fn push_pcm(&mut self, sound: BackendSoundId, samples: &[i16]) -> anyhow::Result<usize> {
+        match self.sounds.get_mut(&sound) {
+            Some(SoftwareSound::PcmStream(stream)) => Ok(stream.push(samples)),
+            _ => anyhow::bail!(
+                "software audio sound id {} is not a PCM stream",
+                sound.raw()
+            ),
+        }
+    }
+
+    fn pcm_stream_free_frames(&self, sound: BackendSoundId) -> usize {
+        match self.sounds.get(&sound) {
+            Some(SoftwareSound::PcmStream(stream)) => stream.free_frames(),
+            _ => 0,
+        }
+    }
+
     fn fill(&mut self, buffer: &mut [i16]) {
         buffer.fill(0);
         let channels = self.mix_format.channels as usize;
@@ -350,7 +394,7 @@ impl AudioBackend for SoftwareAudioBackend {
                 if playback.paused() {
                     continue;
                 }
-                let Some(sound) = self.sounds.get(&playback.sound_id()) else {
+                let Some(sound) = self.sounds.get_mut(&playback.sound_id()) else {
                     self.playback_scratch.push(*playback_id);
                     continue;
                 };
@@ -378,12 +422,14 @@ impl AudioBackend for SoftwareAudioBackend {
 
 enum SoftwareSound {
     Resident(ResidentSound),
-    StreamedMp3(StreamedSound),
+    Streamed(StreamedSound),
+    PcmStream(PcmStreamSound),
 }
 
 enum SoftwarePlayback {
     Resident(Playback),
     Streamed(StreamedPlayback),
+    PcmStream(PcmStreamPlayback),
 }
 
 impl SoftwarePlayback {
@@ -391,6 +437,7 @@ impl SoftwarePlayback {
         match self {
             Self::Resident(playback) => playback.sound_id,
             Self::Streamed(playback) => playback.sound_id,
+            Self::PcmStream(playback) => playback.sound_id,
         }
     }
 
@@ -398,6 +445,7 @@ impl SoftwarePlayback {
         match self {
             Self::Resident(playback) => playback.paused,
             Self::Streamed(playback) => playback.paused,
+            Self::PcmStream(playback) => playback.paused,
         }
     }
 
@@ -405,6 +453,7 @@ impl SoftwarePlayback {
         match self {
             Self::Resident(playback) => playback.paused = paused,
             Self::Streamed(playback) => playback.paused = paused,
+            Self::PcmStream(playback) => playback.paused = paused,
         }
     }
 
@@ -412,21 +461,25 @@ impl SoftwarePlayback {
         match self {
             Self::Resident(playback) => playback.params = params,
             Self::Streamed(playback) => playback.set_params(params),
+            Self::PcmStream(playback) => playback.params = params,
         }
     }
 
     fn mix_into(
         &mut self,
         buffer: &mut [i64],
-        sound: &SoftwareSound,
+        sound: &mut SoftwareSound,
         mix_format: MixFormat,
     ) -> bool {
         match (self, sound) {
             (Self::Resident(playback), SoftwareSound::Resident(sound)) => {
                 playback.mix_into(buffer, sound, mix_format)
             }
-            (Self::Streamed(playback), SoftwareSound::StreamedMp3(_)) => {
+            (Self::Streamed(playback), SoftwareSound::Streamed(_)) => {
                 playback.mix_into(buffer, mix_format)
+            }
+            (Self::PcmStream(playback), SoftwareSound::PcmStream(sound)) => {
+                playback.mix_into(buffer, sound, mix_format)
             }
             _ => true,
         }
@@ -448,7 +501,7 @@ impl Drop for SoftwareAudioBackend {
                 SoftwarePlayback::Streamed(playback) => playback
                     .begin_retire()
                     .map(|(slot, worker)| Retirement { slot, worker }),
-                SoftwarePlayback::Resident(_) => None,
+                SoftwarePlayback::Resident(_) | SoftwarePlayback::PcmStream(_) => None,
             };
             if let Some(retirement) = retirement {
                 let slot = retirement.slot;

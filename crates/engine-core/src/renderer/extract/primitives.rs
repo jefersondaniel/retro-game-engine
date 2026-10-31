@@ -3,9 +3,11 @@
 //! This module owns the host-facing extraction path: rebuild draw order when
 //! dirty, perform bounded TTF preparation immediately before emission, resolve
 //! ready texture snapshots, and append backend-neutral primitives into caller
-//! owned scratch storage. It intentionally preserves current mesh allocation
-//! behavior: extracted `RenderMesh` values own fresh vertex/index vectors until a
-//! later storage redesign changes that contract.
+//! owned scratch storage. Extracted meshes share their item's retained
+//! geometry and carry its transform, so warmed extraction allocates nothing
+//! for meshes either; hosts expand vertices while filling vertex buffers.
+//! Items skipped because their image or font is still loading are noted for
+//! `Renderer::has_pending_work`.
 
 use glam::vec2;
 
@@ -18,7 +20,7 @@ use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
     AtlasRegionRect, ItemId, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
-    RenderSprite, RenderTexture, RenderVertex, Renderer, RendererOutputContext, TextureFilter,
+    RenderSprite, RenderTexture, Renderer, RendererOutputContext, TextureFilter, UvRect,
 };
 use super::state;
 
@@ -88,6 +90,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     output_context: RendererOutputContext,
 ) {
     primitives.clear();
+    renderer.pending.begin_extraction();
     renderer.rebuild_render_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
     let owner = renderer.owner.clone();
@@ -110,14 +113,20 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 let Renderer {
                     texts,
                     ttf_glyph_cache,
+                    pending,
                     ..
                 } = renderer;
                 let Some(text) = texts.get(&item) else {
                     continue;
                 };
                 owner.with_store(|stores| {
-                    let Some(FontState::Ready(payload)) = stores.font(font) else {
-                        return;
+                    let payload = match stores.font(font) {
+                        Some(FontState::Ready(payload)) => payload,
+                        Some(FontState::Loading | FontState::Installing(_)) => {
+                            pending.waiting_on_loads = true;
+                            return;
+                        }
+                        _ => return,
                     };
                     render_text_primitives(
                         text,
@@ -138,10 +147,18 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 prepare_standalone_mesh_source(renderer, item);
                 if let Some(mesh) = extract_mesh(renderer, item) {
                     primitives.push(RenderPrimitive::Mesh(mesh));
+                } else if renderer
+                    .meshes
+                    .get(&item)
+                    .is_some_and(|mesh| renderer.source_loading(&mesh_sprite_source(mesh.source)))
+                {
+                    renderer.pending.waiting_on_loads = true;
                 }
             }
         }
     }
+    // After every real draw, so draws get the upload budget first.
+    super::prewarm::append_prewarm_primitives(renderer, primitives);
 }
 
 fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererOutputContext) {
@@ -186,6 +203,13 @@ fn extract_sprite_quads(
     primitives: &mut Vec<RenderPrimitive>,
 ) {
     let Some(quad) = extract_sprite_quad(renderer, item) else {
+        if renderer
+            .sprites
+            .get(&item)
+            .is_some_and(|sprite| renderer.source_loading(&sprite.source))
+        {
+            renderer.pending.waiting_on_loads = true;
+        }
         return;
     };
     let Some(source) = tile_source(&quad.texture)
@@ -220,7 +244,7 @@ fn extract_sprite_quads(
 }
 
 /// The texels a quad samples, as a tiling source; text pages never need tiles.
-fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
+pub(super) fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
     match texture {
         RenderTexture::Image { snapshot, .. } => Some(TileSource::whole(
             snapshot.id,
@@ -242,7 +266,7 @@ fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
     }
 }
 
-fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
+pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
     match texture {
         RenderTexture::Image { filter, .. } => RenderTexture::Image {
             snapshot: ImageSnapshot {
@@ -330,6 +354,16 @@ fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
     });
 }
 
+/// The sprite source a mesh samples, for readiness checks shared with
+/// sprites.
+fn mesh_sprite_source(source: MeshSource) -> SpriteSource {
+    match source {
+        MeshSource::Image(image) => SpriteSource::Image(image),
+        MeshSource::AtlasRegion(region) => SpriteSource::AtlasRegion(region),
+        MeshSource::PaletteVariant(variant) => SpriteSource::PaletteVariant(variant),
+    }
+}
+
 fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     let mesh = renderer.meshes.get(&item)?;
     let layer = renderer.layers.get(&mesh.layer)?;
@@ -342,27 +376,15 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     {
         return None;
     }
-    let transform = mesh_transform(mesh, layer_transform);
-    let mut vertices = Vec::new();
-    vertices.try_reserve(mesh.geometry.vertices().len()).ok()?;
-    for vertex in mesh.geometry.vertices() {
-        let uv = vec2(
-            uv_rect.x + vertex.uv.x * uv_rect.width,
-            uv_rect.y + vertex.uv.y * uv_rect.height,
-        );
-        vertices.push(RenderVertex {
-            position: transform.transform_point(vertex.position),
-            uv,
-            color: vertex.color.modulate(mesh.color_mod),
-            color_transform: mesh.color_transform,
-        });
-    }
     Some(RenderMesh {
         item,
         texture,
         wrap: mesh.wrap,
-        vertices,
-        indices: mesh.geometry.indices().to_vec(),
+        geometry: mesh.geometry.clone(),
+        transform: mesh_transform(mesh, layer_transform),
+        uv_rect,
+        color_mod: mesh.color_mod,
+        color_transform: mesh.color_transform,
         state,
     })
 }
@@ -390,7 +412,7 @@ fn render_source(
     }
 }
 
-fn render_source_texture(
+pub(super) fn render_source_texture(
     renderer: &Renderer,
     source: &SpriteSource,
 ) -> Option<(RenderTexture, AtlasRegionRect)> {
@@ -429,15 +451,7 @@ fn image_texture(snapshot: ImageSnapshot) -> RenderTexture {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct SourceUvRect {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-}
-
-fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, SourceUvRect)> {
+fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, UvRect)> {
     match mesh.source {
         MeshSource::Image(image) => {
             let snapshot = renderer.image_ready_snapshot(image)?;
@@ -446,7 +460,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     snapshot,
                     filter: TextureFilter::Nearest,
                 },
-                SourceUvRect {
+                UvRect {
                     x: 0.0,
                     y: 0.0,
                     width: 1.0,
@@ -467,7 +481,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     snapshot,
                     filter: TextureFilter::Nearest,
                 },
-                SourceUvRect {
+                UvRect {
                     x: rect.x as f32 / texture_width,
                     y: rect.y as f32 / texture_height,
                     width: rect.width as f32 / texture_width,
@@ -477,7 +491,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
         }
         MeshSource::PaletteVariant(variant) => {
             let source = renderer.palette_variant_texture(variant)?;
-            let whole = SourceUvRect {
+            let whole = UvRect {
                 x: 0.0,
                 y: 0.0,
                 width: 1.0,
@@ -517,7 +531,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
             }
             let (page_width, page_height) =
                 (source.indices.width as f32, source.indices.height as f32);
-            let uv = SourceUvRect {
+            let uv = UvRect {
                 x: source.rect.x as f32 / page_width,
                 y: source.rect.y as f32 / page_height,
                 width: source.rect.width as f32 / page_width,

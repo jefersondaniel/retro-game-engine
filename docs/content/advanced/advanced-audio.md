@@ -9,7 +9,7 @@ There are two valid policies, and the choice should follow gameplay intent.
 
 | Policy | Use it for | Trade-off |
 |---|---|---|
-| Play while loading | Casual SFX, ambience, non-critical startup music | Voice can begin late; browser pre-unlock request is suppressed |
+| Play while loading | Casual SFX, ambience, non-critical startup music | Voice can begin late; before a browser unlock, looping voices wait and one-shots are dropped |
 | Wait for `Audio::sound_status` | Avoiding load-late starts, authored intro/loop fixtures | Game owns a pending state and must surface failure; start is not sample-scheduled |
 
 ```rust
@@ -32,19 +32,20 @@ it may start briefly before pause reaches the backend.
 
 ## Resident And Streamed Sources
 
-Resident PCM/decoded sounds support pitch and authored intro-to-loop regions,
-but `play` starts as soon as the backend can accept it; there is no scheduled or
+Resident PCM/decoded sounds support pitch, but `play` starts as soon as the backend can accept it; there is no scheduled or
 sample-accurate start API. Resident data consumes memory proportional to decoded
 duration. Byte-backed streamed media shares one immutable compressed allocation
 between framework and backend state, keeping long sources memory-bounded without
 file-sized install copies; it still follows host media capabilities and has
 fewer precise controls.
 
-Graph backends can route resident content through decoded buffers and long
-sources through environment media elements. Software-mixer backends consume PCM
-and may implement bounded streaming. Treat precise loop regions, pan, pitch, and
-streaming as capability/policy questions; choose a conservative content path for
-behavior that must be consistent across hosts.
+Built-in loading streams MP3 and OGG Vorbis longer than 30 seconds (or 8 MiB
+of decoded samples); an OGG's length comes from its last page. Graph backends
+route resident content through decoded buffers and long sources through
+environment media elements. The software mixer decodes streams on a bounded
+worker per voice. Treat pitch on streamed browser media and loop precision as
+capability questions; choose a conservative content path for behavior that must
+be consistent across hosts.
 
 Native desktop permits at most 16 active-or-retiring streamed decoder workers.
 A direct `Audio::play` for a ready stream returns a contextual error at capacity.
@@ -52,6 +53,18 @@ A stream accepted while loading instead remains queued and retries automatically
 after a worker join is acknowledged and frees a slot; host preparation does not
 fail for this temporary condition. Cancellation is cooperative at codec-operation
 and bounded transport-wait boundaries, not a hard wall-clock shutdown guarantee.
+
+## Game-Fed PCM Streams
+
+`Audio::create_pcm_stream` gives the game a sound it fills with `push_pcm`.
+Size each push with `pcm_stream_free_frames` so the stream stays full; a game
+that pushes once per frame needs a buffer longer than its slowest frame. The
+software mixer (native, Android, iOS, libretro) drains a fixed ring with the
+same interpolation as other voices. The browser backend moves pushed samples
+into short `AudioBuffer`s scheduled about 0.15 s ahead of the audio clock each
+frame: a main-thread stall longer than that leaves a gap, and pausing drops
+what was already scheduled. Render on a worker if generating the samples is
+expensive, and push the results from the game thread.
 
 ## Intro-To-Loop Playback
 
@@ -65,15 +78,22 @@ let handle = ctx.audio.play(
 )?;
 ```
 
-Validate the authored range in seconds and pass it to the original `play` call.
-The backend also checks the decoded duration when known. `set_params` updates
-supported live parameters, but backend parity varies: resident wasm supports
-volume and pitch but currently no pan path; streamed wasm media applies volume
-and whole-file looping only. A captured loop region is preserved and keeps that
+Give the authored range in seconds, or in sample frames with
+`LoopRegion::frames(start..end)` (`start..` loops through the end), and pass it
+to the original `play` call. Frames count at the rate the sound was encoded at,
+on every host. The backend checks the range against the decoded duration when
+it knows it. `set_params` updates
+supported live parameters. Volume and pan follow the same balance law on every
+host (panning right attenuates the left channel linearly, and the reverse);
+streamed wasm media applies volume, pan, and whole-file looping, but not pitch. A captured loop region is preserved and keeps that
 playback looping, so `set_params` cannot replace, clear, or disable it.
 
-Streamed paths can loop the whole source but do not promise precise region
-boundaries. Choose resident content when the authored loop seam is visible.
+Streamed sounds loop their region too. The software mixer (native, Android,
+iOS, libretro) ends each decode pass at the loop end and seeks to the loop
+start, so the seam is sample-exact. Browser media elements only loop whole
+files: the web host checks a streamed voice once per frame and seeks back, so
+the seam can be off by about a frame. Choose resident content when a browser
+seam must be exact.
 
 ## Pause, Resume, Stop, And Groups
 
@@ -83,8 +103,10 @@ the browser accepted the request. Stopped/finished/failed/suppressed handles are
 no-op transport targets and cannot be resurrected.
 
 Use groups for ownership domains such as one character's voice lines or a screen
-of UI sounds. `stop_group` keeps the group available; `destroy_group` stops it
-and invalidates the group ID.
+of UI sounds, and for volume settings: `set_group_volume` scales every member,
+including voices started later. `stop_group` keeps the group available;
+`destroy_group` stops it and invalidates the group ID. `stop_all` stops every
+playback, for example when leaving a match.
 
 ## Build Channel Policy In A Helper
 
@@ -101,13 +123,16 @@ historical one-shots.
 
 ## Browser Unlock
 
-The browser requires a user gesture before reliable audible output. The host
-reports unlock state through console diagnostics but does not add engine-owned
-UI or a game-facing callback. Present an instruction in your own screen when
-audio is important, then trigger playback from/after configured input.
+The browser requires a user gesture before reliable audible output.
+`ctx.audio.is_unlocked()` reports it (always true off the web). Before the
+unlock, `play` keeps looping voices queued, so title music started on the
+first screen begins with the player's first click, tap, or key press. One-shot
+voices are dropped instead, since a sound effect that plays late would be
+wrong. The engine adds no UI: present an instruction in your own screen when
+audio is important.
 
 The public API does not currently include seek, fades/crossfades, completion
-callbacks, or initial-paused constructors. Build channel priority, replacement,
+callbacks (poll `playback_status` instead), or initial-paused constructors. Build channel priority, replacement,
 and cue semantics in helper code over `PlaybackHandle` and `AudioGroupId` rather
 than relying on backend completion order. [Platform Scene](/examples/platform-scene/)
 demonstrates resident and streamed controls.

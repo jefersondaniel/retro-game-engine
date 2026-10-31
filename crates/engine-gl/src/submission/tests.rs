@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use engine_core::{
     uvec2, vec2, AtlasRegionRect, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId,
-    RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
-    RenderVertex, TextureFilter, TextureWrap, ViewportConfig,
+    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    RenderQuad, RenderTexture, TextureFilter, TextureWrap, ViewportConfig,
 };
 
 use super::*;
@@ -65,46 +65,34 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
 }
 
 fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> RenderMesh {
-    RenderMesh {
-        item: ItemId::from_raw_for_tests(id),
-        texture: RenderTexture::Image {
-            snapshot: ImageSnapshot {
-                id,
-                width: 2,
-                height: 2,
-                pixels: Arc::from(vec![255; 16].into_boxed_slice()),
-            },
-            filter: TextureFilter::Nearest,
-        },
-        wrap,
-        vertices: vec![
-            RenderVertex {
-                position: vec2(x, 0.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
-            RenderVertex {
-                position: vec2(x + 2.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
-            RenderVertex {
-                position: vec2(x, 2.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
-            RenderVertex {
-                position: vec2(x + 2.0, 2.0),
-                uv: vec2(1.0, 1.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
+    let corner = |dx: f32, dy: f32| MeshVertex {
+        position: vec2(x + 2.0 * dx, 2.0 * dy),
+        uv: vec2(dx, dy),
+        color: Color::WHITE,
+    };
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            corner(0.0, 0.0),
+            corner(1.0, 0.0),
+            corner(0.0, 1.0),
+            corner(1.0, 1.0),
         ],
-        indices: vec![0, 1, 2, 2, 1, 3],
+        vec![0, 1, 2, 2, 1, 3],
+    )
+    .expect("test mesh geometry");
+    let texture = RenderTexture::Image {
+        snapshot: ImageSnapshot {
+            id,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+        },
+        filter: TextureFilter::Nearest,
+    };
+    RenderMesh {
+        wrap,
         state,
+        ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     }
 }
 
@@ -251,91 +239,99 @@ fn scissor_conversion_and_culling_happen_before_draw_ordinals() {
     );
 }
 
-#[test]
-fn all_blend_modes_lower_to_semantic_values() {
-    let cases = [
-        (
-            BlendMode::None,
-            false,
-            BlendFactor::One,
-            BlendFactor::Zero,
-            SourceScale::ONE,
-        ),
-        (
-            BlendMode::Alpha,
-            true,
-            BlendFactor::SrcAlpha,
-            BlendFactor::OneMinusSrcAlpha,
-            SourceScale::ONE,
-        ),
-        (
-            BlendMode::Add,
-            true,
-            BlendFactor::SrcAlpha,
-            BlendFactor::One,
-            SourceScale::ONE,
-        ),
-        (
-            BlendMode::Subtract,
-            true,
-            BlendFactor::SrcAlpha,
-            BlendFactor::One,
-            SourceScale::ONE,
-        ),
-        (
-            BlendMode::Add1,
-            true,
-            BlendFactor::One,
-            BlendFactor::One,
-            SourceScale::ONE,
-        ),
-        (
-            BlendMode::AddAlpha,
-            true,
-            BlendFactor::SrcAlpha,
-            BlendFactor::One,
-            SourceScale::ONE,
-        ),
-        (
-            BlendMode::Multiply,
-            true,
-            BlendFactor::DstColor,
-            BlendFactor::Zero,
-            SourceScale::ONE,
-        ),
-    ];
-    for (mode, enabled, src_rgb, dst_rgb, scale) in cases {
-        let lowering = crate::lower_blend(mode);
-        assert_eq!(lowering.enabled, enabled);
-        assert_eq!(lowering.src_rgb, src_rgb);
-        assert_eq!(lowering.dst_rgb, dst_rgb);
-        assert_eq!(lowering.source_scale, scale);
+/// Fixed-function result of one color channel for `mode`, from the shader's
+/// premultiplied output and the lowered factors.
+fn blend_channel(mode: BlendMode, source: f32, alpha: f32, destination: f32) -> f32 {
+    let command = crate::lower_blend(mode);
+    let shader_rgb = source * alpha * command.source_scale.rgb;
+    if !command.enabled {
+        return shader_rgb;
     }
+    let shader_alpha = alpha * command.source_scale.alpha;
+    let factor = |factor: BlendFactor| match factor {
+        BlendFactor::Zero => 0.0,
+        BlendFactor::One => 1.0,
+        BlendFactor::SrcAlpha => shader_alpha,
+        BlendFactor::OneMinusSrcAlpha => 1.0 - shader_alpha,
+        BlendFactor::DstColor => destination,
+    };
+    let src = shader_rgb * factor(command.src_rgb);
+    let dst = destination * factor(command.dst_rgb);
+    let out = match command.equation_rgb {
+        BlendEquation::Add => src + dst,
+        BlendEquation::ReverseSubtract => dst - src,
+    };
+    out.clamp(0.0, 1.0)
+}
+
+#[test]
+fn blend_modes_match_their_documented_formulas() {
+    let (s, d) = (0.6_f32, 0.5_f32);
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-5;
+    let (sw, dw) = (200.0 / 255.0, 64.0 / 255.0);
+    for alpha in [1.0_f32, 0.25] {
+        assert!(close(
+            blend_channel(BlendMode::Alpha, s, alpha, d),
+            s * alpha + d * (1.0 - alpha)
+        ));
+        assert!(close(
+            blend_channel(BlendMode::Add, s, alpha, d),
+            (d + s * alpha).min(1.0)
+        ));
+        assert!(close(
+            blend_channel(BlendMode::Subtract, s, alpha, d),
+            (d - s * alpha).max(0.0)
+        ));
+        assert!(close(
+            blend_channel(BlendMode::Multiply, s, alpha, d),
+            d * (s * alpha + 1.0 - alpha)
+        ));
+        assert!(close(
+            blend_channel(BlendMode::alpha_src_dst_u8(200, 64), s, alpha, d),
+            s * alpha * sw + d * (1.0 - alpha * (1.0 - dw))
+        ));
+    }
+    // Opaque weighted blends are exactly S·src + D·dst, and (255, 255) is Add.
+    assert!(close(
+        blend_channel(BlendMode::alpha_src_dst_u8(128, 128), s, 1.0, d),
+        s * 128.0 / 255.0 + d * 128.0 / 255.0
+    ));
+    assert!(close(
+        blend_channel(BlendMode::alpha_src_dst_u8(255, 255), s, 1.0, d),
+        blend_channel(BlendMode::Add, s, 1.0, d)
+    ));
+    assert!(!crate::lower_blend(BlendMode::None).enabled);
     assert_eq!(
         crate::lower_blend(BlendMode::Subtract).equation_rgb,
         BlendEquation::ReverseSubtract
     );
+}
 
-    let weighted_alpha = crate::lower_blend(BlendMode::alpha_src_dst_u8(128, 64));
-    assert_eq!(weighted_alpha.src_rgb, BlendFactor::SrcAlpha);
-    assert_eq!(weighted_alpha.dst_rgb, BlendFactor::ConstantAlpha);
-    assert!((weighted_alpha.constant.a - 64.0 / 255.0).abs() < 0.0001);
-    assert_eq!(weighted_alpha.source_scale.rgb, 1.0);
-    assert!((weighted_alpha.source_scale.alpha - 128.0 / 255.0).abs() < 0.0001);
-
-    let source_rgb = 0.8;
-    let source_alpha = 0.5;
-    let shader_rgb = source_rgb * weighted_alpha.source_scale.rgb;
-    let shader_alpha = source_alpha * weighted_alpha.source_scale.alpha;
-    let fixed_function_source = shader_rgb * shader_alpha;
-    let expected_source = source_rgb * source_alpha * (128.0 / 255.0);
-    assert!((fixed_function_source - expected_source).abs() < 0.0001);
-
-    let weighted_add = crate::lower_blend(BlendMode::add_src_dst_u8(200, 55));
-    assert_eq!(weighted_add.src_rgb, BlendFactor::One);
-    assert!((weighted_add.constant.a - 55.0 / 255.0).abs() < 0.0001);
-    assert!((weighted_add.source_scale.rgb - 200.0 / 255.0).abs() < 0.0001);
-    assert!((weighted_add.source_scale.alpha - 200.0 / 255.0).abs() < 0.0001);
+#[test]
+fn transparent_texels_leave_the_destination_unchanged_in_every_blend_mode() {
+    // A masked sprite's transparent texels may carry any RGB (palette index 0,
+    // or a color transform's add); none of it may reach the destination.
+    let modes = [
+        BlendMode::Alpha,
+        BlendMode::Add,
+        BlendMode::Subtract,
+        BlendMode::Multiply,
+        BlendMode::alpha_src_dst_u8(128, 128),
+        BlendMode::alpha_src_dst_u8(255, 0),
+        BlendMode::alpha_src_dst_u8(0, 255),
+        BlendMode::alpha_src_dst_u8(255, 64),
+    ];
+    for mode in modes {
+        for source in [0.0, 0.7, 1.0] {
+            for destination in [0.0, 0.3, 1.0] {
+                assert_eq!(
+                    blend_channel(mode, source, 0.0, destination),
+                    destination,
+                    "{mode:?} changed the destination under a transparent texel"
+                );
+            }
+        }
+    }
 }
 
 #[test]

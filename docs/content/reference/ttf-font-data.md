@@ -4,7 +4,7 @@ title = "TtfFontData"
 generated_by = "docs-generator"
 +++
 
-`TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route.
+`TtfFontData` holds validated TrueType font bytes as pure framework data. Load it generically when parsing or storing CPU data, or use load_ttf for the ordinary renderer-installed Font route. A `.ttc` collection packs several faces (say, regular and bold) in one file: `from_bytes` and `load_ttf` use the first, and `TtfFontData::from_collection(bytes, index)` picks another.
 
 Creating a Font from the data does not pre-rasterize every possible glyph. The renderer manages glyph work as text is used. Font size, alignment and sampling belong to text configuration rather than the underlying byte payload.
 
@@ -23,8 +23,18 @@ pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result
     let data = TtfFontData::from_bytes(bytes)?;
     ctx.renderer.create_ttf_font(data)
 }
+
+/// The second face of a TrueType collection (`.ttc`).
+pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_collection(bytes, 1)?;
+    ctx.renderer.create_ttf_font(data)
+}
 ```
 <!-- END COMPILED: reference-ttf-data -->
+
+`from_bytes` and `load_ttf` read `.ttf` files and the first face of a TrueType
+collection (`.ttc`). `from_collection(bytes, index)` picks another face; load
+the bytes with `load_binary` and install the face as above.
 
 <a id="api-engine-3a-3aTtfFontData"></a>
 
@@ -34,7 +44,7 @@ pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result
 struct TtfFontData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L13)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L15)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -42,7 +52,8 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::TtfFontData::from_bytes](#api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes) | <code>fn from_bytes(bytes: impl core::convert::AsRef&lt;[u8]&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph. |
+| [engine::TtfFontData::from_bytes](#api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes) | <code>fn from_bytes(bytes: impl core::convert::AsRef&lt;[u8]&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Parse a TrueType font, or the first face of a TrueType collection. |
+| [engine::TtfFontData::from_collection](#api-engine-3a-3aTtfFontData-3a-3afrom-5fcollection) | <code>fn from_collection(bytes: impl core::convert::AsRef&lt;[u8]&gt;, face_index: u32) -&gt; engine::Result&lt;Self&gt;</code> | Parse face `face_index` (from 0) of a TrueType collection (`.ttc`). A plain `.ttf` file has only face 0. |
 
 <a id="api-engine-3a-3aTtfFontData-3a-3afrom-5fbytes"></a>
 
@@ -58,9 +69,30 @@ Implementation bounds:
 impl engine::TtfFontData
 ```
 
+Parse a TrueType font, or the first face of a TrueType collection.
+
 Parses and validates TrueType bytes into pure retained font data. Errors occur before a renderer Font is created; this does not rasterize every glyph.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L18)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L21)
+
+<a id="api-engine-3a-3aTtfFontData-3a-3afrom-5fcollection"></a>
+
+#### `engine::TtfFontData::from_collection`
+
+```rust
+fn from_collection(bytes: impl core::convert::AsRef<[u8]>, face_index: u32) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::TtfFontData
+```
+
+Parse face `face_index` (from 0) of a TrueType collection (`.ttc`).
+A plain `.ttf` file has only face 0.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L27)
 
 ### Engine trait implementations
 
@@ -86,7 +118,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/ttf.rs#L46)
 
 ### Trait implementation inventory
 

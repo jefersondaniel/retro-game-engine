@@ -53,7 +53,7 @@ pub fn report_resource_error(error: &anyhow::Error) {
 struct InvalidAssetPath
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L12)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L16)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -74,7 +74,7 @@ path: alloc::string::String
 
 The asset path associated with this failure. Use it to repair content or report context; it is not permission to bypass the portable asset root.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L13)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L17)
 
 <a id="api-engine-3a-3aInvalidAssetPath-3a-3afield-3a-3areason"></a>
 
@@ -86,7 +86,7 @@ reason: &'static str
 
 The specific path-validation rule that failed, such as traversal, absolute naming or invalid separators.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L14)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/path.rs#L18)
 
 ### Trait implementation inventory
 

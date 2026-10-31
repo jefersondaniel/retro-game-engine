@@ -22,7 +22,7 @@ use engine_core::host::{
     StorageDriver,
 };
 use engine_core::{
-    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
+    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputBindings, InputResolver,
     LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
     Storage, UVec2, ViewportConfig, WorkerRegistry, Workers,
 };
@@ -31,14 +31,15 @@ use wasm_bindgen::prelude::Closure;
 use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
-    set_document_title, CanvasOutputClampReason, CanvasOutputClampTransition,
-    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState,
+    set_document_title, CanvasFullscreen, CanvasOutputClampReason, CanvasOutputClampTransition,
+    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState, UserGestures,
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
 use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
 use crate::loader::{spawn_load, DecodeScheduler, OffThreadDecoder};
 use crate::storage::IndexedDbStorage;
+use crate::user_content::UserContentImporter;
 use crate::webgl::{BrowserGl, ContextTransition};
 use crate::worker::WebWorkerExecutor;
 
@@ -61,6 +62,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
 
     let mut runtime_builder = RuntimeBuilder::new()?;
     let mut assets = runtime_builder.take_assets()?;
+    assets.set_path_case(config.asset_path_case);
     for loader in G::loaders() {
         assets.register_boxed(loader)?;
     }
@@ -68,7 +70,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let load_channels = assets
         .load_channels()
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
-    let renderer = runtime_builder.take_renderer(RendererConfig {
+    let mut renderer = runtime_builder.take_renderer(RendererConfig {
         viewport: ViewportConfig {
             size,
             projection: config.projection,
@@ -76,9 +78,17 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         backend_caps,
         ..RendererConfig::default()
     })?;
+    renderer.set_render_resolution(config.render_resolution);
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
+    let gestures = UserGestures::default();
+    let fullscreen = CanvasFullscreen::new(&canvas, gestures.clone());
+    let user_content = UserContentImporter::new(
+        config.storage_id.as_str().unwrap_or("default"),
+        gestures.clone(),
+    );
+    let drop_listeners = user_content.listen_for_drops(&canvas)?;
     let input_collector = BrowserInput::new(
         &canvas,
         ViewportConfig {
@@ -87,6 +97,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         },
         Rc::clone(&output_state),
         audio_unlock,
+        gestures,
         &input_config,
     )?;
     let frame_clock = FrameClock::new();
@@ -97,8 +108,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         diagnostics.clone(),
     )?;
     let input_resolver = InputResolver::new(&input_config);
-    let raw_input = SampledInputs::empty_for_host_config(&input_config);
     let input = SampledInputs::empty_for_host_config(&input_config);
+    let input_bindings = InputBindings::for_host_config(&input_config);
     let host_effects = Vec::new();
     let storage_backend = G::storage().unwrap_or_else(|| Box::new(IndexedDbStorage::new()));
     let (storage_driver, storage) = StorageDriver::start(config.storage_id, storage_backend)?;
@@ -123,21 +134,28 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         storage,
         storage_driver,
         storage_wait_started_ms: crate::browser::now_ms(),
+        started_ms: crate::browser::now_ms(),
         workers,
         input_collector,
         input_resolver,
-        raw_input,
         input,
+        input_bindings,
         host_effects,
         render_stats: RenderStats::default(),
         gl,
         canvas,
+        fullscreen,
+        user_content,
+        seen_user_content_revision: 0,
+        _drop_listeners: drop_listeners,
         output_state,
         _output_listeners: output_listeners,
         _lifecycle_listeners: lifecycle_listeners,
         presentation_size: size,
         frame: 0,
         frame_clock,
+        asset_path_case: config.asset_path_case,
+        user_game: config.storage_id.as_str().unwrap_or("default").into(),
         stopped: false,
         diagnostics,
     };
@@ -174,21 +192,30 @@ struct WasmRuntime<G: Game> {
     storage: Storage,
     storage_driver: StorageDriver,
     storage_wait_started_ms: f64,
+    /// Page-clock time at startup: the origin of `ctx.time.elapsed()`.
+    started_ms: f64,
     workers: Workers,
     input_collector: BrowserInput,
     input_resolver: InputResolver,
-    raw_input: SampledInputs,
+    input_bindings: InputBindings,
     input: SampledInputs,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
     gl: BrowserGl,
     canvas: web_sys::HtmlCanvasElement,
+    fullscreen: CanvasFullscreen,
+    user_content: UserContentImporter,
+    seen_user_content_revision: u64,
+    _drop_listeners: [crate::browser::EventListener; 2],
     output_state: Rc<RefCell<CanvasOutputState>>,
     _output_listeners: CanvasOutputListeners,
     _lifecycle_listeners: LifecycleListeners,
     presentation_size: UVec2,
     frame: u64,
     frame_clock: FrameClock,
+    asset_path_case: engine_core::AssetPathCase,
+    /// Names the game's `user://` directory.
+    user_game: Rc<str>,
     stopped: bool,
     diagnostics: Diagnostics,
 }
@@ -207,9 +234,14 @@ impl<G: Game> WasmRuntime<G> {
         }
         self.apply_context_transition()?;
         let output_snapshot = self.prepare_output_for_frame();
-        self.input_collector.sample_into(&mut self.raw_input);
-        self.input_resolver
-            .resolve_into(&self.raw_input, &mut self.input);
+        self.input_collector
+            .sample_into(&self.input_bindings, &mut self.input);
+        self.input_resolver.resolve(&mut self.input);
+        let revision = self.user_content.revision();
+        if revision != self.seen_user_content_revision {
+            self.seen_user_content_revision = revision;
+            self.assets.note_user_content_changed();
+        }
 
         self.drain_load_requests();
         self.off_thread_decoder.pump();
@@ -223,7 +255,10 @@ impl<G: Game> WasmRuntime<G> {
         let mut ctx = FrameContext {
             frame: self.frame,
             dt,
+            time: crate::browser::frame_time(timestamp_ms, self.started_ms),
+            focused: crate::browser::page_focused(),
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -271,7 +306,10 @@ impl<G: Game> WasmRuntime<G> {
         let mut ctx = FrameContext {
             frame: 0,
             dt: Duration::ZERO,
+            time: crate::browser::frame_time(crate::browser::now_ms(), self.started_ms),
+            focused: crate::browser::page_focused(),
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: RenderStats::default(),
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -329,7 +367,10 @@ impl<G: Game> WasmRuntime<G> {
         let mut ctx = FrameContext {
             frame: self.frame,
             dt: Duration::ZERO,
+            time: crate::browser::frame_time(crate::browser::now_ms(), self.started_ms),
+            focused: crate::browser::page_focused(),
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -356,6 +397,10 @@ impl<G: Game> WasmRuntime<G> {
                     self.decode_scheduler.clone(),
                     self.off_thread_decoder.clone(),
                     self.diagnostics.clone(),
+                    crate::loader::LoadSettings {
+                        case: self.asset_path_case,
+                        user_game: Rc::clone(&self.user_game),
+                    },
                 ),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => return,
@@ -409,6 +454,11 @@ impl<G: Game> WasmRuntime<G> {
                         self.rebuild_after_graphics_reset(queue)?;
                     }
                 }
+                HostEffect::SetFullscreen(fullscreen) => self.fullscreen.set_fullscreen(fullscreen),
+                HostEffect::SetCursorVisible(visible) => {
+                    self.fullscreen.set_cursor_visible(visible)
+                }
+                HostEffect::ImportUserContent(pick) => self.user_content.request(pick),
                 HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
                     unreachable!("coordinator consumes quit and output size")
                 }

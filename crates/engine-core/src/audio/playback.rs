@@ -47,6 +47,10 @@ impl PlaybackRegistry {
         Some(playback)
     }
 
+    pub(super) fn handles(&self) -> Vec<PlaybackHandle> {
+        self.instances.keys().copied().collect()
+    }
+
     pub(super) fn handles_for_group(&self, group: AudioGroupId) -> Vec<PlaybackHandle> {
         self.instances
             .iter()

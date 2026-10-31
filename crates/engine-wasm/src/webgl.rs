@@ -12,7 +12,8 @@
 
 use engine_core::{
     host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
-    RenderPath, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    RenderPath, RenderPrimitiveStats, RenderResolution, RenderStats, Renderer, RendererBackendCaps,
+    UVec2,
 };
 use engine_gl::{
     BatchScratch, BufferCapacityState, DrawableFrameIndex, RenderPathStats, SubmissionCommand,
@@ -27,6 +28,7 @@ mod buffers;
 mod context;
 mod context_loss;
 mod frame_target;
+mod present;
 mod shader;
 mod state;
 mod textures;
@@ -61,6 +63,9 @@ pub(crate) struct BrowserGl {
     texture_scratch: TextureResidencyScratch,
     next_drawable_frame: u64,
     diagnostics: BrowserGlDiagnostics,
+    /// `RenderResolution::Logical`'s target and present pass, made on
+    /// first use (ADR 0040).
+    presenter: Option<present::LogicalPresenter>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -119,6 +124,7 @@ impl BrowserGl {
             texture_policy: TextureResidencyPolicy::default(),
             texture_scratch: TextureResidencyScratch::new(),
             next_drawable_frame: 0,
+            presenter: None,
             diagnostics: BrowserGlDiagnostics {
                 webgl_limit_queries: 1,
                 ..BrowserGlDiagnostics::default()
@@ -187,14 +193,57 @@ impl BrowserGl {
         if self.is_context_lost() {
             return Ok(self.skip_unavailable_surface());
         }
-        let result = self.render_inner(renderer, physical_output_size);
+        let result = match renderer.render_resolution() {
+            RenderResolution::Output => self.render_inner(renderer, physical_output_size),
+            RenderResolution::Logical => self.render_logical(renderer, physical_output_size),
+        };
         self.clear_frame_scratch();
+        if let Ok(stats) = &result {
+            renderer.record_render(stats);
+        }
         match result {
             // A loss during the frame turns WebGL calls into no-ops and can
-            // surface as a GL error. The next poll abandons the handles.
+            // surface as a GL error. The next poll abandons the handles. The
+            // renderer was not told, so it keeps reporting pending work.
             Err(_) if self.context.gl.is_context_lost() => Ok(RenderStats::default()),
             result => result,
         }
+    }
+
+    /// Render the scene at the logical size offscreen, then present it on
+    /// the canvas.
+    fn render_logical(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        if physical_output_size.x == 0 || physical_output_size.y == 0 {
+            return Ok(self.skip_unavailable_surface());
+        }
+        if self.presenter.is_none() {
+            self.presenter = Some(present::LogicalPresenter::new(&self.context.gl)?);
+        }
+        let viewport = renderer.viewport();
+        let presenter = self.presenter.as_mut().expect("presenter created above");
+        presenter.begin(&self.context.gl, viewport.size)?;
+        self.textures.invalidate_binding();
+        self.state.invalidate();
+        let result = self.render_inner(renderer, viewport.size);
+        self.program.unbind_attributes(&self.context.gl);
+        let color = renderer.clear_color();
+        self.presenter
+            .as_ref()
+            .expect("presenter created above")
+            .present(
+                &self.context.gl,
+                viewport.fit_to_physical_output(physical_output_size),
+                [color.r, color.g, color.b, color.a],
+            );
+        // The present pass changed bindings these caches track.
+        self.state.invalidate();
+        self.textures.invalidate_binding();
+        self.program.invalidate_attribute_cache();
+        result
     }
 
     fn skip_unavailable_surface(&mut self) -> RenderStats {
@@ -312,6 +361,7 @@ impl BrowserGl {
             &outcome,
             public_buffer_uploads,
             texture_plan_stats.uploads.deferred_uploads,
+            texture_plan_stats.resident_bytes,
         ))
     }
 
@@ -326,6 +376,9 @@ impl BrowserGl {
     }
 
     fn reset_after_diagnostic_request(&mut self) {
+        if let Some(presenter) = self.presenter.take() {
+            presenter.delete_with_current_context(&self.context.gl);
+        }
         self.textures
             .delete_all_with_current_context(&self.context.gl);
         self.texture_residency
@@ -362,6 +415,8 @@ impl BrowserGl {
     /// belong to a dead context. Pure residency and capacity mirrors reset too,
     /// so the restore rebuild re-uploads with `ResetRebuild` reasons.
     fn abandon_gpu_objects(&mut self) {
+        // Lost with the context; dropping releases the JS references only.
+        self.presenter = None;
         self.textures.forget_all_after_context_loss();
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
@@ -568,6 +623,7 @@ fn map_render_stats(
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
     deferred_texture_uploads: u32,
+    resident_texture_bytes: u64,
 ) -> RenderStats {
     RenderStats {
         primitive_counts: RenderPrimitiveStats {
@@ -579,6 +635,7 @@ fn map_render_stats(
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
         deferred_texture_uploads,
+        resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         path: match batch_stats.path {
@@ -628,7 +685,7 @@ mod tests {
             ..SubmitOutcome::default()
         };
 
-        let stats = map_render_stats(batch_stats, &outcome, 2, 3);
+        let stats = map_render_stats(batch_stats, &outcome, 2, 3, 4096);
 
         assert_eq!(stats.primitive_counts.quads, 3);
         assert_eq!(stats.primitive_counts.meshes, 2);

@@ -36,6 +36,24 @@
       "page": "play-params",
       "family": "Audio"
     },
+    "engine::PcmStreamConfig": {
+      "audience": "game",
+      "page": "pcm-stream-config",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::create_pcm_stream",
+        "engine::Audio::push_pcm",
+        "engine::Audio::pcm_stream_free_frames"
+      ]
+    },
+    "engine::PlaybackStatus": {
+      "audience": "game",
+      "page": "playback-status",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::playback_status"
+      ]
+    },
     "engine::PlaybackHandle": {
       "audience": "game",
       "page": "playback-handle",
@@ -45,7 +63,8 @@
         "engine::Audio::stop",
         "engine::Audio::pause",
         "engine::Audio::resume",
-        "engine::Audio::set_params"
+        "engine::Audio::set_params",
+        "engine::Audio::playback_status"
       ]
     },
     "engine::Sound": {
@@ -134,6 +153,76 @@
       "page": "keyboard-key",
       "family": "Input"
     },
+    "engine::ControllerAxis": {
+      "audience": "game",
+      "page": "controller-button",
+      "family": "Input"
+    },
+    "engine::ControllerButton": {
+      "audience": "game",
+      "page": "controller-button",
+      "family": "Input"
+    },
+    "engine::ControllerSet": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::ControllerSlot": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::ControllerSnapshot": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::InputBindings": {
+      "audience": "game",
+      "page": "input-bindings",
+      "family": "Input"
+    },
+    "engine::InputCapabilities": {
+      "audience": "game",
+      "page": "input-capabilities",
+      "family": "Input"
+    },
+    "engine::ControlEvent": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::ControlEventKind": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::DeviceEvent": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::DeviceEventKind": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::KeyboardSnapshot": {
+      "audience": "game",
+      "page": "keyboard-snapshot",
+      "family": "Input"
+    },
+    "engine::MAX_CONTROLLERS": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::MAX_INPUT_EVENTS": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
     "engine::PlayerButton": {
       "audience": "game",
       "page": "player-button",
@@ -193,7 +282,22 @@
       "page": "frame-context",
       "family": "Lifecycle"
     },
+    "engine::FramePacing": {
+      "audience": "game",
+      "page": "frame-time",
+      "family": "Lifecycle"
+    },
+    "engine::FrameTime": {
+      "audience": "game",
+      "page": "frame-time",
+      "family": "Lifecycle"
+    },
     "engine::HostEffect": {
+      "audience": "game",
+      "page": "host-effect",
+      "family": "Lifecycle"
+    },
+    "engine::UserContentImport": {
       "audience": "game",
       "page": "host-effect",
       "family": "Lifecycle"
@@ -278,6 +382,41 @@
     "engine::AssetPath": {
       "audience": "game",
       "page": "asset-path",
+      "family": "Loading"
+    },
+    "engine::AssetPathCase": {
+      "audience": "game",
+      "page": "asset-path",
+      "family": "Loading"
+    },
+    "engine::AssetSource": {
+      "audience": "game",
+      "page": "asset-source",
+      "family": "Loading"
+    },
+    "engine::slice_range": {
+      "audience": "game",
+      "page": "asset-source",
+      "family": "Loading"
+    },
+    "engine::AssetProbe": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
+    "engine::AssetListing": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
+    "engine::AssetEntry": {
+      "audience": "game",
+      "page": "asset-queries",
+      "family": "Loading"
+    },
+    "engine::AssetEntryKind": {
+      "audience": "game",
+      "page": "asset-queries",
       "family": "Loading"
     },
     "engine::StreamPayload": {
@@ -479,6 +618,11 @@
       "page": "color-transform",
       "family": "Draw state"
     },
+    "engine::GrayscaleWeights": {
+      "audience": "game",
+      "page": "grayscale-weights",
+      "family": "Draw state"
+    },
     "engine::BlendMode": {
       "audience": "game",
       "page": "blend-mode",
@@ -510,6 +654,11 @@
       "family": "Viewport"
     },
     "engine::Projection": {
+      "audience": "game",
+      "page": "projection",
+      "family": "Viewport"
+    },
+    "engine::RenderResolution": {
       "audience": "game",
       "page": "projection",
       "family": "Viewport"
@@ -719,6 +868,14 @@
       "audience": "host",
       "reason": "Host loading/transport protocol; games use Assets or implement Loader."
     },
+    "engine::LoadOperation": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
+    "engine::RequestSource": {
+      "audience": "host",
+      "reason": "Host loading/transport protocol; games use Assets or implement Loader."
+    },
     "engine::LoaderRoute": {
       "audience": "host",
       "reason": "Host loading/transport protocol; games use Assets or implement Loader."
@@ -823,6 +980,10 @@
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
     },
+    "engine::UvRect": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
     "engine::ScissorProjectionInput": {
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
@@ -840,10 +1001,6 @@
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
     "engine::host::HostAdapter": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::InputSource": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
@@ -867,27 +1024,15 @@
       "audience": "host",
       "reason": "Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/."
     },
+    "engine::host::MAX_FRAME_DT": {
+      "audience": "host",
+      "reason": "Host frame-timing policy: every host caps ctx.dt at this value. Games read the rule on FrameContext and FrameTime."
+    },
     "engine::host::controller": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
-    "engine::host::controller::HostControllerAxis": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::controller::HostControllerButton": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
     "engine::host::controller::HostControllerFrame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::controller::HostControllerInput": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::controller::HostControllerSlot": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
@@ -902,6 +1047,11 @@
     "engine::host::render_primitives_for_host": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
+    },
+    "engine::log": {
+      "audience": "dependency",
+      "upstream_url": "https://docs.rs/log/0.4/log/",
+      "reason": "Dependency-owned logging facade; the engine only installs a per-host sink, described on the HostEffect page."
     },
     "engine::Vec2": {
       "audience": "dependency",
@@ -1079,7 +1229,27 @@
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
-    "engine::SampledInputs::set_raw_snapshots_for_host": {
+    "engine::FrameTime::new_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::FrameTime::impl::core::default::Default::default": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::new_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::without_keyboard": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::with_host_remapping": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::impl::core::default::Default::default": {
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
@@ -1087,31 +1257,7 @@
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
-    "engine::PlayerInputSet::player_mut_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::PlayerInputSet::reset_to_empty_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::PlayerInputSnapshot::with_button_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::PlayerInputSnapshot::set_button_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
     "engine::PointerInputSnapshot::from_state_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::SystemInputSnapshot::from_buttons_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::TextInputSnapshot::empty_for_host": {
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
@@ -1243,10 +1389,6 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
-    "engine::host::InputSource::sample_into": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
     "engine::host::RenderPrimitiveScratch::as_slice": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
@@ -1275,62 +1417,6 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
-    "engine::host::controller::HostControllerAxis::LeftX": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerAxis::LeftY": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadDown": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadLeft": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadRight": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadUp": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::East": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::LeftShoulder": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::North": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::RightShoulder": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::Select": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::South": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::Start": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::West": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
     "engine::host::controller::HostControllerFrame::clear": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
@@ -1348,42 +1434,6 @@
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
     "engine::host::controller::HostControllerFrame::set_normalized_axis": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::advance_frame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::begin_frame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::current_down": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::invalidate_current": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::new": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::previous_down": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::set_slot_frame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerSlot::from_index": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerSlot::index": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
@@ -1444,6 +1494,7 @@
     "engine::SoundPayload::Pcm": "Decoded signed 16-bit interleaved audio with a declared source rate and channel count. Choose this for generated audio or a custom portable decoder.",
     "engine::SoundPayload::Encoded": "Compressed audio bytes with a MIME hint. Decoding support is backend-specific; prefer the standard Assets::load_audio route for supported files.",
     "engine::SoundPayload::Pcm::field::0": "Decoded PCM data, including source sample rate, channel count and interleaved samples.",
+    "engine::SoundPayload::PcmStream::field::0": "Format and buffer size of a game-fed stream created by Audio::create_pcm_stream; the backend keeps a buffer of this shape that push_pcm fills.",
     "engine::SoundPayload::Encoded::field::bytes": "Encoded file bytes retained until the backend has processed the sound. These must represent a codec accepted by that host.",
     "engine::SoundPayload::Encoded::field::mime": "Static MIME hint describing the encoded content, such as audio/ogg. The hint does not validate the actual bytes.",
     "engine::DecodedPcm::new": "Validate and construct interleaved signed 16-bit samples. Sample rate and channel count must be nonzero; sample length must be divisible by the channel count. An empty vector is valid zero-duration PCM.",
@@ -1458,11 +1509,11 @@
     "engine::PlayParams::field::pan": "Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The current reference browser backend does not apply pan.",
     "engine::PlayParams::field::pitch": "Playback-rate multiplier, default 1. Increasing it raises pitch and shortens playback duration. Native and resident browser playback apply pitch; streamed browser media currently does not.",
     "engine::PlayParams::field::looping": "Whole-sound looping flag, default false. A region captured by the original play request forces looping regardless of later replacements.",
-    "engine::PlayParams::field::loop_region": "Optional resident intro-to-loop bounds, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region.",
+    "engine::PlayParams::field::loop_region": "Optional intro-to-loop bounds in seconds or sample frames, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region.",
     "engine::PlayParams::field::group": "Optional live group membership, default None. Later set_params replaces membership, so preserve this field when changing only gain or pitch.",
     "engine::InputConfig::with_player_count": "Return configuration with the requested logical slot count. Validation requires 1 through MAX_PLAYERS; this builder does not connect controllers or validate immediately.",
     "engine::InputConfig::player_count": "Return the declared logical player count. It is not the number of currently connected controllers.",
-    "engine::InputConfig::with_keyboard": "Replace the static keyboard-to-portable-control declarations. These are startup defaults, not a runtime rebinding operation.",
+    "engine::InputConfig::with_keyboard": "Set the starting keyboard-to-portable-control bindings. Replace them while the game runs through ctx.input_bindings.",
     "engine::InputConfig::keyboard_bindings": "Return the configured static keyboard mappings for inspection. Empty by default.",
     "engine::InputConfig::with_actions": "Replace the static named-action declarations. Multiple controls may contribute to one action name; their held states are combined.",
     "engine::InputConfig::action_bindings": "Return the static action-name-to-control mappings. This inspects declarations rather than sampled button state.",
@@ -1525,7 +1576,7 @@
     "engine::TextInputSnapshot::is_empty": "Return true. The current text-input seam has no delivered characters or composition events; this method is not evidence of implemented text entry.",
     "engine::KeyboardKey::COUNT": "Number of physical key positions supported by this vocabulary. It is not a platform scan-code range.",
     "engine::KeyboardKey::ALL": "Every supported physical key position in dense index order, useful for inspecting declarations or building control help.",
-    "engine::KeyboardKey::index": "Return the dense zero-based position in ALL. Do not treat it as a native scan code or persisted cross-version binding format.",
+    "engine::KeyboardKey::index": "Return the dense zero-based position in ALL, useful for per-key tables. It is not a native scan code; save bindings with code() instead.",
     "engine::KeyboardKey::ArrowUp": "The up arrow key position. Map it to a portable player direction or another declared control.",
     "engine::KeyboardKey::ArrowDown": "The down arrow key position. Map it to a portable player direction or another declared control.",
     "engine::KeyboardKey::ArrowLeft": "The left arrow key position. Map it to a portable player direction or another declared control.",
@@ -1571,6 +1622,70 @@
     "engine::KeyboardKey::Space": "The spacebar position, commonly bound to a jump or confirmation action.",
     "engine::KeyboardKey::ShiftLeft": "The left Shift key position. Left and right Shift can be bound separately.",
     "engine::KeyboardKey::ShiftRight": "The right Shift key position. Left and right Shift can be bound separately.",
+    "engine::KeyboardKey::Backquote": "The backquote (`~`) key, left of 1 on US layouts position.",
+    "engine::KeyboardKey::Minus": "The minus key, right of 0 position.",
+    "engine::KeyboardKey::Equal": "The equals key, right of minus position.",
+    "engine::KeyboardKey::BracketLeft": "The left bracket key position.",
+    "engine::KeyboardKey::BracketRight": "The right bracket key position.",
+    "engine::KeyboardKey::Backslash": "The backslash key position.",
+    "engine::KeyboardKey::Semicolon": "The semicolon key position.",
+    "engine::KeyboardKey::Quote": "The quote (apostrophe) key position.",
+    "engine::KeyboardKey::Comma": "The comma key position.",
+    "engine::KeyboardKey::Period": "The period key position.",
+    "engine::KeyboardKey::Slash": "The slash key position.",
+    "engine::KeyboardKey::IntlBackslash": "The extra key next to left Shift on ISO keyboards position.",
+    "engine::KeyboardKey::IntlRo": "The Ro key on Japanese keyboards position.",
+    "engine::KeyboardKey::IntlYen": "The Yen key on Japanese keyboards position.",
+    "engine::KeyboardKey::Tab": "The Tab key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::CapsLock": "The Caps Lock key position.",
+    "engine::KeyboardKey::Backspace": "The Backspace key position.",
+    "engine::KeyboardKey::ControlLeft": "The left Control key position.",
+    "engine::KeyboardKey::ControlRight": "The right Control key position.",
+    "engine::KeyboardKey::AltLeft": "The left Alt (Option) key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::AltRight": "The right Alt (AltGr, Option) key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::MetaLeft": "The left Meta key (Windows, Command, or Super) position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::MetaRight": "The right Meta key (Windows, Command, or Super) position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::ContextMenu": "The context menu key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::Insert": "The Insert key position.",
+    "engine::KeyboardKey::Delete": "The Delete (forward delete) key position.",
+    "engine::KeyboardKey::Home": "The Home key position.",
+    "engine::KeyboardKey::End": "The End key position.",
+    "engine::KeyboardKey::PageUp": "The Page Up key position.",
+    "engine::KeyboardKey::PageDown": "The Page Down key position.",
+    "engine::KeyboardKey::NumLock": "The Num Lock key position.",
+    "engine::KeyboardKey::Numpad0": "The numpad 0 key position.",
+    "engine::KeyboardKey::Numpad1": "The numpad 1 key position.",
+    "engine::KeyboardKey::Numpad2": "The numpad 2 key position.",
+    "engine::KeyboardKey::Numpad3": "The numpad 3 key position.",
+    "engine::KeyboardKey::Numpad4": "The numpad 4 key position.",
+    "engine::KeyboardKey::Numpad5": "The numpad 5 key position.",
+    "engine::KeyboardKey::Numpad6": "The numpad 6 key position.",
+    "engine::KeyboardKey::Numpad7": "The numpad 7 key position.",
+    "engine::KeyboardKey::Numpad8": "The numpad 8 key position.",
+    "engine::KeyboardKey::Numpad9": "The numpad 9 key position.",
+    "engine::KeyboardKey::NumpadAdd": "The numpad plus key position.",
+    "engine::KeyboardKey::NumpadSubtract": "The numpad minus key position.",
+    "engine::KeyboardKey::NumpadMultiply": "The numpad multiply key position.",
+    "engine::KeyboardKey::NumpadDivide": "The numpad divide key position.",
+    "engine::KeyboardKey::NumpadDecimal": "The numpad decimal key position.",
+    "engine::KeyboardKey::NumpadEnter": "The numpad Enter key position.",
+    "engine::KeyboardKey::F1": "The F1 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F2": "The F2 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F3": "The F3 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F4": "The F4 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F5": "The F5 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F6": "The F6 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F7": "The F7 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F8": "The F8 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F9": "The F9 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F10": "The F10 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F11": "The F11 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::F12": "The F12 function key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::PrintScreen": "The Print Screen key position. Browsers and operating systems may keep some combinations with it for themselves.",
+    "engine::KeyboardKey::ScrollLock": "The Scroll Lock key position.",
+    "engine::KeyboardKey::Pause": "The Pause (Break) key position.",
+    "engine::KeyboardKey::code": "The W3C KeyboardEvent.code name, such as KeyA or ArrowLeft. Stable across layouts and engine versions, so it suits saved bindings.",
+    "engine::KeyboardKey::from_code": "Look up a key by its W3C KeyboardEvent.code name, for example when loading saved bindings. Returns None for names the engine does not support.",
     "engine::SystemButton::Back": "Portable navigation-back intent. The game decides whether it leaves a screen, closes a menu, or requests host quit.",
     "engine::SystemButton::Menu": "Portable menu intent. The game owns menu visibility and any resulting pause policy.",
     "engine::PointerButton::Primary": "The single supported primary pointer button, used for the common mouse-click or primary-touch interaction.",
@@ -1598,8 +1713,8 @@
     "engine::GameConfig::field::audio": "Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format.",
     "engine::GameConfig::field::input": "Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.",
     "engine::FrameContext::field::frame": "Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.",
-    "engine::FrameContext::field::dt": "Elapsed host frame duration. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.",
-    "engine::FrameContext::field::input": "Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value.",
+    "engine::FrameContext::field::dt": "Elapsed host frame duration, capped at 250 ms on every host and zero after a hidden or suspended gap. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.",
+    "engine::FrameContext::field::input": "Immutable input sampled before this callback: system, players, pointer, text, actions, raw keyboard and controllers, and ordered events. A viewport or binding change now affects later samples, not this value.",
     "engine::FrameContext::field::render_stats": "Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.",
     "engine::FrameContext::field::assets": "Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.",
     "engine::FrameContext::field::renderer": "Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.",
@@ -1607,8 +1722,11 @@
     "engine::HostEffect::RequestQuit": "Requests normal host shutdown after the callback. Game code need not close a native window or call a browser API.",
     "engine::HostEffect::RequestOutputSize": "Requests a physical output width and height, subject to host capabilities. This does not mutate the renderer's logical viewport configuration.",
     "engine::HostEffect::SetWindowTitle": "Requests a runtime title change with owned text. The host decides how a title is represented in its environment.",
-    "engine::HostEffect::ReportError": "Sends an owned diagnostic message to the host's reporting surface without prescribing a dialog or console implementation.",
+    "engine::HostEffect::ReportError": "Sends an owned error message to the host's reporting surface, such as the libretro on-screen message or the browser console. Routine diagnostics belong in engine::log at a level instead.",
     "engine::HostEffect::RequestGraphicsReset": "Requests host graphics recovery where supported. It is an intent message, not evidence that every host currently implements context recreation.",
+    "engine::HostEffect::SetFullscreen": "Enters or leaves fullscreen. Desktop uses borderless fullscreen on the current monitor; browsers enter on the next key or pointer press; Android, iOS and libretro ignore it.",
+    "engine::HostEffect::SetCursorVisible": "Shows or hides the mouse cursor over the game on desktop and in browsers. Other hosts ignore it.",
+    "engine::HostEffect::ImportUserContent": "Asks the player for files to copy into user://. Browsers open a file or folder picker on the next key or pointer press; other hosts ignore it because players copy files into the user:// directory.",
     "engine::Assets::register_loader": "Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically.",
     "engine::Assets::register_boxed": "Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection.",
     "engine::Assets::load": "Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry.",
@@ -1829,6 +1947,7 @@
     "engine::SpriteInit::field::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math.",
     "engine::SpriteInit::field::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation.",
     "engine::SpriteInit::field::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels.",
+    "engine::SpriteInit::field::local_transform": "Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a shear for a leaning shadow. Identity by default.",
     "engine::SpriteInit::field::flip_h": "Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs.",
     "engine::SpriteInit::field::flip_v": "Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent.",
     "engine::SpriteInit::field::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending.",
@@ -1844,6 +1963,7 @@
     "engine::MeshInit::field::scale": "Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math.",
     "engine::MeshInit::field::rotation": "Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation.",
     "engine::MeshInit::field::origin": "Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels.",
+    "engine::MeshInit::field::local_transform": "Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a shear for a leaning shadow. Identity by default.",
     "engine::MeshInit::field::color_mod": "Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending.",
     "engine::MeshInit::field::color_transform": "Per-item color-transform data. Identity leaves sampled RGB unchanged apart from ordinary modulation.",
     "engine::MeshInit::field::blend": "Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved.",
@@ -1883,25 +2003,29 @@
     "engine::ColorTransform::identity": "Creates zero additive RGB, no inversion and zero desaturation. Ordinary item modulation still applies separately.",
     "engine::ColorTransform::flash": "Creates an additive RGB flash while preserving sampled alpha. The supplied color's alpha does not become an opacity adjustment.",
     "engine::ColorTransform::grayscale": "Creates a desaturation effect with amount clamped to zero through one. Other components start at identity.",
-    "engine::ColorTransform::inverted": "Creates inversion with no additive RGB or desaturation. Inversion affects RGB, not sampled alpha.",
+    "engine::ColorTransform::inverted": "Creates inversion with no additive RGB or desaturation. Inversion applies to the sampled RGB before color_mod and the add, and never to alpha.",
     "engine::ColorTransform::add_color": "Returns the additive RGB component. Its alpha is not used to modify opacity.",
     "engine::ColorTransform::is_inverted": "Reports whether the inversion component is active, without evaluating a sampled pixel.",
     "engine::ColorTransform::desaturate_amount": "Returns the clamped desaturation fraction, where zero preserves sampled color and one uses grayscale luminance.",
-    "engine::ColorTransform::add": "Replaces additive RGB while preserving inversion/desaturation. Input alpha is ignored for the additive operation.",
+    "engine::ColorTransform::add": "Replaces additive RGB, applied after color_mod. Values are signed and unclamped, so negative values darken; input alpha is ignored.",
+    "engine::ColorTransform::grayscale_weights": "Returns the weights desaturation uses to compute gray. The default is Rec.601 luma.",
+    "engine::ColorTransform::with_grayscale_weights": "Replaces the weights desaturation uses to compute gray, preserving the other effect components.",
+    "engine::GrayscaleWeights::REC_601": "ITU-R BT.601 luma weights 0.299, 0.587, 0.114; the default for every ColorTransform.",
+    "engine::GrayscaleWeights::new": "Validates custom weights: each finite and non-negative, together summing to 1 within 0.001, so white stays white.",
+    "engine::GrayscaleWeights::red": "Returns the red weight.",
+    "engine::GrayscaleWeights::green": "Returns the green weight.",
+    "engine::GrayscaleWeights::blue": "Returns the blue weight, the remainder of the red and green weights.",
+    "engine::GrayscaleWeights::impl::core::default::Default::default": "Returns Rec.601 luma weights.",
     "engine::ColorTransform::desaturate": "Replaces desaturation with a value clamped to zero through one, preserving the other effect components.",
-    "engine::ColorTransform::with_invert": "Enables RGB inversion without discarding additive color or desaturation settings.",
+    "engine::ColorTransform::with_invert": "Enables inversion of the desaturated sample, before color_mod and the add, without discarding the other settings.",
     "engine::ColorTransform::without_invert": "Disables inversion while preserving additive color and desaturation.",
-    "engine::BlendMode::alpha_src_dst_u8": "Builds weighted alpha composition using source and destination weights expressed as bytes. Weights normalize by 255 in the backend.",
-    "engine::BlendMode::add_src_dst_u8": "Builds weighted additive composition using byte source/destination weights. Item alpha and texture sampling remain separate from these explicit factors.",
-    "engine::BlendMode::None": "Disables blending so the drawn source replaces destination pixels. Transparent source texels are not an instruction to preserve the destination in this mode.",
+    "engine::BlendMode::alpha_src_dst_u8": "Builds a weighted blend from source and destination weights in 0..=255 units, where 255 is 1.0. (255, 255) equals Add; (255 - w, w) is a translucent draw.",
+    "engine::BlendMode::None": "Disables blending: the item writes its premultiplied color and alpha over the destination. Transparent texels write zero rather than preserving the destination.",
     "engine::BlendMode::Alpha": "Uses conventional source-alpha composition over the destination. This is the default for retained items.",
-    "engine::BlendMode::Add": "Adds the alpha-weighted source to the destination, useful for light-like effects. The current backend shares this behavior with AddAlpha.",
+    "engine::BlendMode::Add": "Adds the alpha-weighted source to the destination, useful for light-like effects. Transparent texels add nothing.",
     "engine::BlendMode::Subtract": "Subtracts alpha-weighted source color from the destination. Draw order still matters for overlapping items.",
-    "engine::BlendMode::Add1": "Adds the source directly with unit source and destination factors. Unlike Add, its RGB source factor is not source alpha.",
-    "engine::BlendMode::AddAlpha": "Adds alpha-weighted source to destination. It currently shares the backend composition used by Add.",
-    "engine::BlendMode::Multiply": "Uses destination color as the source RGB factor to darken or tint existing pixels. The backend defines separate alpha factors.",
-    "engine::BlendMode::AlphaSrcDst": "Alpha composition with explicit source/destination weights normalized from bytes. Use the named constructor to make weight intent clear.",
-    "engine::BlendMode::AddSrcDst": "Additive composition with explicit byte-normalized source/destination weights. This draw-state choice may split otherwise adjacent batches.",
+    "engine::BlendMode::Multiply": "Multiplies the destination by the source color to darken or tint existing pixels, fading toward the unchanged destination as source alpha falls.",
+    "engine::BlendMode::AlphaSrcDst": "Weighted blend S·src + D·dst on opaque texels, fading toward the unchanged destination as source alpha falls, so masked sprites never darken their bounding rectangle. Different weights split batches.",
     "engine::ClipRect::xywh": "Validates finite coordinates and strictly positive width/height. Coordinate space is chosen later by the ItemClip or LayerClip wrapper.",
     "engine::ClipRect::field::x": "Left coordinate in the coordinate space selected by its clip wrapper. It is not an already projected physical scissor coordinate.",
     "engine::ClipRect::field::y": "Top coordinate in the coordinate space selected by its clip wrapper, increasing downward.",
@@ -2004,10 +2128,8 @@
     "engine::HandleKind::AudioGroup": "Identifies an invalid audio playback group in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::ViewportConfig::field::size": "Logical coordinate width and height. Both must be nonzero and within the active renderer limit before a runtime change can apply.",
     "engine::ViewportConfig::field::projection": "Policy fitting this logical rectangle into the host's physical output; the policy does not itself change the logical size.",
-    "engine::BlendMode::AlphaSrcDst::field::src": "Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha.",
-    "engine::BlendMode::AlphaSrcDst::field::dst": "Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition.",
-    "engine::BlendMode::AddSrcDst::field::src": "Source contribution weight from zero through 255, normalized to zero through one by the backend. The selected blend family determines its combination with source alpha.",
-    "engine::BlendMode::AddSrcDst::field::dst": "Destination contribution weight from zero through 255, normalized by the backend. It controls how existing target color remains in the composition.",
+    "engine::BlendMode::AlphaSrcDst::field::src": "Source weight from 0 through 255, where 255 is 1.0. It multiplies the alpha-weighted source color.",
+    "engine::BlendMode::AlphaSrcDst::field::dst": "Destination weight from 0 through 255, where 255 is 1.0. It applies under opaque texels; transparent texels keep the full destination.",
     "engine::ImageData::Rgba8::field::width": "Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent.",
     "engine::ImageData::Rgba8::field::height": "Source-pixel height; a zero dimension is rejected by validated construction or installation.",
     "engine::ImageData::Rgba8::field::pixels": "Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.",
@@ -2037,6 +2159,9 @@
     "engine::AssetReadiness::Failed::field::0": "The shared original anyhow failure. Repeated polls preserve the same error allocation and concrete downcast information.",
     "engine::HostEffect::ReportError::field::0": "Owned diagnostic text for the host reporting surface. The host chooses its presentation rather than requiring a particular dialog API.",
     "engine::HostEffect::SetWindowTitle::field::0": "Owned replacement title text for the host. This runtime request differs from GameConfig’s initial static title.",
+    "engine::HostEffect::SetFullscreen::field::0": "True to enter fullscreen, false to return to a window. Repeating the current state does nothing.",
+    "engine::HostEffect::SetCursorVisible::field::0": "False hides the cursor while it is over the game; true restores the platform cursor.",
+    "engine::HostEffect::ImportUserContent::field::0": "Whether the picker chooses files or a whole folder.",
     "engine::AssetRead::impl::core::ops::Deref::Target": "The loaded asset type T viewed through this read guard. Dereferencing does not acquire a long-lived store mutex.",
     "engine::AssetRead::impl::core::ops::Deref::deref": "Borrows the retained ready payload. End the facade borrow or copy needed metadata before mutable asset operations that conflict with it.",
     "engine::AssetReadiness::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",

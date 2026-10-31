@@ -24,16 +24,18 @@ mod install;
 mod mesh;
 pub(crate) mod output_scale;
 mod palette_rows;
+mod pending_work;
 mod primitives;
 mod resources;
 mod sprite;
 mod stats;
+mod text_metrics;
 pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
-pub use color::{Color, ColorTransform};
+pub use color::{Color, ColorTransform, GrayscaleWeights};
 pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
@@ -42,7 +44,7 @@ pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Tex
 pub use output_scale::RendererOutputContext;
 pub use primitives::{
     BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture, RenderMesh,
-    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter,
+    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter, UvRect,
     PALETTE_PAGE_SIZE,
 };
 use sprite::Sprite;
@@ -51,7 +53,7 @@ pub use stats::{ImageInstallStats, RenderPath, RenderPrimitiveStats, RenderStats
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
     PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
-    ScissorProjectionInput, ViewportConfig,
+    RenderResolution, ScissorProjectionInput, ViewportConfig,
 };
 
 fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
@@ -169,6 +171,7 @@ pub enum HandleKind {
 pub struct Renderer {
     owner: ResourceOwner,
     viewport: ViewportConfig,
+    render_resolution: RenderResolution,
     backend_caps: RendererBackendCaps,
     clear_color: Color,
     next_layer_id: u64,
@@ -185,6 +188,9 @@ pub struct Renderer {
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
+    /// Prewarm requests and what the last render left undone
+    /// (`pending_work.rs`).
+    pending: pending_work::PendingWork,
 }
 
 impl Renderer {
@@ -196,6 +202,7 @@ impl Renderer {
         Ok(Self {
             owner,
             viewport: config.viewport,
+            render_resolution: RenderResolution::Output,
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
             next_layer_id: 1,
@@ -212,6 +219,7 @@ impl Renderer {
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,
+            pending: pending_work::PendingWork::default(),
         })
     }
 
@@ -231,6 +239,16 @@ impl Renderer {
         self.backend_caps.max_logical_viewport_size
     }
 
+    /// The largest texture side the host's GPU accepts. Images larger than
+    /// this still draw, as tiles (ADR 0030); games that pack or split their
+    /// own images can size them from it.
+    pub fn max_texture_size(&self) -> u32 {
+        self.backend_caps
+            .max_texture_size
+            .x
+            .min(self.backend_caps.max_texture_size.y)
+    }
+
     pub fn set_logical_viewport(&mut self, viewport: ViewportConfig) -> Result<()> {
         viewport::validate_logical_viewport(viewport, self.backend_caps.max_logical_viewport_size)?;
         self.viewport = viewport;
@@ -239,6 +257,18 @@ impl Renderer {
 
     pub fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
+    }
+
+    /// Where hosts rasterize: at the output's resolution or at the logical
+    /// size. Starts as `GameConfig::render_resolution`.
+    pub fn render_resolution(&self) -> RenderResolution {
+        self.render_resolution
+    }
+
+    /// Switch rasterization from the next rendered frame. Games can offer
+    /// both as a display option.
+    pub fn set_render_resolution(&mut self, resolution: RenderResolution) {
+        self.render_resolution = resolution;
     }
 
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {
@@ -356,6 +386,9 @@ impl Renderer {
         if let Some(origin) = mutation.origin {
             sprite.origin = origin;
         }
+        if let Some(local_transform) = mutation.local_transform {
+            sprite.local_transform = local_transform;
+        }
         if let Some(flip_h) = mutation.flip_h {
             sprite.flip_h = flip_h;
         }
@@ -438,6 +471,9 @@ impl Renderer {
         }
         if let Some(origin) = mutation.origin {
             mesh.origin = origin;
+        }
+        if let Some(local_transform) = mutation.local_transform {
+            mesh.local_transform = local_transform;
         }
         if let Some(color_mod) = mutation.color_mod {
             mesh.color_mod = color_mod;
@@ -533,6 +569,9 @@ impl Renderer {
         }
         if let Some(position) = mutation.position {
             text.position = position;
+        }
+        if let Some(scale) = mutation.scale {
+            text.scale = scale;
         }
         if let Some(color) = mutation.color {
             text.color = color;

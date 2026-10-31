@@ -1,8 +1,10 @@
 //! Optional named-action resolution over portable snapshots.
 //!
 //! The resolver is initialized from a validated config, deduplicates action
-//! bindings once, and reuses storage during `resolve_into` so host frame paths do
-//! not allocate after warm-up.
+//! bindings once, and reuses storage during `resolve` so host frame paths do
+//! not allocate after warm-up. An action is down while any of its controls
+//! is; a tap of one control shorter than a frame reads as a tap of the
+//! action.
 
 use std::collections::HashMap;
 
@@ -14,6 +16,7 @@ pub struct InputResolver {
     action_names: Vec<&'static str>,
     previous_action_down: Vec<bool>,
     current_action_down: Vec<bool>,
+    action_tapped: Vec<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,28 +55,32 @@ impl InputResolver {
             action_names,
             previous_action_down: vec![false; config.action_count()],
             current_action_down: vec![false; config.action_count()],
+            action_tapped: vec![false; config.action_count()],
         }
     }
 
-    pub fn resolve_into(&mut self, raw: &SampledInputs, out: &mut SampledInputs) {
-        out.copy_raw_from(raw);
-        out.actions.states.clear();
-        out.actions.states.reserve(self.action_names.len());
+    /// Derive this frame's named actions from the controls already sampled
+    /// into `inputs`.
+    pub fn resolve(&mut self, inputs: &mut SampledInputs) {
         self.current_action_down.fill(false);
-
+        self.action_tapped.fill(false);
         for binding in &self.bindings {
-            self.current_action_down[binding.action_index] |=
-                control_state(raw, binding.control).is_down();
+            let state = control_state(inputs, binding.control);
+            self.current_action_down[binding.action_index] |= state.is_down();
+            self.action_tapped[binding.action_index] |= state.pressed();
         }
 
+        inputs.actions.states.clear();
+        inputs.actions.states.reserve(self.action_names.len());
         for (action_index, &action) in self.action_names.iter().enumerate() {
-            out.actions.states.insert(
-                action,
-                ButtonState::from_down_transition(
-                    self.previous_action_down[action_index],
-                    self.current_action_down[action_index],
-                ),
-            );
+            let previous = self.previous_action_down[action_index];
+            let current = self.current_action_down[action_index];
+            let state = if !previous && !current && self.action_tapped[action_index] {
+                ButtonState::from_edges(false, true, true)
+            } else {
+                ButtonState::from_down_transition(previous, current)
+            };
+            inputs.actions.states.insert(action, state);
         }
 
         std::mem::swap(

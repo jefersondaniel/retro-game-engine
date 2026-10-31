@@ -4,7 +4,7 @@ title = "ButtonState"
 
 Distinguish a held button from the frame when it changes. Use `is_down` for continuous movement, `pressed` for a one-time jump or menu selection, and `released` for ending an interaction. Reading a state does not consume it.
 
-Edges compare the previous and current host samples. They belong to the delivered frame, not to an independent fixed simulation tick. If your game runs its own fixed-step loop, latch an edge until a simulation step handles it rather than discarding it on a frame with no step.
+`pressed` and `released` report any press or release since the previous frame. A tap shorter than a frame therefore reads as pressed and released while not down, and a quick release and press reads as both while down. Edges belong to the delivered frame, not to an independent fixed simulation tick. If your game runs its own fixed-step loop, latch an edge until a simulation step handles it, or read the ordered `ctx.input.control_events()` (player and system buttons) or `ctx.input.device_events()` (keys and pads).
 
 ## Example
 

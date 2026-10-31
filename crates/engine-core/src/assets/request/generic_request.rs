@@ -8,7 +8,8 @@ use std::any::TypeId;
 use std::sync::Arc;
 
 use super::{AssetLoadShared, GenericHandleKey, GenericRequest};
-use crate::{AssetKind, LoadRequest};
+use crate::loading::dedup_key;
+use crate::{AssetKind, LoadOperation};
 
 impl AssetLoadShared {
     pub(super) fn reserve_generic_type(
@@ -17,19 +18,66 @@ impl AssetLoadShared {
         type_id: TypeId,
         type_name: &'static str,
     ) -> GenericHandleKey {
+        self.reserve_generic(path, type_id, type_name, LoadOperation::Read)
+    }
+
+    /// Reads and ranged reads share a handle per (path, range, type);
+    /// probes and listings are fresh queries every time and take no loader.
+    pub(in crate::assets) fn reserve_generic(
+        &self,
+        path: &str,
+        type_id: TypeId,
+        type_name: &'static str,
+        operation: LoadOperation,
+    ) -> GenericHandleKey {
         let mut state = self.state.lock().expect("asset load state poisoned");
-        let path_key = (path.to_string(), type_id);
-        if let Some(key) = state.generic_by_path.get(&path_key) {
-            if self.contains_generic_key(*key) {
-                return *key;
+        let path_key = match &operation {
+            LoadOperation::Read => Some((dedup_key(path, state.path_case), type_id)),
+            LoadOperation::ReadRange(range) => Some((
+                format!(
+                    "{}#{}..{}",
+                    dedup_key(path, state.path_case),
+                    range.start,
+                    range.end
+                ),
+                type_id,
+            )),
+            LoadOperation::Probe | LoadOperation::List => None,
+        };
+        if let Some(path_key) = &path_key {
+            if let Some(key) = state.generic_by_path.get(path_key) {
+                if self.contains_generic_key(*key) {
+                    return *key;
+                }
+                state.generic_by_path.remove(path_key);
             }
-            state.generic_by_path.remove(&path_key);
         }
         let id = Self::next_id(&mut state);
         let key = self.insert_generic_loading(type_id);
-        state.generic_by_path.insert(path_key, key);
-        let loader = match self.registry.loader_for_type(path, type_id, type_name) {
-            Ok(loader) => loader,
+        if let Some(path_key) = path_key {
+            state.generic_by_path.insert(path_key, key);
+        }
+        let loader = match operation {
+            LoadOperation::Probe | LoadOperation::List => Ok(None),
+            LoadOperation::Read | LoadOperation::ReadRange(_) => self
+                .registry
+                .loader_for_type(path, type_id, type_name)
+                .map(Some),
+        };
+        let request = loader.and_then(|loader| {
+            Self::new_request(
+                &state,
+                id,
+                path,
+                AssetKind::Custom,
+                type_id,
+                type_name,
+                operation,
+                loader,
+            )
+        });
+        let request = match request {
+            Ok(request) => request,
             Err(error) => {
                 drop(state);
                 self.set_generic_failed_key(key, Arc::new(error));
@@ -39,15 +87,6 @@ impl AssetLoadShared {
         state
             .generic_by_request
             .insert(id, GenericRequest { key, type_id });
-        let request = LoadRequest {
-            id,
-            path: path.to_string(),
-            kind: AssetKind::Custom,
-            asset_type: type_id,
-            asset_type_name: type_name,
-            route: loader.route(AssetKind::Custom),
-            loader: Some(loader),
-        };
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
             self.set_generic_failed_key(key, Arc::new(anyhow::anyhow!(error)));

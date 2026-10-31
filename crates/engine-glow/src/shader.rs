@@ -230,7 +230,7 @@ fn component_type(component_type: VertexComponentType) -> u32 {
     }
 }
 
-fn compile_shader(
+pub(super) fn compile_shader(
     gl: &glow::Context,
     shader_type: u32,
     source: &str,

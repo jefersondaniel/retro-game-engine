@@ -59,7 +59,8 @@ and ADR 0027 for iOS.
      with a GPU palette lookup from index atlas pages, oversized images draw
      as tiles, and textures stay under a resident byte budget
      ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md));
-   - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
+   - ~~Retained Mesh Extraction Allocation~~: done; extracted meshes share
+     their item's geometry.
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and
    passes deterministic tests" into "observed working on each host".
@@ -72,10 +73,9 @@ and ADR 0027 for iOS.
      host-author reference.
 
 Before the first public launch, also finish the backlog entries marked
-`Open (v1)`: Sound Playback Completion, User-Rebindable Input (saved through
-`ctx.storage`), removing the deprecated handle `id()` methods, and the known
-defects: Weighted Blending Over Transparent Texels, Native Analog Stick
-Direction, Pan on Wasm, and Streamed Music (OGG and loop regions). Persistent
+`Open (v1)`: removing the deprecated handle `id()` methods. Runtime
+input bindings are done ([ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md));
+games save them through `ctx.storage`. Persistent
 game storage ([ADR 0021](adr/0021-persistent-game-storage.md)) and background
 workers with off-main-thread image decoding
 ([ADR 0022](adr/0022-threading-and-workers.md)) are done.
