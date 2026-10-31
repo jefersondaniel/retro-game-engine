@@ -1080,6 +1080,8 @@ pub enum ImageData {
 
 `create_image` returns a `Ready` handle directly (the data is already decoded and accepted by the renderer resource store). `Image` readiness does not guarantee that a backend texture has already been uploaded this frame; host renderers may still upload lazily on first draw and report backend diagnostics through render/host logs. Same shape applies to `create_indexed_image(IndexedImageData::new(width, height, indices)?) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves.
 
+Images and indexed images may be larger than the GPU's maximum texture size (often 2048 or 4096 on older devices). A sprite drawing one is split into a quad per tile, each tile its own texture no larger than the limit; the renderer copies the tiles the first time the image is drawn and keeps them until it is unloaded or a graphics reset changes the limit. A mesh draws nothing from such an image, because its UVs may cross tile edges ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md)).
+
 #### Indexed images and palette variants
 
 Indexed pixel data is **not drawable on its own** — it's just indices into a palette that doesn't exist yet. To draw it, you pair it with a palette → `PaletteVariant`. (Assume `hero: IndexedImage` was produced by a helper from `create_indexed_image`.)

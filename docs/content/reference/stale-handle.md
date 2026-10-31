@@ -53,7 +53,7 @@ pub fn report_resource_error(error: &anyhow::Error) {
 struct StaleHandle
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L146)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -74,7 +74,7 @@ id: u64
 
 Diagnostic numeric ID of the invalid handle/item. It cannot be used to recreate the resource or bypass owner checks.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L147)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L148)
 
 <a id="api-engine-3a-3aStaleHandle-3a-3afield-3a-3akind"></a>
 
@@ -86,7 +86,7 @@ kind: engine::HandleKind
 
 Resource category involved in the invalid operation, useful for a specific diagnostic instead of a generic missing-object message.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L146)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L147)
 
 ### Trait implementation inventory
 

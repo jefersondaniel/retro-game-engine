@@ -14,8 +14,8 @@ use crate::host::{GameAdapter, HostAdapter};
 mod atlas;
 mod bitmap_font_rendering;
 mod output_scale_text;
+mod oversized_textures;
 mod render_extraction_scratch;
-mod reset_texture_caps;
 mod viewport_mutation;
 
 struct TestGame {
@@ -691,24 +691,17 @@ fn palette_rows_are_shared_by_palette_and_reused_once_free() -> Result<()> {
 }
 
 #[test]
-fn palette_variant_rejects_invalid_source_indices_and_backend_caps() -> Result<()> {
+fn palette_variant_rejects_indices_outside_the_palette() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
-    let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![2])?)?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 1, vec![0, 2])?)?;
     let palette = Palette::from_colors(vec![Color::WHITE])?;
     assert!(renderer
-        .palette_variant(indexed, palette, MaskPolicy::Opaque)
+        .palette_variant(indexed, palette.clone(), MaskPolicy::Opaque)
         .is_err());
-
-    let mut capped = test_renderer(RendererConfig {
-        backend_caps: RendererBackendCaps {
-            max_texture_size: uvec2(1, 1),
-            ..RendererBackendCaps::default()
-        },
-        ..RendererConfig::default()
-    })?;
-    assert!(capped
-        .create_indexed_image(IndexedImageData::new(2, 1, vec![0, 0])?)
-        .is_err());
+    let masked = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    assert!(renderer
+        .palette_variant(masked, palette, MaskPolicy::Index0Transparent)
+        .is_ok());
     Ok(())
 }
 

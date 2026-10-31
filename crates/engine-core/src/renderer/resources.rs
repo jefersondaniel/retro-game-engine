@@ -31,7 +31,6 @@ impl Renderer {
     }
 
     pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
-        self.validate_texture_dimensions(data.width(), data.height(), "indexed image")?;
         let texture_id = allocate_texture_id()?;
         Ok(self
             .owner
@@ -45,32 +44,23 @@ impl Renderer {
         policy: MaskPolicy,
     ) -> Result<PaletteVariant> {
         self.ensure_indexed_owner(source)?;
-        self.owner.with_store(|stores| {
-            let indexed = stores
-                .indexed_image(source)
-                .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
-            self.validate_texture_dimensions(indexed.width, indexed.height, "palette variant")
-        })?;
+        if self
+            .owner
+            .with_store(|stores| stores.indexed_image(source).is_none())
+        {
+            return Err(stale(HandleKind::IndexedImage, source.debug_id()));
+        }
         let key = PaletteVariantKey::new(source, palette, policy);
         if let Some(variant) = self
             .owner
             .with_store(|stores| stores.cached_palette_variant(&key))
         {
-            self.owner.with_store(|stores| {
-                if let Some(error) = stores
-                    .palette_variant(variant)
-                    .and_then(|state| state.failure.as_ref())
-                {
-                    anyhow::bail!("{error}");
-                }
-                Ok(())
-            })?;
             return Ok(variant);
         }
         self.owner.with_store(|stores| {
             let indexed = stores
                 .indexed_image(source)
-                .ok_or_else(|| anyhow::anyhow!("indexed image handle is stale"))?;
+                .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
             check_palette_indices(indexed, key.palette(), key.policy())
         })?;
         let row = self.palette_rows.acquire(key.palette(), key.policy())?;
@@ -81,7 +71,6 @@ impl Renderer {
                 policy: key.policy(),
                 cache_key: Some(key.clone()),
                 row,
-                failure: None,
             };
             let variant = stores.insert_palette_variant(state);
             stores.cache_palette_variant(key, variant);
@@ -103,16 +92,12 @@ impl Renderer {
             let state = stores
                 .palette_variant(variant)
                 .ok_or_else(|| stale(HandleKind::PaletteVariant, variant.debug_id()))?;
-            if let Some(error) = &state.failure {
-                anyhow::bail!("{error}");
-            }
             Ok::<_, anyhow::Error>((state.source, state.policy, state.row))
         })?;
         self.owner.with_store(|stores| {
             let indexed = stores
                 .indexed_image(source)
                 .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
-            self.validate_texture_dimensions(indexed.width, indexed.height, "palette variant")?;
             check_palette_indices(indexed, &palette, policy)
         })?;
         let row = self.palette_rows.acquire(&palette, policy)?;
@@ -244,11 +229,13 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
-        if self
+        if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_image(image))
-            .is_some()
         {
+            if let ImageState::Ready(payload) = state {
+                self.tiles.remove(payload.snapshot.id);
+            }
             self.remove_items_using_image(image);
             self.remove_atlases_using_image(image);
         }
@@ -259,11 +246,11 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
-        if self
+        if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_indexed_image(image))
-            .is_some()
         {
+            self.tiles.remove(state.texture_id);
             let variants = self
                 .owner
                 .with_store(|stores| stores.palette_variants_for_indexed_image(image));
@@ -341,9 +328,6 @@ impl Renderer {
     ) -> Option<(IndexTextureSnapshot, PalettePageTexture, u32)> {
         let (indices, row) = self.owner.with_store(|stores| {
             let state = stores.palette_variant(variant)?;
-            if state.failure.is_some() {
-                return None;
-            }
             let indexed = stores.indexed_image(state.source)?;
             Some((
                 IndexTextureSnapshot {

@@ -28,6 +28,7 @@ mod resources;
 mod sprite;
 mod stats;
 pub(crate) mod texture_id;
+mod tiles;
 mod viewport;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
@@ -178,6 +179,7 @@ pub struct Renderer {
     meshes: HashMap<ItemId, Mesh>,
     ttf_glyph_cache: TtfGlyphCache,
     palette_rows: palette_rows::PaletteRows,
+    tiles: tiles::TileCache,
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
@@ -203,6 +205,7 @@ impl Renderer {
             meshes: HashMap::new(),
             ttf_glyph_cache: TtfGlyphCache::new(),
             palette_rows: palette_rows::PaletteRows::default(),
+            tiles: tiles::TileCache::new(config.backend_caps.max_texture_size),
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,

@@ -37,6 +37,10 @@ Environment switches:
   `minimal` only fetches; `engine` is the engine's sprite shader (computed
   coordinate and ColorTransform math); `engine-direct` is the same math
   sampling the varying directly.
+- `BENCH_MAX_TEXTURE=2048`: engine mode only; lower the renderer's maximum
+  texture size so larger images draw as tiles, as on GPUs with that limit.
+- `BENCH_CAPTURE=/data/local/tmp/frame.rgba`: engine mode only; also write
+  the last frame's raw RGBA pixels, to diff two runs.
 - `SCENE_SCALE=1`: draw the scene 1:1 on whole pixels, where nearest sampling
   has no ties, so the printed output hashes compare runs pixel for pixel.
 

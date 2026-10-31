@@ -251,7 +251,6 @@ pub(crate) struct PaletteVariantState {
     pub(crate) cache_key: Option<PaletteVariantKey>,
     /// The variant's row in the renderer's palette pages.
     pub(crate) row: PaletteRow,
-    pub(crate) failure: Option<String>,
 }
 
 /// One 256-entry row of a palette page: `page` indexes the renderer's pages,

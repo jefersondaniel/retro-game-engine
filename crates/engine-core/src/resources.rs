@@ -91,13 +91,6 @@ impl ResourceStores {
         image
     }
 
-    pub(crate) fn image_handles(&self) -> Vec<Image> {
-        self.images
-            .iter()
-            .map(|(index, _)| Image::from_index(self.owner, index))
-            .collect()
-    }
-
     pub(crate) fn image(&self, image: Image) -> Option<&ImageState> {
         if image.owner() != self.owner {
             return None;
@@ -350,13 +343,6 @@ impl ResourceStores {
 
     pub(crate) fn insert_palette_variant(&mut self, state: PaletteVariantState) -> PaletteVariant {
         PaletteVariant::from_index(self.owner, self.palette_variants.insert(state))
-    }
-
-    pub(crate) fn palette_variant_handles(&self) -> Vec<PaletteVariant> {
-        self.palette_variants
-            .iter()
-            .map(|(index, _)| PaletteVariant::from_index(self.owner, index))
-            .collect()
     }
 
     pub(crate) fn palette_variant(&self, variant: PaletteVariant) -> Option<&PaletteVariantState> {

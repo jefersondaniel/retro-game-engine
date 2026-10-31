@@ -11,10 +11,11 @@ use glam::vec2;
 
 use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
-use crate::{Image, ImageData, ImageSnapshot};
+use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot};
 
 use super::super::mesh::{mesh_transform, MeshSource};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
+use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
     AtlasRegionRect, ItemId, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
     RenderSprite, RenderTexture, RenderVertex, Renderer, RendererOutputContext, TextureFilter,
@@ -94,11 +95,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     for index in 0..renderer.render_order.len() {
         let ordered = renderer.render_order[index];
         match ordered.kind {
-            OrderedItemKind::Sprite(item) => {
-                if let Some(quad) = extract_sprite_quad(renderer, item) {
-                    primitives.push(RenderPrimitive::Quad(quad));
-                }
-            }
+            OrderedItemKind::Sprite(item) => extract_sprite_quads(renderer, item, primitives),
             OrderedItemKind::Text(item) => {
                 let Some((transform, state)) = renderer.texts.get(&item).and_then(|text| {
                     let layer = renderer.layers.get(&text.layer)?;
@@ -180,6 +177,97 @@ fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererO
     renderer.ttf_glyph_cache.finish_frame();
 }
 
+/// Push a sprite's quad, or one quad per tile its source rectangle covers
+/// when the source is larger than the maximum texture size (`tiles.rs`).
+fn extract_sprite_quads(
+    renderer: &mut Renderer,
+    item: ItemId,
+    primitives: &mut Vec<RenderPrimitive>,
+) {
+    let Some(quad) = extract_sprite_quad(renderer, item) else {
+        return;
+    };
+    let Some(source) = tile_source(&quad.texture)
+        .filter(|source| renderer.tiles.needs_tiles(source.width, source.height))
+    else {
+        primitives.push(RenderPrimitive::Quad(quad));
+        return;
+    };
+    // A source that cannot be tiled (out of memory or texture ids) draws
+    // nothing rather than a texture the GPU would reject.
+    let Ok(tiles) = renderer.tiles.tiles(source) else {
+        return;
+    };
+    for tile in &tiles.tiles {
+        let Some(part) = intersect(quad.source_rect, tile.rect) else {
+            continue;
+        };
+        primitives.push(RenderPrimitive::Quad(RenderQuad {
+            item,
+            texture: tile_texture(&quad.texture, tile),
+            source_rect: AtlasRegionRect {
+                x: part.x - tile.rect.x,
+                y: part.y - tile.rect.y,
+                ..part
+            },
+            positions: split_quad(quad.positions, quad.source_rect, part),
+            color_mod: quad.color_mod,
+            color_transform: quad.color_transform,
+            state: quad.state,
+        }));
+    }
+}
+
+/// The texels a quad samples, as a tiling source; text pages never need tiles.
+fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
+    match texture {
+        RenderTexture::Image { snapshot, .. } => Some(TileSource {
+            texture_id: snapshot.id,
+            width: snapshot.width,
+            height: snapshot.height,
+            bytes_per_texel: 4,
+            pixels: &snapshot.pixels,
+        }),
+        RenderTexture::Indexed { indices, .. } => Some(TileSource {
+            texture_id: indices.id,
+            width: indices.width,
+            height: indices.height,
+            bytes_per_texel: 1,
+            pixels: &indices.indices,
+        }),
+        RenderTexture::GlyphAtlas { .. } | RenderTexture::BitmapFontPage { .. } => None,
+    }
+}
+
+fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
+    match texture {
+        RenderTexture::Image { filter, .. } => RenderTexture::Image {
+            snapshot: ImageSnapshot {
+                id: tile.texture_id,
+                width: tile.rect.width,
+                height: tile.rect.height,
+                pixels: tile.pixels.clone(),
+            },
+            filter: *filter,
+        },
+        RenderTexture::Indexed {
+            palette,
+            palette_row,
+            ..
+        } => RenderTexture::Indexed {
+            indices: IndexTextureSnapshot {
+                id: tile.texture_id,
+                width: tile.rect.width,
+                height: tile.rect.height,
+                indices: tile.pixels.clone(),
+            },
+            palette: palette.clone(),
+            palette_row: *palette_row,
+        },
+        other => other.clone(),
+    }
+}
+
 fn extract_sprite_quad(renderer: &Renderer, item: ItemId) -> Option<RenderQuad> {
     let sprite = renderer.sprites.get(&item)?;
     let layer = renderer.layers.get(&sprite.layer)?;
@@ -203,6 +291,12 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     let layer_transform = layer.transform;
     let state = state::mesh_state(renderer, mesh, layer)?;
     let (texture, uv_rect) = mesh_source_texture(renderer, mesh.source)?;
+    // Mesh UVs may cross tile edges, so meshes cannot draw tiled sources.
+    if tile_source(&texture)
+        .is_some_and(|source| renderer.tiles.needs_tiles(source.width, source.height))
+    {
+        return None;
+    }
     let transform = mesh_transform(mesh, layer_transform);
     let mut vertices = Vec::new();
     vertices.try_reserve(mesh.geometry.vertices().len()).ok()?;

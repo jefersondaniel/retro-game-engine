@@ -61,6 +61,19 @@ pub fn run(character_path: &str, stage_path: Option<&str>, hud_path: Option<&str
     }
 }
 
+/// The driver's caps, with `BENCH_MAX_TEXTURE` lowering the maximum texture
+/// size so images larger than it draw as tiles, as on 2048-limit GPUs.
+fn capped(mut caps: engine_core::RendererBackendCaps) -> engine_core::RendererBackendCaps {
+    if let Some(max) = std::env::var("BENCH_MAX_TEXTURE")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+    {
+        caps.max_texture_size = caps.max_texture_size.min(UVec2::splat(max));
+        println!("max texture size capped at {max}");
+    }
+    caps
+}
+
 fn run_inner(
     character_path: &str,
     stage_path: Option<&str>,
@@ -92,7 +105,7 @@ fn run_inner(
             projection: Projection::Letterbox,
         },
         clear_color: Color::rgb(0.10, 0.12, 0.20),
-        backend_caps: executor.backend_caps(),
+        backend_caps: capped(executor.backend_caps()),
     })?;
 
     // Resources through the public API, timed like a game's loading step.
@@ -277,6 +290,10 @@ fn run_inner(
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     });
     println!("last frame hash {hash:016x}");
+    if let Ok(path) = std::env::var("BENCH_CAPTURE") {
+        std::fs::write(&path, &pixels)?;
+        println!("last frame written to {path} ({WIDTH}x{HEIGHT} RGBA, bottom row first)");
+    }
     unsafe { executor.delete_with_current_context() };
     Ok(())
 }
