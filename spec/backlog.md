@@ -456,14 +456,6 @@ these come next.
 
 ## Helpers and Documentation
 
-### Stale Indexed-Image Calls in the Guide
-
-- Status: Open
-- Source: `spec/references/game-engine-guide.md` (around line 448 and Appendix A)
-- Deferred because: Found during review. The guide's indexed-image examples still use `get_or_create_palette_variant` and `create_indexed_image(indices, w, h)`. The current API is `palette_variant(...)` and `create_indexed_image(IndexedImageData)`.
-- Revisit when: The guide is next edited.
-- Notes: The GPU palette work (ADR 0030) kept the `palette_variant` API, so only the guide's examples need fixing.
-
 ### Gameplay and World Helpers
 
 - Status: Open
@@ -492,6 +484,7 @@ these come next.
 - **Background workers:** `ctx.workers` actors and `JobPool`s on OS threads (native, libretro) and Web Workers (wasm), with an inline fallback and test executor; built-in images decode off the browser main thread (ADR 0022, branch `chore/refactor`).
 - **Persistent game storage:** `ctx.storage` key-value store with pluggable `StorageBackend`s and host defaults (files on desktop and libretro, IndexedDB on web) (ADR 0021, branch `chore/refactor`). Unblocks User-Rebindable Input.
 - **Wasm decode bursts:** decodes run from a time-budgeted main-thread queue so bursts spread over frames, with slow-decode warnings (branch `chore/refactor`). Off-main-thread decoding remains open.
+- **Stale indexed-image calls in the guide:** examples use `palette_variant` and `create_indexed_image(IndexedImageData)` (branch `perf/indexed-sprites`).
 - **Palette variant memory footprint (spike):** decided in ADR 0030 and done on branch `perf/indexed-sprites`: GPU palette lookup from index textures and shared palette rows, index atlas pages for small indexed images, tiles for images larger than the maximum texture size, and a resident byte budget with least-recently-drawn eviction. Measurements are in `references/indexed-sprite-measurements.md`.
 - **Sprite shader sampled the wrong texels:** the fragment shader computed its coordinate at `mediump` (fp16 on Mali and Adreno), which cannot address every texel of 2048- and 3200-wide textures. Shader variants now sample the varying directly unless the draw repeats, and skip the ColorTransform math without a color effect (branch `perf/indexed-sprites`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

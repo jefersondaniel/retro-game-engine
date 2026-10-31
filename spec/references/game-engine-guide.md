@@ -447,7 +447,7 @@ For embedded assets, custom decoders, or in-memory generation, the consumer subs
 
 ```rust
 let img:  Image         = ctx.renderer.create_image(ImageData::Rgba8 { … })?;     // Ready
-let idx:  IndexedImage  = ctx.renderer.create_indexed_image(indices, w, h)?;       // Ready
+let idx:  IndexedImage  = ctx.renderer.create_indexed_image(IndexedImageData::new(w, h, indices)?)?; // Ready
 let snd:  Sound         = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;         // Ready (Pcm path)
 let font: Font          = ctx.renderer.create_ttf_font(ttf_data)?;                     // Ready
 ```
@@ -1172,7 +1172,7 @@ renderer.update_sprite(
 // Sprite source swap (e.g. switch to a different palette variant)
 renderer.update_sprite(
     item_id,
-    SpriteMutation::new().source(SpriteSource::PaletteVariant(team_blue.clone())),
+    SpriteMutation::new().source(SpriteSource::PaletteVariant(team_blue)),
 )?;
 
 // Mesh
@@ -1289,7 +1289,7 @@ pub struct SpriteInit {
 }
 
 let item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(team_red.clone()),
+    SpriteSource::PaletteVariant(team_red),
     SpriteInit::new(world_layer)
         .position(vec2(200.0, 300.0))
         .origin(vec2(16.0, 16.0))
@@ -1416,7 +1416,7 @@ renderer.set_layer_transform(hud_layer,   Transform2D::identity())?;
 
 // Within world: characters at z=0, sparks/explods at z=100
 let char_item  = renderer.create_sprite(
-    SpriteSource::PaletteVariant(char_variant.clone()),
+    SpriteSource::PaletteVariant(char_variant),
     SpriteInit::new(world_layer).z(0),
 )?;
 let spark_item = renderer.create_sprite(
@@ -3254,7 +3254,7 @@ This appendix shows how M.U.G.E.N-specific concepts map onto the generic primiti
 
 SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `Assets::take_binary(binary)` is one-shot — calling it consumes the stream cell, so subsequent callers (and copies) see `Err`.
 
-**Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `get_or_create_palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
+**Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
 
 **Pattern 2 — parse from `BinaryAsset` (one-off preload/tooling code).** Use only when the archive truly has a single consumer (a quick test fixture, a one-off dump tool). This path intentionally does helper parsing in caller code; keep it in a loading/pre-fight phase, not in timing-critical gameplay frames:
 
@@ -3271,9 +3271,9 @@ if self.kfm_indexed.is_empty()
     let stream = ctx.assets.take_binary(self.sff)?;               // consume the seekable bytes
     let parser = SffParser::new(stream)?;
     let frame  = parser.read_frame(/* group */ 5000, /* image */ 0)?;
-    let img: IndexedImage = ctx.renderer.create_indexed_image(
-        frame.indices, frame.width, frame.height,
-    )?;
+    let img: IndexedImage = ctx.renderer.create_indexed_image(IndexedImageData::new(
+        frame.width, frame.height, frame.indices,
+    )?)?;
     self.kfm_indexed.insert((5000, 0), img);
 }
 ```
@@ -3285,17 +3285,17 @@ The resulting `IndexedImage` is a store-backed handle; pair it with a palette to
 Same character indices, different team colors, on screen at the same time:
 
 ```rust
-let p1 = renderer.get_or_create_palette_variant(&img, p1_palette, MaskPolicy::Index0Transparent)?;
-let p2 = renderer.get_or_create_palette_variant(&img, p2_palette, MaskPolicy::Index0Transparent)?;
+let p1 = renderer.palette_variant(img, p1_palette, MaskPolicy::Index0Transparent)?;
+let p2 = renderer.palette_variant(img, p2_palette, MaskPolicy::Index0Transparent)?;
 
 let p1_item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(p1.clone()),
+    SpriteSource::PaletteVariant(p1),
     SpriteInit::new(world_layer)
         .z(0)
         .position(vec2(200.0, 300.0)),
 )?;
 let p2_item = renderer.create_sprite(
-    SpriteSource::PaletteVariant(p2.clone()),
+    SpriteSource::PaletteVariant(p2),
     SpriteInit::new(world_layer)
         .z(0)
         .position(vec2(600.0, 300.0)),
