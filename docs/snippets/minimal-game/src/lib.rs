@@ -28,3 +28,7 @@ impl Game for MinimalGame {
 
 engine::run!(MinimalGame);
 // ANCHOR_END: game
+
+/// The same game after the Quick Start's last step (shown without `run!`,
+/// which this crate already has above).
+pub mod with_sprite;

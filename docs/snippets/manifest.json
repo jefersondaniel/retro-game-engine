@@ -18,6 +18,12 @@
     "block": "moving-game"
   },
   {
+    "page": "docs/content/tutorials/move-a-sprite.md",
+    "source": "docs/snippets/learning-paths/src/moving.rs",
+    "anchor": "moving-keys",
+    "block": "moving-keys"
+  },
+  {
     "page": "docs/content/tutorials/animate-a-spritesheet.md",
     "source": "docs/snippets/learning-paths/src/animation.rs",
     "anchor": "animation-create",
@@ -48,6 +54,18 @@
     "block": "feedback-game"
   },
   {
+    "page": "docs/content/tutorials/add-text-and-sound.md",
+    "source": "docs/snippets/learning-paths/src/feedback.rs",
+    "anchor": "feedback-create",
+    "block": "feedback-create"
+  },
+  {
+    "page": "docs/content/tutorials/add-text-and-sound.md",
+    "source": "docs/snippets/learning-paths/src/feedback.rs",
+    "anchor": "feedback-overlap",
+    "block": "feedback-overlap"
+  },
+  {
     "page": "docs/content/tutorials/release-a-scene.md",
     "source": "docs/snippets/learning-paths/src/scene.rs",
     "anchor": "scene-release",
@@ -66,6 +84,12 @@
     "block": "scene-game"
   },
   {
+    "page": "docs/content/tutorials/release-a-scene.md",
+    "source": "docs/snippets/learning-paths/src/scene.rs",
+    "anchor": "scene-screens",
+    "block": "scene-screens"
+  },
+  {
     "page": "docs/content/quick-start/_index.md",
     "source": "docs/snippets/minimal-game/src/lib.rs",
     "anchor": "game",
@@ -76,6 +100,12 @@
     "source": "docs/snippets/minimal-game/src/main.rs",
     "anchor": "native-main",
     "block": "minimal-game::native-main"
+  },
+  {
+    "page": "docs/content/quick-start/_index.md",
+    "source": "docs/snippets/minimal-game/src/with_sprite.rs",
+    "anchor": "sprite-game",
+    "block": "minimal-game::sprite-game"
   },
   {
     "page": "docs/reference/ttf-font-data.md",

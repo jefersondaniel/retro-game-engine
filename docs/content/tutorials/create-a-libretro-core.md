@@ -1,16 +1,21 @@
 +++
-title = "Create a libretro core"
-weight = 5
+title = "Make a libretro core"
+weight = 6
 template = "page.html"
 +++
 
-A libretro core is your game packaged as a shared library. RetroArch loads that
-library and supplies the window, controllers and audio device. Your game still
-implements `Game` and starts with `engine::run!(MyGame)`; the engine exports the
-libretro entry points for you.
+[RetroArch](https://www.retroarch.com) is a popular program for playing
+games and emulators. It runs on PCs, Android, game consoles, and handheld
+gaming devices, and gives every game the same controller setup, video
+filters, and menus. Games plug into it as **cores**: libraries written to a
+shared interface called libretro. Shipping your game as a core puts it on
+every device RetroArch runs on, without a separate port for each.
 
-This walkthrough uses the repository's `clear-color` game first, then explains
-how to package your own game. You need Rust, this checkout and RetroArch. Run
+The engine builds your game as a core with no changes to your code: the same
+`Game` and the same `engine::run!(MyGame)` line export what RetroArch needs.
+
+In this tutorial you build an example as a core and open it in RetroArch,
+then do the same for your own game. You need RetroArch installed. Run the
 commands from the repository root.
 
 ## Build a first core
@@ -25,32 +30,35 @@ crate-type = ["cdylib", "rlib"]
 libretro = ["engine/libretro"]
 ```
 
-`cdylib` produces the library a frontend can load. `rlib` also lets a native
-launcher reuse the game crate. The local `libretro` feature forwards to the
-engine and selects libretro exports from the existing `engine::run!` call.
-Build only that library:
+`cdylib` builds the game as a library RetroArch can load. The `libretro`
+feature tells the engine to give that library the functions RetroArch calls;
+your `engine::run!` line does the rest. Build it:
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo build -p clear-color --features libretro --lib
+cargo build -p clear-color --features libretro --lib
 ```
 
-On Linux the result is `target/debug/libclear_color.so`. macOS uses `.dylib`;
-Windows uses `.dll`. The core and frontend must have matching architecture and
-operating-system ABI.
+On Linux the result is `target/debug/libclear_color.so`; macOS makes a
+`.dylib` and Windows a `.dll`. Build on (or for) the same kind of machine
+RetroArch runs on: a core built for a 64-bit Linux PC does not load on an ARM
+handheld.
 
-## Give the core an asset root
+## Give the core a content file
 
-The engine accepts an `.rge` marker file. Its contents are ignored; its parent
-directory becomes the root for asset requests. Create an empty marker at the
-repository root so paths such as `examples/assets/...` resolve correctly:
+RetroArch starts a core by opening a file with it, the way an emulator opens
+a game cartridge. For engine games that file is an `.rge` file. Its contents
+do not matter (it can be empty); what matters is where it is: the engine
+reads your game's pictures and sounds from the folder that contains it.
+
+The examples load files such as `examples/assets/...`, starting from the
+repository root, so put the `.rge` file there:
 
 ```sh
 touch preview.rge
 ```
 
-Keep this local marker out of your commits. Do not put it inside `target/` for
-these examples: that would make `target/` the asset root. For a distributed
-game, put its marker alongside the directories referenced by game asset paths.
+Do not commit this file; it is only for trying cores locally. For a game you
+ship, put the `.rge` file next to your game's asset folders.
 
 ## Open it in RetroArch
 
@@ -67,49 +75,53 @@ flatpak run --filesystem="$PWD":ro org.libretro.RetroArch \
   -L "$PWD/target/debug/libclear_color.so" "$PWD/preview.rge"
 ```
 
-Choose a compatible OpenGL video driver in RetroArch if your current driver
-cannot load the core. The engine supports desktop OpenGL 2.1 compatibility and
-OpenGL ES 2/3 contexts. A desktop core-profile context is not supported. Driver
-names vary by frontend build; the negotiated context and its live version are
-more useful than the driver's name when diagnosing startup.
+The engine draws with OpenGL. If RetroArch cannot start the core, set its
+video driver to `gl` (Settings > Drivers > Video) and try again.
 
 The example clears the screen to dark blue. RetroArch owns the surrounding
-window and scaling. If loading fails, run with RetroArch's `--verbose` option
-and inspect the engine's frontend log messages.
+window and scaling. If loading fails, run RetroArch with `--verbose`; the
+engine's messages appear in its log.
 
 ## Try content and controls
 
 Build another shared example with the same command shape:
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo build -p palette-sprite --features libretro --lib
+cargo build -p palette-sprite --features libretro --lib
 ```
 
-Load `target/debug/libpalette_sprite.so` with the same marker. Explore
-`mesh-basics`, `text-hud` and `platform-scene` for textured geometry, fonts and
-audio. These use the same game sources as the other hosts; their asset requests
-stay relative to the marker's parent.
+Load `target/debug/libpalette_sprite.so` with the same `.rge` file. The
+`text-hud` and `platform-scene` examples add text and sound.
 
-Configure controllers through RetroArch's RetroPad mappings. A keyboard can
-control a RetroPad through frontend bindings. Direct engine keyboard bindings
-are not the libretro input path. See the [input mapping table](/advanced/libretro/#input-and-audio)
+In RetroArch, games see a standard controller, the RetroPad: the d-pad, four
+face buttons, shoulders, Start, and Select. RetroArch maps the player's real
+gamepad, or their keyboard, onto it. Your game's keyboard bindings are not
+used there; the RetroPad drives your player buttons directly. See the [input mapping table](/advanced/libretro/#input-and-audio)
 for button positions and available controls.
 
 ## Package your own game
 
-Follow [Quick Start](/quick-start/) to create the shared `Game` implementation.
-Keep it in `src/lib.rs`, including `engine::run!(MyGame)`. Add the `cdylib` crate
-type and forwarding `libretro` feature shown above to its `Cargo.toml`, retaining
-your existing engine dependency. Then run:
+Your `my-game` crate from the [Quick Start](/quick-start/) already has the
+`cdylib` crate type. Add the `libretro` feature next to `native` in
+`my-game/Cargo.toml`:
 
-```sh
-CARGO_BUILD_JOBS=2 cargo build --release --features libretro --lib
+```toml
+[features]
+default = []
+native = ["engine/native"]
+libretro = ["engine/libretro"]
 ```
 
-Ship the resulting shared library for the intended frontend architecture, your
-`.rge` marker and the assets it references. Do not copy generated binaries into
-shared example source directories. No handwritten `retro_*` functions or
-separate libretro gameplay implementation are required.
+Build a release core:
 
-Continue with [Libretro platform support](/advanced/libretro/) for lifecycle,
+```sh
+cargo build --release -p my-game --features libretro --lib
+```
+
+To share the game, give players three things: the core
+(`target/release/libmy_game.so`, or `.dll` / `.dylib`), an `.rge` file, and
+your asset folder next to that `.rge` file. They open the `.rge` file with
+your core in RetroArch.
+
+Continue with [Libretro](/advanced/libretro/) for lifecycle,
 asset loading, OpenGL compatibility and ARM builds.

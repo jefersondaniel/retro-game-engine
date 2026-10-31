@@ -1,62 +1,55 @@
 +++
 title = "Advanced Text"
-weight = 40
+weight = 70
 +++
 
-## Two Paths, One Retained Item
+## What This Page Adds
 
-TTF and bitmap fonts both feed `TextInit`/`TextMutation`, but their glyph sources
-and scaling behavior differ.
+[Text and fonts](/concepts/text-fonts/) covers showing, measuring, and
+laying out text. This page covers using an artist's pixel font, how
+TrueType text stays sharp, and what to expect from large character sets.
 
-| Path | Best for | Raster behavior |
+| Font kind | Best for | How letters are drawn |
 |---|---|---|
-| TTF | Ordinary HUD/debug text and flexible sizes | Glyphs rasterize into cached atlas pages at logical size adjusted for host output scale |
-| Bitmap | Authored pixel/legacy fonts | Helper supplies validated pages, glyph rectangles, offsets, advance, and native height |
+| TrueType | Menus, dialogue, many sizes, many languages | The engine draws each letter from its outline, at the size needed |
+| Bitmap | Pixel-art games with letters drawn by an artist | Copied exactly from the font's picture |
 
-## TTF Cache And Output Scale
+## Bitmap Fonts
 
-Text layout remains in logical units. The renderer quantizes physical output
-scale for TTF rasterization so a high-DPI window can receive sharper glyph
-bitmaps without changing line breaks, positions, or font-size values.
+A bitmap font is two things: a picture holding every letter, and a
+description saying where each letter is in the picture and how far to move
+before the next one. The most common description format is AngelCode BMFont
+(`.fnt`), which many font tools export. One line per letter looks like:
 
-The current cache allows up to eight 512x512 pages per scale and sixteen pages
-across retained scales. A frame can rasterize up to 128 new glyphs and dirty up
-to two pages. Those budgets prevent one large string/scale transition from
-monopolizing a frame; newly needed glyphs may appear progressively.
+```text
+char id=65 x=0 y=0 width=8 height=8 xoffset=0 yoffset=0 xadvance=8 page=0
+```
 
-`TextSnap::Always`/`Auto` snaps final glyph origins after item position, layer
-transform, and projection in physical output space. `Never` preserves fractional
-motion. Snapping does not floor the logical text position.
+The engine does not read `.fnt` itself (formats vary too much). Your code
+reads the description and the picture, then builds a `BitmapFontData`. Each
+`.fnt` field has a matching builder call:
 
-Changing only color/blend does not require new layout. Changing string, font,
-font size, or options invalidates retained layout. Changing output scale can
-rerasterize TTF glyphs while preserving logical layout.
+| `.fnt` field | Builder call |
+|---|---|
+| `id` (the character code) | `BitmapGlyph::new(char)` |
+| `x`, `y`, `width`, `height` | `.source_rect(BitmapGlyphRect::xywh(x, y, w, h)?)` |
+| `xoffset`, `yoffset` | `.offset_px(vec2(x, y))` |
+| `xadvance` | `.advance_px(a)` |
+| `page` | `.page(BitmapFontPageId::new(page))` |
+| `lineHeight` (in the `common` line) | `BitmapFontMetrics::native_glyph_height_px(...)` and `.line_gap_px(...)` |
 
-## Bitmap Font Translation
-
-Legacy parsers should remain helper-owned and produce `BitmapFontData`:
-
-- one or more validated page images;
-- native glyph height and line metrics;
-- glyph-to-page source rectangles;
-- per-glyph offset and advance;
-- duplicate-glyph policy;
-- palette/mask behavior for indexed source pages.
-
-`BitmapFontColorMode::preserve_palette(mask)` converts indexed pages to RGBA
-while preserving authored colors; text color then multiplies that output. Bitmap
-font page identity does not depend on host output scale.
-
-A helper ultimately builds generic pages and glyphs regardless of its source
-format:
+A font with one 128 x 128 page and the letter A:
 
 ```rust
+// `page_pixels`: the font picture's RGBA bytes, decoded from its PNG (for
+// example with the `png` crate, or inside your own loader).
 let page_id = BitmapFontPageId::new(0);
-let page = BitmapFontPageData::rgba(page_id, uvec2(128, 128), rgba_pixels)?;
+let page = BitmapFontPageData::rgba(page_id, uvec2(128, 128), page_pixels)?;
+
 let data = BitmapFontData::builder(
     BitmapFontMetrics::native_glyph_height_px(8).line_gap_px(2.0),
 )
-.default_advance_px(8.0)
+.default_advance_px(8.0) // for characters the font lacks
 .space_advance_px(4.0)
 .page(page)
 .glyph(
@@ -65,29 +58,46 @@ let data = BitmapFontData::builder(
         .source_rect(BitmapGlyphRect::xywh(0, 0, 8, 8)?)
         .advance_px(8.0),
 )
+// ... one .glyph(...) per character line in the .fnt file
 .build()?;
+
 let font = ctx.renderer.create_bitmap_font(data)?;
 ```
 
-Real loaders repeat the glyph step from parsed metadata and can provide multiple
-RGBA or indexed pages. Keep the readiness borrow narrow, then create the `Font`
-once and retain its handle like a TTF font.
+`build` checks the font: missing pages, rectangles outside the picture,
+duplicate characters. The resulting `Font` works exactly like a TrueType
+one, and `font_size_px` scales it: at its native height it is pixel-exact.
 
-Creating the framework font validates missing pages, rectangle bounds, finite
-metrics, duplicate glyphs, image dimensions, and backend texture caps. Keep file
-format quirks in the loader/helper rather than weakening these generic checks.
+Indexed (palette) font pictures are supported too:
+`BitmapFontColorMode::preserve_palette(mask)` keeps the artist's colors, and
+the text color then tints them.
 
-## Choose Deliberately
+## How TrueType Text Stays Sharp
 
-Use TTF when flexible sizing and ordinary Latin-like HUD layout matter. Use a
-bitmap helper when pixel-authored glyphs, legacy palettes, or exact source
-metrics matter. Test nearest versus linear filtering and snap mode at the
-intended scale.
+Font sizes and positions are in game pixels. On a big or high-density
+screen, the engine draws TrueType letters at the screen's real resolution
+instead, so text looks sharp on a 4K monitor while your layout is unchanged.
+Line breaks and positions never move when the window size changes.
 
-The current layout does not support shaping, fallback fonts, locale-aware line
-breaking, rich text, LCD/subpixel phases, or MSDF. Those require explicit future
-framework/helper plans rather than undocumented assumptions.
+`TextSnap::Always` (and `Auto`, the default) puts letters on whole screen
+pixels, which keeps still text crisp; `Never` lets sliding text move
+smoothly between pixels.
 
-Study [Text HUD](/examples/text-hud/) for the TTF path. A bitmap-font helper feeds
-the same retained text API after translating its authored pages and metrics; see
-[Content-Driven Games](/advanced/content-driven-games/) for the broader pattern.
+## Many New Characters At Once
+
+The engine prepares each letter the first time it is shown, at most 128 new
+letters per frame, to keep frames smooth. Text with many characters not seen
+before, such as the first screen of Japanese or Chinese dialogue, can
+therefore appear over a few frames. If it must appear at once, show it first
+on a loading screen, for example off-screen or fully transparent, so the
+letters are ready when they matter.
+
+## What Text Cannot Do Yet
+
+Each character is drawn as one letter shape, with kerning, from one font.
+That means no joined or reordered scripts (Arabic, Hebrew right-to-left,
+Devanagari, Thai), no switching fonts or colors inside one text item, and no
+fallback font for missing characters. For a mixed-style line, use several
+text items side by side, placed with `measure_text`.
+
+The [Text HUD example](/examples/text-hud/) shows the TrueType options.

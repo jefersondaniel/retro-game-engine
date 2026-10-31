@@ -81,7 +81,9 @@ fn config() -> GameConfig {
 }
 ```
 
-These are the starting bindings; hosts validate them before the game starts.
+These are the starting bindings. If a binding is invalid (for example player 2
+in a one-player game, or more than 256 bindings), the game does not start and
+the error says which binding is wrong.
 The current limits are 16 players, 64 unique actions, 256 keyboard bindings,
 and 256 action bindings. Keyboard bindings and controller assignment can
 change later through `ctx.input_bindings` (see below); named actions cannot.
@@ -268,7 +270,9 @@ player's Start and Select buttons. On Android, the system Back and Menu keys
 arrive here; the app does not close on Back unless the game requests quit. On
 libretro, the RetroPad's L3 and R3 on any port are Back and Menu.
 
-Pointer positions and deltas are in logical game coordinates:
+The **pointer** is the mouse on desktop and in browsers, and the first finger
+on phones. Use it for clickable menus, aiming, dragging, or on-screen touch
+buttons. Its position is in game-screen pixels, whatever the window size:
 
 ```rust
 let pointer = ctx.input.pointer();
@@ -286,32 +290,19 @@ Letterbox bars and positions outside the canvas have no logical position,
 `is_inside()` is false, and delta is zero. Browser blur/visibility transitions
 release held state so a key cannot remain stuck after focus returns.
 
-`ctx.input.text()` exists as a reserved snapshot but is currently always empty.
-Text entry/IME, multi-touch, and haptics are not implemented.
+Typing text (for a player name, for example), several fingers at once, and
+gamepad rumble are not supported yet. `ctx.input.text()` exists for typing
+but is always empty for now.
 
-## Input At A Fixed Simulation Rate
+## Input With A Fixed Simulation Step
 
-State describes one outer frame, not an engine-owned simulation tick. A game
-that sometimes performs zero fixed steps must retain `pressed` and `released`
-edges until a step consumes them. A game that performs multiple steps
-usually applies an edge only to the first step while held state remains
-valid for every step. This policy belongs beside the game's accumulator and
-command history, not in host-specific input code.
-
-A game with its own tick can instead feed control events into it, placing
-each one by its `time`:
-
-```rust
-for event in ctx.input.control_events() {
-    if let ControlEventKind::Player { player, button, down } = event.kind {
-        self.command_buffer(player).push(button, down, event.time);
-    }
-}
-```
-
-Keep command sequences, charge timing, replay frames, and rollback buffers as
-game data derived from events and state. That keeps the rules identical
-whichever device produced the buttons.
+Some games run their rules in fixed steps, for example exactly 60 per
+second, independently of the screen. A frame can then run zero, one, or
+several steps, and a button press must count in exactly one of them: keep it
+until the next step uses it, and do not repeat it in the steps after.
+[Fixed-step simulation](/advanced/time-and-simulation/#keep-presses-until-a-step-uses-them)
+shows the code. Games that also need the exact order and timing of presses
+inside a frame feed [control events](#read-events) into their steps.
 
 **Next:** [Assets and Loading](/concepts/assets-loading/) introduces the first
 asynchronous service. See [Bouncing Sprite](/examples/bouncing-sprite/) for

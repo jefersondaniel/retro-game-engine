@@ -1,138 +1,118 @@
 +++
 title = "Advanced Audio"
-weight = 30
+weight = 60
 +++
 
-## Choose A Start Policy
+## What This Page Adds
 
-There are two valid policies, and the choice should follow gameplay intent.
+[Audio](/concepts/audio/) covers playing sounds, volume, looping, groups,
+and generated sound. This page covers what comes up as a game's sound grows:
+which files to use and how the engine plays them, limits on overlapping
+sounds, cues that must start on time, and how platforms differ.
 
-| Policy | Use it for | Trade-off |
+## Short Sounds And Long Music
+
+The engine plays a sound in one of two ways, and picks automatically:
+
+| | **Loaded whole** | **Streamed** |
 |---|---|---|
-| Play while loading | Casual SFX, ambience, non-critical startup music | Voice can begin late; before a browser unlock, looping voices wait and one-shots are dropped |
-| Wait for `Audio::sound_status` | Avoiding load-late starts, authored intro/loop fixtures | Game owns a pending state and must surface failure; start is not sample-scheduled |
+| Which files | WAV files, and OGG or MP3 files up to 30 seconds (or 8 MiB once decoded) | OGG and MP3 files longer than that |
+| Memory | The whole decoded sound | A little at a time, while it plays |
+| Starts | Instantly | After a short read |
+| Typical use | Effects, voice lines, short jingles | Music, long ambience |
+
+A three-minute track loaded whole would take about 30 MiB of memory;
+streamed, it takes a small, fixed amount. So keep effects short and
+uncompressed or OGG, and music in OGG.
+
+| Platform | Pitch on streamed music | Loop point accuracy on streamed music |
+|---|---|---|
+| Desktop, Android, iOS, RetroArch | Yes | Exact |
+| Browser | Ignored (plays at normal speed) | Within about one frame |
+
+If a loop point in a browser must be exact, keep that track under 30 seconds
+so it is loaded whole.
+
+Desktop plays at most 16 streamed sounds at once (music and long ambience,
+not effects). Starting a 17th returns an error; one that was waiting to
+finish loading waits until a slot frees up.
+
+## Cues That Must Start On Time
+
+Playing a sound that is still loading starts it late, when it finishes
+loading. That is fine for effects, but music that must start on a beat, or a
+voice line synced to an animation, should wait until the sound is ready:
 
 ```rust
-if !self.music_started {
+// In frame, until the music has started:
+if self.music_playback.is_none() {
     if let Some(error) = ctx.audio.sound_error(self.music)? {
-        anyhow::bail!("music failed: {error}");
+        anyhow::bail!("music failed to load: {error}");
     }
     if ctx.audio.sound_status(self.music)? == ResourceStatus::Ready {
-        self.music_handle = Some(ctx.audio.play(
-            self.music,
-            PlayParams::default().volume(0.55).looped(),
-        )?);
-        self.music_started = true;
+        self.music_playback = Some(ctx.audio.play(self.music, PlayParams::default().looped())?);
     }
 }
 ```
 
-Do not use `play(); pause();` as an initial-paused constructor for a ready sound;
-it may start briefly before pause reaches the backend.
+Even then, `play` starts the sound as soon as the device can, not on an
+exact sample: there is no scheduled start.
 
-## Resident And Streamed Sources
+## Limiting Overlapping Sounds
 
-Resident PCM/decoded sounds support pitch, but `play` starts as soon as the backend can accept it; there is no scheduled or
-sample-accurate start API. Resident data consumes memory proportional to decoded
-duration. Byte-backed streamed media shares one immutable compressed allocation
-between framework and backend state, keeping long sources memory-bounded without
-file-sized install copies; it still follows host media capabilities and has
-fewer precise controls.
-
-Built-in loading streams MP3 and OGG Vorbis longer than 30 seconds (or 8 MiB
-of decoded samples); an OGG's length comes from its last page. Graph backends
-route resident content through decoded buffers and long sources through
-environment media elements. The software mixer decodes streams on a bounded
-worker per voice. Treat pitch on streamed browser media and loop precision as
-capability questions; choose a conservative content path for behavior that must
-be consistent across hosts.
-
-Native desktop permits at most 16 active-or-retiring streamed decoder workers.
-A direct `Audio::play` for a ready stream returns a contextual error at capacity.
-A stream accepted while loading instead remains queued and retries automatically
-after a worker join is acknowledged and frees a slot; host preparation does not
-fail for this temporary condition. Cancellation is cooperative at codec-operation
-and bounded transport-wait boundaries, not a hard wall-clock shutdown guarantee.
-
-## Game-Fed PCM Streams
-
-`Audio::create_pcm_stream` gives the game a sound it fills with `push_pcm`.
-Size each push with `pcm_stream_free_frames` so the stream stays full; a game
-that pushes once per frame needs a buffer longer than its slowest frame. The
-software mixer (native, Android, iOS, libretro) drains a fixed ring with the
-same interpolation as other voices. The browser backend moves pushed samples
-into short `AudioBuffer`s scheduled about 0.15 s ahead of the audio clock each
-frame: a main-thread stall longer than that leaves a gap, and pausing drops
-what was already scheduled. Render on a worker if generating the samples is
-expensive, and push the results from the game thread.
-
-## Intro-To-Loop Playback
+Every `play` starts a new playback, so twenty coins collected in one second
+make twenty overlapping coin sounds, and a character who speaks twice
+quickly talks over itself. Games usually want rules such as "at most three
+of this sound at once" or "a new voice line stops the previous one". Keep
+the `PlaybackHandle`s you started and decide before each `play`:
 
 ```rust
-let loop_region = LoopRegion::seconds(0.05..0.24)?;
-let handle = ctx.audio.play(
-    self.loop_fixture,
-    PlayParams::default()
-        .volume(0.12)
-        .loop_region(loop_region),
-)?;
+use std::collections::VecDeque;
+
+/// Plays a sound with at most `limit` copies at once; the oldest stops.
+struct LimitedSound {
+    sound: Sound,
+    limit: usize,
+    playing: VecDeque<PlaybackHandle>,
+}
+
+impl LimitedSound {
+    fn play(&mut self, ctx: &mut FrameContext<'_>, params: PlayParams) -> anyhow::Result<()> {
+        // Forget playbacks that already ended.
+        self.playing
+            .retain(|&handle| ctx.audio.playback_status(handle).is_alive());
+        if self.playing.len() >= self.limit {
+            if let Some(oldest) = self.playing.pop_front() {
+                ctx.audio.stop(oldest);
+            }
+        }
+        self.playing.push_back(ctx.audio.play(self.sound, params)?);
+        Ok(())
+    }
+}
 ```
 
-Give the authored range in seconds, or in sample frames with
-`LoopRegion::frames(start..end)` (`start..` loops through the end), and pass it
-to the original `play` call. Frames count at the rate the sound was encoded at,
-on every host. The backend checks the range against the decoded duration when
-it knows it. `set_params` updates
-supported live parameters. Volume and pan follow the same balance law on every
-host (panning right attenuates the left channel linearly, and the reverse);
-streamed wasm media applies volume, pan, and whole-file looping, but not pitch. A captured loop region is preserved and keeps that
-playback looping, so `set_params` cannot replace, clear, or disable it.
+A "one voice line per character" rule is the same with a limit of 1, one
+`LimitedSound` per character.
 
-Streamed sounds loop their region too. The software mixer (native, Android,
-iOS, libretro) ends each decode pass at the loop end and seeks to the loop
-start, so the seam is sample-exact. Browser media elements only loop whole
-files: the web host checks a streamed voice once per frame and seeks back, so
-the seam can be off by about a frame. Choose resident content when a browser
-seam must be exact.
+Use these rules for what the player hears, not for game logic: when a sound
+ends depends on the platform's audio device.
 
-## Pause, Resume, Stop, And Groups
+## Generated Sound: Timing
 
-Pausing a queued voice keeps it from starting when installation completes.
-Resuming an active streamed browser voice can finish asynchronously even after
-the browser accepted the request. Stopped/finished/failed/suppressed handles are
-no-op transport targets and cannot be resurrected.
+A [PCM stream](/concepts/audio/#game-fed-pcm-streams) plays samples your
+game pushes. Keep its buffer longer than your slowest frame: a game that
+pushes once per frame at 60 frames per second needs more than about 17 ms,
+and 0.1 s leaves room for slow frames. In a browser, pushed samples are
+scheduled about 0.15 s ahead, so a pause in the page longer than that leaves
+a gap, and pausing the stream drops what was already scheduled. If computing
+the samples is expensive, do it in a [background worker](/concepts/background-work/)
+and push the results from `frame`.
 
-Use groups for ownership domains such as one character's voice lines or a screen
-of UI sounds, and for volume settings: `set_group_volume` scales every member,
-including voices started later. `stop_group` keeps the group available;
-`destroy_group` stops it and invalidates the group ID. `stop_all` stops every
-playback, for example when leaving a match.
+## Not Available Yet
 
-## Build Channel Policy In A Helper
-
-Some games need authored channel numbers, priority replacement, per-entity voice
-ownership, or “only one cue of this class” rules. Store a table from your domain
-channel key to `PlaybackHandle`. Before starting a new cue, compare priorities
-and stop/replace the previous handle according to game rules. Use
-`AudioGroupId` for bulk lifetime, not as a substitute for that policy.
-
-Do not make simulation depend on when a backend reports playback completion.
-Authoritative cue decisions happen on a game tick; playback is a side effect.
-If a snapshot is restored, rebuild long-lived audio deliberately and suppress
-historical one-shots.
-
-## Browser Unlock
-
-The browser requires a user gesture before reliable audible output.
-`ctx.audio.is_unlocked()` reports it (always true off the web). Before the
-unlock, `play` keeps looping voices queued, so title music started on the
-first screen begins with the player's first click, tap, or key press. One-shot
-voices are dropped instead, since a sound effect that plays late would be
-wrong. The engine adds no UI: present an instruction in your own screen when
-audio is important.
-
-The public API does not currently include seek, fades/crossfades, completion
-callbacks (poll `playback_status` instead), or initial-paused constructors. Build channel priority, replacement,
-and cue semantics in helper code over `PlaybackHandle` and `AudioGroupId` rather
-than relying on backend completion order. [Platform Scene](/examples/platform-scene/)
-demonstrates resident and streamed controls.
+There is no seeking within a sound, no fades or crossfades (lower the
+volume over a few frames with `set_params` instead), no callback when a sound
+ends (check `playback_status` each frame), and no way to start a sound
+already paused. The [Platform Scene example](/examples/platform-scene/) shows
+music, looping, pause, and effects together.

@@ -1,14 +1,19 @@
 +++
 title = "Saving Data"
-weight = 160
+weight = 120
 +++
 
 ## Save Between Sessions
 
-Settings, high scores, unlocked levels, and save slots live in `ctx.storage`, a
-small key-value store that survives after the game closes. Give the game a
-stable identity in its configuration, read saved values when it starts, and
-write them back whenever they change:
+Settings, high scores, unlocked levels, and save slots live in
+`ctx.storage`: a small store of named values that survives after the game
+closes. Each value is a list of bytes under a **key** (a name such as
+`high-score` or `settings`).
+
+**Storage is off until you name your game.** Give it a `storage_id` in
+`config`; without one, saving returns an error. The ID names the folder (or
+browser database) your saves go in, so pick one that will not change and will
+not clash with other games, such as a reversed web address:
 
 ```rust
 fn config() -> GameConfig {
@@ -18,29 +23,76 @@ fn config() -> GameConfig {
         ..GameConfig::default()
     }
 }
+```
 
-fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-    let high_score = ctx
-        .storage
-        .get("high_score")
-        .and_then(|bytes| bytes.try_into().ok())
-        .map(u32::from_le_bytes)
-        .unwrap_or(0);
-    Ok(Self { high_score })
+## A High Score
+
+The engine reads the saves before `new` runs, so `new` can read last
+session's values right away:
+
+```rust
+struct SpaceDodge {
+    score: u32,
+    high_score: u32,
 }
 
-fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    if self.score > self.high_score {
-        self.high_score = self.score;
-        ctx.storage.set("high_score", self.high_score.to_le_bytes())?;
+impl Game for SpaceDodge {
+    // config as above
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        // The saved value is 4 bytes; if there is none yet (first run), start at 0.
+        let high_score = ctx
+            .storage
+            .get("high-score")
+            .and_then(|bytes| bytes.try_into().ok())
+            .map(u32::from_le_bytes)
+            .unwrap_or(0);
+        Ok(Self { score: 0, high_score })
     }
-    Ok(())
+
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // ... gameplay increases self.score ...
+        if self.score > self.high_score {
+            self.high_score = self.score;
+            ctx.storage.set("high-score", self.high_score.to_le_bytes())?;
+        }
+        Ok(())
+    }
 }
 ```
 
-Values are bytes. Small numbers and text can be encoded directly; larger state
-usually uses the game's own format. Keys are short portable names such as
-`settings` or `slot-1`.
+Keys use letters, digits, `.`, `-`, and `_`, start with a letter or digit,
+and are at most 64 characters, so they work as file names everywhere.
+
+## Saving Whole Structs
+
+For settings or a save slot with many fields, turn a struct into bytes with
+[serde](https://serde.rs) and a format crate such as
+[serde_json](https://docs.rs/serde_json) (readable) or
+[postcard](https://docs.rs/postcard) (compact):
+
+```rust
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct Settings {
+    music_volume: f32,
+    effects_volume: f32,
+    fullscreen: bool,
+}
+
+// Loading, in new: fall back to defaults if missing or unreadable.
+let settings: Settings = ctx
+    .storage
+    .get("settings")
+    .and_then(|bytes| serde_json::from_slice(bytes).ok())
+    .unwrap_or_default();
+
+// Saving, when the player leaves the settings menu.
+ctx.storage.set("settings", serde_json::to_vec(&settings)?)?;
+```
+
+When a save format changes between versions of your game, keep reading old
+saves: add new fields with `#[serde(default)]` instead of renaming or
+removing fields.
 
 ## Never Wait On A Disk
 
@@ -52,9 +104,17 @@ key before the next write only write the latest value. Calling `set` every
 frame with unchanged bytes schedules nothing.
 
 `flush` asks for pending changes to be written now, which is useful at a
-checkpoint. It does not wait. Before the game exits, the desktop, Android,
-iOS, and libretro hosts write everything pending, waiting a few seconds at
-most.
+checkpoint, so a crash right after it does not lose the progress. It does not
+wait:
+
+```rust
+// The player reached a checkpoint.
+ctx.storage.set("slot-1", serde_json::to_vec(&self.progress)?)?;
+ctx.storage.flush();
+```
+
+Before the game exits, the desktop, Android, iOS, and libretro hosts write
+everything pending, waiting a few seconds at most.
 
 ## Failure Is Visible, Not Fatal
 
@@ -94,3 +154,7 @@ To keep data somewhere else, return a backend from `Game::storage()`:
 custom root, or a custom `StorageBackend`. See
 [Storage](/reference/storage/) and [StorageBackend](/reference/storage-backend/)
 for the full API.
+
+**Next:** [Screen size and scaling](/concepts/viewport-projection/) fits the
+game to any screen. To save the whole state of a game in progress, see
+[Quick-save and rewind](/advanced/state-snapshots/).

@@ -1,87 +1,73 @@
 +++
-title = "Host Contract"
-weight = 30
+title = "Platforms"
+weight = 180
 +++
 
-## One Game, Different Environments
+## One Game, Five Platforms
 
-Game code implements `Game` against `engine::prelude::*`. A host runner connects
-that contract to an environment: it owns frame delivery, output surfaces, input
-sampling, content transport, graphics/audio backends, lifecycle events, and
-packaging. The internal `HostAdapter` seam is framework infrastructure, not a
-game-author trait.
+Your game runs as a desktop program (Linux, Windows, macOS), in a web
+browser, as an Android or iOS app, and as a core for RetroArch. The game code
+is identical on all of them: the engine has a piece of code for each
+platform, called the **host**, that opens the window, reads the devices,
+plays the sound, and calls your `Game`.
 
-`engine::run!(MyGame)` selects the host entry at compile time. The shared game
-module must not contain target `cfg` branches or import host crates. Platform
-launchers, manifests, HTML, frontend metadata, and deployment scripts wrap the
-same game rather than fork it.
+So your game never needs `#[cfg(target_os = ...)]` or platform crates. What
+changes per platform is how you build and package it:
 
-## Supported Hosts
+| Platform | How you build it | What you get | Guide |
+|---|---|---|---|
+| Desktop | `cargo run -p my-game --features native` | A program | [Quick Start](/quick-start/), [Windows](/advanced/windows/) |
+| Browser | `cargo build --target wasm32-unknown-unknown` plus `wasm-bindgen` | WebAssembly and JavaScript for a web page | [Quick Start](/quick-start/#2-run-the-same-example-in-a-browser) |
+| Android | `scripts/android/build_apk.sh -p my-game --assets ...` | An APK app, Android 5.1 or newer | [Run on Android](/tutorials/run-on-android/), [Android](/advanced/android/) |
+| iOS | `scripts/ios/build_app.sh -p my-game` | An app for the Simulator or an iPhone | [iOS](/advanced/ios/) |
+| RetroArch | `cargo build -p my-game --features libretro --lib` | A libretro core | [Make a libretro core](/tutorials/create-a-libretro-core/), [Libretro](/advanced/libretro/) |
 
-| Host | Packaging | Runtime owner |
+## What Behaves Differently
+
+The engine hides most differences, but some come from the platforms
+themselves. Each has an API that lets the same code handle all of them:
+
+| Situation | Where | What your game does |
 |---|---|---|
-| Native desktop | Binary with `engine/native` | Desktop window, input and audio devices |
-| Android | APK with `engine/native` (`scripts/android/build_apk.sh`) | Android activity, touch, OpenSL ES |
-| iOS | App bundle with `engine/native` (`scripts/ios/build_app.sh`) | UIKit app, touch, Core Audio |
-| Web (wasm) | WebAssembly and a browser shell | Browser canvas, events and Web Audio |
-| Libretro | Shared library with `engine/libretro` | Frontend such as RetroArch |
+| Sound starts only after the first click or key press | Browser | Show "Click to enable sound" while `ctx.audio.is_unlocked()` is false ([Audio](/concepts/audio/#sounds-that-are-still-loading)) |
+| Fullscreen and file pickers open only on a click or key press | Browser | Show a prompt; the request completes on the player's next press ([The frame context](/concepts/frame-context/#requesting-host-actions)) |
+| There is no keyboard | RetroArch | Read player buttons, not keys; hide keyboard hints when `ctx.input.capabilities().has_keyboard()` is false ([Input](/concepts/input/)) |
+| The player remaps controls in the frontend | RetroArch | Hide your own controls screen when `ctx.input.capabilities().host_remaps_controls()` is true |
+| Frames come exactly 60 times per second | RetroArch | `ctx.time.pacing()` is `Fixed`; run one simulation step per frame ([The frame context](/concepts/frame-context/#time-dates-and-frame-pacing)) |
+| A Back button | Android (elsewhere, a key you bind to `SystemButton::Back`) | Read `ctx.input.system().back()`; it does not quit by itself |
+| Touch instead of a mouse | Android, iOS | The first finger is the pointer: `ctx.input.pointer()` |
+| No gamepads yet | iOS | Offer touch controls |
+| Apps should not quit themselves | iOS | Do not show a Quit option there |
+| The game is always fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored |
+| `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](/concepts/frame-context/#logging)) |
+| `std::time::Instant` and `SystemTime` crash | Browser | Use `ctx.time` instead |
+| File names are case-sensitive | Linux, Android, browser servers | Match the case exactly, or set `AssetPathCase::Insensitive` ([Assets and loading](/concepts/assets-loading/#writing-paths)) |
 
-Native desktop covers Windows, macOS, and Linux;
-[Windows support](/advanced/windows/) covers cross-building and testing a
-Windows build under Wine. Web games also run in phone browsers, and libretro
-cores run in RetroArch on phones. [Android app support](/advanced/android/) and
-[iOS app support](/advanced/ios/) cover packaging and each mobile host's
-policies.
+To find out whether a game is running on, say, a phone, prefer these
+specific questions (is there a keyboard? is sound unlocked?) over asking for
+the platform's name: they keep working when a phone has a keyboard plugged
+in.
 
-## What Every Host Must Provide
+## Where Files Live
 
-A conforming host performs the same conceptual sequence:
+| Platform | Your game's files | Saves (`ctx.storage`) | Player content (`user://`) |
+|---|---|---|---|
+| Desktop | The folder you run the game from | The user's data folder (`~/.local/share`, `%APPDATA%`, `~/Library/Application Support`) | `user-content/` next to the game |
+| Browser | The web server, from its root | The browser's storage for the site | The browser's private storage, filled by imports |
+| Android | Inside the APK (`--assets`) | The app's private storage | `Android/data/<package>/files` |
+| iOS | Inside the app bundle | The app's private storage | The app's Documents folder |
+| RetroArch | Next to the `.rge` file | RetroArch's save folder | RetroArch's system folder |
 
-1. read `Game::config()` and register `Game::loaders()`;
-2. construct renderer, assets, audio, and input services;
-3. call `Game::new` once;
-4. sample devices and settle loading between frames;
-5. call `Game::frame` with logical input and elapsed time;
-6. present retained output and apply `HostEffect` requests;
-7. rebuild backend resources after graphics reset while preserving CPU mirrors.
+[Saving data](/concepts/saving-data/#where-each-host-keeps-it) and
+[Assets and loading](/concepts/assets-loading/#player-content-user) give the
+exact paths.
 
-The transport mechanics can differ without changing game code. A host may fetch
-bytes, read a mounted directory, query packaged assets, or use a frontend VFS.
-The game still requests normalized virtual paths through `Assets`.
+## Running On A New Platform
 
-## Stable Game-Facing Invariants
+The five hosts above come with the engine. Making the engine run somewhere
+else, such as a game console SDK, means writing a new host, not changing
+games. [Project layout and custom hosts](/advanced/host-integration/) covers
+what a host does.
 
-- Positions, clips, pointer coordinates, and viewport dimensions use logical
-  game space rather than physical pixels.
-- Player controls and actions use portable engine vocabulary rather than raw
-  device codes.
-- Loader outputs are pure Rust values; backend-native handles stay in the host.
-- `Renderer` and `Audio` are synchronous game-thread services and are not
-  `Send`/`Sync` gameplay objects.
-- Host effects express intent. A title, resize, quit, or error-report request is
-  applied according to the host environment.
-- Graphics reset does not require ordinary retained resources to be recreated.
-
-## Host Policy Without Platform Branches
-
-Some environments require focus, permission, gesture, suspension, or content
-mount policy. A game can react to portable observations, such as a sound not
-starting or a pointer being outside logical content, without importing platform
-APIs. Product-specific shell UI can explain environment requirements while the
-game remains portable.
-
-## Thin Packaging
-
-A desktop-style launcher can be only:
-
-```rust
-engine::run!(my_game::MyGame);
-```
-
-Library-style hosts export from the same crate. Generated JavaScript, wasm,
-native binaries, application packages, and frontend bundles are artifacts, not
-alternate game implementations.
-
-**Next:** [Input](/concepts/input/) shows how hosts normalize devices into one
-snapshot. [Host Integration](/advanced/host-integration/) covers content roots,
-custom hosts, packaging, and verification boundaries in depth.
+**Next:** for deeper platform topics, see [Portable games](/advanced/portability/)
+and the platform guides under [Advanced](/advanced/).

@@ -1,121 +1,129 @@
 +++
-title = "Engine Model"
-weight = 5
+title = "How The Engine Works"
+weight = 10
 +++
 
 ## A Game Is State That Changes Over Time
 
 Imagine a player walking across the screen. Your game stores the player's
-position, decides whether a wall blocks movement, and chooses the animation
-frame. The engine displays a sprite at the position you supply and plays sounds
-when you ask it to.
+position, decides whether a wall blocks the way, and chooses the animation
+frame. The engine shows a sprite at the position you give it and plays sounds
+when you ask.
 
-That division is enough to begin. You do not need to build an entity system,
-scene manager, or asset pipeline before drawing your first sprite. This page
-introduces the terms you will meet in the rest of the documentation.
+That split is enough to begin. You do not need an entity system, a scene
+manager, or an asset pipeline before drawing your first sprite. This page
+introduces the pieces and words you will meet in the rest of the docs; the
+[Glossary](/concepts/glossary/) collects them.
 
 ## The Main Pieces
 
-| Construct | Why you use it | Where to learn more |
+| Piece | What you use it for | Learn more |
 |---|---|---|
-| `Game` | Store your game state and implement startup and frame logic. | [Game lifecycle](/concepts/game-lifecycle/) |
-| `FrameContext` | Access this frame's input, elapsed time, and engine services. | [FrameContext](/concepts/frame-context/) |
-| `Assets` | Request files without waiting for them inside your frame callback. | [Assets and loading](/concepts/assets-loading/) |
-| `Renderer` | Create and update sprites, layers, meshes, and text. | [Layers and transforms](/concepts/layers-transforms/) |
-| `Audio` | Play sounds and control individual playbacks or groups. | [Audio](/concepts/audio/) |
-| Input snapshots | Read the controls sampled for the current frame. | [Input](/concepts/input/) |
+| `Game` | Your game: its state, its startup, and what happens each frame | [Game lifecycle](/concepts/game-lifecycle/) |
+| `FrameContext` (`ctx`) | Everything available during a frame: input, elapsed time, and the services below | [The frame context](/concepts/frame-context/) |
+| `ctx.assets` | Ask for files (images, sounds, fonts, data) without waiting for them | [Assets and loading](/concepts/assets-loading/) |
+| `ctx.renderer` | Create and change what is on screen: sprites, text, layers | [Sprites and spritesheets](/concepts/atlases-sprites/) |
+| `ctx.audio` | Play sounds and music | [Audio](/concepts/audio/) |
+| `ctx.input` | Read the keyboard, gamepads, mouse, and touch for this frame | [Input](/concepts/input/) |
 
-You receive these services through the context passed to `Game::new` and
-`Game::frame`. Ordinary game code does not construct a renderer or open an audio
-device. The **host runner** connects the same game code to a desktop window,
-browser canvas, or another platform.
+Your game never opens a window, a graphics context, or an audio device. The
+engine has a small layer of code for each platform (desktop, browser, Android,
+iOS, RetroArch) that does that and hands your game the services above. These
+docs call that layer the **host**; your game code is the same on all of them.
 
-## Vocabulary You Will See
+## Words You Will See
 
-| Term | Meaning | Example |
+| Word | Meaning | Example |
 |---|---|---|
-| Asset | Content used by the game, such as an image, font, or sound. | A player's spritesheet. |
-| Handle | A small key referring to a resource stored by the engine. Copying the key does not copy the resource. | `Image`, `Sound`, `Font`. |
-| Retained item | Something the renderer remembers between frames until you change or destroy it. | A sprite identified by `ItemId`. |
-| Owner | The subsystem responsible for a resource's operations and lifetime. | Query or unload a sound through `Audio`. |
-| Initialization | Values used when creating an item. | `SpriteInit` supplies a layer and an initial position. |
-| Mutation | A patch changing selected properties of an existing item. | `SpriteMutation` moves a sprite while keeping its other properties. |
-| Logical coordinates | The game's coordinate space, independent of the physical window size. | A 320 × 180 game can be displayed in a larger window. |
-| Ready | The owner has finished preparing the resource for use. | An image has been decoded and installed into renderer-owned state. |
+| Asset | A file the game uses. | The player's spritesheet. |
+| Handle | A small ID standing for a loaded file. Copying it does not copy the file. | `Image`, `Sound`, `Font`. |
+| Item | Something on screen, kept by the engine between frames until you change or destroy it. | A sprite, known by its `ItemId`. |
+| Init | The settings for a new item. | `SpriteInit` gives a sprite its layer and starting position. |
+| Mutation | A change to an existing item. Only the fields you set change. | `SpriteMutation` moves a sprite and leaves the rest alone. |
+| Logical coordinates | Positions on your game's own fixed-size screen, whatever the window size. | A 320 x 180 game shown in a 1920 x 1080 window. |
+| Ready | A file has finished loading and can be shown or played. | A decoded image a sprite can display. |
 
-A handle can exist before its resource is ready. For example, a sprite created
-from a loading image remains invisible until the image becomes available. A
-handle can also become **stale** after explicit release. Keeping another copy
-does not keep the resource alive; [resource lifetime](/concepts/resource-lifetime/)
-explains how to manage that deliberately.
+A handle exists before its file is ready: a sprite made from a still-loading
+image simply appears once the image is ready. A handle can also outlive its
+file if you free the file on purpose; [Freeing resources](/concepts/resource-lifetime/)
+explains when to do that.
 
-## Start With Three Owners
+## Who Does What
 
-A game built with this framework has three cooperating layers. Your `Game` type
-owns rules and simulation state. Framework subsystems own portable resources and
-operations. A host runner owns platform integration such as the event loop,
-graphics context, input devices, content transport, and audio device.
+| | Your code | The engine | The host (platform layer) |
+|---|---|---|---|
+| Does | The rules: movement, collision, score, which screen is showing, animation timing, what your data files mean | Loading files, drawing what you created, playing sounds, turning devices into input | Opening the window or page, reading devices, timing frames, talking to the GPU and speakers |
+| Never touches | Windows, GPU, audio devices | Your rules, your file formats | Your game's state |
 
-Keeping those responsibilities separate is the central design rule:
+You only write the first column. That is why one game runs everywhere: the
+engine and the host change per platform, and your code does not.
 
-| Layer | Owns | Does not own |
-|---|---|---|
-| Game/helpers | world state, screens, animation policy, collision, fixed-step rules, content-format meaning | window APIs, GPU objects, audio devices |
-| Framework | assets, retained rendering, portable input snapshots, playback handles, resource lifetime | genre rules, level formats, host event loops |
-| Host runner | frame cadence, device sampling, content bytes, graphics/audio backends, packaging | gameplay state or game-specific parsing |
+## What Happens In One Frame
 
-The same `Game` implementation can therefore run through different hosts
-without conditional gameplay code.
+About 60 times per second:
 
-## Follow One Frame
+1. **The engine collects input** and the files that finished loading since
+   the last frame.
+2. **It calls your `frame`**, passing `ctx`.
+3. **Your code reads the input**, updates your state (positions, score,
+   timers), and **tells the engine what changed**: move this sprite, change
+   that text, play this sound.
+4. **The engine draws** everything on screen and the host shows it.
 
-Before each callback, the host samples devices and settles completed loading
-work. The framework exposes those results through `FrameContext`. Your game
-reads the immutable input snapshot, advances its own state, and mutates retained
-renderer/audio resources. After the callback, the host extracts and presents the
-result.
-
-```text
-host samples + settles work
-            -> FrameContext
-            -> Game::frame
-            -> retained mutations / audio calls / host requests
-            -> host presents output
+```rust
+fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    // 3a. Read input.
+    let jump = ctx.input.players().p1().a().pressed();
+    // 3b. Update your state.
+    if jump && self.on_ground {
+        self.speed_y = -300.0;
+        ctx.audio.play(self.jump_sound, PlayParams::default())?; // 3c. ask for a sound
+    }
+    self.speed_y += 900.0 * ctx.dt.as_secs_f32(); // gravity
+    self.y += self.speed_y * ctx.dt.as_secs_f32();
+    // 3c. Tell the engine what changed.
+    ctx.renderer.update_sprite(self.player, SpriteMutation::new().position(vec2(self.x, self.y)))?;
+    Ok(())
+}
 ```
 
-`Game::frame` is synchronous and must not perform platform I/O or expensive
-parsing. Submit loads through `Assets`; put pure parsing in loaders; retain
-handles and IDs in game state for later frames.
+`frame` should be quick: it runs every frame. Loading files and other slow
+work never happen inside it; you ask for a file and get it on a later frame.
 
-## Separate Simulation From Presentation
+## Your State, The Engine's State
 
-Gameplay values such as positions, health, timers, current screen, and animation
-clock belong to your game. A sprite `ItemId`, `Sound`, or `Font` is a reference
-to framework-owned presentation state. This distinction matters for restarts,
-snapshots, testing, and graphics reset: gameplay state should remain meaningful
-without GPU or audio-device objects.
+Keep two kinds of things apart in your game struct:
 
-The renderer is retained. Create an item once, update it when state changes, and
-destroy it when its ownership scope ends. The game does not rebuild an immediate
-draw list every frame.
+- **Your game's state:** positions, health, score, the current screen,
+  animation timers. Plain Rust values that mean something to your rules.
+- **IDs of engine things:** the `ItemId` of a sprite, a `Sound`, a `Font`.
+  They point at what the engine shows or plays.
 
-## Build Domain Systems Above The Framework
+Your rules work on the first kind and then update the second. That keeps the
+rules easy to test, to save, and to restart: none of them depend on what is
+on screen.
 
-The framework intentionally does not prescribe animation graphs, collision,
-physics, scenes, entity storage, command recognition, deterministic simulation,
-or save formats. Helpers can implement those policies using portable inputs,
-assets, retained items, and direct audio calls. Keeping policies above the
-framework lets different games choose radically different data models without
-weakening the host-neutral boundary.
+Things on screen stay there between frames: you create a sprite once, update
+it when your state changes, and destroy it when you no longer need it. You
+never redraw the whole screen yourself.
 
-**Next:** [Game Lifecycle](/concepts/game-lifecycle/) shows when configuration,
-loaders, construction, frames, and reset handling occur. Later,
-[Time And Simulation](/advanced/time-and-simulation/) explains how to layer a
-fixed simulation over the single frame callback.
+## What You Write Yourself
 
-## Practice the model
+The engine gives you drawing, sound, input, and files. These are yours, in
+plain Rust or with a crate:
 
-The [tutorial path](/tutorials/) connects these pieces in runnable steps: create a
-retained sprite, drive it from input, change its atlas region, add text and sound,
-and release a scene through its owners. Use the [API reference](/reference/)
-when you need the complete operations or configuration choices for a construct.
+| Need | Simple start | When it grows |
+|---|---|---|
+| Collision | A rectangle overlap test ([tutorial 3](/tutorials/add-text-and-sound/)) | [rapier2d](https://rapier.rs) for physics |
+| Screens (title, level, game over) | An `enum` ([tutorial 4](/tutorials/release-a-scene/)) | A stack of screens for menus over gameplay |
+| Many enemies or bullets | A `Vec` of structs | An entity crate such as [hecs](https://docs.rs/hecs) |
+| Random numbers | The [rand](https://docs.rs/rand) crate, seeded from `ctx.time.unix_time()` | |
+| Saving | `ctx.storage` for small values ([Saving data](/concepts/saving-data/)) | [serde](https://serde.rs) for whole structs |
+| A steady simulation rate | `ctx.dt` | [Fixed-step simulation](/advanced/time-and-simulation/) |
+
+## Next
+
+[Game lifecycle](/concepts/game-lifecycle/) shows the three functions every
+game writes and when the engine calls them. If you prefer to learn by
+building, the [tutorials](/tutorials/) walk through a small game, and the
+[Reference](/reference/) lists every type and function.

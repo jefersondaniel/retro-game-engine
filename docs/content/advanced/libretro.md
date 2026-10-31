@@ -1,60 +1,56 @@
 +++
-title = "Libretro platform support"
-weight = 95
+title = "Libretro"
+weight = 120
 +++
 
-Libretro separates a game core from the frontend that presents it. A frontend
-such as RetroArch loads your shared library, calls it once per video frame and
-routes controller input, video and audio. The engine's libretro host adapts
-those callbacks to the same `Game` contract used on other platforms.
+RetroArch and other libretro **frontends** play games packaged as
+**cores**: libraries the frontend loads and calls 60 times per second,
+handing them controller input and taking their picture and sound. Your game
+becomes a core without code changes; the engine's libretro host connects
+the frontend's calls to your `Game`.
 
-Start with [Create a libretro core](/tutorials/create-a-libretro-core/) for a
-buildable example. This page explains the platform policies you need when
-packaging a game or diagnosing a frontend integration.
+Start with [Make a libretro core](/tutorials/create-a-libretro-core/) for a
+first build. This page covers packaging, what the frontend controls, and
+what to check when a core does not start.
 
-## Packaging and content roots
+## What Is Different In A Core
 
-Build your game library with a local `libretro` Cargo feature forwarding to
+| | In a core |
+|---|---|
+| Frame rate | Exactly 60 calls per second, constant `dt`; `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion call the game more or less often. |
+| Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
+| Window and scaling | The frontend's. Your game renders at its game resolution and the frontend scales it; fullscreen and cursor requests do nothing. |
+| Saves | `ctx.storage` writes to the frontend's save folder. |
+| Save states and rewind | Not supported by the core. |
+
+## Packaging And Game Files
+
+Build your game library with a `libretro` Cargo feature forwarding to
 `engine/libretro` and `crate-type = ["cdylib", "rlib"]`. The existing
-`engine::run!(MyGame)` invocation supplies the C ABI exports. Enable libretro on
-the library build; do not also enable the native executable host.
+`engine::run!(MyGame)` line provides everything the frontend calls. Build the
+library with `--features libretro` only, not together with `native`.
 
 | Launch mode | Asset root |
 |---|---|
 | Load an `.rge` marker | The marker's parent directory |
 | Start without content | `retro-game-engine` inside the frontend's system directory |
 
-The marker may be empty. Game code continues to request normalized virtual
-paths through `Assets`; it never opens the marker or accesses frontend APIs.
-For example, `assets.load_image("images/player.png")` resolves beneath the
-selected root. A no-content launch therefore needs the same assets installed
-under the frontend's system directory. Prefer a marker when distributing a
-self-contained game folder.
+The `.rge` file can be empty: it only marks where the game's files are.
+`ctx.assets.load_image("images/player.png")` then reads
+`images/player.png` next to it. A game started without a content file reads
+from the frontend's system folder instead, so it needs its files installed
+there. For a game you distribute, ship a folder with the `.rge` file and the
+assets beside it.
 
-This host reads files through Rust's standard filesystem APIs. A frontend's
-permission to access a path does not automatically grant that access to a
-sandboxed core process. Flatpak launches must expose the library and asset
-folder. Frontends that require all file access through libretro VFS need a
-future transport implementation.
+The core reads files directly from disk. A sandboxed frontend, such as the
+Flatpak build of RetroArch, must be allowed to see the game folder (see the
+tutorial's Flatpak command). Frontends that only allow file access through
+their own virtual file system are not supported yet.
 
-Loads are pumped between game frames. A bounded number of requests is handled
-per pass, but one large image or custom decode can still delay a frame. Keep
-startup content modest and use asset readiness to show loading progress;
-`Game::frame` should never perform its own file reads or parsing.
+Files load on background threads, as on desktop, so a large file does not
+stall a frame.
 
-## Released frontend integration
-
-The libretro host uses `libretro-core` 1.0 from crates.io. Its
-`Runtime::create_glow_context()` loads standard glow during frontend context reset,
-including supported extension aliases. Native and shared rendering code continue
-to depend on glow directly and do not acquire a libretro dependency.
-
-Engine-requested graphics resets and frontend soft resets reuse the existing glow
-context while rebuilding GPU resources. Actual context loss abandons old names;
-the next frontend reset loads a fresh context. Game code uses the same `Game`
-callbacks throughout and does not need to call glow or libretro APIs.
-
-## Graphics compatibility
+## Graphics Drivers
 
 | Frontend context | Engine rendering path |
 |---|---|
@@ -64,39 +60,35 @@ callbacks throughout and does not need to call glow or libretro APIs.
 | Desktop OpenGL core profile | Unsupported |
 | Vulkan or Direct3D | Unsupported |
 
-The renderer does not require instancing, vertex array objects, texture arrays
-or 32-bit element indices. It queries live context capabilities rather than
-assuming that the requested context name proves support. This matters on older
-frontends whose context negotiation differs from their actual GL driver.
+In RetroArch, pick the `gl` video driver (Settings > Drivers > Video). The
+engine needs only the features of old OpenGL ES 2.0 hardware, so it runs on
+low-end handhelds too.
 
-The core submits its logical viewport dimensions. RetroArch applies final
-window scaling and aspect policy; the core does not draw frontend letterbox
-bars into the submitted image. A logical viewport change updates the core's
-reported geometry within the host's validated maximum.
+The core hands the frontend a picture at your game resolution. RetroArch
+scales it to the screen and adds its own borders; your
+[projection setting](/concepts/viewport-projection/) does not apply. If the
+game changes its resolution, the frontend is told.
 
-## Lifecycle and resets
+## Resets And Shutdown
 
-A frontend can recreate graphics without restarting gameplay. The engine keeps
-CPU renderer resources and game state, rebuilds GPU objects and calls
-`Game::on_graphics_reset` for any additional game-owned reassertion. Ordinary
-sprites, textures and fonts do not need manual recreation.
+**Graphics resets.** A frontend can recreate its graphics (for example when
+the player changes video settings) without restarting the game. The engine
+rebuilds everything it drew with; your sprites, images, and fonts keep
+working, and `Game::on_graphics_reset` runs in case your game made anything
+of its own.
 
-RetroArch's soft reset is different: it reconstructs the game session, after
-writing pending `ctx.storage` changes so the new session loads them. Saved data
-lives in the frontend save directory, or next to the content when the frontend
-has none. Save states, rewind, runahead and rollback are not supplied by the engine's `Game`
-contract. Do not assume frontend menu availability means a game implements
-those features.
+**Soft reset** (Restart in RetroArch's menu) starts your game over: the old
+game value is dropped, pending `ctx.storage` writes are saved first, and
+`Game::new` runs again. Saved data lives in the frontend's save folder, or
+next to the `.rge` file when the frontend has none.
 
-Workers started through `ctx.workers` are operating-system threads. Unloading
-the game or a soft reset waits for each worker to finish its current message,
-because the frontend may unload the core's code next; keep `Worker::receive`
-and `Job::run` bounded.
+**Save states, rewind, and run-ahead** in RetroArch's menu need a core that
+can copy its whole state, which the engine does not do. They will not work
+with your game; to offer saving, use [`ctx.storage`](/concepts/saving-data/).
 
-The engine keeps game state on its owning thread. Stateful callbacks on a
-different thread are rejected with diagnostics; the host does not move
-`Renderer`, `Audio` or your game between threads. Graphics cleanup is performed
-only when a valid context is available.
+**Workers.** [Workers](/concepts/background-work/) are threads. Unloading
+the game or a soft reset waits for each worker to finish the message it is
+working on, so keep each message's work short.
 
 ## Input and audio
 
@@ -109,66 +101,56 @@ RetroPad input maps to the engine's portable controller positions:
 | L / R | PlayerButton C / Z (left / right shoulder) |
 | Select / Start | Select / Start |
 | Left analog stick | Directional input through the shared 0.35 deadzone |
+| L3 / R3 (stick clicks) | Left / right stick buttons, and also `SystemButton::Back` / `Menu` (the RetroPad has no system keys) |
 
-Ports retain their player positions. Unavailable declared players remain empty
-rather than shifting another controller into their slot. Pointer input is
-available when the frontend supplies it. Keyboard-to-RetroPad bindings belong
-to the frontend; raw keyboard callbacks and haptics are outside this host's
-current scope.
+Each frontend port is one player and keeps its number: if player 2 unplugs,
+player 3 stays player 3. Mouse or touch pointer input works when the
+frontend provides it. Players map their keyboard or gamepad onto the
+RetroPad in the frontend's own menu; the core does not read the keyboard or
+drive rumble.
 
-The core advertises 60 video frames per second. The software mixer uses the
-game's configured sample rate, handles mono or stereo game output, and submits
-stereo signed 16-bit samples to the frontend. Fractional sample counts are
-carried between frames. Silence is submitted when nothing plays so frontend
-audio timing continues to advance.
+The core runs at 60 frames per second and mixes your sounds at the game's
+sample rate, mono or stereo, into the frontend's audio.
 
-Resident WAV/OGG and streamed MP3 use the shared software audio backend. Stream
-decoding uses operating-system threads; libretro portability does not make this
-implementation suitable for threadless or bare-metal targets.
+Sounds play as on desktop: short WAV, OGG, and MP3 files are loaded whole,
+and long OGG and MP3 music streams. Streaming uses threads, so the core needs
+a frontend on an operating system with threads (any PC, phone, or Linux
+handheld), not a bare-metal console.
 
-## Building for ARM
+## Building For ARM Handhelds
 
-A libretro core must match its frontend's CPU architecture, operating system and
-ABI. Rust target installation enables compilation; producing a loadable shared
-library also requires that target's linker and system libraries.
-
-These commands check source compatibility with common Linux ARM targets:
+A core must be built for the CPU and operating system of the device that
+runs the frontend: a core built on an x86 PC does not load on an ARM Linux
+handheld. Add the Rust target, then build with a cross linker for it:
 
 ```sh
-rustup target add armv7-unknown-linux-gnueabihf aarch64-unknown-linux-gnu
-CARGO_BUILD_JOBS=2 cargo check -p clear-color --features libretro --lib \
-  --target armv7-unknown-linux-gnueabihf
-CARGO_BUILD_JOBS=2 cargo check -p clear-color --features libretro --lib \
-  --target aarch64-unknown-linux-gnu
-```
-
-With an AArch64 Linux GNU cross toolchain installed, build the artifact with:
-
-```sh
+rustup target add aarch64-unknown-linux-gnu
 CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
-CARGO_BUILD_JOBS=2 cargo build -p clear-color --release --features libretro --lib \
+  cargo build -p my-game --release --features libretro --lib \
   --target aarch64-unknown-linux-gnu
 ```
 
-The library is then under `target/aarch64-unknown-linux-gnu/release/`.
-ARMv7 similarly needs a compatible hard-float GNU toolchain and linker setting.
-These are Linux target examples, not Android or console binaries.
+The core is then in `target/aarch64-unknown-linux-gnu/release/`. Older
+32-bit devices use `armv7-unknown-linux-gnueabihf` with a matching
+`arm-linux-gnueabihf-gcc` linker. (`cargo check` with the same `--target`
+checks the code without needing the linker.) These targets are Linux
+handhelds; Android builds of RetroArch need an Android target instead.
 
-Compilation alone does not verify rendering, input or audio on an ARM device.
-Validate the resulting core in its actual frontend and record the live GL
-version. A GLES2/GLES3 test context on a desktop machine checks graphics API
-behavior separately from physical ARM-device compatibility.
+A build that compiles has not yet been seen running: copy it to the device
+and play it in the frontend there.
 
-## Diagnosing startup
+## When A Core Does Not Start
 
-- Confirm that frontend and core architecture match before debugging gameplay.
-- Check the frontend log for rejected context requests or unsupported live GL
-  versions; select a compatible GL driver when available.
-- For missing assets, inspect marker placement and process filesystem access.
-- For missing controls, configure the frontend's RetroPad port and bindings.
-- For game or GPU errors, inspect the engine's frontend log/message before
-  treating a black frame as successful loading.
+| Symptom | Check |
+|---|---|
+| The frontend refuses to load the core | The core was built for a different CPU or system than the frontend runs on |
+| Black screen or "failed to load" right away | Video driver is `gl`; the frontend log names the OpenGL version it got |
+| Images or sounds missing | The `.rge` file sits next to the game's files, and a sandboxed frontend can see that folder |
+| Buttons do nothing | The frontend's controller settings for port 1 (Settings > Input) |
+| The game stops with a message | Your `frame` returned an error; the message and the frontend log say which |
 
-See [Host Integration](/advanced/host-integration/) for the responsibilities of
-a custom host and [Portability Guidance](/advanced/portability/) for shared-game
-rules.
+Turn on the frontend's log (Settings > Logging, verbosity on) to see the
+engine's messages, including files that failed to load.
+
+See [Portable games](/advanced/portability/) for keeping one game working
+everywhere.

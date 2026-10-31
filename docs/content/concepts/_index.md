@@ -4,38 +4,44 @@ template = "index.html"
 sort_by = "weight"
 +++
 
-The concepts form a curriculum rather than an API-name index. Begin with the
-ownership model, then follow one game from lifecycle and input through loading,
-retained rendering, audio, and explicit cleanup.
+The concept pages explain how each part of the engine works and when your game
+needs it. They are ordered so that each page only uses ideas from the pages
+before it: read them top to bottom the first time, then come back to single
+pages as your game grows. New words are collected in the
+[Glossary](/concepts/glossary/).
 
-## Foundation
+## The Basics
 
-1. [Engine model](/concepts/engine-model/): separate game state, framework resources, and host services.
-2. [Game lifecycle](/concepts/game-lifecycle/): startup, the one frame callback, and shared host entry.
-3. [FrameContext](/concepts/frame-context/): timing, input, services, diagnostics, and host requests.
-4. [Host contract](/concepts/host-targets/): understand one-source portability without platform branches.
-5. [Input](/concepts/input/): declare portable controls and read immutable snapshots.
+1. [How the engine works](/concepts/engine-model/): what your code does, what the engine does, and how one frame runs.
+2. [Game lifecycle](/concepts/game-lifecycle/): the three functions every game writes, and when the engine calls them.
+3. [The frame context](/concepts/frame-context/): everything your game can use during a frame, from elapsed time to the renderer.
+4. [Input](/concepts/input/): read the keyboard, pads, and pointer, let players rebind keys, and detect button combinations.
 
-## Assets And Retained Rendering
+## Drawing
 
-6. [Assets and loading](/concepts/assets-loading/): submit work without blocking the frame.
-7. [Resource lifetime](/concepts/resource-lifetime/): distinguish handles, retained IDs, unload, and stale access.
-8. [Layers and transforms](/concepts/layers-transforms/): understand the retained scene and draw order.
-9. [Images, indexed images, and palettes](/concepts/images-palettes/): create drawable image resources.
-10. [Atlases and sprites](/concepts/atlases-sprites/): create and animate the main 2D item type.
-11. [Typed mutations and diagnostics](/concepts/typed-mutations-diagnostics/): change retained items and observe rendering.
+5. [Sprites and spritesheets](/concepts/atlases-sprites/): put pictures on screen, flip and rotate them, and animate frames from one sheet.
+6. [Images and palettes](/concepts/images-palettes/): recolor sprites with palettes, for player 2 colors or enemy variants.
+7. [Layers and camera](/concepts/layers-transforms/): order the background, world, and HUD, and scroll the world with a camera.
+8. [Changing items](/concepts/typed-mutations-diagnostics/): move, hide, recolor, or replace what is on screen, and what each kind of item can do.
+9. [Text and fonts](/concepts/text-fonts/): scores, menus, and dialogue with TrueType or pixel fonts.
 
-## Output And Specialized Features
+## Sound, Files, And Saves
 
-12. [Viewport and projection](/concepts/viewport-projection/)
-13. [Blending and clipping](/concepts/blending-clipping/)
-14. [Meshes](/concepts/meshes/)
-15. [Text and fonts](/concepts/text-fonts/)
-16. [Audio](/concepts/audio/)
-17. [Saving data](/concepts/saving-data/): keep settings and progress between sessions.
-18. [Background work](/concepts/background-work/): run physics, parsing, and other heavy logic off the game thread.
+10. [Audio](/concepts/audio/): sound effects, music with intro loops, volume settings, and generated sound.
+11. [Assets and loading](/concepts/assets-loading/): load files without freezing the game, loading screens, and files players add.
+12. [Saving data](/concepts/saving-data/): keep settings, high scores, and progress between sessions.
 
-Each page starts from intent, shows ordinary game-facing calls, then explains
-ownership, failure behavior, performance implications, and a real example to
-study next. Continue into [Advanced Topics](/advanced/) when your game needs
-fixed-step simulation, custom archive formats, snapshots, or custom host shells.
+## Polish And Special Effects
+
+13. [Screen size and scaling](/concepts/viewport-projection/): pick a game resolution and decide how it fills any window or phone.
+14. [Blending, clipping, color effects](/concepts/blending-clipping/): glows, shadows, flashes, and drawing inside a window.
+15. [Meshes](/concepts/meshes/): shapes beyond rectangles, such as a light cone or a wavy water strip.
+
+## Bigger Games
+
+16. [Freeing resources](/concepts/resource-lifetime/): unload a level's pictures and sounds when the player moves on.
+17. [Background work](/concepts/background-work/): run heavy calculations without dropping frames.
+18. [Platforms](/concepts/host-targets/): what is the same and what differs on desktop, browser, phone, and RetroArch.
+
+When your game needs a fixed simulation step, its own file formats,
+quick-saves, or more speed, continue with [Advanced Topics](/advanced/).

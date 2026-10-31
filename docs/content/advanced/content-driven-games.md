@@ -1,79 +1,164 @@
 +++
-title = "Content-Driven Games"
+title = "Data-Driven Games"
 weight = 20
 +++
 
-## Keep Content Meaning Above The Framework
+## Describe The Game In Files
 
-Large games often describe characters, scenes, animation, audio banks, UI, and
-rules through authored files rather than Rust constructors. The framework should
-not learn each format. A helper layer parses domain content and translates it
-into generic engine resources.
+As a game grows, writing every level, enemy, and animation in Rust gets
+slow: each change needs a rebuild, and only programmers can make them. A
+**data-driven** game describes its content in files instead (levels as
+JSON, enemy stats in a table, animations as lists of frames) and the Rust
+code becomes the rules that bring those files to life. Designers and
+players can then add content without touching code, and a game can even let
+players install new levels.
 
-```text
-mounted content
-  -> custom Loader outputs (pure Rust)
-  -> game/helper state and dependency handles
-  -> indexed images, palettes, fonts, sounds, atlases
-  -> retained sprites, meshes, text, layers, playback
+This page builds on [Your own file formats](/advanced/custom-asset-pipelines/),
+which writes a loader for a level file like this one:
+
+```json
+{
+  "name": "Castle",
+  "tileset": "tiles.png",
+  "music": "castle.ogg",
+  "tiles": [[1, 1, 1, 1], [0, 0, 2, 0]],
+  "enemies": [{ "kind": "bat", "x": 120.0, "y": 40.0 }]
+}
 ```
 
-This architecture keeps parsers reusable and testable while allowing unrelated
-games to use completely different formats over the same engine API.
+## Enemies And Animations As Data
 
-## Archives And Dependency Graphs
+The level only says "a bat at (120, 40)". What a bat is lives in another
+file the game loads once:
 
-An archive loader can decode tables, compressed records, and metadata into a
-typed `Asset`. Store child handles for external images, sounds, fonts, or nested
-metadata through `LoadDeps`; do not perform filesystem access from the parser.
-Completions may arrive out of order, so screen preparation should be a state
-machine over readiness rather than a blocking sequence.
+```json
+{
+  "bat": {
+    "speed": 60.0,
+    "health": 2,
+    "sheet": "enemies.png",
+    "animations": {
+      "fly": { "frames": [[0, 0, 32, 32], [32, 0, 32, 32]], "seconds_per_frame": 0.1, "looping": true },
+      "hit": { "frames": [[64, 0, 32, 32]], "seconds_per_frame": 0.3, "looping": false }
+    }
+  }
+}
+```
 
-Use a host-mounted virtual root and normalized paths. Domain-specific search
-order belongs in the helper, but each candidate must remain inside the mounted
-root. This makes the same content graph usable with directories, URLs, packaged
-assets, or frontend-provided bytes.
+The Rust side has one `Enemy` type that reads its numbers from that table,
+instead of one Rust type per enemy:
 
-## Indexed Art And Palette Policy
+```rust
+#[derive(serde::Deserialize)]
+struct EnemyKind {
+    speed: f32,
+    health: u32,
+    sheet: String,
+    animations: HashMap<String, Animation>,
+}
 
-Decode indexed frames once into `IndexedImageData`, then build independent
-`PaletteVariant` resources for each visible palette/mask combination. Cache
-domain keys such as `(archive, frame, palette)` in helper code while the renderer
-continues to receive ordinary sprite or mesh sources.
+#[derive(serde::Deserialize)]
+struct Animation {
+    frames: Vec<[u32; 4]>, // x, y, width, height in the sheet
+    seconds_per_frame: f32,
+    looping: bool,
+}
+```
 
-Palette variants copy no pixels: the indices upload once, and each distinct
-palette and mask policy takes one shared palette row. A variant per frame per
-palette is therefore cheap. Still create variants on screen/load transitions
-and unload by ownership scope, rather than rebuilding palettes every frame.
+At load time, turn each animation's rectangles into atlas regions once
+(`ctx.renderer.atlas_regions(&atlas, rects)`) and keep them with the
+animation. Playing an animation is then the timer from
+[Sprites and spritesheets](/concepts/atlases-sprites/#animation), reading
+`seconds_per_frame` and `looping` from the data. Collision boxes and attack
+timings can be added to each frame the same way.
 
-## Animation And Collision Metadata
+## Sounds By Name
 
-The renderer owns a retained item, not an animation timeline. A helper can store
-frame duration, loop points, offsets, flips, blend, collision rectangles, and
-events in pure data. Each simulation tick advances the helper and applies typed
-sprite mutations only when visible state changes.
+Data files refer to sounds by name ("hit", "coin"), so the game keeps a
+small map from names to loaded sounds:
 
-Collision and gameplay semantics remain game-owned. The framework provides
-logical coordinates, transforms, and geometry primitives; it does not decide
-what a hitbox, trigger, entity, state transition, or physics rule means.
+```rust
+struct SoundBank {
+    sounds: HashMap<String, Sound>,
+}
 
-## Audio Banks And Channel Policy
+impl SoundBank {
+    fn load(ctx: &mut FrameContext<'_>, names: &[&str]) -> Self {
+        let sounds = names
+            .iter()
+            .map(|name| (name.to_string(), ctx.assets.load_audio(&format!("game/sounds/{name}.ogg"))))
+            .collect();
+        Self { sounds }
+    }
 
-A custom asset can map authored sound keys to `Sound` handles. Use
-`PlaybackHandle` and `AudioGroupId` for engine lifetime/transport, while a helper
-implements channel numbers, priorities, replacement rules, ownership, and cue
-meaning. Decode and install before timing-critical use; never decode compressed
-audio in a simulation step.
+    fn play(&self, ctx: &mut FrameContext<'_>, name: &str) -> anyhow::Result<()> {
+        match self.sounds.get(name) {
+            Some(&sound) => ctx.audio.play(sound, PlayParams::default()).map(|_| ()),
+            None => {
+                engine::log::warn!("no sound named {name}");
+                Ok(())
+            }
+        }
+    }
+}
+```
 
-## Screen-Scoped Resources
+The same place can hold rules such as "at most three coin sounds at once" or
+"a new voice line stops the previous one", by keeping the `PlaybackHandle`s
+it started.
 
-Track each screen or scene's layers, items, parsed handles, palette variants,
-fonts, sounds, and groups in one owner structure. On transition, destroy retained
-items before unloading their source assets. Keep authoritative game state
-separate from live handles so presentation can be reconstructed after reset or
-snapshot restore.
+## Levels Players Add
 
-Study [Custom Loader Atlas](/examples/custom-loader-atlas/) for a small typed
-dependency graph, [Palette Sprite](/examples/palette-sprite/) for indexed source
-translation, and [Platform Scene](/examples/platform-scene/) for layered world,
-HUD, input, and audio ownership.
+Because levels are files, players can add their own. Put the built-in
+levels in your game's folder and let players drop theirs into
+`user://levels/`, one folder per level. A level menu lists both:
+
+```rust
+// When the menu opens: ask for the player's level folders.
+self.listing = Some(ctx.assets.list("user://levels"));
+
+// Later frames: each folder is one level.
+if let Some(handle) = self.listing {
+    if let Some(listing) = ctx.assets.get(handle)? {
+        for folder in listing.directories() {
+            self.menu.push(format!("user://levels/{}/level.json", folder.name));
+        }
+        ctx.assets.unload(handle)?;
+        self.listing = None;
+    }
+}
+```
+
+Picking a menu entry loads that path with `ctx.assets.load::<Level>(...)`,
+exactly like a built-in level; the level's tileset and music load from its
+own folder. [Assets and loading](/concepts/assets-loading/#player-content-user)
+explains where `user://` is on each platform and how browser players import
+folders. If your content comes packed in zip files, mount each one as a
+source ([Your own archives](/concepts/assets-loading/#your-own-archives-mounting-a-source)).
+
+Content made on Windows often mixes upper and lower case in file names; set
+`asset_path_case: AssetPathCase::Insensitive` in `config` so it loads on
+every platform.
+
+## Recolors From Data
+
+Retro content often stores sprites as indexed images with several palettes,
+for alternate costumes or enemy variants. Decode each picture once into an
+`IndexedImageData`, then make one palette variant per palette the data
+lists. Keep them in a map such as `(enemy kind, palette name) -> PaletteVariant`
+so two enemies of the same kind and color share one; see
+[Images and palettes](/concepts/images-palettes/).
+
+## One Owner Per Screen
+
+A data-driven level creates many things: layers, sprites, atlases, palette
+variants, sounds. Keep everything a level created in one struct, and free it
+all together when the player leaves, as the
+[Change screens](/tutorials/release-a-scene/) tutorial does. Keep the rules'
+state (positions, health, timers) apart from those engine IDs, so a level
+can be saved and restored ([Quick-save and rewind](/advanced/state-snapshots/)).
+
+The [Custom Loader Atlas example](/examples/custom-loader-atlas/) reads
+spritesheet data, the [Palette Sprite example](/examples/palette-sprite/)
+builds palette variants, and the [Platform Scene example](/examples/platform-scene/)
+combines layers, a HUD, input, and sound.

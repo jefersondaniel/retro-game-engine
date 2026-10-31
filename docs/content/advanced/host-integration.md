@@ -1,57 +1,87 @@
 +++
-title = "Host Integration"
-weight = 90
+title = "Project Layout And Custom Hosts"
+weight = 130
 +++
 
-## Preserve One Shared Game
+## One Game, Thin Wrappers
 
-A portable game package has one shared library and thin host entry points:
+A game made with the engine is one Rust crate. Everything the game does is
+in its library; each platform only wraps it:
 
 ```text
 my-game/
 ├── Cargo.toml
+├── assets/          # images, sounds, fonts, levels
 └── src/
-    ├── lib.rs    # Game type, helpers, gameplay state, engine::run!(MyGame)
-    └── main.rs   # thin executable wrapper
+    ├── lib.rs       # your Game type, gameplay, helpers, engine::run!(MyGame)
+    └── main.rs      # desktop only: engine::run!(my_game::MyGame)
 ```
 
-The shared module imports `engine::prelude::*` and contains no target-specific
-gameplay branches. Host launchers, application manifests, HTML shells, frontend
-metadata, and deployment scripts adapt packaging rather than duplicate the game.
+`lib.rs` starts with `use engine::prelude::*;` and contains no
+platform-specific code. The `engine::run!` line in it creates the entry
+points the browser, Android, iOS, and RetroArch call; `main.rs` gives desktop
+its `main` function. The web page, the Android project, and the iOS app are
+packaging around that same library, built by the engine's scripts.
 
-## Mount Content Behind Virtual Paths
+[Portable games](/advanced/portability/) lists the habits that keep the
+library working everywhere.
 
-Game code requests normalized root-relative paths such as `data/config.toml`.
-The host decides what root means: a selected directory, URL prefix, packaged
-asset store, frontend VFS, or another transport. Absolute paths, URLs, parent
-traversal, and platform separators do not belong in game-facing asset requests.
+## Asset Paths
 
-Games with search rules should generate candidate virtual paths in helper code,
-but every candidate must remain inside the mounted content root. Custom loaders
-request dependencies through `LoadDeps`, never by opening host files directly.
+Your game names files by paths such as `images/player.png`, always with
+`/`. The path is relative to the game's **content folder**, and each
+platform decides where that is:
 
-## Source Versus Artifact
+| Platform | Content folder |
+|---|---|
+| Desktop | The folder the game was started in, or the one given with `--content <folder>` (or the `RGE_CONTENT_DIR` environment variable) |
+| Browser | The web server's root |
+| Android | The folder passed to `build_apk.sh --assets`, packed into the APK |
+| iOS | The folder packed into the app bundle |
+| RetroArch | The folder holding the `.rge` file |
 
-| Kind | Examples | Source-controlled? |
+Inside the repository, games usually keep their files in `my-game/assets/`
+and load `my-game/assets/images/player.png` when run with `cargo run` from
+the repository root, as the [quick start](/quick-start/) does. A shipped game
+starts with its content folder as the working folder, or uses `--content`.
+
+`..` is allowed inside a path (`levels/../images/tile.png`) but cannot
+climb out of the assets folder. Absolute paths, URLs, drive letters, and
+backslashes are rejected, because they would only work on one machine.
+Files the player supplies use the `user://` prefix instead
+([Data-driven games](/advanced/content-driven-games/#levels-players-add)).
+
+## What To Commit
+
+| Kind | Examples | Commit it? |
 |---|---|---|
-| Shared game source | `src/lib.rs`, helpers, format parsers | Yes |
-| Thin host source | launcher, manifests, shell metadata | Yes |
-| Authored content | images, fonts, sounds, levels, metadata | Yes, with appropriate licenses |
-| Generated output | wasm glue, binaries, packages, optimized bundles | No; build/deployment artifact |
-| Runtime evidence | screenshots, traces, hardware reports | CI/manual artifact unless adopted as a fixture |
+| Game source | `src/lib.rs`, `src/main.rs`, your loaders | Yes |
+| Packaging settings | `Cargo.toml`, app names and icons, the web page template | Yes |
+| Assets | Images, fonts, sounds, levels | Yes, with their licenses |
+| Build output | `target/`, `.wasm` and generated JavaScript, APKs, `.app` bundles, `.so`/`.dll` cores | No: rebuild it from source |
+| Test output | Screenshots, logs, recordings | No, unless a test compares against it |
 
-Generated output must be reproducible from shared source and pinned tools. It
-must never become the canonical game implementation.
+Anyone with the repository and the same tool versions should be able to
+rebuild every platform's output.
 
-## Implementing A Host
+## Writing A Host For A New Platform
 
-A host runner owns the outer event loop, frame timing, input translation,
-content transport, graphics context, output presentation, audio output, and
-lifecycle. It drives framework load channels and applies `HostEffect` requests.
-Backend-native handles remain inside host crates.
+Games never need this section. A **host** is the part of the engine that
+runs a game on one platform: it opens the window or surface, reads input,
+drives frames, plays audio, and reads files. The engine ships hosts for
+desktop, browsers, Android, iOS, and libretro. Supporting another platform
+means writing a new host crate next to them, using the pieces in
+`engine_core::host`; the game's `Game` code stays unchanged.
 
-Construct framework facades from one one-shot owner builder; never create
-independent parts that exchange built-in handles:
+A host's main jobs, each with a building block in `engine_core::host`:
+
+| Job | Building block |
+|---|---|
+| Create the game's renderer, audio, and assets | `RuntimeBuilder`: each part is taken once (`take_assets`, `take_renderer`, `take_audio_with_backend`) and stays on the game thread |
+| Read files | Answer the asset requests with the platform's file access |
+| Saved data | `StorageDriver`: finish its first load before creating the game, `pump` it after every frame, finish it on exit |
+| Workers | `Workers::new(WorkerRegistry::for_game::<G>(), executor)`; `thread_workers::<G>()` gives one thread per worker. `pump` before every frame, `shutdown` on exit |
+| Requests from the game | Apply each `HostEffect` (quit, fullscreen, window title) or ignore it if the platform cannot |
 
 ```rust
 let mut runtime = engine_core::host::RuntimeBuilder::new()?;
@@ -60,46 +90,10 @@ let mut renderer = runtime.take_renderer(renderer_config)?;
 let mut audio = runtime.take_audio_with_backend(audio_config, backend)?;
 ```
 
-Each part can be taken once, and both audio-taking methods share the same slot.
-Failed part construction leaves that slot available. The facades stay on the
-game thread; only load channels and `LoadDependencyRequester` cross to workers.
+The existing host crates under `crates/` are the best reference. A new host
+is done when a game is seen and heard running on the platform, with input,
+file loading, pausing in the background, and graphics resets all checked:
+compiling for it does not show any of that.
 
-Saved data goes through `engine_core::host::StorageDriver`. Start it from
-`GameConfig::storage_id` and `Game::storage()` (or your host's default backend),
-poll `poll_load` until it returns `true` before constructing the game, pass the
-`Storage` as `ctx.storage`, call `pump` after every frame, and call
-`finish_storage_blocking` on exit where blocking is acceptable. See
-[Saving data](/concepts/saving-data/) for the behavior games rely on.
-
-Workers go through `Workers::new(registry, executor)`, with the registry from
-`WorkerRegistry::for_game::<G>()` and a `WorkerExecutor` that runs workers where
-the host can: `engine_core::host::thread_workers::<G>()` builds one with an OS
-thread per worker. Pass it as `ctx.workers`, call `pump` once before every
-frame so replies arrive between frames, and call `shutdown` before exit. See
-[Background work](/concepts/background-work/).
-
-The game-facing `HostAdapter` seam is internal. A custom host is framework
-integration work, not a trait ordinary games implement. Keep the public `Game`
-contract unchanged while adapting the environment around it.
-
-## Verify Contract And Environment Separately
-
-First verify that shared game code and loaders obey the portable API. Then verify
-each host environment's visible output, audible output, input, content mounting,
-suspend/resume, and graphics reset. A compile check proves API compatibility;
-runtime evidence proves an integration. Keep those claims separate without
-embedding temporary implementation status in the learning curriculum.
-
-See [Host Contract](/concepts/host-targets/) for game-facing invariants and
-[Portability Guidance](/advanced/portability/) for source-level rules.
-
-For Android, follow [Run a game on Android](/tutorials/run-on-android/) and
-[Android app support](/advanced/android/). The APK's `assets/` directory is the
-content root, and the activity owns the screen, touch, and audio.
-
-For iOS, follow [iOS app support](/advanced/ios/). The app bundle is the
-content root, and UIKit owns the screen, touch, and audio.
-
-For the implemented libretro host, follow [Create a libretro core](/tutorials/create-a-libretro-core/)
-and [Libretro platform support](/advanced/libretro/). Its `.rge` marker selects
-the filesystem content root while RetroArch owns presentation and devices.
+[Platforms](/concepts/host-targets/) describes what games can rely on from
+every host.

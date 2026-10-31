@@ -1,75 +1,140 @@
 +++
-title = "Atlases And Sprites"
-weight = 90
+title = "Sprites And Spritesheets"
+weight = 50
 +++
 
-## Sprites Use One Source Vocabulary
+## What A Sprite Is
 
-A sprite is a retained quad backed by one of three resources:
-
-```rust
-SpriteSource::Image(image)
-SpriteSource::AtlasRegion(region)
-SpriteSource::PaletteVariant(variant)
-```
-
-All three use the same creation, mutation, ordering, clip, blend, and lifetime
-APIs. Indexed behavior stays in the palette resource rather than creating a
-separate item kind.
+A **sprite** is a picture on screen: a character, a coin, a tree, a
+bullet. You create it once with a picture, a layer, and a position, and it
+stays on screen, drawn every frame, until you destroy it. To move, flip, or
+animate it, you send it changes.
 
 ```rust
-let layer = ctx.renderer.create_layer(LayerConfig::default())?;
-let sprite = ctx.renderer.create_sprite(
+// In new: load the picture, make a layer, put the sprite on screen.
+let image = ctx.assets.load_image("game/sprites/tree.png");
+let world = ctx.renderer.create_layer(LayerConfig::default())?;
+let tree = ctx.renderer.create_sprite(
     SpriteSource::Image(image),
-    SpriteInit::new(layer)
-        .position(vec2(160.0, 90.0))
-        .origin(vec2(8.0, 8.0))
-        .scale_uniform(2.0)
-        .z(10),
+    SpriteInit::new(world).position(vec2(160.0, 90.0)),
 )?;
+
+// Later, in frame: move it.
+ctx.renderer.update_sprite(tree, SpriteMutation::new().position(vec2(170.0, 90.0)))?;
 ```
 
-Defaults are z 0, position/origin zero, scale one, rotation zero, no flips,
-white modulation, identity color transform, alpha blending, and no clip.
+`create_sprite` returns an `ItemId`; keep it in your game struct to change
+the sprite later. Sprites always show pixels sharp, without smoothing, which
+keeps pixel art crisp at any size.
 
-## Atlases And Regions
+## Where A Sprite's Picture Comes From
 
-An `Atlas` associates a spritesheet image with region resources. Rectangles use
-source-image pixels and require non-zero width/height:
+A sprite shows one of three kinds of picture, its **source**:
+
+| Source | Use it for | Example |
+|---|---|---|
+| `SpriteSource::Image(image)` | One picture in its own file | A background, a single prop |
+| `SpriteSource::AtlasRegion(region)` | One picture out of a spritesheet | Each frame of a walk animation |
+| `SpriteSource::PaletteVariant(variant)` | An indexed picture with a chosen palette | The same fighter in player 1 and player 2 colors ([Images and palettes](/concepts/images-palettes/)) |
+
+All three work the same way afterwards: the same position, scale, flips,
+layers, and effects.
+
+## Position, Size, Rotation, And Facing
+
+`SpriteInit` (when creating) and `SpriteMutation` (when changing) take the
+same settings:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `position(vec2(x, y))` | `(0, 0)` | Where the sprite's origin goes, in game pixels from the top-left of the screen |
+| `origin(vec2(x, y))` | `(0, 0)`, the picture's top-left corner | The point of the picture placed at `position`, and the point it flips and rotates around |
+| `scale(vec2(x, y))`, `scale_uniform(s)` | `1` | Size multiplier: `2.0` doubles it |
+| `rotation(radians)` | `0` | Turns it clockwise around the origin |
+| `flip_h(true)`, `flip_v(true)` | off | Mirrors it left-right or upside down, around the origin |
+| `z(n)` | `0` | Which sprites in the same layer draw on top: higher is in front |
+
+**Set the origin first** when a sprite flips or rotates. A character that
+should turn around in place needs its origin at its middle; a rotating
+propeller needs it at its center:
 
 ```rust
-let sheet = ctx.assets.load_image("game/fighter.png");
+let propeller = ctx.renderer.create_sprite(
+    SpriteSource::Image(propeller_image),
+    SpriteInit::new(world)
+        .origin(vec2(16.0, 16.0))      // the center of a 32 x 32 picture
+        .position(vec2(200.0, 60.0)),  // so the center sits here
+)?;
+// Every frame, spin it: two full turns per second.
+self.angle += std::f32::consts::TAU * 2.0 * ctx.dt.as_secs_f32();
+ctx.renderer.update_sprite(propeller, SpriteMutation::new().rotation(self.angle))?;
+```
+
+To make a character face left, flip it: `flip_h(true)`. Drawing the art
+facing one way and flipping it saves half the pictures.
+
+## Spritesheets
+
+Game art usually comes as **spritesheets**: one image holding many pictures,
+such as every pose of a character. Using one image for many sprites keeps
+the files tidy, and lets the engine draw them faster, since sprites that
+share an image can be drawn together ([Performance](/advanced/batching-performance/)).
+
+To show one picture of a sheet, make an **atlas** for the sheet, then a
+**region** for each rectangle you need:
+
+```rust
+let sheet = ctx.assets.load_image("game/sprites/hero-sheet.png");
 let atlas = ctx.renderer.create_atlas(sheet)?;
-let idle = ctx.renderer.atlas_region(
-    &atlas,
-    AtlasRegionRect::new(0, 0, 64, 64)?,
+let idle = ctx.renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 64, 64)?)?;
+let walk_1 = ctx.renderer.atlas_region(&atlas, AtlasRegionRect::new(64, 0, 64, 64)?)?;
+let walk_2 = ctx.renderer.atlas_region(&atlas, AtlasRegionRect::new(128, 0, 64, 64)?)?;
+
+let hero = ctx.renderer.create_sprite(
+    SpriteSource::AtlasRegion(idle),
+    SpriteInit::new(world).position(vec2(100.0, 120.0)),
 )?;
 ```
 
-If the image is ready, region bounds are validated immediately. If it is still
-loading, the region starts pending and validates when the image arrives. A
-failed/out-of-bounds region draws nothing. Query
-`ctx.renderer.atlas_region_status(region)?` for its `ResourceStatus`, and
-`ctx.renderer.atlas_region_error(region)?` for an optional failure description.
-These queries belong to the renderer that owns the region. `atlas_regions`
-creates a batch from parsed spritesheet metadata with the same semantics.
+`AtlasRegionRect::new(x, y, width, height)` is in the sheet's own pixels.
+You can create regions while the sheet is still loading. A rectangle that
+falls outside the image shows nothing; `ctx.renderer.atlas_region_error(region)?`
+says why.
 
-The framework does not parse a named atlas format by default. Helpers and custom
-loaders translate XML/JSON/legacy metadata into `AtlasRegionRect` values.
+**Where the rectangles come from.** Art packs and tools ship a file listing
+every picture's rectangle: an XML file in many free packs, JSON from
+TexturePacker or Aseprite. For a few pictures you can copy the numbers by
+hand, as the [Animate it](/tutorials/animate-a-spritesheet/) tutorial does.
+For many, read that file with your own loader and create all regions at once
+with `ctx.renderer.atlas_regions(&atlas, rects)`; the
+[Custom Loader Atlas example](/examples/custom-loader-atlas/) reads the XML
+file that comes with the bundled Kenney art.
 
-## Transform Order And Facing
+## Animation
 
-Sprite-local geometry is transformed in this order:
+An animation is switching the sprite's picture over time. The engine leaves
+the timing to you, so your game decides the speed, the order, and when to
+loop or stop:
 
-1. subtract `origin`;
-2. apply the item's `local_transform` (identity unless set);
-3. apply scale and horizontal/vertical flips;
-4. rotate in y-down logical coordinates;
-5. add `position`;
-6. apply the layer transform.
+```rust
+// In the game struct: `walk: Vec<AtlasRegion>`, `frame: usize`, `timer: f32`.
+const FRAME_TIME: f32 = 0.1; // ten pictures per second
 
-Use `flip_h(true)` and `flip_v(true)` for facing. Negative scale remains valid
-transform math, but the direct flags make gameplay intent clearer.
+self.timer += ctx.dt.as_secs_f32();
+if self.timer >= FRAME_TIME {
+    self.timer -= FRAME_TIME;
+    self.frame = (self.frame + 1) % self.walk.len();
+    ctx.renderer.update_sprite(
+        self.hero,
+        SpriteMutation::new().source(SpriteSource::AtlasRegion(self.walk[self.frame])),
+    )?;
+}
+```
+
+Only the picture changes; position, flips, and everything else stay as they
+were. A game with many animations usually stores each one as data (its
+frames, how long each lasts, whether it loops) and plays it with a small
+function like this one.
 
 ## Extra Shapes: `local_transform`
 
@@ -100,36 +165,18 @@ describes "scale the image, then scale the character" keeps the first in
 `local_transform` and the second in `scale`. Meshes have the same option on
 `MeshInit` and `MeshMutation`.
 
-## Animation Is Source Mutation
+The full order the engine applies is: move the origin to (0, 0), apply
+`local_transform`, scale and flip, rotate, move to `position`, then apply the
+layer's transform ([Layers and camera](/concepts/layers-transforms/)).
 
-Store frame regions and replace only the retained sprite source:
+## Removing Sprites
 
-```rust
-self.frame = (self.frame + 1) % self.frames.len();
-ctx.renderer.update_sprite(
-    self.sprite,
-    SpriteMutation::new().source(SpriteSource::AtlasRegion(self.frames[self.frame])),
-)?;
-```
+`ctx.renderer.destroy_item(id)` removes one sprite (or any other item). Destroying its layer
+removes every sprite on it, and destroying an atlas removes the sprites that
+show its regions. [Freeing resources](/concepts/resource-lifetime/) explains
+when to free the images themselves.
 
-No sprite is destroyed or recreated. Position, z, blend, and other state remain
-unchanged because mutations are patches.
-
-The framework deliberately does not own an animation timeline. A helper can
-store frame duration, loop points, playback direction, offsets, flips, blend,
-events, and collision metadata in pure game data. Advance that helper from your
-simulation clock and apply a mutation only when the visible frame or transform
-changes. This keeps authored animation semantics testable without coupling them
-to a renderer backend.
-
-For fixed-step games, advance animation in integer simulation ticks and use
-presentation interpolation only for transforms that should move smoothly.
-Never feed interpolated sprite state back into collision or authoritative rules.
-
-Destroying an atlas cascades through its regions and dependent items. Destroy a
-single region when only that frame should become invalid.
-
-**Next:** [Typed Mutations and Diagnostics](/concepts/typed-mutations-diagnostics/)
-lists patch behavior across every retained item. Compare
+**Next:** [Images and palettes](/concepts/images-palettes/) shows how to
+recolor sprites with palettes. To see sprites working, compare
 [Bouncing Sprite](/examples/bouncing-sprite/) with
 [Sprite Animation](/examples/sprite-animation/).

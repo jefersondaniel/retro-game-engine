@@ -1,74 +1,87 @@
 +++
-title = "Typed Mutations And Diagnostics"
-weight = 100
+title = "Changing Items"
+weight = 80
 +++
 
-## Mutations Are Patches
+## Send Only What Changes
 
-Retained items change through type-specific builders:
+Once a sprite, text, or mesh is on screen, you change it by sending a
+**mutation**: a list of the settings to change. Everything you leave out
+stays as it was.
 
 ```rust
+// Move the player and turn it to face left; its picture, size, color,
+// and everything else are untouched.
 ctx.renderer.update_sprite(
     self.player,
     SpriteMutation::new()
         .position(self.position)
-        .flip_h(self.facing_left),
+        .flip_h(true),
 )?;
 ```
 
-Only fields present in the mutation change. The call above preserves source,
-scale, rotation, origin, color, blend, clip, and z. This patch behavior makes a
-frame update concise and prevents accidental reset to constructor defaults.
+Each kind of item has its own call and mutation type:
 
-There is no generic `update_item`. Passing a mesh/text ID to `update_sprite`
-returns `StaleHandle`, keeping item-kind intent and mistakes visible.
+| Item | Create with | Change with |
+|---|---|---|
+| Sprite | `create_sprite(source, SpriteInit::new(layer)...)` | `update_sprite(id, SpriteMutation::new()...)` |
+| Text | `create_text(TextInit::new(font, layer)...)` | `update_text(id, TextMutation::new()...)` |
+| Mesh | `create_mesh(MeshInit::new(layer, source, geometry)...)` | `update_mesh(id, MeshMutation::new()...)` |
 
-## Capabilities By Item Type
+The `Init` builders and the `Mutation` builders have the same setting names,
+so what you learn for creating an item also works for changing it. Passing a
+text's ID to `update_sprite` is an error, which catches mix-ups early.
 
-| State | Sprite | Mesh | Text |
+Sending a change is cheap: it updates the engine's copy of the item, and the
+engine draws it at the end of the frame. There is no need to batch changes
+yourself, but sending the same unchanged value every frame is wasted work
+for text in particular, which lays out its letters again when its text,
+font, size, or layout options change.
+
+## What Each Kind Of Item Can Do
+
+| Setting | Sprite | Text | Mesh |
 |---|---|---|---|
-| Source | `SpriteSource` | `MeshSource` | `Font` |
-| Content | Source region/image | Geometry and wrap | String, size, options |
-| Position / z | Yes | Yes | Yes |
-| Scale / rotation / origin | Yes | Yes | Via layer/helper positioning rather than text-local scale |
-| Flip | Direct `flip_h` / `flip_v` | Express through scale/geometry | No |
-| Color / blend / clip | Yes | Yes | Yes |
-| Color transform | Yes | Yes | Yes |
+| What it shows | `source`: an image, a spritesheet region, or a palette variant | `text`, `font`, `font_size_px` | `source` and `geometry` (its triangles) |
+| Position, `z` | Yes | Yes | Yes |
+| Size | `scale`, `scale_uniform` | `scale`, `scale_uniform` (stretches the letters) | `scale`, `scale_uniform` |
+| Rotation, `origin` | Yes | No | Yes |
+| Mirror | `flip_h`, `flip_v` | A negative `scale` | A negative `scale` |
+| Extra transform | `local_transform` | No | `local_transform` |
+| Tint and fade | `color_mod` | `color` | `color_mod` |
+| Blend mode, clip, color effects | Yes | Yes | Yes |
+| Layout | | `align`, `max_width` (wrapping) through `options` | |
 
-Sprite and mesh builders expose `clear_clip` and `clear_color_transform`; text
-has the same explicit clear operations. A plain empty mutation is a no-op.
+`clear_clip()` and `clear_color_transform()` remove a clip or a color effect.
+[Sprites and spritesheets](/concepts/atlases-sprites/),
+[Text and fonts](/concepts/text-fonts/), and [Meshes](/concepts/meshes/)
+explain each setting.
 
-Changing z marks render ordering dirty. Changing text, font, font size, or text
-options invalidates text layout. Other mutations update retained draw state
-without replacing the item ID.
+## Hiding An Item
 
-## Destroying Items
+There is no "hidden" flag. To hide an item for a moment, fade it out:
+`SpriteMutation::new().color_mod(Color::rgba(1.0, 1.0, 1.0, 0.0))`, and
+bring it back with an alpha of `1.0`. To hide many items together, put them
+on one layer and clip the layer away, or destroy the layer and create it
+again when needed.
 
-`Renderer::destroy_item(id)` accepts a sprite, mesh, or text ID and is
-idempotent. Later typed mutations on that ID return a stale-item error. Destroy
-the layer instead when the whole screen/scene should go away together.
+## Removing An Item
 
-## Reading RenderStats
+`ctx.renderer.destroy_item(id)` removes a sprite, text, or mesh. Removing an
+item that is already gone does nothing, so it is safe to call twice. After
+that, changing the ID returns an error.
 
-`ctx.render_stats` reports the most recently completed host render attempt:
+To clear many items at once, such as everything on a screen, destroy their
+layer: `ctx.renderer.destroy_layer(layer)` removes every item on it.
 
-| Field | Observation |
-|---|---|
-| `primitive_counts.quads` | Extracted sprite/text quads |
-| `primitive_counts.meshes` | Extracted mesh primitives |
-| `primitive_counts.total` | All extracted primitive kinds |
-| `batches` | Compatible contiguous batches planned by the host |
-| `draw_calls` | Backend draws submitted |
-| `texture_uploads` | Texture upload actions applied |
-| `deferred_texture_uploads` | Textures held for a later frame by the upload budget; their draws were skipped |
-| `buffer_uploads` | Dynamic-buffer upload actions applied |
-| `uploaded_vertex_bytes` | Vertex bytes uploaded |
-| `path` | Coarse renderer path, currently normally `DynamicVertex` |
+## Checking How Drawing Went
 
-The values are from the previous render because this frame has not yet been
-extracted. A minimized/zero-sized/unavailable output may report zeros. Treat
-stats as diagnostics, not a stable performance contract or gameplay input.
+`ctx.render_stats` holds numbers about the last frame that was drawn, useful
+for performance checks: how many draw calls it took, how many images were
+sent to the graphics chip, how much graphics memory textures use.
+[Performance](/advanced/batching-performance/) explains what the numbers
+mean and what to do about them.
 
-**Next:** [Viewport and Projection](/concepts/viewport-projection/) explains how
-retained logical content reaches physical output. See
-[Blend and Clip](/examples/blend-clip/) for mutations that change draw state.
+**Next:** [Text and fonts](/concepts/text-fonts/) puts scores, menus, and
+dialogue on screen. The [Blend and Clip example](/examples/blend-clip/)
+changes items' blend modes and clips live.

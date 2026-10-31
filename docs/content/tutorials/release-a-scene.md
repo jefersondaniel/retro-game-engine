@@ -1,138 +1,215 @@
 +++
-title = "Own and release a scene"
+title = "Change screens"
 weight = 4
 template = "page.html"
 +++
 
-A scene can be an ordinary Rust struct that groups resources belonging to one part of your game. This engine does not impose a node tree: your game chooses when a scene begins and which resources survive its replacement.
+Real games have more than one screen: a title screen, levels, a game-over
+screen. In this tutorial the coin game from
+[Score and sound](/tutorials/add-text-and-sound/) gets a title screen. Enter
+starts the level; Escape goes back to the title, which shows the best score.
 
-This walkthrough creates a flag and a sound group, then replaces them on Space. The flag alternates between two positions so replacement is visible. The new scene plays a coin sound. Follow [text and sound feedback](/tutorials/add-text-and-sound/) first if playback handles are unfamiliar.
+You will also free a level's pictures and sounds when the player leaves it.
+A small game can skip that and keep everything loaded. A game with many
+levels, or one running on phones with little memory, frees each level's
+files when it ends, so memory does not grow with every level played.
 
-## Release in dependency order
+## The Plan
 
-Destroy the layer to remove its retained items, and destroy the group to stop its playbacks. Then unload the image and sound owned by this scene. These handles are explicit resource identifiers: dropping the Rust struct alone does not call this cleanup.
+The engine has no built-in idea of screens or scenes; a plain Rust `enum`
+does the job. Each screen is a struct that:
 
-<!-- BEGIN COMPILED: scene-release -->
+- **creates** what it shows when the game switches to it;
+- **updates** it every frame while it is showing;
+- **releases** it when the game switches away.
+
+Things every screen uses, such as the font, belong to the game itself and
+live for the whole run.
+
+## Model The Screens
+
+<!-- BEGIN COMPILED: scene-screens -->
 
 ```rust
-    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        ctx.renderer.destroy_layer(self.layer)?;
-        ctx.audio.destroy_group(self.group)?;
-        ctx.renderer.unload_image(self.image)?;
-        ctx.audio.unload_sound(self.sound)?;
-        Ok(())
-    }
+/// The screen the game is showing. Each variant owns everything that screen
+/// put on display or loaded.
+enum Screen {
+    Title(TitleScreen),
+    Level(Level),
+}
+
+/// The whole game: the current screen, plus what every screen shares.
+pub struct SceneOwnershipGame {
+    /// Both screens draw text with this font, so the game keeps it for its
+    /// whole run instead of loading it again on every screen change.
+    font: Font,
+    screen: Screen,
+    /// The best score so far, shown on the title screen.
+    best: u32,
+}
 ```
-<!-- END COMPILED: scene-release -->
+<!-- END COMPILED: scene-screens -->
 
-Release is idempotent for these same-runtime handles. Copies become stale after release; copying a handle does not preserve the resource. These cleanup operations also ignore foreign handles; ordinary resource reads and mutations reject handles from another runtime. Resources shared with another scene belong in a longer-lived owner and must be excluded from this method.
+`Screen` holds exactly one screen at a time, and that screen owns everything
+it created. The font sits outside it: loading it once and sharing it is
+cheaper than loading it again on every switch.
 
-## Replace the scene
+## Switch Screens
 
-The frame releases the old scene, deliberately repeats cleanup to demonstrate idempotence, then creates a fresh scene and starts its sound. The new resource handles replace the old ones. This tutorial propagates failures to the host; a larger game could instead show a loading or error screen.
+Two new bindings: Enter is player 1's Start button, and Escape is the system
+Back button (the same button as Back on Android).
 
 <!-- BEGIN COMPILED: scene-replace -->
 
 ```rust
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.players().p1().a().pressed() {
-            self.scene.release(ctx)?;
-            // Repeating cleanup of these same-runtime handles is safe.
-            self.scene.release(ctx)?;
-            self.right = !self.right;
-            let x = if self.right { 476.0 } else { 100.0 };
-            self.scene = Scene::create(ctx, vec2(x, 148.0))?;
-            ctx.audio.play(
-                self.scene.sound,
-                PlayParams::default().group(self.scene.group),
-            )?;
+        match &mut self.screen {
+            Screen::Title(title) => {
+                if ctx.input.players().p1().start().pressed() {
+                    title.release(ctx)?;
+                    self.screen = Screen::Level(Level::create(ctx, self.font)?);
+                }
+            }
+            Screen::Level(level) => {
+                level.frame(ctx)?;
+                if ctx.input.system().back().pressed() {
+                    self.best = self.best.max(level.score);
+                    level.release(ctx)?;
+                    self.screen = Screen::Title(TitleScreen::create(ctx, self.font, self.best)?);
+                }
+            }
         }
         Ok(())
     }
 ```
 <!-- END COMPILED: scene-replace -->
 
-Removing a layer does not unload every asset used by its items. Likewise, stopping a group and unloading a sound are separate operations. Keep that ownership distinction when adding persistent fonts, shared atlases, or background music.
+- **The title screen** waits for Start. When pressed, it releases itself and
+  the game creates the level.
+- **The level** runs its gameplay, as in the last tutorial, and checks Back.
+  When pressed, the game remembers the best score, releases the level, and
+  creates a new title screen.
+- **Release comes before replacing.** Once `self.screen` holds the new
+  screen, the old one is gone, along with the IDs needed to free its
+  things.
 
-## Run and experiment
+## Free A Screen's Things
 
-Run the exact game shown on this page from the repository root:
+The title screen only has text on one layer, so destroying that layer is
+enough: destroying a layer also removes every item on it.
 
-```sh
+The level has more to free:
+
+<!-- BEGIN COMPILED: scene-release -->
+
+```rust
+    /// Free everything this level created or loaded. The shared font is not
+    /// the level's, so it stays.
+    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // Remove what is on screen: destroying a layer removes its items.
+        ctx.renderer.destroy_layer(self.world)?;
+        ctx.renderer.destroy_layer(self.hud)?;
+        // Free the loaded files. Unloading a sound also stops it playing,
+        // so the music ends here.
+        ctx.renderer.destroy_atlas(self.atlas)?;
+        ctx.renderer.unload_image(self.sheet)?;
+        ctx.renderer.unload_image(self.coin_image)?;
+        ctx.audio.unload_sound(self.coin_sound)?;
+        ctx.audio.unload_sound(self.music)?;
+        Ok(())
+    }
+```
+<!-- END COMPILED: scene-release -->
+
+There are two kinds of things to free:
+
+- **What is on screen:** destroying the level's two layers removes the
+  character, the coin, and the score text.
+- **What was loaded:** `unload_image` and `unload_sound` free the files'
+  memory. Unloading the music also stops it, so the level's music ends when
+  the player leaves.
+
+The font is missing from this list on purpose: it belongs to the game, and
+the title screen keeps using it.
+
+If the player enters the level again, `Level::create` loads the files again.
+That is fine for small files; a game that switches often between the same
+screens can keep shared files in the game struct, like the font.
+
+## Run It
+
+```bash
 cargo run -p learning-paths-snippet --features native --bin release-a-scene
 ```
 
-Edit `docs/snippets/learning-paths/src/scene.rs` and run the same command again. Press Space repeatedly. Each replacement should show one flag and start only its new one-shot sound.
+The title screen appears. Press Enter to play: the level starts with its
+music. Collect some coins, then press Escape: the music stops, and the title
+shows your best score.
 
-## Troubleshooting and next references
+Things to try:
 
-If multiple flags accumulate, confirm you destroy the old layer before replacing the Scene value. If sound is silent, check browser unlock and the sound path.
+- Add a third screen, `GameOver`, shown after 10 coins.
+- Keep the music playing across screens: load and play it in `new`, keep its
+  `Sound` in `SceneOwnershipGame`, and remove it from `Level`.
 
-Read [Resource lifetime](/concepts/resource-lifetime/) and [Audio](/concepts/audio/) for a broader treatment. The [API reference](/reference/) lists the owner methods and types used here.
+## What You Learned
 
-## Complete checked game
+- Screens are your own enum; each screen creates, updates, and releases its
+  own things.
+- Destroying a layer removes everything on it.
+- Unloading frees a file's memory, and unloading a sound stops it.
+- Things every screen shares belong to the game struct.
 
-This is the source compiled by that command. The small native launcher calls this same `Game` implementation; host packaging does not duplicate the game logic. See [host targets](/concepts/host-targets/) for current runtime availability.
+Your game can now walk, animate, collect, score, and switch screens. Put it
+on a phone with [Run on Android](/tutorials/run-on-android/), or read
+[Freeing resources](/concepts/resource-lifetime/) for more about what to
+free and when.
+
+## The Complete Game
 
 <!-- BEGIN COMPILED: scene-game -->
 
 ```rust
 use engine::prelude::*;
 
-const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[KeyboardBinding::player(
-    KeyboardKey::Space,
-    PlayerId::P1,
-    PlayerButton::A,
-)];
+const SCREEN: Vec2 = Vec2::new(640.0, 360.0);
+const CHARACTER_SIZE: f32 = 128.0;
+const GROUND_Y: f32 = SCREEN.y - CHARACTER_SIZE - 40.0;
+const WALK_SPEED: f32 = 200.0;
+const FRAME_TIME: f32 = 0.15;
+const COIN_SIZE: f32 = 64.0;
+const COIN_Y: f32 = GROUND_Y + 50.0;
+const COIN_SPOTS: [f32; 6] = [80.0, 460.0, 220.0, 540.0, 20.0, 360.0];
 
-struct Scene {
-    layer: LayerId,
-    image: Image,
-    sound: Sound,
-    group: AudioGroupId,
+const KEYBOARD_BINDINGS: &[KeyboardBinding] = &[
+    KeyboardBinding::player(KeyboardKey::ArrowLeft, PlayerId::P1, PlayerButton::Left),
+    KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
+    // New: Enter starts the game, Escape goes back to the title.
+    KeyboardBinding::player(KeyboardKey::Enter, PlayerId::P1, PlayerButton::Start),
+    KeyboardBinding::system(KeyboardKey::Escape, SystemButton::Back),
+];
+
+/// The screen the game is showing. Each variant owns everything that screen
+/// put on display or loaded.
+enum Screen {
+    Title(TitleScreen),
+    Level(Level),
 }
 
-impl Scene {
-    fn create(ctx: &mut FrameContext<'_>, position: Vec2) -> anyhow::Result<Self> {
-        let image = ctx.assets.load_image(
-            "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/flag_yellow_a.png",
-        );
-        let sound = ctx
-            .assets
-            .load_audio("examples/assets/audio-formats/kenney-sfx-coin.wav");
-        let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
-        let group = ctx.audio.create_group()?;
-        ctx.renderer.create_sprite(
-            SpriteSource::Image(image),
-            SpriteInit::new(layer).position(position),
-        )?;
-        Ok(Self {
-            layer,
-            image,
-            sound,
-            group,
-        })
-    }
-
-    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        ctx.renderer.destroy_layer(self.layer)?;
-        ctx.audio.destroy_group(self.group)?;
-        ctx.renderer.unload_image(self.image)?;
-        ctx.audio.unload_sound(self.sound)?;
-        Ok(())
-    }
-}
-
-/// Replaces a game-owned scene on Space, releasing its resources explicitly.
+/// The whole game: the current screen, plus what every screen shares.
 pub struct SceneOwnershipGame {
-    scene: Scene,
-    right: bool,
+    /// Both screens draw text with this font, so the game keeps it for its
+    /// whole run instead of loading it again on every screen change.
+    font: Font,
+    screen: Screen,
+    /// The best score so far, shown on the title screen.
+    best: u32,
 }
 
 impl Game for SceneOwnershipGame {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Press Space to replace the scene",
+            title: "Change screens",
             internal_resolution: uvec2(640, 360),
             input: InputConfig::default().with_keyboard(KEYBOARD_BINDINGS),
             ..GameConfig::default()
@@ -140,29 +217,243 @@ impl Game for SceneOwnershipGame {
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        let font = ctx
+            .assets
+            .load_ttf("examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf");
+        let screen = Screen::Title(TitleScreen::create(ctx, font, 0)?);
         Ok(Self {
-            scene: Scene::create(ctx, vec2(100.0, 148.0))?,
-            right: false,
+            font,
+            screen,
+            best: 0,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.input.players().p1().a().pressed() {
-            self.scene.release(ctx)?;
-            // Repeating cleanup of these same-runtime handles is safe.
-            self.scene.release(ctx)?;
-            self.right = !self.right;
-            let x = if self.right { 476.0 } else { 100.0 };
-            self.scene = Scene::create(ctx, vec2(x, 148.0))?;
-            ctx.audio.play(
-                self.scene.sound,
-                PlayParams::default().group(self.scene.group),
-            )?;
+        match &mut self.screen {
+            Screen::Title(title) => {
+                if ctx.input.players().p1().start().pressed() {
+                    title.release(ctx)?;
+                    self.screen = Screen::Level(Level::create(ctx, self.font)?);
+                }
+            }
+            Screen::Level(level) => {
+                level.frame(ctx)?;
+                if ctx.input.system().back().pressed() {
+                    self.best = self.best.max(level.score);
+                    level.release(ctx)?;
+                    self.screen = Screen::Title(TitleScreen::create(ctx, self.font, self.best)?);
+                }
+            }
         }
         Ok(())
     }
 }
+
+/// The title screen: a few lines of text on their own layer.
+struct TitleScreen {
+    layer: LayerId,
+}
+
+impl TitleScreen {
+    fn create(ctx: &mut FrameContext<'_>, font: Font, best: u32) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.10, 0.12, 0.20));
+        let layer = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+        let lines = [
+            ("Coin Walk", 64, 110.0),
+            ("Press Enter to play", 32, 200.0),
+            (&*format!("Best score: {best}"), 32, 240.0),
+        ];
+        for (text, size, y) in lines {
+            ctx.renderer.create_text(
+                TextInit::new(font, layer)
+                    .text(text)
+                    .font_size_px(size)
+                    .position(vec2(SCREEN.x / 2.0, y))
+                    .options(TextOptions::default().align(TextAlign::Center)),
+            )?;
+        }
+        Ok(Self { layer })
+    }
+
+    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // Destroying a layer also removes every item on it: here, the texts.
+        ctx.renderer.destroy_layer(self.layer)
+    }
+}
+
+/// The coin level from tutorial 3, plus music.
+struct Level {
+    // What the level loaded, kept so it can be freed on exit.
+    sheet: Image,
+    atlas: Atlas,
+    coin_image: Image,
+    coin_sound: Sound,
+    music: Sound,
+    // What the level put on screen.
+    world: LayerId,
+    hud: LayerId,
+    // The gameplay state from tutorial 3.
+    character: ItemId,
+    position: Vec2,
+    idle: AtlasRegion,
+    walk: [AtlasRegion; 2],
+    walk_frame: usize,
+    frame_timer: f32,
+    coin: ItemId,
+    coin_spot: usize,
+    score: u32,
+    score_text: ItemId,
+}
+
+impl Level {
+    fn create(ctx: &mut FrameContext<'_>, font: Font) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
+
+        let sheet = ctx.assets.load_image(
+            "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
+        );
+        let atlas = ctx.renderer.create_atlas(sheet)?;
+        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+            ctx.renderer
+                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+        };
+        let idle = picture(645, 0)?;
+        let walk = [picture(0, 129)?, picture(129, 129)?];
+        let coin_image = ctx.assets.load_image(
+            "examples/assets/kenney-new-platformer-pack/sprites/tiles/default/coin_gold.png",
+        );
+        let coin_sound = ctx
+            .assets
+            .load_audio("examples/assets/audio-formats/kenney-sfx-coin.wav");
+
+        // Level music, looping until the level is freed.
+        let music = ctx
+            .assets
+            .load_audio("examples/assets/audio-formats/komiku-adventure-excerpt.ogg");
+        ctx.audio
+            .play(music, PlayParams::default().looped().volume(0.5))?;
+
+        let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        let position = vec2(SCREEN.x / 2.0, GROUND_Y);
+        let character = ctx.renderer.create_sprite(
+            SpriteSource::AtlasRegion(idle),
+            SpriteInit::new(world)
+                .position(position)
+                .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)) // flip in place
+                .z(1),
+        )?;
+        let coin = ctx.renderer.create_sprite(
+            SpriteSource::Image(coin_image),
+            SpriteInit::new(world).position(vec2(COIN_SPOTS[0], COIN_Y)),
+        )?;
+        let hud = ctx.renderer.create_layer(LayerConfig { priority: 100 })?;
+        let score_text = ctx.renderer.create_text(
+            TextInit::new(font, hud)
+                .text("Coins: 0   (Escape: title)")
+                .font_size_px(32)
+                .position(vec2(16.0, 12.0))
+                .color(Color::rgb(0.15, 0.15, 0.2)),
+        )?;
+
+        Ok(Self {
+            sheet,
+            atlas,
+            coin_image,
+            coin_sound,
+            music,
+            world,
+            hud,
+            character,
+            position,
+            idle,
+            walk,
+            walk_frame: 0,
+            frame_timer: 0.0,
+            coin,
+            coin_spot: 0,
+            score: 0,
+            score_text,
+        })
+    }
+
+    /// Free everything this level created or loaded. The shared font is not
+    /// the level's, so it stays.
+    fn release(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // Remove what is on screen: destroying a layer removes its items.
+        ctx.renderer.destroy_layer(self.world)?;
+        ctx.renderer.destroy_layer(self.hud)?;
+        // Free the loaded files. Unloading a sound also stops it playing,
+        // so the music ends here.
+        ctx.renderer.destroy_atlas(self.atlas)?;
+        ctx.renderer.unload_image(self.sheet)?;
+        ctx.renderer.unload_image(self.coin_image)?;
+        ctx.audio.unload_sound(self.coin_sound)?;
+        ctx.audio.unload_sound(self.music)?;
+        Ok(())
+    }
+
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        self.walk(ctx)?;
+        let body = self.position - vec2(32.0, 0.0);
+        let coin = vec2(COIN_SPOTS[self.coin_spot], COIN_Y);
+        if overlaps(
+            body,
+            vec2(64.0, CHARACTER_SIZE),
+            coin,
+            Vec2::splat(COIN_SIZE),
+        ) {
+            self.score += 1;
+            ctx.renderer.update_text(
+                self.score_text,
+                TextMutation::new().text(format!("Coins: {}   (Escape: title)", self.score)),
+            )?;
+            ctx.audio.play(self.coin_sound, PlayParams::default())?;
+            self.coin_spot = (self.coin_spot + 1) % COIN_SPOTS.len();
+            let next = vec2(COIN_SPOTS[self.coin_spot], COIN_Y);
+            ctx.renderer
+                .update_sprite(self.coin, SpriteMutation::new().position(next))?;
+        }
+        Ok(())
+    }
+
+    fn walk(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let p1 = ctx.input.players().p1();
+        let mut direction = 0.0;
+        if p1.left().is_down() {
+            direction -= 1.0;
+        }
+        if p1.right().is_down() {
+            direction += 1.0;
+        }
+        let seconds = ctx.dt.as_secs_f32();
+        self.position.x += direction * WALK_SPEED * seconds;
+        self.position.x = self
+            .position
+            .x
+            .clamp(CHARACTER_SIZE / 2.0, SCREEN.x - CHARACTER_SIZE / 2.0);
+        let picture = if direction == 0.0 {
+            self.frame_timer = 0.0;
+            self.idle
+        } else {
+            self.frame_timer += seconds;
+            if self.frame_timer >= FRAME_TIME {
+                self.frame_timer -= FRAME_TIME;
+                self.walk_frame = (self.walk_frame + 1) % self.walk.len();
+            }
+            self.walk[self.walk_frame]
+        };
+        let mut change = SpriteMutation::new()
+            .position(self.position)
+            .source(SpriteSource::AtlasRegion(picture));
+        if direction != 0.0 {
+            change = change.flip_h(direction < 0.0);
+        }
+        ctx.renderer.update_sprite(self.character, change)
+    }
+}
+
+fn overlaps(a: Vec2, a_size: Vec2, b: Vec2, b_size: Vec2) -> bool {
+    a.x < b.x + b_size.x && b.x < a.x + a_size.x && a.y < b.y + b_size.y && b.y < a.y + a_size.y
+}
 ```
 <!-- END COMPILED: scene-game -->
-
-Continue with [resource lifetime](/concepts/resource-lifetime/) and the [API reference](/reference/).

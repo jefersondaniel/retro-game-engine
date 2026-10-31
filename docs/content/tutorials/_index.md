@@ -4,17 +4,36 @@ template = "index.html"
 sort_by = "weight"
 +++
 
-Build a small feature at a time using real, compiled game code. Each walkthrough explains the ownership and frame-loop decisions, includes the complete game, and provides a command that runs that exact source.
+The tutorials build one small game step by step: a character that walks and
+animates, then coins to collect with a score and a sound, then a title screen
+and a level you can switch between. Each tutorial shows the code in small
+pieces, explains every piece, ends with the complete game, and gives you the
+command to run it.
 
-Complete [Quick Start](/quick-start/) first. You need the repository checkout and native prerequisites described there. All commands run from the repository root and use committed example assets.
+Complete the [Quick Start](/quick-start/) first: it installs what you need.
+Run the commands from the repository root; the tutorials use pictures and
+sounds that come with the repository.
 
-| Walkthrough | What you will build | Concepts practiced |
+## Build The Game
+
+| Tutorial | What you will build | What you will learn |
 | --- | --- | --- |
-| [Move a sprite](/tutorials/move-a-sprite/) | A flag controlled with arrow keys | Retained items, input snapshots, delta time |
-| [Animate a spritesheet](/tutorials/animate-a-spritesheet/) | A cycling character | Atlas regions, game-owned animation state |
-| [Text and sound](/tutorials/add-text-and-sound/) | A score counter with coin feedback | Press edges, text mutations, playback |
-| [Create a libretro core](/tutorials/create-a-libretro-core/) | A shared game loaded by RetroArch | cdylib packaging, content roots, frontend controls |
-| [Run a game on Android](/tutorials/run-on-android/) | An example installed as a phone app | APK packaging, touch as pointer, Back key policy |
-| [Release a scene](/tutorials/release-a-scene/) | A scene you replace with Space | Explicit cleanup, shared versus local resources |
+| [Move a character](/tutorials/move-a-sprite/) | A character you walk around with the arrow keys | Loading a picture, putting it on screen, reading the keyboard, moving at the same speed on any computer |
+| [Animate it](/tutorials/animate-a-spritesheet/) | The character plays a walk animation and faces the way it moves | Spritesheets, animation timing, flipping a sprite |
+| [Score and sound](/tutorials/add-text-and-sound/) | A score that goes up with a coin sound when you press a key | Drawing and changing text, playing sounds |
+| [Change screens](/tutorials/release-a-scene/) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
 
-Use [Concepts](/concepts/) when you want the broader model, [Examples](/examples/) to explore working combinations, and [Reference](/reference/) to look up complete API operations and enum choices.
+## Ship It To A Platform
+
+| Tutorial | What you will build |
+| --- | --- |
+| [Run on Android](/tutorials/run-on-android/) | Your game installed on a phone as an app |
+| [Make a libretro core](/tutorials/create-a-libretro-core/) | Your game running inside RetroArch, the emulator frontend |
+
+Desktop and the browser need no tutorial: the [Quick Start](/quick-start/)
+covers both.
+
+When you want the reasons behind what you built, read the
+[Concepts](/concepts/). To try finished features, browse the
+[Examples](/examples/). To look up a type or method, use the
+[Reference](/reference/).

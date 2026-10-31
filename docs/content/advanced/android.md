@@ -1,6 +1,6 @@
 +++
 title = "Android app support"
-weight = 96
+weight = 90
 +++
 
 On Android, your game runs as a regular app. The engine's native desktop runtime
@@ -71,9 +71,11 @@ build step by step.
 
 ## Policies your game owns
 
-- **Back.** The host does not close the app on Back; it reports
-  `SystemButton::Back`. Bind it to an action and, for example, push
-  `HostEffect::RequestQuit` onto `ctx.host_effects` from your title screen.
+- **Back.** The Back gesture or button does not close the app; your game
+  sees it as `ctx.input.system().back()`. Go back one screen, and on the
+  title screen push `engine::HostEffect::RequestQuit` onto
+  `ctx.host_effects` to quit
+  ([Run on Android](/tutorials/run-on-android/) shows this).
 - **Touch controls.** There is no on-screen gamepad. Design for the pointer, or
   draw your own touch buttons and read the pointer position.
 - **Quitting** ends the app process, and the next launch starts fresh.

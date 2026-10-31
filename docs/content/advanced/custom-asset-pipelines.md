@@ -1,128 +1,169 @@
 +++
-title = "Custom Asset Pipelines"
-weight = 20
+title = "Your Own File Formats"
+weight = 30
 +++
 
-## The Boundary
+## Why Write A Loader
 
-A custom loader converts a seekable byte stream into pure Rust data. Loader
-outputs implement `Asset + Send + Sync + 'static`; renderer/audio/backend-native
-handles never cross from a worker as output state.
+Games soon have files of their own: level layouts, dialogue scripts, enemy
+stats, spritesheet descriptions from TexturePacker or Aseprite. You can read
+them yourself, by loading the bytes with `load_binary` and parsing them in
+`frame`. A **loader** does it better:
 
-The complete pattern has four phases:
+- it parses in the background, like the engine's own image loading, so a big
+  file never slows a frame;
+- it can request the files the format mentions, such as the picture a level
+  uses, so they load in parallel;
+- the game then loads your format like any other:
+  `ctx.assets.load::<Level>("levels/castle.json")`.
 
-1. define pure parsed data and implement `Asset`;
-2. implement `Loader` and request dependent assets through `LoadDeps`;
-3. register the loader in `Game::loaders()` and submit a typed load;
-4. when pure data is ready, construct game/renderer resources on the game thread.
+## A Level Loader
 
-## Define And Register A Loader
+A level file in JSON names its tileset picture and its music, and lists its
+tiles and enemies:
 
-This shortened atlas loader stores parsed rectangles plus an image handle:
+```json
+{
+  "name": "Castle",
+  "tileset": "tiles.png",
+  "music": "castle.ogg",
+  "tiles": [[1, 1, 1, 1], [0, 0, 2, 0]],
+  "enemies": [{ "kind": "bat", "x": 120.0, "y": 40.0 }]
+}
+```
+
+The loader turns it into a `Level` value. Three pieces:
 
 ```rust
-#[derive(Debug)]
-struct AtlasData {
-    image: Image,
-    frames: Vec<AtlasRegionRect>,
+use engine::prelude::*;
+use serde::Deserialize;
+
+/// The file as written, read with serde.
+#[derive(Deserialize)]
+struct LevelFile {
+    name: String,
+    tileset: String,
+    music: String,
+    tiles: Vec<Vec<u16>>,
+    enemies: Vec<EnemySpawn>,
 }
 
-impl Asset for AtlasData {}
+#[derive(Deserialize, Clone)]
+pub struct EnemySpawn {
+    pub kind: String,
+    pub x: f32,
+    pub y: f32,
+}
 
-#[derive(Clone, Copy)]
-struct AtlasLoader;
+/// What the game gets: the data, plus handles for the files it names.
+pub struct Level {
+    pub name: String,
+    pub tileset: Image,
+    pub music: Sound,
+    pub tiles: Vec<Vec<u16>>,
+    pub enemies: Vec<EnemySpawn>,
+}
 
-impl Loader for AtlasLoader {
-    type Output = AtlasData;
+impl Asset for Level {}
+
+/// Reads `.json` files as levels.
+pub struct LevelLoader;
+
+impl Loader for LevelLoader {
+    type Output = Level;
 
     fn extensions(&self) -> &'static [&'static str] {
-        &["xml"]
+        &["json"]
     }
 
-    fn load(
-        &self,
-        mut stream: StreamPayload,
-        deps: &LoadDeps,
-    ) -> anyhow::Result<AtlasData> {
-        let metadata = parse_xml(&mut stream)?;
-        let image = deps.load_image(AssetPath::relative(metadata.image_path))?;
-        Ok(AtlasData { image, frames: metadata.frames })
+    fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Level> {
+        let file: LevelFile = serde_json::from_reader(stream)?;
+        Ok(Level {
+            // Files named by the level load from beside it: a level at
+            // "levels/castle.json" gets "levels/tiles.png".
+            tileset: deps.load_image(AssetPath::relative(file.tileset))?,
+            music: deps.load_audio(AssetPath::relative(file.music))?,
+            name: file.name,
+            tiles: file.tiles,
+            enemies: file.enemies,
+        })
     }
 }
 ```
 
-```rust
-fn loaders() -> Vec<BoxedLoader> {
-    vec![BoxedLoader::new(AtlasLoader)]
-}
+- **`StreamPayload`** is the file's contents as a reader (`std::io::Read`
+  and `Seek`), so `serde_json::from_reader` reads it directly.
+- **`deps`** asks for the files the level names. It returns handles at once,
+  like `ctx.assets`; the files load in parallel, and the level can be ready
+  before its picture is.
+- **`AssetPath::relative`** finds the file beside the level file;
+  `AssetPath::root` finds it from the game's content folder instead.
+- **The loader runs in the background**, so it only parses: it cannot draw,
+  play, or open files itself. The game builds sprites from the result.
 
-fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
-    Ok(Self {
-        atlas_data: ctx.assets.load::<AtlasData>("game/fighter.xml"),
-        scene: None,
-    })
+## Register It And Load Levels
+
+Register the loader in `Game::loaders`, then load levels by path:
+
+```rust
+impl Game for MyGame {
+    fn loaders() -> Vec<BoxedLoader> {
+        vec![BoxedLoader::new(LevelLoader)]
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        let level = ctx.assets.load::<Level>("game/levels/castle.json");
+        Ok(Self { level, world: None })
+    }
+
+    // frame below
 }
 ```
 
-Dispatch uses both extension and output type. Two loaders can understand the
-same extension for different `Asset` outputs; duplicate registration of the
-same route is rejected at startup.
+A loader is picked by the file's extension and the type you ask for, so a
+game can have several `.json` loaders for different types.
 
-## Dependency Paths And Completion
+## Build The Level When It Is Ready
 
-`AssetPath::relative` resolves beside the parent metadata. `AssetPath::root`
-resolves from the content root. This virtual path model works with filesystem,
-browser fetch, future VFS, and libretro content transports without exposing
-platform APIs.
-
-Dependent requests complete out of order. The atlas XML can become ready before
-its image, or vice versa. Store dependency handles in the custom asset rather
-than blocking the loader.
-
-## Construct Resources On The Game Thread
-
-Keep the readiness borrow narrow, copy handles/rectangles out, then call the
-renderer. Guard the transition and retain every created handle so this block
-runs only once:
+Each frame, check the level; once it is ready, build the level's sprites
+once:
 
 ```rust
-if self.scene.is_some() {
-    return Ok(());
-}
-
-let Some((image, rects)) = ({
-    match ctx.assets.readiness(self.atlas_data)? {
-        AssetReadiness::Loading => None,
-        AssetReadiness::Failed(error) => {
-            anyhow::bail!("atlas metadata failed: {error}");
+fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    if self.world.is_none() {
+        // Copy what you need out of the level, then let go of it.
+        let ready = match ctx.assets.readiness(self.level)? {
+            AssetReadiness::Loading => None,
+            AssetReadiness::Failed(error) => anyhow::bail!("level failed to load: {error}"),
+            AssetReadiness::Ready(level) => {
+                Some((level.tileset, level.music, level.tiles.clone(), level.enemies.clone()))
+            }
+        };
+        if let Some((tileset, music, tiles, enemies)) = ready {
+            self.world = Some(World::build(ctx, tileset, &tiles, &enemies)?);
+            ctx.audio.play(music, PlayParams::default().looped())?;
         }
-        AssetReadiness::Ready(data) => Some((data.image, data.frames.clone())),
     }
-}) else {
-    return Ok(());
-};
-
-let atlas = ctx.renderer.create_atlas(image)?;
-let regions = ctx.renderer.atlas_regions(&atlas, rects)?;
-self.scene = Some(SceneResources { atlas, regions });
+    Ok(())
+}
 ```
 
-Do not wait for the image if the renderer accepts a pending handle. Regions
-validate once installation finishes. Poll their errors only when the game needs
-to turn a late bounds/decode failure into its own UI or fatal error.
+The tileset picture may still be loading when the level is ready; that is
+fine, its sprites appear when it arrives.
 
-## Failure And Lifetime
+The `Level` value lives in the engine's store until you call
+`ctx.assets.unload(self.level)`. That frees the parsed data only: the
+tileset image, the music, and the sprites built from them are freed
+separately ([Freeing resources](/concepts/resource-lifetime/)).
 
-`AssetReadiness::Failed` preserves the original shared loader error for
-inspection/downcasting. `Assets::unload` releases the generic parsed value;
-renderer resources built from copied data/handles have their own explicit
-lifetime and must be destroyed separately.
+## In The Browser
 
-On wasm, fetch is asynchronous and parsing stays out of `Game::frame`, but
-custom decode work can still execute on the browser task rather than a worker.
-Keep browser assets reasonably sized until worker/budget support is added.
+On desktop and phones loaders run on background threads. In a browser they
+run on the page's main thread between frames, a little at a time, so a
+huge file of your format can still cause a hiccup. For very heavy parsing,
+load the bytes with `load_binary` and parse them in a
+[background job](/concepts/background-work/) instead.
 
-Read [Custom Loader Atlas](/examples/custom-loader-atlas/) for the full parser
-and pending-image flow. [Content-Driven Games](/advanced/content-driven-games/)
-extends the same pattern to archives, indexed art, bitmap fonts, animation
-metadata, and audio banks without making any source format part of the framework.
+The [Custom Loader Atlas example](/examples/custom-loader-atlas/) is a
+complete loader for spritesheet XML. [Data-driven games](/advanced/content-driven-games/)
+builds a whole game around loaders like this one.

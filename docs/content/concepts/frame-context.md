@@ -1,112 +1,123 @@
 +++
-title = "FrameContext"
-weight = 20
+title = "The Frame Context"
+weight = 30
 +++
 
-## Mental Model
+## What `ctx` Is
 
-`FrameContext` is a temporary view of the current frame. It combines immutable
-facts sampled by the host with mutable access to game-facing engine services.
-Do not store the context itself; store your own state and the handles or IDs you
-obtain from it.
+Every call to your `new` and `frame` functions receives `ctx`, a
+`FrameContext`. It is your game's toolbox for this frame: the time that
+passed, the input, and the services that draw, play sound, load files, and
+save. It only lives for the duration of the call, so your game keeps its own
+values and IDs in its struct, never `ctx` itself.
 
-| Field | Meaning |
+| Field | What it gives you |
 |---|---|
-| `frame: u64` | Monotonic frame number supplied by the host |
-| `dt: Duration` | Elapsed host time for this delivered frame, capped at 250 ms |
-| `time: FrameTime` | Monotonic time since start, wall-clock time, and the host's pacing |
-| `focused: bool` | Whether the window or page has focus and is visible |
-| `input: &SampledInputs` | Immutable keyboard, controller, pointer, system, and action snapshot |
-| `input_bindings: &mut InputBindings` | Keyboard bindings and controller assignment, changeable at runtime |
-| `render_stats: RenderStats` | Observations from the previous completed host render attempt |
-| `assets: &mut Assets` | Submit loads and inspect custom/binary asset state |
-| `renderer: &mut Renderer` | Create, mutate, query, and destroy retained graphics resources |
-| `audio: &mut Audio` | Create groups and control sound playback directly |
-| `storage: &mut Storage` | Read and write saved data that persists between sessions |
-| `workers: &mut Workers` | Start background workers and job pools registered in `Game::workers` |
-| `host_effects: &mut Vec<HostEffect>` | Request actions from the active host runner |
+| `dt` | How long the last frame took (a `Duration`). Multiply speeds by `dt.as_secs_f32()`. |
+| `time` | Time since the game started, the current date and time, and how the platform paces frames. |
+| `frame` | The frame number: 0, 1, 2, … Handy for debugging. |
+| `focused` | Whether the game's window or page is in front and visible. |
+| `input` | The keyboard, gamepads, mouse, and touch this frame ([Input](/concepts/input/)). |
+| `input_bindings` | The key bindings, which a controls screen can change ([Input](/concepts/input/#change-bindings-while-running)). |
+| `assets` | Load files ([Assets and loading](/concepts/assets-loading/)). |
+| `renderer` | Create and change what is on screen ([Sprites and spritesheets](/concepts/atlases-sprites/)). |
+| `audio` | Play sounds and music ([Audio](/concepts/audio/)). |
+| `storage` | Saved data that survives restarts ([Saving data](/concepts/saving-data/)). |
+| `workers` | Background work ([Background work](/concepts/background-work/)). |
+| `host_effects` | Requests to the platform, such as fullscreen ([below](#requesting-host-actions)). |
+| `render_stats` | Numbers about the last drawn frame, for performance checks ([Performance](/advanced/batching-performance/)). |
 
-## A Useful Frame Order
+## A Frame In Three Steps
 
-A frame is easier to reason about when information flows in one direction:
+A frame is easiest to follow when it reads, then updates, then shows:
 
 ```rust
 fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-    // 1. Read one immutable input snapshot.
-    let player = ctx.input.players().p1();
+    // 1. Read the input.
+    let p1 = ctx.input.players().p1();
 
-    // 2. Advance game-owned state with bounded elapsed time.
-    let dt = ctx.dt.as_secs_f32().min(0.05);
-    if player.right().is_down() {
-        self.position.x += self.speed * dt;
+    // 2. Update your own state.
+    let seconds = ctx.dt.as_secs_f32();
+    if p1.right().is_down() {
+        self.position.x += self.speed * seconds;
     }
 
-    // 3. Apply the result to retained engine state.
-    ctx.renderer.update_sprite(
-        self.sprite,
-        SpriteMutation::new().position(self.position),
-    )?;
-
+    // 3. Tell the engine what changed.
+    ctx.renderer.update_sprite(self.sprite, SpriteMutation::new().position(self.position))?;
     Ok(())
 }
 ```
 
-Every host caps `dt` at 250 ms (`engine::host::MAX_FRAME_DT`), so a long pause
-or debugger stop cannot produce a huge step. `dt` is zero on the first frame and
-after the game was hidden, unfocused, or suspended. Clamping it further, as
-above, is a game policy.
+## Elapsed Time: `dt`
 
-## Time, Pacing, And Focus
+`ctx.dt` is the time since the previous frame: about 16.7 ms at 60 frames
+per second, 6.9 ms at 144. Speeds written "per second" and multiplied by
+`dt` behave the same on every screen.
 
-`ctx.time.elapsed()` is monotonic time since the game started; unlike the sum of
-`dt` it is not capped, so use it to measure. `ctx.time.unix_time()` is wall-clock
-time for seeds and timestamps. Both work in browsers, where `std::time::Instant`
-and `SystemTime` panic.
+Two rules keep `dt` safe to use:
 
-`ctx.time.pacing()` says how frames arrive. `FramePacing::Fixed { hz }` (libretro,
-60 Hz) means exactly one call per emulated frame with a constant `dt`, so a
-fixed-step game should run one tick per frame there: the frontend's
-fast-forward, pause, frame stepping, and audio sync then just work.
-`FramePacing::Variable` (desktop, mobile, browsers) means frames follow the
-display; run an accumulator.
+- **It is never more than 250 ms.** After a slow frame or a debugger pause,
+  a character moves at most a quarter of a second's distance, instead of
+  jumping through walls.
+- **It is zero on the first frame** and on the frame after the game was
+  hidden, paused, or in the background, so nothing jumps when the player comes
+  back.
+
+## Time, Dates, And Frame Pacing
+
+`ctx.time.elapsed()` is the time since the game started. Unlike adding up
+`dt`, it keeps counting through slow frames, so use it to measure real time,
+such as how long a level took.
+
+`ctx.time.unix_time()` is the current date and time, as a `Duration` since
+1970. Use it to seed a random-number generator or to timestamp a save. Use
+these instead of Rust's `std::time::Instant` and `SystemTime`, which crash in
+a browser.
+
+`ctx.time.pacing()` says how the platform delivers frames:
+
+- `FramePacing::Variable` (desktop, phones, browsers): frames follow the
+  screen, and `dt` varies.
+- `FramePacing::Fixed { hz: 60 }` (RetroArch): exactly one call per frame,
+  60 times per second, with a constant `dt`. RetroArch's fast-forward, pause,
+  and frame stepping work by calling the game more or less often.
+
+A game that runs fixed simulation steps does one step per call on
+RetroArch, and counts time on the other platforms:
 
 ```rust
+use std::time::Duration;
+
+const STEP: Duration = Duration::from_micros(16_667); // 60 steps per second
+
+// In the game struct: `time_to_simulate: Duration`.
 match ctx.time.pacing() {
-    FramePacing::Fixed { .. } => self.tick(),
+    FramePacing::Fixed { .. } => self.simulate_one_step(),
     FramePacing::Variable => {
-        self.accumulator += ctx.dt;
-        while self.accumulator >= TICK {
-            self.accumulator -= TICK;
-            self.tick();
+        self.time_to_simulate += ctx.dt;
+        while self.time_to_simulate >= STEP {
+            self.time_to_simulate -= STEP;
+            self.simulate_one_step();
         }
     }
 }
 ```
 
-`ctx.focused` is false while the window or page lost focus or is hidden (and
-while an Android app is paused). The engine releases held input then but never
-pauses the game; check the flag to pause on focus loss.
+[Fixed-step simulation](/advanced/time-and-simulation/) explains when and why
+to do this.
 
-## Same-Frame Resource Use
+## Pausing When The Player Leaves
 
-The engine permits creating a resource and using it in the same callback. For
-example, `new` can request an image, create a layer, and create a sprite from the
-still-loading image handle. The retained sprite draws nothing until installation
-finishes; game code does not need a deferred-creation queue.
+`ctx.focused` is false while the window or browser tab is in the background,
+minimized, or hidden, and while a phone app is paused. The engine releases
+any held keys then, but it keeps calling `frame`: pausing is your choice.
 
-Loading work never runs inside `Game::frame`. File fetch, parsing, decoding, and
-install settling are host/framework work between callbacks. On wasm, decode and
-custom-loader work currently runs synchronously on the browser task after an
-asynchronous fetch; a large asset can therefore delay browser frame delivery
-even though the game callback itself did not block. Custom loaders cannot call
-the renderer or audio service from that task.
-
-## Render Diagnostics Are One Frame Behind
-
-`ctx.render_stats` describes the previous render attempt because the current
-game callback runs before the host extracts and submits this frame. A skipped or
-zero-sized output can report default zero statistics. Use these values for
-diagnostics and smoke tests, not gameplay decisions.
+```rust
+if !ctx.focused && !self.paused {
+    self.paused = true;
+    self.show_pause_menu(ctx)?;
+}
+```
 
 ## Requesting Host Actions
 
@@ -186,6 +197,5 @@ Libraries your game uses that log through the `log` crate end up in the same
 place. To show an error to the player rather than the developer, use
 `HostEffect::ReportError` instead.
 
-**Next:** [Host Targets](/concepts/host-targets/) explains which runtime owns
-these services on each platform. [Input](/concepts/input/) then shows how the
-immutable snapshot is declared and read.
+**Next:** [Input](/concepts/input/) shows how to read the keyboard,
+gamepads, and touch, and how players rebind keys.

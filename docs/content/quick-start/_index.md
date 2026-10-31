@@ -3,39 +3,50 @@ title = "Quick Start"
 template = "index.html"
 +++
 
-This tutorial gives you two concrete wins. First you run and modify a real
-example. Then you create a new crate that uses the same `Game` implementation
-for native desktop and the browser.
+By the end of this page you will have run an example game, made your own game
+from scratch, put a picture on its screen, and seen the same game running in a
+web browser. It takes about 20 minutes, most of it waiting for the first
+build.
 
-The engine is currently a prototype workspace dependency rather than a published
-crates.io package. Install Git, clone the repository, and enter its root:
+You need basic Rust: structs, traits, and returning errors with `Result` and
+`?`.
+
+## Get The Engine
+
+The engine is not on crates.io yet. You work inside a copy of its repository,
+and your game lives there as a new package next to the engine's own:
 
 ```bash
 git clone https://github.com/jefersondaniel/retro-game-engine.git
 cd retro-game-engine
-cargo metadata --no-deps --format-version 1
 ```
 
-The final command should print workspace metadata that includes `engine-core`
-and `clear-color`. All remaining commands run from this repository root, and the
-new game also lives in this checkout.
+Every command on this page runs from this folder, the repository root.
 
-## Prerequisites
+## Install The Tools
 
-Install a recent stable Rust toolchain. Check the tools that the native path
-needs:
+Install Rust with [rustup](https://rustup.rs) and check it works:
 
 ```bash
 rustc --version
 cargo --version
 ```
 
-The native host also needs the normal desktop windowing, OpenGL, controller,
-and audio development libraries for your operating system. If those are
-missing, Cargo reports the system package that could not be found.
+On Linux, also install the sound and gamepad libraries the desktop build
+links against:
 
-For the optional browser path, add the wasm target, install the CLI version that
-matches this workspace, and make sure Python 3 is available for local serving:
+```bash
+sudo apt install libasound2-dev libudev-dev       # Debian, Ubuntu
+sudo dnf install alsa-lib-devel systemd-devel     # Fedora
+```
+
+On Windows, rustup's installer also offers Microsoft's C++ build tools;
+accept them. macOS needs nothing extra. If a build stops with a message about
+a missing system library, install the package it names.
+
+For the browser build (step 2 and step 6), add the WebAssembly target, the
+tool that connects WebAssembly to JavaScript, and Python 3 for a local web
+server:
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -43,40 +54,33 @@ cargo install wasm-bindgen-cli --version 0.2.122 --locked
 python3 --version
 ```
 
-## 1. Run An Existing Example
+## 1. Run An Example
 
-Start with the smallest visible example:
+Run the smallest example, which only paints the window one color:
 
 ```bash
 cargo run -p clear-color --features native
 ```
 
-Expected success signal: a native window opens and clears to a dark color. If
-startup fails before the window appears, read the reported host error rather
-than treating a successful compile as visible runtime proof.
+The first build takes a few minutes. Then a window opens, filled with dark
+blue. `-p clear-color` picks the example package, and `--features native`
+builds it as a desktop program. If no window appears, the terminal shows why.
 
-The example has one shared game module at `examples/clear-color/src/lib.rs`.
-Change its clear color:
+Now change the game. Open `examples/clear-color/src/lib.rs` and find the line
+in `fn new` that sets the color:
 
 ```rust
 ctx.renderer.set_clear_color(Color::rgb(0.12, 0.20, 0.28));
 ```
 
-Run the command again. The visible color should change without any host-specific
-game code. You have now edited the same `Game` implementation used by every
-host target.
+The three numbers are red, green, and blue, from 0.0 to 1.0. Change them, for
+example to `Color::rgb(0.6, 0.1, 0.1)` for dark red, and run the command
+again. The window shows your color.
 
-### What the example establishes
+## 2. Run The Same Example In A Browser
 
-- `GameConfig` describes startup intent such as title and logical resolution.
-- `Game::new` initializes game state and retained engine resources once.
-- `Game::frame` is the only per-frame callback.
-- `engine::run!(ClearColor)` selects host glue at compile time.
-
-The example has a three-line native `main.rs`, but it contains no game logic.
-That thin wrapper is packaging, not a second game.
-
-## 2. Run The Same Example In Wasm
+The same game code also runs in a web browser. Build it for WebAssembly, the
+format browsers run:
 
 ```bash
 cargo build --target wasm32-unknown-unknown -p clear-color --lib
@@ -84,20 +88,25 @@ wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
-Open `http://localhost:3000/examples/wasm/`. Serve the workspace root so
-root-relative asset paths such as `/examples/assets/...` work for larger
-examples. Expected success signal: the browser canvas shows the same clear
-color as the native window.
+The first command compiles the game. The second, `wasm-bindgen`, adds the
+JavaScript glue that lets the page load it, and writes it where the ready-made
+page in `examples/wasm/` expects it (keep the names exactly as shown). The
+third starts a small web server, because browsers refuse to load WebAssembly
+from a file opened directly.
 
-## 3. Create A Minimal Game Crate
+Open <http://localhost:3000/examples/wasm/>. The page shows your color. Stop
+the server with Ctrl+C when you are done.
 
-Create a package inside this workspace:
+## 3. Create Your Own Game
+
+Create a new package for your game:
 
 ```bash
 cargo new --lib my-game
 ```
 
-Cargo adds the package to the workspace. Replace `my-game/Cargo.toml` with:
+Cargo adds it to the repository's workspace. Replace `my-game/Cargo.toml`
+with:
 
 ```toml
 [package]
@@ -117,12 +126,17 @@ anyhow = "1.0"
 engine = { path = "../crates/engine" }
 ```
 
-The local native feature forwards to the engine facade. The `cdylib` library kind
-gives library-style hosts an exported artifact, while `rlib` lets an executable
-wrapper link the shared game. Other host packages can wrap the same library
-without changing `MinimalGame`.
+Two lines need a word:
 
-Replace `my-game/src/lib.rs` with the compiled tutorial block below.
+- `native = ["engine/native"]` adds the desktop window code only when you ask
+  for it with `--features native`. Browser and RetroArch builds leave it out.
+- `crate-type = ["cdylib", "rlib"]` builds your game as a library in two
+  forms. Browsers and RetroArch load the `cdylib` form directly; the desktop
+  program in step 4 links the `rlib` form.
+
+## 4. Write The Game
+
+Replace `my-game/src/lib.rs` with:
 
 <!-- BEGIN COMPILED: minimal-game::game -->
 
@@ -154,7 +168,25 @@ engine::run!(MinimalGame);
 ```
 <!-- END COMPILED: minimal-game::game -->
 
-Add the native packaging wrapper at `my-game/src/main.rs`:
+Every game has these three functions:
+
+- **`config`** runs first, before anything exists. It returns settings such
+  as the window title and the game's resolution: 320 x 240 pixels here, which
+  the engine scales up to fill the window. `..GameConfig::default()` fills
+  every setting you did not name with its default. `uvec2(320, 240)` builds a
+  pair of whole numbers.
+- **`new`** runs once, at startup. It sets the game up and returns your
+  game's state. `MinimalGame` has no state yet.
+- **`frame`** runs every frame, about 60 times per second. It is empty for
+  now.
+
+`ctx` is the frame context: everything the game can use, such as the
+renderer, input, and sounds. `engine::run!(MinimalGame)` tells the engine
+which type is your game; for the browser and RetroArch it creates the entry
+points they call.
+
+A desktop program also needs a `main` function. Create `my-game/src/main.rs`
+with one line:
 
 <!-- BEGIN COMPILED: minimal-game::native-main -->
 
@@ -163,19 +195,108 @@ engine::run!(my_game::MinimalGame);
 ```
 <!-- END COMPILED: minimal-game::native-main -->
 
-Run your game:
+It is the same macro, this time creating `main`. It names the type through
+your library (`my_game::`, with an underscore, since Rust turns the package's
+dash into one). The game itself stays in `lib.rs`; `main.rs` never needs more
+than this line.
+
+Run it:
 
 ```bash
 cargo run -p my-game --features native
 ```
 
-Expected success signal: a window titled **Minimal Game** opens at a 320x240
-logical resolution and clears to dark blue-gray.
+A window titled **Minimal Game** opens, filled with dark blue-gray.
 
-The checked tutorial fixture at `docs/snippets/minimal-game` has this exact
-shape. CI compiles both the shared library target and its native launcher.
+## 5. Put A Picture On Screen
 
-## 4. Build Your New Game For Wasm
+Make a folder for your game's files and copy a character picture into it from
+the art that comes with the repository:
+
+```bash
+mkdir -p my-game/assets
+cp examples/assets/kenney-new-platformer-pack/sprites/characters/default/character_beige_front.png my-game/assets/player.png
+```
+
+Now replace everything above the `engine::run!(MinimalGame);` line in
+`my-game/src/lib.rs` with this version, which loads the picture, shows it,
+and moves it every frame:
+
+<!-- BEGIN COMPILED: minimal-game::sprite-game -->
+
+```rust
+use engine::prelude::*;
+
+pub struct MinimalGame {
+    /// The sprite on screen; we keep its ID to move it later.
+    player: ItemId,
+    /// Where the sprite is, in game pixels from the top-left corner.
+    position: Vec2,
+}
+
+impl Game for MinimalGame {
+    fn config() -> GameConfig {
+        GameConfig {
+            title: "Minimal Game",
+            internal_resolution: uvec2(320, 240),
+            ..GameConfig::default()
+        }
+    }
+
+    fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
+        ctx.renderer.set_clear_color(Color::rgb(0.08, 0.10, 0.14));
+
+        // Ask for the picture. This returns at once; the file loads in the
+        // background, and the sprite appears as soon as it is ready.
+        let image = ctx.assets.load_image("my-game/assets/player.png");
+
+        // Items are drawn on layers; one layer is enough for now.
+        let layer = ctx.renderer.create_layer(LayerConfig::default())?;
+
+        // Put the picture on screen. The file is 128 x 128 pixels, so show it
+        // at half size on our 320 x 240 screen.
+        let position = vec2(128.0, 88.0);
+        let player = ctx.renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer).position(position).scale_uniform(0.5),
+        )?;
+
+        Ok(Self { player, position })
+    }
+
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // Drift right at 40 pixels per second, wrapping back to the left edge.
+        let seconds = ctx.dt.as_secs_f32();
+        self.position.x = (self.position.x + 40.0 * seconds) % 320.0;
+
+        // Tell the engine where the sprite is now.
+        ctx.renderer
+            .update_sprite(self.player, SpriteMutation::new().position(self.position))?;
+        Ok(())
+    }
+}
+```
+<!-- END COMPILED: minimal-game::sprite-game -->
+
+Run it again. The character drifts across the window.
+
+Some things to notice:
+
+- **The path** `my-game/assets/player.png` starts from the repository root,
+  because that is where you run the game from. The browser build reads files
+  from the web server's root, which is also the repository root, so the same
+  path works there.
+- **Loading does not wait.** `load_image` returns a handle right away, and
+  the sprite shows the picture as soon as the file has loaded.
+- **You create the sprite once**, in `new`, and keep its ID in your struct.
+  Each frame you only tell the engine its new position. The sprite stays on
+  screen until you destroy it.
+- **`ctx.dt`** is how long the last frame took. Multiplying the speed by it
+  moves the character 40 pixels per second, whatever the frame rate.
+- **Positions** are in game pixels, counted from the top-left corner of the
+  320 x 240 screen. `vec2(x, y)` builds a position.
+
+## 6. Run Your Game In A Browser
 
 ```bash
 cargo build --target wasm32-unknown-unknown -p my-game --lib
@@ -183,51 +304,36 @@ wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
-Open `http://localhost:3000/examples/wasm/`. The shared browser shell imports
-the generated files from `examples/wasm/target/`; those files are ignored build
-output and must not be committed.
+Open <http://localhost:3000/examples/wasm/> again: your character drifts
+across the page. The files in `examples/wasm/target/` are build output; do
+not commit them.
 
-## Understand The Minimal Game
+## When Something Goes Wrong
 
-`MinimalGame` is ordinary Rust state. A real game stores positions, timers,
-asset handles, and retained item IDs in this struct.
-
-`Game::config()` runs before subsystem construction. It declares values the host
-needs up front. `Game::new(ctx)` receives initialized services and is the normal
-place to submit asset loads and create layers or items. `Game::frame(ctx)` reads
-the current input snapshot, advances game state using `ctx.dt`, and mutates
-retained resources.
-
-The engine does not call a separate fixed update. If your game needs a fixed
-simulation tick, implement an accumulator in game/helper code and keep rendering
-inside the one frame callback.
-
-## Troubleshooting
-
-- `package believes it's in a workspace when it's not`: ensure `my-game` is
-  listed in the root `Cargo.toml` workspace members array.
-- Desktop launch requires `--features native`; the local feature must forward
-  to `engine/native` as shown above.
-- A host may require display, audio, focus, or storage services even when this
-  minimal game does not actively use every subsystem.
-- Wasm needs `wasm-bindgen-cli` and a server rooted at the workspace.
-- If `python3` is unavailable, use an equivalent static server that serves the
-  repository root (for example `python -m http.server 3000` on installations
-  where Python 3 is named `python`).
-- Missing `my_game.wasm`: Cargo converts the package hyphen to an underscore in
-  the Rust artifact name.
-- Browser audio examples need a click, tap, or configured key press before playback.
+- **Printing debug messages:** `println!` output is lost in the browser and on
+  Android. Use `engine::log::info!("x = {}", self.position.x)` instead; it
+  prints to the terminal on desktop and to the developer console in a browser.
+  See [Logging](/concepts/frame-context/#logging).
+- **The picture does not appear:** check the terminal (or the browser
+  console) for a "not found" message. Paths are case-sensitive and start
+  from the repository root.
+- **`package believes it's in a workspace when it's not`:** add `"my-game"`
+  to the `members` list in the root `Cargo.toml`.
+- **The desktop build says there is no window or `main`:** add
+  `--features native`, and check `my-game/Cargo.toml` has the
+  `native = ["engine/native"]` line.
+- **The browser page stays blank:** open the developer console. A missing
+  `my_game.wasm` means the build failed or the name is wrong (the dash
+  becomes an underscore).
+- **No sound in the browser:** browsers start sound only after a click or key
+  press on the page.
+- **`python3` is not found:** on some systems Python 3 is called `python`.
 
 ## Continue
 
-To run the same games on a phone, follow
-[Run a game on Android](/tutorials/run-on-android/), or see
-[iOS app support](/advanced/ios/) to run them in the iOS Simulator or on an
-iPhone.
+Follow the [tutorials](/tutorials/) next: they build a small game where a
+character walks, animates, collects coins with a score and a sound, and
+switches between a title screen and a level.
 
-Read [Engine Model](/concepts/engine-model/) next, then
-[Game Lifecycle](/concepts/game-lifecycle/), [FrameContext](/concepts/frame-context/),
-and [Input](/concepts/input/). When you
-want to add visible content, continue through [Assets and Loading](/concepts/assets-loading/),
-[Layers and Transforms](/concepts/layers-transforms/), and
-[Atlases and Sprites](/concepts/atlases-sprites/).
+To run your game on a phone, see [Run on Android](/tutorials/run-on-android/)
+or [iOS](/advanced/ios/).

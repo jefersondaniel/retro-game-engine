@@ -1,103 +1,132 @@
 +++
 title = "Game Lifecycle"
-weight = 10
+weight = 20
 +++
 
-## Mental Model
+## The Functions Of A Game
 
-Your game is one Rust type that owns gameplay state. The host owns the window or
-canvas, event loop, graphics context, loading pump, and audio device. The
-`Game` trait is the boundary between them.
+Your game is one Rust type that implements the `Game` trait. The engine calls
+its functions at fixed moments: once before startup, once at startup, then
+once per frame until the game ends. Every game writes `new` and `frame`; the
+others have defaults you override only when you need them.
 
-This separation is what makes one game module portable. `engine::run!(MyGame)`
-selects the host seam at compile time; game code never implements a host adapter
-or branches on platform APIs.
-
-## Lifecycle Order
-
-| Step | Method | What belongs there |
+| When | Function | What goes there |
 |---|---|---|
-| 1 | `Game::config()` | Title, logical resolution, projection, audio format, and portable input declarations |
-| 2 | `Game::loaders()` | Game-specific pure asset loaders registered before requests begin |
-| 3 | `Game::new(ctx)` | Initial game state, asset requests, layers, sprites, text, meshes, and audio groups |
-| 4 | `Game::frame(ctx)` | Read the sampled frame, advance gameplay, and mutate retained engine state |
-| Reset only | `Game::on_graphics_reset(ctx)` | Reassert game-owned graphics state that CPU-backed engine resources cannot rebuild themselves |
+| Before anything exists | `config()` | Window title, game resolution, scaling, key bindings, save name |
+| Before startup, if you have your own file formats | `loaders()` | Code that reads your file formats ([Your own file formats](/advanced/custom-asset-pipelines/)) |
+| Before startup, if you change where saves go | `storage()` | Rarely needed; the default saves to the platform's usual place ([Saving data](/concepts/saving-data/)) |
+| Before startup, if you run background work | `workers(registry)` | The background workers your game can start ([Background work](/concepts/background-work/)) |
+| Once, at startup | `new(ctx)` | Build the game's starting state: load files, create layers, sprites, and text |
+| Every frame, about 60 times a second | `frame(ctx)` | Read input, update your state, tell the engine what changed |
+| Rarely, after the graphics device was rebuilt | `on_graphics_reset(ctx)` | Almost never needed; skip it |
 
-`config`, `loaders`, and `on_graphics_reset` have defaults. Every game must
-implement `new` and `frame`.
+`config`, `loaders`, `storage`, and `workers` take no `ctx`: they run before
+the engine has started, so they only describe what to set up.
+
+## A Complete Small Game
+
+A game that counts the seconds it has been running and shows them:
 
 ```rust
 use engine::prelude::*;
 
-struct CounterGame {
+struct SecondsGame {
     elapsed: f32,
+    label: ItemId,
 }
 
-impl Game for CounterGame {
+impl Game for SecondsGame {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Counter Game",
+            title: "Seconds",
             internal_resolution: uvec2(320, 180),
-            ..GameConfig::default()
+            ..GameConfig::default() // every other setting at its default
         }
     }
 
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.04, 0.06, 0.10));
-        Ok(Self { elapsed: 0.0 })
+        let font = ctx.assets.load_ttf("game/fonts/ui.ttf");
+        let hud = ctx.renderer.create_layer(LayerConfig::default())?;
+        let label = ctx.renderer.create_text(
+            TextInit::new(font, hud).text("0 s").position(vec2(8.0, 8.0)),
+        )?;
+        Ok(Self { elapsed: 0.0, label })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        let before = self.elapsed as u32;
         self.elapsed += ctx.dt.as_secs_f32();
+        if self.elapsed as u32 != before {
+            // Only change the text when the shown number changes.
+            let text = format!("{} s", self.elapsed as u32);
+            ctx.renderer.update_text(self.label, TextMutation::new().text(text))?;
+        }
         Ok(())
     }
 }
 
-engine::run!(CounterGame);
+engine::run!(SecondsGame);
 ```
 
-## Game State And Engine State
+`engine::run!(SecondsGame)` tells the engine which type is your game. It
+creates whatever start-up code each platform needs, so the game never
+contains platform code.
 
-Store gameplay values such as positions, health, timers, and screen state in
-your `Game` type. Store handles and retained IDs there too, so later frames can
-refer to resources created in `new`:
+## What Belongs In Your Game Struct
+
+The struct is everything your game remembers between frames:
+
+- **Your game's values:** positions, speeds, health, score, timers, which
+  screen is showing.
+- **IDs of what you put on screen**, such as `ItemId`, so `frame` can change
+  them later.
+- **Handles of loaded files** you will use again, such as a `Sound` to play
+  on every jump or a `Font` for new text.
 
 ```rust
-struct Scene {
+struct Platformer {
+    // Game values.
     player_position: Vec2,
+    player_speed: Vec2,
+    coins: u32,
+    // What is on screen.
     player_sprite: ItemId,
+    coin_text: ItemId,
+    // Files used again later.
     jump_sound: Sound,
 }
 ```
 
-The renderer is retained-mode. Creating a sprite once keeps it present until
-you mutate or destroy it; `frame` does not redraw the entire scene from scratch.
+A game with several screens (title, levels, game over) keeps the current
+screen in an `enum`, each variant holding that screen's state; the
+[Change screens](/tutorials/release-a-scene/) tutorial shows how.
 
-## Errors And Reset
+## When Something Goes Wrong
 
-All fallible lifecycle methods return `anyhow::Result`. Returning an error hands
-it to the host runner with its context instead of panicking inside engine code.
-Use `?` on renderer and audio calls so failures remain visible.
+`new` and `frame` return `anyhow::Result`. Use `?` on engine calls, and
+return an error when the game cannot go on, for example when a required data
+file is damaged. Returning an error ends the game:
 
-Framework resources keep CPU mirrors so ordinary images, text, and geometry are
-reset-safe without game-side recreation. Most games therefore leave
-`on_graphics_reset` at its default and override it only for extra graphics state
-owned outside those resources. Treat reset as a host event whose stable meaning
-is “backend resources may have been rebuilt,” not as a platform-specific API.
+| Platform | What happens |
+|---|---|
+| Desktop | The window closes and the error is printed in the terminal |
+| Browser | The game stops and the error appears in the developer console |
+| Android, iOS | The app stops; the error is in the device log |
+| RetroArch | The error is shown on screen and the core closes |
 
-## What The Framework Does Not Schedule
+For problems the game can survive, such as an optional file that is missing,
+log a warning with [`engine::log`](/concepts/frame-context/#logging) and carry
+on instead.
 
-There is one variable-cadence `frame` callback. The framework does not add a
-fixed update, deterministic simulation, replay, rollback, or save-state hook.
-Games that need a fixed simulation step implement an accumulator in game/helper
-code while keeping rendering in `frame`.
+## One Frame Function
 
-The callback can run zero, one, or many simulation steps depending on your
-policy. If an input edge arrives on a frame that performs no simulation step,
-latch it until the next step rather than discarding it. The complete pattern is
-documented in [Time And Simulation](/advanced/time-and-simulation/).
+There is exactly one per-frame function, and the time between calls varies:
+it is shorter on a 144 Hz screen than on a 60 Hz one. Using `ctx.dt` for
+movement and timers handles that. A game that needs every step to last
+exactly the same time, for physics or replays, runs its own fixed steps inside
+`frame`; [Fixed-step simulation](/advanced/time-and-simulation/) shows how.
 
-**Next:** [FrameContext](/concepts/frame-context/) explains every service and
-piece of data passed to the frame callback. The
-[clear-color example](/examples/clear-color/) is the smallest complete
-lifecycle implementation.
+**Next:** [The frame context](/concepts/frame-context/) lists everything `ctx`
+gives your game. The [Clear Color example](/examples/clear-color/) is the
+smallest complete game.
