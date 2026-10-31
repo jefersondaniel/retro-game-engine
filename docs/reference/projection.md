@@ -30,8 +30,9 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 
 ## Render resolution
 
-Hosts normally rasterize at the output's physical resolution, so rotated or
-scaled sprites and TrueType text stay smooth on large screens.
+`RenderResolution` has two values. `RenderResolution::Output`, the default,
+rasterizes at the output's physical resolution, so rotated or scaled sprites
+and TrueType text stay smooth on large screens.
 `RenderResolution::Logical` (in `GameConfig::render_resolution`, or
 `Renderer::set_render_resolution` at run time) renders each frame at the
 logical size instead and scales it up with nearest filtering, the look of

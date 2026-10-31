@@ -39,6 +39,38 @@ fn config() -> GameConfig {
 Do not multiply game coordinates or font sizes by browser DPR. The wasm host
 uses DPR privately to improve output quality while preserving logical layout.
 
+## Choose A Render Resolution
+
+Projection decides where the scene lands on the screen. Render resolution
+decides how finely it is drawn there. `GameConfig::render_resolution` takes a
+`RenderResolution`:
+
+| Value | What you see |
+|---|---|
+| `RenderResolution::Output` **(default)** | Drawn straight to the screen at its full resolution. A 320 x 180 game on a 1920 x 1080 screen draws rotated sprites, scaled sprites, and TrueType text with screen pixels, so they look smooth. |
+| `RenderResolution::Logical` | Drawn at `internal_resolution` (320 x 180) first, then that image is enlarged with nearest filtering. Everything, including rotated and scaled sprites, is made of big square game pixels, like an old console. Every host shows exactly the same pixels. |
+
+Pick `Logical` for a strict pixel-art look and `Output` (or leave the field
+out) for smooth motion and text. Pair `Logical` with
+`Projection::IntegerScale`, so every game pixel becomes the same number of
+screen pixels:
+
+```rust
+fn config() -> GameConfig {
+    GameConfig {
+        internal_resolution: uvec2(320, 180),
+        projection: Projection::IntegerScale,
+        render_resolution: RenderResolution::Logical,
+        ..GameConfig::default()
+    }
+}
+```
+
+It can also be a display option. `ctx.renderer.render_resolution()` reads the
+current value, and `ctx.renderer.set_render_resolution(..)` switches from the
+next rendered frame. Libretro always draws at the logical size, whatever the
+setting, because the frontend does the enlarging.
+
 ## Change Logical Size At Runtime
 
 ```rust

@@ -59,6 +59,46 @@ Loads are deduplicated by normalized path and asset type. Loading the same PNG
 as an image twice shares the request; loading the same path as another custom
 asset type is a distinct route.
 
+## Loading Screens
+
+Submit and forget has one visible cost: a sprite shows up a few frames late
+when its image is still loading, or when its texture is still waiting to be
+uploaded to the GPU (hosts upload a limited amount per frame). Most scenery
+can fade in like that. Content that must be on screen the very frame it is
+first used, like a character's attack frames at the start of a round, goes
+behind a loading screen:
+
+1. Every frame of the loading screen, call `ctx.renderer.prewarm(&source)`
+   for each sprite source the next scene needs. That uploads its texture
+   without drawing anything.
+2. When `ctx.renderer.has_pending_work()` is false, everything is on the
+   GPU: start the scene.
+
+```rust
+// Every frame while the loading screen shows:
+for source in &self.round_sprites {
+    ctx.renderer.prewarm(source);
+}
+if !ctx.renderer.has_pending_work() {
+    self.start_round(ctx)?;
+}
+```
+
+`has_pending_work()` stays true while any of these holds:
+
+- an image or font used by a sprite, mesh, text item, or prewarm request is
+  still loading;
+- the last frame put off a texture upload to a later frame;
+- a source prewarmed this frame has not been uploaded yet, which is always
+  the case on the loading screen's first frame.
+
+Call it after the frame's `prewarm` calls. Sources that failed to load count
+as done, so the loading screen never waits forever; check asset errors
+separately. Don't wait for `ctx.render_stats.deferred_texture_uploads` to
+reach 0 instead: it only describes the previous frame, so it reads 0 on the
+loading screen's first frame, and it does not see images that are still
+loading.
+
 ## Status, Failure, And Strict Readiness
 
 Built-in renderer and audio owners expose status/error queries. Custom assets
