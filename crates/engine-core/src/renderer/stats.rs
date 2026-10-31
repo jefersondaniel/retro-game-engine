@@ -37,7 +37,13 @@ pub struct RenderStats {
     /// Number of textures whose upload was deferred to a later frame by the
     /// host's per-frame upload budget. Draws using them were skipped, so this
     /// is non-zero while newly loaded or rebuilt textures are still streaming in.
+    /// Textures requested with `Renderer::prewarm` count too: when this is 0,
+    /// every texture drawn or prewarmed in that render is resident.
     pub deferred_texture_uploads: u32,
+    /// Bytes of GPU texture memory resident after the render, counted per
+    /// format (an index texel is one byte). Hosts keep it under a resident
+    /// budget by evicting the least recently drawn textures (ADR 0030).
+    pub resident_texture_bytes: u64,
     /// Number of backend dynamic-buffer upload actions applied during the render attempt.
     pub buffer_uploads: u32,
     /// Bytes of vertex data uploaded by the dynamic vertex path.

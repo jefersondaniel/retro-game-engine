@@ -142,6 +142,8 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
             }
         }
     }
+    // After every real draw, so draws get the upload budget first.
+    super::prewarm::append_prewarm_primitives(renderer, primitives);
 }
 
 fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererOutputContext) {
@@ -220,7 +222,7 @@ fn extract_sprite_quads(
 }
 
 /// The texels a quad samples, as a tiling source; text pages never need tiles.
-fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
+pub(super) fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
     match texture {
         RenderTexture::Image { snapshot, .. } => Some(TileSource::whole(
             snapshot.id,
@@ -242,7 +244,7 @@ fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
     }
 }
 
-fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
+pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
     match texture {
         RenderTexture::Image { filter, .. } => RenderTexture::Image {
             snapshot: ImageSnapshot {
@@ -390,7 +392,7 @@ fn render_source(
     }
 }
 
-fn render_source_texture(
+pub(super) fn render_source_texture(
     renderer: &Renderer,
     source: &SpriteSource,
 ) -> Option<(RenderTexture, AtlasRegionRect)> {

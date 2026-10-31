@@ -16,6 +16,7 @@ mod bitmap_font_rendering;
 mod index_atlas;
 mod output_scale_text;
 mod oversized_textures;
+mod prewarm;
 mod render_extraction_scratch;
 mod viewport_mutation;
 

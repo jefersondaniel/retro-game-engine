@@ -232,6 +232,7 @@ impl GlowRenderer {
                 &mut self.texture_scratch,
             )?;
         let deferred_texture_uploads = texture_plan.stats().uploads.deferred_uploads;
+        let resident_texture_bytes = texture_plan.stats().resident_bytes;
 
         let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
             &self.gl,
@@ -291,6 +292,7 @@ impl GlowRenderer {
             &outcome,
             public_buffer_uploads,
             deferred_texture_uploads,
+            resident_texture_bytes,
         ))
     }
 

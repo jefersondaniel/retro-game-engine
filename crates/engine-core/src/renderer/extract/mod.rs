@@ -5,6 +5,7 @@
 //! extraction paths that use it. Resource mutation, item lifecycle, install, and
 //! viewport APIs stay in their focused renderer modules.
 
+mod prewarm;
 mod primitives;
 mod state;
 

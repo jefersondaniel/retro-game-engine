@@ -72,3 +72,4 @@ that hold the full history.
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Accepted |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Accepted |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
+| [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |

@@ -5,7 +5,7 @@
 //! backend-neutral primitives through focused extraction modules; backend-specific
 //! GPU objects stay outside the core crate.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use glam::UVec2;
 
@@ -185,6 +185,10 @@ pub struct Renderer {
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
+    /// Sources queued by `prewarm` for the next extraction
+    /// (`extract/prewarm.rs`), and that extraction's deduplication set.
+    prewarm: Vec<SpriteSource>,
+    prewarm_seen: HashSet<(u64, u64)>,
 }
 
 impl Renderer {
@@ -212,6 +216,8 @@ impl Renderer {
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,
+            prewarm: Vec::new(),
+            prewarm_seen: HashSet::new(),
         })
     }
 
@@ -229,6 +235,34 @@ impl Renderer {
 
     pub fn max_logical_viewport_size(&self) -> UVec2 {
         self.backend_caps.max_logical_viewport_size
+    }
+
+    /// The largest texture side the host's GPU accepts. Images larger than
+    /// this still draw, as tiles (ADR 0030); games that pack or split their
+    /// own images can size them from it.
+    pub fn max_texture_size(&self) -> u32 {
+        self.backend_caps
+            .max_texture_size
+            .x
+            .min(self.backend_caps.max_texture_size.y)
+    }
+
+    /// Ask the next render to upload the textures `source` draws from, and
+    /// keep them recently used, without drawing anything: its image, index
+    /// atlas page and palette page, or every tile of an image larger than the
+    /// maximum texture size. Real draws get the frame's upload budget first
+    /// (ADR 0020), so a large set takes several frames. Requests last one
+    /// render: repeat them each frame of a loading screen until
+    /// `RenderStats::deferred_texture_uploads` reaches 0, after which the first
+    /// draw of every requested source is not skipped. Sources that are not
+    /// ready yet are ignored.
+    pub fn prewarm(&mut self, source: &SpriteSource) {
+        self.prewarm.push(source.clone());
+    }
+
+    /// The item prewarm quads carry. Real item ids start at 1.
+    fn prewarm_item(&self) -> ItemId {
+        ItemId(OwnedId::new(self.owner.id(), 0))
     }
 
     pub fn set_logical_viewport(&mut self, viewport: ViewportConfig) -> Result<()> {

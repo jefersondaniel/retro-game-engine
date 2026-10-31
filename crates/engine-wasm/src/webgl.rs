@@ -312,6 +312,7 @@ impl BrowserGl {
             &outcome,
             public_buffer_uploads,
             texture_plan_stats.uploads.deferred_uploads,
+            texture_plan_stats.resident_bytes,
         ))
     }
 
@@ -568,6 +569,7 @@ fn map_render_stats(
     outcome: &SubmitOutcome,
     buffer_uploads: u32,
     deferred_texture_uploads: u32,
+    resident_texture_bytes: u64,
 ) -> RenderStats {
     RenderStats {
         primitive_counts: RenderPrimitiveStats {
@@ -579,6 +581,7 @@ fn map_render_stats(
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
         deferred_texture_uploads,
+        resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         path: match batch_stats.path {
@@ -628,7 +631,7 @@ mod tests {
             ..SubmitOutcome::default()
         };
 
-        let stats = map_render_stats(batch_stats, &outcome, 2, 3);
+        let stats = map_render_stats(batch_stats, &outcome, 2, 3, 4096);
 
         assert_eq!(stats.primitive_counts.quads, 3);
         assert_eq!(stats.primitive_counts.meshes, 2);
