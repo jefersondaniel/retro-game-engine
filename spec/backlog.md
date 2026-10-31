@@ -121,7 +121,7 @@ these come next.
   - Native: a content-root override (CLI or environment).
   - Wasm: a base-URL option for subpath deployments.
   - Libretro: game-declared content extensions.
-  - Archives as a source add a dependency (ADR 0028).
+  - Archives as a source add a dependency (ADR 0031).
   - Loaders still never touch files. Needs an ADR extending 0008.
 
 ### Asset Path Resolution and Metadata Queries
@@ -434,7 +434,7 @@ these come next.
 - Source: [ADR 0004](adr/0004-error-handling.md), `crates/engine-core/src/effects.rs`
 - Deferred because: `HostEffect::ReportError` is the only portable output, libretro shows every report on screen, and `eprintln!` from game code is lost on web.
 - Revisit when: Games need to log content warnings or diagnostics on every host.
-- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0028 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
+- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0031 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
 
 ### Window and Display Host Effects
 

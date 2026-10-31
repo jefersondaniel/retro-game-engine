@@ -4,8 +4,8 @@
 //!
 //!   indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]
 //!
-//! This exercises the shipped engine code on devices that cannot install
-//! engine apps (an Android 5 TV stick), and measures what the engine does,
+//! This exercises the shipped engine code from a single `adb` binary, with
+//! no app packaging, and measures what the engine does,
 //! not a model of it: indexed images and palette variants are created through
 //! the public renderer API, and every frame goes through extraction, batching,
 //! residency, and submission. The scene: every stage sprite (centered, bottom

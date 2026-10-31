@@ -22,8 +22,8 @@ adb shell /data/local/tmp/indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP
 ```
 
 The engine mode runs the engine's own renderer (`engine_core::Renderer` and
-`engine_glow::GlowRenderer`) offscreen, so it also measures engine changes on
-devices that cannot install engine apps. It reports resource creation time,
+`engine_glow::GlowRenderer`) offscreen, so it measures engine changes from a
+single binary over `adb`, without packaging an app. It reports resource creation time,
 per-frame render time, uploads, deferrals, draw calls, and a hash of the last
 frame.
 
@@ -45,7 +45,7 @@ Environment switches:
   has no ties, so the printed output hashes compare runs pixel for pixel.
 
 The bench builds for API 22 (`ANDROID_API=22`) and uses a GLES 2.0 context,
-so it also runs on Utgard devices such as Mali-450 TV sticks. With several
+so it also runs on Utgard (Mali-400/450) devices. With several
 devices attached, select one with `ANDROID_SERIAL`.
 
 ## Dump format (`IDXS` v1, little endian)
