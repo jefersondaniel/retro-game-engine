@@ -53,9 +53,9 @@ pub use layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSeman
 pub use residency::{
     AppliedTextureActionPrefix, DrawableFrameIndex, ResidentTextureKey, SamplerKey, TextureAction,
     TextureActionPlan, TextureResidency, TextureResidencyPolicy, TextureResidencyScratch,
-    TextureResidencyScratchCapacities, TextureResidencyStats, TextureUploadBudget,
-    TextureUploadBytes, TextureUploadReason, TextureUploadStats, TextureUseOrdinal,
-    UnusedFrameGrace,
+    TextureResidencyScratchCapacities, TextureResidencyStats, TextureResidentBudget,
+    TextureUploadBudget, TextureUploadBytes, TextureUploadReason, TextureUploadStats,
+    TextureUseOrdinal,
 };
 pub use shader::{
     shader_source, ShaderContract, ShaderDialect, ShaderSource, ShaderVariant,

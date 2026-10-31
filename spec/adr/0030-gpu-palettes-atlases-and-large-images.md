@@ -13,7 +13,7 @@ RGBA per palette on each of the CPU and GPU, 1.5 s of conversion per palette,
 and a draw call per sprite; images larger than the GPU's maximum texture size
 were rejected. A palette lookup in the shader drew identical pixels on all
 three GPUs, including fp16-only Utgard, for 15 to 50% more fragment time
-(`spec/backlog.md`, Palette Variant Memory Footprint).
+([measurements](../references/indexed-sprite-measurements.md)).
 
 ## Decision
 

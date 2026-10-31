@@ -69,12 +69,30 @@ fn plan_textures<'a>(
     submission: &crate::SubmissionPlan<'_>,
     scratch: &'a mut TextureResidencyScratch,
 ) -> crate::TextureActionPlan<'a> {
+    plan_textures_with_policy(
+        residency,
+        drawable_frame,
+        frame,
+        submission,
+        scratch,
+        &TextureResidencyPolicy::default(),
+    )
+}
+
+fn plan_textures_with_policy<'a>(
+    residency: &TextureResidency,
+    drawable_frame: u64,
+    frame: &crate::BatchFrame,
+    submission: &crate::SubmissionPlan<'_>,
+    scratch: &'a mut TextureResidencyScratch,
+    policy: &TextureResidencyPolicy,
+) -> crate::TextureActionPlan<'a> {
     residency
         .plan_submission_drawable_batches_into(
             DrawableFrameIndex::new(drawable_frame),
             frame.batches(),
             submission.drawable_batches(),
-            &TextureResidencyPolicy::default(),
+            policy,
             scratch,
         )
         .expect("texture plan")

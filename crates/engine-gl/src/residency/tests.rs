@@ -1,8 +1,8 @@
 //! Texture residency identity, lifecycle, ordering, and scratch-regression tests.
 //!
 //! These tests keep residency policy coverage separate from batch geometry tests:
-//! identity/revision conversion, ordered upload/sampler actions, drawable-frame
-//! retention, context loss/delete behavior, payload cleanup, and allocation
+//! identity/revision conversion, ordered upload/sampler actions, resident
+//! byte budget eviction, context loss/delete behavior, payload cleanup, and allocation
 //! reuse. If this grows further, split fixtures and lifecycle/allocation cases
 //! into focused helpers before appending more scenarios.
 
@@ -335,48 +335,156 @@ fn alternating_filters_emit_ordered_sampler_actions_without_uploads() {
     assert_eq!(plan.stats().uploads.planned_uploads, 0);
 }
 
+/// A policy keeping `bytes` resident; each 2x2 RGBA test image is 16 bytes.
+fn budget_policy(bytes: u64) -> TextureResidencyPolicy {
+    TextureResidencyPolicy::new(TextureResidentBudget::bytes(bytes))
+}
+
+/// Plan, apply, and commit a whole frame; returns the keys it deleted.
+fn run_frame(
+    residency: &mut TextureResidency,
+    scratch: &mut TextureResidencyScratch,
+    frame: u64,
+    batches: &[Batch],
+    policy: &TextureResidencyPolicy,
+) -> Vec<ResidentTextureKey> {
+    let plan = residency
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(frame), batches, policy, scratch)
+        .expect("plan");
+    let deleted = plan
+        .actions()
+        .iter()
+        .filter_map(|action| match action {
+            TextureAction::DeleteResident { key } => Some(*key),
+            _ => None,
+        })
+        .collect();
+    let count = plan.all_actions_applied();
+    drop(plan);
+    residency.commit_applied_texture_actions(scratch, count);
+    residency.commit_planned_frame(scratch);
+    residency.discard_unapplied_texture_actions(scratch);
+    deleted
+}
+
+fn image_key(id: u64) -> ResidentTextureKey {
+    ResidentTextureKey::new(TextureIdentity::Image { id })
+}
+
 #[test]
-fn two_frame_grace_prunes_on_third_unused_drawable_frame() {
+fn unused_residents_stay_until_the_budget_needs_their_bytes() {
     let mut residency = TextureResidency::new();
     let mut scratch = TextureResidencyScratch::default();
-    let batches = [image_batch(7, TextureFilter::Nearest)];
+    let policy = budget_policy(32);
+    let a = image_batch(1, TextureFilter::Nearest);
+    let b = image_batch(2, TextureFilter::Nearest);
+    let c = image_batch(3, TextureFilter::Nearest);
+
+    run_frame(&mut residency, &mut scratch, 1, &[a, b], &policy);
+    // Unused for many frames, but within the budget: nothing is deleted.
+    for frame in 2..10 {
+        assert!(run_frame(&mut residency, &mut scratch, frame, &[], &policy).is_empty());
+    }
+    assert_eq!(residency.resident_count(), 2);
+
+    // A third texture needs 16 more bytes, so one unused texture goes.
+    let deleted = run_frame(&mut residency, &mut scratch, 10, &[c], &policy);
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(residency.resident_count(), 2);
+    assert!(residency.contains(image_key(3)));
+}
+
+#[test]
+fn the_least_recently_drawn_texture_is_evicted_first() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let policy = budget_policy(32);
+
+    run_frame(
+        &mut residency,
+        &mut scratch,
+        1,
+        &[image_batch(1, TextureFilter::Nearest)],
+        &policy,
+    );
+    run_frame(
+        &mut residency,
+        &mut scratch,
+        2,
+        &[image_batch(2, TextureFilter::Nearest)],
+        &policy,
+    );
+    // Drawing 1 again makes 2 the least recently drawn.
+    run_frame(
+        &mut residency,
+        &mut scratch,
+        3,
+        &[image_batch(1, TextureFilter::Nearest)],
+        &policy,
+    );
+    let deleted = run_frame(
+        &mut residency,
+        &mut scratch,
+        4,
+        &[image_batch(3, TextureFilter::Nearest)],
+        &policy,
+    );
+
+    assert_eq!(deleted, [image_key(2)]);
+}
+
+#[test]
+fn textures_drawn_this_frame_are_never_evicted() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let policy = budget_policy(0);
+    let batches = [
+        image_batch(1, TextureFilter::Nearest),
+        image_batch(2, TextureFilter::Nearest),
+    ];
+
+    assert!(run_frame(&mut residency, &mut scratch, 1, &batches, &policy).is_empty());
+    assert!(run_frame(&mut residency, &mut scratch, 2, &batches, &policy).is_empty());
+    assert_eq!(residency.resident_count(), 2);
+    // Once unused, both exceed the empty budget.
+    assert_eq!(
+        run_frame(&mut residency, &mut scratch, 3, &[], &policy).len(),
+        2
+    );
+}
+
+#[test]
+fn resident_bytes_count_index_textures_at_one_byte_per_texel() {
+    let residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let indexed = batch(
+        BatchTexture::Indexed {
+            indices: engine_core::IndexTextureSnapshot {
+                id: 9,
+                revision: 0,
+                width: 4,
+                height: 4,
+                indices: Arc::from(vec![0u8; 16].into_boxed_slice()),
+            },
+            palette: engine_core::PalettePageTexture {
+                id: 10,
+                revision: 0,
+                pixels: Arc::from(vec![0u8; 256 * 256 * 4].into_boxed_slice()),
+            },
+        },
+        TextureFilter::Nearest,
+    );
 
     let plan = residency
         .plan_drawable_batch_frame_into(
             DrawableFrameIndex::new(1),
-            &batches,
-            &policy(),
+            &[indexed],
+            &TextureResidencyPolicy::new(TextureResidentBudget::unlimited()),
             &mut scratch,
         )
-        .expect("first plan");
-    let count = plan.all_actions_applied();
-    drop(plan);
-    residency.commit_applied_texture_actions(&scratch, count);
-    residency.commit_planned_frame(&scratch);
-    residency.discard_unapplied_texture_actions(&mut scratch);
+        .expect("plan");
 
-    for frame in [2, 3] {
-        let plan = residency
-            .plan_drawable_batch_frame_into(
-                DrawableFrameIndex::new(frame),
-                &[],
-                &policy(),
-                &mut scratch,
-            )
-            .expect("grace plan");
-        assert!(plan.actions().is_empty());
-        drop(plan);
-        residency.commit_planned_frame(&scratch);
-        residency.discard_unapplied_texture_actions(&mut scratch);
-    }
-
-    let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(4), &[], &policy(), &mut scratch)
-        .expect("prune plan");
-    assert!(matches!(
-        plan.actions(),
-        [TextureAction::DeleteResident { .. }]
-    ));
+    assert_eq!(plan.stats().resident_bytes, 16 + 256 * 256 * 4);
 }
 
 #[test]
@@ -433,21 +541,13 @@ fn delete_actions_commit_per_successful_backend_delete() {
     residency.commit_planned_frame(&scratch);
     residency.discard_unapplied_texture_actions(&mut scratch);
 
-    for frame in [2, 3] {
-        let plan = residency
-            .plan_drawable_batch_frame_into(
-                DrawableFrameIndex::new(frame),
-                &[],
-                &policy(),
-                &mut scratch,
-            )
-            .expect("grace plan");
-        drop(plan);
-        residency.commit_planned_frame(&scratch);
-        residency.discard_unapplied_texture_actions(&mut scratch);
-    }
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(4), &[], &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(2),
+            &[],
+            &budget_policy(0),
+            &mut scratch,
+        )
         .expect("delete plan");
     assert!(matches!(
         plan.actions(),
@@ -459,7 +559,12 @@ fn delete_actions_commit_per_successful_backend_delete() {
     assert!(residency.contains(key));
 
     let plan = residency
-        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(5), &[], &policy(), &mut scratch)
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(3),
+            &[],
+            &budget_policy(0),
+            &mut scratch,
+        )
         .expect("delete retry");
     let count = plan.all_actions_applied();
     drop(plan);
@@ -746,7 +851,7 @@ fn warmed_alternating_filter_scene_plans_without_allocations() {
 }
 
 #[test]
-fn many_texture_prune_frame_uses_retained_scratch() {
+fn many_texture_eviction_frame_uses_retained_scratch() {
     let mut residency = TextureResidency::new();
     let mut scratch = TextureResidencyScratch::with_capacities(
         TextureResidencyScratchCapacities::for_frame(1_000, 1_000),
@@ -770,30 +875,16 @@ fn many_texture_prune_frame_uses_retained_scratch() {
     residency.commit_planned_frame(&scratch);
     residency.discard_unapplied_texture_actions(&mut scratch);
 
-    for frame in [2, 3] {
-        let plan = residency
-            .plan_drawable_batch_frame_into(
-                DrawableFrameIndex::new(frame),
-                &[],
-                &policy(),
-                &mut scratch,
-            )
-            .expect("grace plan");
-        drop(plan);
-        residency.commit_planned_frame(&scratch);
-        residency.discard_unapplied_texture_actions(&mut scratch);
-    }
-
     let allocations = count_allocations(|| {
         let plan = residency
             .plan_drawable_batch_frame_into(
-                DrawableFrameIndex::new(4),
+                DrawableFrameIndex::new(2),
                 &[],
-                &policy(),
+                &budget_policy(0),
                 &mut scratch,
             )
-            .expect("prune plan");
-        assert_eq!(plan.stats().expired_count, 1_000);
+            .expect("eviction plan");
+        assert_eq!(plan.stats().evicted_count, 1_000);
         assert_eq!(plan.stats().delete_actions, 1_000);
     });
     assert_eq!(allocations, 0);

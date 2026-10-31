@@ -192,7 +192,7 @@ fn context_loss_forgets_sidecars_without_delete_then_recreates_on_next_use() {
 }
 
 #[test]
-fn grace_prune_destroy_and_buffer_clear_record_only_successful_deletes() {
+fn eviction_destroy_and_buffer_clear_record_only_successful_deletes() {
     let primitives = [image_quad(7, 0.0), image_quad(8, 2.0)];
     let frame = batch_frame(&primitives);
     let mut capacity = BufferCapacityState::new();
@@ -214,6 +214,7 @@ fn grace_prune_destroy_and_buffer_clear_record_only_successful_deletes() {
     drop(submission);
     assert_eq!(residency.resident_count(), 2);
 
+    // Unused textures stay within the default budget...
     let empty = batch_frame(&[]);
     for drawable in [2, 3] {
         let submission = plan_submission(&empty, &capacity, &mut submission_scratch);
@@ -228,8 +229,16 @@ fn grace_prune_destroy_and_buffer_clear_record_only_successful_deletes() {
         drop(textures);
         commit_planned_texture_frame(&mut residency, &mut texture_scratch);
     }
+    // ...and are evicted once the budget has no room for them.
     let submission = plan_submission(&empty, &capacity, &mut submission_scratch);
-    let textures = plan_textures(&residency, 4, &empty, &submission, &mut texture_scratch);
+    let textures = plan_textures_with_policy(
+        &residency,
+        4,
+        &empty,
+        &submission,
+        &mut texture_scratch,
+        &TextureResidencyPolicy::new(crate::TextureResidentBudget::bytes(0)),
+    );
     let prune = recorder.record_frame_application(&submission, &textures, None);
     assert_eq!(prune.frame.counts().texture_deletes, 2);
     drop(textures);

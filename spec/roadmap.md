@@ -54,9 +54,10 @@ and ADR 0027 for iOS.
    - ~~Wasm decode stalls~~: bursts are budgeted and built-in images decode
      in Web Workers ([ADR 0022](adr/0022-threading-and-workers.md)); other
      large single assets stay in the backlog;
-   - **Palette Variant Memory Footprint spike (high priority, next):**
-     measure the cost of full RGBA copies per palette on every host, then
-     recommend an ADR (memory policy, or a GPU palette path);
+   - ~~Palette Variant Memory Footprint spike~~: done; indexed images draw
+     with a GPU palette lookup from index atlas pages, oversized images draw
+     as tiles, and textures stay under a resident byte budget
+     ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md));
    - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and
