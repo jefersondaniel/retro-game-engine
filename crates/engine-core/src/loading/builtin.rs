@@ -120,7 +120,11 @@ pub fn decode_font_data(path: &str, bytes: Vec<u8>) -> Result<TtfFontData> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     match extension.as_str() {
-        "ttf" => TtfFontData::from_bytes(bytes),
-        _ => anyhow::bail!("unsupported font format for {path:?}; only TTF is implemented"),
+        // A collection loads its first face; other faces go through
+        // `TtfFontData::from_collection` and `Renderer::create_ttf_font`.
+        "ttf" | "ttc" => TtfFontData::from_bytes(bytes),
+        _ => {
+            anyhow::bail!("unsupported font format for {path:?}; built-in formats are TTF and TTC")
+        }
     }
 }

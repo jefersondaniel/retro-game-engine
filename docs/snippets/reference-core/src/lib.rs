@@ -308,7 +308,37 @@ pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result
     let data = TtfFontData::from_bytes(bytes)?;
     ctx.renderer.create_ttf_font(data)
 }
+
+/// The second face of a TrueType collection (`.ttc`).
+pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_collection(bytes, 1)?;
+    ctx.renderer.create_ttf_font(data)
+}
 // ANCHOR_END: reference-ttf-data
+
+// ANCHOR: reference-text-measure
+/// Centers a title stretched to twice its width, once its font has loaded.
+pub fn centered_title(
+    ctx: &mut FrameContext<'_>,
+    font: Font,
+    layer: LayerId,
+) -> anyhow::Result<Option<ItemId>> {
+    let Some(size) = ctx.renderer.measure_text(font, 16, "ROUND 1")? else {
+        return Ok(None); // the font is still loading
+    };
+    let scale = vec2(2.0, 1.0);
+    let x = (ctx.renderer.viewport().size.x as f32 - size.x * scale.x) / 2.0;
+    let item = ctx.renderer.create_text(
+        TextInit::new(font, layer)
+            .text("ROUND 1")
+            .font_size_px(16)
+            .position(vec2(x, 24.0))
+            .scale(scale),
+    )?;
+    debug_assert_eq!(ctx.renderer.text_size(item)?, Some(size * scale));
+    Ok(Some(item))
+}
+// ANCHOR_END: reference-text-measure
 
 // ANCHOR: reference-bitmap-font
 pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {

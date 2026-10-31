@@ -80,16 +80,13 @@ these come next.
 - Revisit when: A game needs shaping (HarfBuzz-class), fallback fonts, locale-aware wrapping, rich text, UI widgets, subpixel/LCD antialiasing, MSDF text, or tuning of the scale-bin cache from real examples.
 - Notes: Reuse the shared render-quad seam. The Kenney TTF fixtures have no non-zero kerning pair, so stronger kerning tests need a new committed fixture.
 
-### Text Measurement and Non-Uniform Text Scale
+### Bitmap Font Palette Selection per Text
 
 - Status: Open
-- Source: [ADR 0013](adr/0013-text-rendering.md), `crates/engine-core/src/text/`
-- Deferred because: Text has no measurement API, and its size is a uniform integer pixel size, so games cannot size boxes around text or draw bitmap text at fractional or unequal x/y scales without a layer per string.
-- Revisit when: Menus or HUDs size elements from their text, or content authored at one resolution is scaled to another.
-- Notes:
-  - `measure_text(font, size, &str) -> Vec2` following the same layout rules as `Text`.
-  - A per-item `scale(Vec2)` applied after layout.
-  - Smaller items: a face index for TrueType collections (`.ttc`), and per-`Text` palette selection for indexed bitmap font pages (today each palette needs its own `Font`).
+- Source: [ADR 0013](adr/0013-text-rendering.md), `crates/engine-core/src/font/bitmap.rs`
+- Deferred because: Indexed bitmap font pages convert to RGBA when the font is built, so each palette of the same font needs its own `Font`. Measurement (`Renderer::measure_text`, `text_size`), per-item `scale(Vec2)`, and TrueType collection faces are done.
+- Revisit when: A game draws one bitmap font in many palettes and the per-palette fonts cost too much memory.
+- Notes: Keep pages as indices and draw through the indexed-image palette path (ADR 0012), choosing the palette row per `Text`.
 
 ### Broad Bitmap Font Format Coverage
 

@@ -48,7 +48,7 @@ struct FontLoader;
 impl Loader for FontLoader {
     type Output = TtfFontData;
     fn extensions(&self) -> &'static [&'static str] {
-        &["ttf"]
+        &["ttf", "ttc"]
     }
     fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> Result<TtfFontData> {
         super::builtin::decode_font_data(&deps.parent_path, bytes(stream)?)

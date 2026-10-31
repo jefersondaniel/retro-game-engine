@@ -1535,6 +1535,12 @@ let data = TtfFontData::from_bytes(include_bytes!("hud.ttf"))?;
 let font: Font = ctx.renderer.create_ttf_font(data)?;
 ```
 
+`from_bytes` and `load_ttf` also read TrueType collections (`.ttc`), taking the first face; `TtfFontData::from_collection(bytes, face_index)` picks another.
+
+#### Measuring and stretching text
+
+`Renderer::measure_text(font, font_size_px, text)` returns the logical box a string covers before any item exists (the widest line by the line count times the line height; lines break at `\n`, with no wrapping), or `None` while the font loads. It does not allocate. `Renderer::text_size(item)` reads back a retained item's box after `max_width` wrapping and scale. `TextInit::scale(Vec2)` / `TextMutation::scale(Vec2)` stretch the laid-out text around its position, independently per axis (negative mirrors); wrapping and alignment apply first. Glyphs are stretched rather than re-rasterized, which is exact for bitmap fonts; for large crisp TrueType text, raise `font_size_px` instead.
+
 #### Bitmap fonts — low-level create (helper-owned parsing)
 
 Bitmap fonts use the same store-backed `Font` handle and retained `Text` item path as TTF. The framework accepts generic `BitmapFontData`: immutable RGBA pages plus named glyph metrics/source rectangles. File-format parsing remains helper/example-owned, so M.U.G.E.N FNT, BMFont, SFF-backed fonts, XML/JSON descriptors, and similar formats parse into `BitmapFontData` outside the engine and then call `Renderer::create_bitmap_font`.
@@ -3158,6 +3164,9 @@ impl Renderer {
 
     pub fn create_text(&mut self, init: TextInit) -> anyhow::Result<ItemId>;
     pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> anyhow::Result<()>;
+    // Box a string covers (widest line x line count * line height), None while the font loads.
+    pub fn measure_text(&self, font: Font, font_size_px: u32, text: &str) -> anyhow::Result<Option<Vec2>>;
+    pub fn text_size(&self, item: ItemId) -> anyhow::Result<Option<Vec2>>; // after wrapping and scale
 
     pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // idempotent; works for any item kind
 

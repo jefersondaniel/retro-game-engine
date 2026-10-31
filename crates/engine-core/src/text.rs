@@ -15,7 +15,7 @@ pub(crate) use glyph_cache::TtfGlyphCache;
 pub(crate) use render::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 
 use crate::renderer::{BlendMode, Color, ColorTransform, ItemClip, LayerId, TextureFilter};
-use crate::{Font, FontPayload, TtfFontData};
+use crate::{Font, FontPayload, Transform2D, TtfFontData};
 
 pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
 // Leave transparent texels around glyph bitmaps so linear filtering cannot sample neighboring glyph coverage.
@@ -105,6 +105,8 @@ pub struct TextInit {
     pub layer: LayerId,
     pub z: i32,
     pub position: Vec2,
+    /// Stretch applied after layout, around `position`.
+    pub scale: Vec2,
     pub color: Color,
     pub color_transform: ColorTransform,
     pub options: TextOptions,
@@ -121,6 +123,7 @@ impl TextInit {
             layer,
             z: 0,
             position: Vec2::ZERO,
+            scale: Vec2::ONE,
             color: Color::WHITE,
             color_transform: ColorTransform::identity(),
             options: TextOptions::default(),
@@ -146,6 +149,21 @@ impl TextInit {
 
     pub fn position(mut self, position: Vec2) -> Self {
         self.position = position;
+        self
+    }
+
+    /// Stretch the laid-out text around `position`, independently on x and
+    /// y; negative values mirror it. Wrapping (`max_width`) and alignment
+    /// apply before the stretch. Glyphs are stretched, not re-rasterized, so
+    /// for large crisp TrueType text raise `font_size_px` instead.
+    pub fn scale(mut self, scale: Vec2) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    /// The same stretch on both axes.
+    pub fn scale_uniform(mut self, scale: f32) -> Self {
+        self.scale = Vec2::splat(scale);
         self
     }
 
@@ -192,6 +210,7 @@ pub struct TextMutation {
     pub(crate) font_size: Option<u32>,
     pub(crate) z: Option<i32>,
     pub(crate) position: Option<Vec2>,
+    pub(crate) scale: Option<Vec2>,
     pub(crate) color: Option<Color>,
     pub(crate) color_transform: Option<ColorTransform>,
     pub(crate) options: Option<TextOptions>,
@@ -226,6 +245,18 @@ impl TextMutation {
 
     pub fn position(mut self, position: Vec2) -> Self {
         self.position = Some(position);
+        self
+    }
+
+    /// See `TextInit::scale`.
+    pub fn scale(mut self, scale: Vec2) -> Self {
+        self.scale = Some(scale);
+        self
+    }
+
+    /// The same stretch on both axes.
+    pub fn scale_uniform(mut self, scale: f32) -> Self {
+        self.scale = Some(Vec2::splat(scale));
         self
     }
 
@@ -273,6 +304,7 @@ pub(crate) struct TextItem {
     pub(crate) layer: LayerId,
     pub(crate) z: i32,
     pub(crate) position: Vec2,
+    pub(crate) scale: Vec2,
     pub(crate) color: Color,
     pub(crate) color_transform: ColorTransform,
     pub(crate) options: TextOptions,
@@ -292,6 +324,7 @@ impl TextItem {
             layer: init.layer,
             z: init.z,
             position: init.position,
+            scale: init.scale,
             color: init.color,
             color_transform: init.color_transform,
             options: init.options,
@@ -305,6 +338,16 @@ impl TextItem {
 
     pub(crate) fn mark_layout_dirty(&mut self) {
         self.layout_revision = self.layout_revision.wrapping_add(1);
+    }
+
+    /// Item space to layer space: the stretch around `position`.
+    pub(crate) fn local_transform(&self) -> Transform2D {
+        if self.scale == Vec2::ONE {
+            return Transform2D::identity();
+        }
+        Transform2D::translation(self.position)
+            * Transform2D::scale(self.scale)
+            * Transform2D::translation(-self.position)
     }
 }
 
@@ -353,6 +396,46 @@ impl TextItem {
     }
 }
 
+/// Vertical metrics shared by layout, measurement, and rendering.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct LineMetrics {
+    /// Distance from the top of a line to its baseline (0 for bitmap fonts,
+    /// whose glyph offsets are measured from the line top).
+    pub(crate) ascent: f32,
+    pub(crate) line_height: f32,
+}
+
+pub(crate) fn line_metrics(payload: &FontPayload, font_size: u32) -> LineMetrics {
+    match payload {
+        FontPayload::Ttf(font_data) => font_data
+            .font()
+            .horizontal_line_metrics(font_size as f32)
+            .map(|metrics| LineMetrics {
+                ascent: metrics.ascent,
+                line_height: metrics.new_line_size,
+            })
+            .unwrap_or(LineMetrics {
+                ascent: font_size as f32,
+                line_height: font_size as f32,
+            }),
+        FontPayload::Bitmap(font_data) => {
+            let scale = font_size as f32 / font_data.native_glyph_height_px() as f32;
+            LineMetrics {
+                ascent: 0.0,
+                line_height: font_data.line_height_px() * scale,
+            }
+        }
+    }
+}
+
+/// The unscaled box laid-out lines cover from the text position: the widest
+/// line by the number of lines times the line height.
+pub(crate) fn text_extent(payload: &FontPayload, lines: &[GlyphLine], font_size: u32) -> Vec2 {
+    let width = lines.iter().map(|line| line.width).fold(0.0, f32::max);
+    let height = lines.len() as f32 * line_metrics(payload, font_size).line_height;
+    Vec2::new(width, height)
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct GlyphLine {
     pub(crate) text: String,
@@ -373,7 +456,7 @@ pub(crate) fn layout_text(
         } else {
             lines.push(GlyphLine {
                 text: paragraph.to_string(),
-                width: measure_text(payload, paragraph, font_size),
+                width: measure_line(payload, paragraph, font_size),
             });
         }
     }
@@ -400,9 +483,9 @@ fn wrap_paragraph(
         } else {
             format!("{current} {word}")
         };
-        let candidate_width = measure_text(payload, &candidate, font_size);
+        let candidate_width = measure_line(payload, &candidate, font_size);
         if !current.is_empty() && candidate_width > max_width {
-            let width = measure_text(payload, &current, font_size);
+            let width = measure_line(payload, &current, font_size);
             lines.push(GlyphLine {
                 text: current,
                 width,
@@ -412,14 +495,14 @@ fn wrap_paragraph(
             current = candidate;
         }
     }
-    let width = measure_text(payload, &current, font_size);
+    let width = measure_line(payload, &current, font_size);
     lines.push(GlyphLine {
         text: current,
         width,
     });
 }
 
-fn measure_text(payload: &FontPayload, text: &str, font_size: u32) -> f32 {
+pub(crate) fn measure_line(payload: &FontPayload, text: &str, font_size: u32) -> f32 {
     match payload {
         FontPayload::Ttf(font_data) => measure_ttf_text(font_data, text, font_size),
         FontPayload::Bitmap(font_data) => {

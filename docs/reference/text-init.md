@@ -41,6 +41,43 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 ```
 <!-- END COMPILED: reference-text -->
 
+## Measure and stretch
+
+`Renderer::measure_text(font, size, text)` returns the box a string covers
+before any item exists: the widest line by the line count times the line
+height, or `None` while the font loads. `Renderer::text_size(item)` reads back
+an item's box after wrapping and `scale`. `scale(Vec2)` stretches the laid-out
+text around its position, independently on each axis. Glyphs are stretched,
+not re-rasterized, so for large crisp TrueType text raise `font_size_px`
+instead; bitmap fonts stretch exactly.
+
+<!-- BEGIN COMPILED: reference-text-measure -->
+
+```rust
+/// Centers a title stretched to twice its width, once its font has loaded.
+pub fn centered_title(
+    ctx: &mut FrameContext<'_>,
+    font: Font,
+    layer: LayerId,
+) -> anyhow::Result<Option<ItemId>> {
+    let Some(size) = ctx.renderer.measure_text(font, 16, "ROUND 1")? else {
+        return Ok(None); // the font is still loading
+    };
+    let scale = vec2(2.0, 1.0);
+    let x = (ctx.renderer.viewport().size.x as f32 - size.x * scale.x) / 2.0;
+    let item = ctx.renderer.create_text(
+        TextInit::new(font, layer)
+            .text("ROUND 1")
+            .font_size_px(16)
+            .position(vec2(x, 24.0))
+            .scale(scale),
+    )?;
+    debug_assert_eq!(ctx.renderer.text_size(item)?, Some(size * scale));
+    Ok(Some(item))
+}
+```
+<!-- END COMPILED: reference-text-measure -->
+
 <!-- API: engine::TextInit -->
 
 ## Continue

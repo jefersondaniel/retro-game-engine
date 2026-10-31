@@ -18,6 +18,7 @@ mod output_scale_text;
 mod oversized_textures;
 mod prewarm;
 mod render_extraction_scratch;
+mod text_metrics;
 mod viewport_mutation;
 
 struct TestGame {

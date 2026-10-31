@@ -28,6 +28,7 @@ mod primitives;
 mod resources;
 mod sprite;
 mod stats;
+mod text_metrics;
 pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
@@ -573,6 +574,9 @@ impl Renderer {
         }
         if let Some(position) = mutation.position {
             text.position = position;
+        }
+        if let Some(scale) = mutation.scale {
+            text.scale = scale;
         }
         if let Some(color) = mutation.color {
             text.color = color;

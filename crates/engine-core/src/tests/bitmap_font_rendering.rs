@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use super::*;
 
-fn tiny_bitmap_font() -> BitmapFontData {
+pub(super) fn tiny_bitmap_font() -> BitmapFontData {
     let page = BitmapFontPageData::indexed(
         BitmapFontPageId::new(0),
         uvec2(4, 2),

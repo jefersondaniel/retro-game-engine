@@ -21,8 +21,18 @@ pub fn install_ttf(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result
     let data = TtfFontData::from_bytes(bytes)?;
     ctx.renderer.create_ttf_font(data)
 }
+
+/// The second face of a TrueType collection (`.ttc`).
+pub fn install_second_face(ctx: &mut FrameContext<'_>, bytes: Vec<u8>) -> anyhow::Result<Font> {
+    let data = TtfFontData::from_collection(bytes, 1)?;
+    ctx.renderer.create_ttf_font(data)
+}
 ```
 <!-- END COMPILED: reference-ttf-data -->
+
+`from_bytes` and `load_ttf` read `.ttf` files and the first face of a TrueType
+collection (`.ttc`). `from_collection(bytes, index)` picks another face; load
+the bytes with `load_binary` and install the face as above.
 
 <!-- API: engine::TtfFontData -->
 
