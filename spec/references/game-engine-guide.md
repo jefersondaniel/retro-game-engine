@@ -268,7 +268,18 @@ impl InputConfig {
 }
 impl Default for InputConfig { /* one player, no implicit keyboard/actions */ }
 
-pub enum KeyboardKey { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyA /* ... */, Digit0 /* ... */, Enter, Escape, Space, ShiftLeft, ShiftRight }
+// The W3C `KeyboardEvent.code` physical set (107 keys): letters, digits,
+// punctuation, Tab/CapsLock/Backspace, Shift/Control/Alt/Meta left and right,
+// editing and navigation keys, arrows, numpad, F1..F12, PrintScreen,
+// ScrollLock, Pause. Indices are stable; new keys are appended.
+pub enum KeyboardKey { ArrowUp, /* ... */ KeyA, /* ... */ Digit0, /* ... */ Enter, Escape, Space, ShiftLeft, ShiftRight, Backquote, /* ... */ Pause }
+impl KeyboardKey {
+    pub const ALL: &'static [Self];
+    pub const COUNT: usize;
+    pub const fn index(self) -> usize;
+    pub const fn code(self) -> &'static str;          // W3C name, e.g. "KeyA"
+    pub fn from_code(code: &str) -> Option<Self>;
+}
 pub struct KeyboardBinding { pub key: KeyboardKey, pub control: PortableControl }
 impl KeyboardBinding {
     pub const fn new(key: KeyboardKey, control: PortableControl) -> Self;
@@ -2113,7 +2124,18 @@ impl InputConfig {
 }
 impl Default for InputConfig { /* one player, no implicit keyboard/actions */ }
 
-pub enum KeyboardKey { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, KeyA /* ... */, Digit0 /* ... */, Enter, Escape, Space, ShiftLeft, ShiftRight }
+// The W3C `KeyboardEvent.code` physical set (107 keys): letters, digits,
+// punctuation, Tab/CapsLock/Backspace, Shift/Control/Alt/Meta left and right,
+// editing and navigation keys, arrows, numpad, F1..F12, PrintScreen,
+// ScrollLock, Pause. Indices are stable; new keys are appended.
+pub enum KeyboardKey { ArrowUp, /* ... */ KeyA, /* ... */ Digit0, /* ... */ Enter, Escape, Space, ShiftLeft, ShiftRight, Backquote, /* ... */ Pause }
+impl KeyboardKey {
+    pub const ALL: &'static [Self];
+    pub const COUNT: usize;
+    pub const fn index(self) -> usize;
+    pub const fn code(self) -> &'static str;          // W3C name, e.g. "KeyA"
+    pub fn from_code(code: &str) -> Option<Self>;
+}
 pub struct KeyboardBinding { pub key: KeyboardKey, pub control: PortableControl }
 impl KeyboardBinding {
     pub const fn new(key: KeyboardKey, control: PortableControl) -> Self;

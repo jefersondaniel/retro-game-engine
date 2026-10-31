@@ -31,7 +31,7 @@ The same enum is used in `KeyboardBinding::player` and `ActionBinding::player`. 
 enum PlayerButton
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L48)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L50)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -62,7 +62,7 @@ A
 
 Portable arcade/fighter action A; not a physical gamepad-face label.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L54)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L56)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aB"></a>
 
@@ -74,7 +74,7 @@ B
 
 Portable arcade/fighter action B; not a physical gamepad-face label.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L58)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aC"></a>
 
@@ -86,7 +86,7 @@ C
 
 Portable arcade/fighter action C; not a physical gamepad-face label.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L60)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aDown"></a>
 
@@ -98,7 +98,7 @@ Down
 
 Portable down direction for a logical player.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L52)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aLeft"></a>
 
@@ -110,7 +110,7 @@ Left
 
 Portable left direction for a logical player.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L53)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aRight"></a>
 
@@ -122,7 +122,7 @@ Right
 
 Portable right direction for a logical player.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L54)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aSelect"></a>
 
@@ -134,7 +134,7 @@ Select
 
 Portable Select control for a logical player; the game assigns its behavior.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L68)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aStart"></a>
 
@@ -146,7 +146,7 @@ Start
 
 Portable Start control for a logical player; the game assigns its behavior.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L67)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aUp"></a>
 
@@ -158,7 +158,7 @@ Up
 
 Portable up direction for a logical player.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L49)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L51)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aX"></a>
 
@@ -170,7 +170,7 @@ X
 
 Portable arcade/fighter action X; not a physical gamepad-face label.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L62)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aY"></a>
 
@@ -182,7 +182,7 @@ Y
 
 Portable arcade/fighter action Y; not a physical gamepad-face label.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L64)
 
 <a id="api-engine-3a-3aPlayerButton-3a-3aZ"></a>
 
@@ -194,7 +194,7 @@ Z
 
 Portable arcade/fighter action Z; not a physical gamepad-face label.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L64)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L66)
 
 ### Trait implementation inventory
 

@@ -31,7 +31,7 @@ Include this mapping in startup input configuration, then read `ctx.input.system
 enum SystemButton
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L44)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -52,7 +52,7 @@ Back
 
 Portable navigation-back intent. The game decides whether it leaves a screen, closes a menu, or requests host quit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L43)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L45)
 
 <a id="api-engine-3a-3aSystemButton-3a-3aMenu"></a>
 
@@ -64,7 +64,7 @@ Menu
 
 Portable menu intent. The game owns menu visibility and any resulting pause policy.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L46)
 
 ### Trait implementation inventory
 

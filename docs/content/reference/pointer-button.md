@@ -31,7 +31,7 @@ Add this binding to your action configuration, then combine the action state wit
 enum PointerButton
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L70)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L72)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -51,7 +51,7 @@ Primary
 
 The single supported primary pointer button, used for the common mouse-click or primary-touch interaction.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L71)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L73)
 
 ### Trait implementation inventory
 

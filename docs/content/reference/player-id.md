@@ -34,7 +34,7 @@ Use named constants for the first four slots when that improves readability. The
 struct PlayerId
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L22)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L24)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -67,7 +67,7 @@ impl engine::PlayerId
 
 The first logical player slot, zero-based index 0. Every valid InputConfig includes this slot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L27)
 
 <a id="api-engine-3a-3aPlayerId-3a-3aP2"></a>
 
@@ -85,7 +85,7 @@ impl engine::PlayerId
 
 The second logical player slot, zero-based index 1. Configure at least two players before binding to it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L26)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L28)
 
 <a id="api-engine-3a-3aPlayerId-3a-3aP3"></a>
 
@@ -103,7 +103,7 @@ impl engine::PlayerId
 
 The third logical player slot, zero-based index 2. Configure at least three players before binding to it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L27)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L29)
 
 <a id="api-engine-3a-3aPlayerId-3a-3aP4"></a>
 
@@ -121,7 +121,7 @@ impl engine::PlayerId
 
 The fourth logical player slot, zero-based index 3. Configure at least four players before binding to it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L28)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L30)
 
 <a id="api-engine-3a-3aPlayerId-3a-3afrom-5findex"></a>
 
@@ -139,7 +139,7 @@ impl engine::PlayerId
 
 Creates a player id from a zero-based slot index.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L31)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L33)
 
 <a id="api-engine-3a-3aPlayerId-3a-3aindex"></a>
 
@@ -157,7 +157,7 @@ impl engine::PlayerId
 
 Returns this player id's zero-based slot index.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L38)
 
 ### Trait implementation inventory
 

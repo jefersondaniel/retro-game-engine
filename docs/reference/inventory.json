@@ -8,7 +8,7 @@
       "kind": "struct",
       "signature": "struct ActionBinding",
       "docs": "Static mapping from a named game action to a portable control.",
-      "source": "crates/engine-core/src/input/config.rs#L213",
+      "source": "crates/engine-core/src/input/config.rs#L109",
       "dependency": false,
       "members": [
         {
@@ -18,7 +18,7 @@
           "kind": "field",
           "signature": "action: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L214",
+          "source": "crates/engine-core/src/input/config.rs#L110",
           "links": {}
         },
         {
@@ -28,7 +28,7 @@
           "kind": "field",
           "signature": "control: engine::PortableControl",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L215",
+          "source": "crates/engine-core/src/input/config.rs#L111",
           "links": {}
         },
         {
@@ -38,7 +38,7 @@
           "kind": "function",
           "signature": "const fn new(action: &'static str, control: engine::PortableControl) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L219",
+          "source": "crates/engine-core/src/input/config.rs#L115",
           "links": {}
         },
         {
@@ -48,7 +48,7 @@
           "kind": "function",
           "signature": "const fn player(action: &'static str, player: engine::PlayerId, button: engine::PlayerButton) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L227",
+          "source": "crates/engine-core/src/input/config.rs#L123",
           "links": {}
         },
         {
@@ -58,7 +58,7 @@
           "kind": "function",
           "signature": "const fn pointer(action: &'static str, button: engine::PointerButton) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L231",
+          "source": "crates/engine-core/src/input/config.rs#L127",
           "links": {}
         },
         {
@@ -68,7 +68,7 @@
           "kind": "function",
           "signature": "const fn system(action: &'static str, button: engine::SystemButton) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L223",
+          "source": "crates/engine-core/src/input/config.rs#L119",
           "links": {}
         }
       ],
@@ -7566,7 +7566,7 @@
       "kind": "struct",
       "signature": "struct InputConfig",
       "docs": "Static input configuration returned from `Game::config()`.",
-      "source": "crates/engine-core/src/input/config.rs#L238",
+      "source": "crates/engine-core/src/input/config.rs#L134",
       "dependency": false,
       "members": [
         {
@@ -7576,7 +7576,7 @@
           "kind": "function",
           "signature": "const fn action_bindings(self) -> &'static [engine::ActionBinding]",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L268",
+          "source": "crates/engine-core/src/input/config.rs#L164",
           "links": {}
         },
         {
@@ -7586,7 +7586,7 @@
           "kind": "field",
           "signature": "action_bindings: &'static [engine::ActionBinding]",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L240",
+          "source": "crates/engine-core/src/input/config.rs#L136",
           "links": {}
         },
         {
@@ -7596,7 +7596,7 @@
           "kind": "field",
           "signature": "keyboard_bindings: &'static [engine::KeyboardBinding]",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L239",
+          "source": "crates/engine-core/src/input/config.rs#L135",
           "links": {}
         },
         {
@@ -7606,7 +7606,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L328",
+          "source": "crates/engine-core/src/input/config.rs#L224",
           "links": {}
         },
         {
@@ -7616,7 +7616,7 @@
           "kind": "function",
           "signature": "const fn keyboard_bindings(self) -> &'static [engine::KeyboardBinding]",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L259",
+          "source": "crates/engine-core/src/input/config.rs#L155",
           "links": {}
         },
         {
@@ -7626,7 +7626,7 @@
           "kind": "function",
           "signature": "const fn player_count(self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L250",
+          "source": "crates/engine-core/src/input/config.rs#L146",
           "links": {}
         },
         {
@@ -7636,7 +7636,7 @@
           "kind": "function",
           "signature": "fn validate(self) -> anyhow::Result<engine::ValidatedInputConfig>",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L272",
+          "source": "crates/engine-core/src/input/config.rs#L168",
           "links": {}
         },
         {
@@ -7646,7 +7646,7 @@
           "kind": "function",
           "signature": "const fn with_actions(self, bindings: &'static [engine::ActionBinding]) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L263",
+          "source": "crates/engine-core/src/input/config.rs#L159",
           "links": {}
         },
         {
@@ -7656,7 +7656,7 @@
           "kind": "function",
           "signature": "const fn with_keyboard(self, bindings: &'static [engine::KeyboardBinding]) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L254",
+          "source": "crates/engine-core/src/input/config.rs#L150",
           "links": {}
         },
         {
@@ -7666,7 +7666,7 @@
           "kind": "function",
           "signature": "const fn with_player_count(self, count: usize) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L245",
+          "source": "crates/engine-core/src/input/config.rs#L141",
           "links": {}
         }
       ],
@@ -8570,7 +8570,7 @@
       "kind": "struct",
       "signature": "struct KeyboardBinding",
       "docs": "Static mapping from a physical keyboard key to a portable control.",
-      "source": "crates/engine-core/src/input/config.rs#L192",
+      "source": "crates/engine-core/src/input/config.rs#L88",
       "dependency": false,
       "members": [
         {
@@ -8580,7 +8580,7 @@
           "kind": "field",
           "signature": "control: engine::PortableControl",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L194",
+          "source": "crates/engine-core/src/input/config.rs#L90",
           "links": {}
         },
         {
@@ -8590,7 +8590,7 @@
           "kind": "field",
           "signature": "key: engine::KeyboardKey",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L193",
+          "source": "crates/engine-core/src/input/config.rs#L89",
           "links": {}
         },
         {
@@ -8600,7 +8600,7 @@
           "kind": "function",
           "signature": "const fn new(key: engine::KeyboardKey, control: engine::PortableControl) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L198",
+          "source": "crates/engine-core/src/input/config.rs#L94",
           "links": {}
         },
         {
@@ -8610,7 +8610,7 @@
           "kind": "function",
           "signature": "const fn player(key: engine::KeyboardKey, player: engine::PlayerId, button: engine::PlayerButton) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L202",
+          "source": "crates/engine-core/src/input/config.rs#L98",
           "links": {}
         },
         {
@@ -8620,7 +8620,7 @@
           "kind": "function",
           "signature": "const fn system(key: engine::KeyboardKey, button: engine::SystemButton) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L206",
+          "source": "crates/engine-core/src/input/config.rs#L102",
           "links": {}
         }
       ],
@@ -8690,8 +8690,8 @@
       "symbol": "engine::KeyboardKey",
       "kind": "enum",
       "signature": "enum KeyboardKey",
-      "docs": "Portable physical keyboard positions supported by host keyboard mapping.",
-      "source": "crates/engine-core/src/input/config.rs#L87",
+      "docs": "A physical keyboard key, named by its W3C `KeyboardEvent.code`.",
+      "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
       "dependency": false,
       "members": [
         {
@@ -8699,9 +8699,29 @@
           "impl_context": "impl engine::KeyboardKey",
           "symbol": "engine::KeyboardKey::ALL",
           "kind": "assoc_const",
-          "signature": "const ALL: [Self; 45]",
+          "signature": "const ALL: &'static [Self]",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L137",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::AltLeft",
+          "kind": "variant",
+          "signature": "AltLeft",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::AltRight",
+          "kind": "variant",
+          "signature": "AltRight",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8711,7 +8731,7 @@
           "kind": "variant",
           "signature": "ArrowDown",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L89",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8721,7 +8741,7 @@
           "kind": "variant",
           "signature": "ArrowLeft",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L90",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8731,7 +8751,7 @@
           "kind": "variant",
           "signature": "ArrowRight",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L91",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8741,7 +8761,57 @@
           "kind": "variant",
           "signature": "ArrowUp",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L88",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Backquote",
+          "kind": "variant",
+          "signature": "Backquote",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Backslash",
+          "kind": "variant",
+          "signature": "Backslash",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Backspace",
+          "kind": "variant",
+          "signature": "Backspace",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::BracketLeft",
+          "kind": "variant",
+          "signature": "BracketLeft",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::BracketRight",
+          "kind": "variant",
+          "signature": "BracketRight",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8749,9 +8819,69 @@
           "impl_context": "impl engine::KeyboardKey",
           "symbol": "engine::KeyboardKey::COUNT",
           "kind": "assoc_const",
-          "signature": "const COUNT: usize = 45",
+          "signature": "const COUNT: usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L136",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::CapsLock",
+          "kind": "variant",
+          "signature": "CapsLock",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Comma",
+          "kind": "variant",
+          "signature": "Comma",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::ContextMenu",
+          "kind": "variant",
+          "signature": "ContextMenu",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::ControlLeft",
+          "kind": "variant",
+          "signature": "ControlLeft",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::ControlRight",
+          "kind": "variant",
+          "signature": "ControlRight",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Delete",
+          "kind": "variant",
+          "signature": "Delete",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8761,7 +8891,7 @@
           "kind": "variant",
           "signature": "Digit0",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L118",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8771,7 +8901,7 @@
           "kind": "variant",
           "signature": "Digit1",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L119",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8781,7 +8911,7 @@
           "kind": "variant",
           "signature": "Digit2",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L120",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8791,7 +8921,7 @@
           "kind": "variant",
           "signature": "Digit3",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L121",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8801,7 +8931,7 @@
           "kind": "variant",
           "signature": "Digit4",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L122",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8811,7 +8941,7 @@
           "kind": "variant",
           "signature": "Digit5",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L123",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8821,7 +8951,7 @@
           "kind": "variant",
           "signature": "Digit6",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L124",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8831,7 +8961,7 @@
           "kind": "variant",
           "signature": "Digit7",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L125",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8841,7 +8971,7 @@
           "kind": "variant",
           "signature": "Digit8",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L126",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8851,7 +8981,17 @@
           "kind": "variant",
           "signature": "Digit9",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L127",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::End",
+          "kind": "variant",
+          "signature": "End",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8861,7 +9001,17 @@
           "kind": "variant",
           "signature": "Enter",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L128",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Equal",
+          "kind": "variant",
+          "signature": "Equal",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8871,7 +9021,177 @@
           "kind": "variant",
           "signature": "Escape",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L129",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F1",
+          "kind": "variant",
+          "signature": "F1",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F10",
+          "kind": "variant",
+          "signature": "F10",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F11",
+          "kind": "variant",
+          "signature": "F11",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F12",
+          "kind": "variant",
+          "signature": "F12",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F2",
+          "kind": "variant",
+          "signature": "F2",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F3",
+          "kind": "variant",
+          "signature": "F3",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F4",
+          "kind": "variant",
+          "signature": "F4",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F5",
+          "kind": "variant",
+          "signature": "F5",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F6",
+          "kind": "variant",
+          "signature": "F6",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F7",
+          "kind": "variant",
+          "signature": "F7",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F8",
+          "kind": "variant",
+          "signature": "F8",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::F9",
+          "kind": "variant",
+          "signature": "F9",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Home",
+          "kind": "variant",
+          "signature": "Home",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Insert",
+          "kind": "variant",
+          "signature": "Insert",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::IntlBackslash",
+          "kind": "variant",
+          "signature": "IntlBackslash",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::IntlRo",
+          "kind": "variant",
+          "signature": "IntlRo",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::IntlYen",
+          "kind": "variant",
+          "signature": "IntlYen",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8881,7 +9201,7 @@
           "kind": "variant",
           "signature": "KeyA",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L92",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8891,7 +9211,7 @@
           "kind": "variant",
           "signature": "KeyB",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L93",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8901,7 +9221,7 @@
           "kind": "variant",
           "signature": "KeyC",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L94",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8911,7 +9231,7 @@
           "kind": "variant",
           "signature": "KeyD",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L95",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8921,7 +9241,7 @@
           "kind": "variant",
           "signature": "KeyE",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L96",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8931,7 +9251,7 @@
           "kind": "variant",
           "signature": "KeyF",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L97",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8941,7 +9261,7 @@
           "kind": "variant",
           "signature": "KeyG",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L98",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8951,7 +9271,7 @@
           "kind": "variant",
           "signature": "KeyH",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L99",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8961,7 +9281,7 @@
           "kind": "variant",
           "signature": "KeyI",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L100",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8971,7 +9291,7 @@
           "kind": "variant",
           "signature": "KeyJ",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L101",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8981,7 +9301,7 @@
           "kind": "variant",
           "signature": "KeyK",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L102",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -8991,7 +9311,7 @@
           "kind": "variant",
           "signature": "KeyL",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L103",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9001,7 +9321,7 @@
           "kind": "variant",
           "signature": "KeyM",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L104",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9011,7 +9331,7 @@
           "kind": "variant",
           "signature": "KeyN",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L105",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9021,7 +9341,7 @@
           "kind": "variant",
           "signature": "KeyO",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L106",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9031,7 +9351,7 @@
           "kind": "variant",
           "signature": "KeyP",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L107",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9041,7 +9361,7 @@
           "kind": "variant",
           "signature": "KeyQ",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L108",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9051,7 +9371,7 @@
           "kind": "variant",
           "signature": "KeyR",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L109",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9061,7 +9381,7 @@
           "kind": "variant",
           "signature": "KeyS",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L110",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9071,7 +9391,7 @@
           "kind": "variant",
           "signature": "KeyT",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L111",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9081,7 +9401,7 @@
           "kind": "variant",
           "signature": "KeyU",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L112",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9091,7 +9411,7 @@
           "kind": "variant",
           "signature": "KeyV",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L113",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9101,7 +9421,7 @@
           "kind": "variant",
           "signature": "KeyW",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L114",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9111,7 +9431,7 @@
           "kind": "variant",
           "signature": "KeyX",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L115",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9121,7 +9441,7 @@
           "kind": "variant",
           "signature": "KeyY",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L116",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9131,7 +9451,287 @@
           "kind": "variant",
           "signature": "KeyZ",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L117",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::MetaLeft",
+          "kind": "variant",
+          "signature": "MetaLeft",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::MetaRight",
+          "kind": "variant",
+          "signature": "MetaRight",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Minus",
+          "kind": "variant",
+          "signature": "Minus",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumLock",
+          "kind": "variant",
+          "signature": "NumLock",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad0",
+          "kind": "variant",
+          "signature": "Numpad0",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad1",
+          "kind": "variant",
+          "signature": "Numpad1",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad2",
+          "kind": "variant",
+          "signature": "Numpad2",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad3",
+          "kind": "variant",
+          "signature": "Numpad3",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad4",
+          "kind": "variant",
+          "signature": "Numpad4",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad5",
+          "kind": "variant",
+          "signature": "Numpad5",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad6",
+          "kind": "variant",
+          "signature": "Numpad6",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad7",
+          "kind": "variant",
+          "signature": "Numpad7",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad8",
+          "kind": "variant",
+          "signature": "Numpad8",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Numpad9",
+          "kind": "variant",
+          "signature": "Numpad9",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumpadAdd",
+          "kind": "variant",
+          "signature": "NumpadAdd",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumpadDecimal",
+          "kind": "variant",
+          "signature": "NumpadDecimal",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumpadDivide",
+          "kind": "variant",
+          "signature": "NumpadDivide",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumpadEnter",
+          "kind": "variant",
+          "signature": "NumpadEnter",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumpadMultiply",
+          "kind": "variant",
+          "signature": "NumpadMultiply",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::NumpadSubtract",
+          "kind": "variant",
+          "signature": "NumpadSubtract",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::PageDown",
+          "kind": "variant",
+          "signature": "PageDown",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::PageUp",
+          "kind": "variant",
+          "signature": "PageUp",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Pause",
+          "kind": "variant",
+          "signature": "Pause",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Period",
+          "kind": "variant",
+          "signature": "Period",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::PrintScreen",
+          "kind": "variant",
+          "signature": "PrintScreen",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Quote",
+          "kind": "variant",
+          "signature": "Quote",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::ScrollLock",
+          "kind": "variant",
+          "signature": "ScrollLock",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Semicolon",
+          "kind": "variant",
+          "signature": "Semicolon",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9141,7 +9741,7 @@
           "kind": "variant",
           "signature": "ShiftLeft",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L131",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9151,7 +9751,17 @@
           "kind": "variant",
           "signature": "ShiftRight",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L132",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Slash",
+          "kind": "variant",
+          "signature": "Slash",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9161,7 +9771,37 @@
           "kind": "variant",
           "signature": "Space",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L130",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::KeyboardKey::Tab",
+          "kind": "variant",
+          "signature": "Tab",
+          "docs": "",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::KeyboardKey",
+          "symbol": "engine::KeyboardKey::code",
+          "kind": "function",
+          "signature": "const fn code(self) -> &'static str",
+          "docs": "The W3C `KeyboardEvent.code` name, such as `\"KeyA\"` or\n`\"ArrowLeft\"`: stable across layouts and engine versions.",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::KeyboardKey",
+          "symbol": "engine::KeyboardKey::from_code",
+          "kind": "function",
+          "signature": "fn from_code(code: &str) -> core::option::Option<Self>",
+          "docs": "The key with this W3C `KeyboardEvent.code` name, if the engine\nsupports it.",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L42",
           "links": {}
         },
         {
@@ -9171,7 +9811,7 @@
           "kind": "function",
           "signature": "const fn index(self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L185",
+          "source": "crates/engine-core/src/input/keyboard_key.rs#L153",
           "links": {}
         }
       ],
@@ -10442,7 +11082,7 @@
       "kind": "constant",
       "signature": "const MAX_ACTIONS: usize = 64",
       "docs": "Maximum unique named actions resolved by the optional action layer.",
-      "source": "crates/engine-core/src/input/config.rs#L14",
+      "source": "crates/engine-core/src/input/config.rs#L16",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10463,7 +11103,7 @@
       "kind": "constant",
       "signature": "const MAX_ACTION_BINDINGS: usize = 256",
       "docs": "Maximum raw action binding entries accepted during startup validation.",
-      "source": "crates/engine-core/src/input/config.rs#L18",
+      "source": "crates/engine-core/src/input/config.rs#L20",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10484,7 +11124,7 @@
       "kind": "constant",
       "signature": "const MAX_KEYBOARD_BINDINGS: usize = 256",
       "docs": "Maximum raw keyboard binding entries accepted during startup validation.",
-      "source": "crates/engine-core/src/input/config.rs#L16",
+      "source": "crates/engine-core/src/input/config.rs#L18",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -10505,7 +11145,7 @@
       "kind": "constant",
       "signature": "const MAX_PLAYERS: usize = 16",
       "docs": "Maximum configured player slots supported by portable input snapshots.",
-      "source": "crates/engine-core/src/input/config.rs#L12",
+      "source": "crates/engine-core/src/input/config.rs#L14",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -12989,7 +13629,7 @@
       "kind": "enum",
       "signature": "enum PlayerButton",
       "docs": "",
-      "source": "crates/engine-core/src/input/config.rs#L48",
+      "source": "crates/engine-core/src/input/config.rs#L50",
       "dependency": false,
       "members": [
         {
@@ -12999,7 +13639,7 @@
           "kind": "variant",
           "signature": "A",
           "docs": "Portable arcade/fighter action A; not a physical gamepad-face label.",
-          "source": "crates/engine-core/src/input/config.rs#L54",
+          "source": "crates/engine-core/src/input/config.rs#L56",
           "links": {}
         },
         {
@@ -13009,7 +13649,7 @@
           "kind": "variant",
           "signature": "B",
           "docs": "Portable arcade/fighter action B; not a physical gamepad-face label.",
-          "source": "crates/engine-core/src/input/config.rs#L56",
+          "source": "crates/engine-core/src/input/config.rs#L58",
           "links": {}
         },
         {
@@ -13019,7 +13659,7 @@
           "kind": "variant",
           "signature": "C",
           "docs": "Portable arcade/fighter action C; not a physical gamepad-face label.",
-          "source": "crates/engine-core/src/input/config.rs#L58",
+          "source": "crates/engine-core/src/input/config.rs#L60",
           "links": {}
         },
         {
@@ -13029,7 +13669,7 @@
           "kind": "variant",
           "signature": "Down",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L50",
+          "source": "crates/engine-core/src/input/config.rs#L52",
           "links": {}
         },
         {
@@ -13039,7 +13679,7 @@
           "kind": "variant",
           "signature": "Left",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L51",
+          "source": "crates/engine-core/src/input/config.rs#L53",
           "links": {}
         },
         {
@@ -13049,7 +13689,7 @@
           "kind": "variant",
           "signature": "Right",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L52",
+          "source": "crates/engine-core/src/input/config.rs#L54",
           "links": {}
         },
         {
@@ -13059,7 +13699,7 @@
           "kind": "variant",
           "signature": "Select",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L66",
+          "source": "crates/engine-core/src/input/config.rs#L68",
           "links": {}
         },
         {
@@ -13069,7 +13709,7 @@
           "kind": "variant",
           "signature": "Start",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L65",
+          "source": "crates/engine-core/src/input/config.rs#L67",
           "links": {}
         },
         {
@@ -13079,7 +13719,7 @@
           "kind": "variant",
           "signature": "Up",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L49",
+          "source": "crates/engine-core/src/input/config.rs#L51",
           "links": {}
         },
         {
@@ -13089,7 +13729,7 @@
           "kind": "variant",
           "signature": "X",
           "docs": "Portable arcade/fighter action X; not a physical gamepad-face label.",
-          "source": "crates/engine-core/src/input/config.rs#L60",
+          "source": "crates/engine-core/src/input/config.rs#L62",
           "links": {}
         },
         {
@@ -13099,7 +13739,7 @@
           "kind": "variant",
           "signature": "Y",
           "docs": "Portable arcade/fighter action Y; not a physical gamepad-face label.",
-          "source": "crates/engine-core/src/input/config.rs#L62",
+          "source": "crates/engine-core/src/input/config.rs#L64",
           "links": {}
         },
         {
@@ -13109,7 +13749,7 @@
           "kind": "variant",
           "signature": "Z",
           "docs": "Portable arcade/fighter action Z; not a physical gamepad-face label.",
-          "source": "crates/engine-core/src/input/config.rs#L64",
+          "source": "crates/engine-core/src/input/config.rs#L66",
           "links": {}
         }
       ],
@@ -13182,7 +13822,7 @@
       "kind": "struct",
       "signature": "struct PlayerId",
       "docs": "Zero-based portable player slot identifier.",
-      "source": "crates/engine-core/src/input/config.rs#L22",
+      "source": "crates/engine-core/src/input/config.rs#L24",
       "dependency": false,
       "members": [
         {
@@ -13192,7 +13832,7 @@
           "kind": "assoc_const",
           "signature": "const P1: Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L25",
+          "source": "crates/engine-core/src/input/config.rs#L27",
           "links": {}
         },
         {
@@ -13202,7 +13842,7 @@
           "kind": "assoc_const",
           "signature": "const P2: Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L26",
+          "source": "crates/engine-core/src/input/config.rs#L28",
           "links": {}
         },
         {
@@ -13212,7 +13852,7 @@
           "kind": "assoc_const",
           "signature": "const P3: Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L27",
+          "source": "crates/engine-core/src/input/config.rs#L29",
           "links": {}
         },
         {
@@ -13222,7 +13862,7 @@
           "kind": "assoc_const",
           "signature": "const P4: Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L28",
+          "source": "crates/engine-core/src/input/config.rs#L30",
           "links": {}
         },
         {
@@ -13232,7 +13872,7 @@
           "kind": "function",
           "signature": "const fn from_index(index: usize) -> Self",
           "docs": "Creates a player id from a zero-based slot index.",
-          "source": "crates/engine-core/src/input/config.rs#L31",
+          "source": "crates/engine-core/src/input/config.rs#L33",
           "links": {}
         },
         {
@@ -13242,7 +13882,7 @@
           "kind": "function",
           "signature": "const fn index(self) -> usize",
           "docs": "Returns this player id's zero-based slot index.",
-          "source": "crates/engine-core/src/input/config.rs#L36",
+          "source": "crates/engine-core/src/input/config.rs#L38",
           "links": {}
         }
       ],
@@ -13719,7 +14359,7 @@
       "kind": "enum",
       "signature": "enum PointerButton",
       "docs": "",
-      "source": "crates/engine-core/src/input/config.rs#L70",
+      "source": "crates/engine-core/src/input/config.rs#L72",
       "dependency": false,
       "members": [
         {
@@ -13729,7 +14369,7 @@
           "kind": "variant",
           "signature": "Primary",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L71",
+          "source": "crates/engine-core/src/input/config.rs#L73",
           "links": {}
         }
       ],
@@ -14030,7 +14670,7 @@
       "kind": "enum",
       "signature": "enum PortableControl",
       "docs": "",
-      "source": "crates/engine-core/src/input/config.rs#L75",
+      "source": "crates/engine-core/src/input/config.rs#L77",
       "dependency": false,
       "members": [
         {
@@ -14040,7 +14680,7 @@
           "kind": "variant",
           "signature": "Player { player: engine::PlayerId, button: engine::PlayerButton }",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L77",
+          "source": "crates/engine-core/src/input/config.rs#L79",
           "links": {}
         },
         {
@@ -14050,7 +14690,7 @@
           "kind": "field",
           "signature": "button: engine::PlayerButton",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L79",
+          "source": "crates/engine-core/src/input/config.rs#L81",
           "links": {}
         },
         {
@@ -14060,7 +14700,7 @@
           "kind": "field",
           "signature": "player: engine::PlayerId",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L78",
+          "source": "crates/engine-core/src/input/config.rs#L80",
           "links": {}
         },
         {
@@ -14070,7 +14710,7 @@
           "kind": "variant",
           "signature": "Pointer(engine::PointerButton)",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L81",
+          "source": "crates/engine-core/src/input/config.rs#L83",
           "links": {}
         },
         {
@@ -14080,7 +14720,7 @@
           "kind": "field",
           "signature": "0: engine::PointerButton",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L81",
+          "source": "crates/engine-core/src/input/config.rs#L83",
           "links": {}
         },
         {
@@ -14090,7 +14730,7 @@
           "kind": "variant",
           "signature": "System(engine::SystemButton)",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L76",
+          "source": "crates/engine-core/src/input/config.rs#L78",
           "links": {}
         },
         {
@@ -14100,7 +14740,7 @@
           "kind": "field",
           "signature": "0: engine::SystemButton",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L76",
+          "source": "crates/engine-core/src/input/config.rs#L78",
           "links": {}
         }
       ],
@@ -19363,7 +20003,7 @@
       "kind": "enum",
       "signature": "enum SystemButton",
       "docs": "",
-      "source": "crates/engine-core/src/input/config.rs#L42",
+      "source": "crates/engine-core/src/input/config.rs#L44",
       "dependency": false,
       "members": [
         {
@@ -19373,7 +20013,7 @@
           "kind": "variant",
           "signature": "Back",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L43",
+          "source": "crates/engine-core/src/input/config.rs#L45",
           "links": {}
         },
         {
@@ -19383,7 +20023,7 @@
           "kind": "variant",
           "signature": "Menu",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L44",
+          "source": "crates/engine-core/src/input/config.rs#L46",
           "links": {}
         }
       ],
@@ -21172,7 +21812,7 @@
       "kind": "struct",
       "signature": "struct ValidatedInputConfig",
       "docs": "Validated input configuration prepared at host startup.",
-      "source": "crates/engine-core/src/input/config.rs#L339",
+      "source": "crates/engine-core/src/input/config.rs#L235",
       "dependency": false,
       "members": [
         {
@@ -21182,7 +21822,7 @@
           "kind": "function",
           "signature": "const fn keyboard_bindings(self) -> &'static [engine::KeyboardBinding]",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L351",
+          "source": "crates/engine-core/src/input/config.rs#L247",
           "links": {}
         },
         {
@@ -21192,7 +21832,7 @@
           "kind": "function",
           "signature": "const fn player_count(self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/config.rs#L347",
+          "source": "crates/engine-core/src/input/config.rs#L243",
           "links": {}
         }
       ],

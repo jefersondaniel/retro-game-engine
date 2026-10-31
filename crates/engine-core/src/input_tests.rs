@@ -289,6 +289,27 @@ fn keyboard_bindings_are_declared_and_validated() {
 }
 
 #[test]
+fn keyboard_keys_round_trip_through_their_w3c_codes() {
+    for (index, key) in KeyboardKey::ALL.iter().enumerate() {
+        assert_eq!(key.index(), index);
+        assert_eq!(KeyboardKey::from_code(key.code()), Some(*key));
+    }
+    assert_eq!(
+        KeyboardKey::ShiftRight.index(),
+        44,
+        "existing indices stay put"
+    );
+    assert_eq!(KeyboardKey::from_code("F12"), Some(KeyboardKey::F12));
+    assert_eq!(
+        KeyboardKey::from_code("NumpadEnter"),
+        Some(KeyboardKey::NumpadEnter)
+    );
+    assert_eq!(KeyboardKey::Comma.code(), "Comma");
+    assert_eq!(KeyboardKey::from_code("Fn"), None);
+    assert!(KeyboardKey::COUNT > 100);
+}
+
+#[test]
 fn out_of_range_keyboard_and_action_bindings_fail_validation() {
     const KEYS: &[KeyboardBinding] = &[KeyboardBinding::player(
         KeyboardKey::KeyA,

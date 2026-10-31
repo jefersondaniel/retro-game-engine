@@ -195,25 +195,6 @@ these come next.
 
 ## Input
 
-### Native Analog Stick Direction
-
-- Status: Open (v1)
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-native/src/app/input/controller.rs`, `crates/engine-core/src/host/controller.rs`
-- Deferred because: Found by code review and not tested with a pad. gilrs reports stick Y as up-positive, the native host passes it through unchanged, and the shared mapper treats negative Y as up, so pushing the left stick up most likely reads as Down on desktop.
-- Revisit when: Before the first public release.
-- Notes: Negate `LeftStickY` in the native host and add a test. The D-pad and the web and libretro paths are unaffected.
-
-### Full Physical Keyboard Vocabulary
-
-- Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-core/src/input/config.rs`
-- Deferred because: `KeyboardKey` has 45 keys: letters, digits, arrows, Enter, Escape, Space, and Shift. It lacks punctuation, function keys, Ctrl/Alt/Meta, Tab, editing and navigation keys, Pause, ScrollLock, and the numpad.
-- Revisit when: A game's default layout or debug keys use any of these, for example when two players share one keyboard.
-- Notes:
-  - Extend to the W3C `KeyboardEvent.code` physical set, mapped on winit and the DOM.
-  - Replace the wasm `u64` key mask with a bitset.
-  - On web, document which keys the engine consumes. Browser shortcuts such as Ctrl+T and Ctrl+1..8 cannot be intercepted.
-
 ### Ordered Input Events Within a Frame
 
 - Status: Open
@@ -445,4 +426,6 @@ these come next.
 - **Streamed music: OGG and loop regions:** built-in loading streams OGG whose last page reports more than the resident budget, and the software mixer decodes it on the stream worker with lewton. `LoopRegion` takes seconds or sample frames with an open end, on resident and streamed sounds: sample-exact on the software mixer (passes end at the loop end and seek to the loop start), once per frame on browser media (ADR 0034, branch `feat/engine-gaps-v1`).
 - **Wasm audio unlock contract, group volume, and stop-all:** `Audio::is_unlocked`; looping voices requested before a browser unlock stay queued and start on it, one-shots are dropped; `Audio::set_group_volume` and `stop_all` (ADR 0034, branch `feat/engine-gaps-v1`).
 - **Game-fed PCM streams:** `Audio::create_pcm_stream`, `push_pcm`, and `pcm_stream_free_frames` on every host, with the `pcm-stream` example (ADR 0035, branch `feat/engine-gaps-v1`).
+- **Native analog stick direction:** the native host negates gilrs' up-positive stick Y to the shared down-positive convention (branch `feat/engine-gaps-v1`).
+- **Full physical keyboard vocabulary:** `KeyboardKey` covers the W3C `KeyboardEvent.code` physical set (107 keys) with `code` / `from_code`; the web host maps DOM codes through it and tracks keys in a 128-bit set (branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

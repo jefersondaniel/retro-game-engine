@@ -214,8 +214,17 @@ fn frame_from_gamepad(gamepad: &Gamepad<'_>) -> HostControllerFrame {
         frame.set_button(host_button, gamepad.is_pressed(button));
     }
     frame.set_normalized_axis(HostControllerAxis::LeftX, gamepad.value(Axis::LeftStickX));
-    frame.set_normalized_axis(HostControllerAxis::LeftY, gamepad.value(Axis::LeftStickY));
+    frame.set_normalized_axis(
+        HostControllerAxis::LeftY,
+        host_left_y(gamepad.value(Axis::LeftStickY)),
+    );
     frame
+}
+
+/// gilrs reports stick Y up-positive; the shared mapper, like the web and
+/// libretro hosts, treats negative Y as up.
+fn host_left_y(gilrs_y: f32) -> f32 {
+    -gilrs_y
 }
 
 const GILRS_BUTTONS: [(Button, HostControllerButton); 12] = [
@@ -260,6 +269,17 @@ mod tests {
             MAX_CONTROLLER_EVENTS_PER_FRAME,
             true
         ));
+    }
+
+    #[test]
+    fn pushing_the_left_stick_up_reads_as_up() {
+        let config = InputConfig::default().validate().unwrap();
+        let mut input = NativeControllerInput::new_for_test(&config);
+        // gilrs: +1 is fully up.
+        input.set_axis_for_test(PlayerId::P1, HostControllerAxis::LeftY, host_left_y(1.0));
+        assert!(sample_button(&mut input, PlayerId::P1, PlayerButton::Up).is_down());
+        input.set_axis_for_test(PlayerId::P1, HostControllerAxis::LeftY, host_left_y(-1.0));
+        assert!(sample_button(&mut input, PlayerId::P1, PlayerButton::Down).is_down());
     }
 
     #[test]

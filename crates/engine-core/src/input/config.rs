@@ -8,6 +8,8 @@ use std::collections::HashSet;
 
 use anyhow::{anyhow, bail};
 
+use super::KeyboardKey;
+
 /// Maximum configured player slots supported by portable input snapshots.
 pub const MAX_PLAYERS: usize = 16;
 /// Maximum unique named actions resolved by the optional action layer.
@@ -79,112 +81,6 @@ pub enum PortableControl {
         button: PlayerButton,
     },
     Pointer(PointerButton),
-}
-
-/// Portable physical keyboard positions supported by host keyboard mapping.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum KeyboardKey {
-    ArrowUp,
-    ArrowDown,
-    ArrowLeft,
-    ArrowRight,
-    KeyA,
-    KeyB,
-    KeyC,
-    KeyD,
-    KeyE,
-    KeyF,
-    KeyG,
-    KeyH,
-    KeyI,
-    KeyJ,
-    KeyK,
-    KeyL,
-    KeyM,
-    KeyN,
-    KeyO,
-    KeyP,
-    KeyQ,
-    KeyR,
-    KeyS,
-    KeyT,
-    KeyU,
-    KeyV,
-    KeyW,
-    KeyX,
-    KeyY,
-    KeyZ,
-    Digit0,
-    Digit1,
-    Digit2,
-    Digit3,
-    Digit4,
-    Digit5,
-    Digit6,
-    Digit7,
-    Digit8,
-    Digit9,
-    Enter,
-    Escape,
-    Space,
-    ShiftLeft,
-    ShiftRight,
-}
-
-impl KeyboardKey {
-    pub const COUNT: usize = 45;
-    pub const ALL: [Self; Self::COUNT] = [
-        Self::ArrowUp,
-        Self::ArrowDown,
-        Self::ArrowLeft,
-        Self::ArrowRight,
-        Self::KeyA,
-        Self::KeyB,
-        Self::KeyC,
-        Self::KeyD,
-        Self::KeyE,
-        Self::KeyF,
-        Self::KeyG,
-        Self::KeyH,
-        Self::KeyI,
-        Self::KeyJ,
-        Self::KeyK,
-        Self::KeyL,
-        Self::KeyM,
-        Self::KeyN,
-        Self::KeyO,
-        Self::KeyP,
-        Self::KeyQ,
-        Self::KeyR,
-        Self::KeyS,
-        Self::KeyT,
-        Self::KeyU,
-        Self::KeyV,
-        Self::KeyW,
-        Self::KeyX,
-        Self::KeyY,
-        Self::KeyZ,
-        Self::Digit0,
-        Self::Digit1,
-        Self::Digit2,
-        Self::Digit3,
-        Self::Digit4,
-        Self::Digit5,
-        Self::Digit6,
-        Self::Digit7,
-        Self::Digit8,
-        Self::Digit9,
-        Self::Enter,
-        Self::Escape,
-        Self::Space,
-        Self::ShiftLeft,
-        Self::ShiftRight,
-    ];
-
-    pub const fn index(self) -> usize {
-        self as usize
-    }
 }
 
 /// Static mapping from a physical keyboard key to a portable control.

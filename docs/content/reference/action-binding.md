@@ -31,7 +31,7 @@ Add the result to `InputConfig::with_actions` and configure the underlying keybo
 struct ActionBinding
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L213)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L109)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -58,7 +58,7 @@ action: &'static str
 
 Static game-facing action name, such as jump. Several bindings may share a name and combine their held state.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L214)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L110)
 
 <a id="api-engine-3a-3aActionBinding-3a-3afield-3a-3acontrol"></a>
 
@@ -70,7 +70,7 @@ control: engine::PortableControl
 
 Portable destination control. Player destinations include a logical slot that must exist in InputConfig.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L215)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L111)
 
 <a id="api-engine-3a-3aActionBinding-3a-3anew"></a>
 
@@ -88,7 +88,7 @@ impl engine::ActionBinding
 
 Bind a static action name to an explicitly constructed PortableControl. This does not assign a keyboard key by itself.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L219)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L115)
 
 <a id="api-engine-3a-3aActionBinding-3a-3aplayer"></a>
 
@@ -106,7 +106,7 @@ impl engine::ActionBinding
 
 Create a mapping to a particular logical player slot and button. Use engine arcade-style action names rather than assuming physical gamepad face labels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L227)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L123)
 
 <a id="api-engine-3a-3aActionBinding-3a-3apointer"></a>
 
@@ -124,7 +124,7 @@ impl engine::ActionBinding
 
 Bind a named action to the primary portable pointer button. Query pointer position separately when the action needs a hit-test location.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L231)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L127)
 
 <a id="api-engine-3a-3aActionBinding-3a-3asystem"></a>
 
@@ -142,7 +142,7 @@ impl engine::ActionBinding
 
 Create a mapping to Back or Menu without assigning a player slot. The game decides what the sampled system request does.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L223)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/config.rs#L119)
 
 ### Trait implementation inventory
 

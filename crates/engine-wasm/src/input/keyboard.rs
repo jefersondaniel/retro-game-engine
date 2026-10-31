@@ -9,12 +9,12 @@ use engine_core::{ButtonState, KeyboardKey, PortableControl, SystemButton, Valid
 use super::{player_button_index, PLAYER_BUTTONS};
 
 pub(super) struct KeyboardInput {
-    player_key_masks: Vec<[u64; PLAYER_BUTTON_COUNT]>,
-    system_back_key_mask: u64,
-    system_menu_key_mask: u64,
+    player_key_masks: Vec<[u128; PLAYER_BUTTON_COUNT]>,
+    system_back_key_mask: u128,
+    system_menu_key_mask: u128,
     configured_keys: [bool; KeyboardKey::COUNT],
-    keys_down_mask: u64,
-    previous_keys_down_mask: u64,
+    keys_down_mask: u128,
+    previous_keys_down_mask: u128,
 }
 
 impl KeyboardInput {
@@ -88,7 +88,7 @@ impl KeyboardInput {
         self.keys_down_mask = 0;
     }
 
-    fn control_down(&self, control: PortableControl, keys_down_mask: u64) -> bool {
+    fn control_down(&self, control: PortableControl, keys_down_mask: u128) -> bool {
         let key_mask = match control {
             PortableControl::System(SystemButton::Back) => self.system_back_key_mask,
             PortableControl::System(SystemButton::Menu) => self.system_menu_key_mask,
@@ -105,57 +105,12 @@ impl KeyboardInput {
 
 const PLAYER_BUTTON_COUNT: usize = PLAYER_BUTTONS.len();
 
-fn keyboard_key_bit(key: KeyboardKey) -> u64 {
+/// Key sets are 128-bit masks; engine-core asserts `KeyboardKey::COUNT <= 128`.
+fn keyboard_key_bit(key: KeyboardKey) -> u128 {
     1 << key.index()
 }
 
+/// DOM `KeyboardEvent.code` values are the engine's key names.
 pub(super) fn keyboard_key_from_code(code: &str) -> Option<KeyboardKey> {
-    Some(match code {
-        "ArrowUp" => KeyboardKey::ArrowUp,
-        "ArrowDown" => KeyboardKey::ArrowDown,
-        "ArrowLeft" => KeyboardKey::ArrowLeft,
-        "ArrowRight" => KeyboardKey::ArrowRight,
-        "KeyA" => KeyboardKey::KeyA,
-        "KeyB" => KeyboardKey::KeyB,
-        "KeyC" => KeyboardKey::KeyC,
-        "KeyD" => KeyboardKey::KeyD,
-        "KeyE" => KeyboardKey::KeyE,
-        "KeyF" => KeyboardKey::KeyF,
-        "KeyG" => KeyboardKey::KeyG,
-        "KeyH" => KeyboardKey::KeyH,
-        "KeyI" => KeyboardKey::KeyI,
-        "KeyJ" => KeyboardKey::KeyJ,
-        "KeyK" => KeyboardKey::KeyK,
-        "KeyL" => KeyboardKey::KeyL,
-        "KeyM" => KeyboardKey::KeyM,
-        "KeyN" => KeyboardKey::KeyN,
-        "KeyO" => KeyboardKey::KeyO,
-        "KeyP" => KeyboardKey::KeyP,
-        "KeyQ" => KeyboardKey::KeyQ,
-        "KeyR" => KeyboardKey::KeyR,
-        "KeyS" => KeyboardKey::KeyS,
-        "KeyT" => KeyboardKey::KeyT,
-        "KeyU" => KeyboardKey::KeyU,
-        "KeyV" => KeyboardKey::KeyV,
-        "KeyW" => KeyboardKey::KeyW,
-        "KeyX" => KeyboardKey::KeyX,
-        "KeyY" => KeyboardKey::KeyY,
-        "KeyZ" => KeyboardKey::KeyZ,
-        "Digit0" => KeyboardKey::Digit0,
-        "Digit1" => KeyboardKey::Digit1,
-        "Digit2" => KeyboardKey::Digit2,
-        "Digit3" => KeyboardKey::Digit3,
-        "Digit4" => KeyboardKey::Digit4,
-        "Digit5" => KeyboardKey::Digit5,
-        "Digit6" => KeyboardKey::Digit6,
-        "Digit7" => KeyboardKey::Digit7,
-        "Digit8" => KeyboardKey::Digit8,
-        "Digit9" => KeyboardKey::Digit9,
-        "Enter" => KeyboardKey::Enter,
-        "Escape" => KeyboardKey::Escape,
-        "Space" => KeyboardKey::Space,
-        "ShiftLeft" => KeyboardKey::ShiftLeft,
-        "ShiftRight" => KeyboardKey::ShiftRight,
-        _ => return None,
-    })
+    KeyboardKey::from_code(code)
 }
