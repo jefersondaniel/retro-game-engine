@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.2.0...v0.3.0) (2026-10-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* `SampledInputs::text` and `TextInputSnapshot` no longer exist, and `GameConfig` has a new `texture_budget` field.
+
+### Features
+
+* let games set texture budgets and report silent limits ([#19](https://github.com/jefersondaniel/retro-game-engine/issues/19)) ([9fe5d99](https://github.com/jefersondaniel/retro-game-engine/commit/9fe5d99ae89c686302913c6a66c46874d1e8254c))
+* **renderer:** warn about oversized mesh images and add explicit shrinking ([#18](https://github.com/jefersondaniel/retro-game-engine/issues/18)) ([9c97f26](https://github.com/jefersondaniel/retro-game-engine/commit/9c97f26a7fa93d13297b414e7ecf44b9461ef8bb))
+
+
+### Documentation
+
+* rewrite the docs for readers new to the engine ([#16](https://github.com/jefersondaniel/retro-game-engine/issues/16)) ([e34df64](https://github.com/jefersondaniel/retro-game-engine/commit/e34df64ce810a6cff0bd1cfa1737de504fedd774))
+
 ## [0.2.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.1.0...v0.2.0) (2026-10-31)
 
 
