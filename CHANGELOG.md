@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/jefersondaniel/retro-game-engine/compare/v0.1.0...v0.2.0) (2026-10-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* many game-facing APIs changed shape (blend modes, color transform order, input events and bindings, loop region accessors, FrameContext and GameConfig fields, asset path rules). The engine has no users yet, so there is no migration path; the guide and docs describe the new API.
+
+### Features
+
+* **android:** run apps from Android 5.1 (API 22), with OpenSL ES audio ([#14](https://github.com/jefersondaniel/retro-game-engine/issues/14)) ([40be4a4](https://github.com/jefersondaniel/retro-game-engine/commit/40be4a4169cdae990008621269174bf23bf4a481))
+* close renderer, audio, input, host, and asset gaps for content-heavy 2D games ([631be36](https://github.com/jefersondaniel/retro-game-engine/commit/631be3626fafcf1c9051e708a34db79002e80e8c))
+
+
+### Bug Fixes
+
+* **ci:** deploy the docs with Wrangler 4 and republish tags from main ([e33aa76](https://github.com/jefersondaniel/retro-game-engine/commit/e33aa768c9314778f315f32d97545c9842095b5e))
+
 ## 0.1.0 (2026-10-30)
 
 ### Features
