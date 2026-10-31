@@ -66,9 +66,8 @@ build step by step.
   so nothing reloads on resume.
 - **Input:** the first finger down is the pointer, and its primary button is
   held until that finger lifts. Gamepad buttons and the D-pad drive player 1
-  through the usual controller mapping. A TV remote's D-pad works the same
-  way, and its select button counts as South (A). The Back and Menu keys arrive
-  as `SystemButton::Back` and `SystemButton::Menu`.
+  through the usual controller mapping. The Back and Menu keys arrive as
+  `SystemButton::Back` and `SystemButton::Menu`.
 - **Storage:** `ctx.storage` saves into the app's private data directory.
 
 ## Policies your game owns
