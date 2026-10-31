@@ -186,8 +186,8 @@ mod tests {
     fn dot_dot_moves_up_inside_the_source() {
         assert_eq!(normalize_root_path("a/b/../c.png").unwrap(), "a/c.png");
         assert_eq!(
-            normalize_root_path("user://chars/kfm/../ryu/ryu.def").unwrap(),
-            "user://chars/ryu/ryu.def"
+            normalize_root_path("user://mods/castle/../forest/forest.json").unwrap(),
+            "user://mods/forest/forest.json"
         );
         assert!(normalize_root_path("../a.png").is_err());
         assert!(normalize_root_path("user://a/../../b").is_err());
@@ -197,17 +197,17 @@ mod tests {
     fn relative_dependencies_stay_in_the_parent_source() {
         let resolve = |parent, path: &str| resolve_asset_path(parent, AssetPath::relative(path));
         assert_eq!(
-            resolve("user://chars/kfm/kfm.def", "kfm.sff").unwrap(),
-            "user://chars/kfm/kfm.sff"
+            resolve("user://mods/castle/castle.json", "castle.pak").unwrap(),
+            "user://mods/castle/castle.pak"
         );
         assert_eq!(
-            resolve("user://chars/kfm/kfm.def", "../../data/common.snd").unwrap(),
-            "user://data/common.snd"
+            resolve("user://mods/castle/castle.json", "../../data/common.ogg").unwrap(),
+            "user://data/common.ogg"
         );
-        assert!(resolve("user://kfm.def", "../x").is_err());
-        assert_eq!(resolve("data/a.def", "b.png").unwrap(), "data/b.png");
+        assert!(resolve("user://castle.json", "../x").is_err());
+        assert_eq!(resolve("data/a.json", "b.png").unwrap(), "data/b.png");
         assert_eq!(
-            resolve_asset_path("user://a.def", AssetPath::root("pack://b.png")).unwrap(),
+            resolve_asset_path("user://a.json", AssetPath::root("pack://b.png")).unwrap(),
             "pack://b.png"
         );
     }
@@ -234,18 +234,18 @@ mod tests {
     fn directories_may_name_a_source_root() {
         assert_eq!(normalize_directory_path("").unwrap(), "");
         assert_eq!(normalize_directory_path("user://").unwrap(), "user://");
-        assert_eq!(normalize_directory_path("chars/").unwrap(), "chars");
+        assert_eq!(normalize_directory_path("mods/").unwrap(), "mods");
         assert_eq!(
-            normalize_directory_path("user://chars").unwrap(),
-            "user://chars"
+            normalize_directory_path("user://mods").unwrap(),
+            "user://mods"
         );
     }
 
     #[test]
     fn insensitive_keys_fold_case() {
         assert_eq!(
-            dedup_key("user://Chars/KFM.def", AssetPathCase::Insensitive),
-            "user://chars/kfm.def"
+            dedup_key("user://Mods/CASTLE.json", AssetPathCase::Insensitive),
+            "user://mods/castle.json"
         );
         assert_eq!(dedup_key("A.png", AssetPathCase::Exact), "A.png");
     }

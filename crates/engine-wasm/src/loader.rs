@@ -574,8 +574,8 @@ mod tests {
         );
         assert!(asset_url_under("/".into(), "../escape.png").is_err());
         assert_eq!(
-            asset_url_under("/games/kfm/".into(), "chars/a.def").unwrap(),
-            "/games/kfm/chars/a.def"
+            asset_url_under("/games/castle/".into(), "mods/a.json").unwrap(),
+            "/games/castle/mods/a.json"
         );
     }
 

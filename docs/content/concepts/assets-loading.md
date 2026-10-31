@@ -25,7 +25,7 @@ let font = ctx.assets.load_ttf(
     "examples/assets/kenney-fonts/Fonts/Kenney Pixel.ttf",
 );
 let bytes = ctx.assets.load_binary("game/data.bin");
-let stage: Handle<StageData> = ctx.assets.load("game/stage.def");
+let stage: Handle<StageData> = ctx.assets.load("game/stage.json");
 ```
 
 The built-in paths cover images, sounds, TTF fonts, raw binary data, and custom
@@ -129,18 +129,142 @@ duplicate layers, items, or playback.
 `BinaryAsset` is different: `take_binary` moves out its bytes once. All copied
 aliases refer to the same one-shot payload.
 
-## Asset Paths
+## Where Files Come From
 
-Paths are virtual, host-owned, and root-relative to game content. Use `/` as the
-separator. Absolute filesystem paths, URLs, backslashes, empty components, and
-parent traversal are rejected. A custom loader uses `LoadDeps` for root or
-parent-relative dependencies rather than opening platform files itself.
+Every asset path names a **source**, chosen by its prefix:
 
-The host maps that virtual root to its environment. A launcher can mount a
-directory, a web shell can choose a URL prefix, and another host can provide
-packaged or frontend-mediated bytes. Game code and loaders keep the same path
-vocabulary. If a content format has search rules, resolve candidates in helper
-code but keep every candidate inside the mounted root.
+| Path | Source | Who puts the files there |
+|---|---|---|
+| `sprites/hero.png` (no prefix) | The game's content | You, when you ship the game |
+| `user://levels/castle/level.pak` | Player content | The player |
+| `pack://title.png` | A source your game mounted | Your code, for example from a zip file |
+
+Every `load_*` call, probe, listing, and ranged read accepts all three, so
+the rest of the game does not care where a file came from.
+
+**Game content** is what you ship. Each host serves it from its natural
+place: the working directory on desktop, the `.app` bundle on iOS, the APK's
+`assets/` on Android, the page's own address in a browser, and the folder of
+the loaded content on libretro. To try other content without rebuilding,
+start a desktop build with `--content <dir>` (or `RGE_CONTENT_DIR`). A
+browser game served under a subpath sets
+`<meta name="rge-asset-base" content="/my-game/">`.
+
+**Player content** (`user://`) is where players add their own files, such as
+level packs, skins, music, or mods, in any format your game reads. Each host
+gives it a place players can reach:
+
+| Host | `user://` is |
+|---|---|
+| Desktop | `user-content/` in the working directory, or `--user-content <dir>` / `RGE_USER_CONTENT` |
+| iOS | The app's Documents folder, which Finder and the Files app can open |
+| Android | The app's external files folder, `Android/data/<package>/files` |
+| Libretro | `<frontend system dir>/<storage id>/` (set `GameConfig::storage_id`) |
+| Browser | The page's private storage, filled by an import (below) or by dropping files on the canvas |
+
+## Writing Paths
+
+- Use `/` as the separator on every host. Backslashes, absolute paths, URLs,
+  and empty components are rejected.
+- A dependency a loader requests relative to its parent file stays in the
+  parent's source: a level loaded from `user://levels/castle/level.pak` that
+  asks for `tiles.png` gets `user://levels/castle/tiles.png`.
+- `..` moves up a folder as long as it stays inside the source:
+  `user://levels/castle/../shared/sky.png` is
+  `user://levels/shared/sky.png`, but `user://../x` is an error.
+
+**Upper and lower case.** By default names must match exactly, as on Linux,
+Android, and the web. Content made on Windows often mixes case
+(`Tiles.PNG` in one place, `tiles.png` in another). For such content, opt in
+to case-insensitive lookup:
+
+```rust
+fn config() -> GameConfig {
+    GameConfig {
+        asset_path_case: AssetPathCase::Insensitive,
+        ..GameConfig::default()
+    }
+}
+
+// Now this finds `user://levels/Castle/Tiles.PNG`:
+let tiles = ctx.assets.load_image("user://levels/castle/tiles.png");
+```
+
+An exact match wins, two files that differ only in case are an error, and
+the same file asked for in different cases loads once.
+
+## Finding Player Content
+
+Your own content is known ahead of time; player content is not. Three calls
+look at files before (or instead of) loading them:
+
+| Call | Answers | Typical use |
+|---|---|---|
+| `ctx.assets.list("user://levels")` | Which files and folders are here? | Build a menu with one entry per level pack |
+| `ctx.assets.probe("user://levels/castle/level.pak")` | Does it exist? Is it a file or a folder? How big is it? | Skip a pack that is missing its main file |
+| `ctx.assets.load_binary_range(path, 0..64)` | What are these bytes of the file? | Read a header or table of contents without loading the whole file |
+
+They work like loads: each returns a handle that becomes ready on a later
+frame. Probes and listings are fresh questions every time, so `unload` each
+handle once you have read it.
+
+```rust
+// Frame 1: ask.
+self.listing = Some(ctx.assets.list("user://levels"));
+
+// Later frames: read the answer when it is ready.
+if let Some(handle) = self.listing {
+    if let Some(listing) = ctx.assets.get(handle)? {
+        self.packs = listing.directories().map(|dir| dir.name.clone()).collect();
+        ctx.assets.unload(handle)?;
+        self.listing = None;
+    }
+}
+```
+
+A missing file probes as "not found"; listing a missing folder fails. The
+web origin and Android's APK cannot list their own files: they answer from an
+`asset-index.txt` that `scripts/asset_index.sh <dir>` writes (Android
+packaging runs it for you).
+
+**In a browser**, players add files through your game. Push an import effect
+from a button; the file picker opens on the player's next click or key press,
+because browsers only allow it then. `user_content_revision()` changes when
+new files arrive, which is your cue to list again:
+
+```rust
+if add_levels_pressed {
+    ctx.host_effects.push(HostEffect::ImportUserContent(UserContentImport::Folder));
+}
+if ctx.assets.user_content_revision() != self.seen_revision {
+    self.seen_revision = ctx.assets.user_content_revision();
+    self.listing = Some(ctx.assets.list("user://levels"));
+}
+```
+
+A chosen folder keeps its name, so picking a folder called `levels` fills
+`user://levels/...`. On other hosts players copy files into the folder in
+the table above, and the import effect does nothing.
+
+## Your Own Archives: Mounting A Source
+
+The engine reads no archive or compression format. If your game keeps
+content in zip files, packs, or a format of its own, open the container in
+your code and **mount** it as a source. Then every ordinary load works
+inside it:
+
+```rust
+ctx.assets.mount("pack", my_zip_source)?;           // once
+let title = ctx.assets.load_image("pack://title.png");
+```
+
+A source is any type implementing `AssetSource`, with three methods:
+`read(path)` returns a file's bytes, `probe(path)` describes one entry, and
+`list(dir)` lists a folder. See the [AssetSource reference](/reference/asset-source/)
+for a complete one. Sources run on load threads, so keep each call quick:
+decompress or build the file index when you create the source, not on every
+read. `user`, `http`, `https`, `file`, `data`, and `blob` cannot be used as
+source names.
 
 ## Custom Loaders
 

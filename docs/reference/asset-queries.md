@@ -17,17 +17,18 @@ parameters identify setup supplied by the caller.
 <!-- BEGIN COMPILED: reference-asset-queries -->
 
 ```rust
-/// Finds the definition files in each folder of `chars/`, then reads only
-/// the 32-byte header of each sprite file.
-pub struct RosterScan {
+/// Builds a level menu from the packs players put in `user://levels/`:
+/// one folder per pack, each with a `level.pak` whose first 64 bytes hold
+/// its title and author. Reads only those bytes, not the whole pack.
+pub struct LevelMenuScan {
     listing: Option<Handle<AssetListing>>,
     headers: Vec<BinaryAsset>,
 }
 
-impl RosterScan {
+impl LevelMenuScan {
     pub fn start(ctx: &mut FrameContext<'_>) -> Self {
         Self {
-            listing: Some(ctx.assets.list("user://chars")),
+            listing: Some(ctx.assets.list("user://levels")),
             headers: Vec::new(),
         }
     }
@@ -36,15 +37,16 @@ impl RosterScan {
         let Some(listing) = self.listing else {
             return Ok(());
         };
-        let names: Vec<String> = match ctx.assets.get(listing)? {
+        let packs: Vec<String> = match ctx.assets.get(listing)? {
             Some(listing) => listing.directories().map(|dir| dir.name.clone()).collect(),
             None => return Ok(()), // still listing (or failed: see ctx.assets.error)
         };
-        for name in names {
-            let sprites = format!("user://chars/{name}/{name}.sff");
+        for pack in packs {
+            let level = format!("user://levels/{pack}/level.pak");
             self.headers
-                .push(ctx.assets.load_binary_range(&sprites, 0..32));
+                .push(ctx.assets.load_binary_range(&level, 0..64));
         }
+        // Listings are fresh queries: unload each one once it is read.
         ctx.assets.unload(listing)?;
         self.listing = None;
         Ok(())

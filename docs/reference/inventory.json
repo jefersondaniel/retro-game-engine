@@ -24935,7 +24935,7 @@
           "symbol": "engine::UserContentImport::Folder",
           "kind": "variant",
           "signature": "Folder",
-          "docs": "A folder, copied with its name and subfolders (`user://kfm/...`).",
+          "docs": "A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`).",
           "source": "crates/engine-core/src/effects.rs#L42",
           "links": {}
         }

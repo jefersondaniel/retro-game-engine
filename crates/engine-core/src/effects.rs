@@ -38,6 +38,6 @@ pub enum HostEffect {
 pub enum UserContentImport {
     /// One or more files, copied to the root of `user://`.
     Files,
-    /// A folder, copied with its name and subfolders (`user://kfm/...`).
+    /// A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`).
     Folder,
 }

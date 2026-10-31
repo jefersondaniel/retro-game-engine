@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn listings_sort_and_split_by_kind() {
         let listing = AssetListing::new(vec![
-            AssetEntry::file("b.def", 3),
+            AssetEntry::file("b.json", 3),
             AssetEntry::directory("a"),
         ]);
         assert_eq!(listing.entries()[0].name, "a");

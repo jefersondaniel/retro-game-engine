@@ -13,9 +13,9 @@ use crate::{
 };
 
 const INDEX: &str = "# generated\n\
-    12 chars/KFM/kfm.def\n\
-    300 chars/KFM/kfm.sff\n\
-    5 data/system.def\n\
+    12 mods/CASTLE/castle.json\n\
+    300 mods/CASTLE/castle.pak\n\
+    5 data/system.json\n\
     \n\
     7 readme.txt\n";
 
@@ -26,18 +26,18 @@ fn index_resolves_exact_and_folded_paths() -> Result<()> {
     let exact = AssetPathCase::Exact;
     let insensitive = AssetPathCase::Insensitive;
     assert_eq!(
-        index.resolve("chars/KFM/kfm.def", exact)?,
-        Some("chars/KFM/kfm.def")
+        index.resolve("mods/CASTLE/castle.json", exact)?,
+        Some("mods/CASTLE/castle.json")
     );
-    assert_eq!(index.resolve("chars/kfm/KFM.DEF", exact)?, None);
+    assert_eq!(index.resolve("mods/castle/CASTLE.JSON", exact)?, None);
     assert_eq!(
-        index.resolve("chars/kfm/KFM.DEF", insensitive)?,
-        Some("chars/KFM/kfm.def")
+        index.resolve("mods/castle/CASTLE.JSON", insensitive)?,
+        Some("mods/CASTLE/castle.json")
     );
 
-    let probe = index.probe("chars/kfm", insensitive)?.expect("directory");
-    assert_eq!(probe, AssetEntry::directory("KFM"));
-    assert_eq!(index.probe("chars/kfm", exact)?, None);
+    let probe = index.probe("mods/castle", insensitive)?.expect("directory");
+    assert_eq!(probe, AssetEntry::directory("CASTLE"));
+    assert_eq!(index.probe("mods/castle", exact)?, None);
     assert_eq!(
         index.probe("readme.txt", exact)?,
         Some(AssetEntry::file("readme.txt", 7))
@@ -45,8 +45,8 @@ fn index_resolves_exact_and_folded_paths() -> Result<()> {
 
     let root = index.list("", exact)?;
     let names: Vec<_> = root.iter().map(|entry| entry.name.as_str()).collect();
-    assert_eq!(names, ["chars", "data", "readme.txt"]);
-    assert_eq!(index.list("CHARS/kfm", insensitive)?.len(), 2);
+    assert_eq!(names, ["data", "mods", "readme.txt"]);
+    assert_eq!(index.list("MODS/castle", insensitive)?.len(), 2);
     assert!(index.list("missing", exact).is_err());
     Ok(())
 }
@@ -75,9 +75,9 @@ impl TempDir {
     fn new(name: &str) -> Self {
         let path = std::env::temp_dir().join(format!("rge-sources-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(path.join("Chars/KFM")).unwrap();
-        std::fs::write(path.join("Chars/KFM/KFM.def"), b"[Info]").unwrap();
-        std::fs::write(path.join("Chars/KFM/kfm.sff"), b"0123456789").unwrap();
+        std::fs::create_dir_all(path.join("Mods/CASTLE")).unwrap();
+        std::fs::write(path.join("Mods/CASTLE/CASTLE.json"), b"[Info]").unwrap();
+        std::fs::write(path.join("Mods/CASTLE/castle.pak"), b"0123456789").unwrap();
         Self(path)
     }
 }
@@ -93,23 +93,31 @@ fn directory_source_folds_case_when_asked() -> Result<()> {
     let dir = TempDir::new("case");
     let exact = DirectorySource::new(&dir.0, AssetPathCase::Exact);
     let insensitive = DirectorySource::new(&dir.0, AssetPathCase::Insensitive);
-    assert_eq!(insensitive.read("chars/kfm/kfm.DEF")?, b"[Info]");
-    assert!(insensitive.probe("chars/kfm/missing.def")?.is_none());
+    assert_eq!(insensitive.read("mods/castle/castle.JSON")?, b"[Info]");
+    assert!(insensitive.probe("mods/castle/missing.json")?.is_none());
     // Exact lookups only fold on case-insensitive filesystems.
-    if !dir.0.join("chars").exists() {
-        assert!(exact.read("chars/kfm/kfm.def").is_err());
-        assert!(exact.probe("chars")?.is_none());
+    if !dir.0.join("mods").exists() {
+        assert!(exact.read("mods/castle/castle.json").is_err());
+        assert!(exact.probe("mods")?.is_none());
     }
-    assert_eq!(insensitive.read_range("CHARS/kfm/KFM.SFF", 2..5)?, b"234");
-    assert_eq!(insensitive.read_range("Chars/KFM/kfm.sff", 8..99)?, b"89");
-    assert!(insensitive.read_range("Chars/KFM/kfm.sff", 11..12).is_err());
+    assert_eq!(
+        insensitive.read_range("MODS/castle/CASTLE.PAK", 2..5)?,
+        b"234"
+    );
+    assert_eq!(
+        insensitive.read_range("Mods/CASTLE/castle.pak", 8..99)?,
+        b"89"
+    );
+    assert!(insensitive
+        .read_range("Mods/CASTLE/castle.pak", 11..12)
+        .is_err());
 
-    let probe = insensitive.probe("chars/kfm")?.expect("directory");
+    let probe = insensitive.probe("mods/castle")?.expect("directory");
     assert_eq!(probe.kind, AssetEntryKind::Directory);
-    assert_eq!(probe.name, "KFM");
-    let listing = AssetListing::new(exact.list("Chars/KFM")?);
+    assert_eq!(probe.name, "CASTLE");
+    let listing = AssetListing::new(exact.list("Mods/CASTLE")?);
     let names: Vec<_> = listing.entries().iter().map(|e| e.name.as_str()).collect();
-    assert_eq!(names, ["KFM.def", "kfm.sff"]);
+    assert_eq!(names, ["CASTLE.json", "castle.pak"]);
     assert_eq!(listing.entries()[1].size, 10);
     Ok(())
 }
@@ -117,14 +125,14 @@ fn directory_source_folds_case_when_asked() -> Result<()> {
 #[test]
 fn directory_source_reports_ambiguous_names() -> Result<()> {
     let dir = TempDir::new("ambiguous");
-    std::fs::write(dir.0.join("Chars/KFM/kfm.DEF"), b"other")?;
-    if std::fs::read(dir.0.join("Chars/KFM/KFM.def"))? != b"[Info]" {
+    std::fs::write(dir.0.join("Mods/CASTLE/castle.JSON"), b"other")?;
+    if std::fs::read(dir.0.join("Mods/CASTLE/CASTLE.json"))? != b"[Info]" {
         return Ok(()); // a case-insensitive filesystem merged the names
     }
     let source = DirectorySource::new(&dir.0, AssetPathCase::Insensitive);
-    assert!(source.read("chars/kfm/kfm.def").is_err());
+    assert!(source.read("mods/castle/castle.json").is_err());
     assert_eq!(
-        source.read("chars/kfm/KFM.def")?,
+        source.read("mods/castle/CASTLE.json")?,
         b"[Info]",
         "exact match wins"
     );
@@ -177,13 +185,17 @@ fn assets_route_queries_ranges_and_mounts() -> Result<()> {
     assets.set_path_case(AssetPathCase::Insensitive);
     let channels = assets.load_channels().unwrap();
 
-    let probe = assets.probe("chars/kfm/kfm.def");
-    let missing = assets.probe("chars/kfm/../none.def");
-    let listing = assets.list("Chars/KFM/");
-    let range = assets.load_binary_range("Chars/KFM/kfm.sff", 0..4);
-    let same_range = assets.load_binary_range("chars/kfm/KFM.sff", 0..4);
+    let probe = assets.probe("mods/castle/castle.json");
+    let missing = assets.probe("mods/castle/../none.json");
+    let listing = assets.list("Mods/CASTLE/");
+    let range = assets.load_binary_range("Mods/CASTLE/castle.pak", 0..4);
+    let same_range = assets.load_binary_range("mods/castle/CASTLE.pak", 0..4);
     assert_eq!(range, same_range, "folded paths share a handle");
-    assert_ne!(assets.probe("chars/kfm/kfm.def"), probe, "probes are fresh");
+    assert_ne!(
+        assets.probe("mods/castle/castle.json"),
+        probe,
+        "probes are fresh"
+    );
 
     let pack = MemoryPack(HashMap::from([("intro.txt", b"hello".to_vec())]));
     assets.mount("pack", pack)?;
@@ -216,8 +228,8 @@ fn reads_past_the_end_shorten_and_late_starts_fail() -> Result<()> {
     let mut builder = RuntimeBuilder::new()?;
     let mut assets = builder.take_assets()?;
     let channels = assets.load_channels().unwrap();
-    let tail = assets.load_binary_range("Chars/KFM/kfm.sff", 7..100);
-    let late: crate::BinaryAsset = assets.load_binary_range("Chars/KFM/kfm.sff", 50..60);
+    let tail = assets.load_binary_range("Mods/CASTLE/castle.pak", 7..100);
+    let late: crate::BinaryAsset = assets.load_binary_range("Mods/CASTLE/castle.pak", 50..60);
     pump(&mut assets, &channels, &content);
     let mut bytes = Vec::new();
     assets.take_binary(tail)?.read_to_end(&mut bytes)?;

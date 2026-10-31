@@ -452,7 +452,7 @@ keep their names; a folder keeps its own name and its subfolders.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::UserContentImport::Files](#api-engine-3a-3aUserContentImport-3a-3aFiles) | <code>Files</code> | One or more files, copied to the root of `user://`. |
-| [engine::UserContentImport::Folder](#api-engine-3a-3aUserContentImport-3a-3aFolder) | <code>Folder</code> | A folder, copied with its name and subfolders (`user://kfm/...`). |
+| [engine::UserContentImport::Folder](#api-engine-3a-3aUserContentImport-3a-3aFolder) | <code>Folder</code> | A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`). |
 
 <a id="api-engine-3a-3aUserContentImport-3a-3aFiles"></a>
 
@@ -474,7 +474,7 @@ One or more files, copied to the root of `user://`.
 Folder
 ```
 
-A folder, copied with its name and subfolders (`user://kfm/...`).
+A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`).
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L42)
 
