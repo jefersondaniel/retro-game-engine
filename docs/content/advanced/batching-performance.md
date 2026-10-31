@@ -55,10 +55,10 @@ portable and bounded. Capability validation can reduce that limit for a host.
 Texture installation and backend upload are separate. A resource can be ready
 in the framework but upload lazily when first drawn or after reset.
 
-Indexed palette variants expand to RGBA CPU mirrors. Many source frames times
-many independent palettes can therefore dominate memory before draw-call count
-becomes a problem. Cache immutable variants, materialize them by screen/scene
-scope, and unload them with their owner. Retained meshes also keep geometry that
+Indexed images upload once as one byte per pixel, and a palette variant adds
+only a shared 1 KiB palette row, so many palettes over many frames cost little
+memory. Draws of one indexed image with different palettes share a batch; draws
+of different indexed images still switch textures. Retained meshes also keep geometry that
 must be extracted and uploaded; prefer a few reusable meshes over rebuilding
 deformed geometry every frame when a transform or UV mutation is sufficient.
 

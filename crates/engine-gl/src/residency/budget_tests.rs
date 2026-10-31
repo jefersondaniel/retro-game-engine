@@ -24,16 +24,15 @@ fn image(id: u64, side: u32) -> Batch {
     }))
 }
 
+/// A 16x16 texture whose pixels change with `revision` (a glyph atlas page).
 fn palette(id: u64, revision: u64) -> Batch {
-    batch(BatchTexture::PaletteVariant {
-        snapshot: ImageSnapshot {
-            id,
-            width: 16,
-            height: 16,
-            pixels: Arc::from(vec![revision as u8; 16 * 16 * 4].into_boxed_slice()),
-        },
-        revision,
-    })
+    batch(BatchTexture::GlyphAtlas(engine_core::GlyphAtlasTexture {
+        id,
+        version: revision,
+        width: 16,
+        height: 16,
+        pixels: Arc::from(vec![revision as u8; 16 * 16 * 4].into_boxed_slice()),
+    }))
 }
 
 fn batch(texture: BatchTexture) -> Batch {
@@ -195,7 +194,7 @@ fn deferred_revision_change_keeps_resident_and_uploads_next_frame() {
         &[palette(2, 1)],
         &budget(u64::MAX),
     );
-    let key = ResidentTextureKey::new(TextureIdentity::PaletteVariant { id: 2 });
+    let key = ResidentTextureKey::new(TextureIdentity::GlyphAtlas { id: 2 });
 
     // A new image earlier in draw order takes the budget; the palette's new
     // revision waits and its draw is skipped rather than shown stale.
@@ -223,7 +222,7 @@ fn deferred_resident_is_not_pruned_while_it_keeps_being_drawn() {
         &[palette(2, 1)],
         &budget(u64::MAX),
     );
-    let key = ResidentTextureKey::new(TextureIdentity::PaletteVariant { id: 2 });
+    let key = ResidentTextureKey::new(TextureIdentity::GlyphAtlas { id: 2 });
 
     // A larger texture earlier in draw order takes the whole budget every frame.
     for frame in 2..8 {

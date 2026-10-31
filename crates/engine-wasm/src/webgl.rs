@@ -515,6 +515,18 @@ fn submit_commands(
                         return outcome;
                     }
                 }
+                if let Some(palette) = batch.texture.palette_identity() {
+                    let key = engine_gl::ResidentTextureKey::new(palette);
+                    match textures.bind_palette_for_draw(gl, key) {
+                        Ok(true) => outcome.texture_binds += 1,
+                        Ok(false) => {}
+                        Err(error) => {
+                            outcome.applied_texture_actions = next_texture_action;
+                            outcome.error = Some(error);
+                            return outcome;
+                        }
+                    }
+                }
                 if let Err(error) = program.apply_vertex_layout(gl, draw.vertex_base()) {
                     outcome.applied_texture_actions = next_texture_action;
                     outcome.error = Some(error);

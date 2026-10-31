@@ -1,0 +1,207 @@
+//! Renderer-owned palette pages for GPU palette lookup (ADR 0030).
+//!
+//! Each page is a 256 x 256 RGBA8 texture whose rows are palettes with their
+//! `MaskPolicy` applied. Rows are deduplicated by `(Palette, MaskPolicy)` and
+//! reference-counted by palette variants, so every sprite drawn with one
+//! palette shares one row, and draws with different palettes on the same page
+//! still batch (each vertex carries its row). A row's texels change only while
+//! no variant uses it: `update_palette_variant` moves the variant to another
+//! row instead of rewriting a shared one. Writing a row bumps the page
+//! revision, and hosts re-upload the page once in the next frame.
+//!
+//! Pages stay allocated once created (256 KiB each); freed rows are reused.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use crate::Result;
+
+use super::indexed::{palette_row_texels, MaskPolicy, Palette, PaletteRow};
+use super::primitives::{PalettePageTexture, PALETTE_PAGE_SIZE};
+use super::texture_id::allocate_texture_id;
+
+const ROW_BYTES: usize = PALETTE_PAGE_SIZE as usize * 4;
+
+type RowKey = (Palette, MaskPolicy);
+
+#[derive(Debug, Default)]
+pub(crate) struct PaletteRows {
+    pages: Vec<PalettePage>,
+    rows: HashMap<RowKey, PaletteRow>,
+}
+
+#[derive(Debug)]
+struct PalettePage {
+    texture_id: u64,
+    revision: u64,
+    pixels: Arc<[u8]>,
+    /// Palette variants using each row; 0 means the row is free.
+    users: Vec<u32>,
+    keys: Vec<Option<RowKey>>,
+}
+
+impl PaletteRows {
+    /// The row holding `palette` under `policy`, writing a free row if no
+    /// variant uses that palette yet.
+    pub(crate) fn acquire(&mut self, palette: &Palette, policy: MaskPolicy) -> Result<PaletteRow> {
+        let key = (palette.clone(), policy);
+        if let Some(row) = self.rows.get(&key).copied() {
+            self.pages[row.page as usize].users[row.row as usize] += 1;
+            return Ok(row);
+        }
+        let row = match self.free_row() {
+            Some(row) => row,
+            None => {
+                self.pages.push(PalettePage::new()?);
+                PaletteRow {
+                    page: (self.pages.len() - 1) as u32,
+                    row: 0,
+                }
+            }
+        };
+        let page = &mut self.pages[row.page as usize];
+        page.write_row(row.row, &palette_row_texels(palette, policy));
+        page.users[row.row as usize] = 1;
+        page.keys[row.row as usize] = Some(key.clone());
+        self.rows.insert(key, row);
+        Ok(row)
+    }
+
+    /// Drop one use of `row`; an unused row becomes free for another palette.
+    pub(crate) fn release(&mut self, row: PaletteRow) {
+        let Some(page) = self.pages.get_mut(row.page as usize) else {
+            return;
+        };
+        let users = &mut page.users[row.row as usize];
+        *users = users.saturating_sub(1);
+        if *users == 0 {
+            if let Some(key) = page.keys[row.row as usize].take() {
+                self.rows.remove(&key);
+            }
+        }
+    }
+
+    /// The page texture a draw with `row` samples.
+    pub(crate) fn page_texture(&self, row: PaletteRow) -> Option<PalettePageTexture> {
+        self.pages
+            .get(row.page as usize)
+            .map(|page| PalettePageTexture {
+                id: page.texture_id,
+                revision: page.revision,
+                pixels: page.pixels.clone(),
+            })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn page_count(&self) -> usize {
+        self.pages.len()
+    }
+
+    fn free_row(&self) -> Option<PaletteRow> {
+        self.pages.iter().enumerate().find_map(|(page, state)| {
+            state
+                .users
+                .iter()
+                .position(|&users| users == 0)
+                .map(|row| PaletteRow {
+                    page: page as u32,
+                    row: row as u32,
+                })
+        })
+    }
+}
+
+impl PalettePage {
+    fn new() -> Result<Self> {
+        let rows = PALETTE_PAGE_SIZE as usize;
+        Ok(Self {
+            texture_id: allocate_texture_id()?,
+            revision: 0,
+            pixels: Arc::from(vec![0u8; ROW_BYTES * rows].into_boxed_slice()),
+            users: vec![0; rows],
+            keys: vec![None; rows],
+        })
+    }
+
+    fn write_row(&mut self, row: u32, texels: &[u8; ROW_BYTES]) {
+        let range = row as usize * ROW_BYTES..(row as usize + 1) * ROW_BYTES;
+        // A host may still hold last frame's snapshot; copy only then.
+        match Arc::get_mut(&mut self.pixels) {
+            Some(pixels) => pixels[range].copy_from_slice(texels),
+            None => {
+                let mut pixels = self.pixels.to_vec();
+                pixels[range].copy_from_slice(texels);
+                self.pixels = Arc::from(pixels.into_boxed_slice());
+            }
+        }
+        self.revision += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Color;
+
+    fn palette(r: f32) -> Palette {
+        Palette::from_colors(vec![Color::BLACK, Color::rgb(r, 0.0, 0.0)]).unwrap()
+    }
+
+    #[test]
+    fn equal_palettes_share_a_row_and_masks_do_not() {
+        let mut rows = PaletteRows::default();
+        let a = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let b = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let c = rows
+            .acquire(&palette(1.0), MaskPolicy::Index0Transparent)
+            .unwrap();
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        let texels = rows.page_texture(c).unwrap().pixels;
+        let row = c.row as usize * ROW_BYTES;
+        assert_eq!(&texels[row..row + 8], &[0, 0, 0, 0, 255, 0, 0, 255]);
+        let row = a.row as usize * ROW_BYTES;
+        assert_eq!(&texels[row..row + 4], &[0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn rows_are_reused_only_after_their_last_user_releases_them() {
+        let mut rows = PaletteRows::default();
+        let first = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        rows.release(first);
+        let other = rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        assert_ne!(other, first, "the first row still has a user");
+        rows.release(first);
+        let revision = rows.page_texture(first).unwrap().revision;
+        let reused = rows.acquire(&palette(0.25), MaskPolicy::Opaque).unwrap();
+        assert_eq!(reused, first);
+        assert_eq!(rows.page_texture(first).unwrap().revision, revision + 1);
+    }
+
+    #[test]
+    fn a_full_page_opens_another() {
+        let mut rows = PaletteRows::default();
+        for index in 0..=PALETTE_PAGE_SIZE {
+            rows.acquire(&palette(index as f32 / 512.0), MaskPolicy::Opaque)
+                .unwrap();
+        }
+        assert_eq!(rows.page_count(), 2);
+    }
+
+    #[test]
+    fn a_held_snapshot_is_not_mutated() {
+        let mut rows = PaletteRows::default();
+        let row = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let held = rows.page_texture(row).unwrap();
+        let other = rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        let other_bytes = other.row as usize * ROW_BYTES;
+        assert!(held.pixels[other_bytes..other_bytes + 4]
+            .iter()
+            .all(|&b| b == 0));
+        assert_ne!(
+            rows.page_texture(row).unwrap().pixels[other_bytes..other_bytes + 4],
+            [0, 0, 0, 0]
+        );
+    }
+}

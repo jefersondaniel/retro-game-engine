@@ -16,7 +16,7 @@ fn shader_contract_names_match_baseline_layout() {
     assert_eq!(layout_names, STANDARD_SHADER_CONTRACT.attributes);
     assert_eq!(
         STANDARD_SHADER_CONTRACT.uniforms,
-        ["u_texture", "u_resolution", "u_source_scale"]
+        ["u_texture", "u_resolution", "u_source_scale", "u_palette"]
     );
     assert_eq!(
         STANDARD_SHADER_CONTRACT.attribute_location("a_color_fx"),
@@ -43,6 +43,7 @@ fn every_source_declares_every_contract_name() {
             assert!(source.vertex.contains("u_resolution"));
             assert!(source.fragment.contains("u_texture"));
             assert!(source.fragment.contains("u_source_scale"));
+            assert_eq!(source.fragment.contains("#define PALETTE"), variant.palette);
         }
     }
 }

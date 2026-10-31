@@ -31,8 +31,8 @@ Defines the user-facing `Game` trait (`config`, `loaders`, `new`, `frame`,
 seam, and the three reference host runners (`engine::native`,
 `engine::wasm`, `engine::libretro`). Encodes
 already-decided choices — `anyhow`/`thiserror` errors, owner-scoped store-backed
-asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, CPU-only
-indexed→RGBA conversion, single-threaded game thread, no fixed-tick
+asset handles vs. owner-tagged ID-based runtime items, retained-mode renderer, GPU
+palette lookup for indexed images, single-threaded game thread, no fixed-tick
 loop, no save-state support.
 
 **Use it when**: deciding any public-API shape, changing the framework

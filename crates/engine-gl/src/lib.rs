@@ -71,7 +71,7 @@ pub use submission::{
     SubmissionScratchCapacities, SubmissionStats, VertexBase,
 };
 pub use texture::{
-    BatchTexture, BatchTextureKey, TextureIdentity, TextureRevision, TextureSize,
+    BatchTexture, BatchTextureKey, TextureFormat, TextureIdentity, TextureRevision, TextureSize,
     TextureUploadSource,
 };
 #[allow(deprecated)]

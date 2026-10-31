@@ -42,7 +42,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Asset resources are store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`). Built-in handles are slim `Copy` keys into a per-runtime resource owner shared by `Assets`, `Renderer`, and `Audio`; owner subsystems provide explicit unload/destroy calls for built-in resources.
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets. Built-in handles and renderer/audio runtime IDs carry private owner identity, so equal local IDs from independent runtimes never alias.
 - **Host runners compose framework facades through one `engine_core::host::RuntimeBuilder`.** The builder allocates one process-unique owner and lets the host take `Assets`, `Renderer`, and `Audio` exactly once. Ordinary game code receives these facades through `FrameContext` and never constructs them.
-- CPU-only indexed → RGBA conversion (no shader)
+- Indexed images draw with a GPU palette lookup: 8-bit index textures plus renderer-owned palette rows, with no RGBA copy on any host ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md))
 - **Single-threaded game thread** (`Renderer` and `Audio` are not `Send`/`Sync`; `Game::frame` sees only synchronous calls). The implemented native loader uses worker-capable loading and wasm uses an async browser task. Libretro uses a synchronous pump. Heavy parsing stays outside `Game::frame`, subject to the wasm main-task caveat documented below. Game-owned background logic runs in message-passing workers (`ctx.workers`, see *Background Workers*).
 - **`frame(ctx)` never blocks on I/O or parsing.** All loading is asynchronous from the game thread's perspective. The framework only enqueues `LoadRequest`s; the host runner runs the matching loader on its worker/load pump; `Assets::prepare` binds completed payloads to their handles and routes image/font/sound payloads to subsystem install queues before handles become `Ready`
 - No hard dependency on macroquad/miniquad
@@ -1032,7 +1032,7 @@ In order:
 
 1. **Retained mode** — so existing games port with minimal changes.
 2. **Explicit asset handles** — `Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, and `BinaryAsset` give full control, no hidden magic, easy debugging.
-3. **CPU indexed → RGBA** — reliable performance on old tiled GPUs (no shader texture lookups).
+3. **GPU palette lookup** — one 8-bit texture per indexed image, palettes as shared rows, no RGBA copies; measured on old tiled GPUs, including Mali-450 (Utgard).
 4. **Singleton output `Viewport`** — owned by `Renderer` and mutable only through the logical-viewport API. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
 5. **Deterministic ordering** — `(layer.priority, item.z, insertion_order)` triples define draw order. No implicit reordering.
 6. **Single-threaded + libretro friendly** — no thread surprises; background work runs in message-passing workers that share no state with the game.
@@ -1098,7 +1098,7 @@ let team_blue: PaletteVariant = ctx.renderer.palette_variant(
 )?;
 ```
 
-`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle and shares the converted RGBA texture on the GPU. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette.
+`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette. Creating a variant copies no pixels: the source's indices upload once as an 8-bit texture, and every variant with the same palette and mask policy shares one row of a renderer-owned palette page.
 
 To re-tint a shared variant later, mutate that handle in place:
 
@@ -1108,7 +1108,7 @@ ctx.renderer.update_palette_variant(team_red, Palette::from_colors(new_red_color
 
 Copied palette-variant handles alias the same store entry. Updating one alias updates all aliases that refer to that entry, then removes the entry from future cache sharing. If you want independent team colors, call `palette_variant` for each palette and swap sprite sources instead of mutating an existing shared handle.
 
-**Why this shape?** The CPU index→RGBA conversion is non-trivial; it's chosen specifically to avoid shader texture lookups on tiled mobile GPUs. Caching the result per `(source, palette, mask_policy)` tuple lets many sprites share one converted texture, and lets you re-tint one team without touching the other.
+**Why this shape?** The shader looks each index up in the variant's palette row, so a palette costs one 1 KiB row instead of an RGBA copy of every sprite, re-tinting writes at most one row, and draws of one image with different palettes still batch together. Measured on Mali-450 (Utgard), Mali-T720, and Adreno 308, the lookup is exact; it adds a texture fetch per pixel, but removes the conversion stalls and the RGBA memory per variant ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md)). Caching per `(source, palette, mask_policy)` still lets you re-tint one team without touching the other.
 
 ### 3.2 Updating Items — Typed Mutations
 
@@ -1237,7 +1237,7 @@ For sprite-sheet metadata that already yields several rectangles, `Renderer::atl
 
 `create_sprite` takes a `SpriteSource` plus a `SpriteInit` for per-item state. `SpriteMutation` can update the source and the same per-item state, so creation and update use one vocabulary.
 
-**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is converted to a `PaletteVariant`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
+**Decision:** `Sprite` and `IndexedSprite` are intentionally unified. Indexed data becomes drawable only after it is paired with a palette as a `PaletteVariant`; from that point onward it has the same item behavior as any other sprite source. Keeping one sprite item avoids duplicate transform, blend, clip, z-order, and lifecycle APIs while still letting the renderer branch internally by source kind for batching or texture binding.
 
 ```rust
 pub enum SpriteSource {

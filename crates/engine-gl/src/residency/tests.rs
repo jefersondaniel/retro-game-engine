@@ -70,19 +70,9 @@ fn reused_residency_treats_equal_local_ids_from_new_owner_as_first_use() {
     );
 }
 
+/// A texture whose pixels change with `revision` (a glyph atlas page).
 fn palette_batch(id: u64, revision: u64, filter: TextureFilter) -> Batch {
-    batch(
-        BatchTexture::PaletteVariant {
-            snapshot: ImageSnapshot {
-                id,
-                width: 2,
-                height: 2,
-                pixels: Arc::from(vec![revision as u8; 16].into_boxed_slice()),
-            },
-            revision,
-        },
-        filter,
-    )
+    glyph_batch(id, revision, filter)
 }
 
 fn glyph_batch(id: u64, version: u64, filter: TextureFilter) -> Batch {

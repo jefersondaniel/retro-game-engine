@@ -35,7 +35,7 @@ these come next.
 
 ### Palette Variant Memory Footprint (Spike)
 
-- Status: Open (high priority)
+- Status: In progress (branch `perf/indexed-sprites`). Decided in [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md). Done: shader variants and the GPU palette path (index textures, shared palette rows, no RGBA anywhere). Remaining: tiles for images larger than the maximum texture size, engine-managed index atlases, and byte-budget residency.
 - Source: [ADR 0012](adr/0012-indexed-images-cpu-palettes.md), [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), `crates/engine-core/src/renderer/resources.rs`
 - Deferred because: Every `PaletteVariant` is a full RGBA8 conversion, held as a GPU texture and also as a CPU mirror kept for reset rebuilds, so each palette costs 8 bytes per source pixel; nobody has measured whether that holds up for large indexed sprite sets.
 - Revisit when: Now, as an investigation spike, before games ship large indexed sprite sets with several palettes each.
@@ -63,18 +63,8 @@ these come next.
     - One shared palette texture rewritten between draws is the slow design on every GPU (9.7 / 6.3 / 13.3 ms against 3.0 / 5.0 / 9.3 ms with a texture per palette); on Utgard it costs 3.3 times as much. Palettes need their own textures or atlas rows and must never be rewritten while a frame uses them.
     - Batching with atlases is the fastest layout on all three (RGBA hybrid 2.2 / 3.2 / 5.8 ms); 300 separate small sprites cost 13 / 17 / 29 ms against 11 to 12 / 8 to 14 / 12 to 20 ms in atlas pages.
     - The lookup-table conversion is 10 to 13 times faster than today's on all three (152 to 220 Mpx/s).
-  - Recommendation, for all three GPUs without a capability switch: shader variants so draws without a color effect skip the ColorTransform math and draws without repeat sample the varying directly (see Sprite Shader Samples the Wrong Texels); the lookup-table conversion; a byte-budget LRU; no CPU RGBA mirror (rebuild from indices); engine-managed atlases for small resident sprites; big sprites in their own textures, tiled at 2048.
+  - Recommendation, for all three GPUs without a capability switch: shader variants so draws without a color effect skip the ColorTransform math and draws without repeat sample the varying directly (the wrong-texel bug, now closed); the lookup-table conversion; a byte-budget LRU; no CPU RGBA mirror (rebuild from indices); engine-managed atlases for small resident sprites; big sprites in their own textures, tiled at 2048.
   - Recommendation for the indexed path: an ADR superseding 0012 (and the CPU-only principle) that adds index textures with palette textures and a palette atlas as an indexed storage mode, for 4 times less texture memory and upload and no conversion, at 0.4 to 2.2 ms per frame. A startup feature check picks shader variants (fragment `HIGH_FLOAT`, maximum texture size, vertex array objects), not the palette mode: every GPU measured, Utgard included, ran the palette path correctly.
-
-### Sprite Shader Samples the Wrong Texels
-
-- Status: Open (high priority, bug)
-- Source: `crates/engine-gl/src/shader.rs` (GLSL ES 1.00 fragment shader), `tools/indexed-sprite-bench` (`BENCH_SHADER=engine`)
-- Deferred because: Found by the palette spike; fixing it means shader variants, which the spike's ADR shapes.
-- Revisit when: Next renderer change; before the indexed path work.
-- Notes:
-  - The fragment shader computes its coordinate (`u_repeat ? fract(v_tex_coord) : v_tex_coord`) at `mediump`, which is fp16 on Mali (Utgard and Midgard) and Adreno. Drawn 1:1, its output differs from sampling the varying directly on all three test GPUs, because fp16 cannot address every texel of 2048- and 3200-wide textures. Sampling the varying directly matched pixel for pixel.
-  - Sample the varying directly unless the draw repeats (a repeat variant, or `highp` coordinates where `GL_FRAGMENT_PRECISION_HIGH` is defined), and skip the ColorTransform math for draws without a color effect: on the three devices measured, the fetch-only shader (the lower bound) is 4 to 6 ms per frame faster than today's.
 
 ### Weighted Blending Over Transparent Texels
 
@@ -573,4 +563,5 @@ these come next.
 - **Background workers:** `ctx.workers` actors and `JobPool`s on OS threads (native, libretro) and Web Workers (wasm), with an inline fallback and test executor; built-in images decode off the browser main thread (ADR 0022, branch `chore/refactor`).
 - **Persistent game storage:** `ctx.storage` key-value store with pluggable `StorageBackend`s and host defaults (files on desktop and libretro, IndexedDB on web) (ADR 0021, branch `chore/refactor`). Unblocks User-Rebindable Input.
 - **Wasm decode bursts:** decodes run from a time-budgeted main-thread queue so bursts spread over frames, with slow-decode warnings (branch `chore/refactor`). Off-main-thread decoding remains open.
+- **Sprite shader sampled the wrong texels:** the fragment shader computed its coordinate at `mediump` (fp16 on Mali and Adreno), which cannot address every texel of 2048- and 3200-wide textures. Shader variants now sample the varying directly unless the draw repeats, and skip the ColorTransform math without a color effect (branch `perf/indexed-sprites`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

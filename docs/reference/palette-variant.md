@@ -2,7 +2,7 @@
 title = "PaletteVariant"
 +++
 
-`PaletteVariant` is the drawable result of combining an IndexedImage, Palette and MaskPolicy. Identical requests are cached and can return aliases of the same variant, which saves conversion and shared resource storage.
+`PaletteVariant` is the drawable result of combining an IndexedImage, Palette and MaskPolicy. Identical requests are cached and can return aliases of the same variant, and variants with the same palette and mask share one palette row.
 
 Updating a variant changes what every alias renders. Create a separate palette variant and swap item sources for independent colors. Lower graphics caps can mark a retained variant failed; later cap growth does not silently revive it—destroy and recreate explicitly.
 

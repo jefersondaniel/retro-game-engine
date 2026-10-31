@@ -13,7 +13,8 @@ use crate::{
     StaleHandle, TtfFontData,
 };
 
-use super::indexed::{convert_palette_variant, PaletteVariantKey, PaletteVariantState};
+use super::indexed::{check_palette_indices, PaletteVariantKey, PaletteVariantState};
+use super::primitives::{IndexTextureSnapshot, PalettePageTexture};
 use super::texture_id::allocate_texture_id;
 use super::{
     Atlas, AtlasRegion, AtlasRegionRect, IndexedImage, IndexedImageData, MaskPolicy, Palette,
@@ -31,9 +32,10 @@ impl Renderer {
 
     pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
         self.validate_texture_dimensions(data.width(), data.height(), "indexed image")?;
+        let texture_id = allocate_texture_id()?;
         Ok(self
             .owner
-            .with_store_mut(|stores| stores.insert_indexed_image(data)))
+            .with_store_mut(|stores| stores.insert_indexed_image(texture_id, data)))
     }
 
     pub fn palette_variant(
@@ -65,21 +67,20 @@ impl Renderer {
             })?;
             return Ok(variant);
         }
-        let payload = self.owner.with_store(|stores| {
+        self.owner.with_store(|stores| {
             let indexed = stores
                 .indexed_image(source)
                 .ok_or_else(|| anyhow::anyhow!("indexed image handle is stale"))?;
-            convert_palette_variant(indexed, key.palette(), key.policy(), 1)
+            check_palette_indices(indexed, key.palette(), key.policy())
         })?;
-        let texture_id = allocate_texture_id()?;
+        let row = self.palette_rows.acquire(key.palette(), key.policy())?;
         let variant = self.owner.with_store_mut(|stores| {
             let state = PaletteVariantState {
-                texture_id,
                 source,
                 palette: key.palette().clone(),
                 policy: key.policy(),
                 cache_key: Some(key.clone()),
-                payload: Some(payload),
+                row,
                 failure: None,
             };
             let variant = stores.insert_palette_variant(state);
@@ -89,33 +90,33 @@ impl Renderer {
         Ok(variant)
     }
 
+    /// Give `variant` (and every copy of its handle) a new palette. The
+    /// variant moves to the new palette's row; other variants that shared
+    /// its old palette keep it.
     pub fn update_palette_variant(
         &mut self,
         variant: PaletteVariant,
         palette: Palette,
     ) -> Result<()> {
         self.ensure_variant_owner(variant)?;
-        let (source, policy, revision) = self.owner.with_store(|stores| {
+        let (source, policy, old_row) = self.owner.with_store(|stores| {
             let state = stores
                 .palette_variant(variant)
                 .ok_or_else(|| stale(HandleKind::PaletteVariant, variant.debug_id()))?;
             if let Some(error) = &state.failure {
                 anyhow::bail!("{error}");
             }
-            let revision = state
-                .payload
-                .as_ref()
-                .map(|payload| payload.revision + 1)
-                .unwrap_or(1);
-            Ok::<_, anyhow::Error>((state.source, state.policy, revision))
+            Ok::<_, anyhow::Error>((state.source, state.policy, state.row))
         })?;
-        let payload = self.owner.with_store(|stores| {
+        self.owner.with_store(|stores| {
             let indexed = stores
                 .indexed_image(source)
                 .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
             self.validate_texture_dimensions(indexed.width, indexed.height, "palette variant")?;
-            convert_palette_variant(indexed, &palette, policy, revision)
+            check_palette_indices(indexed, &palette, policy)
         })?;
+        let row = self.palette_rows.acquire(&palette, policy)?;
+        self.palette_rows.release(old_row);
         self.owner.with_store_mut(|stores| {
             let old_key = stores
                 .palette_variant(variant)
@@ -126,7 +127,7 @@ impl Renderer {
             if let Some(state) = stores.palette_variant_mut(variant) {
                 state.palette = palette;
                 state.cache_key = None;
-                state.payload = Some(payload);
+                state.row = row;
             }
         });
         Ok(())
@@ -277,11 +278,11 @@ impl Renderer {
         if variant.owner() != self.owner.id() {
             return Ok(());
         }
-        if self
+        if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_palette_variant(variant))
-            .is_some()
         {
+            self.palette_rows.release(state.row);
             let before = self.sprites.len();
             self.sprites.retain(|_, sprite| match sprite.source {
                 super::SpriteSource::PaletteVariant(source) => source != variant,
@@ -332,28 +333,30 @@ impl Renderer {
         })
     }
 
-    pub(crate) fn palette_variant_snapshot(
+    /// What a draw with `variant` samples: its source's index texture, the
+    /// palette page holding its row, and the row.
+    pub(crate) fn palette_variant_texture(
         &self,
         variant: PaletteVariant,
-    ) -> Option<(ImageSnapshot, u64)> {
-        self.owner.with_store(|stores| {
-            stores.palette_variant(variant).and_then(|state| {
-                if state.failure.is_some() {
-                    return None;
-                }
-                state.payload.as_ref().map(|payload| {
-                    (
-                        ImageSnapshot {
-                            id: state.texture_id,
-                            width: payload.width,
-                            height: payload.height,
-                            pixels: payload.pixels.clone(),
-                        },
-                        payload.revision,
-                    )
-                })
-            })
-        })
+    ) -> Option<(IndexTextureSnapshot, PalettePageTexture, u32)> {
+        let (indices, row) = self.owner.with_store(|stores| {
+            let state = stores.palette_variant(variant)?;
+            if state.failure.is_some() {
+                return None;
+            }
+            let indexed = stores.indexed_image(state.source)?;
+            Some((
+                IndexTextureSnapshot {
+                    id: indexed.texture_id,
+                    width: indexed.width,
+                    height: indexed.height,
+                    indices: indexed.indices.clone(),
+                },
+                state.row,
+            ))
+        })?;
+        let palette = self.palette_rows.page_texture(row)?;
+        Some((indices, palette, row.row))
     }
 
     pub(crate) fn atlas_region_source(

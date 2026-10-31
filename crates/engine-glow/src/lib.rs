@@ -115,7 +115,7 @@ impl GlowRenderer {
             program,
             buffers,
             state: GlState::default(),
-            textures: GlTextures::default(),
+            textures: GlTextures::new(driver.is_core_profile()),
             primitive_scratch: RenderPrimitiveScratch::new(),
             batch_planner,
             batch_scratch: BatchScratch::new(),

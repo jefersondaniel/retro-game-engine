@@ -183,12 +183,12 @@ fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererO
 fn extract_sprite_quad(renderer: &Renderer, item: ItemId) -> Option<RenderQuad> {
     let sprite = renderer.sprites.get(&item)?;
     let layer = renderer.layers.get(&sprite.layer)?;
-    let (snapshot, source_rect) = render_source_snapshot(renderer, &sprite.source)?;
+    let (texture, source_rect) = render_source_texture(renderer, &sprite.source)?;
     let layer_transform = layer.transform;
     let state = state::sprite_state(renderer, sprite, layer)?;
     Some(RenderQuad {
         item,
-        texture: render_texture(renderer, &sprite.source, snapshot),
+        texture,
         source_rect,
         positions: sprite_quad_positions(sprite, source_rect, layer_transform),
         color_mod: sprite.color_mod,
@@ -251,15 +251,15 @@ fn render_source(
     }
 }
 
-fn render_source_snapshot(
+fn render_source_texture(
     renderer: &Renderer,
     source: &SpriteSource,
-) -> Option<(ImageSnapshot, AtlasRegionRect)> {
+) -> Option<(RenderTexture, AtlasRegionRect)> {
     match source {
         SpriteSource::Image(image) => {
             let snapshot = renderer.image_ready_snapshot(*image)?;
             let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
-            Some((snapshot, source_rect))
+            Some((image_texture(snapshot), source_rect))
         }
         SpriteSource::AtlasRegion(region) => {
             let (image, rect, readiness) = renderer.atlas_region_source(*region)?;
@@ -267,34 +267,27 @@ fn render_source_snapshot(
                 return None;
             }
             let snapshot = renderer.image_ready_snapshot(image)?;
-            Some((snapshot, rect))
+            Some((image_texture(snapshot), rect))
         }
         SpriteSource::PaletteVariant(variant) => {
-            let (snapshot, _revision) = renderer.palette_variant_snapshot(*variant)?;
-            let source_rect = AtlasRegionRect::new(0, 0, snapshot.width, snapshot.height).ok()?;
-            Some((snapshot, source_rect))
+            let (indices, palette, palette_row) = renderer.palette_variant_texture(*variant)?;
+            let source_rect = AtlasRegionRect::new(0, 0, indices.width, indices.height).ok()?;
+            Some((
+                RenderTexture::Indexed {
+                    indices,
+                    palette,
+                    palette_row,
+                },
+                source_rect,
+            ))
         }
     }
 }
 
-fn render_texture(
-    renderer: &Renderer,
-    source: &SpriteSource,
-    snapshot: ImageSnapshot,
-) -> RenderTexture {
-    match source {
-        SpriteSource::PaletteVariant(variant) => RenderTexture::PaletteVariant {
-            revision: renderer
-                .palette_variant_snapshot(*variant)
-                .map(|(_, revision)| revision)
-                .unwrap_or_default(),
-            snapshot,
-            filter: TextureFilter::Nearest,
-        },
-        SpriteSource::Image(_) | SpriteSource::AtlasRegion(_) => RenderTexture::Image {
-            snapshot,
-            filter: TextureFilter::Nearest,
-        },
+fn image_texture(snapshot: ImageSnapshot) -> RenderTexture {
+    RenderTexture::Image {
+        snapshot,
+        filter: TextureFilter::Nearest,
     }
 }
 
@@ -348,12 +341,12 @@ fn mesh_source_texture(
             ))
         }
         MeshSource::PaletteVariant(variant) => {
-            let (snapshot, revision) = renderer.palette_variant_snapshot(variant)?;
+            let (indices, palette, palette_row) = renderer.palette_variant_texture(variant)?;
             Some((
-                RenderTexture::PaletteVariant {
-                    snapshot,
-                    revision,
-                    filter: TextureFilter::Nearest,
+                RenderTexture::Indexed {
+                    indices,
+                    palette,
+                    palette_row,
                 },
                 SourceUvRect {
                     x: 0.0,

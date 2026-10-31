@@ -44,7 +44,7 @@ pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResour
 struct IndexedImageData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L52)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,7 +73,7 @@ impl engine::IndexedImageData
 
 Returns the source height in pixels, before any variant or retained-item transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L81)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3aindices"></a>
 
@@ -91,7 +91,7 @@ impl engine::IndexedImageData
 
 Borrows the row-major index bytes. Editing a copied buffer does not mutate an existing renderer-owned indexed source.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L85)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3anew"></a>
 
@@ -109,7 +109,7 @@ impl engine::IndexedImageData
 
 Checks nonzero dimensions and one byte per pixel. Each byte is a palette index; its palette bounds are validated during conversion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L59)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3awidth"></a>
 
@@ -127,7 +127,7 @@ impl engine::IndexedImageData
 
 Returns the source width in pixels, before any variant or retained-item transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L77)
 
 ### Trait implementation inventory
 

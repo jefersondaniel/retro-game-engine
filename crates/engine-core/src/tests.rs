@@ -589,8 +589,14 @@ fn render_quads_share_image_snapshots_without_pixel_clones() -> Result<()> {
     Ok(())
 }
 
+/// The four RGBA8 texels `index` maps to in `row` of a palette page.
+fn palette_texel(page: &PalettePageTexture, row: u32, index: usize) -> &[u8] {
+    let start = (row as usize * PALETTE_PAGE_SIZE as usize + index) * 4;
+    &page.pixels[start..start + 4]
+}
+
 #[test]
-fn palette_variant_converts_indexed_pixels_for_sprite_quads() -> Result<()> {
+fn palette_variant_draws_indices_through_a_palette_row() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 1, vec![0, 1])?)?;
     let palette = Palette::from_colors(vec![Color::rgb(1.0, 0.0, 0.0), Color::rgb(0.0, 0.0, 1.0)])?;
@@ -603,15 +609,18 @@ fn palette_variant_converts_indexed_pixels_for_sprite_quads() -> Result<()> {
 
     let quads = renderer.render_quads();
     assert_eq!(quads.len(), 1);
-    let RenderTexture::PaletteVariant {
-        snapshot, revision, ..
+    let RenderTexture::Indexed {
+        indices,
+        palette,
+        palette_row,
     } = &quads[0].texture
     else {
-        panic!("sprite should render from a palette variant texture");
+        panic!("sprite should render from an index texture");
     };
-    assert_eq!(*revision, 1);
-    assert_eq!((snapshot.width, snapshot.height), (2, 1));
-    assert_eq!(snapshot.pixels.as_ref(), &[0, 0, 0, 0, 0, 0, 255, 255]);
+    assert_eq!((indices.width, indices.height), (2, 1));
+    assert_eq!(indices.indices.as_ref(), &[0, 1]);
+    assert_eq!(palette_texel(palette, *palette_row, 0), &[0, 0, 0, 0]);
+    assert_eq!(palette_texel(palette, *palette_row, 1), &[0, 0, 255, 255]);
     Ok(())
 }
 
@@ -625,30 +634,59 @@ fn palette_variant_dedupes_and_update_mutates_aliases() -> Result<()> {
     let first = renderer.palette_variant(indexed, red.clone(), MaskPolicy::Opaque)?;
     let second = renderer.palette_variant(indexed, red, MaskPolicy::Opaque)?;
     assert_eq!(first, second);
-    let original_id = renderer
-        .palette_variant_snapshot(first)
-        .expect("initial variant snapshot")
-        .0
-        .id;
+    let (indices, _, red_row) = renderer
+        .palette_variant_texture(first)
+        .expect("initial variant texture");
 
     renderer.update_palette_variant(first, blue.clone())?;
-    let (snapshot, revision) = renderer
-        .palette_variant_snapshot(second)
-        .expect("updated variant snapshot");
-    assert_eq!(revision, 2);
-    assert_eq!(snapshot.id, original_id);
-    assert_eq!(snapshot.pixels.as_ref(), &[0, 0, 255, 255]);
+    let (updated_indices, page, blue_row) = renderer
+        .palette_variant_texture(second)
+        .expect("updated variant texture");
+    assert_eq!(
+        updated_indices.id, indices.id,
+        "indices are not re-uploaded"
+    );
+    assert_eq!(palette_texel(&page, blue_row, 0), &[0, 0, 255, 255]);
 
+    // The handle moved off the red palette, so asking for blue makes a new
+    // handle, which shares the updated variant's row.
     let third = renderer.palette_variant(indexed, blue, MaskPolicy::Opaque)?;
     assert_ne!(first, third);
-    assert_ne!(
+    let (_, _, third_row) = renderer
+        .palette_variant_texture(third)
+        .expect("replacement variant texture");
+    assert_eq!(third_row, blue_row);
+    assert_ne!(blue_row, red_row);
+    Ok(())
+}
+
+#[test]
+fn palette_rows_are_shared_by_palette_and_reused_once_free() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let a = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    let b = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    let red = Palette::from_colors(vec![Color::rgb(1.0, 0.0, 0.0)])?;
+    let green = Palette::from_colors(vec![Color::rgb(0.0, 1.0, 0.0)])?;
+
+    let red_a = renderer.palette_variant(a, red.clone(), MaskPolicy::Opaque)?;
+    let red_b = renderer.palette_variant(b, red, MaskPolicy::Opaque)?;
+    let row = |renderer: &Renderer, variant| {
         renderer
-            .palette_variant_snapshot(third)
-            .expect("replacement variant snapshot")
-            .0
-            .id,
-        original_id
-    );
+            .palette_variant_texture(variant)
+            .expect("variant texture")
+            .2
+    };
+    assert_eq!(row(&renderer, red_a), row(&renderer, red_b));
+
+    let green_a = renderer.palette_variant(a, green.clone(), MaskPolicy::Opaque)?;
+    let green_row = row(&renderer, green_a);
+    assert_ne!(green_row, row(&renderer, red_a));
+
+    // Freeing the only green user frees its row for the next palette.
+    renderer.destroy_palette_variant(green_a)?;
+    let blue = Palette::from_colors(vec![Color::rgb(0.0, 0.0, 1.0)])?;
+    let blue_b = renderer.palette_variant(b, blue, MaskPolicy::Opaque)?;
+    assert_eq!(row(&renderer, blue_b), green_row);
     Ok(())
 }
 
@@ -900,8 +938,8 @@ fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<(
         panic!("expected palette-variant mesh");
     };
     assert_eq!(variant_mesh.vertices[3].uv, vec2(2.0, 1.5));
-    let RenderTexture::PaletteVariant { .. } = variant_mesh.texture else {
-        panic!("expected palette-variant mesh texture");
+    let RenderTexture::Indexed { .. } = variant_mesh.texture else {
+        panic!("expected indexed mesh texture");
     };
     let RenderPrimitive::Mesh(atlas_mesh) = &primitives[2] else {
         panic!("expected atlas mesh");
@@ -965,8 +1003,8 @@ fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Res
     assert_eq!(mesh.vertices[0].position, vec2(3.0, 4.0));
     assert_eq!(mesh.vertices[1].position, vec2(7.0, 4.0));
     assert_eq!(mesh.vertices[0].color, Color::rgba(0.25, 0.25, 1.0, 0.5));
-    let RenderTexture::PaletteVariant { .. } = mesh.texture else {
-        panic!("expected palette-variant mesh texture");
+    let RenderTexture::Indexed { .. } = mesh.texture else {
+        panic!("expected indexed mesh texture");
     };
     Ok(())
 }
@@ -1159,7 +1197,7 @@ fn mesh_cleanup_tracks_image_atlas_palette_and_indexed_lifetimes() -> Result<()>
     let primitives = renderer.render_primitives();
     assert_eq!(primitives.len(), 1);
     assert!(
-        matches!(&primitives[0], RenderPrimitive::Mesh(mesh) if matches!(mesh.texture, RenderTexture::PaletteVariant { .. }))
+        matches!(&primitives[0], RenderPrimitive::Mesh(mesh) if matches!(mesh.texture, RenderTexture::Indexed { .. }))
     );
 
     renderer.unload_indexed_image(indexed)?;

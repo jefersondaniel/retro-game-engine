@@ -763,6 +763,18 @@
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
     },
+    "engine::IndexTextureSnapshot": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::PALETTE_PAGE_SIZE": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
+    "engine::PalettePageTexture": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
     "engine::PhysicalScissorRect": {
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
@@ -1660,8 +1672,8 @@
     "engine::Renderer::destroy_atlas": "Removes the atlas, its regions and dependent retained items. The separately owned source image is not an implicit copy inside the atlas.",
     "engine::Renderer::destroy_atlas_region": "Removes one region and items that depend on it. Repeated cleanup is idempotent; other regions of the same atlas remain independent.",
     "engine::Renderer::create_image": "Installs validated CPU ImageData as an owner-managed ready image, checking current texture limits. Use for procedural data or a ready generic payload.",
-    "engine::Renderer::create_indexed_image": "Stores a validated indexed source under current dimension limits. The source is CPU data and must be converted to a PaletteVariant before drawing.",
-    "engine::Renderer::palette_variant": "Returns the cached or newly converted variant for source, palette and mask policy. Identical requests alias one entry; conversion and cap checks occur before insertion.",
+    "engine::Renderer::create_indexed_image": "Stores a validated indexed source under current dimension limits. Draw it through a PaletteVariant, which pairs it with a palette; the indices upload once, whatever the palette.",
+    "engine::Renderer::palette_variant": "Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion.",
     "engine::Renderer::update_palette_variant": "Recolors an existing variant shared by all its aliases. Validation precedes mutation; failed reset-invalidated variants must be destroyed and recreated rather than revived by update.",
     "engine::Renderer::create_ttf_font": "Creates a ready Font from pure validated TTF data. Glyph rasterization remains renderer-managed as text uses the font.",
     "engine::Renderer::create_bitmap_font": "Installs built bitmap-font data after checking each page against current texture limits. It does not parse an external bitmap-font metadata format.",
@@ -1712,10 +1724,10 @@
     "engine::LayerConfig::field::priority": "Layer ordering priority, default zero. The renderer orders by layer priority before item z and insertion order; item z does not override another layer priority.",
     "engine::SpriteSource::Image": "Uses the complete renderer-owned image. Pending images contribute no visible primitive until installation succeeds.",
     "engine::SpriteSource::AtlasRegion": "Uses a region of a shared atlas image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.",
-    "engine::SpriteSource::PaletteVariant": "Uses CPU-converted indexed content with a selected palette/mask. Aliases share the variant's updates and owner lifetime.",
+    "engine::SpriteSource::PaletteVariant": "Draws indexed content through a selected palette/mask, looked up on the GPU. Aliases share the variant's updates and owner lifetime.",
     "engine::MeshSource::Image": "Uses the complete renderer-owned image. Pending images contribute no visible primitive until installation succeeds.",
     "engine::MeshSource::AtlasRegion": "Uses a region of a shared atlas image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.",
-    "engine::MeshSource::PaletteVariant": "Uses CPU-converted indexed content with a selected palette/mask. Aliases share the variant's updates and owner lifetime.",
+    "engine::MeshSource::PaletteVariant": "Draws indexed content through a selected palette/mask, looked up on the GPU. Aliases share the variant's updates and owner lifetime.",
     "engine::AtlasRegionRect::new": "Checks that source-pixel width and height are nonzero. Region creation later checks overflow and containment against the associated image.",
     "engine::MeshGeometry::indexed_triangles": "Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Atlas-specific UV restrictions are checked with the source during item creation/update.",
     "engine::MeshGeometry::vertices": "Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change.",
@@ -1986,7 +1998,7 @@
     "engine::HandleKind::Atlas": "Identifies an invalid atlas image association in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::HandleKind::AtlasRegion": "Identifies an invalid atlas source rectangle in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::HandleKind::IndexedImage": "Identifies an invalid CPU indexed-image source in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
-    "engine::HandleKind::PaletteVariant": "Identifies an invalid converted palette variant in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
+    "engine::HandleKind::PaletteVariant": "Identifies an invalid palette variant in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::HandleKind::Layer": "Identifies an invalid retained layer in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::HandleKind::Item": "Identifies an invalid retained sprite, mesh or text item in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::HandleKind::AudioGroup": "Identifies an invalid audio playback group in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
@@ -2011,10 +2023,10 @@
     "engine::InvalidLogicalViewport::ExceedsMaximum::field::max_height": "Maximum logical height allowed by the current renderer backend caps.",
     "engine::SpriteSource::Image::field::0": "The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable.",
     "engine::SpriteSource::AtlasRegion::field::0": "The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks.",
-    "engine::SpriteSource::PaletteVariant::field::0": "The converted palette variant shared by this item. Explicit variant updates affect every item holding an alias.",
+    "engine::SpriteSource::PaletteVariant::field::0": "The palette variant shared by this item. Explicit variant updates affect every item holding an alias.",
     "engine::MeshSource::Image::field::0": "The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable.",
     "engine::MeshSource::AtlasRegion::field::0": "The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks.",
-    "engine::MeshSource::PaletteVariant::field::0": "The converted palette variant shared by this item. Explicit variant updates affect every item holding an alias.",
+    "engine::MeshSource::PaletteVariant::field::0": "The palette variant shared by this item. Explicit variant updates affect every item holding an alias.",
     "engine::ItemClip::Local::field::0": "The validated clipping rectangle in the enclosing local coordinate space, transformed before projection.",
     "engine::ItemClip::Screen::field::0": "The validated clipping rectangle in logical screen space, independent of the local transform.",
     "engine::LayerClip::Layer::field::0": "The validated clipping rectangle in the enclosing layer coordinate space, transformed before projection.",

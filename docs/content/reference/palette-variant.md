@@ -4,7 +4,7 @@ title = "PaletteVariant"
 generated_by = "docs-generator"
 +++
 
-`PaletteVariant` is the drawable result of combining an IndexedImage, Palette and MaskPolicy. Identical requests are cached and can return aliases of the same variant, which saves conversion and shared resource storage.
+`PaletteVariant` is the drawable result of combining an IndexedImage, Palette and MaskPolicy. Identical requests are cached and can return aliases of the same variant, and variants with the same palette and mask share one palette row.
 
 Updating a variant changes what every alias renders. Create a separate palette variant and swap item sources for independent colors. Lower graphics caps can mark a retained variant failed; later cap growth does not silently revive it—destroy and recreate explicitly.
 
@@ -44,7 +44,7 @@ pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResour
 struct PaletteVariant
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L161)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L162)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -52,8 +52,8 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::palette_variant`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or newly converted variant for source, palette and mask policy. Identical requests alias one entry; conversion and cap checks occur before insertion. |
-| [`engine::Renderer::update_palette_variant`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant) | <code>fn update_palette_variant(&amp;mut self, variant: engine::PaletteVariant, palette: engine::Palette) -&gt; engine::Result&lt;()&gt;</code> | Recolors an existing variant shared by all its aliases. Validation precedes mutation; failed reset-invalidated variants must be destroyed and recreated rather than revived by update. |
+| [`engine::Renderer::palette_variant`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
+| [`engine::Renderer::update_palette_variant`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant) | <code>fn update_palette_variant(&amp;mut self, variant: engine::PaletteVariant, palette: engine::Palette) -&gt; engine::Result&lt;()&gt;</code> | Give `variant` (and every copy of its handle) a new palette. The variant moves to the new palette's row; other variants that shared its old palette keep it. |
 | [`engine::Renderer::destroy_palette_variant`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant) | <code>fn destroy_palette_variant(&amp;mut self, variant: engine::PaletteVariant) -&gt; engine::Result&lt;()&gt;</code> | Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent. |
 
 ### Members
@@ -78,7 +78,7 @@ impl engine::PaletteVariant
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L166)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L167)
 
 ### Engine trait implementations
 
@@ -104,7 +104,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L176)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L177)
 
 ### Trait implementation inventory
 

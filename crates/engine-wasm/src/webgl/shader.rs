@@ -167,6 +167,12 @@ impl VariantProgram {
             let texture = uniform_location(gl, &program, "u_texture")?;
             gl.use_program(Some(&program));
             gl.uniform1i(Some(&texture), 0);
+            // Only palette programs declare the page sampler; the others
+            // would have it optimized away.
+            if variant.palette {
+                let palette = uniform_location(gl, &program, "u_palette")?;
+                gl.uniform1i(Some(&palette), 1);
+            }
             Ok(Self {
                 program: program.clone(),
                 resolution: uniform_location(gl, &program, "u_resolution")?,

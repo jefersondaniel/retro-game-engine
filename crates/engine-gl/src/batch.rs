@@ -14,7 +14,8 @@ use crate::capabilities::{
 };
 use crate::shader::ShaderVariant;
 use crate::texture::{
-    batch_texture, batch_texture_key, texture_size, BatchTexture, BatchTextureKey,
+    batch_texture, batch_texture_key, palette_coordinate, texture_size, BatchTexture,
+    BatchTextureKey,
 };
 use crate::vertex::{
     append_primitive_geometry, primitive_index_count, primitive_vertex_count, FLOATS_PER_VERTEX,
@@ -363,6 +364,7 @@ fn append_primitive(
         &mut frame.indices,
         primitive,
         texture_size(render_texture),
+        palette_coordinate(render_texture),
         local_base_vertex as u16,
     );
     let batch = frame
@@ -523,16 +525,18 @@ fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
 }
 
 fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
+    let palette = matches!(primitive_texture(primitive), RenderTexture::Indexed { .. });
     match primitive {
         RenderPrimitive::Quad(quad) => {
-            ShaderVariant::new(false, !quad.color_transform.is_identity())
+            ShaderVariant::new(false, !quad.color_transform.is_identity()).with_palette(palette)
         }
         RenderPrimitive::Mesh(mesh) => ShaderVariant::new(
             mesh.wrap == TextureWrap::Repeat,
             mesh.vertices
                 .iter()
                 .any(|vertex| !vertex.color_transform.is_identity()),
-        ),
+        )
+        .with_palette(palette),
     }
 }
 
@@ -546,9 +550,10 @@ fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {
 fn texture_filter(texture: &RenderTexture) -> TextureFilter {
     match texture {
         RenderTexture::Image { filter, .. }
-        | RenderTexture::PaletteVariant { filter, .. }
         | RenderTexture::GlyphAtlas { filter, .. }
         | RenderTexture::BitmapFontPage { filter, .. } => *filter,
+        // Interpolated indices are meaningless.
+        RenderTexture::Indexed { .. } => TextureFilter::Nearest,
     }
 }
 

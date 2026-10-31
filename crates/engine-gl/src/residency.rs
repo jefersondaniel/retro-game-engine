@@ -249,26 +249,32 @@ pub struct TextureResidencyScratchCapacities {
     pub deferred: usize,
 }
 
+/// Textures one batch can sample: its texture, plus a palette page for
+/// indexed batches (ADR 0030).
+const MAX_TEXTURES_PER_BATCH: usize = 2;
+
 impl TextureResidencyScratchCapacities {
     pub const fn for_batches(batches: usize) -> Self {
+        let uses = batches.saturating_mul(MAX_TEXTURES_PER_BATCH);
         Self {
-            uses: batches,
-            actions: batches.saturating_mul(3),
-            planned_residents: batches,
-            live_keys: batches,
-            expired_keys: batches,
-            deferred: batches,
+            uses,
+            actions: uses.saturating_mul(3),
+            planned_residents: uses,
+            live_keys: uses,
+            expired_keys: uses,
+            deferred: uses,
         }
     }
 
     pub const fn for_frame(batches: usize, residents: usize) -> Self {
+        let uses = batches.saturating_mul(MAX_TEXTURES_PER_BATCH);
         Self {
-            uses: batches,
-            actions: batches.saturating_mul(3).saturating_add(residents),
-            planned_residents: batches.saturating_add(residents),
-            live_keys: batches,
+            uses,
+            actions: uses.saturating_mul(3).saturating_add(residents),
+            planned_residents: uses.saturating_add(residents),
+            live_keys: uses,
             expired_keys: residents,
-            deferred: batches,
+            deferred: uses,
         }
     }
 }
@@ -661,7 +667,7 @@ impl TextureActionPlan<'_> {
 fn collect_uses(batches: &[Batch], scratch: &mut TextureResidencyScratch) -> anyhow::Result<()> {
     scratch
         .uses
-        .try_reserve(batches.len())
+        .try_reserve(batches.len() * MAX_TEXTURES_PER_BATCH)
         .map_err(|_| GlPlanError::capacity("texture frame uses"))?;
     for (index, batch) in batches.iter().enumerate() {
         let ordinal = TextureUseOrdinal::new(index as u32);
@@ -677,7 +683,7 @@ fn collect_submission_uses(
 ) -> anyhow::Result<()> {
     scratch
         .uses
-        .try_reserve(drawable_batches.len())
+        .try_reserve(drawable_batches.len() * MAX_TEXTURES_PER_BATCH)
         .map_err(|_| GlPlanError::capacity("texture frame uses"))?;
     for drawable in drawable_batches {
         let batch =
@@ -691,22 +697,32 @@ fn collect_submission_uses(
     Ok(())
 }
 
+/// Record the textures one draw samples: its texture and, for indexed
+/// batches, the palette page. Both share the draw's ordinal, so if either is
+/// deferred the draw is skipped.
 fn collect_one_use(
     batch: &Batch,
     ordinal: TextureUseOrdinal,
     scratch: &mut TextureResidencyScratch,
 ) {
-    let key = ResidentTextureKey::new(batch.texture.identity());
-    let sampler = SamplerKey::new(batch.key.filter);
-    scratch.live_keys.insert(key);
-    scratch.uses.push(TextureFrameUse {
-        key,
-        revision: batch.texture.revision(),
-        size: batch.texture.size(),
-        upload: batch.texture.upload_source(),
-        sampler,
-        ordinal,
-    });
+    let uploads = std::iter::once((batch.texture.upload_source(), batch.key.filter)).chain(
+        batch
+            .texture
+            .palette_upload_source()
+            .map(|upload| (upload, TextureFilter::Nearest)),
+    );
+    for (upload, filter) in uploads {
+        let key = ResidentTextureKey::new(upload.identity());
+        scratch.live_keys.insert(key);
+        scratch.uses.push(TextureFrameUse {
+            key,
+            revision: upload.revision(),
+            size: upload.size(),
+            upload,
+            sampler: SamplerKey::new(filter),
+            ordinal,
+        });
+    }
 }
 
 fn plan_usage_actions(
@@ -738,7 +754,7 @@ fn plan_usage_actions(
         };
 
         if let Some(reason) = upload_reason {
-            let bytes = use_record.size.rgba8_bytes();
+            let bytes = use_record.upload.bytes();
             if !allowance.try_grant(bytes) {
                 // Keep the old resident (if any) alive: the key stays live, so
                 // pruning skips it, and the upload is planned again next frame.
@@ -763,7 +779,7 @@ fn plan_usage_actions(
                 }
             };
             push_action(&mut scratch.actions, action)?;
-            record_upload(&mut scratch.stats.uploads, use_record.size, reason);
+            record_upload(&mut scratch.stats.uploads, bytes, reason);
             scratch.planned_residents.insert(
                 use_record.key,
                 ResidentTexture {
@@ -835,14 +851,10 @@ fn finish_stats(
     scratch.stats.live_count = scratch.live_keys.len() as u32;
 }
 
-fn record_upload(stats: &mut TextureUploadStats, size: TextureSize, reason: TextureUploadReason) {
+fn record_upload(stats: &mut TextureUploadStats, bytes: u64, reason: TextureUploadReason) {
     stats.planned_uploads += 1;
-    stats.planned_upload_bytes = TextureUploadBytes::new(
-        stats
-            .planned_upload_bytes
-            .get()
-            .saturating_add(size.rgba8_bytes()),
-    );
+    stats.planned_upload_bytes =
+        TextureUploadBytes::new(stats.planned_upload_bytes.get().saturating_add(bytes));
     match reason {
         TextureUploadReason::FirstUse => stats.first_use_uploads += 1,
         TextureUploadReason::RevisionChanged => stats.revision_uploads += 1,

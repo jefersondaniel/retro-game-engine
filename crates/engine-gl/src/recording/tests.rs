@@ -13,7 +13,7 @@ use super::*;
 use crate::test_support::{
     batch_frame, bitmap_quad, blended_state, drawable_target, drawable_target_with_intent,
     glyph_quad, image_quad, image_quad_with, image_quad_with_pixels, letterboxed_target, mesh,
-    outside_clip_state, palette_quad, visible_clip_state,
+    outside_clip_state, revisioned_quad, visible_clip_state,
 };
 use crate::{
     BufferCapacityState, BufferKind, DrawableFrameIndex, FramebufferIntent, GlCapabilities,

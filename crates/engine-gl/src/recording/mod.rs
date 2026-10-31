@@ -407,7 +407,7 @@ fn recorded_texture_event(action: &TextureAction) -> RecordedTextureEvent {
             revision: upload.revision(),
             size: upload.size(),
             reason: *reason,
-            upload_bytes: TextureUploadBytes::new(upload.size().rgba8_bytes()),
+            upload_bytes: TextureUploadBytes::new(upload.bytes()),
         },
         TextureAction::UploadExisting {
             key,
@@ -421,7 +421,7 @@ fn recorded_texture_event(action: &TextureAction) -> RecordedTextureEvent {
             revision: upload.revision(),
             size: upload.size(),
             reason: *reason,
-            upload_bytes: TextureUploadBytes::new(upload.size().rgba8_bytes()),
+            upload_bytes: TextureUploadBytes::new(upload.bytes()),
         },
         TextureAction::SetSampler {
             key,

@@ -3,15 +3,23 @@
 //! These values identify and carry CPU-side texture snapshots for batch planning.
 //! Host crates own the corresponding WebGL/OpenGL texture handles and translate
 //! these keys into backend-native residency maps.
+//!
+//! A batch samples one texture, except an indexed batch (ADR 0030), which
+//! samples an 8-bit index texture on unit 0 and a palette page on unit 1. Both
+//! are residency uses of the same draw.
 
 use std::sync::Arc;
 
-use engine_core::{BitmapFontPageTexture, GlyphAtlasTexture, ImageSnapshot, RenderTexture};
+use engine_core::{
+    BitmapFontPageTexture, GlyphAtlasTexture, ImageSnapshot, IndexTextureSnapshot,
+    PalettePageTexture, RenderTexture, PALETTE_PAGE_SIZE,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureIdentity {
     Image { id: u64 },
-    PaletteVariant { id: u64 },
+    IndexedImage { id: u64 },
+    PalettePage { id: u64 },
     GlyphAtlas { id: u64 },
     BitmapFontPage { font_id: u64, page_id: u32 },
 }
@@ -20,6 +28,25 @@ pub enum TextureIdentity {
 pub enum TextureRevision {
     Static,
     Version(u64),
+}
+
+/// How texels are stored on the GPU.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextureFormat {
+    /// Four bytes per texel.
+    Rgba8,
+    /// One byte per texel, read as `.r` in shaders: `LUMINANCE` on GLES2,
+    /// WebGL1, and compatibility GL; `R8` on core-profile GL.
+    Index8,
+}
+
+impl TextureFormat {
+    pub const fn bytes_per_texel(self) -> u64 {
+        match self {
+            Self::Rgba8 => 4,
+            Self::Index8 => 1,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -44,10 +71,10 @@ impl TextureSize {
         self.height_px
     }
 
-    pub const fn rgba8_bytes(self) -> u64 {
+    pub const fn bytes(self, format: TextureFormat) -> u64 {
         (self.width_px as u64)
             .saturating_mul(self.height_px as u64)
-            .saturating_mul(4)
+            .saturating_mul(format.bytes_per_texel())
     }
 }
 
@@ -56,16 +83,21 @@ pub struct TextureUploadSource {
     identity: TextureIdentity,
     revision: TextureRevision,
     size: TextureSize,
+    format: TextureFormat,
     pixels: Arc<[u8]>,
 }
 
 impl TextureUploadSource {
     pub fn from_batch_texture(texture: &BatchTexture) -> Self {
-        let view = texture.view();
+        Self::from_view(&texture.view())
+    }
+
+    fn from_view(view: &TextureView<'_>) -> Self {
         Self {
             identity: view.identity,
             revision: view.revision,
             size: view.size,
+            format: view.format,
             pixels: view.pixels.clone(),
         }
     }
@@ -82,6 +114,15 @@ impl TextureUploadSource {
         self.size
     }
 
+    pub const fn format(&self) -> TextureFormat {
+        self.format
+    }
+
+    /// Bytes this upload sends to the GPU.
+    pub const fn bytes(&self) -> u64 {
+        self.size.bytes(self.format)
+    }
+
     pub fn pixels(&self) -> &[u8] {
         &self.pixels
     }
@@ -95,6 +136,7 @@ struct TextureView<'a> {
     identity: TextureIdentity,
     revision: TextureRevision,
     size: TextureSize,
+    format: TextureFormat,
     pixels: &'a Arc<[u8]>,
 }
 
@@ -103,9 +145,12 @@ pub enum BatchTextureKey {
     Image {
         id: u64,
     },
-    PaletteVariant {
+    /// Index texture plus palette page; the palette row is per vertex, so
+    /// draws with different rows of one page share a batch.
+    Indexed {
         id: u64,
-        revision: u64,
+        palette_page: u64,
+        palette_revision: u64,
     },
     GlyphAtlas {
         id: u64,
@@ -121,9 +166,9 @@ pub enum BatchTextureKey {
 #[derive(Debug, Clone)]
 pub enum BatchTexture {
     Image(ImageSnapshot),
-    PaletteVariant {
-        snapshot: ImageSnapshot,
-        revision: u64,
+    Indexed {
+        indices: IndexTextureSnapshot,
+        palette: PalettePageTexture,
     },
     GlyphAtlas(GlyphAtlasTexture),
     BitmapFontPage(BitmapFontPageTexture),
@@ -131,29 +176,26 @@ pub enum BatchTexture {
 
 impl BatchTexture {
     pub fn key(&self) -> BatchTextureKey {
-        let view = self.view();
-        match (view.identity, view.revision) {
-            (TextureIdentity::Image { id }, TextureRevision::Static) => {
-                BatchTextureKey::Image { id }
-            }
-            (TextureIdentity::PaletteVariant { id }, TextureRevision::Version(revision)) => {
-                BatchTextureKey::PaletteVariant { id, revision }
-            }
-            (TextureIdentity::GlyphAtlas { id }, TextureRevision::Version(version)) => {
-                BatchTextureKey::GlyphAtlas { id, version }
-            }
-            (
-                TextureIdentity::BitmapFontPage { font_id, page_id },
-                TextureRevision::Version(revision),
-            ) => BatchTextureKey::BitmapFontPage {
-                font_id,
-                page_id,
-                revision,
+        match self {
+            Self::Image(snapshot) => BatchTextureKey::Image { id: snapshot.id },
+            Self::Indexed { indices, palette } => BatchTextureKey::Indexed {
+                id: indices.id,
+                palette_page: palette.id,
+                palette_revision: palette.revision,
             },
-            _ => unreachable!("texture identity/revision pair should be normalized"),
+            Self::GlyphAtlas(page) => BatchTextureKey::GlyphAtlas {
+                id: page.id,
+                version: page.version,
+            },
+            Self::BitmapFontPage(page) => BatchTextureKey::BitmapFontPage {
+                font_id: page.font_id,
+                page_id: page.page_id,
+                revision: page.revision,
+            },
         }
     }
 
+    /// The texture bound to unit 0.
     pub fn identity(&self) -> TextureIdentity {
         self.view().identity
     }
@@ -166,8 +208,35 @@ impl BatchTexture {
         self.view().size
     }
 
+    pub fn format(&self) -> TextureFormat {
+        self.view().format
+    }
+
     pub fn upload_source(&self) -> TextureUploadSource {
         TextureUploadSource::from_batch_texture(self)
+    }
+
+    /// The palette page bound to unit 1 for indexed batches.
+    pub fn palette_identity(&self) -> Option<TextureIdentity> {
+        self.palette_view().map(|view| view.identity)
+    }
+
+    pub fn palette_upload_source(&self) -> Option<TextureUploadSource> {
+        self.palette_view()
+            .map(|view| TextureUploadSource::from_view(&view))
+    }
+
+    fn palette_view(&self) -> Option<TextureView<'_>> {
+        let Self::Indexed { palette, .. } = self else {
+            return None;
+        };
+        Some(TextureView {
+            identity: TextureIdentity::PalettePage { id: palette.id },
+            revision: TextureRevision::Version(palette.revision),
+            size: TextureSize::new(PALETTE_PAGE_SIZE, PALETTE_PAGE_SIZE),
+            format: TextureFormat::Rgba8,
+            pixels: &palette.pixels,
+        })
     }
 
     fn view(&self) -> TextureView<'_> {
@@ -176,18 +245,21 @@ impl BatchTexture {
                 identity: TextureIdentity::Image { id: snapshot.id },
                 revision: TextureRevision::Static,
                 size: TextureSize::new(snapshot.width, snapshot.height),
+                format: TextureFormat::Rgba8,
                 pixels: &snapshot.pixels,
             },
-            Self::PaletteVariant { snapshot, revision } => TextureView {
-                identity: TextureIdentity::PaletteVariant { id: snapshot.id },
-                revision: TextureRevision::Version(*revision),
-                size: TextureSize::new(snapshot.width, snapshot.height),
-                pixels: &snapshot.pixels,
+            Self::Indexed { indices, .. } => TextureView {
+                identity: TextureIdentity::IndexedImage { id: indices.id },
+                revision: TextureRevision::Static,
+                size: TextureSize::new(indices.width, indices.height),
+                format: TextureFormat::Index8,
+                pixels: &indices.indices,
             },
             Self::GlyphAtlas(page) => TextureView {
                 identity: TextureIdentity::GlyphAtlas { id: page.id },
                 revision: TextureRevision::Version(page.version),
                 size: TextureSize::new(page.width, page.height),
+                format: TextureFormat::Rgba8,
                 pixels: &page.pixels,
             },
             Self::BitmapFontPage(page) => TextureView {
@@ -197,6 +269,7 @@ impl BatchTexture {
                 },
                 revision: TextureRevision::Version(page.revision),
                 size: TextureSize::new(page.width, page.height),
+                format: TextureFormat::Rgba8,
                 pixels: &page.pixels,
             },
         }
@@ -206,11 +279,11 @@ impl BatchTexture {
 pub(crate) fn batch_texture(texture: &RenderTexture) -> BatchTexture {
     match texture {
         RenderTexture::Image { snapshot, .. } => BatchTexture::Image(snapshot.clone()),
-        RenderTexture::PaletteVariant {
-            snapshot, revision, ..
-        } => BatchTexture::PaletteVariant {
-            snapshot: snapshot.clone(),
-            revision: *revision,
+        RenderTexture::Indexed {
+            indices, palette, ..
+        } => BatchTexture::Indexed {
+            indices: indices.clone(),
+            palette: palette.clone(),
         },
         RenderTexture::GlyphAtlas { page, .. } => BatchTexture::GlyphAtlas(page.clone()),
         RenderTexture::BitmapFontPage { page, .. } => BatchTexture::BitmapFontPage(page.clone()),
@@ -220,11 +293,12 @@ pub(crate) fn batch_texture(texture: &RenderTexture) -> BatchTexture {
 pub(crate) fn batch_texture_key(texture: &RenderTexture) -> BatchTextureKey {
     match texture {
         RenderTexture::Image { snapshot, .. } => BatchTextureKey::Image { id: snapshot.id },
-        RenderTexture::PaletteVariant {
-            snapshot, revision, ..
-        } => BatchTextureKey::PaletteVariant {
-            id: snapshot.id,
-            revision: *revision,
+        RenderTexture::Indexed {
+            indices, palette, ..
+        } => BatchTextureKey::Indexed {
+            id: indices.id,
+            palette_page: palette.id,
+            palette_revision: palette.revision,
         },
         RenderTexture::GlyphAtlas { page, .. } => BatchTextureKey::GlyphAtlas {
             id: page.id,
@@ -240,10 +314,20 @@ pub(crate) fn batch_texture_key(texture: &RenderTexture) -> BatchTextureKey {
 
 pub(crate) fn texture_size(texture: &RenderTexture) -> TextureSize {
     match texture {
-        RenderTexture::Image { snapshot, .. } | RenderTexture::PaletteVariant { snapshot, .. } => {
-            TextureSize::new(snapshot.width, snapshot.height)
-        }
+        RenderTexture::Image { snapshot, .. } => TextureSize::new(snapshot.width, snapshot.height),
+        RenderTexture::Indexed { indices, .. } => TextureSize::new(indices.width, indices.height),
         RenderTexture::GlyphAtlas { page, .. } => TextureSize::new(page.width, page.height),
         RenderTexture::BitmapFontPage { page, .. } => TextureSize::new(page.width, page.height),
+    }
+}
+
+/// The palette row coordinate every vertex of `texture` carries; 0 for
+/// textures without a palette.
+pub(crate) fn palette_coordinate(texture: &RenderTexture) -> f32 {
+    match texture {
+        RenderTexture::Indexed { palette_row, .. } => {
+            PalettePageTexture::row_coordinate(*palette_row)
+        }
+        _ => 0.0,
     }
 }

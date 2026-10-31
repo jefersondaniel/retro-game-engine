@@ -1,16 +1,34 @@
 //! Shared OpenGL/GLES texture residency handle map.
+//!
+//! Draw textures live on unit 0, and every upload and sampler change binds
+//! there too. Indexed batches (ADR 0030) also sample a palette page on
+//! unit 1; binding it switches the active unit and back, so unit 0 stays the
+//! active unit between calls. Index textures are one byte per texel:
+//! `LUMINANCE` on GLES2, WebGL1-equivalent, and compatibility GL, and `R8`
+//! on core profiles, which removed `LUMINANCE`. The shader reads `.r`, which
+//! both formats fill with the index.
 
 use std::collections::HashMap;
 
 use engine_core::TextureFilter;
-use engine_gl::{DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureUploadSource};
+use engine_gl::{
+    DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat, TextureUploadSource,
+};
 use glow::HasContext;
 
-#[derive(Default)]
 pub(super) struct GlTextures {
     handles: HashMap<ResidentTextureKey, glow::NativeTexture>,
     bound: Option<ResidentTextureKey>,
+    bound_palette: Option<ResidentTextureKey>,
+    index_format: IndexUploadFormat,
     diagnostics: TextureDiagnostics,
+}
+
+/// Internal format, format, for one-byte index textures.
+#[derive(Debug, Clone, Copy)]
+struct IndexUploadFormat {
+    internal: u32,
+    format: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -30,8 +48,30 @@ pub(super) struct TextureApplyOutcome {
 }
 
 impl GlTextures {
+    pub(super) fn new(core_profile: bool) -> Self {
+        let index_format = if core_profile {
+            IndexUploadFormat {
+                internal: glow::R8,
+                format: glow::RED,
+            }
+        } else {
+            IndexUploadFormat {
+                internal: glow::LUMINANCE,
+                format: glow::LUMINANCE,
+            }
+        };
+        Self {
+            handles: HashMap::new(),
+            bound: None,
+            bound_palette: None,
+            index_format,
+            diagnostics: TextureDiagnostics::default(),
+        }
+    }
+
     pub(super) fn invalidate_binding(&mut self) {
         self.bound = None;
+        self.bound_palette = None;
     }
 
     pub(super) fn apply_actions_until_ordinal(
@@ -74,11 +114,34 @@ impl GlTextures {
         Ok(true)
     }
 
+    /// Bind an indexed batch's palette page on unit 1, leaving unit 0 active.
+    pub(super) fn bind_palette_for_draw(
+        &mut self,
+        gl: &glow::Context,
+        key: ResidentTextureKey,
+    ) -> anyhow::Result<bool> {
+        let texture = self
+            .handles
+            .get(&key)
+            .ok_or_else(|| anyhow::anyhow!("missing resident palette page for draw"))?;
+        if self.bound_palette == Some(key) {
+            return Ok(false);
+        }
+        unsafe {
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
+            gl.active_texture(glow::TEXTURE0);
+        }
+        self.bound_palette = Some(key);
+        Ok(true)
+    }
+
     pub(super) fn delete_all_with_current_context(&mut self, gl: &glow::Context) {
         for (_, texture) in self.handles.drain() {
             unsafe { gl.delete_texture(texture) };
         }
         self.bound = None;
+        self.bound_palette = None;
     }
 
     pub(super) fn reset_frame_diagnostics(&mut self) {
@@ -124,7 +187,7 @@ impl GlTextures {
         match action {
             TextureAction::CreateAndUpload { key, upload, .. } => {
                 let texture = create_texture(gl)?;
-                if let Err(error) = upload_texture(gl, texture, upload) {
+                if let Err(error) = upload_texture(gl, texture, upload, self.index_format) {
                     unsafe { gl.delete_texture(texture) };
                     return Err(error);
                 }
@@ -132,7 +195,7 @@ impl GlTextures {
                 self.bound = Some(*key);
                 Ok(TextureDiagnostics {
                     texture_uploads: 1,
-                    texture_upload_bytes: upload.size().rgba8_bytes(),
+                    texture_upload_bytes: upload.bytes(),
                     sampler_changes: 0,
                 })
             }
@@ -140,11 +203,11 @@ impl GlTextures {
                 let texture = *self.handles.get(key).ok_or_else(|| {
                     anyhow::anyhow!("shared plan uploaded an unknown resident texture")
                 })?;
-                upload_texture(gl, texture, upload)?;
+                upload_texture(gl, texture, upload, self.index_format)?;
                 self.bound = Some(*key);
                 Ok(TextureDiagnostics {
                     texture_uploads: 1,
-                    texture_upload_bytes: upload.size().rgba8_bytes(),
+                    texture_upload_bytes: upload.bytes(),
                     sampler_changes: 0,
                 })
             }
@@ -164,23 +227,32 @@ impl GlTextures {
                 if let Some(texture) = self.handles.remove(key) {
                     unsafe { gl.delete_texture(texture) };
                 }
-                if self.bound == Some(*key) {
-                    self.bound = None;
-                }
+                self.forget_binding(*key);
                 Ok(TextureDiagnostics::default())
             }
             TextureAction::ForgetResident { key } => {
                 self.handles.remove(key);
-                if self.bound == Some(*key) {
-                    self.bound = None;
-                }
+                self.forget_binding(*key);
                 Ok(TextureDiagnostics::default())
             }
             TextureAction::ForgetAllResidents => {
                 self.handles.clear();
-                self.bound = None;
+                self.invalidate_binding();
                 Ok(TextureDiagnostics::default())
             }
+        }
+    }
+}
+
+impl GlTextures {
+    // A deleted name may be reused by the driver, so the cache must not
+    // claim it is still bound.
+    fn forget_binding(&mut self, key: ResidentTextureKey) {
+        if self.bound == Some(key) {
+            self.bound = None;
+        }
+        if self.bound_palette == Some(key) {
+            self.bound_palette = None;
         }
     }
 }
@@ -209,18 +281,23 @@ fn upload_texture(
     gl: &glow::Context,
     texture: glow::NativeTexture,
     upload: &TextureUploadSource,
+    index_format: IndexUploadFormat,
 ) -> anyhow::Result<()> {
     let size = upload.size();
+    let (internal, format) = match upload.format() {
+        TextureFormat::Rgba8 => (glow::RGBA, glow::RGBA),
+        TextureFormat::Index8 => (index_format.internal, index_format.format),
+    };
     unsafe {
         gl.bind_texture(glow::TEXTURE_2D, Some(texture));
         gl.tex_image_2d(
             glow::TEXTURE_2D,
             0,
-            glow::RGBA as i32,
+            internal as i32,
             size.width_px() as i32,
             size.height_px() as i32,
             0,
-            glow::RGBA,
+            format,
             glow::UNSIGNED_BYTE,
             glow::PixelUnpackData::Slice(Some(upload.pixels())),
         );

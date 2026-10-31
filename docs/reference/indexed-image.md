@@ -2,7 +2,7 @@
 title = "IndexedImage"
 +++
 
-`IndexedImage` names a CPU-side grid of palette indices. It is intentionally not a drawable sprite source: the same indexed pixels can be converted with several palettes without creating separate copies of the source data.
+`IndexedImage` names a CPU-side grid of palette indices. It is intentionally not a drawable sprite source: the same indexed pixels can be drawn with several palettes without creating separate copies of the source data.
 
 Use Renderer::palette_variant to obtain a drawable variant. Unloading the indexed source destroys its variants and dependent retained items, so a scene that owns variants must also track the source's lifetime.
 

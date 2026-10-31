@@ -74,8 +74,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshSource::AtlasRegion::field::0](#api-engine-3a-3aMeshSource-3a-3aAtlasRegion-3a-3afield-3a-3a0) | <code>0: engine::AtlasRegion</code> | The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks. |
 | [engine::MeshSource::Image](#api-engine-3a-3aMeshSource-3a-3aImage) | <code>Image(engine::Image)</code> | Uses the complete renderer-owned image. Pending images contribute no visible primitive until installation succeeds. |
 | [engine::MeshSource::Image::field::0](#api-engine-3a-3aMeshSource-3a-3aImage-3a-3afield-3a-3a0) | <code>0: engine::Image</code> | The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable. |
-| [engine::MeshSource::PaletteVariant](#api-engine-3a-3aMeshSource-3a-3aPaletteVariant) | <code>PaletteVariant(engine::PaletteVariant)</code> | Uses CPU-converted indexed content with a selected palette/mask. Aliases share the variant's updates and owner lifetime. |
-| [engine::MeshSource::PaletteVariant::field::0](#api-engine-3a-3aMeshSource-3a-3aPaletteVariant-3a-3afield-3a-3a0) | <code>0: engine::PaletteVariant</code> | The converted palette variant shared by this item. Explicit variant updates affect every item holding an alias. |
+| [engine::MeshSource::PaletteVariant](#api-engine-3a-3aMeshSource-3a-3aPaletteVariant) | <code>PaletteVariant(engine::PaletteVariant)</code> | Draws indexed content through a selected palette/mask, looked up on the GPU. Aliases share the variant's updates and owner lifetime. |
+| [engine::MeshSource::PaletteVariant::field::0](#api-engine-3a-3aMeshSource-3a-3aPaletteVariant-3a-3afield-3a-3a0) | <code>0: engine::PaletteVariant</code> | The palette variant shared by this item. Explicit variant updates affect every item holding an alias. |
 
 <a id="api-engine-3a-3aMeshSource-3a-3aAtlasRegion"></a>
 
@@ -133,7 +133,7 @@ The owner-scoped image used as the complete texture source. A pending resource m
 PaletteVariant(engine::PaletteVariant)
 ```
 
-Uses CPU-converted indexed content with a selected palette/mask. Aliases share the variant's updates and owner lifetime.
+Draws indexed content through a selected palette/mask, looked up on the GPU. Aliases share the variant's updates and owner lifetime.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L90)
 
@@ -145,7 +145,7 @@ Uses CPU-converted indexed content with a selected palette/mask. Aliases share t
 0: engine::PaletteVariant
 ```
 
-The converted palette variant shared by this item. Explicit variant updates affect every item holding an alias.
+The palette variant shared by this item. Explicit variant updates affect every item holding an alias.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L90)
 

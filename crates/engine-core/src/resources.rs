@@ -319,15 +319,15 @@ impl ResourceStores {
             .unwrap_or_default()
     }
 
-    pub(crate) fn insert_indexed_image(&mut self, data: IndexedImageData) -> IndexedImage {
-        let (width, height, indices) = data.into_parts();
+    pub(crate) fn insert_indexed_image(
+        &mut self,
+        texture_id: u64,
+        data: IndexedImageData,
+    ) -> IndexedImage {
         IndexedImage::from_index(
             self.owner,
-            self.indexed_images.insert(IndexedImageState {
-                width,
-                height,
-                indices,
-            }),
+            self.indexed_images
+                .insert(IndexedImageState::new(texture_id, data)),
         )
     }
 

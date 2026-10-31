@@ -136,14 +136,19 @@ impl Renderer {
                 if state.failure.is_some() {
                     continue;
                 }
-                let Some(payload) = &state.payload else {
+                let source = state.source;
+                let Some((width, height)) = stores
+                    .indexed_image(source)
+                    .map(|indexed| (indexed.width, indexed.height))
+                else {
                     continue;
                 };
-                if let Err(error) = self.validate_texture_dimensions(
-                    payload.width,
-                    payload.height,
-                    "palette variant",
-                ) {
+                let Some(state) = stores.palette_variant_mut(variant) else {
+                    continue;
+                };
+                if let Err(error) =
+                    self.validate_texture_dimensions(width, height, "palette variant")
+                {
                     state.failure = Some(format!(
                         "palette variant is not drawable after graphics reset: {error}"
                     ));

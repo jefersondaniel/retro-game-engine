@@ -184,6 +184,12 @@ impl VariantProgram {
                 gl.use_program(Some(program));
                 gl.uniform_1_i32(Some(&texture), 0);
             }
+            // Only palette programs declare the page sampler; the others
+            // would have it optimized away.
+            if variant.palette {
+                let palette = uniform_location(gl, program, "u_palette")?;
+                unsafe { gl.uniform_1_i32(Some(&palette), 1) };
+            }
             Ok((
                 uniform_location(gl, program, "u_resolution")?,
                 uniform_location(gl, program, "u_source_scale")?,

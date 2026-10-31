@@ -5,8 +5,9 @@
 //! upload of a frame is always granted, so a texture larger than the whole
 //! budget still uploads eventually instead of starving forever.
 
-/// Maximum RGBA8 bytes the residency planner schedules for upload per
-/// drawable frame. Uses that don't fit are deferred to a later frame.
+/// Maximum bytes the residency planner schedules for upload per drawable
+/// frame, counted per texture format (an index texel is one byte). Uses that
+/// don't fit are deferred to a later frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextureUploadBudget {
     max_bytes_per_frame: Option<u64>,

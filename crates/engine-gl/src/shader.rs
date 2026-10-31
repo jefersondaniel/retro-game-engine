@@ -19,6 +19,10 @@
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (add, invert, desaturate) was the largest per-pixel
 //!   cost on every GPU measured, and most draws don't use it.
+//! - With `palette`, `u_texture` is an 8-bit index texture (`.r` is index /
+//!   255) and the color comes from row `v_palette` of the palette page on unit
+//!   1 (ADR 0030). `index * 255/256 + 0.5/256` lands on texel centers, which
+//!   fp16 (`mediump`) resolves exactly for 256 entries.
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.
@@ -37,10 +41,12 @@ pub struct ShaderVariant {
     pub repeat: bool,
     /// The draw uses ColorTransform add, invert, or desaturate.
     pub color_effects: bool,
+    /// The texture holds palette indices, looked up in a palette page.
+    pub palette: bool,
 }
 
 impl ShaderVariant {
-    pub const COUNT: usize = 4;
+    pub const COUNT: usize = 8;
 
     /// Every variant, in `index` order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -48,18 +54,28 @@ impl ShaderVariant {
         Self::new(true, false),
         Self::new(false, true),
         Self::new(true, true),
+        Self::new(false, false).with_palette(true),
+        Self::new(true, false).with_palette(true),
+        Self::new(false, true).with_palette(true),
+        Self::new(true, true).with_palette(true),
     ];
 
     pub const fn new(repeat: bool, color_effects: bool) -> Self {
         Self {
             repeat,
             color_effects,
+            palette: false,
         }
+    }
+
+    pub const fn with_palette(mut self, palette: bool) -> Self {
+        self.palette = palette;
+        self
     }
 
     /// Dense index into `ALL`, for host program tables.
     pub const fn index(self) -> usize {
-        self.repeat as usize | (self.color_effects as usize) << 1
+        self.repeat as usize | (self.color_effects as usize) << 1 | (self.palette as usize) << 2
     }
 }
 
@@ -95,8 +111,10 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_color",
         "a_color_add",
         "a_color_fx",
+        "a_palette",
     ],
-    uniforms: &["u_texture", "u_resolution", "u_source_scale"],
+    // `u_palette` exists only in palette variants.
+    uniforms: &["u_texture", "u_resolution", "u_source_scale", "u_palette"],
 };
 
 const ES100_VERTEX_PRELUDE: &str = "#define ATTRIBUTE attribute
@@ -152,12 +170,16 @@ ATTRIBUTE vec2 a_tex_coord;
 ATTRIBUTE vec4 a_color;
 ATTRIBUTE vec3 a_color_add;
 ATTRIBUTE vec2 a_color_fx;
+ATTRIBUTE float a_palette;
 uniform vec2 u_resolution;
 VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
 #ifdef COLOR_EFFECTS
 VARYING vec3 v_color_add;
 VARYING vec2 v_color_fx;
+#endif
+#ifdef PALETTE
+VARYING float v_palette;
 #endif
 
 void main() {
@@ -169,6 +191,9 @@ void main() {
 #ifdef COLOR_EFFECTS
     v_color_add = a_color_add;
     v_color_fx = a_color_fx;
+#endif
+#ifdef PALETTE
+    v_palette = a_palette;
 #endif
 }
 ";
@@ -184,6 +209,10 @@ VARYING vec4 v_color;
 VARYING vec3 v_color_add;
 VARYING vec2 v_color_fx;
 #endif
+#ifdef PALETTE
+uniform sampler2D u_palette;
+VARYING float v_palette;
+#endif
 
 void main() {
 #ifdef REPEAT
@@ -191,6 +220,9 @@ void main() {
     vec4 sampled = TEXTURE(u_texture, uv);
 #else
     vec4 sampled = TEXTURE(u_texture, v_tex_coord);
+#endif
+#ifdef PALETTE
+    sampled = TEXTURE(u_palette, vec2(sampled.r * (255.0 / 256.0) + (0.5 / 256.0), v_palette));
 #endif
 #ifdef COLOR_EFFECTS
     float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
@@ -219,6 +251,9 @@ pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSo
     }
     if variant.color_effects {
         defines.push_str("#define COLOR_EFFECTS\n");
+    }
+    if variant.palette {
+        defines.push_str("#define PALETTE\n");
     }
     ShaderSource {
         dialect,

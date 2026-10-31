@@ -22,6 +22,7 @@ pub mod indexed;
 mod install;
 mod mesh;
 pub(crate) mod output_scale;
+mod palette_rows;
 mod primitives;
 mod resources;
 mod sprite;
@@ -38,8 +39,9 @@ pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVa
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 pub use output_scale::RendererOutputContext;
 pub use primitives::{
-    BitmapFontPageTexture, GlyphAtlasTexture, RenderMesh, RenderPrimitive, RenderQuad,
-    RenderSprite, RenderTexture, RenderVertex, TextureFilter,
+    BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture, RenderMesh,
+    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter,
+    PALETTE_PAGE_SIZE,
 };
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
@@ -175,6 +177,7 @@ pub struct Renderer {
     texts: HashMap<ItemId, TextItem>,
     meshes: HashMap<ItemId, Mesh>,
     ttf_glyph_cache: TtfGlyphCache,
+    palette_rows: palette_rows::PaletteRows,
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
@@ -199,6 +202,7 @@ impl Renderer {
             texts: HashMap::new(),
             meshes: HashMap::new(),
             ttf_glyph_cache: TtfGlyphCache::new(),
+            palette_rows: palette_rows::PaletteRows::default(),
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,

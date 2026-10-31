@@ -41,10 +41,10 @@ Decode indexed frames once into `IndexedImageData`, then build independent
 domain keys such as `(archive, frame, palette)` in helper code while the renderer
 continues to receive ordinary sprite or mesh sources.
 
-Palette variants expand to RGBA CPU mirrors. That is portable and reset-safe,
-but many frames multiplied by many palettes consume memory. Create variants on
-screen/load transitions, share immutable variants, unload by ownership scope,
-and measure uploads rather than rebuilding palettes every frame.
+Palette variants copy no pixels: the indices upload once, and each distinct
+palette and mask policy takes one shared palette row. A variant per frame per
+palette is therefore cheap. Still create variants on screen/load transitions
+and unload by ownership scope, rather than rebuilding palettes every frame.
 
 ## Animation And Collision Metadata
 
