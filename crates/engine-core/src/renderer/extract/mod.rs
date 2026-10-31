@@ -9,6 +9,7 @@ mod prewarm;
 mod primitives;
 mod state;
 
+pub(super) use prewarm::prewarm_key;
 pub(super) use primitives::{
     render_primitives_for_context, render_primitives_into_for_context, render_quads_into,
     render_sprites,

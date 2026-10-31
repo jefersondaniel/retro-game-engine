@@ -40,7 +40,7 @@ pub fn release_scene(
 struct LayerId
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L94)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -75,7 +75,7 @@ impl engine::LayerId
 
 Returns the runtime-local numeric ID for diagnostics. Ownership and item kind still matter; do not reconstruct resources or saved game state from this number.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L97)
 
 ### Trait implementation inventory
 

@@ -29,8 +29,9 @@ side is cheap, since pixels are shared `Arc`s; the cost is GPU upload.
   to GPU residency.
 - Rebuilding after a reset is paced by the same budget.
 - `RenderStats::deferred_texture_uploads` reports how many textures were
-  deferred in the last render. The budget is host policy and is not
-  configurable from game code.
+  deferred in the last render; `Renderer::has_pending_work`
+  ([ADR 0033](0033-texture-prewarm.md)) is the loading-screen check. The
+  budget is host policy and is not configurable from game code.
 - The wasm-only glyph upload cap is removed. All three hosts share this
   behavior through `engine-gl` (wasm directly, native and libretro through
   `engine-glow`).

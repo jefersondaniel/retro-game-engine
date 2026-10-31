@@ -188,6 +188,9 @@ impl GlowRenderer {
             self.driver.finish_frame(&self.gl);
         }
         self.clear_frame_scratch();
+        if let Ok(stats) = &result {
+            renderer.record_render(stats);
+        }
         result
     }
 

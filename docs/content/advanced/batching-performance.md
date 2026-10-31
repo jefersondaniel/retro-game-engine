@@ -78,7 +78,20 @@ Hosts limit texture uploads to a per-frame byte budget (8 MiB by default; the
 first upload of a frame is always allowed). When a frame needs more, the
 remaining textures upload on later frames and the sprites, meshes, and text
 that use them are skipped until then. `deferred_texture_uploads` is non-zero
-while that is happening, so a loading screen can wait for it to reach zero.
+while that is happening.
+
+A loading screen that must show content on the exact frame it is first used
+prewarms it and waits for `Renderer::has_pending_work` to turn false. That
+also covers images still loading and requests not rendered yet:
+
+```rust
+for source in &round_sprites {
+    ctx.renderer.prewarm(source); // every frame of the loading screen
+}
+if !ctx.renderer.has_pending_work() {
+    // every prewarmed and retained image is on the GPU
+}
+```
 
 ## Current Limits
 

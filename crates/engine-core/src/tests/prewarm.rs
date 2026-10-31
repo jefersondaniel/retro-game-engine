@@ -83,3 +83,92 @@ fn prewarm_of_an_oversized_image_requests_every_tile() -> Result<()> {
     }
     Ok(())
 }
+
+/// The stats a host reports after a render that deferred `deferred` uploads.
+fn rendered(deferred: u32) -> RenderStats {
+    RenderStats {
+        deferred_texture_uploads: deferred,
+        ..RenderStats::default()
+    }
+}
+
+#[test]
+fn pending_work_waits_for_this_frames_prewarm_requests_to_render() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
+    let source = SpriteSource::Image(image);
+    assert!(
+        !renderer.has_pending_work(),
+        "nothing rendered or requested"
+    );
+
+    // First loading-screen frame: the request has not rendered yet.
+    renderer.prewarm(&source);
+    assert!(renderer.has_pending_work());
+    renderer.render_quads();
+    assert!(renderer.has_pending_work(), "the host has not reported");
+    renderer.record_render(&rendered(1));
+
+    // Second frame: the upload was put off.
+    renderer.prewarm(&source);
+    assert!(renderer.has_pending_work());
+    renderer.render_quads();
+    renderer.record_render(&rendered(0));
+
+    // Third frame: the same request was uploaded by the last render.
+    renderer.prewarm(&source);
+    assert!(!renderer.has_pending_work());
+
+    // A source the last render did not prewarm is pending again.
+    let other = renderer.create_image(ImageData::rgba8(2, 1, vec![255; 8])?)?;
+    renderer.prewarm(&SpriteSource::Image(other));
+    assert!(renderer.has_pending_work());
+    Ok(())
+}
+
+#[test]
+fn pending_work_waits_for_loading_images_and_ignores_failed_ones() -> Result<()> {
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let channels = assets.load_channels().expect("channels");
+    let drawn = assets.load_image("drawn.png");
+    let drawn_request = channels.requests.recv().expect("request");
+    let prewarmed = assets.load_image("prewarmed.png");
+    let prewarmed_request = channels.requests.recv().expect("request");
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(drawn), SpriteInit::new(layer))?;
+
+    // A retained sprite whose image is still loading.
+    renderer.render_quads();
+    renderer.record_render(&rendered(0));
+    assert!(renderer.has_pending_work());
+
+    // The sprite's image fails, so there is nothing to wait for; a
+    // prewarmed image is still loading.
+    channels
+        .completions
+        .send(CompletedLoad::failed(&drawn_request, "missing"))?;
+    assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
+    renderer.prepare()?;
+    renderer.prewarm(&SpriteSource::Image(prewarmed));
+    renderer.render_quads();
+    renderer.record_render(&rendered(0));
+    renderer.prewarm(&SpriteSource::Image(prewarmed));
+    assert!(renderer.has_pending_work());
+
+    channels.completions.send(CompletedLoad {
+        id: prewarmed_request.id,
+        result: Ok(LoadedAsset::Image(ImageData::rgba8(1, 1, vec![255; 4])?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
+    renderer.prepare()?;
+    renderer.prewarm(&SpriteSource::Image(prewarmed));
+    renderer.render_quads();
+    renderer.record_render(&rendered(0));
+    renderer.prewarm(&SpriteSource::Image(prewarmed));
+    assert!(!renderer.has_pending_work());
+    Ok(())
+}

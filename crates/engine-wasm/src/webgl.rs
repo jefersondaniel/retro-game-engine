@@ -198,9 +198,13 @@ impl BrowserGl {
             RenderResolution::Logical => self.render_logical(renderer, physical_output_size),
         };
         self.clear_frame_scratch();
+        if let Ok(stats) = &result {
+            renderer.record_render(stats);
+        }
         match result {
             // A loss during the frame turns WebGL calls into no-ops and can
-            // surface as a GL error. The next poll abandons the handles.
+            // surface as a GL error. The next poll abandons the handles. The
+            // renderer was not told, so it keeps reporting pending work.
             Err(_) if self.context.gl.is_context_lost() => Ok(RenderStats::default()),
             result => result,
         }

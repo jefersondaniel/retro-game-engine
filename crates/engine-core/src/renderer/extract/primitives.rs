@@ -6,6 +6,8 @@
 //! owned scratch storage. Extracted meshes share their item's retained
 //! geometry and carry its transform, so warmed extraction allocates nothing
 //! for meshes either; hosts expand vertices while filling vertex buffers.
+//! Items skipped because their image or font is still loading are noted for
+//! `Renderer::has_pending_work`.
 
 use glam::vec2;
 
@@ -88,6 +90,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     output_context: RendererOutputContext,
 ) {
     primitives.clear();
+    renderer.pending.begin_extraction();
     renderer.rebuild_render_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
     let owner = renderer.owner.clone();
@@ -110,14 +113,20 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 let Renderer {
                     texts,
                     ttf_glyph_cache,
+                    pending,
                     ..
                 } = renderer;
                 let Some(text) = texts.get(&item) else {
                     continue;
                 };
                 owner.with_store(|stores| {
-                    let Some(FontState::Ready(payload)) = stores.font(font) else {
-                        return;
+                    let payload = match stores.font(font) {
+                        Some(FontState::Ready(payload)) => payload,
+                        Some(FontState::Loading | FontState::Installing(_)) => {
+                            pending.waiting_on_loads = true;
+                            return;
+                        }
+                        _ => return,
                     };
                     render_text_primitives(
                         text,
@@ -138,6 +147,12 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 prepare_standalone_mesh_source(renderer, item);
                 if let Some(mesh) = extract_mesh(renderer, item) {
                     primitives.push(RenderPrimitive::Mesh(mesh));
+                } else if renderer
+                    .meshes
+                    .get(&item)
+                    .is_some_and(|mesh| renderer.source_loading(&mesh_sprite_source(mesh.source)))
+                {
+                    renderer.pending.waiting_on_loads = true;
                 }
             }
         }
@@ -188,6 +203,13 @@ fn extract_sprite_quads(
     primitives: &mut Vec<RenderPrimitive>,
 ) {
     let Some(quad) = extract_sprite_quad(renderer, item) else {
+        if renderer
+            .sprites
+            .get(&item)
+            .is_some_and(|sprite| renderer.source_loading(&sprite.source))
+        {
+            renderer.pending.waiting_on_loads = true;
+        }
         return;
     };
     let Some(source) = tile_source(&quad.texture)
@@ -330,6 +352,16 @@ fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
         stride: source.indices.width,
         origin: glam::uvec2(source.rect.x, source.rect.y),
     });
+}
+
+/// The sprite source a mesh samples, for readiness checks shared with
+/// sprites.
+fn mesh_sprite_source(source: MeshSource) -> SpriteSource {
+    match source {
+        MeshSource::Image(image) => SpriteSource::Image(image),
+        MeshSource::AtlasRegion(region) => SpriteSource::AtlasRegion(region),
+        MeshSource::PaletteVariant(variant) => SpriteSource::PaletteVariant(variant),
+    }
 }
 
 fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {

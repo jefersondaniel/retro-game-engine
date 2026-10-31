@@ -1,4 +1,4 @@
-//! Texture prewarm requests turned into upload-only primitives (ADR 0020).
+//! Texture prewarm requests turned into upload-only primitives (ADR 0033).
 //!
 //! `Renderer::prewarm` queues sprite sources for the next render. Extraction
 //! resolves each one to the textures a draw of it would sample (its image,
@@ -6,18 +6,20 @@
 //! the maximum texture size) and appends one zero-area quad per distinct
 //! texture after every real primitive. Hosts treat them like any draw: the
 //! upload goes through the per-frame budget after the frame's real draws, a
-//! deferred upload is reported in `RenderStats::deferred_texture_uploads`,
-//! and a drawn texture counts as recently used for resident-budget eviction.
-//! A zero-area quad rasterizes nothing, so no host needs a separate path.
+//! deferred upload is reported back through `Renderer::record_render`, and a
+//! drawn texture counts as recently used for resident-budget eviction. A
+//! zero-area quad rasterizes nothing, so no host needs a separate path.
 //!
 //! Requests are cleared after each extraction: a loading screen repeats them
-//! every frame until the host reports no deferred uploads.
+//! every frame until `Renderer::has_pending_work` is false
+//! (`renderer/pending_work.rs`). Extraction records each emitted request's
+//! key, and notes requests skipped because their source is still loading.
 
 use glam::Vec2;
 
 use super::super::{
     AtlasRegionRect, Color, ColorTransform, ItemId, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, Renderer,
+    RenderQuad, RenderTexture, Renderer, SpriteSource,
 };
 use super::primitives::{render_source_texture, tile_source, tile_texture};
 
@@ -34,6 +36,16 @@ fn upload_key(texture: &RenderTexture) -> Option<(u64, u64)> {
     }
 }
 
+/// The key `has_pending_work` matches a request by: the upload key of the
+/// whole source texture (tiles of an oversized image share it). `None` when
+/// the source is not ready to draw.
+pub(in crate::renderer) fn prewarm_key(
+    renderer: &Renderer,
+    source: &SpriteSource,
+) -> Option<(u64, u64)> {
+    render_source_texture(renderer, source).and_then(|(texture, _)| upload_key(&texture))
+}
+
 fn push_prewarm_quad(
     renderer: &mut Renderer,
     item: ItemId,
@@ -44,7 +56,7 @@ fn push_prewarm_quad(
     let Some(key) = upload_key(&texture) else {
         return;
     };
-    if !renderer.prewarm_seen.insert(key) {
+    if !renderer.pending.prewarm_seen.insert(key) {
         return;
     }
     primitives.push(RenderPrimitive::Quad(RenderQuad {
@@ -62,16 +74,21 @@ pub(super) fn append_prewarm_primitives(
     renderer: &mut Renderer,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
-    if renderer.prewarm.is_empty() {
+    if renderer.pending.prewarm.is_empty() {
         return;
     }
     let item = renderer.prewarm_item();
-    renderer.prewarm_seen.clear();
-    let requests = std::mem::take(&mut renderer.prewarm);
+    let requests = std::mem::take(&mut renderer.pending.prewarm);
     for source in &requests {
         let Some((texture, rect)) = render_source_texture(renderer, source) else {
+            if renderer.source_loading(source) {
+                renderer.pending.waiting_on_loads = true;
+            }
             continue;
         };
+        if let Some(key) = upload_key(&texture) {
+            renderer.pending.prewarmed.insert(key);
+        }
         let tiled = tile_source(&texture)
             .filter(|tiled| renderer.tiles.needs_tiles(tiled.width, tiled.height));
         let Some(tiled) = tiled else {
@@ -100,6 +117,6 @@ pub(super) fn append_prewarm_primitives(
         }
     }
     // Keep the request buffer's capacity for next frame's requests.
-    renderer.prewarm = requests;
-    renderer.prewarm.clear();
+    renderer.pending.prewarm = requests;
+    renderer.pending.prewarm.clear();
 }
