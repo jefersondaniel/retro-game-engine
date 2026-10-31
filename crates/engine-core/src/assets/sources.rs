@@ -80,8 +80,11 @@ impl Assets {
         self.shared.path_case()
     }
 
-    /// Changes whenever the host adds player content to `user://` (a browser
-    /// import or drop); list again when it does.
+    /// A counter that goes up each time new player content reaches
+    /// `user://`: a browser import (`HostEffect::ImportUserContent`) or files
+    /// dropped on the game. Keep the last value you saw and list `user://`
+    /// again when it differs. It starts at 0 and never changes on hosts
+    /// where players copy files into a folder themselves.
     pub fn user_content_revision(&self) -> u64 {
         self.user_content_revision
     }

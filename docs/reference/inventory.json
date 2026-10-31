@@ -1610,7 +1610,7 @@
           "kind": "function",
           "signature": "fn note_user_content_changed(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L95",
+          "source": "crates/engine-core/src/assets/sources.rs#L98",
           "links": {}
         },
         {
@@ -1702,7 +1702,7 @@
           "kind": "function",
           "signature": "fn set_path_case(&mut self, case: engine::AssetPathCase)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L90",
+          "source": "crates/engine-core/src/assets/sources.rs#L93",
           "links": {}
         },
         {
@@ -1761,8 +1761,8 @@
           "symbol": "engine::Assets::user_content_revision",
           "kind": "function",
           "signature": "fn user_content_revision(&self) -> u64",
-          "docs": "Changes whenever the host adds player content to `user://` (a browser\nimport or drop); list again when it does.",
-          "source": "crates/engine-core/src/assets/sources.rs#L85",
+          "docs": "A counter that goes up each time new player content reaches\n`user://`: a browser import (`HostEffect::ImportUserContent`) or files\ndropped on the game. Keep the last value you saw and list `user://`\nagain when it differs. It starts at 0 and never changes on hosts\nwhere players copy files into a folder themselves.",
+          "source": "crates/engine-core/src/assets/sources.rs#L88",
           "links": {}
         }
       ],
@@ -8928,8 +8928,8 @@
           "symbol": "engine::HostEffect::ImportUserContent",
           "kind": "variant",
           "signature": "ImportUserContent(engine::UserContentImport)",
-          "docs": "Ask the player for files to add to `user://`. Browsers open a file or\nfolder picker on the player's next key press or click and copy the\nchosen files into the page's private storage;\n`Assets::user_content_revision` changes when they are in. Other hosts\nignore it: players copy files into the `user://` directory.",
-          "source": "crates/engine-core/src/effects.rs#L32",
+          "docs": "Ask a browser player to choose files to add to `user://`, the\nplayer's own content. A web page cannot read the player's disk, so\nthe player picks them: the picker opens on the player's next key\npress or click (browsers allow it only then; show a prompt), and the\nengine copies the choice into the browser's private storage for this\ngame, where it stays between visits. `Assets::user_content_revision`\ngoes up when the copy finishes. Other hosts ignore it: there\n`user://` is a folder players copy files into.",
+          "source": "crates/engine-core/src/effects.rs#L35",
           "links": {}
         },
         {
@@ -8939,7 +8939,7 @@
           "kind": "field",
           "signature": "0: engine::UserContentImport",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L32",
+          "source": "crates/engine-core/src/effects.rs#L35",
           "links": {}
         },
         {
@@ -24915,8 +24915,8 @@
       "symbol": "engine::UserContentImport",
       "kind": "enum",
       "signature": "enum UserContentImport",
-      "docs": "What `HostEffect::ImportUserContent` asks the player to choose. Files\nkeep their names; a folder keeps its own name and its subfolders.",
-      "source": "crates/engine-core/src/effects.rs#L38",
+      "docs": "What `HostEffect::ImportUserContent` asks the player to choose. A file\nwith the same path as one already imported replaces it.",
+      "source": "crates/engine-core/src/effects.rs#L41",
       "dependency": false,
       "members": [
         {
@@ -24925,8 +24925,8 @@
           "symbol": "engine::UserContentImport::Files",
           "kind": "variant",
           "signature": "Files",
-          "docs": "One or more files, copied to the root of `user://`.",
-          "source": "crates/engine-core/src/effects.rs#L40",
+          "docs": "One or more files, copied to the top of `user://` under their own\nnames (`user://castle.pak`).",
+          "source": "crates/engine-core/src/effects.rs#L44",
           "links": {}
         },
         {
@@ -24935,8 +24935,8 @@
           "symbol": "engine::UserContentImport::Folder",
           "kind": "variant",
           "signature": "Folder",
-          "docs": "A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`).",
-          "source": "crates/engine-core/src/effects.rs#L42",
+          "docs": "A folder, copied with its name and subfolders: a chosen `levels`\nfolder arrives as `user://levels/...`.",
+          "source": "crates/engine-core/src/effects.rs#L47",
           "links": {}
         }
       ],

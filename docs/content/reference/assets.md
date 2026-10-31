@@ -76,7 +76,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Assets::unload](#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
 | [engine::Assets::unload_binary](#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
 | [engine::Assets::unmount](#api-engine-3a-3aAssets-3a-3aunmount) | <code>fn unmount(&amp;mut self, name: &amp;str) -&gt; bool</code> | Stop serving `name://`. Later loads from it fail; handles already loaded stay. Returns whether a source was mounted under that name. |
-| [engine::Assets::user_content_revision](#api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision) | <code>fn user_content_revision(&amp;self) -&gt; u64</code> | Changes whenever the host adds player content to `user://` (a browser import or drop); list again when it does. |
+| [engine::Assets::user_content_revision](#api-engine-3a-3aAssets-3a-3auser-5fcontent-5frevision) | <code>fn user_content_revision(&amp;self) -&gt; u64</code> | A counter that goes up each time new player content reaches `user://`: a browser import (`HostEffect::ImportUserContent`) or files dropped on the game. Keep the last value you saw and list `user://` again when it differs. It starts at 0 and never changes on hosts where players copy files into a folder themselves. |
 
 <a id="api-engine-3a-3aAssets-3a-3abinary-5ferror"></a>
 
@@ -504,10 +504,13 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-Changes whenever the host adds player content to `user://` (a browser
-import or drop); list again when it does.
+A counter that goes up each time new player content reaches
+`user://`: a browser import (`HostEffect::ImportUserContent`) or files
+dropped on the game. Keep the last value you saw and list `user://`
+again when it differs. It starts at 0 and never changes on hosts
+where players copy files into a folder themselves.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets/sources.rs#L88)
 
 ### Engine trait implementations
 

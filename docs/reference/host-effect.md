@@ -46,12 +46,18 @@ enters on the player's next key or pointer press after the request; Escape
 leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
 
-`ImportUserContent(UserContentImport::Folder)` lets a browser player add
-content to `user://`: the page opens a folder (or `Files`) picker on the next
-key or pointer press and copies the choice into the page's private storage.
-Files dropped on the canvas are copied too. `Assets::user_content_revision()`
-changes once they are in, so list `user://` again. Elsewhere players copy
-files into the host's `user://` directory instead (see the guide).
+`ImportUserContent` is how a browser player adds their own files to
+`user://`, since a web page cannot read their disk. `UserContentImport::Folder`
+asks for a folder, which arrives with its name and subfolders
+(`user://levels/...`); `UserContentImport::Files` asks for files, which
+arrive at the top of `user://`. Browsers open a picker only during a click or
+key press, so it opens on the player's next one: show a prompt such as
+"Press any key to choose a folder". The engine copies the choice into the
+browser's private storage for the game, where it stays between visits; files
+dropped on the canvas are copied the same way. `Assets::user_content_revision()`
+goes up when an import finishes, so list `user://` again. Other hosts ignore
+the effect: there `user://` is a folder players copy files into. See
+[Player content](/concepts/assets-loading/#player-content-user).
 
 <!-- BEGIN COMPILED: host_effect_fullscreen -->
 

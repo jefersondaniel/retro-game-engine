@@ -150,17 +150,7 @@ start a desktop build with `--content <dir>` (or `RGE_CONTENT_DIR`). A
 browser game served under a subpath sets
 `<meta name="rge-asset-base" content="/my-game/">`.
 
-**Player content** (`user://`) is where players add their own files, such as
-level packs, skins, music, or mods, in any format your game reads. Each host
-gives it a place players can reach:
-
-| Host | `user://` is |
-|---|---|
-| Desktop | `user-content/` in the working directory, or `--user-content <dir>` / `RGE_USER_CONTENT` |
-| iOS | The app's Documents folder, which Finder and the Files app can open |
-| Android | The app's external files folder, `Android/data/<package>/files` |
-| Libretro | `<frontend system dir>/<storage id>/` (set `GameConfig::storage_id`) |
-| Browser | The page's private storage, filled by an import (below) or by dropping files on the canvas |
+**Player content** (`user://`) has a section of its own below.
 
 ## Writing Paths
 
@@ -193,7 +183,95 @@ let tiles = ctx.assets.load_image("user://levels/castle/tiles.png");
 An exact match wins, two files that differ only in case are an error, and
 the same file asked for in different cases loads once.
 
-## Finding Player Content
+## Player Content: `user://`
+
+### What it is for
+
+Some games let players bring their own files: levels they built, custom
+skins, their own music, mods. Those files are not part of your build, and
+every player has different ones. `user://` is the path prefix that means
+"the folder where this player's own files are". Your game reads from it with
+the same calls it uses for everything else:
+
+```rust
+let level = ctx.assets.load_binary("user://levels/castle/level.pak");
+let tiles = ctx.assets.load_image("user://levels/castle/tiles.png");
+```
+
+Three things to keep in mind:
+
+- **The game reads `user://`; it never writes to it.** Only the player adds
+  files, by copying them in or, in a browser, by importing them (below).
+  Save games and settings that your game writes belong in
+  [`ctx.storage`](/concepts/saving-data/), not here.
+- **The engine does not interpret the files.** Formats, folder layout, and
+  what counts as a valid level pack are your game's rules.
+- **There is no fixed list of files.** Your game discovers what is there with
+  listings and probes ([Finding Files Before Loading Them](#finding-files-before-loading-them)).
+
+### Where players put the files
+
+`user://` is a real folder on every host except the browser, so players
+add files with the tools they already have. Tell them where it is:
+
+| Host | `user://` is | What players do |
+|---|---|---|
+| Desktop | `user-content/` in the folder the game runs from; `--user-content <dir>` or the `RGE_USER_CONTENT` variable picks another | Copy files into that folder |
+| iOS | The app's Documents folder | Copy files with the Files app or Finder |
+| Android | The app's external files folder, `Android/data/<package>/files` | Copy files from a computer over USB |
+| Libretro | `<frontend system folder>/<storage id>/` (your `GameConfig::storage_id`) | Copy files into that folder |
+| Browser | Private storage inside the browser, kept for your site between visits | Import files through your game, or drop them on the game |
+
+On the desktop, mobile, and libretro hosts nothing else is needed: files
+copied there are visible the next time your game lists the folder.
+
+### Importing files in a browser
+
+A web page cannot read the player's disk. The player has to choose the files
+in the browser's file picker, and the engine then copies them into the
+browser's private storage for your game, where `user://` finds them on this
+and every later visit. Three pieces of the API take part:
+
+- **`HostEffect`** is a request from your game to the host (the window, the
+  browser) that the engine carries out after the frame. Your game pushes it
+  onto `ctx.host_effects`; fullscreen and the mouse cursor work the same way.
+- **`HostEffect::ImportUserContent(UserContentImport::Folder)`** asks the
+  player to choose a folder. It arrives with its name and subfolders: a
+  folder called `levels` becomes `user://levels/...`.
+  **`UserContentImport::Files`** asks for one or more files instead; they
+  arrive at the top of `user://` (`user://castle.pak`). Files dropped on the
+  game canvas are imported the same way, without any code.
+- **`ctx.assets.user_content_revision()`** is a number that goes up each
+  time an import or drop finishes. Remember the last value you saw; when it
+  differs, new files have arrived and you should list the folder again.
+
+Browsers open a file picker only in direct response to a click or key press,
+and your frame code never runs inside one. So the picker opens on the
+player's **next** click or key press after you push the effect. Show a
+prompt for that second press:
+
+```rust
+// The player selected "Add levels" in your menu:
+ctx.host_effects.push(HostEffect::ImportUserContent(UserContentImport::Folder));
+self.prompt = Some("Press any key to choose your levels folder");
+
+// Every frame: new files arrived, so look again.
+if ctx.assets.user_content_revision() != self.seen_revision {
+    self.seen_revision = ctx.assets.user_content_revision();
+    self.prompt = None;
+    self.listing = Some(ctx.assets.list("user://levels"));
+}
+```
+
+If the player cancels the picker, nothing happens and the revision stays the
+same, so clear the prompt on your own "Back" as well. Importing a file with
+the same name as one already there replaces it. There is no call to delete
+imported files yet; players remove them by clearing the site's data in the
+browser. On the other hosts the import effect does nothing and the revision
+never changes, so show the folder from the table instead of an import
+button.
+
+## Finding Files Before Loading Them
 
 Your own content is known ahead of time; player content is not. Three calls
 look at files before (or instead of) loading them:
@@ -226,25 +304,6 @@ A missing file probes as "not found"; listing a missing folder fails. The
 web origin and Android's APK cannot list their own files: they answer from an
 `asset-index.txt` that `scripts/asset_index.sh <dir>` writes (Android
 packaging runs it for you).
-
-**In a browser**, players add files through your game. Push an import effect
-from a button; the file picker opens on the player's next click or key press,
-because browsers only allow it then. `user_content_revision()` changes when
-new files arrive, which is your cue to list again:
-
-```rust
-if add_levels_pressed {
-    ctx.host_effects.push(HostEffect::ImportUserContent(UserContentImport::Folder));
-}
-if ctx.assets.user_content_revision() != self.seen_revision {
-    self.seen_revision = ctx.assets.user_content_revision();
-    self.listing = Some(ctx.assets.list("user://levels"));
-}
-```
-
-A chosen folder keeps its name, so picking a folder called `levels` fills
-`user://levels/...`. On other hosts players copy files into the folder in
-the table above, and the import effect does nothing.
 
 ## Your Own Archives: Mounting A Source
 

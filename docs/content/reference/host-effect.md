@@ -48,12 +48,18 @@ enters on the player's next key or pointer press after the request; Escape
 leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
 
-`ImportUserContent(UserContentImport::Folder)` lets a browser player add
-content to `user://`: the page opens a folder (or `Files`) picker on the next
-key or pointer press and copies the choice into the page's private storage.
-Files dropped on the canvas are copied too. `Assets::user_content_revision()`
-changes once they are in, so list `user://` again. Elsewhere players copy
-files into the host's `user://` directory instead (see the guide).
+`ImportUserContent` is how a browser player adds their own files to
+`user://`, since a web page cannot read their disk. `UserContentImport::Folder`
+asks for a folder, which arrives with its name and subfolders
+(`user://levels/...`); `UserContentImport::Files` asks for files, which
+arrive at the top of `user://`. Browsers open a picker only during a click or
+key press, so it opens on the player's next one: show a prompt such as
+"Press any key to choose a folder". The engine copies the choice into the
+browser's private storage for the game, where it stays between visits; files
+dropped on the canvas are copied the same way. `Assets::user_content_revision()`
+goes up when an import finishes, so list `user://` again. Other hosts ignore
+the effect: there `user://` is a folder players copy files into. See
+[Player content](/concepts/assets-loading/#player-content-user).
 
 <!-- BEGIN COMPILED: host_effect_fullscreen -->
 
@@ -101,7 +107,7 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::HostEffect::ImportUserContent](#api-engine-3a-3aHostEffect-3a-3aImportUserContent) | <code>ImportUserContent(engine::UserContentImport)</code> | Ask the player for files to add to `user://`. Browsers open a file or folder picker on the player's next key press or click and copy the chosen files into the page's private storage; `Assets::user_content_revision` changes when they are in. Other hosts ignore it: players copy files into the `user://` directory. |
+| [engine::HostEffect::ImportUserContent](#api-engine-3a-3aHostEffect-3a-3aImportUserContent) | <code>ImportUserContent(engine::UserContentImport)</code> | Ask a browser player to choose files to add to `user://`, the player's own content. A web page cannot read the player's disk, so the player picks them: the picker opens on the player's next key press or click (browsers allow it only then; show a prompt), and the engine copies the choice into the browser's private storage for this game, where it stays between visits. `Assets::user_content_revision` goes up when the copy finishes. Other hosts ignore it: there `user://` is a folder players copy files into. |
 | [engine::HostEffect::ImportUserContent::field::0](#api-engine-3a-3aHostEffect-3a-3aImportUserContent-3a-3afield-3a-3a0) | <code>0: engine::UserContentImport</code> | Whether the picker chooses files or a whole folder. |
 | [engine::HostEffect::ReportError](#api-engine-3a-3aHostEffect-3a-3aReportError) | <code>ReportError(alloc::string::String)</code> | Report an error where the host shows them (the libretro on-screen message; the console or stderr elsewhere). For routine diagnostics, log with `engine::log` at a level instead. |
 | [engine::HostEffect::ReportError::field::0](#api-engine-3a-3aHostEffect-3a-3aReportError-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned diagnostic text for the host reporting surface. The host chooses its presentation rather than requiring a particular dialog API. |
@@ -125,15 +131,18 @@ Available in the checked configurations: libretro, native, wasm.
 ImportUserContent(engine::UserContentImport)
 ```
 
-Ask the player for files to add to `user://`. Browsers open a file or
-folder picker on the player's next key press or click and copy the
-chosen files into the page's private storage;
-`Assets::user_content_revision` changes when they are in. Other hosts
-ignore it: players copy files into the `user://` directory.
+Ask a browser player to choose files to add to `user://`, the
+player's own content. A web page cannot read the player's disk, so
+the player picks them: the picker opens on the player's next key
+press or click (browsers allow it only then; show a prompt), and the
+engine copies the choice into the browser's private storage for this
+game, where it stays between visits. `Assets::user_content_revision`
+goes up when the copy finishes. Other hosts ignore it: there
+`user://` is a folder players copy files into.
 
 Asks the player for files to copy into user://. Browsers open a file or folder picker on the next key or pointer press; other hosts ignore it because players copy files into the user:// directory.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L35)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aImportUserContent-3a-3afield-3a-3a0"></a>
 
@@ -145,7 +154,7 @@ Asks the player for files to copy into user://. Browsers open a file or folder p
 
 Whether the picker chooses files or a whole folder.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L35)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aReportError"></a>
 
@@ -440,19 +449,19 @@ impl<T> core::convert::From<T> for T
 enum UserContentImport
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L41)
 
 Available in the checked configurations: libretro, native, wasm.
 
-What `HostEffect::ImportUserContent` asks the player to choose. Files
-keep their names; a folder keeps its own name and its subfolders.
+What `HostEffect::ImportUserContent` asks the player to choose. A file
+with the same path as one already imported replaces it.
 
 ### Members
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::UserContentImport::Files](#api-engine-3a-3aUserContentImport-3a-3aFiles) | <code>Files</code> | One or more files, copied to the root of `user://`. |
-| [engine::UserContentImport::Folder](#api-engine-3a-3aUserContentImport-3a-3aFolder) | <code>Folder</code> | A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`). |
+| [engine::UserContentImport::Files](#api-engine-3a-3aUserContentImport-3a-3aFiles) | <code>Files</code> | One or more files, copied to the top of `user://` under their own names (`user://castle.pak`). |
+| [engine::UserContentImport::Folder](#api-engine-3a-3aUserContentImport-3a-3aFolder) | <code>Folder</code> | A folder, copied with its name and subfolders: a chosen `levels` folder arrives as `user://levels/...`. |
 
 <a id="api-engine-3a-3aUserContentImport-3a-3aFiles"></a>
 
@@ -462,9 +471,10 @@ keep their names; a folder keeps its own name and its subfolders.
 Files
 ```
 
-One or more files, copied to the root of `user://`.
+One or more files, copied to the top of `user://` under their own
+names (`user://castle.pak`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L44)
 
 <a id="api-engine-3a-3aUserContentImport-3a-3aFolder"></a>
 
@@ -474,9 +484,10 @@ One or more files, copied to the root of `user://`.
 Folder
 ```
 
-A folder, copied with its name and subfolders (a chosen `levels` folder arrives as `user://levels/...`).
+A folder, copied with its name and subfolders: a chosen `levels`
+folder arrives as `user://levels/...`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L47)
 
 ### Trait implementation inventory
 
