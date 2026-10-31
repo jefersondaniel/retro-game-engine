@@ -11,8 +11,9 @@ use glam::Vec2;
 
 use crate::{Image, ImageData, ImageSnapshot};
 
-use super::mesh::TextureWrap;
+use super::mesh::{MeshGeometry, MeshVertex, TextureWrap};
 use super::{AtlasRegionRect, Color, ColorTransform, ItemId, RenderPrimitiveState};
+use crate::Transform2D;
 
 #[derive(Debug, Clone)]
 pub struct RenderSprite {
@@ -42,9 +43,90 @@ pub struct RenderMesh {
     pub item: ItemId,
     pub texture: RenderTexture,
     pub wrap: TextureWrap,
-    pub vertices: Vec<RenderVertex>,
-    pub indices: Vec<u32>,
+    /// The item's retained local geometry, shared with it rather than copied
+    /// each frame. Hosts expand it with `vertices()` while writing their
+    /// vertex buffers, so extracting a mesh allocates nothing.
+    pub geometry: MeshGeometry,
+    /// Maps local vertex positions to logical screen space.
+    pub transform: Transform2D,
+    /// The texture rectangle the geometry's UVs map onto.
+    pub uv_rect: UvRect,
+    /// Multiplies every vertex color.
+    pub color_mod: Color,
+    pub color_transform: ColorTransform,
     pub state: RenderPrimitiveState,
+}
+
+impl RenderMesh {
+    /// A mesh drawing `geometry` as is: identity transform, the whole
+    /// texture, white modulation, no color effect, clamped, default state.
+    pub fn new(item: ItemId, texture: RenderTexture, geometry: MeshGeometry) -> Self {
+        Self {
+            item,
+            texture,
+            wrap: TextureWrap::ClampToEdge,
+            geometry,
+            transform: Transform2D::identity(),
+            uv_rect: UvRect::WHOLE,
+            color_mod: Color::WHITE,
+            color_transform: ColorTransform::identity(),
+            state: RenderPrimitiveState::default(),
+        }
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.geometry.vertices().len()
+    }
+
+    pub fn indices(&self) -> &[u32] {
+        self.geometry.indices()
+    }
+
+    /// Vertex `index` in screen space, with its texture coordinate and
+    /// modulated color. Panics if `index` is out of range.
+    pub fn vertex(&self, index: usize) -> RenderVertex {
+        self.expand(&self.geometry.vertices()[index])
+    }
+
+    pub fn vertices(&self) -> impl ExactSizeIterator<Item = RenderVertex> + '_ {
+        self.geometry
+            .vertices()
+            .iter()
+            .map(|vertex| self.expand(vertex))
+    }
+
+    fn expand(&self, vertex: &MeshVertex) -> RenderVertex {
+        RenderVertex {
+            position: self.transform.transform_point(vertex.position),
+            uv: self.uv_rect.map(vertex.uv),
+            color: vertex.color.modulate(self.color_mod),
+            color_transform: self.color_transform,
+        }
+    }
+}
+
+/// A rectangle in normalized texture coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UvRect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl UvRect {
+    pub const WHOLE: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        width: 1.0,
+        height: 1.0,
+    };
+
+    /// Map a 0..1 coordinate inside the rectangle; values outside 0..1 land
+    /// outside it, which wrapping meshes rely on.
+    pub fn map(self, uv: Vec2) -> Vec2 {
+        Vec2::new(self.x + uv.x * self.width, self.y + uv.y * self.height)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

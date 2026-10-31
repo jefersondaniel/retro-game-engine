@@ -42,7 +42,7 @@ pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Tex
 pub use output_scale::RendererOutputContext;
 pub use primitives::{
     BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture, RenderMesh,
-    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter,
+    RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter, UvRect,
     PALETTE_PAGE_SIZE,
 };
 use sprite::Sprite;

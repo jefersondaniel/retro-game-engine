@@ -3,9 +3,9 @@
 //! This module owns the host-facing extraction path: rebuild draw order when
 //! dirty, perform bounded TTF preparation immediately before emission, resolve
 //! ready texture snapshots, and append backend-neutral primitives into caller
-//! owned scratch storage. It intentionally preserves current mesh allocation
-//! behavior: extracted `RenderMesh` values own fresh vertex/index vectors until a
-//! later storage redesign changes that contract.
+//! owned scratch storage. Extracted meshes share their item's retained
+//! geometry and carry its transform, so warmed extraction allocates nothing
+//! for meshes either; hosts expand vertices while filling vertex buffers.
 
 use glam::vec2;
 
@@ -18,7 +18,7 @@ use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
     AtlasRegionRect, ItemId, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
-    RenderSprite, RenderTexture, RenderVertex, Renderer, RendererOutputContext, TextureFilter,
+    RenderSprite, RenderTexture, Renderer, RendererOutputContext, TextureFilter, UvRect,
 };
 use super::state;
 
@@ -344,27 +344,15 @@ fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     {
         return None;
     }
-    let transform = mesh_transform(mesh, layer_transform);
-    let mut vertices = Vec::new();
-    vertices.try_reserve(mesh.geometry.vertices().len()).ok()?;
-    for vertex in mesh.geometry.vertices() {
-        let uv = vec2(
-            uv_rect.x + vertex.uv.x * uv_rect.width,
-            uv_rect.y + vertex.uv.y * uv_rect.height,
-        );
-        vertices.push(RenderVertex {
-            position: transform.transform_point(vertex.position),
-            uv,
-            color: vertex.color.modulate(mesh.color_mod),
-            color_transform: mesh.color_transform,
-        });
-    }
     Some(RenderMesh {
         item,
         texture,
         wrap: mesh.wrap,
-        vertices,
-        indices: mesh.geometry.indices().to_vec(),
+        geometry: mesh.geometry.clone(),
+        transform: mesh_transform(mesh, layer_transform),
+        uv_rect,
+        color_mod: mesh.color_mod,
+        color_transform: mesh.color_transform,
         state,
     })
 }
@@ -431,15 +419,7 @@ fn image_texture(snapshot: ImageSnapshot) -> RenderTexture {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct SourceUvRect {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-}
-
-fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, SourceUvRect)> {
+fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, UvRect)> {
     match mesh.source {
         MeshSource::Image(image) => {
             let snapshot = renderer.image_ready_snapshot(image)?;
@@ -448,7 +428,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     snapshot,
                     filter: TextureFilter::Nearest,
                 },
-                SourceUvRect {
+                UvRect {
                     x: 0.0,
                     y: 0.0,
                     width: 1.0,
@@ -469,7 +449,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     snapshot,
                     filter: TextureFilter::Nearest,
                 },
-                SourceUvRect {
+                UvRect {
                     x: rect.x as f32 / texture_width,
                     y: rect.y as f32 / texture_height,
                     width: rect.width as f32 / texture_width,
@@ -479,7 +459,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
         }
         MeshSource::PaletteVariant(variant) => {
             let source = renderer.palette_variant_texture(variant)?;
-            let whole = SourceUvRect {
+            let whole = UvRect {
                 x: 0.0,
                 y: 0.0,
                 width: 1.0,
@@ -519,7 +499,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
             }
             let (page_width, page_height) =
                 (source.indices.width as f32, source.indices.height as f32);
-            let uv = SourceUvRect {
+            let uv = UvRect {
                 x: source.rect.x as f32 / page_width,
                 y: source.rect.y as f32 / page_height,
                 width: source.rect.width as f32 / page_width,

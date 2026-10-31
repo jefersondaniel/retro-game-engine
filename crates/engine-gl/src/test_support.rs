@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use engine_core::{
     uvec2, vec2, AtlasRegionRect, BitmapFontPageTexture, BlendMode, Color, ColorTransform,
-    GlyphAtlasTexture, ImageSnapshot, ItemId, RenderClipRect, RenderMesh, RenderPrimitive,
-    RenderPrimitiveState, RenderQuad, RenderTexture, RenderVertex, TextureFilter, TextureWrap,
+    GlyphAtlasTexture, ImageSnapshot, ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh,
+    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter, TextureWrap,
     ViewportConfig,
 };
 
@@ -194,28 +194,29 @@ pub(crate) fn bitmap_quad(font_id: u64, page_id: u32, revision: u64, x: f32) -> 
 
 pub(crate) fn mesh(id: u64, x: f32, vertices: usize, wrap: TextureWrap) -> RenderPrimitive {
     let mesh_vertices = (0..vertices)
-        .map(|index| RenderVertex {
+        .map(|index| MeshVertex {
             position: vec2(x + index as f32, 0.0),
             uv: vec2(0.0, 0.0),
             color: Color::WHITE,
-            color_transform: ColorTransform::identity(),
         })
         .collect::<Vec<_>>();
-    RenderPrimitive::Mesh(RenderMesh {
-        item: ItemId::from_raw_for_tests(id),
-        texture: RenderTexture::Image {
-            snapshot: ImageSnapshot {
-                id,
-                width: 2,
-                height: 2,
-                pixels: Arc::from(vec![id as u8; 16].into_boxed_slice()),
-            },
-            filter: TextureFilter::Nearest,
+    let geometry = MeshGeometry::indexed_triangles(
+        mesh_vertices,
+        vec![0, (vertices / 2) as u32, (vertices - 1) as u32],
+    )
+    .expect("test mesh geometry");
+    let texture = RenderTexture::Image {
+        snapshot: ImageSnapshot {
+            id,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![id as u8; 16].into_boxed_slice()),
         },
+        filter: TextureFilter::Nearest,
+    };
+    RenderPrimitive::Mesh(RenderMesh {
         wrap,
-        vertices: mesh_vertices,
-        indices: vec![0, (vertices / 2) as u32, (vertices - 1) as u32],
-        state: RenderPrimitiveState::default(),
+        ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     })
 }
 

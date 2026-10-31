@@ -103,8 +103,8 @@ fn meshes_inside_their_image_sample_the_page() -> Result<()> {
     assert_eq!(page.width, ATLAS_PAGE_SIZE_FOR_TESTS);
     let size = page.width as f32;
     // The image sits inside a one-texel gutter at the page's corner.
-    assert_eq!(mesh.vertices[0].uv, vec2(1.0 / size, 1.0 / size));
-    assert_eq!(mesh.vertices[3].uv, vec2(5.0 / size, 3.0 / size));
+    assert_eq!(mesh.vertex(0).uv, vec2(1.0 / size, 1.0 / size));
+    assert_eq!(mesh.vertex(3).uv, vec2(5.0 / size, 3.0 / size));
     Ok(())
 }
 
@@ -143,7 +143,7 @@ fn repeating_or_overreaching_meshes_sample_a_standalone_copy() -> Result<()> {
             let copy = indices(&mesh.texture);
             assert_eq!((copy.width, copy.height), (4, 2));
             assert_eq!(copy.indices.as_ref(), &[3; 8]);
-            assert_eq!(mesh.vertices[1].uv, vec2(1.0, 0.0));
+            assert_eq!(mesh.vertex(1).uv, vec2(1.0, 0.0));
             (mesh.item, copy.id)
         })
         .collect::<Vec<_>>();

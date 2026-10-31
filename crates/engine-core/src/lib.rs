@@ -70,7 +70,7 @@ pub use renderer::{
     RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderSprite,
     RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,
     ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
-    TextureFilter, TextureWrap, ViewportConfig, PALETTE_PAGE_SIZE,
+    TextureFilter, TextureWrap, UvRect, ViewportConfig, PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;

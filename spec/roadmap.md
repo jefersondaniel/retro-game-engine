@@ -59,7 +59,8 @@ and ADR 0027 for iOS.
      with a GPU palette lookup from index atlas pages, oversized images draw
      as tiles, and textures stay under a resident byte budget
      ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md));
-   - Retained Mesh Extraction Allocation (only when mesh-heavy scenes show it).
+   - ~~Retained Mesh Extraction Allocation~~: done; extracted meshes share
+     their item's geometry.
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio
    Automation Coverage, and Host Conformance Coverage turn "compiles and
    passes deterministic tests" into "observed working on each host".

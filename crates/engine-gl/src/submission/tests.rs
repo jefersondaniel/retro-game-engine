@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use engine_core::{
     uvec2, vec2, AtlasRegionRect, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId,
-    RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
-    RenderVertex, TextureFilter, TextureWrap, ViewportConfig,
+    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    RenderQuad, RenderTexture, TextureFilter, TextureWrap, ViewportConfig,
 };
 
 use super::*;
@@ -65,46 +65,34 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
 }
 
 fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> RenderMesh {
-    RenderMesh {
-        item: ItemId::from_raw_for_tests(id),
-        texture: RenderTexture::Image {
-            snapshot: ImageSnapshot {
-                id,
-                width: 2,
-                height: 2,
-                pixels: Arc::from(vec![255; 16].into_boxed_slice()),
-            },
-            filter: TextureFilter::Nearest,
-        },
-        wrap,
-        vertices: vec![
-            RenderVertex {
-                position: vec2(x, 0.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
-            RenderVertex {
-                position: vec2(x + 2.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
-            RenderVertex {
-                position: vec2(x, 2.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
-            RenderVertex {
-                position: vec2(x + 2.0, 2.0),
-                uv: vec2(1.0, 1.0),
-                color: Color::WHITE,
-                color_transform: ColorTransform::identity(),
-            },
+    let corner = |dx: f32, dy: f32| MeshVertex {
+        position: vec2(x + 2.0 * dx, 2.0 * dy),
+        uv: vec2(dx, dy),
+        color: Color::WHITE,
+    };
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            corner(0.0, 0.0),
+            corner(1.0, 0.0),
+            corner(0.0, 1.0),
+            corner(1.0, 1.0),
         ],
-        indices: vec![0, 1, 2, 2, 1, 3],
+        vec![0, 1, 2, 2, 1, 3],
+    )
+    .expect("test mesh geometry");
+    let texture = RenderTexture::Image {
+        snapshot: ImageSnapshot {
+            id,
+            width: 2,
+            height: 2,
+            pixels: Arc::from(vec![255; 16].into_boxed_slice()),
+        },
+        filter: TextureFilter::Nearest,
+    };
+    RenderMesh {
+        wrap,
         state,
+        ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     }
 }
 

@@ -378,6 +378,7 @@ Host seams are classified separately from game operations. Dependency types reta
 - [`engine::ScissorProjectionInput`](/advanced/host-integration/): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
 - [`engine::StreamedAudioSource`](/advanced/host-integration/): hidden. Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct.
 - [`engine::UVec2`](https://docs.rs/glam/0.30.10/glam/struct.UVec2.html): dependency. Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig.
+- [`engine::UvRect`](/advanced/host-integration/): host. Host rendering extraction/presentation data; game callbacks use retained Renderer operations.
 - [`engine::ValidatedInputConfig`](/advanced/host-integration/): host. Host input sampling/validation seam; games read snapshots and declare InputConfig.
 - [`engine::Vec2`](https://docs.rs/glam/0.30.10/glam/struct.Vec2.html): dependency. Dependency-owned math API; engine coordinate conventions are taught with Transform2D and ViewportConfig.
 - [`engine::__engine_libretro`](/advanced/host-integration/): hidden. Explicit compiler doc(hidden) export.

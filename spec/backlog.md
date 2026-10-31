@@ -46,14 +46,6 @@ these come next.
   - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (index atlas or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
-### Retained Mesh Extraction Allocation
-
-- Status: Open
-- Source: plan [`0027.01`](archive/plans/0027.01-core-extraction-scratch-seam.md)
-- Deferred because: Primitive scratch makes warmed sprite/text extraction allocation-free, but each extracted `RenderMesh` still allocates owned vertex and index vectors.
-- Revisit when: Mesh-heavy scenes show frame-time or allocation pressure, games rebuild meshes whenever the camera moves (perspective floor strips, tiled backgrounds), or primitive storage is redesigned.
-- Notes: Keep this separate from `engine-gl` batch scratch.
-
 ### Advanced 2D Renderer Features
 
 - Status: Open
@@ -500,4 +492,5 @@ these come next.
 - **Sprite shader sampled the wrong texels:** the fragment shader computed its coordinate at `mediump` (fp16 on Mali and Adreno), which cannot address every texel of 2048- and 3200-wide textures. Shader variants now sample the varying directly unless the draw repeats, and skip the ColorTransform math without a color effect (branch `perf/indexed-sprites`).
 - **Weighted blending over transparent texels:** the fixed shader writes premultiplied color and every blend mode lowers over it, so transparent texels never change the destination; `Add1`, `AddAlpha`, and `AddSrcDst` are removed as duplicates (ADR 0032, branch `feat/engine-gaps-v1`).
 - **Texture prewarm and renderer capability queries:** `Renderer::prewarm`, `max_texture_size`, and `RenderStats::resident_texture_bytes` (ADR 0033, branch `feat/engine-gaps-v1`). Per-item local transforms (shear, two-stage scale) landed with ADR 0032.
+- **Retained mesh extraction allocation:** `RenderMesh` shares its item's geometry and carries the transform, UV rectangle, and color modulation that hosts apply while filling vertex buffers, so warmed extraction allocates nothing (branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

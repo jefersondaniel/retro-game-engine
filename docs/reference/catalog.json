@@ -828,6 +828,10 @@
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
     },
+    "engine::UvRect": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
     "engine::ScissorProjectionInput": {
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."

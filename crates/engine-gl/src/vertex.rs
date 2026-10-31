@@ -85,14 +85,14 @@ pub const STANDARD_VERTEX_LAYOUT: VertexLayout =
 pub(crate) fn primitive_vertex_count(primitive: &RenderPrimitive) -> usize {
     match primitive {
         RenderPrimitive::Quad(_) => VERTICES_PER_QUAD,
-        RenderPrimitive::Mesh(mesh) => mesh.vertices.len(),
+        RenderPrimitive::Mesh(mesh) => mesh.vertex_count(),
     }
 }
 
 pub(crate) fn primitive_index_count(primitive: &RenderPrimitive) -> usize {
     match primitive {
         RenderPrimitive::Quad(_) => INDICES_PER_QUAD,
-        RenderPrimitive::Mesh(mesh) => mesh.indices.len(),
+        RenderPrimitive::Mesh(mesh) => mesh.indices().len(),
     }
 }
 
@@ -169,10 +169,10 @@ fn push_mesh(
     palette: f32,
     base: u16,
 ) {
-    for vertex in &mesh.vertices {
-        push_render_vertex(vertices, *vertex, palette);
+    for vertex in mesh.vertices() {
+        push_render_vertex(vertices, vertex, palette);
     }
-    indices.extend(mesh.indices.iter().map(|index| base + *index as u16));
+    indices.extend(mesh.indices().iter().map(|index| base + *index as u16));
 }
 
 fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex, palette: f32) {
