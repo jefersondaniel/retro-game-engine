@@ -1388,7 +1388,7 @@
           "kind": "function",
           "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
           "docs": "The entries directly inside directory `path`. A missing directory is\nan error.",
-          "source": "crates/engine-core/src/loading/source.rs#L165",
+          "source": "crates/engine-core/src/loading/source.rs#L167",
           "links": {}
         },
         {
@@ -1398,7 +1398,7 @@
           "kind": "function",
           "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
           "docs": "The entry at `path`, or `None` when there is nothing there.",
-          "source": "crates/engine-core/src/loading/source.rs#L161",
+          "source": "crates/engine-core/src/loading/source.rs#L163",
           "links": {}
         },
         {
@@ -1417,8 +1417,8 @@
           "symbol": "engine::AssetSource::read_range",
           "kind": "function",
           "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<alloc::vec::Vec<u8>>",
-          "docs": "Bytes `range` of the file, shortened at its end. The default reads\nthe whole file and copies the range out.",
-          "source": "crates/engine-core/src/loading/source.rs#L155",
+          "docs": "Bytes `range` of the file, shortened at its end; answers\n`Assets::load_binary_range`. The default reads the whole file and\ncopies the range out. Override it when the source can read part of a\nfile directly, such as by seeking.",
+          "source": "crates/engine-core/src/loading/source.rs#L157",
           "links": {}
         }
       ],
@@ -13121,7 +13121,7 @@
       "kind": "enum",
       "signature": "enum LoadOperation",
       "docs": "What a request asks of its source.",
-      "source": "crates/engine-core/src/loading/source.rs#L184",
+      "source": "crates/engine-core/src/loading/source.rs#L186",
       "dependency": false,
       "members": [
         {
@@ -13131,7 +13131,7 @@
           "kind": "variant",
           "signature": "List",
           "docs": "`Assets::list`.",
-          "source": "crates/engine-core/src/loading/source.rs#L192",
+          "source": "crates/engine-core/src/loading/source.rs#L194",
           "links": {}
         },
         {
@@ -13141,7 +13141,7 @@
           "kind": "variant",
           "signature": "Probe",
           "docs": "`Assets::probe`.",
-          "source": "crates/engine-core/src/loading/source.rs#L190",
+          "source": "crates/engine-core/src/loading/source.rs#L192",
           "links": {}
         },
         {
@@ -13151,7 +13151,7 @@
           "kind": "variant",
           "signature": "Read",
           "docs": "The whole file, decoded by the request's loader.",
-          "source": "crates/engine-core/src/loading/source.rs#L186",
+          "source": "crates/engine-core/src/loading/source.rs#L188",
           "links": {}
         },
         {
@@ -13161,7 +13161,7 @@
           "kind": "variant",
           "signature": "ReadRange(core::ops::Range<u64>)",
           "docs": "Part of a file, as raw bytes (`load_binary_range`).",
-          "source": "crates/engine-core/src/loading/source.rs#L188",
+          "source": "crates/engine-core/src/loading/source.rs#L190",
           "links": {}
         },
         {
@@ -13171,7 +13171,7 @@
           "kind": "field",
           "signature": "0: core::ops::Range<u64>",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L188",
+          "source": "crates/engine-core/src/loading/source.rs#L190",
           "links": {}
         }
       ],
@@ -20367,7 +20367,7 @@
       "kind": "enum",
       "signature": "enum RequestSource",
       "docs": "Which source answers a request.",
-      "source": "crates/engine-core/src/loading/source.rs#L197",
+      "source": "crates/engine-core/src/loading/source.rs#L199",
       "dependency": false,
       "members": [
         {
@@ -20377,7 +20377,7 @@
           "kind": "variant",
           "signature": "Content",
           "docs": "The game's own content root.",
-          "source": "crates/engine-core/src/loading/source.rs#L199",
+          "source": "crates/engine-core/src/loading/source.rs#L201",
           "links": {}
         },
         {
@@ -20387,7 +20387,7 @@
           "kind": "variant",
           "signature": "Game(alloc::sync::Arc<dyn engine::AssetSource>)",
           "docs": "A source the game mounted.",
-          "source": "crates/engine-core/src/loading/source.rs#L203",
+          "source": "crates/engine-core/src/loading/source.rs#L205",
           "links": {}
         },
         {
@@ -20397,7 +20397,7 @@
           "kind": "field",
           "signature": "0: alloc::sync::Arc<dyn engine::AssetSource>",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L203",
+          "source": "crates/engine-core/src/loading/source.rs#L205",
           "links": {}
         },
         {
@@ -20407,7 +20407,7 @@
           "kind": "variant",
           "signature": "User",
           "docs": "`user://`.",
-          "source": "crates/engine-core/src/loading/source.rs#L201",
+          "source": "crates/engine-core/src/loading/source.rs#L203",
           "links": {}
         },
         {
@@ -20417,7 +20417,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L207",
+          "source": "crates/engine-core/src/loading/source.rs#L209",
           "links": {}
         }
       ],
@@ -27712,7 +27712,7 @@
       "kind": "function",
       "signature": "fn complete_query<T: engine::Asset>(request: &engine::LoadRequest, answer: engine::Result<T>) -> engine::CompletedLoad",
       "docs": "Deliver a probe or listing answer (or its failure) for `request`.",
-      "source": "crates/engine-core/src/loading/source.rs#L253",
+      "source": "crates/engine-core/src/loading/source.rs#L255",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -28455,7 +28455,7 @@
       "kind": "function",
       "signature": "fn serve_request(request: &engine::LoadRequest, content: &dyn engine::AssetSource, user: core::option::Option<&dyn engine::AssetSource>, deps: engine::LoadDeps) -> engine::CompletedLoad",
       "docs": "Answer `request` with blocking calls on `content`, `user` (when the host\nhas a user directory), or the request's own game source.",
-      "source": "crates/engine-core/src/loading/source.rs#L218",
+      "source": "crates/engine-core/src/loading/source.rs#L220",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -28886,7 +28886,7 @@
       "kind": "function",
       "signature": "fn slice_range(bytes: &[u8], range: core::ops::Range<u64>) -> engine::Result<&[u8]>",
       "docs": "The part of `bytes` in `range`, shortened at the end. A range starting\npast the end is an error; one starting exactly at the end is empty.",
-      "source": "crates/engine-core/src/loading/source.rs#L170",
+      "source": "crates/engine-core/src/loading/source.rs#L172",
       "dependency": false,
       "members": [],
       "trait_impls": [],

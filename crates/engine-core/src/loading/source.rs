@@ -150,8 +150,10 @@ pub trait AssetSource: Send + Sync + 'static {
     /// The whole file.
     fn read(&self, path: &str) -> Result<Vec<u8>>;
 
-    /// Bytes `range` of the file, shortened at its end. The default reads
-    /// the whole file and copies the range out.
+    /// Bytes `range` of the file, shortened at its end; answers
+    /// `Assets::load_binary_range`. The default reads the whole file and
+    /// copies the range out. Override it when the source can read part of a
+    /// file directly, such as by seeking.
     fn read_range(&self, path: &str, range: Range<u64>) -> Result<Vec<u8>> {
         let bytes = self.read(path)?;
         Ok(slice_range(&bytes, range)?.to_vec())

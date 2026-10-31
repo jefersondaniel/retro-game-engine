@@ -317,10 +317,14 @@ ctx.assets.mount("pack", my_zip_source)?;           // once
 let title = ctx.assets.load_image("pack://title.png");
 ```
 
-A source is any type implementing `AssetSource`, with three methods:
-`read(path)` returns a file's bytes, `probe(path)` describes one entry, and
-`list(dir)` lists a folder. See the [AssetSource reference](/reference/asset-source/)
-for a complete one. Sources run on load threads, so keep each call quick:
+A source is any type implementing `AssetSource`. Three methods are
+required: `read(path)` returns a whole file, `probe(path)` describes one
+entry, and `list(dir)` lists a folder. A fourth, `read_range(path, range)`,
+answers `load_binary_range` and is optional: by default it calls `read` and
+copies the range out, which is correct but reads the whole file. Override it
+when your format can fetch just those bytes, such as an uncompressed entry
+you can seek into. See the [AssetSource reference](/reference/asset-source/)
+for a complete source. Sources run on load threads, so keep each call quick:
 decompress or build the file index when you create the source, not on every
 read. `user`, `http`, `https`, `file`, `data`, and `blob` cannot be used as
 source names.
