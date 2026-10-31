@@ -994,8 +994,7 @@ Android is the native desktop runtime running inside a `NativeActivity`
 ([ADR 0024](../adr/0024-android-app-host.md)). Build the game's `cdylib` with
 the same local `native` feature used on desktop; `engine::run!` exports
 `android_main`. `scripts/android/build_apk.sh -p my-game --assets <dir>`
-packages a debug-signed APK (API 22+, no Java code, also listed on
-Android TV and Fire TV launchers) and copies each asset
+packages a debug-signed APK (API 22+, no Java code) and copies each asset
 directory into the APK's `assets/`, so workspace-relative asset paths resolve
 unchanged.
 

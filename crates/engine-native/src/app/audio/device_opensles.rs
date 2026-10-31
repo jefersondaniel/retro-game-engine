@@ -1,7 +1,7 @@
 //! OpenSL ES device stream for Android apps (ADR 0031).
 //!
 //! cpal's Android backend links AAudio, which exists only from API 26, so an
-//! app built with it cannot load on older devices such as Android 5 TV sticks.
+//! app built with it cannot load on Android 5 to 7 devices.
 //! OpenSL ES ships on every Android version the engine supports, and
 //! `libOpenSLES.so` is linked directly through the minimal declarations below
 //! (no crate).

@@ -9,9 +9,9 @@
 [ADR 0024](0024-android-app-host.md) set the Android floor at API 26 (Android
 8.0), only because cpal's Android backend plays through AAudio, which first
 shipped in API 26. Built against API 22, the native runtime links everything
-except `libaaudio`. Fire TV sticks of the Mali-450 generation run Fire OS 5
-(Android 5.1, API 22) with a GLES2 GPU the renderer already supports, and they
-are a target for the engine. Older cpal releases reached older Android through
+except `libaaudio`. Older Android phones (Android 5 to 7) are a target, as are
+their GPUs, including Mali Utgard (Mali-400/450, GLES2 only) on API 22
+devices. Older cpal releases reached older Android through
 Oboe, a C++ library built from source with the NDK.
 
 ## Decision
@@ -23,8 +23,6 @@ Oboe, a C++ library built from source with the NDK.
   buffer queue fed from the same output ring as the other native hosts. The
   host declares the few OpenSL ES entry points it uses and links the system
   `libOpenSLES` directly; no crate is added. Desktop and iOS keep cpal.
-- APKs also list themselves on TV launchers: the activity has the
-  `LEANBACK_LAUNCHER` category, and touch and leanback are optional features.
 - Dependency set, by crate (only the native lines change from 0028):
   - `engine-core`: `anyhow`, `thiserror`, `glam` (public, with its `serde`
     feature), `thunderdome`, `fontdue`, `hound`, `image` (PNG/JPEG), `serde`
