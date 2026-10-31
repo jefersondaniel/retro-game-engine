@@ -29,10 +29,10 @@ use std::time::Duration;
 use super::controller::HostControllerFrame;
 use crate::input::{ControllerSet, KeySet, KeyboardSnapshot};
 use crate::{
-    ButtonState, ControllerButton, ControllerSlot, InputBindings, InputEvent, InputEventKind,
-    KeyboardKey, PlayerButton, PlayerId, PointerInputSnapshot, PortableControl, SampledInputs,
-    SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, MAX_CONTROLLERS,
-    MAX_INPUT_EVENTS,
+    ButtonState, ControllerButton, ControllerSlot, InputBindings, InputCapabilities, InputEvent,
+    InputEventKind, KeyboardKey, PlayerButton, PlayerId, PointerInputSnapshot, PortableControl,
+    SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig,
+    MAX_CONTROLLERS, MAX_INPUT_EVENTS,
 };
 
 /// Raw transitions kept between two samples. Past this the oldest stay, the
@@ -145,6 +145,7 @@ pub struct HostInput {
     rebind_held_slots: u32,
     bindings: CompiledBindings,
     replay: Replay,
+    capabilities: InputCapabilities,
 }
 
 impl HostInput {
@@ -191,7 +192,14 @@ impl HostInput {
                 system_pressed: 0,
                 system_released: 0,
             },
+            capabilities: InputCapabilities::new_for_host(),
         }
+    }
+
+    /// Declare what this host's input offers; reported to the game on
+    /// every sample.
+    pub fn set_capabilities(&mut self, capabilities: InputCapabilities) {
+        self.capabilities = capabilities;
     }
 
     /// Record a physical key change. Hosts drop auto-repeat; repeated
@@ -672,6 +680,7 @@ impl HostInput {
         out.pointer = pointer;
         out.text = TextInputSnapshot::empty_for_host();
         out.sample_time = time;
+        out.capabilities = self.capabilities;
     }
 }
 

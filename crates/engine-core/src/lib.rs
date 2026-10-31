@@ -50,12 +50,12 @@ pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
     ActionBinding, ActionInputSnapshot, ButtonState, ControllerAxis, ControllerButton,
-    ControllerSet, ControllerSlot, ControllerSnapshot, InputBindings, InputConfig, InputEvent,
-    InputEventKind, InputResolver, KeyboardBinding, KeyboardKey, KeyboardSnapshot, PlayerButton,
-    PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton, PointerInputSnapshot,
-    PortableControl, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot,
-    ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS,
-    MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+    ControllerSet, ControllerSlot, ControllerSnapshot, InputBindings, InputCapabilities,
+    InputConfig, InputEvent, InputEventKind, InputResolver, KeyboardBinding, KeyboardKey,
+    KeyboardSnapshot, PlayerButton, PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton,
+    PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
+    TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS,
+    MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
 };
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,

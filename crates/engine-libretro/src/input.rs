@@ -3,7 +3,12 @@
 //! Each `retro_run` polls the frontend once and hands every enabled port's
 //! RetroPad to `engine_core::host::input::HostInput` as a controller slot,
 //! stamped with frame time (libretro has no sub-frame events). Frontend ports
-//! stay stable; unavailable or disabled ports read as disconnected. Keyboard
+//! stay stable; unavailable or disabled ports read as disconnected.
+//!
+//! The RetroPad has no system keys, so L3 on any port is also
+//! `SystemButton::Back` and R3 is `SystemButton::Menu`; the input
+//! descriptors say so, and players can remap them in the frontend. The core
+//! reports no keyboard and that the frontend remaps controls. Keyboard
 //! callbacks are deliberately separate from physical-position keyboard input.
 use std::time::Duration;
 
@@ -32,6 +37,11 @@ const BUTTONS: [(JoypadButton, ControllerButton); 16] = [
     (JoypadButton::Left, ControllerButton::DpadLeft),
     (JoypadButton::Right, ControllerButton::DpadRight),
 ];
+/// RetroPad buttons that also drive system buttons, from any port.
+const SYSTEM_BUTTONS: [(JoypadButton, SystemButton); 2] = [
+    (JoypadButton::L3, SystemButton::Back),
+    (JoypadButton::R3, SystemButton::Menu),
+];
 const STICKS: [(AnalogStick, AnalogAxis, ControllerAxis); 4] = [
     (AnalogStick::Left, AnalogAxis::X, ControllerAxis::LeftX),
     (AnalogStick::Left, AnalogAxis::Y, ControllerAxis::LeftY),
@@ -45,11 +55,18 @@ pub(crate) fn descriptors(count: usize) -> Vec<InputDescriptor> {
                 InputDescriptor::joypad(
                     port as u32,
                     *button,
-                    format!("Player {} {physical:?}", port + 1),
+                    descriptor_label(port, *button, *physical),
                 )
             })
         })
         .collect()
+}
+fn descriptor_label(port: usize, button: JoypadButton, physical: ControllerButton) -> String {
+    let player = port + 1;
+    match SYSTEM_BUTTONS.iter().find(|(joypad, _)| *joypad == button) {
+        Some((_, system)) => format!("Player {player} {physical:?} ({system:?})"),
+        None => format!("Player {player} {physical:?}"),
+    }
 }
 pub(crate) struct Input {
     count: usize,
@@ -59,9 +76,15 @@ pub(crate) struct Input {
 }
 impl Input {
     pub fn new(config: &ValidatedInputConfig) -> Self {
+        let mut host = HostInput::new(config);
+        host.set_capabilities(
+            InputCapabilities::new_for_host()
+                .without_keyboard()
+                .with_host_remapping(),
+        );
         Self {
             count: config.player_count(),
-            host: HostInput::new(config),
+            host,
             pointer_down: false,
             pointer_position: None,
         }
@@ -81,6 +104,7 @@ impl Input {
             .input_max_users()
             .map(|n| n as usize)
             .unwrap_or(self.count);
+        let mut system_down = [false; SYSTEM_BUTTONS.len()];
         for port in 0..self.count.min(MAX_CONTROLLERS) {
             let slot = ControllerSlot::from_index(port);
             let enabled = port < available
@@ -99,6 +123,9 @@ impl Input {
             for (button, physical) in BUTTONS {
                 frame.set_button(physical, rt.joypad_pressed(port as u32, button));
             }
+            for (down, (button, _)) in system_down.iter_mut().zip(SYSTEM_BUTTONS) {
+                *down |= rt.joypad_pressed(port as u32, button);
+            }
             for (stick, axis, physical) in STICKS {
                 frame.set_normalized_axis(
                     physical,
@@ -106,6 +133,9 @@ impl Input {
                 );
             }
             self.host.controller(slot, frame, time);
+        }
+        for (down, (_, system)) in system_down.into_iter().zip(SYSTEM_BUTTONS) {
+            self.host.system_button(system, down, time);
         }
         let position = if rt.pointer_count(0u32) > 0 {
             pointer_position(
@@ -145,6 +175,22 @@ fn pointer_position(x: i16, y: i16, size: UVec2) -> Option<Vec2> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stick_clicks_are_labelled_as_system_buttons() {
+        assert_eq!(
+            descriptor_label(0, JoypadButton::L3, ControllerButton::LeftStick),
+            "Player 1 LeftStick (Back)"
+        );
+        assert_eq!(
+            descriptor_label(1, JoypadButton::R3, ControllerButton::RightStick),
+            "Player 2 RightStick (Menu)"
+        );
+        assert_eq!(
+            descriptor_label(0, JoypadButton::B, ControllerButton::South),
+            "Player 1 South"
+        );
+    }
+
     #[test]
     fn offscreen_pointer_does_not_enter_logical_space() {
         let size = UVec2::new(320, 180);

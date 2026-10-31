@@ -750,6 +750,12 @@
     "block": "input_bindings"
   },
   {
+    "page": "docs/reference/input-capabilities.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_capabilities",
+    "block": "input_capabilities"
+  },
+  {
     "page": "docs/reference/player-button.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "player_button",

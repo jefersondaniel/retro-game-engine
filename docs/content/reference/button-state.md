@@ -31,7 +31,7 @@ The helper checks one portable player action. For tests or game-side helpers, `f
 struct ButtonState
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L115)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L122)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -65,7 +65,7 @@ impl engine::ButtonState
 
 Build a state from previous/current held values: false→true is pressed, true→false is released, and an unchanged value has neither edge. Useful for pure input helpers and tests.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L129)
 
 <a id="api-engine-3a-3aButtonState-3a-3ais-5fdown"></a>
 
@@ -83,7 +83,7 @@ impl engine::ButtonState
 
 True while this button is held in the current sample, including its pressed frame. Use for continuous movement.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L130)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L137)
 
 <a id="api-engine-3a-3aButtonState-3a-3apressed"></a>
 
@@ -101,7 +101,7 @@ impl engine::ButtonState
 
 True only for an up-to-down transition in the delivered sample. Reading does not consume the edge; use for one-time actions.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L141)
 
 <a id="api-engine-3a-3aButtonState-3a-3areleased"></a>
 
@@ -119,7 +119,7 @@ impl engine::ButtonState
 
 True only for a down-to-up transition in the delivered sample. Reading does not consume the edge; use to end a hold interaction.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L145)
 
 ### Trait implementation inventory
 

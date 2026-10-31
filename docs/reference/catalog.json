@@ -183,6 +183,11 @@
       "page": "input-bindings",
       "family": "Input"
     },
+    "engine::InputCapabilities": {
+      "audience": "game",
+      "page": "input-capabilities",
+      "family": "Input"
+    },
     "engine::InputEvent": {
       "audience": "game",
       "page": "input-event",
@@ -1139,6 +1144,22 @@
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
     "engine::SampledInputs::empty_for_host_config": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::new_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::without_keyboard": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::with_host_remapping": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::InputCapabilities::impl::core::default::Default::default": {
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },

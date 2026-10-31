@@ -139,7 +139,7 @@
       "kind": "struct",
       "signature": "struct ActionInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L394",
+      "source": "crates/engine-core/src/input/snapshot.rs#L401",
       "dependency": false,
       "members": [
         {
@@ -149,7 +149,7 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L405",
+          "source": "crates/engine-core/src/input/snapshot.rs#L412",
           "links": {}
         }
       ],
@@ -4412,7 +4412,7 @@
       "kind": "struct",
       "signature": "struct ButtonState",
       "docs": "One control's state this frame. `pressed` and `released` report any\npress or release since the previous frame, so a tap shorter than a frame\nreads as pressed and released while not down, and a quick release and\nre-press reads as both while down.",
-      "source": "crates/engine-core/src/input/snapshot.rs#L115",
+      "source": "crates/engine-core/src/input/snapshot.rs#L122",
       "dependency": false,
       "members": [
         {
@@ -4422,7 +4422,7 @@
           "kind": "function",
           "signature": "const fn from_down_transition(previous_down: bool, current_down: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L122",
+          "source": "crates/engine-core/src/input/snapshot.rs#L129",
           "links": {}
         },
         {
@@ -4432,7 +4432,7 @@
           "kind": "function",
           "signature": "fn is_down(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L130",
+          "source": "crates/engine-core/src/input/snapshot.rs#L137",
           "links": {}
         },
         {
@@ -4442,7 +4442,7 @@
           "kind": "function",
           "signature": "fn pressed(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L134",
+          "source": "crates/engine-core/src/input/snapshot.rs#L141",
           "links": {}
         },
         {
@@ -4452,7 +4452,7 @@
           "kind": "function",
           "signature": "fn released(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L138",
+          "source": "crates/engine-core/src/input/snapshot.rs#L145",
           "links": {}
         }
       ],
@@ -8421,6 +8421,139 @@
       },
       "aliases": [
         "engine::prelude::InputBindings"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::InputCapabilities": {
+      "hidden": false,
+      "symbol": "engine::InputCapabilities",
+      "kind": "struct",
+      "signature": "struct InputCapabilities",
+      "docs": "What the host's input offers. Read it with `ctx.input.capabilities()`.",
+      "source": "crates/engine-core/src/input/capabilities.rs#L9",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::InputCapabilities",
+          "symbol": "engine::InputCapabilities::has_keyboard",
+          "kind": "function",
+          "signature": "const fn has_keyboard(self) -> bool",
+          "docs": "True when the host can deliver keyboard keys. Mobile hosts report\ntrue because hardware keyboards work there, even if none is attached.",
+          "source": "crates/engine-core/src/input/capabilities.rs#L38",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::InputCapabilities",
+          "symbol": "engine::InputCapabilities::host_remaps_controls",
+          "kind": "function",
+          "signature": "const fn host_remaps_controls(self) -> bool",
+          "docs": "True when the host lets the player remap controls (a libretro\nfrontend), so the game's own controls screen is optional.",
+          "source": "crates/engine-core/src/input/capabilities.rs#L44",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::InputCapabilities",
+          "symbol": "engine::InputCapabilities::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/input/capabilities.rs#L50",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::InputCapabilities",
+          "symbol": "engine::InputCapabilities::new_for_host",
+          "kind": "function",
+          "signature": "const fn new_for_host() -> Self",
+          "docs": "A host that delivers keyboard keys and leaves remapping to the game:\ndesktop, browsers, Android, and iOS.",
+          "source": "crates/engine-core/src/input/capabilities.rs#L17",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::InputCapabilities",
+          "symbol": "engine::InputCapabilities::with_host_remapping",
+          "kind": "function",
+          "signature": "const fn with_host_remapping(self) -> Self",
+          "docs": "The host lets the player remap controls itself.",
+          "source": "crates/engine-core/src/input/capabilities.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::InputCapabilities",
+          "symbol": "engine::InputCapabilities::without_keyboard",
+          "kind": "function",
+          "signature": "const fn without_keyboard(self) -> Self",
+          "docs": "The host never delivers keyboard keys.",
+          "source": "crates/engine-core/src/input/capabilities.rs#L25",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::InputCapabilities",
+        "impl core::cmp::Eq for engine::InputCapabilities",
+        "impl core::cmp::PartialEq for engine::InputCapabilities",
+        "impl core::default::Default for engine::InputCapabilities",
+        "impl core::fmt::Debug for engine::InputCapabilities",
+        "impl core::marker::Copy for engine::InputCapabilities",
+        "impl core::marker::Send for engine::InputCapabilities",
+        "impl core::marker::Sync for engine::InputCapabilities",
+        "impl core::marker::Unpin for engine::InputCapabilities",
+        "impl core::panic::RefUnwindSafe for engine::InputCapabilities",
+        "impl core::panic::UnwindSafe for engine::InputCapabilities",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::InputCapabilities": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::InputCapabilities": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::InputCapabilities": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::InputCapabilities": "core::default::Default",
+        "impl core::fmt::Debug for engine::InputCapabilities": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::InputCapabilities": "core::marker::Copy",
+        "impl core::marker::Send for engine::InputCapabilities": "core::marker::Send",
+        "impl core::marker::Sync for engine::InputCapabilities": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::InputCapabilities": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::InputCapabilities": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::InputCapabilities": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::InputCapabilities": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::InputCapabilities": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::InputCapabilities": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::InputCapabilities": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::InputCapabilities"
       ],
       "availability": [
         "libretro",
@@ -15336,7 +15469,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSet",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L179",
+      "source": "crates/engine-core/src/input/snapshot.rs#L186",
       "dependency": false,
       "members": [
         {
@@ -15346,7 +15479,7 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L194",
+          "source": "crates/engine-core/src/input/snapshot.rs#L201",
           "links": {}
         },
         {
@@ -15356,7 +15489,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L184",
+          "source": "crates/engine-core/src/input/snapshot.rs#L191",
           "links": {}
         },
         {
@@ -15366,7 +15499,7 @@
           "kind": "function",
           "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = (engine::PlayerId, &engine::PlayerInputSnapshot)>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L224",
+          "source": "crates/engine-core/src/input/snapshot.rs#L231",
           "links": {}
         },
         {
@@ -15376,7 +15509,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L220",
+          "source": "crates/engine-core/src/input/snapshot.rs#L227",
           "links": {}
         },
         {
@@ -15386,7 +15519,7 @@
           "kind": "function",
           "signature": "fn p1(&self) -> &engine::PlayerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L204",
+          "source": "crates/engine-core/src/input/snapshot.rs#L211",
           "links": {}
         },
         {
@@ -15396,7 +15529,7 @@
           "kind": "function",
           "signature": "fn p2(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L208",
+          "source": "crates/engine-core/src/input/snapshot.rs#L215",
           "links": {}
         },
         {
@@ -15406,7 +15539,7 @@
           "kind": "function",
           "signature": "fn p3(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L212",
+          "source": "crates/engine-core/src/input/snapshot.rs#L219",
           "links": {}
         },
         {
@@ -15416,7 +15549,7 @@
           "kind": "function",
           "signature": "fn p4(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L216",
+          "source": "crates/engine-core/src/input/snapshot.rs#L223",
           "links": {}
         },
         {
@@ -15426,7 +15559,7 @@
           "kind": "function",
           "signature": "fn player(&self, player: engine::PlayerId) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L200",
+          "source": "crates/engine-core/src/input/snapshot.rs#L207",
           "links": {}
         }
       ],
@@ -15493,7 +15626,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L240",
+      "source": "crates/engine-core/src/input/snapshot.rs#L247",
       "dependency": false,
       "members": [
         {
@@ -15503,7 +15636,7 @@
           "kind": "function",
           "signature": "fn a(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L308",
+          "source": "crates/engine-core/src/input/snapshot.rs#L315",
           "links": {}
         },
         {
@@ -15513,7 +15646,7 @@
           "kind": "function",
           "signature": "fn b(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L311",
+          "source": "crates/engine-core/src/input/snapshot.rs#L318",
           "links": {}
         },
         {
@@ -15523,7 +15656,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PlayerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L279",
+          "source": "crates/engine-core/src/input/snapshot.rs#L286",
           "links": {}
         },
         {
@@ -15533,7 +15666,7 @@
           "kind": "function",
           "signature": "fn c(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L314",
+          "source": "crates/engine-core/src/input/snapshot.rs#L321",
           "links": {}
         },
         {
@@ -15543,7 +15676,7 @@
           "kind": "function",
           "signature": "fn down(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L299",
+          "source": "crates/engine-core/src/input/snapshot.rs#L306",
           "links": {}
         },
         {
@@ -15553,7 +15686,7 @@
           "kind": "function",
           "signature": "fn left(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L302",
+          "source": "crates/engine-core/src/input/snapshot.rs#L309",
           "links": {}
         },
         {
@@ -15563,7 +15696,7 @@
           "kind": "function",
           "signature": "fn right(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L305",
+          "source": "crates/engine-core/src/input/snapshot.rs#L312",
           "links": {}
         },
         {
@@ -15573,7 +15706,7 @@
           "kind": "function",
           "signature": "fn select(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L329",
+          "source": "crates/engine-core/src/input/snapshot.rs#L336",
           "links": {}
         },
         {
@@ -15583,7 +15716,7 @@
           "kind": "function",
           "signature": "fn start(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L326",
+          "source": "crates/engine-core/src/input/snapshot.rs#L333",
           "links": {}
         },
         {
@@ -15593,7 +15726,7 @@
           "kind": "function",
           "signature": "fn up(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L296",
+          "source": "crates/engine-core/src/input/snapshot.rs#L303",
           "links": {}
         },
         {
@@ -15603,7 +15736,7 @@
           "kind": "function",
           "signature": "fn x(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L317",
+          "source": "crates/engine-core/src/input/snapshot.rs#L324",
           "links": {}
         },
         {
@@ -15613,7 +15746,7 @@
           "kind": "function",
           "signature": "fn y(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L320",
+          "source": "crates/engine-core/src/input/snapshot.rs#L327",
           "links": {}
         },
         {
@@ -15623,7 +15756,7 @@
           "kind": "function",
           "signature": "fn z(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L323",
+          "source": "crates/engine-core/src/input/snapshot.rs#L330",
           "links": {}
         }
       ],
@@ -15777,7 +15910,7 @@
       "kind": "struct",
       "signature": "struct PointerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L335",
+      "source": "crates/engine-core/src/input/snapshot.rs#L342",
       "dependency": false,
       "members": [
         {
@@ -15787,7 +15920,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PointerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L373",
+          "source": "crates/engine-core/src/input/snapshot.rs#L380",
           "links": {}
         },
         {
@@ -15797,7 +15930,7 @@
           "kind": "function",
           "signature": "fn delta(&self) -> engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L365",
+          "source": "crates/engine-core/src/input/snapshot.rs#L372",
           "links": {}
         },
         {
@@ -15807,7 +15940,7 @@
           "kind": "function",
           "signature": "fn from_state_for_host(is_inside: bool, position: core::option::Option<engine::Vec2>, delta: engine::Vec2, primary: engine::ButtonState) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L343",
+          "source": "crates/engine-core/src/input/snapshot.rs#L350",
           "links": {}
         },
         {
@@ -15817,7 +15950,7 @@
           "kind": "function",
           "signature": "fn is_inside(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L357",
+          "source": "crates/engine-core/src/input/snapshot.rs#L364",
           "links": {}
         },
         {
@@ -15827,7 +15960,7 @@
           "kind": "function",
           "signature": "fn position(&self) -> core::option::Option<engine::Vec2>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L361",
+          "source": "crates/engine-core/src/input/snapshot.rs#L368",
           "links": {}
         },
         {
@@ -15837,7 +15970,7 @@
           "kind": "function",
           "signature": "fn primary(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L369",
+          "source": "crates/engine-core/src/input/snapshot.rs#L376",
           "links": {}
         }
       ],
@@ -18869,7 +19002,17 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L65",
+          "source": "crates/engine-core/src/input/snapshot.rs#L67",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::SampledInputs",
+          "symbol": "engine::SampledInputs::capabilities",
+          "kind": "function",
+          "signature": "fn capabilities(&self) -> engine::InputCapabilities",
+          "docs": "What this host's input offers, such as whether it has a keyboard.",
+          "source": "crates/engine-core/src/input/snapshot.rs#L102",
           "links": {}
         },
         {
@@ -18879,7 +19022,7 @@
           "kind": "function",
           "signature": "fn controllers(&self) -> &engine::ControllerSet",
           "docs": "Every controller slot, with raw buttons and sticks.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L75",
+          "source": "crates/engine-core/src/input/snapshot.rs#L77",
           "links": {}
         },
         {
@@ -18889,7 +19032,7 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L34",
+          "source": "crates/engine-core/src/input/snapshot.rs#L35",
           "links": {}
         },
         {
@@ -18899,7 +19042,7 @@
           "kind": "function",
           "signature": "fn events(&self) -> &[engine::InputEvent]",
           "docs": "Transitions since the previous frame, oldest first: raw keys and\ncontroller buttons, connections, and the player and system buttons\nthey moved. A tap shorter than a frame appears as a press and a\nrelease.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L83",
+          "source": "crates/engine-core/src/input/snapshot.rs#L85",
           "links": {}
         },
         {
@@ -18909,7 +19052,7 @@
           "kind": "function",
           "signature": "fn events_overflowed(&self) -> bool",
           "docs": "True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)\nevents happened since the previous frame and the list was cut short.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L89",
+          "source": "crates/engine-core/src/input/snapshot.rs#L91",
           "links": {
             "super::MAX_INPUT_EVENTS": "engine::MAX_INPUT_EVENTS"
           }
@@ -18921,7 +19064,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L101",
+          "source": "crates/engine-core/src/input/snapshot.rs#L108",
           "links": {}
         },
         {
@@ -18931,7 +19074,7 @@
           "kind": "function",
           "signature": "fn keyboard(&self) -> &engine::KeyboardSnapshot",
           "docs": "Every keyboard key, bound or not.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L70",
+          "source": "crates/engine-core/src/input/snapshot.rs#L72",
           "links": {}
         },
         {
@@ -18941,7 +19084,7 @@
           "kind": "function",
           "signature": "fn players(&self) -> &engine::PlayerInputSet",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L53",
+          "source": "crates/engine-core/src/input/snapshot.rs#L55",
           "links": {}
         },
         {
@@ -18951,7 +19094,7 @@
           "kind": "function",
           "signature": "fn pointer(&self) -> &engine::PointerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L57",
+          "source": "crates/engine-core/src/input/snapshot.rs#L59",
           "links": {}
         },
         {
@@ -18961,7 +19104,7 @@
           "kind": "function",
           "signature": "fn sample_time(&self) -> core::time::Duration",
           "docs": "When the host took this sample, on the clock event times use. Only\ndifferences between times are meaningful.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L95",
+          "source": "crates/engine-core/src/input/snapshot.rs#L97",
           "links": {}
         },
         {
@@ -18971,7 +19114,7 @@
           "kind": "function",
           "signature": "fn system(&self) -> &engine::SystemInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L49",
+          "source": "crates/engine-core/src/input/snapshot.rs#L51",
           "links": {}
         },
         {
@@ -18981,7 +19124,7 @@
           "kind": "function",
           "signature": "fn text(&self) -> &engine::TextInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L61",
+          "source": "crates/engine-core/src/input/snapshot.rs#L63",
           "links": {}
         }
       ],
@@ -21495,7 +21638,7 @@
       "kind": "struct",
       "signature": "struct SystemInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L152",
+      "source": "crates/engine-core/src/input/snapshot.rs#L159",
       "dependency": false,
       "members": [
         {
@@ -21505,7 +21648,7 @@
           "kind": "function",
           "signature": "fn back(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L169",
+          "source": "crates/engine-core/src/input/snapshot.rs#L176",
           "links": {}
         },
         {
@@ -21515,7 +21658,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::SystemButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L162",
+          "source": "crates/engine-core/src/input/snapshot.rs#L169",
           "links": {}
         },
         {
@@ -21525,7 +21668,7 @@
           "kind": "function",
           "signature": "fn menu(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L173",
+          "source": "crates/engine-core/src/input/snapshot.rs#L180",
           "links": {}
         }
       ],
@@ -21999,7 +22142,7 @@
       "kind": "struct",
       "signature": "struct TextInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L381",
+      "source": "crates/engine-core/src/input/snapshot.rs#L388",
       "dependency": false,
       "members": [
         {
@@ -22009,7 +22152,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L388",
+          "source": "crates/engine-core/src/input/snapshot.rs#L395",
           "links": {}
         }
       ],
@@ -25976,7 +26119,7 @@
           "kind": "function",
           "signature": "fn connect_controller(&mut self, slot: engine::ControllerSlot, name: &str, time: core::time::Duration)",
           "docs": "Mark a slot connected. `name` is kept until the slot disconnects.",
-          "source": "crates/engine-core/src/host/input.rs#L214",
+          "source": "crates/engine-core/src/host/input.rs#L222",
           "links": {}
         },
         {
@@ -25986,7 +26129,7 @@
           "kind": "function",
           "signature": "fn controller(&mut self, slot: engine::ControllerSlot, frame: engine::host::controller::HostControllerFrame, time: core::time::Duration)",
           "docs": "Record a connected slot's physical state. Hosts may call this on\nevery platform event or once per frame; frames that change no button\nor mapped direction only update the sticks.",
-          "source": "crates/engine-core/src/host/input.rs#L257",
+          "source": "crates/engine-core/src/host/input.rs#L265",
           "links": {}
         },
         {
@@ -25996,7 +26139,7 @@
           "kind": "function",
           "signature": "fn disconnect_controller(&mut self, slot: engine::ControllerSlot, time: core::time::Duration)",
           "docs": "Mark a slot disconnected; its held buttons are released first.",
-          "source": "crates/engine-core/src/host/input.rs#L232",
+          "source": "crates/engine-core/src/host/input.rs#L240",
           "links": {}
         },
         {
@@ -26006,7 +26149,7 @@
           "kind": "function",
           "signature": "fn is_controller_connected(&self, slot: engine::ControllerSlot) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host/input.rs#L250",
+          "source": "crates/engine-core/src/host/input.rs#L258",
           "links": {}
         },
         {
@@ -26016,7 +26159,7 @@
           "kind": "function",
           "signature": "fn is_key_bound(&self, key: engine::KeyboardKey) -> bool",
           "docs": "True when the game's current keyboard bindings use this key. Browser\nhosts use it to decide which key events to keep from the page.",
-          "source": "crates/engine-core/src/host/input.rs#L209",
+          "source": "crates/engine-core/src/host/input.rs#L217",
           "links": {}
         },
         {
@@ -26026,7 +26169,7 @@
           "kind": "function",
           "signature": "fn key(&mut self, key: engine::KeyboardKey, down: bool, time: core::time::Duration)",
           "docs": "Record a physical key change. Hosts drop auto-repeat; repeated\nlevels are ignored here too.",
-          "source": "crates/engine-core/src/host/input.rs#L199",
+          "source": "crates/engine-core/src/host/input.rs#L207",
           "links": {}
         },
         {
@@ -26036,7 +26179,7 @@
           "kind": "function",
           "signature": "fn new(config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host/input.rs#L151",
+          "source": "crates/engine-core/src/host/input.rs#L152",
           "links": {}
         },
         {
@@ -26046,7 +26189,7 @@
           "kind": "function",
           "signature": "fn release_all(&mut self, time: core::time::Duration)",
           "docs": "Release everything, for focus loss or a hidden page. Controller\nbuttons and sticks held now stay ignored until the player lets go,\nso polling after focus returns does not press them again.",
-          "source": "crates/engine-core/src/host/input.rs#L287",
+          "source": "crates/engine-core/src/host/input.rs#L295",
           "links": {}
         },
         {
@@ -26056,7 +26199,17 @@
           "kind": "function",
           "signature": "fn sample_into(&mut self, time: core::time::Duration, pointer: engine::PointerInputSnapshot, bindings: &engine::InputBindings, out: &mut engine::SampledInputs)",
           "docs": "Write this frame's sample into `out` through `bindings`, and start a\nnew interval. `time` is now on the host's clock. Pass the same\n`InputBindings` every frame (the one lent as `ctx.input_bindings`):\nchanges are detected by its generation counters.",
-          "source": "crates/engine-core/src/host/input.rs#L324",
+          "source": "crates/engine-core/src/host/input.rs#L332",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::input::HostInput",
+          "symbol": "engine::host::input::HostInput::set_capabilities",
+          "kind": "function",
+          "signature": "fn set_capabilities(&mut self, capabilities: engine::InputCapabilities)",
+          "docs": "Declare what this host's input offers; reported to the game on\nevery sample.",
+          "source": "crates/engine-core/src/host/input.rs#L201",
           "links": {}
         },
         {
@@ -26066,7 +26219,7 @@
           "kind": "function",
           "signature": "fn system_button(&mut self, button: engine::SystemButton, down: bool, time: core::time::Duration)",
           "docs": "Record a host-only system key, such as Android's Back or Menu.",
-          "source": "crates/engine-core/src/host/input.rs#L276",
+          "source": "crates/engine-core/src/host/input.rs#L284",
           "links": {}
         }
       ],

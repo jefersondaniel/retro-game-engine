@@ -114,13 +114,17 @@ ctx.input_bindings
 ```
 
 Saving them is game data: write `KeyboardKey::code` names to `ctx.storage` and
-apply them at startup. On libretro the frontend remaps the RetroPad itself.
+apply them at startup. `ctx.input.capabilities()` says whether the host has a
+keyboard and whether it remaps controls itself: on libretro it has no keyboard
+and the frontend remaps the RetroPad, so a game there usually hides its own
+controls screen.
 
 ## System, Pointer, And Text
 
 `ctx.input.system()` exposes host-level Back and Menu buttons separately from a
 player's Start and Select buttons. On Android, the system Back and Menu keys
-arrive here; the app does not close on Back unless the game requests quit.
+arrive here; the app does not close on Back unless the game requests quit. On
+libretro, the RetroPad's L3 and R3 on any port are Back and Menu.
 
 Pointer positions and deltas are in logical game coordinates:
 

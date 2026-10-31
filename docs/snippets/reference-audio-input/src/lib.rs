@@ -295,6 +295,22 @@ pub fn share_p1(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 }
 // ANCHOR_END: input_bindings
 
+// ANCHOR: input_capabilities
+/// Show the controls screen only where the game, not the host, owns remapping.
+pub fn offers_controls_screen(ctx: &FrameContext<'_>) -> bool {
+    !ctx.input.capabilities().host_remaps_controls()
+}
+
+/// Prompt for keys only where a keyboard can exist.
+pub fn controls_prompt(ctx: &FrameContext<'_>) -> &'static str {
+    if ctx.input.capabilities().has_keyboard() {
+        "Press a key or button"
+    } else {
+        "Press a button"
+    }
+}
+// ANCHOR_END: input_capabilities
+
 // ANCHOR: player_button
 pub fn player_button(ctx: &FrameContext<'_>, button: PlayerButton) -> bool {
     ctx.input.players().p1().button(button).pressed()

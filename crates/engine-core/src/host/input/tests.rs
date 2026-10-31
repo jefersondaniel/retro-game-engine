@@ -325,6 +325,22 @@ fn keyboard_rebind_leaves_held_pads_alone() {
 }
 
 #[test]
+fn capabilities_reach_the_sample() {
+    let mut rig = Rig::new(1);
+    rig.sample(ms(16));
+    assert!(rig.out.capabilities().has_keyboard());
+    assert!(!rig.out.capabilities().host_remaps_controls());
+    rig.host.set_capabilities(
+        InputCapabilities::new_for_host()
+            .without_keyboard()
+            .with_host_remapping(),
+    );
+    rig.sample(ms(32));
+    assert!(!rig.out.capabilities().has_keyboard());
+    assert!(rig.out.capabilities().host_remaps_controls());
+}
+
+#[test]
 fn system_buttons_merge_keyboard_and_host_keys() {
     let mut rig = Rig::new(1);
     rig.host.system_button(SystemButton::Menu, true, ms(1));

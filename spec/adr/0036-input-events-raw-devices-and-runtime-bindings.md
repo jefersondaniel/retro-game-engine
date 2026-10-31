@@ -43,6 +43,10 @@ another player. Each host also carried its own copy of the keyboard mapping.
   unchanged. Slots are never compacted; a freed native slot is refilled.
 - Browser pages keep bound keys from the browser always, and unbound keys
   unless Ctrl/Alt/Meta is held or the key is Tab or F1–F12.
+- `ctx.input.capabilities()` (`InputCapabilities`) tells games whether the
+  host has a keyboard and whether it remaps controls itself. Libretro has no
+  keyboard and its frontend remaps, so its RetroPad L3 and R3 (any port) are
+  also `SystemButton::Back` and `Menu`, named in the input descriptors.
 
 ## Consequences
 

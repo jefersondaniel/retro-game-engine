@@ -7,6 +7,7 @@
 //! device changes to `host::input::HostInput`, which writes the snapshots.
 
 mod bindings;
+mod capabilities;
 mod config;
 mod controller;
 mod events;
@@ -16,6 +17,7 @@ mod resolver;
 mod snapshot;
 
 pub use bindings::InputBindings;
+pub use capabilities::InputCapabilities;
 pub use config::{
     ActionBinding, InputConfig, KeyboardBinding, PlayerButton, PlayerId, PointerButton,
     PortableControl, SystemButton, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,

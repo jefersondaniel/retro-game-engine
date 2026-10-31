@@ -222,14 +222,6 @@ these come next.
   - Identity: gilrs UUID on desktop; the browser `Gamepad.id` string is only a model name.
   - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
 
-### Libretro System Buttons
-
-- Status: Open
-- Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md), `crates/engine-libretro/src/input.rs`
-- Deferred because: Libretro always passes an empty `SystemInputSnapshot`, so `SystemButton::Menu` and `Back` never fire there, and games have no keyboard to fall back on.
-- Revisit when: A libretro game needs pause or back navigation.
-- Notes: Map them from the RetroPad (for example Start, Select+Start, or L3/R3) and name the mapping in the input descriptors.
-
 ### Haptics and Libretro Keyboard Input
 
 - Status: Open
@@ -411,5 +403,6 @@ these come next.
 - **Game-fed PCM streams:** `Audio::create_pcm_stream`, `push_pcm`, and `pcm_stream_free_frames` on every host, with the `pcm-stream` example (ADR 0035, branch `feat/engine-gaps-v1`).
 - **Native analog stick direction:** the native host negates gilrs' up-positive stick Y to the shared down-positive convention (branch `feat/engine-gaps-v1`).
 - **Full physical keyboard vocabulary:** `KeyboardKey` covers the W3C `KeyboardEvent.code` physical set (107 keys) with `code` / `from_code`; the web host maps DOM codes through it and tracks keys in a 128-bit set (branch `feat/engine-gaps-v1`).
+- **Libretro system buttons and input capabilities:** RetroPad L3/R3 on any port drive `SystemButton::Back`/`Menu` (named in the descriptors); `ctx.input.capabilities()` reports whether the host has a keyboard and remaps controls itself (ADR 0036, branch `feat/engine-gaps-v1`).
 - **Ordered input events, raw devices, and runtime bindings:** a shared `HostInput` collector replays timestamped key and pad changes on every host; `ctx.input.events()`, `keyboard()`, and `controllers()`; sub-frame taps kept in `ButtonState`; `ctx.input_bindings` replaces keyboard bindings and assigns pad slots to players at runtime (ADR 0036, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

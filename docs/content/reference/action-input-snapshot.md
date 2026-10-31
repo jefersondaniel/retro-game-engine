@@ -31,7 +31,7 @@ This helper demonstrates the snapshot query itself. In an ordinary `Game::frame`
 struct ActionInputSnapshot
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L394)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L401)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -57,7 +57,7 @@ impl engine::ActionInputSnapshot
 
 Return the resolved state for the named action, or an empty ButtonState for an unknown name. Ordinary game code accesses the current host-resolved value through FrameContext.input.action.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L405)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L412)
 
 ### Trait implementation inventory
 

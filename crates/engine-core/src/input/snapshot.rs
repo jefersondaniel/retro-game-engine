@@ -12,8 +12,8 @@ use std::time::Duration;
 use glam::Vec2;
 
 use super::{
-    ControllerSet, InputEvent, KeyboardSnapshot, PlayerButton, PlayerId, PointerButton,
-    SystemButton, ValidatedInputConfig,
+    ControllerSet, InputCapabilities, InputEvent, KeyboardSnapshot, PlayerButton, PlayerId,
+    PointerButton, SystemButton, ValidatedInputConfig,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +27,7 @@ pub struct SampledInputs {
     pub(crate) events: Vec<InputEvent>,
     pub(crate) events_overflowed: bool,
     pub(crate) sample_time: Duration,
+    pub(crate) capabilities: InputCapabilities,
     pub(crate) actions: ActionInputSnapshot,
 }
 
@@ -42,6 +43,7 @@ impl SampledInputs {
             events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
             events_overflowed: false,
             sample_time: Duration::ZERO,
+            capabilities: InputCapabilities::new_for_host(),
             actions: ActionInputSnapshot::with_capacity(input_config.action_count()),
         }
     }
@@ -94,6 +96,11 @@ impl SampledInputs {
     /// differences between times are meaningful.
     pub fn sample_time(&self) -> Duration {
         self.sample_time
+    }
+
+    /// What this host's input offers, such as whether it has a keyboard.
+    pub fn capabilities(&self) -> InputCapabilities {
+        self.capabilities
     }
 }
 

@@ -191,6 +191,7 @@ impl SampledInputs {
     pub fn events(&self) -> &[InputEvent];             // ordered, since last frame
     pub fn events_overflowed(&self) -> bool;
     pub fn sample_time(&self) -> std::time::Duration; // clock of event times
+    pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
 
 /// Down now, plus any press or release since the previous frame: a tap
@@ -2056,6 +2057,7 @@ impl SampledInputs {
     pub fn events(&self) -> &[InputEvent];             // ordered, since last frame
     pub fn events_overflowed(&self) -> bool;
     pub fn sample_time(&self) -> std::time::Duration; // clock of event times
+    pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
 
 /// Down now, plus any press or release since the previous frame: a tap
@@ -2915,6 +2917,7 @@ impl HostInput {
     pub fn system_button(&mut self, button: SystemButton, down: bool, time: Duration);
     pub fn release_all(&mut self, time: Duration);        // focus loss, hidden page
     pub fn is_key_bound(&self, key: KeyboardKey) -> bool;  // browser preventDefault policy
+    pub fn set_capabilities(&mut self, capabilities: InputCapabilities);
     pub fn sample_into(&mut self, time: Duration, pointer: PointerInputSnapshot,
                        bindings: &InputBindings, out: &mut SampledInputs);
 }
@@ -2981,7 +2984,10 @@ Per host:
   focus the page keeps bound keys from the browser always, and other keys too
   unless Ctrl, Alt, or Meta is held, or the key is Tab or F1-F12.
 - **Libretro:** one RetroPad per player port, polled per `retro_run` and
-  stamped with frame time; no keyboard.
+  stamped with frame time; no keyboard. L3 and R3 on any port are also
+  `SystemButton::Back` and `Menu` (named in the input descriptors).
+  `ctx.input.capabilities()` reports no keyboard and that the frontend
+  remaps controls, so games can hide their own controls screen.
 
 Focus loss, hidden tabs, and Android pause call `release_all`: every held key
 and button reports one release, and pad buttons or sticks held through it stay

@@ -31,7 +31,7 @@ This currently returns true. Use the existing player/system/action APIs for game
 struct TextInputSnapshot
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L381)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L388)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -57,7 +57,7 @@ impl engine::TextInputSnapshot
 
 Return true. The current text-input seam has no delivered characters or composition events; this method is not evidence of implemented text entry.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L388)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L395)
 
 ### Trait implementation inventory
 
