@@ -13,13 +13,32 @@ use crate::{
     StaleHandle, TtfFontData,
 };
 
-use super::indexed::{check_palette_indices, PaletteVariantKey, PaletteVariantState};
+use super::indexed::{
+    check_palette_indices, IndexStorage, IndexedImageState, PaletteVariantKey, PaletteVariantState,
+};
 use super::primitives::{IndexTextureSnapshot, PalettePageTexture};
 use super::texture_id::allocate_texture_id;
 use super::{
     Atlas, AtlasRegion, AtlasRegionRect, IndexedImage, IndexedImageData, MaskPolicy, Palette,
     PaletteVariant, Renderer, ResourceStatus,
 };
+
+/// An indexed draw source: `rect` is the image within `indices`, which is
+/// the image's own texture or the atlas page holding it.
+pub(crate) struct IndexedSource {
+    pub(crate) indices: IndexTextureSnapshot,
+    pub(crate) rect: AtlasRegionRect,
+    /// The image's own texture id, which keys a standalone copy.
+    pub(crate) image_texture_id: u64,
+    pub(crate) palette: PalettePageTexture,
+    pub(crate) palette_row: u32,
+}
+
+impl IndexedSource {
+    pub(crate) fn is_atlased(&self) -> bool {
+        self.rect.width != self.indices.width || self.rect.height != self.indices.height
+    }
+}
 
 impl Renderer {
     pub fn create_image(&mut self, data: ImageData) -> Result<Image> {
@@ -30,11 +49,27 @@ impl Renderer {
             .with_store_mut(|stores| stores.insert_ready_image(texture_id, data)))
     }
 
+    /// Images no larger than `ATLAS_MAX_IMAGE` on a side go into a shared
+    /// index atlas page; larger ones get a texture of their own (ADR 0030).
     pub fn create_indexed_image(&mut self, data: IndexedImageData) -> Result<IndexedImage> {
         let texture_id = allocate_texture_id()?;
+        let (width, height, indices) = data.into_parts();
+        let max_index = indices.iter().copied().max().unwrap_or(0);
+        let storage = if self.index_atlas.accepts(width, height) {
+            IndexStorage::Atlas(self.index_atlas.insert(width, height, &indices)?)
+        } else {
+            IndexStorage::Own(std::sync::Arc::from(indices.into_boxed_slice()))
+        };
+        let state = IndexedImageState {
+            texture_id,
+            width,
+            height,
+            max_index,
+            storage,
+        };
         Ok(self
             .owner
-            .with_store_mut(|stores| stores.insert_indexed_image(texture_id, data)))
+            .with_store_mut(|stores| stores.insert_indexed_image(state)))
     }
 
     pub fn palette_variant(
@@ -251,6 +286,9 @@ impl Renderer {
             .with_store_mut(|stores| stores.remove_indexed_image(image))
         {
             self.tiles.remove(state.texture_id);
+            if let IndexStorage::Atlas(slot) = state.storage {
+                self.index_atlas.release(slot);
+            }
             let variants = self
                 .owner
                 .with_store(|stores| stores.palette_variants_for_indexed_image(image));
@@ -320,27 +358,46 @@ impl Renderer {
         })
     }
 
-    /// What a draw with `variant` samples: its source's index texture, the
-    /// palette page holding its row, and the row.
-    pub(crate) fn palette_variant_texture(
-        &self,
-        variant: PaletteVariant,
-    ) -> Option<(IndexTextureSnapshot, PalettePageTexture, u32)> {
-        let (indices, row) = self.owner.with_store(|stores| {
+    /// What a draw with `variant` samples: the index texture holding its
+    /// source and where in it, the palette page holding its row, and the row.
+    pub(crate) fn palette_variant_texture(&self, variant: PaletteVariant) -> Option<IndexedSource> {
+        let (image_texture_id, storage, width, height, row) = self.owner.with_store(|stores| {
             let state = stores.palette_variant(variant)?;
             let indexed = stores.indexed_image(state.source)?;
             Some((
-                IndexTextureSnapshot {
-                    id: indexed.texture_id,
-                    width: indexed.width,
-                    height: indexed.height,
-                    indices: indexed.indices.clone(),
-                },
+                indexed.texture_id,
+                indexed.storage.clone(),
+                indexed.width,
+                indexed.height,
                 state.row,
             ))
         })?;
+        let (indices, rect) = match storage {
+            IndexStorage::Own(indices) => (
+                IndexTextureSnapshot {
+                    id: image_texture_id,
+                    revision: 0,
+                    width,
+                    height,
+                    indices,
+                },
+                AtlasRegionRect {
+                    x: 0,
+                    y: 0,
+                    width,
+                    height,
+                },
+            ),
+            IndexStorage::Atlas(slot) => (self.index_atlas.page_texture(slot.page)?, slot.rect),
+        };
         let palette = self.palette_rows.page_texture(row)?;
-        Some((indices, palette, row.row))
+        Some(IndexedSource {
+            indices,
+            rect,
+            image_texture_id,
+            palette,
+            palette_row: row.row,
+        })
     }
 
     pub(crate) fn atlas_region_source(

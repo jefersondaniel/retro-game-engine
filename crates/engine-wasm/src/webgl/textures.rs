@@ -361,6 +361,7 @@ mod tests {
         engine_gl::BatchTexture::Indexed {
             indices: engine_core::IndexTextureSnapshot {
                 id,
+                revision: 0,
                 width: 1,
                 height: 1,
                 indices: Arc::from(vec![1].into_boxed_slice()),

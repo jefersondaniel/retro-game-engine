@@ -139,8 +139,9 @@ fn oversized_indexed_variants_tile_indices_and_keep_their_palette_row() -> Resul
 #[test]
 fn reset_to_other_caps_retiles_instead_of_failing_resources() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
-    let image = renderer.create_image(numbered_image(4, 4)?)?;
-    let indexed = renderer.create_indexed_image(IndexedImageData::new(4, 4, vec![0; 16])?)?;
+    let image = renderer.create_image(numbered_image(600, 2)?)?;
+    // Wider than ATLAS_MAX_IMAGE, so it has a texture of its own.
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(600, 1, vec![0; 600])?)?;
     let variant = renderer.palette_variant(
         indexed,
         Palette::from_colors(vec![Color::WHITE])?,
@@ -154,12 +155,12 @@ fn reset_to_other_caps_retiles_instead_of_failing_resources() -> Result<()> {
     )?;
     let whole = image_snapshot(&renderer.render_quads()[0]).id;
 
-    reset_caps(&mut renderer, 2)?;
+    reset_caps(&mut renderer, 300)?;
     assert_eq!(renderer.image_status(image)?, ResourceStatus::Ready);
-    assert_eq!(renderer.render_quads().len(), 8);
+    assert_eq!(renderer.render_quads().len(), 4);
     renderer.update_palette_variant(variant, Palette::from_colors(vec![Color::BLACK])?)?;
 
-    reset_caps(&mut renderer, 8)?;
+    reset_caps(&mut renderer, 8192)?;
     let quads = renderer.render_quads();
     assert_eq!(quads.len(), 2);
     assert_eq!(image_snapshot(&quads[0]).id, whole);

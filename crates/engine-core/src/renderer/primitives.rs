@@ -89,11 +89,13 @@ pub enum RenderTexture {
 /// colors.
 pub const PALETTE_PAGE_SIZE: u32 = 256;
 
-/// Pixels of an indexed image, one byte per texel, for upload as an index
-/// texture.
+/// Pixels of an indexed image or index atlas page, one byte per texel, for
+/// upload as an index texture. `revision` changes when an atlas page gains
+/// an image; a texture of one image keeps revision 0.
 #[derive(Debug, Clone)]
 pub struct IndexTextureSnapshot {
     pub id: u64,
+    pub revision: u64,
     pub width: u32,
     pub height: u32,
     pub indices: Arc<[u8]>,

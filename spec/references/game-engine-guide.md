@@ -1100,7 +1100,7 @@ let team_blue: PaletteVariant = ctx.renderer.palette_variant(
 )?;
 ```
 
-`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette. Creating a variant copies no pixels: the source's indices upload once as an 8-bit texture, and every variant with the same palette and mask policy shares one row of a renderer-owned palette page.
+`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette. Creating a variant copies no pixels: the source's indices upload once as an 8-bit texture, and every variant with the same palette and mask policy shares one row of a renderer-owned palette page. Indexed images no larger than 512 pixels on a side are packed into shared 2048 x 2048 index atlas pages, so sprites from many images, with any palettes, draw in a few batches; larger images keep a texture of their own. A mesh whose UVs repeat or leave the 0..1 range samples a standalone copy of its image instead of the page.
 
 To re-tint a shared variant later, mutate that handle in place:
 

@@ -35,7 +35,7 @@ these come next.
 
 ### Palette Variant Memory Footprint (Spike)
 
-- Status: In progress (branch `perf/indexed-sprites`). Decided in [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md). Done: shader variants, the GPU palette path (index textures, shared palette rows, no RGBA anywhere), and tiles for images larger than the maximum texture size. Remaining: engine-managed index atlases and byte-budget residency.
+- Status: In progress (branch `perf/indexed-sprites`). Decided in [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md). Done: shader variants, the GPU palette path (index textures, shared palette rows, no RGBA anywhere), tiles for images larger than the maximum texture size, and engine-managed index atlases. Remaining: byte-budget residency.
 - Source: [ADR 0012](adr/0012-indexed-images-cpu-palettes.md), [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), `crates/engine-core/src/renderer/resources.rs`
 - Deferred because: Every `PaletteVariant` is a full RGBA8 conversion, held as a GPU texture and also as a CPU mirror kept for reset rebuilds, so each palette costs 8 bytes per source pixel; nobody has measured whether that holds up for large indexed sprite sets.
 - Revisit when: Now, as an investigation spike, before games ship large indexed sprite sets with several palettes each.
@@ -113,6 +113,17 @@ these come next.
 - Deferred because: ADR 0020 paces texture uploads (including reset rebuilds) with a per-frame budget, but every frame still uploads the full `BatchFrame` geometry span, and unloaded textures are deleted only after the residency grace window.
 - Revisit when: Geometry-heavy scenes show upload cost, or games unload many large textures and need GPU memory back immediately.
 - Notes: Candidates are uploading only the drawable part of the geometry, chunked/ring/fence buffer policies, map-buffer/orphaning choices, and a renderer-to-host seam for deleting textures right after unload. A game-configurable texture budget would need an ADR. Resident-byte stats in `RenderStats` would help games decide what to unload. Keep backend handles out of `Assets` and loader outputs.
+
+### Index Atlas Compaction
+
+- Status: Open
+- Source: [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md), `crates/engine-core/src/renderer/index_atlas.rs`
+- Deferred because: Pages are shelf-packed, and an unloaded image's space is reclaimed only when its whole page empties; games that load sprite sets up front, as measured, never need more.
+- Revisit when: A game loads and unloads indexed images during play and its atlas pages keep growing, or page uploads show up in frame times.
+- Notes:
+  - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
+  - Adding an image re-uploads its whole page (4 MiB at 2048 x 2048) in the next frame. Images created during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet.
+  - All pages of a large set upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late; see Texture Prewarm.
 
 ### Retained Mesh Extraction Allocation
 

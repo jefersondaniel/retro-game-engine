@@ -8,6 +8,10 @@
 //! unloaded or the maximum texture size changes, so tile ids stay stable and
 //! hosts upload each tile once.
 //!
+//! The same cache makes a standalone copy of an image that lives in an index
+//! atlas page, for meshes that must sample it on its own (`index_atlas.rs`):
+//! the copy is a single tile of a region of the page.
+//!
 //! The extra CPU copy exists only for oversized sources. Tiles meet without
 //! gaps because sprites sample nearest texels and adjacent tile quads compute
 //! their shared edge from the same source coordinate (`split_quad`). Meshes
@@ -32,6 +36,7 @@ pub(crate) struct TileCache {
 /// The tiles of one source, in row-major order.
 #[derive(Debug)]
 pub(crate) struct TileSet {
+    revision: u64,
     pub(crate) tiles: Vec<Tile>,
 }
 
@@ -43,13 +48,41 @@ pub(crate) struct Tile {
     pub(crate) pixels: Arc<[u8]>,
 }
 
-/// A source texture to tile: its texture id names it in the cache.
+/// A source to tile: a `width` x `height` region at `origin` of `pixels`,
+/// whose rows are `stride` texels apart. `texture_id` names it in the cache,
+/// and a new `revision` rebuilds its tiles.
 pub(crate) struct TileSource<'a> {
     pub(crate) texture_id: u64,
+    pub(crate) revision: u64,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) bytes_per_texel: usize,
     pub(crate) pixels: &'a [u8],
+    pub(crate) stride: u32,
+    pub(crate) origin: UVec2,
+}
+
+impl<'a> TileSource<'a> {
+    /// A whole texture.
+    pub(crate) fn whole(
+        texture_id: u64,
+        revision: u64,
+        width: u32,
+        height: u32,
+        bytes_per_texel: usize,
+        pixels: &'a [u8],
+    ) -> Self {
+        Self {
+            texture_id,
+            revision,
+            width,
+            height,
+            bytes_per_texel,
+            pixels,
+            stride: width,
+            origin: UVec2::ZERO,
+        }
+    }
 }
 
 impl TileCache {
@@ -73,13 +106,22 @@ impl TileCache {
         width > self.tile_size.x || height > self.tile_size.y
     }
 
-    /// The tiles of `source`, built on first use.
+    /// The tiles of `source`, built on first use or when its revision changed.
     pub(crate) fn tiles(&mut self, source: TileSource<'_>) -> Result<&TileSet> {
-        if !self.sets.contains_key(&source.texture_id) {
+        let current = self
+            .sets
+            .get(&source.texture_id)
+            .is_some_and(|set| set.revision == source.revision);
+        if !current {
             let set = build_tiles(&source, self.tile_size)?;
             self.sets.insert(source.texture_id, set);
         }
         Ok(&self.sets[&source.texture_id])
+    }
+
+    /// Tiles built earlier for `texture_id`, without building any.
+    pub(crate) fn get(&self, texture_id: u64) -> Option<&TileSet> {
+        self.sets.get(&texture_id)
     }
 
     pub(crate) fn remove(&mut self, texture_id: u64) {
@@ -97,12 +139,16 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
         tile_size.x > 0 && tile_size.y > 0,
         "tile size must be non-zero"
     );
-    let row_bytes = source.width as usize * source.bytes_per_texel;
+    let row_bytes = source.stride as usize * source.bytes_per_texel;
+    let rows = (source.origin.y + source.height) as usize;
     anyhow::ensure!(
-        source.pixels.len() == row_bytes * source.height as usize,
-        "tiled source has {} bytes, expected {}",
+        source.origin.x + source.width <= source.stride && source.pixels.len() >= row_bytes * rows,
+        "tiled region {}x{} at {} does not fit {} bytes of {}-texel rows",
+        source.width,
+        source.height,
+        source.origin,
         source.pixels.len(),
-        row_bytes * source.height as usize
+        source.stride
     );
     let mut tiles = Vec::new();
     for y in (0..source.height).step_by(tile_size.y as usize) {
@@ -117,7 +163,8 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
             let mut pixels = Vec::new();
             pixels.try_reserve_exact(tile_row * rect.height as usize)?;
             for row in rect.y..rect.y + rect.height {
-                let start = row as usize * row_bytes + x as usize * source.bytes_per_texel;
+                let start = (source.origin.y + row) as usize * row_bytes
+                    + (source.origin.x + x) as usize * source.bytes_per_texel;
                 pixels.extend_from_slice(&source.pixels[start..start + tile_row]);
             }
             tiles.push(Tile {
@@ -127,7 +174,10 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
             });
         }
     }
-    Ok(TileSet { tiles })
+    Ok(TileSet {
+        revision: source.revision,
+        tiles,
+    })
 }
 
 /// The part of a quad that draws `part` of the quad's source rectangle.
@@ -204,13 +254,7 @@ mod tests {
         let mut cache = TileCache::default();
         cache.set_tile_size(uvec2(2, 2));
         let set = cache
-            .tiles(TileSource {
-                texture_id: 9,
-                width: 5,
-                height: 3,
-                bytes_per_texel: 1,
-                pixels: &pixels,
-            })
+            .tiles(TileSource::whole(9, 0, 5, 3, 1, &pixels))
             .unwrap();
         let rects = set.tiles.iter().map(|tile| tile.rect).collect::<Vec<_>>();
         assert_eq!(
@@ -231,13 +275,7 @@ mod tests {
     #[test]
     fn tile_sets_and_ids_are_stable_until_the_tile_size_changes() {
         let pixels = vec![0u8; 3 * 3 * 4];
-        let source = || TileSource {
-            texture_id: 1,
-            width: 3,
-            height: 3,
-            bytes_per_texel: 4,
-            pixels: &pixels,
-        };
+        let source = || TileSource::whole(1, 0, 3, 3, 4, &pixels);
         let mut cache = TileCache::default();
         cache.set_tile_size(uvec2(2, 2));
         assert!(cache.needs_tiles(3, 1));
@@ -253,6 +291,30 @@ mod tests {
         cache.tiles(source()).unwrap();
         cache.remove(1);
         assert_eq!(cache.len(), 0);
+    }
+
+    #[test]
+    fn regions_copy_from_their_origin_and_revisions_rebuild() {
+        // A 4x3 texture of one-byte texels numbered by index.
+        let pixels = (0..12u8).collect::<Vec<_>>();
+        let region = |revision| TileSource {
+            texture_id: 3,
+            revision,
+            width: 2,
+            height: 2,
+            bytes_per_texel: 1,
+            pixels: &pixels,
+            stride: 4,
+            origin: uvec2(1, 1),
+        };
+        let mut cache = TileCache::new(uvec2(8, 8));
+        let first = cache.tiles(region(0)).unwrap();
+        assert_eq!(first.tiles.len(), 1);
+        assert_eq!(first.tiles[0].pixels.as_ref(), &[5, 6, 9, 10]);
+        let id = first.tiles[0].texture_id;
+        assert_eq!(cache.tiles(region(0)).unwrap().tiles[0].texture_id, id);
+        assert_ne!(cache.tiles(region(1)).unwrap().tiles[0].texture_id, id);
+        assert!(cache.get(3).is_some());
     }
 
     #[test]

@@ -149,6 +149,7 @@ pub enum BatchTextureKey {
     /// draws with different rows of one page share a batch.
     Indexed {
         id: u64,
+        revision: u64,
         palette_page: u64,
         palette_revision: u64,
     },
@@ -180,6 +181,7 @@ impl BatchTexture {
             Self::Image(snapshot) => BatchTextureKey::Image { id: snapshot.id },
             Self::Indexed { indices, palette } => BatchTextureKey::Indexed {
                 id: indices.id,
+                revision: indices.revision,
                 palette_page: palette.id,
                 palette_revision: palette.revision,
             },
@@ -250,7 +252,7 @@ impl BatchTexture {
             },
             Self::Indexed { indices, .. } => TextureView {
                 identity: TextureIdentity::IndexedImage { id: indices.id },
-                revision: TextureRevision::Static,
+                revision: TextureRevision::Version(indices.revision),
                 size: TextureSize::new(indices.width, indices.height),
                 format: TextureFormat::Index8,
                 pixels: &indices.indices,
@@ -297,6 +299,7 @@ pub(crate) fn batch_texture_key(texture: &RenderTexture) -> BatchTextureKey {
             indices, palette, ..
         } => BatchTextureKey::Indexed {
             id: indices.id,
+            revision: indices.revision,
             palette_page: palette.id,
             palette_revision: palette.revision,
         },

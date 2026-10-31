@@ -18,6 +18,7 @@ mod atlas;
 mod color;
 mod draw_state;
 mod extract;
+mod index_atlas;
 pub mod indexed;
 mod install;
 mod mesh;
@@ -179,6 +180,7 @@ pub struct Renderer {
     meshes: HashMap<ItemId, Mesh>,
     ttf_glyph_cache: TtfGlyphCache,
     palette_rows: palette_rows::PaletteRows,
+    index_atlas: index_atlas::IndexAtlas,
     tiles: tiles::TileCache,
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
@@ -205,6 +207,7 @@ impl Renderer {
             meshes: HashMap::new(),
             ttf_glyph_cache: TtfGlyphCache::new(),
             palette_rows: palette_rows::PaletteRows::default(),
+            index_atlas: index_atlas::IndexAtlas::new(config.backend_caps.max_texture_size),
             tiles: tiles::TileCache::new(config.backend_caps.max_texture_size),
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),

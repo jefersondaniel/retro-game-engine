@@ -13,7 +13,7 @@ use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot};
 
-use super::super::mesh::{mesh_transform, MeshSource};
+use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
@@ -135,6 +135,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
                 });
             }
             OrderedItemKind::Mesh(item) => {
+                prepare_standalone_mesh_source(renderer, item);
                 if let Some(mesh) = extract_mesh(renderer, item) {
                     primitives.push(RenderPrimitive::Mesh(mesh));
                 }
@@ -221,20 +222,22 @@ fn extract_sprite_quads(
 /// The texels a quad samples, as a tiling source; text pages never need tiles.
 fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
     match texture {
-        RenderTexture::Image { snapshot, .. } => Some(TileSource {
-            texture_id: snapshot.id,
-            width: snapshot.width,
-            height: snapshot.height,
-            bytes_per_texel: 4,
-            pixels: &snapshot.pixels,
-        }),
-        RenderTexture::Indexed { indices, .. } => Some(TileSource {
-            texture_id: indices.id,
-            width: indices.width,
-            height: indices.height,
-            bytes_per_texel: 1,
-            pixels: &indices.indices,
-        }),
+        RenderTexture::Image { snapshot, .. } => Some(TileSource::whole(
+            snapshot.id,
+            0,
+            snapshot.width,
+            snapshot.height,
+            4,
+            &snapshot.pixels,
+        )),
+        RenderTexture::Indexed { indices, .. } => Some(TileSource::whole(
+            indices.id,
+            indices.revision,
+            indices.width,
+            indices.height,
+            1,
+            &indices.indices,
+        )),
         RenderTexture::GlyphAtlas { .. } | RenderTexture::BitmapFontPage { .. } => None,
     }
 }
@@ -257,6 +260,7 @@ fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
         } => RenderTexture::Indexed {
             indices: IndexTextureSnapshot {
                 id: tile.texture_id,
+                revision: 0,
                 width: tile.rect.width,
                 height: tile.rect.height,
                 indices: tile.pixels.clone(),
@@ -285,12 +289,53 @@ fn extract_sprite_quad(renderer: &Renderer, item: ItemId) -> Option<RenderQuad> 
     })
 }
 
+/// Whether a mesh must sample its indexed source from a texture of its own:
+/// an atlas page holds other images around it, which repeating or clamping
+/// outside the image's UV range would show.
+fn mesh_needs_standalone_source(mesh: &Mesh) -> bool {
+    mesh.wrap == TextureWrap::Repeat
+        || mesh.geometry.vertices().iter().any(|vertex| {
+            !(0.0..=1.0).contains(&vertex.uv.x) || !(0.0..=1.0).contains(&vertex.uv.y)
+        })
+}
+
+/// Make the standalone copy of an atlased indexed image that a mesh needs
+/// (`mesh_needs_standalone_source`), before extraction borrows the renderer.
+fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
+    let Some(mesh) = renderer.meshes.get(&item) else {
+        return;
+    };
+    let MeshSource::PaletteVariant(variant) = mesh.source else {
+        return;
+    };
+    if !mesh_needs_standalone_source(mesh) {
+        return;
+    }
+    let Some(source) = renderer.palette_variant_texture(variant) else {
+        return;
+    };
+    if !source.is_atlased() {
+        return;
+    }
+    // A failed copy leaves no tile, and extraction then skips the mesh.
+    let _ = renderer.tiles.tiles(TileSource {
+        texture_id: source.image_texture_id,
+        revision: 0,
+        width: source.rect.width,
+        height: source.rect.height,
+        bytes_per_texel: 1,
+        pixels: &source.indices.indices,
+        stride: source.indices.width,
+        origin: glam::uvec2(source.rect.x, source.rect.y),
+    });
+}
+
 fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
     let mesh = renderer.meshes.get(&item)?;
     let layer = renderer.layers.get(&mesh.layer)?;
     let layer_transform = layer.transform;
     let state = state::mesh_state(renderer, mesh, layer)?;
-    let (texture, uv_rect) = mesh_source_texture(renderer, mesh.source)?;
+    let (texture, uv_rect) = mesh_source_texture(renderer, mesh)?;
     // Mesh UVs may cross tile edges, so meshes cannot draw tiled sources.
     if tile_source(&texture)
         .is_some_and(|source| renderer.tiles.needs_tiles(source.width, source.height))
@@ -364,15 +409,14 @@ fn render_source_texture(
             Some((image_texture(snapshot), rect))
         }
         SpriteSource::PaletteVariant(variant) => {
-            let (indices, palette, palette_row) = renderer.palette_variant_texture(*variant)?;
-            let source_rect = AtlasRegionRect::new(0, 0, indices.width, indices.height).ok()?;
+            let source = renderer.palette_variant_texture(*variant)?;
             Some((
                 RenderTexture::Indexed {
-                    indices,
-                    palette,
-                    palette_row,
+                    indices: source.indices,
+                    palette: source.palette,
+                    palette_row: source.palette_row,
                 },
-                source_rect,
+                source.rect,
             ))
         }
     }
@@ -393,11 +437,8 @@ struct SourceUvRect {
     height: f32,
 }
 
-fn mesh_source_texture(
-    renderer: &Renderer,
-    source: MeshSource,
-) -> Option<(RenderTexture, SourceUvRect)> {
-    match source {
+fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, SourceUvRect)> {
+    match mesh.source {
         MeshSource::Image(image) => {
             let snapshot = renderer.image_ready_snapshot(image)?;
             Some((
@@ -435,20 +476,59 @@ fn mesh_source_texture(
             ))
         }
         MeshSource::PaletteVariant(variant) => {
-            let (indices, palette, palette_row) = renderer.palette_variant_texture(variant)?;
-            Some((
-                RenderTexture::Indexed {
+            let source = renderer.palette_variant_texture(variant)?;
+            let whole = SourceUvRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1.0,
+                height: 1.0,
+            };
+            if !source.is_atlased() {
+                let texture = RenderTexture::Indexed {
+                    indices: source.indices,
+                    palette: source.palette,
+                    palette_row: source.palette_row,
+                };
+                return Some((texture, whole));
+            }
+            if mesh_needs_standalone_source(mesh) {
+                // The copy `prepare_standalone_mesh_source` made.
+                let [tile] = renderer
+                    .tiles
+                    .get(source.image_texture_id)?
+                    .tiles
+                    .as_slice()
+                else {
+                    return None;
+                };
+                let indices = IndexTextureSnapshot {
+                    id: tile.texture_id,
+                    revision: 0,
+                    width: tile.rect.width,
+                    height: tile.rect.height,
+                    indices: tile.pixels.clone(),
+                };
+                let texture = RenderTexture::Indexed {
                     indices,
-                    palette,
-                    palette_row,
-                },
-                SourceUvRect {
-                    x: 0.0,
-                    y: 0.0,
-                    width: 1.0,
-                    height: 1.0,
-                },
-            ))
+                    palette: source.palette,
+                    palette_row: source.palette_row,
+                };
+                return Some((texture, whole));
+            }
+            let (page_width, page_height) =
+                (source.indices.width as f32, source.indices.height as f32);
+            let uv = SourceUvRect {
+                x: source.rect.x as f32 / page_width,
+                y: source.rect.y as f32 / page_height,
+                width: source.rect.width as f32 / page_width,
+                height: source.rect.height as f32 / page_height,
+            };
+            let texture = RenderTexture::Indexed {
+                indices: source.indices,
+                palette: source.palette,
+                palette_row: source.palette_row,
+            };
+            Some((texture, uv))
         }
     }
 }

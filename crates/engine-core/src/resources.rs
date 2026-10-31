@@ -11,8 +11,7 @@ use std::collections::HashMap;
 use thunderdome::{Arena, Index};
 
 use crate::renderer::indexed::{
-    IndexedImage, IndexedImageData, IndexedImageState, PaletteVariant, PaletteVariantKey,
-    PaletteVariantState,
+    IndexedImage, IndexedImageState, PaletteVariant, PaletteVariantKey, PaletteVariantState,
 };
 use crate::{
     Atlas, AtlasRegion, AtlasRegionRect, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound,
@@ -312,16 +311,8 @@ impl ResourceStores {
             .unwrap_or_default()
     }
 
-    pub(crate) fn insert_indexed_image(
-        &mut self,
-        texture_id: u64,
-        data: IndexedImageData,
-    ) -> IndexedImage {
-        IndexedImage::from_index(
-            self.owner,
-            self.indexed_images
-                .insert(IndexedImageState::new(texture_id, data)),
-        )
+    pub(crate) fn insert_indexed_image(&mut self, state: IndexedImageState) -> IndexedImage {
+        IndexedImage::from_index(self.owner, self.indexed_images.insert(state))
     }
 
     pub(crate) fn indexed_image(&self, image: IndexedImage) -> Option<&IndexedImageState> {

@@ -335,6 +335,7 @@ fn indexed_texture(id: u64, page: u64, page_revision: u64, row: u32) -> RenderTe
     RenderTexture::Indexed {
         indices: engine_core::IndexTextureSnapshot {
             id,
+            revision: 0,
             width: 2,
             height: 2,
             indices: Arc::from(vec![1u8; 4].into_boxed_slice()),

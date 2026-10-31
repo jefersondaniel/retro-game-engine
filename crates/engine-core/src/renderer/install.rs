@@ -44,6 +44,7 @@ impl Renderer {
         // Oversized images stay drawable: their tiles are rebuilt at the new
         // size when next drawn.
         self.tiles.set_tile_size(caps.max_texture_size);
+        self.index_atlas.set_max_texture_size(caps.max_texture_size);
         self.ttf_glyph_cache.begin_frame(
             self.ttf_glyph_cache.current_scale(),
             caps.max_texture_size.x.min(caps.max_texture_size.y),

@@ -13,6 +13,7 @@ use crate::host::{GameAdapter, HostAdapter};
 
 mod atlas;
 mod bitmap_font_rendering;
+mod index_atlas;
 mod output_scale_text;
 mod oversized_textures;
 mod render_extraction_scratch;
@@ -617,8 +618,11 @@ fn palette_variant_draws_indices_through_a_palette_row() -> Result<()> {
     else {
         panic!("sprite should render from an index texture");
     };
-    assert_eq!((indices.width, indices.height), (2, 1));
-    assert_eq!(indices.indices.as_ref(), &[0, 1]);
+    // Small images live in an index atlas page; the quad samples their rect.
+    let rect = quads[0].source_rect;
+    assert_eq!((rect.width, rect.height), (2, 1));
+    let start = (rect.y * indices.width + rect.x) as usize;
+    assert_eq!(&indices.indices[start..start + 2], &[0, 1]);
     assert_eq!(palette_texel(palette, *palette_row, 0), &[0, 0, 0, 0]);
     assert_eq!(palette_texel(palette, *palette_row, 1), &[0, 0, 255, 255]);
     Ok(())
@@ -634,14 +638,16 @@ fn palette_variant_dedupes_and_update_mutates_aliases() -> Result<()> {
     let first = renderer.palette_variant(indexed, red.clone(), MaskPolicy::Opaque)?;
     let second = renderer.palette_variant(indexed, red, MaskPolicy::Opaque)?;
     assert_eq!(first, second);
-    let (indices, _, red_row) = renderer
+    let initial = renderer
         .palette_variant_texture(first)
         .expect("initial variant texture");
+    let (indices, red_row) = (initial.indices, initial.palette_row);
 
     renderer.update_palette_variant(first, blue.clone())?;
-    let (updated_indices, page, blue_row) = renderer
+    let updated = renderer
         .palette_variant_texture(second)
         .expect("updated variant texture");
+    let (updated_indices, page, blue_row) = (updated.indices, updated.palette, updated.palette_row);
     assert_eq!(
         updated_indices.id, indices.id,
         "indices are not re-uploaded"
@@ -652,9 +658,10 @@ fn palette_variant_dedupes_and_update_mutates_aliases() -> Result<()> {
     // handle, which shares the updated variant's row.
     let third = renderer.palette_variant(indexed, blue, MaskPolicy::Opaque)?;
     assert_ne!(first, third);
-    let (_, _, third_row) = renderer
+    let third_row = renderer
         .palette_variant_texture(third)
-        .expect("replacement variant texture");
+        .expect("replacement variant texture")
+        .palette_row;
     assert_eq!(third_row, blue_row);
     assert_ne!(blue_row, red_row);
     Ok(())
@@ -674,7 +681,7 @@ fn palette_rows_are_shared_by_palette_and_reused_once_free() -> Result<()> {
         renderer
             .palette_variant_texture(variant)
             .expect("variant texture")
-            .2
+            .palette_row
     };
     assert_eq!(row(&renderer, red_a), row(&renderer, red_b));
 

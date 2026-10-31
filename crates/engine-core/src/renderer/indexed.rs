@@ -14,6 +14,8 @@ use std::sync::Arc;
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::{Color, Result};
 
+use super::index_atlas::AtlasSlot;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IndexedImage {
     owned: OwnedIndex,
@@ -217,30 +219,27 @@ impl PaletteVariantKey {
     }
 }
 
-/// Renderer-side indexed image: the indices hosts upload as an 8-bit index
+/// Renderer-side indexed image: indices hosts upload as an 8-bit index
 /// texture (ADR 0030), shared by every frame's extraction without copies.
 #[derive(Debug, Clone)]
 pub(crate) struct IndexedImageState {
+    /// The image's own texture id: its texture when stored on its own, and
+    /// the key of its tiles or of a standalone copy (`tiles.rs`).
     pub(crate) texture_id: u64,
     pub(crate) width: u32,
     pub(crate) height: u32,
-    pub(crate) indices: Arc<[u8]>,
     /// Largest index in the image, so palette checks don't rescan pixels.
     pub(crate) max_index: u8,
+    pub(crate) storage: IndexStorage,
 }
 
-impl IndexedImageState {
-    pub(crate) fn new(texture_id: u64, data: IndexedImageData) -> Self {
-        let (width, height, indices) = data.into_parts();
-        let max_index = indices.iter().copied().max().unwrap_or(0);
-        Self {
-            texture_id,
-            width,
-            height,
-            indices: Arc::from(indices.into_boxed_slice()),
-            max_index,
-        }
-    }
+/// Where an indexed image's indices live.
+#[derive(Debug, Clone)]
+pub(crate) enum IndexStorage {
+    /// A texture of its own: images larger than `ATLAS_MAX_IMAGE`.
+    Own(Arc<[u8]>),
+    /// A region of a shared index atlas page (`index_atlas.rs`).
+    Atlas(AtlasSlot),
 }
 
 #[derive(Debug, Clone)]

@@ -57,8 +57,9 @@ in the framework but upload lazily when first drawn or after reset.
 
 Indexed images upload once as one byte per pixel, and a palette variant adds
 only a shared 1 KiB palette row, so many palettes over many frames cost little
-memory. Draws of one indexed image with different palettes share a batch; draws
-of different indexed images still switch textures. Retained meshes also keep geometry that
+memory. Indexed images up to 512 pixels a side share 2048 x 2048 index atlas
+pages, so consecutive draws from those pages share a batch whatever their
+palettes; larger indexed images and RGBA images switch textures. Retained meshes also keep geometry that
 must be extracted and uploaded; prefer a few reusable meshes over rebuilding
 deformed geometry every frame when a transform or UV mutation is sufficient.
 
