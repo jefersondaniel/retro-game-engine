@@ -46,5 +46,5 @@ changelog.
 - The published docs describe the latest release, not `main`; docs fixes
   reach the web with the next release.
 - No crates.io publishing yet; that is a separate decision.
-- Release PRs opened with the default Actions token do not run CI; an
-  optional `RELEASE_PLEASE_TOKEN` secret makes them run it.
+- Release PRs run CI like any other PR: only when the `run-ci` label is
+  added.

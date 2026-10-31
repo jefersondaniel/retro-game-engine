@@ -25,14 +25,11 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      # A PR opened with the default GITHUB_TOKEN does not start other
-      # workflows, so CI does not run on the release PR. Set the optional
-      # RELEASE_PLEASE_TOKEN secret (a fine-grained token with contents and
-      # pull-requests write access) to have it run there too.
+      # Like any PR, the release PR runs CI only when the `run-ci` label is
+      # added (engine-tests.yml).
       - id: release
         uses: googleapis/release-please-action@v4
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
