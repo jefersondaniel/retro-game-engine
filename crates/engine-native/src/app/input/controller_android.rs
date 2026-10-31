@@ -11,6 +11,10 @@
 //! `HostControllerFrame`, and portable mapping stays in
 //! `engine_core::host::controller`. Per-device slots and analog sticks are
 //! backlog work ("Android Controllers").
+//!
+//! TV remotes (Android TV, Fire TV) send the same D-pad keys plus
+//! `KEYCODE_DPAD_CENTER` for their select button, which counts as South (A),
+//! the confirm button, as Android TV's input guidelines treat it.
 
 use engine_core::{
     host::controller::{
@@ -32,6 +36,7 @@ const KEYCODE_BUTTON_L1: u32 = 102;
 const KEYCODE_BUTTON_R1: u32 = 103;
 const KEYCODE_BUTTON_START: u32 = 108;
 const KEYCODE_BUTTON_SELECT: u32 = 109;
+const KEYCODE_DPAD_CENTER: u32 = 23;
 const KEYCODE_BACK: u32 = 4;
 const KEYCODE_MENU: u32 = 82;
 
@@ -140,7 +145,7 @@ fn controller_button(key: PhysicalKey) -> Option<HostControllerButton> {
         PhysicalKey::Code(KeyCode::ArrowLeft) => Some(HostControllerButton::DpadLeft),
         PhysicalKey::Code(KeyCode::ArrowRight) => Some(HostControllerButton::DpadRight),
         PhysicalKey::Unidentified(NativeKeyCode::Android(code)) => match code {
-            KEYCODE_BUTTON_A => Some(HostControllerButton::South),
+            KEYCODE_BUTTON_A | KEYCODE_DPAD_CENTER => Some(HostControllerButton::South),
             KEYCODE_BUTTON_B => Some(HostControllerButton::East),
             KEYCODE_BUTTON_X => Some(HostControllerButton::West),
             KEYCODE_BUTTON_Y => Some(HostControllerButton::North),

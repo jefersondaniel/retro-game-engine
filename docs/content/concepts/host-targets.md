@@ -21,7 +21,7 @@ same game rather than fork it.
 | Host | Packaging | Runtime owner |
 |---|---|---|
 | Native desktop | Binary with `engine/native` | Desktop window, input and audio devices |
-| Android | APK with `engine/native` (`scripts/android/build_apk.sh`) | Android activity, touch, AAudio |
+| Android | APK with `engine/native` (`scripts/android/build_apk.sh`) | Android activity, touch, OpenSL ES |
 | iOS | App bundle with `engine/native` (`scripts/ios/build_app.sh`) | UIKit app, touch, Core Audio |
 | Web (wasm) | WebAssembly and a browser shell | Browser canvas, events and Web Audio |
 | Libretro | Shared library with `engine/libretro` | Frontend such as RetroArch |

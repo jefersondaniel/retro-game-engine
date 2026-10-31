@@ -21,8 +21,10 @@ All five hosts run the same `Game` implementation:
   frontend.
 - **Android apps** (branch `feat/android`, [ADR 0024](adr/0024-android-app-host.md)):
   NativeActivity APKs built from the native desktop runtime, with GLES3/GLES2
-  rendering, AAudio output, APK assets, touch as the pointer, key-event
-  gamepads, and pause/resume that keeps the GL context.
+  rendering, OpenSL ES output, APK assets, touch as the pointer, key-event
+  gamepads, and pause/resume that keeps the GL context. Android 5.1 (API 22)
+  or newer, so Fire TV sticks run it
+  ([ADR 0031](adr/0031-android-api-22-and-opensl-es.md)).
 - **iOS apps** (branch `feat/apple-hosts`, [ADR 0027](adr/0027-ios-app-host.md)):
   app bundles built from the same runtime, with EAGL GLES3/GLES2 rendering,
   Core Audio output, bundle assets, touch as the pointer, and

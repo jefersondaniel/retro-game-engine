@@ -10,7 +10,8 @@ desktop. Only the packaging differs.
 
 ## Requirements
 
-- Android 8.0 (API 26) or newer. Audio output uses AAudio, which needs it.
+- Android 5.1 (API 22) or newer, including Android TV and Fire TV. Audio output
+  uses OpenSL ES.
 - 32-bit (`armeabi-v7a`) or 64-bit (`arm64-v8a`) ARM.
 - On the build machine: the Android SDK (a platform jar and build-tools), an
   NDK, a Java runtime for `apksigner`, `zip`, and the Rust targets:
@@ -65,8 +66,9 @@ build step by step.
   so nothing reloads on resume.
 - **Input:** the first finger down is the pointer, and its primary button is
   held until that finger lifts. Gamepad buttons and the D-pad drive player 1
-  through the usual controller mapping. The Back and Menu keys arrive as
-  `SystemButton::Back` and `SystemButton::Menu`.
+  through the usual controller mapping. A TV remote's D-pad works the same
+  way, and its select button counts as South (A). The Back and Menu keys arrive
+  as `SystemButton::Back` and `SystemButton::Menu`.
 - **Storage:** `ctx.storage` saves into the app's private data directory.
 
 ## Policies your game owns

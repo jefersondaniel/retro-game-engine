@@ -994,16 +994,17 @@ Android is the native desktop runtime running inside a `NativeActivity`
 ([ADR 0024](../adr/0024-android-app-host.md)). Build the game's `cdylib` with
 the same local `native` feature used on desktop; `engine::run!` exports
 `android_main`. `scripts/android/build_apk.sh -p my-game --assets <dir>`
-packages a debug-signed APK (API 26+, no Java code) and copies each asset
+packages a debug-signed APK (API 22+, no Java code, also listed on
+Android TV and Fire TV launchers) and copies each asset
 directory into the APK's `assets/`, so workspace-relative asset paths resolve
 unchanged.
 
 The reference host runner:
 - Requests a GLES 3.0 context and falls back to GLES 2.0; the renderer runs the same GLES2-baseline paths as libretro.
 - Runs in sticky immersive mode (status and navigation bars hidden, set through JNI on the UI thread) and re-applies it on resume and focus gain; the logical viewport fits the whole screen.
-- Drops the window surface when the activity pauses and makes the same GL context current on the new surface when it resumes, so GPU resources survive. The audio stream (cpal on AAudio) pauses meanwhile.
+- Drops the window surface when the activity pauses and makes the same GL context current on the new surface when it resumes, so GPU resources survive. The audio stream (OpenSL ES, [ADR 0031](../adr/0031-android-api-22-and-opensl-es.md)) pauses meanwhile.
 - Reads assets through `AAssetManager`, stores `FileStorage` data in the app's internal data directory, and forwards stdout/stderr (host reports, panics) to logcat with tag `engine`.
-- Maps the first finger to the portable pointer, gamepad buttons and D-pad keys to controller slot 0, and the Back and Menu keys to `SystemButton::Back` and `SystemButton::Menu`. Games decide what Back does, for example `HostEffect::RequestQuit` on a title screen.
+- Maps the first finger to the portable pointer, gamepad buttons and D-pad keys (including a TV remote's, whose select button is South) to controller slot 0, and the Back and Menu keys to `SystemButton::Back` and `SystemButton::Menu`. Games decide what Back does, for example `HostEffect::RequestQuit` on a title screen.
 - Exits the process when the game stops, because winit allows one event loop per process.
 
 ### iOS Integration (Hidden from Game Code)

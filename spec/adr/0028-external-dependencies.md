@@ -1,6 +1,6 @@
 # 0028. External dependency set and policy (iOS host)
 
-- Status: Accepted
+- Status: Superseded by 0031
 - Date: 2026-10-30
 - Supersedes: [0025](0025-external-dependencies.md)
 

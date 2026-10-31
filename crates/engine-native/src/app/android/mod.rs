@@ -14,8 +14,9 @@
 //! - full screen: sticky immersive mode hides the status and navigation bars
 //!   (`immersive.rs`).
 //!
-//! The event loop, GL context, audio (cpal on AAudio), and frame driver are the
-//! desktop ones.
+//! The event loop, GL context, and frame driver are the desktop ones. Audio
+//! shares the desktop output ring but plays through OpenSL ES, so apps run
+//! from API 22 (`audio/device_opensles.rs`, ADR 0031).
 
 use std::ffi::CString;
 use std::io::Read as _;

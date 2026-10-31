@@ -67,6 +67,7 @@ that hold the full history.
 | [0025](0025-external-dependencies.md) | External dependency set and policy (Android host) | Superseded by 0028 |
 | [0026](0026-gl-family-baseline-with-core-profile.md) | GL-family baseline with a core-profile dialect for macOS | Accepted |
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
-| [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Accepted |
+| [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Accepted |
+| [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Accepted |
