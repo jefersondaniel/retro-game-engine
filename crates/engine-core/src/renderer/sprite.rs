@@ -26,6 +26,7 @@ pub struct SpriteInit {
     pub scale: Vec2,
     pub rotation: f32,
     pub origin: Vec2,
+    pub local_transform: Transform2D,
     pub flip_h: bool,
     pub flip_v: bool,
     pub color_mod: Color,
@@ -43,6 +44,7 @@ impl SpriteInit {
             scale: Vec2::ONE,
             rotation: 0.0,
             origin: Vec2::ZERO,
+            local_transform: Transform2D::identity(),
             flip_h: false,
             flip_v: false,
             color_mod: Color::WHITE,
@@ -79,6 +81,15 @@ impl SpriteInit {
 
     pub fn origin(mut self, origin: Vec2) -> Self {
         self.origin = origin;
+        self
+    }
+
+    /// An extra transform applied to the item's local coordinates after the
+    /// origin offset and before scale, flips, rotation, and position: for
+    /// example `Transform2D::shear` for a leaning shadow, or a first scale and
+    /// flip stage under the item's own. Identity by default.
+    pub fn local_transform(mut self, transform: Transform2D) -> Self {
+        self.local_transform = transform;
         self
     }
 
@@ -131,6 +142,7 @@ pub struct SpriteMutation {
     pub(super) scale: Option<Vec2>,
     pub(super) rotation: Option<f32>,
     pub(super) origin: Option<Vec2>,
+    pub(super) local_transform: Option<Transform2D>,
     pub(super) flip_h: Option<bool>,
     pub(super) flip_v: Option<bool>,
     pub(super) color_mod: Option<Color>,
@@ -176,6 +188,15 @@ impl SpriteMutation {
 
     pub fn origin(mut self, origin: Vec2) -> Self {
         self.origin = Some(origin);
+        self
+    }
+
+    /// An extra transform applied to the item's local coordinates after the
+    /// origin offset and before scale, flips, rotation, and position: for
+    /// example `Transform2D::shear` for a leaning shadow, or a first scale and
+    /// flip stage under the item's own. Identity by default.
+    pub fn local_transform(mut self, transform: Transform2D) -> Self {
+        self.local_transform = Some(transform);
         self
     }
 
@@ -229,6 +250,7 @@ pub(super) struct Sprite {
     pub(super) scale: Vec2,
     pub(super) rotation: f32,
     pub(super) origin: Vec2,
+    pub(super) local_transform: Transform2D,
     pub(super) flip_h: bool,
     pub(super) flip_v: bool,
     pub(super) color_mod: Color,
@@ -248,6 +270,7 @@ impl Sprite {
             scale: init.scale,
             rotation: init.rotation,
             origin: init.origin,
+            local_transform: init.local_transform,
             flip_h: init.flip_h,
             flip_v: init.flip_v,
             color_mod: init.color_mod,
@@ -271,6 +294,7 @@ pub(super) fn sprite_local_transform(sprite: &Sprite) -> Transform2D {
     Transform2D::translation(sprite.position)
         * Transform2D::rotation(sprite.rotation)
         * Transform2D::scale(sprite.effective_scale())
+        * sprite.local_transform
         * Transform2D::translation(-sprite.origin)
 }
 

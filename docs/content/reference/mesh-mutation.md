@@ -62,7 +62,7 @@ pub fn triangle(
 struct MeshMutation
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L196)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L207)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -77,6 +77,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshMutation::color_mod](#api-engine-3a-3aMeshMutation-3a-3acolor-5fmod) | <code>fn color_mod(self, color: engine::Color) -&gt; Self</code> | Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::color_transform](#api-engine-3a-3aMeshMutation-3a-3acolor-5ftransform) | <code>fn color_transform(self, color_transform: engine::ColorTransform) -&gt; Self</code> | Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::geometry](#api-engine-3a-3aMeshMutation-3a-3ageometry) | <code>fn geometry(self, geometry: engine::MeshGeometry) -&gt; Self</code> | Replaces the validated indexed triangles. The resulting UVs are rechecked against the selected source and wrap mode. Only this selected patch property changes; unmentioned fields are preserved. |
+| [engine::MeshMutation::local_transform](#api-engine-3a-3aMeshMutation-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::shear` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::MeshMutation::new](#api-engine-3a-3aMeshMutation-3a-3anew) | <code>fn new() -&gt; Self</code> | Creates an empty partial update; applying it leaves the retained item unchanged. |
 | [engine::MeshMutation::origin](#api-engine-3a-3aMeshMutation-3a-3aorigin) | <code>fn origin(self, origin: engine::Vec2) -&gt; Self</code> | Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::position](#api-engine-3a-3aMeshMutation-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved. |
@@ -103,7 +104,7 @@ impl engine::MeshMutation
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L276)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L297)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3aclear-5fclip"></a>
 
@@ -121,7 +122,7 @@ impl engine::MeshMutation
 
 Removes this item’s clip. A layer-level clip still applies if configured. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L286)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L307)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3aclear-5fcolor-5ftransform"></a>
 
@@ -139,7 +140,7 @@ impl engine::MeshMutation
 
 Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L271)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L292)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3aclip"></a>
 
@@ -157,7 +158,7 @@ impl engine::MeshMutation
 
 Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L281)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L302)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3acolor-5fmod"></a>
 
@@ -175,7 +176,7 @@ impl engine::MeshMutation
 
 Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L261)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L282)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3acolor-5ftransform"></a>
 
@@ -193,7 +194,7 @@ impl engine::MeshMutation
 
 Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L266)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L287)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3ageometry"></a>
 
@@ -211,7 +212,28 @@ impl engine::MeshMutation
 
 Replaces the validated indexed triangles. The resulting UVs are rechecked against the selected source and wrap mode. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L221)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L233)
+
+<a id="api-engine-3a-3aMeshMutation-3a-3alocal-5ftransform"></a>
+
+#### `engine::MeshMutation::local_transform`
+
+```rust
+fn local_transform(self, transform: engine::Transform2D) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::MeshMutation
+```
+
+An extra transform applied to the item's local coordinates after the
+origin offset and before scale, flips, rotation, and position: for
+example `Transform2D::shear` for a leaning shadow, or a first scale and
+flip stage under the item's own. Identity by default.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L277)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3anew"></a>
 
@@ -229,7 +251,7 @@ impl engine::MeshMutation
 
 Creates an empty partial update; applying it leaves the retained item unchanged.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L212)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L224)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3aorigin"></a>
 
@@ -247,7 +269,7 @@ impl engine::MeshMutation
 
 Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L256)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L268)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3aposition"></a>
 
@@ -265,7 +287,7 @@ impl engine::MeshMutation
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L236)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L248)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3arotation"></a>
 
@@ -283,7 +305,7 @@ impl engine::MeshMutation
 
 Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L251)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L263)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3ascale"></a>
 
@@ -301,7 +323,7 @@ impl engine::MeshMutation
 
 Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L241)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L253)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3ascale-5funiform"></a>
 
@@ -319,7 +341,7 @@ impl engine::MeshMutation
 
 Sets the same local scale factor on both axes while preserving the other transform components. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L246)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L258)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3asource"></a>
 
@@ -337,7 +359,7 @@ impl engine::MeshMutation
 
 Replaces the texture resource while retaining the item ID and unmentioned state. The owner validates liveness and source-specific restrictions before applying the patch.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L216)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L228)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3awrap"></a>
 
@@ -355,7 +377,7 @@ impl engine::MeshMutation
 
 Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L226)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L238)
 
 <a id="api-engine-3a-3aMeshMutation-3a-3az"></a>
 
@@ -373,7 +395,7 @@ impl engine::MeshMutation
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L231)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L243)
 
 ### Trait implementation inventory
 

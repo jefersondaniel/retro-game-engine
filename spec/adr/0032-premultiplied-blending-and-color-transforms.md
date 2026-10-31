@@ -51,6 +51,11 @@ gray weights, so they could not be expressed exactly.
   is `color_mod = mul` with an add of `add * mul`.
 - The vertex grows from 14 to 16 floats: `a_color_fx` carries invert,
   desaturate, and the red and green weights (blue is the remainder).
+- Sprites and meshes take an optional `local_transform(Transform2D)`,
+  applied after the origin offset and before scale, flips, rotation, and
+  position, and `Transform2D::shear` builds a shear. Shadows that lean,
+  skewed backgrounds, and two-stage scale and flip need no hand-built mesh.
+  This changes extraction only.
 
 ## Consequences
 

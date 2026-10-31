@@ -64,6 +64,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Transform2D::rotation](#api-engine-3a-3aTransform2D-3a-3arotation) | <code>fn rotation(radians: f32) -&gt; Self</code> | Creates a rotation in radians under the engine's y-down coordinate convention. This is an affine transform, not an animation clock. |
 | [engine::Transform2D::scale](#api-engine-3a-3aTransform2D-3a-3ascale) | <code>const fn scale(scale: engine::Vec2) -&gt; Self</code> | Creates independent x/y scaling about the coordinate origin. Compose or position your geometry deliberately when a different pivot is required. |
 | [engine::Transform2D::scale_uniform](#api-engine-3a-3aTransform2D-3a-3ascale-5funiform) | <code>const fn scale_uniform(scale: f32) -&gt; Self</code> | Creates equal x/y scaling about the coordinate origin, preserving aspect ratio. |
+| [engine::Transform2D::shear](#api-engine-3a-3aTransform2D-3a-3ashear) | <code>const fn shear(shear: engine::Vec2) -&gt; Self</code> | Shear: `x += y * shear.x` and `y += x * shear.y`. A shadow leaning with the light uses `shear(vec2(k, 0.0))`. |
 | [engine::Transform2D::transform_point](#api-engine-3a-3aTransform2D-3a-3atransform-5fpoint) | <code>fn transform_point(self, point: engine::Vec2) -&gt; engine::Vec2</code> | Applies the affine matrix and translation to a point. It produces logical transformed coordinates without performing viewport projection. |
 | [engine::Transform2D::translation](#api-engine-3a-3aTransform2D-3a-3atranslation) | <code>const fn translation(offset: engine::Vec2) -&gt; Self</code> | Creates a transform that adds the given logical offset. Moving a world layer by the negative camera position implements a simple camera. |
 
@@ -173,7 +174,7 @@ impl engine::Transform2D
 
 Creates a rotation in radians under the engine's y-down coordinate convention. This is an affine transform, not an animation clock.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L55)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L65)
 
 <a id="api-engine-3a-3aTransform2D-3a-3ascale"></a>
 
@@ -211,6 +212,25 @@ Creates equal x/y scaling about the coordinate origin, preserving aspect ratio.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L51)
 
+<a id="api-engine-3a-3aTransform2D-3a-3ashear"></a>
+
+#### `engine::Transform2D::shear`
+
+```rust
+const fn shear(shear: engine::Vec2) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Transform2D
+```
+
+Shear: `x += y * shear.x` and `y += x * shear.y`. A shadow leaning
+with the light uses `shear(vec2(k, 0.0))`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L57)
+
 <a id="api-engine-3a-3aTransform2D-3a-3atransform-5fpoint"></a>
 
 #### `engine::Transform2D::transform_point`
@@ -227,7 +247,7 @@ impl engine::Transform2D
 
 Applies the affine matrix and translation to a point. It produces logical transformed coordinates without performing viewport projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L67)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L77)
 
 <a id="api-engine-3a-3aTransform2D-3a-3atranslation"></a>
 
@@ -273,7 +293,7 @@ Produces the identity affine transform, preserving point coordinates.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L86)
 
 <a id="api-engine-3a-3aTransform2D-3a-3aimpl-3a-3acore-3a-3aops-3a-3aMul-3a-3aOutput"></a>
 
@@ -293,7 +313,7 @@ A composed Transform2D rather than a transformed point; use transform_point to a
 
 [Trait documentation: `core::ops::Mul`](https://doc.rust-lang.org/stable/core/ops/trait.Mul.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L92)
 
 <a id="api-engine-3a-3aTransform2D-3a-3aimpl-3a-3acore-3a-3aops-3a-3aMul-3a-3amul"></a>
 
@@ -313,7 +333,7 @@ Composes affine transforms with the right-hand transform applied first. The resu
 
 [Trait documentation: `core::ops::Mul`](https://doc.rust-lang.org/stable/core/ops/trait.Mul.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L84)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L94)
 
 ### Trait implementation inventory
 

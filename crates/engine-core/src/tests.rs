@@ -1330,6 +1330,54 @@ fn layer_and_sprite_transforms_are_baked_without_reordering() -> Result<()> {
 }
 
 #[test]
+fn local_transforms_apply_after_the_origin_and_before_scale_and_position() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(10, 20, vec![255; 10 * 20 * 4])?)?;
+    // A shadow leaning right: each pixel above the origin moves by half its
+    // height, then the sprite is squashed to a third and placed.
+    let item = renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .position(vec2(100.0, 50.0))
+            .scale(vec2(1.0, 1.0 / 3.0))
+            .origin(vec2(5.0, 20.0))
+            .local_transform(Transform2D::shear(vec2(-0.5, 0.0))),
+    )?;
+    let quads = renderer.render_quads();
+    // Top-left (0, 0) is 20 above the origin: sheared 10 right, at y = -20/3.
+    assert_eq!(quads[0].positions[0], vec2(105.0, 50.0 - 20.0 / 3.0));
+    // Bottom-left (0, 20) sits on the origin's row and does not shear.
+    assert_eq!(quads[0].positions[2], vec2(95.0, 50.0));
+
+    renderer.update_sprite(
+        item,
+        SpriteMutation::new().local_transform(Transform2D::identity()),
+    )?;
+    assert_eq!(
+        renderer.render_quads()[0].positions[0],
+        vec2(95.0, 50.0 - 20.0 / 3.0)
+    );
+
+    let mesh = renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
+            .position(vec2(10.0, 20.0))
+            .local_transform(Transform2D::shear(vec2(1.0, 0.0))),
+    )?;
+    let primitives = renderer.render_primitives();
+    let mesh_primitive = primitives
+        .iter()
+        .find_map(|primitive| match primitive {
+            RenderPrimitive::Mesh(extracted) if extracted.item == mesh => Some(extracted),
+            _ => None,
+        })
+        .expect("mesh primitive");
+    // The unit quad's (1, 1) corner shears to (2, 1).
+    assert_eq!(mesh_primitive.vertices[3].position, vec2(12.0, 21.0));
+    Ok(())
+}
+
+#[test]
 fn sprite_builders_and_flip_state_are_extracted() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;

@@ -101,6 +101,7 @@ pub struct MeshInit {
     pub scale: Vec2,
     pub rotation: f32,
     pub origin: Vec2,
+    pub local_transform: Transform2D,
     pub color_mod: Color,
     pub color_transform: ColorTransform,
     pub blend: BlendMode,
@@ -119,6 +120,7 @@ impl MeshInit {
             scale: Vec2::ONE,
             rotation: 0.0,
             origin: Vec2::ZERO,
+            local_transform: Transform2D::identity(),
             color_mod: Color::WHITE,
             color_transform: ColorTransform::identity(),
             blend: BlendMode::Alpha,
@@ -158,6 +160,15 @@ impl MeshInit {
 
     pub fn origin(mut self, origin: Vec2) -> Self {
         self.origin = origin;
+        self
+    }
+
+    /// An extra transform applied to the item's local coordinates after the
+    /// origin offset and before scale, flips, rotation, and position: for
+    /// example `Transform2D::shear` for a leaning shadow, or a first scale and
+    /// flip stage under the item's own. Identity by default.
+    pub fn local_transform(mut self, transform: Transform2D) -> Self {
+        self.local_transform = transform;
         self
     }
 
@@ -202,6 +213,7 @@ pub struct MeshMutation {
     pub(super) scale: Option<Vec2>,
     pub(super) rotation: Option<f32>,
     pub(super) origin: Option<Vec2>,
+    pub(super) local_transform: Option<Transform2D>,
     pub(super) color_mod: Option<Color>,
     pub(super) color_transform: Option<ColorTransform>,
     pub(super) blend: Option<BlendMode>,
@@ -258,6 +270,15 @@ impl MeshMutation {
         self
     }
 
+    /// An extra transform applied to the item's local coordinates after the
+    /// origin offset and before scale, flips, rotation, and position: for
+    /// example `Transform2D::shear` for a leaning shadow, or a first scale and
+    /// flip stage under the item's own. Identity by default.
+    pub fn local_transform(mut self, transform: Transform2D) -> Self {
+        self.local_transform = Some(transform);
+        self
+    }
+
     pub fn color_mod(mut self, color: Color) -> Self {
         self.color_mod = Some(color);
         self
@@ -300,6 +321,7 @@ pub(super) struct Mesh {
     pub(super) scale: Vec2,
     pub(super) rotation: f32,
     pub(super) origin: Vec2,
+    pub(super) local_transform: Transform2D,
     pub(super) color_mod: Color,
     pub(super) color_transform: ColorTransform,
     pub(super) blend: BlendMode,
@@ -319,6 +341,7 @@ impl Mesh {
             scale: init.scale,
             rotation: init.rotation,
             origin: init.origin,
+            local_transform: init.local_transform,
             color_mod: init.color_mod,
             color_transform: init.color_transform,
             blend: init.blend,
@@ -332,6 +355,7 @@ pub(super) fn mesh_local_transform(mesh: &Mesh) -> Transform2D {
     Transform2D::translation(mesh.position)
         * Transform2D::rotation(mesh.rotation)
         * Transform2D::scale(mesh.scale)
+        * mesh.local_transform
         * Transform2D::translation(-mesh.origin)
 }
 

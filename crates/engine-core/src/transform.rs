@@ -52,6 +52,16 @@ impl Transform2D {
         Self::scale(Vec2::splat(scale))
     }
 
+    /// Shear: `x += y * shear.x` and `y += x * shear.y`. A shadow leaning
+    /// with the light uses `shear(vec2(k, 0.0))`.
+    pub const fn shear(shear: Vec2) -> Self {
+        Self {
+            m21: shear.x,
+            m12: shear.y,
+            ..Self::identity()
+        }
+    }
+
     pub fn rotation(radians: f32) -> Self {
         let (sin, cos) = radians.sin_cos();
         Self {
@@ -129,6 +139,18 @@ mod tests {
         assert_point_close(
             Transform2D::rotation(std::f32::consts::FRAC_PI_2).transform_point(vec2(1.0, 0.0)),
             vec2(0.0, 1.0),
+        );
+    }
+
+    #[test]
+    fn shear_offsets_each_axis_by_the_other() {
+        assert_eq!(
+            Transform2D::shear(vec2(0.5, 0.0)).transform_point(vec2(2.0, 4.0)),
+            vec2(4.0, 4.0)
+        );
+        assert_eq!(
+            Transform2D::shear(vec2(0.0, -1.0)).transform_point(vec2(2.0, 4.0)),
+            vec2(2.0, 2.0)
         );
     }
 

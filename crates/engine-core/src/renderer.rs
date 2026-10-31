@@ -356,6 +356,9 @@ impl Renderer {
         if let Some(origin) = mutation.origin {
             sprite.origin = origin;
         }
+        if let Some(local_transform) = mutation.local_transform {
+            sprite.local_transform = local_transform;
+        }
         if let Some(flip_h) = mutation.flip_h {
             sprite.flip_h = flip_h;
         }
@@ -438,6 +441,9 @@ impl Renderer {
         }
         if let Some(origin) = mutation.origin {
             mesh.origin = origin;
+        }
+        if let Some(local_transform) = mutation.local_transform {
+            mesh.local_transform = local_transform;
         }
         if let Some(color_mod) = mutation.color_mod {
             mesh.color_mod = color_mod;
