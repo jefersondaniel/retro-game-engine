@@ -119,7 +119,7 @@ pub enum PortableControl {
 }
 
 /// Maps a physical keyboard key to a portable control. `InputConfig` holds
-/// the game's defaults; `ctx.input.set_keyboard_bindings` replaces them at
+/// the game's defaults; `ctx.input_bindings.set_keyboard` replaces them at
 /// runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyboardBinding {

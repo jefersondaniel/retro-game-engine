@@ -36,7 +36,7 @@ struct KeyboardBinding
 Available in the checked configurations: libretro, native, wasm.
 
 Maps a physical keyboard key to a portable control. `InputConfig` holds
-the game's defaults; `ctx.input.set_keyboard_bindings` replaces them at
+the game's defaults; `ctx.input_bindings.set_keyboard` replaces them at
 runtime.
 
 ### Members

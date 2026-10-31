@@ -10945,7 +10945,7 @@
       "symbol": "engine::KeyboardBinding",
       "kind": "struct",
       "signature": "struct KeyboardBinding",
-      "docs": "Maps a physical keyboard key to a portable control. `InputConfig` holds\nthe game's defaults; `ctx.input.set_keyboard_bindings` replaces them at\nruntime.",
+      "docs": "Maps a physical keyboard key to a portable control. `InputConfig` holds\nthe game's defaults; `ctx.input_bindings.set_keyboard` replaces them at\nruntime.",
       "source": "crates/engine-core/src/input/config.rs#L125",
       "dependency": false,
       "members": [
