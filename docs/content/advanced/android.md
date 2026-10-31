@@ -10,7 +10,7 @@ desktop. Only the packaging differs.
 
 ## Requirements
 
-- Android 8.0 (API 26) or newer. Audio output uses AAudio, which needs it.
+- Android 5.1 (API 22) or newer. Audio output uses OpenSL ES.
 - 32-bit (`armeabi-v7a`) or 64-bit (`arm64-v8a`) ARM.
 - On the build machine: the Android SDK (a platform jar and build-tools), an
   NDK, a Java runtime for `apksigner`, `zip`, and the Rust targets:

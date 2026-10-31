@@ -117,6 +117,7 @@ for dir in ${assets[@]+"${assets[@]}"}; do
 done
 
 # hasCode=false: there is no Java code; NativeActivity loads lib<lib_name>.so.
+# API 22 (Android 5.1) is the minimum (ADR 0031).
 # configChanges keeps the activity (and the GL context) alive across rotation,
 # keyboard, and density changes; winit reports them as resize events instead.
 cat > "$staging/AndroidManifest.xml" <<MANIFEST
@@ -125,7 +126,7 @@ cat > "$staging/AndroidManifest.xml" <<MANIFEST
     package="${app_id}"
     android:versionCode="1"
     android:versionName="0.1.0">
-    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="${target_sdk}" />
+    <uses-sdk android:minSdkVersion="22" android:targetSdkVersion="${target_sdk}" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <application
         android:label="${label}"

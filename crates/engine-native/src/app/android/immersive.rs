@@ -7,7 +7,7 @@
 //! must run on the Java main (UI) thread, while the game runs on the
 //! `android_main` thread, so the call is posted with
 //! `AndroidApp::run_on_java_main_thread`. `setSystemUiVisibility` is deprecated
-//! since API 30 but still honored there, which keeps one path for API 26+.
+//! since API 30 but still honored there, which keeps one path for API 22+.
 //!
 //! Android clears these flags whenever the window loses focus (dialogs, the
 //! notification shade, Home), so the runtime re-requests them on resume and

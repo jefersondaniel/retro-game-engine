@@ -26,7 +26,7 @@ You need:
 rustup target add armv7-linux-androideabi aarch64-linux-android
 ```
 
-On the phone (Android 8.0 or newer), enable developer options and USB
+On the phone (Android 5.1 or newer), enable developer options and USB
 debugging, connect it, and accept the prompt. `adb devices` should list it.
 
 ## Build, install, and start an APK

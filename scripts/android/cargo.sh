@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Run cargo with the Android NDK linker and C toolchain configured (ADR 0024).
+# Run cargo with the Android NDK linker and C toolchain configured (ADR 0024,
+# ADR 0031).
 #
 #   scripts/android/cargo.sh build --target armv7-linux-androideabi -p clear-color --features native --lib
 #
 # The NDK is found through ANDROID_NDK_HOME, then the newest NDK under
-# ANDROID_HOME/ndk (default ~/Android/Sdk). API level 26 (Android 8.0) is the
-# minimum: cpal's AAudio output needs it.
+# ANDROID_HOME/ndk (default ~/Android/Sdk). API level 22 (Android 5.1) is the
+# minimum (ADR 0031); building against it keeps newer NDK symbols out.
 set -euo pipefail
 
-ANDROID_API="${ANDROID_API:-26}"
+ANDROID_API="${ANDROID_API:-22}"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 ndk="${ANDROID_NDK_HOME:-}"
 if [[ -z "$ndk" ]]; then
