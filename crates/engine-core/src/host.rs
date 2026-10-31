@@ -29,6 +29,11 @@ pub use crate::worker::{
     InlineExecutor, LinkEvent, Payload, PayloadKind, WorkerExecutor, WorkerInstance, WorkerLink,
 };
 
+/// Longest `dt` any host delivers. A longer stall (a breakpoint, a slow
+/// load, a busy main thread) reaches the game as this much time, so a
+/// fixed-step game catches up a bounded number of steps.
+pub const MAX_FRAME_DT: std::time::Duration = std::time::Duration::from_millis(250);
+
 #[doc(hidden)]
 pub mod controller;
 #[doc(hidden)]

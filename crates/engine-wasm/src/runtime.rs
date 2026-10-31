@@ -123,6 +123,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         storage,
         storage_driver,
         storage_wait_started_ms: crate::browser::now_ms(),
+        started_ms: crate::browser::now_ms(),
         workers,
         input_collector,
         input_resolver,
@@ -174,6 +175,8 @@ struct WasmRuntime<G: Game> {
     storage: Storage,
     storage_driver: StorageDriver,
     storage_wait_started_ms: f64,
+    /// Page-clock time at startup: the origin of `ctx.time.elapsed()`.
+    started_ms: f64,
     workers: Workers,
     input_collector: BrowserInput,
     input_resolver: InputResolver,
@@ -223,6 +226,8 @@ impl<G: Game> WasmRuntime<G> {
         let mut ctx = FrameContext {
             frame: self.frame,
             dt,
+            time: crate::browser::frame_time(timestamp_ms, self.started_ms),
+            focused: crate::browser::page_focused(),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
@@ -272,6 +277,8 @@ impl<G: Game> WasmRuntime<G> {
         let mut ctx = FrameContext {
             frame: 0,
             dt: Duration::ZERO,
+            time: crate::browser::frame_time(crate::browser::now_ms(), self.started_ms),
+            focused: crate::browser::page_focused(),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             render_stats: RenderStats::default(),
@@ -331,6 +338,8 @@ impl<G: Game> WasmRuntime<G> {
         let mut ctx = FrameContext {
             frame: self.frame,
             dt: Duration::ZERO,
+            time: crate::browser::frame_time(crate::browser::now_ms(), self.started_ms),
+            focused: crate::browser::page_focused(),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,

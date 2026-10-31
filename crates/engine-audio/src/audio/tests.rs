@@ -265,6 +265,8 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
     let mut first_ctx = FrameContext {
         frame: 0,
         dt: Duration::ZERO,
+        time: engine_core::FrameTime::default(),
+        focused: true,
         input: &input,
         input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),
@@ -311,6 +313,8 @@ fn shared_platform_scene_audio_controls_reach_software_mixed_samples() {
         let mut ctx = FrameContext {
             frame,
             dt: Duration::from_millis(100),
+            time: engine_core::FrameTime::default(),
+            focused: true,
             input: &input,
             input_bindings: &mut input_bindings,
             render_stats: RenderStats::default(),

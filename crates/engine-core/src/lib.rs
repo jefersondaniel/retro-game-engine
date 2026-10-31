@@ -21,6 +21,7 @@ mod renderer;
 mod resources;
 mod storage;
 mod text;
+mod time;
 mod transform;
 mod worker;
 
@@ -85,6 +86,7 @@ pub use storage::{
     MAX_STORAGE_VALUE_BYTES,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
+pub use time::{FramePacing, FrameTime};
 pub use transform::Transform2D;
 
 #[cfg(test)]

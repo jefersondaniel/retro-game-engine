@@ -168,6 +168,8 @@ see *Appendix B*.
 pub struct FrameContext<'a> {
     pub frame:        u64,                   // monotonic frame counter
     pub dt:           std::time::Duration,   // elapsed time since previous frame
+    pub time:         FrameTime,             // elapsed, unix_time, pacing
+    pub focused:      bool,                  // window/page focused and visible
     pub input:        &'a SampledInputs,
     pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub render_stats: RenderStats,           // previous host render diagnostics
@@ -513,13 +515,15 @@ If the platform permanently destroys the graphics context (app killed, EGL surfa
 
 ### Frame Pacing
 
-The framework does **not** own pacing.
+The framework does **not** own pacing; it reports it ([ADR 0037](../adr/0037-frame-time-pacing-and-focus.md)).
 
-- Standalone host runners can run any pacing strategy (vsync, fixed-timestep accumulator, free-run) and call `frame(ctx)` accordingly.
-- A complete libretro host normally calls one `frame(ctx)` per `retro_run()`.
-- `ctx.dt` is whatever the host runner reports as elapsed time since the previous `frame` call.
+- `ctx.time.pacing()` is `FramePacing::Fixed { hz: 60 }` on libretro (one `frame(ctx)` per `retro_run()`, constant `dt`) and `FramePacing::Variable` on desktop, mobile, and browsers (frames follow vsync or `requestAnimationFrame`).
+- `ctx.dt` is the time since the previous `frame` call, zero on the first frame and after the game was hidden, unfocused, or suspended, and capped at `engine_core::host::MAX_FRAME_DT` (250 ms) on every host.
+- `ctx.time.elapsed()` is monotonic time since startup (not capped), and `ctx.time.unix_time()` is wall-clock time; both work on `wasm32`, where `Instant` and `SystemTime` panic.
+- `ctx.focused` is false while the window or page is unfocused or hidden, or an Android app is paused; libretro is always focused. The engine does not pause the game.
+- Native desktop relies on vsync; when the swap interval cannot be set it waits until the next display interval (the monitor's refresh rate, else 60 Hz) instead of spinning.
 
-Game logic that wants a fixed-rate simulation can run its own accumulator inside `frame(ctx)` — that's a game concern, not a framework one.
+Game logic that wants a fixed-rate simulation runs one tick per frame under `Fixed` pacing and its own accumulator under `Variable` — that's a game concern, not a framework one.
 
 ### Threading
 
@@ -2035,6 +2039,8 @@ impl<G: Game> HostAdapter for GameAdapter<G> { /* forwards into G */ }
 pub struct FrameContext<'a> {
     pub frame:        u64,
     pub dt:           std::time::Duration,
+    pub time:         FrameTime,
+    pub focused:      bool,
     pub input:        &'a SampledInputs,
     pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub render_stats: RenderStats,
@@ -3768,7 +3774,8 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let mut workers = engine_core::host::thread_workers::<G>()?;
     let mut host_effects = Vec::new();
     let mut adapter = GameAdapter::<G>::new(&mut FrameContext {
-        frame: 0, dt: std::time::Duration::ZERO, input: &input,
+        frame: 0, dt: std::time::Duration::ZERO, time: platform_frame_time(),
+        focused: true, input: &input,
         input_bindings: &mut input_bindings, render_stats: RenderStats::default(), assets: &mut assets,
         renderer: &mut renderer, audio: &mut audio, storage: &mut storage,
         workers: &mut workers, host_effects: &mut host_effects,
@@ -3788,6 +3795,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
                 platform_now(), platform_pointer(), &input_bindings, &mut input,
             );
             input_resolver.resolve(&mut input);
+            // Capped at engine_core::host::MAX_FRAME_DT; zero after a hidden gap.
             let dt = platform_frame_delta();
 
             // A synchronous host advances queued I/O here; a worker/async host
@@ -3807,7 +3815,8 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
                     &mut renderer, platform_renderer_caps()?,
                 )?;
                 adapter.on_graphics_reset(&mut FrameContext {
-                    frame, dt, input: &input, input_bindings: &mut input_bindings,
+                    frame, dt, time: platform_frame_time(), focused: platform_focused(),
+                input: &input, input_bindings: &mut input_bindings,
                     render_stats, assets: &mut assets,
                     renderer: &mut renderer, audio: &mut audio,
                     storage: &mut storage, workers: &mut workers,
@@ -3817,7 +3826,8 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
             // Replies arrive between frames, never during one.
             workers.pump();
             adapter.frame(&mut FrameContext {
-                frame, dt, input: &input, input_bindings: &mut input_bindings,
+                frame, dt, time: platform_frame_time(), focused: platform_focused(),
+                input: &input, input_bindings: &mut input_bindings,
                 render_stats, assets: &mut assets,
                 renderer: &mut renderer, audio: &mut audio,
                 storage: &mut storage, workers: &mut workers,

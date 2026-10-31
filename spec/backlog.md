@@ -315,20 +315,13 @@ these come next.
 - Revisit when: Browser automation needs structured assertions, or a product needs host diagnostic callbacks or a visible shell status.
 - Notes: Games show their own errors and can emit `HostEffect::ReportError`. The engine does not prescribe game screens.
 
-### Frame Pacing, Time, and Focus for Games
+### Game-Selectable Frame Rate and Vsync
 
 - Status: Open
-- Source: [`principles.md`](principles.md) (non-goals), [ADR 0022](adr/0022-threading-and-workers.md), `crates/engine-core/src/game.rs`, host runtimes
-- Deferred because:
-  - `FrameContext` gives only `dt`, and each host derives it differently: native caps it at 250 ms, wasm does not cap it, and libretro uses a constant 1/60 s.
-  - Games get no pacing mode, no monotonic or wall clock (`Instant` and `SystemTime` panic on `wasm32-unknown-unknown`), and no focus state.
-- Revisit when: A game runs a fixed-step simulation, seeds randomness from time, measures its own frame cost, or pauses when the window loses focus.
-- Notes:
-  - Report, do not schedule. That keeps the "no framework-owned fixed tick" non-goal.
-  - Add: a pacing mode (`Fixed { hz }` on libretro, `Variable` elsewhere), monotonic elapsed time, a wall-clock or entropy seed, and a focus or visibility flag.
-  - Also: one shared dt cap applied on wasm too, and a native frame limiter for when the swap interval cannot be set (the `Poll` loop spins today).
-  - Later: a configurable libretro frame rate via `SET_SYSTEM_AV_INFO`.
-  - This is a public API shape, so it needs an ADR.
+- Source: [ADR 0037](adr/0037-frame-time-pacing-and-focus.md)
+- Deferred because: Games read pacing, time, and focus, but cannot choose vsync, cap the frame rate, or run libretro at a rate other than 60 Hz.
+- Revisit when: A game offers a vsync or frame-rate option, or targets a system whose native rate is not 60 Hz.
+- Notes: `HostEffect::SetVsync(bool)` on native (a documented no-op on web and libretro); libretro rates through `SET_SYSTEM_AV_INFO`, reported as `FramePacing::Fixed { hz }`.
 
 ### Leveled Host Logging
 
@@ -403,6 +396,7 @@ these come next.
 - **Game-fed PCM streams:** `Audio::create_pcm_stream`, `push_pcm`, and `pcm_stream_free_frames` on every host, with the `pcm-stream` example (ADR 0035, branch `feat/engine-gaps-v1`).
 - **Native analog stick direction:** the native host negates gilrs' up-positive stick Y to the shared down-positive convention (branch `feat/engine-gaps-v1`).
 - **Full physical keyboard vocabulary:** `KeyboardKey` covers the W3C `KeyboardEvent.code` physical set (107 keys) with `code` / `from_code`; the web host maps DOM codes through it and tracks keys in a 128-bit set (branch `feat/engine-gaps-v1`).
+- **Frame time, pacing, and focus:** `ctx.time` (monotonic `elapsed`, `unix_time`, `pacing`: `Fixed { hz: 60 }` on libretro, `Variable` elsewhere) and `ctx.focused`; one 250 ms `dt` cap on every host; native waits for the display interval when vsync is unavailable (ADR 0037, branch `feat/engine-gaps-v1`).
 - **Libretro system buttons and input capabilities:** RetroPad L3/R3 on any port drive `SystemButton::Back`/`Menu` (named in the descriptors); `ctx.input.capabilities()` reports whether the host has a keyboard and remaps controls itself (ADR 0036, branch `feat/engine-gaps-v1`).
 - **Ordered input events, raw devices, and runtime bindings:** a shared `HostInput` collector replays timestamped key and pad changes on every host; `ctx.input.events()`, `keyboard()`, and `controllers()`; sub-frame taps kept in `ButtonState`; `ctx.input_bindings` replaces keyboard bindings and assigns pad slots to players at runtime (ADR 0036, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

@@ -311,6 +311,35 @@ pub fn controls_prompt(ctx: &FrameContext<'_>) -> &'static str {
 }
 // ANCHOR_END: input_capabilities
 
+// ANCHOR: frame_time
+const TICK: std::time::Duration = std::time::Duration::from_micros(16_667);
+
+/// Runs a 60 Hz game tick: once per frame where the host paces frames
+/// itself, from an accumulator elsewhere. Returns how many ticks ran.
+pub fn run_ticks(ctx: &FrameContext<'_>, accumulator: &mut std::time::Duration) -> u32 {
+    if !ctx.focused {
+        return 0; // pause while the window is in the background
+    }
+    match ctx.time.pacing() {
+        FramePacing::Fixed { .. } => 1,
+        FramePacing::Variable => {
+            *accumulator += ctx.dt;
+            let mut ticks = 0;
+            while *accumulator >= TICK {
+                *accumulator -= TICK;
+                ticks += 1;
+            }
+            ticks
+        }
+    }
+}
+
+/// A seed that differs between runs, on every host.
+pub fn random_seed(ctx: &FrameContext<'_>) -> u64 {
+    ctx.time.unix_time().as_nanos() as u64 ^ ctx.time.elapsed().as_nanos() as u64
+}
+// ANCHOR_END: frame_time
+
 // ANCHOR: player_button
 pub fn player_button(ctx: &FrameContext<'_>, button: PlayerButton) -> bool {
     ctx.input.players().p1().button(button).pressed()

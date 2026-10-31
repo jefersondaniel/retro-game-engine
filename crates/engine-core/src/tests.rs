@@ -164,6 +164,8 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
     let mut ctx = FrameContext {
         frame: 0,
         dt: Duration::ZERO,
+        time: crate::FrameTime::default(),
+        focused: true,
         input: &input,
         input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),

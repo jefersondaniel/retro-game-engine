@@ -20,6 +20,7 @@ use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::panic::{self, catch_unwind, AssertUnwindSafe, PanicHookInfo};
 use std::thread;
+use std::time::Duration;
 
 use engine_core::UVec2;
 use engine_gl::LibretroGlContext;
@@ -45,6 +46,9 @@ pub(crate) struct WindowedContext {
     /// `None` while Android has no native window (between suspend and resume).
     surface: Option<Surface<WindowSurface>>,
     context: PossiblyCurrentContext,
+    /// The display interval to hold frames to, when the swap interval
+    /// (vsync) could not be set; `None` while vsync paces frames.
+    frame_limit: Option<Duration>,
 }
 
 impl WindowedContext {
@@ -91,9 +95,14 @@ impl WindowedContext {
                 "native OpenGL context could not be made current on the resumed surface: {error}"
             )
         })?;
-        set_swap_interval(&surface, &self.context);
+        self.frame_limit = frame_limit(&self.window, set_swap_interval(&surface, &self.context));
         self.surface = Some(surface);
         Ok(())
+    }
+
+    /// How long to hold each frame when vsync is unavailable.
+    pub(crate) fn frame_limit(&self) -> Option<Duration> {
+        self.frame_limit
     }
 
     pub(crate) fn request_redraw(&self) {
@@ -167,12 +176,29 @@ fn create_surface(window: &Window, config: &Config) -> anyhow::Result<Surface<Wi
     }
 }
 
-fn set_swap_interval(surface: &Surface<WindowSurface>, context: &PossiblyCurrentContext) {
-    if let Some(interval) = NonZeroU32::new(1) {
-        if let Err(error) = surface.set_swap_interval(context, SwapInterval::Wait(interval)) {
+/// Ask for vsync; true when the platform accepted it.
+fn set_swap_interval(surface: &Surface<WindowSurface>, context: &PossiblyCurrentContext) -> bool {
+    let Some(interval) = NonZeroU32::new(1) else {
+        return false;
+    };
+    match surface.set_swap_interval(context, SwapInterval::Wait(interval)) {
+        Ok(()) => true,
+        Err(error) => {
             eprintln!("{}", swap_interval_warning(error));
+            false
         }
     }
+}
+
+/// Without vsync, hold frames to the window's display refresh rate.
+fn frame_limit(window: &Window, vsync: bool) -> Option<Duration> {
+    if vsync {
+        return None;
+    }
+    let refresh = window
+        .current_monitor()
+        .and_then(|monitor| monitor.refresh_rate_millihertz());
+    Some(super::super::frame_pacing::refresh_interval(refresh))
 }
 
 pub(crate) fn create_windowed_context(
@@ -240,7 +266,7 @@ pub(crate) fn create_windowed_context(
     let context = not_current
         .make_current(&surface)
         .map_err(|error| native_display_startup_error("OpenGL context activation", error))?;
-    set_swap_interval(&surface, &context);
+    let frame_limit = frame_limit(&window, set_swap_interval(&surface, &context));
 
     let gl = unsafe {
         glow::Context::from_loader_function(|symbol| {
@@ -259,6 +285,7 @@ pub(crate) fn create_windowed_context(
             config,
             surface: Some(surface),
             context,
+            frame_limit,
         },
         gl,
         context_kind,
@@ -290,7 +317,7 @@ fn native_display_startup_error(action: &str, detail: impl std::fmt::Display) ->
 
 fn swap_interval_warning(detail: impl std::fmt::Display) -> String {
     format!(
-        "native OpenGL swap interval setup failed: {detail}. Rendering will continue, but frame pacing may not be synchronized to display refresh."
+        "native OpenGL swap interval setup failed: {detail}. Rendering will continue at the display refresh rate without vsync, so frames may tear."
     )
 }
 
@@ -369,6 +396,6 @@ mod tests {
 
         assert!(warning.contains("native OpenGL swap interval setup failed: mock vsync failure"));
         assert!(warning.contains("Rendering will continue"));
-        assert!(warning.contains("frame pacing"));
+        assert!(warning.contains("display refresh rate"));
     }
 }

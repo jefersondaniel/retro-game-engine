@@ -756,6 +756,12 @@
     "block": "input_capabilities"
   },
   {
+    "page": "docs/reference/frame-time.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "frame_time",
+    "block": "frame_time"
+  },
+  {
     "page": "docs/reference/player-button.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "player_button",

@@ -102,3 +102,22 @@ pub(crate) fn now_ms() -> f64 {
         .map(|performance| performance.now())
         .unwrap_or(0.0)
 }
+
+/// Frame time for the game: page-clock time since `started_ms` (the same
+/// clock as `requestAnimationFrame` and `performance.now()`) and `Date.now()`.
+pub(crate) fn frame_time(now_ms: f64, started_ms: f64) -> engine_core::FrameTime {
+    let seconds = |ms: f64| std::time::Duration::from_secs_f64((ms / 1000.0).max(0.0));
+    engine_core::FrameTime::new_for_host(
+        seconds(now_ms - started_ms),
+        seconds(js_sys::Date::now()),
+        engine_core::FramePacing::Variable,
+    )
+}
+
+/// True while the page is visible and its document has focus.
+pub(crate) fn page_focused() -> bool {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .map(|document| !document.hidden() && document.has_focus().unwrap_or(true))
+        .unwrap_or(true)
+}

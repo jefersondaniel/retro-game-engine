@@ -13,8 +13,11 @@ obtain from it.
 | Field | Meaning |
 |---|---|
 | `frame: u64` | Monotonic frame number supplied by the host |
-| `dt: Duration` | Elapsed host time for this delivered frame |
+| `dt: Duration` | Elapsed host time for this delivered frame, capped at 250 ms |
+| `time: FrameTime` | Monotonic time since start, wall-clock time, and the host's pacing |
+| `focused: bool` | Whether the window or page has focus and is visible |
 | `input: &SampledInputs` | Immutable keyboard, controller, pointer, system, and action snapshot |
+| `input_bindings: &mut InputBindings` | Keyboard bindings and controller assignment, changeable at runtime |
 | `render_stats: RenderStats` | Observations from the previous completed host render attempt |
 | `assets: &mut Assets` | Submit loads and inspect custom/binary asset state |
 | `renderer: &mut Renderer` | Create, mutate, query, and destroy retained graphics resources |
@@ -48,9 +51,41 @@ fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 }
 ```
 
-Clamping `dt` is a game policy, not an engine rule. It can prevent a long pause
-or debugger stop from producing a huge movement step. On wasm, lifecycle events
-such as returning from a hidden tab can intentionally deliver a zero `dt`.
+Every host caps `dt` at 250 ms (`engine::host::MAX_FRAME_DT`), so a long pause
+or debugger stop cannot produce a huge step. `dt` is zero on the first frame and
+after the game was hidden, unfocused, or suspended. Clamping it further, as
+above, is a game policy.
+
+## Time, Pacing, And Focus
+
+`ctx.time.elapsed()` is monotonic time since the game started; unlike the sum of
+`dt` it is not capped, so use it to measure. `ctx.time.unix_time()` is wall-clock
+time for seeds and timestamps. Both work in browsers, where `std::time::Instant`
+and `SystemTime` panic.
+
+`ctx.time.pacing()` says how frames arrive. `FramePacing::Fixed { hz }` (libretro,
+60 Hz) means exactly one call per emulated frame with a constant `dt`, so a
+fixed-step game should run one tick per frame there: the frontend's
+fast-forward, pause, frame stepping, and audio sync then just work.
+`FramePacing::Variable` (desktop, mobile, browsers) means frames follow the
+display; run an accumulator.
+
+```rust
+match ctx.time.pacing() {
+    FramePacing::Fixed { .. } => self.tick(),
+    FramePacing::Variable => {
+        self.accumulator += ctx.dt;
+        while self.accumulator >= TICK {
+            self.accumulator -= TICK;
+            self.tick();
+        }
+    }
+}
+```
+
+`ctx.focused` is false while the window or page lost focus or is hidden (and
+while an Android app is paused). The engine releases held input then but never
+pauses the game; check the flag to pause on focus loss.
 
 ## Same-Frame Resource Use
 

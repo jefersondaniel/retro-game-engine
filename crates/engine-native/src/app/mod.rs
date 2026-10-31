@@ -12,6 +12,7 @@ mod android;
 mod audio;
 mod diagnostics;
 mod event_loop;
+mod frame_pacing;
 mod gl;
 mod input;
 mod loader;

@@ -272,6 +272,16 @@
       "page": "frame-context",
       "family": "Lifecycle"
     },
+    "engine::FramePacing": {
+      "audience": "game",
+      "page": "frame-time",
+      "family": "Lifecycle"
+    },
+    "engine::FrameTime": {
+      "audience": "game",
+      "page": "frame-time",
+      "family": "Lifecycle"
+    },
     "engine::HostEffect": {
       "audience": "game",
       "page": "host-effect",
@@ -951,6 +961,10 @@
       "audience": "host",
       "reason": "Host RuntimeBuilder ownership and initialization seam; see /advanced/host-integration/."
     },
+    "engine::host::MAX_FRAME_DT": {
+      "audience": "host",
+      "reason": "Host frame-timing policy: every host caps ctx.dt at this value. Games read the rule on FrameContext and FrameTime."
+    },
     "engine::host::controller": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
@@ -1144,6 +1158,14 @@
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
     "engine::SampledInputs::empty_for_host_config": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::FrameTime::new_for_host": {
+      "audience": "host",
+      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
+    },
+    "engine::FrameTime::impl::core::default::Default::default": {
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
@@ -1623,7 +1645,7 @@
     "engine::GameConfig::field::audio": "Initial sample-rate/channel configuration for software mixers. Graph-based browser audio may choose its own device format.",
     "engine::GameConfig::field::input": "Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.",
     "engine::FrameContext::field::frame": "Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.",
-    "engine::FrameContext::field::dt": "Elapsed host frame duration. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.",
+    "engine::FrameContext::field::dt": "Elapsed host frame duration, capped at 250 ms on every host and zero after a hidden or suspended gap. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.",
     "engine::FrameContext::field::input": "Immutable input sampled before this callback: system, players, pointer, text, actions, raw keyboard and controllers, and ordered events. A viewport or binding change now affects later samples, not this value.",
     "engine::FrameContext::field::render_stats": "Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.",
     "engine::FrameContext::field::assets": "Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.",

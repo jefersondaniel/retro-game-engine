@@ -6447,7 +6447,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L74",
+      "source": "crates/engine-core/src/game.rs#L75",
       "dependency": false,
       "members": [
         {
@@ -6457,7 +6457,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L82",
+          "source": "crates/engine-core/src/game.rs#L91",
           "links": {}
         },
         {
@@ -6467,7 +6467,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L84",
+          "source": "crates/engine-core/src/game.rs#L93",
           "links": {}
         },
         {
@@ -6476,8 +6476,18 @@
           "symbol": "engine::FrameContext::field::dt",
           "kind": "field",
           "signature": "dt: core::time::Duration",
-          "docs": "",
-          "source": "crates/engine-core/src/game.rs#L76",
+          "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
+          "source": "crates/engine-core/src/game.rs#L79",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameContext::field::focused",
+          "kind": "field",
+          "signature": "focused: bool",
+          "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
+          "source": "crates/engine-core/src/game.rs#L85",
           "links": {}
         },
         {
@@ -6487,7 +6497,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L75",
+          "source": "crates/engine-core/src/game.rs#L76",
           "links": {}
         },
         {
@@ -6497,7 +6507,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L92",
+          "source": "crates/engine-core/src/game.rs#L101",
           "links": {}
         },
         {
@@ -6507,7 +6517,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L77",
+          "source": "crates/engine-core/src/game.rs#L86",
           "links": {}
         },
         {
@@ -6517,7 +6527,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L80",
+          "source": "crates/engine-core/src/game.rs#L89",
           "links": {}
         },
         {
@@ -6527,7 +6537,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L81",
+          "source": "crates/engine-core/src/game.rs#L90",
           "links": {}
         },
         {
@@ -6537,7 +6547,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L83",
+          "source": "crates/engine-core/src/game.rs#L92",
           "links": {}
         },
         {
@@ -6547,7 +6557,17 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L86",
+          "source": "crates/engine-core/src/game.rs#L95",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameContext::field::time",
+          "kind": "field",
+          "signature": "time: engine::FrameTime",
+          "docs": "Monotonic and wall-clock time, and how the host paces frames.",
+          "source": "crates/engine-core/src/game.rs#L81",
           "links": {}
         },
         {
@@ -6557,7 +6577,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L88",
+          "source": "crates/engine-core/src/game.rs#L97",
           "links": {}
         }
       ],
@@ -6606,13 +6626,237 @@
         "wasm"
       ]
     },
+    "engine::FramePacing": {
+      "hidden": false,
+      "symbol": "engine::FramePacing",
+      "kind": "enum",
+      "signature": "enum FramePacing",
+      "docs": "How the host delivers frames.",
+      "source": "crates/engine-core/src/time.rs#L15",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FramePacing::Fixed",
+          "kind": "variant",
+          "signature": "Fixed { hz: u32 }",
+          "docs": "The host calls the game exactly `hz` times per emulated second, and\n`dt` is always `1 / hz`. Libretro: frontends fast-forward, pause, and\nstep frames by calling more or less often, so a game that runs one\ntick per frame stays in step with them and with audio.",
+          "source": "crates/engine-core/src/time.rs#L23",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FramePacing::Fixed::field::hz",
+          "kind": "field",
+          "signature": "hz: u32",
+          "docs": "Frames per emulated second.",
+          "source": "crates/engine-core/src/time.rs#L25",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FramePacing::Variable",
+          "kind": "variant",
+          "signature": "Variable",
+          "docs": "Frames follow the display or the browser, so `dt` varies. Desktop,\nmobile, and browser hosts.",
+          "source": "crates/engine-core/src/time.rs#L18",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::FramePacing",
+        "impl core::cmp::Eq for engine::FramePacing",
+        "impl core::cmp::PartialEq for engine::FramePacing",
+        "impl core::fmt::Debug for engine::FramePacing",
+        "impl core::marker::Copy for engine::FramePacing",
+        "impl core::marker::Send for engine::FramePacing",
+        "impl core::marker::Sync for engine::FramePacing",
+        "impl core::marker::Unpin for engine::FramePacing",
+        "impl core::panic::RefUnwindSafe for engine::FramePacing",
+        "impl core::panic::UnwindSafe for engine::FramePacing",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::FramePacing": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::FramePacing": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::FramePacing": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::FramePacing": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::FramePacing": "core::marker::Copy",
+        "impl core::marker::Send for engine::FramePacing": "core::marker::Send",
+        "impl core::marker::Sync for engine::FramePacing": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::FramePacing": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::FramePacing": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::FramePacing": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::FramePacing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::FramePacing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::FramePacing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::FramePacing": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::FramePacing"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::FrameTime": {
+      "hidden": false,
+      "symbol": "engine::FrameTime",
+      "kind": "struct",
+      "signature": "struct FrameTime",
+      "docs": "Time as seen at the start of this frame.",
+      "source": "crates/engine-core/src/time.rs#L31",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FrameTime",
+          "symbol": "engine::FrameTime::elapsed",
+          "kind": "function",
+          "signature": "const fn elapsed(&self) -> core::time::Duration",
+          "docs": "Time since the game started, on a monotonic host clock. Unlike the\nsum of `dt`, it is not capped and keeps counting while the game is\nhidden or paused by the host. Use it to measure, not to simulate.",
+          "source": "crates/engine-core/src/time.rs#L51",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::FrameTime",
+          "symbol": "engine::FrameTime::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/time.rs#L69",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FrameTime",
+          "symbol": "engine::FrameTime::new_for_host",
+          "kind": "function",
+          "signature": "const fn new_for_host(elapsed: core::time::Duration, unix_time: core::time::Duration, pacing: engine::FramePacing) -> Self",
+          "docs": "Host constructor: monotonic time since the game started, wall-clock\ntime since the Unix epoch, and the host's pacing.",
+          "source": "crates/engine-core/src/time.rs#L40",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FrameTime",
+          "symbol": "engine::FrameTime::pacing",
+          "kind": "function",
+          "signature": "const fn pacing(&self) -> engine::FramePacing",
+          "docs": "How the host delivers frames.",
+          "source": "crates/engine-core/src/time.rs#L63",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::FrameTime",
+          "symbol": "engine::FrameTime::unix_time",
+          "kind": "function",
+          "signature": "const fn unix_time(&self) -> core::time::Duration",
+          "docs": "Wall-clock time since 1970-01-01 UTC, as the host's clock reports\nit. It can jump when the user changes the clock; use it for seeds and\ntimestamps, not for durations.",
+          "source": "crates/engine-core/src/time.rs#L58",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::FrameTime",
+        "impl core::cmp::Eq for engine::FrameTime",
+        "impl core::cmp::PartialEq for engine::FrameTime",
+        "impl core::default::Default for engine::FrameTime",
+        "impl core::fmt::Debug for engine::FrameTime",
+        "impl core::marker::Copy for engine::FrameTime",
+        "impl core::marker::Send for engine::FrameTime",
+        "impl core::marker::Sync for engine::FrameTime",
+        "impl core::marker::Unpin for engine::FrameTime",
+        "impl core::panic::RefUnwindSafe for engine::FrameTime",
+        "impl core::panic::UnwindSafe for engine::FrameTime",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::FrameTime": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::FrameTime": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::FrameTime": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::FrameTime": "core::default::Default",
+        "impl core::fmt::Debug for engine::FrameTime": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::FrameTime": "core::marker::Copy",
+        "impl core::marker::Send for engine::FrameTime": "core::marker::Send",
+        "impl core::marker::Sync for engine::FrameTime": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::FrameTime": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::FrameTime": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::FrameTime": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::FrameTime": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::FrameTime": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::FrameTime": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::FrameTime": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::FrameTime"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::Game": {
       "hidden": false,
       "symbol": "engine::Game",
       "kind": "trait",
       "signature": "trait Game: core::marker::Sized + 'static",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L19",
+      "source": "crates/engine-core/src/game.rs#L20",
       "dependency": false,
       "members": [
         {
@@ -6622,7 +6866,7 @@
           "kind": "function",
           "signature": "fn config() -> engine::GameConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L20",
+          "source": "crates/engine-core/src/game.rs#L21",
           "links": {}
         },
         {
@@ -6632,7 +6876,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L42",
+          "source": "crates/engine-core/src/game.rs#L43",
           "links": {}
         },
         {
@@ -6642,7 +6886,7 @@
           "kind": "function",
           "signature": "fn loaders() -> alloc::vec::Vec<engine::BoxedLoader>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L24",
+          "source": "crates/engine-core/src/game.rs#L25",
           "links": {}
         },
         {
@@ -6652,7 +6896,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L40",
+          "source": "crates/engine-core/src/game.rs#L41",
           "links": {}
         },
         {
@@ -6662,7 +6906,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, _ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L44",
+          "source": "crates/engine-core/src/game.rs#L45",
           "links": {}
         },
         {
@@ -6672,7 +6916,7 @@
           "kind": "function",
           "signature": "fn storage() -> core::option::Option<alloc::boxed::Box<dyn engine::StorageBackend>>",
           "docs": "Where saved data lives. `None` uses the host default: files in the\nuser's data directory on desktop, the frontend save directory on\nlibretro, and IndexedDB in the browser.",
-          "source": "crates/engine-core/src/game.rs#L31",
+          "source": "crates/engine-core/src/game.rs#L32",
           "links": {}
         },
         {
@@ -6682,7 +6926,7 @@
           "kind": "function",
           "signature": "fn workers(_registry: &mut engine::WorkerRegistry)",
           "docs": "Workers and jobs this game can start through `ctx.workers`. Every\nhost builds workers from this list, including a Web Worker that runs\nits own copy of the game, so keep it free of side effects.",
-          "source": "crates/engine-core/src/game.rs#L38",
+          "source": "crates/engine-core/src/game.rs#L39",
           "links": {}
         }
       ],
@@ -6704,7 +6948,7 @@
       "kind": "struct",
       "signature": "struct GameConfig",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L50",
+      "source": "crates/engine-core/src/game.rs#L51",
       "dependency": false,
       "members": [
         {
@@ -6714,7 +6958,7 @@
           "kind": "field",
           "signature": "audio: engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L54",
+          "source": "crates/engine-core/src/game.rs#L55",
           "links": {}
         },
         {
@@ -6724,7 +6968,7 @@
           "kind": "field",
           "signature": "input: engine::InputConfig",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L55",
+          "source": "crates/engine-core/src/game.rs#L56",
           "links": {}
         },
         {
@@ -6734,7 +6978,7 @@
           "kind": "field",
           "signature": "internal_resolution: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L52",
+          "source": "crates/engine-core/src/game.rs#L53",
           "links": {}
         },
         {
@@ -6744,7 +6988,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L53",
+          "source": "crates/engine-core/src/game.rs#L54",
           "links": {}
         },
         {
@@ -6754,7 +6998,7 @@
           "kind": "field",
           "signature": "storage_id: engine::StorageId",
           "docs": "Identity for saved data; unset disables `ctx.storage` writes.",
-          "source": "crates/engine-core/src/game.rs#L57",
+          "source": "crates/engine-core/src/game.rs#L58",
           "links": {}
         },
         {
@@ -6764,7 +7008,7 @@
           "kind": "field",
           "signature": "title: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L51",
+          "source": "crates/engine-core/src/game.rs#L52",
           "links": {}
         },
         {
@@ -6774,7 +7018,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L61",
+          "source": "crates/engine-core/src/game.rs#L62",
           "links": {}
         }
       ],
@@ -18973,7 +19217,7 @@
       "kind": "type_alias",
       "signature": "type Result<T> = anyhow::Result<T>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L17",
+      "source": "crates/engine-core/src/game.rs#L18",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -24704,7 +24948,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L267",
+      "source": "crates/engine-core/src/host.rs#L272",
       "dependency": false,
       "members": [
         {
@@ -24714,7 +24958,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L276",
+          "source": "crates/engine-core/src/host.rs#L281",
           "links": {}
         },
         {
@@ -24724,7 +24968,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L280",
+          "source": "crates/engine-core/src/host.rs#L285",
           "links": {}
         },
         {
@@ -24734,7 +24978,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L286",
+          "source": "crates/engine-core/src/host.rs#L291",
           "links": {}
         },
         {
@@ -24744,7 +24988,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L290",
+          "source": "crates/engine-core/src/host.rs#L295",
           "links": {}
         },
         {
@@ -24754,7 +24998,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L272",
+          "source": "crates/engine-core/src/host.rs#L277",
           "links": {}
         }
       ],
@@ -24778,7 +25022,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L261",
+      "source": "crates/engine-core/src/host.rs#L266",
       "dependency": false,
       "members": [
         {
@@ -24788,7 +25032,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L262",
+          "source": "crates/engine-core/src/host.rs#L267",
           "links": {}
         },
         {
@@ -24798,7 +25042,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L263",
+          "source": "crates/engine-core/src/host.rs#L268",
           "links": {}
         }
       ],
@@ -25024,6 +25268,25 @@
         "wasm"
       ]
     },
+    "engine::host::MAX_FRAME_DT": {
+      "hidden": false,
+      "symbol": "engine::host::MAX_FRAME_DT",
+      "kind": "constant",
+      "signature": "const MAX_FRAME_DT: core::time::Duration = _",
+      "docs": "Longest `dt` any host delivers. A longer stall (a breakpoint, a slow\nload, a busy main thread) reaches the game as this much time, so a\nfixed-step game catches up a bounded number of steps.",
+      "source": "crates/engine-core/src/host.rs#L35",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::host::Payload": {
       "hidden": true,
       "symbol": "engine::host::Payload",
@@ -25169,7 +25432,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths.",
-      "source": "crates/engine-core/src/host.rs#L194",
+      "source": "crates/engine-core/src/host.rs#L199",
       "dependency": false,
       "members": [
         {
@@ -25179,7 +25442,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L212",
+          "source": "crates/engine-core/src/host.rs#L217",
           "links": {}
         },
         {
@@ -25189,7 +25452,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L224",
+          "source": "crates/engine-core/src/host.rs#L229",
           "links": {}
         },
         {
@@ -25199,7 +25462,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L208",
+          "source": "crates/engine-core/src/host.rs#L213",
           "links": {}
         },
         {
@@ -25209,7 +25472,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L220",
+          "source": "crates/engine-core/src/host.rs#L225",
           "links": {}
         },
         {
@@ -25219,7 +25482,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L216",
+          "source": "crates/engine-core/src/host.rs#L221",
           "links": {}
         },
         {
@@ -25229,7 +25492,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L199",
+          "source": "crates/engine-core/src/host.rs#L204",
           "links": {}
         }
       ],
@@ -25330,7 +25593,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L80",
+      "source": "crates/engine-core/src/host.rs#L85",
       "dependency": false,
       "members": [
         {
@@ -25340,7 +25603,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L108",
+          "source": "crates/engine-core/src/host.rs#L113",
           "links": {}
         },
         {
@@ -25350,7 +25613,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L118",
+          "source": "crates/engine-core/src/host.rs#L123",
           "links": {}
         },
         {
@@ -25360,7 +25623,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L136",
+          "source": "crates/engine-core/src/host.rs#L141",
           "links": {}
         },
         {
@@ -25370,7 +25633,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L145",
+          "source": "crates/engine-core/src/host.rs#L150",
           "links": {}
         },
         {
@@ -25380,7 +25643,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L127",
+          "source": "crates/engine-core/src/host.rs#L132",
           "links": {}
         }
       ],
@@ -25431,7 +25694,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L89",
+      "source": "crates/engine-core/src/host.rs#L94",
       "dependency": false,
       "members": [
         {
@@ -25441,7 +25704,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L91",
+          "source": "crates/engine-core/src/host.rs#L96",
           "links": {}
         },
         {
@@ -25451,7 +25714,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L95",
+          "source": "crates/engine-core/src/host.rs#L100",
           "links": {}
         },
         {
@@ -25461,7 +25724,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L93",
+          "source": "crates/engine-core/src/host.rs#L98",
           "links": {}
         }
       ],
@@ -25530,7 +25793,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L101",
+      "source": "crates/engine-core/src/host.rs#L106",
       "dependency": false,
       "members": [
         {
@@ -25540,7 +25803,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L103",
+          "source": "crates/engine-core/src/host.rs#L108",
           "links": {}
         }
       ],
@@ -26053,7 +26316,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L236",
+      "source": "crates/engine-core/src/host.rs#L241",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26295,7 +26558,7 @@
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L178",
+      "source": "crates/engine-core/src/host.rs#L183",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26314,7 +26577,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L251",
+      "source": "crates/engine-core/src/host.rs#L256",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26333,7 +26596,7 @@
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
       "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):\n`Game::workers` validated, one thread per worker.",
-      "source": "crates/engine-core/src/host.rs#L41",
+      "source": "crates/engine-core/src/host.rs#L46",
       "dependency": false,
       "members": [],
       "trait_impls": [],

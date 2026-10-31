@@ -21,7 +21,10 @@ use engine_core::{
 use engine_glow::{ContextOwnership, GlowRenderer};
 use glow::HasContext;
 use libretro::{ControllerDevice, Runtime};
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime},
+};
 
 pub(crate) const MAX_GEOMETRY: u32 = 2048;
 const STORAGE_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
@@ -45,9 +48,23 @@ pub(crate) struct Session<G: Game> {
     input: SampledInputs,
     effects: Vec<HostEffect>,
     frame: u64,
+    /// Origin of `ctx.time.elapsed()`.
+    started: Instant,
     stats: RenderStats,
     gl: Option<GlowRenderer>,
     geometry: UVec2,
+}
+
+/// Libretro calls `retro_run` exactly `FPS` times per emulated second, and
+/// the core never loses focus: the frontend stops calling it instead.
+fn frame_time(started: Instant) -> FrameTime {
+    FrameTime::new_for_host(
+        started.elapsed(),
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default(),
+        FramePacing::Fixed { hz: FPS },
+    )
 }
 impl<G: Game> Session<G> {
     pub fn new(
@@ -88,9 +105,12 @@ impl<G: Game> Session<G> {
             let mut input_bindings = InputBindings::for_host_config(&input_config);
             let mut effects = Vec::new();
             let mut workers = thread_workers::<G>()?;
+            let started = Instant::now();
             let adapter = GameAdapter::<G>::new(&mut FrameContext {
                 frame: 0,
                 dt: Duration::ZERO,
+                time: frame_time(started),
+                focused: true,
                 input: &input,
                 input_bindings: &mut input_bindings,
                 render_stats: RenderStats::default(),
@@ -126,6 +146,7 @@ impl<G: Game> Session<G> {
                 input_bindings,
                 effects,
                 frame: 0,
+                started,
                 stats: RenderStats::default(),
                 gl: None,
                 geometry: config.internal_resolution,
@@ -196,6 +217,8 @@ impl<G: Game> Session<G> {
         self.adapter.on_graphics_reset(&mut FrameContext {
             frame: self.frame,
             dt: Duration::ZERO,
+            time: frame_time(self.started),
+            focused: true,
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             render_stats: self.stats,
@@ -236,6 +259,8 @@ impl<G: Game> Session<G> {
         self.adapter.frame(&mut FrameContext {
             frame: self.frame,
             dt: Duration::from_secs_f64(1.0 / FPS as f64),
+            time: frame_time(self.started),
+            focused: true,
             input: &self.input,
             input_bindings: &mut self.input_bindings,
             render_stats: self.stats,
