@@ -7,8 +7,8 @@ use std::time::Duration;
 use engine_core::host::{GameAdapter, HostAdapter};
 use engine_core::{
     decode_load_request, decode_sound_data, Assets, Audio, AudioBackend, ButtonState, DecodedPcm,
-    FrameContext, Game, HostEffect, InputResolver, PlayerButton, PlayerId, PlayerInputSet,
-    RenderStats, RendererConfig, SampledInputs, SoundPayload, SystemInputSnapshot,
+    FrameContext, Game, HostEffect, InputResolver, PlaybackStatus, PlayerButton, PlayerId,
+    PlayerInputSet, RenderStats, RendererConfig, SampledInputs, SoundPayload, SystemInputSnapshot,
     TextInputSnapshot, ViewportConfig,
 };
 
@@ -57,6 +57,51 @@ fn resident_pause_resume_preserves_cursor_and_reports_finished() {
         backend.poll_playback_events(),
         vec![(playback_id, BackendPlaybackEvent::Finished)]
     );
+}
+
+#[test]
+fn playback_status_follows_a_voice_from_play_to_its_end() {
+    let config = AudioConfig {
+        sample_rate: 4,
+        channels: 1,
+    };
+    let mut runtime = engine_core::host::RuntimeBuilder::new().expect("test runtime");
+    let backend = SoftwareAudioBackend::new(config).expect("test backend");
+    let mut audio = runtime
+        .take_audio_with_backend(config, Box::new(backend))
+        .expect("software test audio");
+    let sound = audio
+        .create_sound(SoundPayload::Pcm(
+            DecodedPcm::new(4, 1, vec![10, 20, 30, 40]).unwrap(),
+        ))
+        .expect("PCM installs");
+    let voice = audio.play(sound, PlayParams::default()).expect("plays");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Playing);
+
+    let mut buffer = [0; 2];
+    audio.fill(&mut buffer);
+    audio.prepare().expect("prepare");
+    audio.pause(voice).expect("pause");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Paused);
+    audio.resume(voice).expect("resume");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Playing);
+
+    // Play out the rest, then one more sample so the mixer sees the end.
+    audio.fill(&mut buffer);
+    audio.fill(&mut [0; 1]);
+    audio.prepare().expect("prepare");
+    assert_eq!(audio.playback_status(voice), PlaybackStatus::Stopped);
+    assert!(!audio.playback_status(voice).is_alive());
+
+    let stopped = audio.play(sound, PlayParams::default()).expect("plays");
+    audio.stop(stopped);
+    assert_eq!(audio.playback_status(stopped), PlaybackStatus::Stopped);
+    let looping = audio
+        .play(sound, PlayParams::default().looped())
+        .expect("plays");
+    audio.fill(&mut [0; 9]);
+    audio.prepare().expect("prepare");
+    assert_eq!(audio.playback_status(looping), PlaybackStatus::Playing);
 }
 
 #[test]

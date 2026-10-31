@@ -222,6 +222,27 @@ impl BackendPlaybackId {
     }
 }
 
+/// The lifecycle of one playback (`Audio::playback_status`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlaybackStatus {
+    /// Accepted while its sound is still loading; starts when it is ready.
+    Queued,
+    /// Producing sound, or resuming.
+    Playing,
+    /// Paused with its position kept; `resume` continues it.
+    Paused,
+    /// Finished, stopped, failed, or never started. The handle is dead: a
+    /// later `play` returns a new one.
+    Stopped,
+}
+
+impl PlaybackStatus {
+    /// Queued, playing, or paused: the voice still holds its place.
+    pub const fn is_alive(self) -> bool {
+        !matches!(self, Self::Stopped)
+    }
+}
+
 pub struct Audio {
     owner: ResourceOwner,
     config: AudioConfig,
@@ -414,6 +435,26 @@ impl Audio {
             return;
         }
         self.remove_playback(handle, true);
+    }
+
+    /// Where a playback is in its life, as of the last `prepare` (which the
+    /// host runs before every frame). A non-looping voice becomes
+    /// [`PlaybackStatus::Stopped`] on every backend once it has played to
+    /// its end; so does a stopped, failed, or suppressed voice, and a handle
+    /// from another `Audio`. Use it to sequence music, keep a sound from
+    /// interrupting itself, or reuse a limited set of voices.
+    pub fn playback_status(&self, handle: PlaybackHandle) -> PlaybackStatus {
+        if handle.owner() != self.owner.id() {
+            return PlaybackStatus::Stopped;
+        }
+        match self.playbacks.get(handle).map(|playback| playback.state) {
+            None => PlaybackStatus::Stopped,
+            Some(PlaybackState::Queued { paused: true })
+            | Some(PlaybackState::Active { paused: true, .. }) => PlaybackStatus::Paused,
+            Some(PlaybackState::Queued { paused: false }) => PlaybackStatus::Queued,
+            Some(PlaybackState::Active { paused: false, .. })
+            | Some(PlaybackState::ResumePending { .. }) => PlaybackStatus::Playing,
+        }
     }
 
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> Result<()> {

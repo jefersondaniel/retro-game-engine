@@ -36,6 +36,14 @@
       "page": "play-params",
       "family": "Audio"
     },
+    "engine::PlaybackStatus": {
+      "audience": "game",
+      "page": "playback-status",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::playback_status"
+      ]
+    },
     "engine::PlaybackHandle": {
       "audience": "game",
       "page": "playback-handle",
@@ -45,7 +53,8 @@
         "engine::Audio::stop",
         "engine::Audio::pause",
         "engine::Audio::resume",
-        "engine::Audio::set_params"
+        "engine::Audio::set_params",
+        "engine::Audio::playback_status"
       ]
     },
     "engine::Sound": {

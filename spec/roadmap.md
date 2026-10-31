@@ -73,7 +73,7 @@ and ADR 0027 for iOS.
      host-author reference.
 
 Before the first public launch, also finish the backlog entries marked
-`Open (v1)`: Sound Playback Completion, User-Rebindable Input (saved through
+`Open (v1)`: User-Rebindable Input (saved through
 `ctx.storage`), removing the deprecated handle `id()` methods, and the known
 defects: Native Analog Stick
 Direction, Pan on Wasm, and Streamed Music (OGG and loop regions). Persistent

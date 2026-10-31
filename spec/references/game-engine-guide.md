@@ -648,7 +648,7 @@ The framework **does not** model screen scopes, asset bundles, or "rooms." Lifet
 
 - **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are store-backed. Built-in handles are slim `Copy` keys into one per-runtime store shared by the facades created from a `RuntimeBuilder`. Owner subsystems provide explicit unload/destroy calls such as `Renderer::unload_image`, `Renderer::unload_font`, `Renderer::destroy_atlas`, `Renderer::destroy_atlas_region`, and `Audio::unload_sound`.
 - **Items, layers, and groups** (`ItemId`, `LayerId`, `AudioGroupId`) are owner-tagged IDs with explicit `destroy_*` and cascading + idempotent semantics. They model retained per-frame state (a sprite slot in a layer, a voice grouping for batch-stop) rather than reusable assets.
-- **`PlaybackHandle`** is an owner-tagged event-scope handle for one voice, not a resource. `pause`, `resume`, `stop`, and `set_params` on a finished, stopped, failed, suppressed, unknown, or foreign playback handle are accepted no-ops.
+- **`PlaybackHandle`** is an owner-tagged event-scope handle for one voice, not a resource. `pause`, `resume`, `stop`, and `set_params` on a finished, stopped, failed, suppressed, unknown, or foreign playback handle are accepted no-ops. `audio.playback_status(handle)` reports `Queued`, `Playing`, `Paused`, or `Stopped` as of the last `Audio::prepare`; every backend turns a non-looping voice that played to its end into `Stopped`, so games can sequence music or keep a priority sound from being interrupted without guessing durations.
 
 **Rules:**
 

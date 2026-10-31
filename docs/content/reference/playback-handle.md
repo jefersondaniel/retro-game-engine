@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 Control one occurrence of a sound. Each call to `Audio::play` returns a playback handle, so overlapping plays of the same `Sound` can be paused or stopped independently. Keep it in game state when a sound must follow a screen or interaction.
 
-A playback handle is not a sound resource and cannot start playback by itself. Stopping the voice does not unload the sound. Once a voice has stopped, finished, failed, or been suppressed by the host, transport calls are accepted no-ops; resuming it does not start a new voice.
+A playback handle is not a sound resource and cannot start playback by itself. Stopping the voice does not unload the sound. Once a voice has stopped, finished, failed, or been suppressed by the host, transport calls are accepted no-ops; resuming it does not start a new voice. `Audio::playback_status` reports which of these states a voice is in ([PlaybackStatus](/reference/playback-status/)).
 
 ## Example
 
@@ -45,6 +45,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [`engine::Audio::pause`](/reference/audio/#api-engine-3a-3aAudio-3a-3apause) | <code>fn pause(&amp;mut self, handle: engine::PlaybackHandle) -&gt; engine::Result&lt;()&gt;</code> | Pauses a playback handle without destroying its playback position. |
 | [`engine::Audio::resume`](/reference/audio/#api-engine-3a-3aAudio-3a-3aresume) | <code>fn resume(&amp;mut self, handle: engine::PlaybackHandle) -&gt; engine::Result&lt;()&gt;</code> | Resumes a paused playback handle from its preserved playback position. |
 | [`engine::Audio::set_params`](/reference/audio/#api-engine-3a-3aAudio-3a-3aset-5fparams) | <code>fn set_params(&amp;mut self, handle: engine::PlaybackHandle, params: engine::PlayParams) -&gt; engine::Result&lt;()&gt;</code> | Replace the live playback parameters, including group membership, after backend acceptance. Retain your PlayParams and change only intended values before calling. A captured loop region cannot be added, replaced, cleared, or disabled. Stopped or foreign playbacks are no-ops; invalid groups or backend rejection leave the previous parameters in place. |
+| [`engine::Audio::playback_status`](/reference/audio/#api-engine-3a-3aAudio-3a-3aplayback-5fstatus) | <code>fn playback_status(&amp;self, handle: engine::PlaybackHandle) -&gt; engine::PlaybackStatus</code> | Where a playback is in its life, as of the last `prepare` (which the host runs before every frame). A non-looping voice becomes [`PlaybackStatus::Stopped`] on every backend once it has played to its end; so does a stopped, failed, or suppressed voice, and a handle from another `Audio`. Use it to sequence music, keep a sound from interrupting itself, or reuse a limited set of voices. |
 
 ### Members
 

@@ -53,6 +53,22 @@ pub fn pause_voice(ctx: &mut FrameContext<'_>, voice: PlaybackHandle) -> anyhow:
 }
 // ANCHOR_END: playback_handle
 
+// ANCHOR: playback_status
+/// A voice slot that never cuts its own sound short: a new request waits
+/// until the previous voice has finished.
+pub fn play_unless_busy(
+    ctx: &mut FrameContext<'_>,
+    slot: &mut Option<PlaybackHandle>,
+    sound: Sound,
+) -> anyhow::Result<()> {
+    if slot.is_some_and(|voice| ctx.audio.playback_status(voice).is_alive()) {
+        return Ok(());
+    }
+    *slot = Some(ctx.audio.play(sound, PlayParams::default())?);
+    Ok(())
+}
+// ANCHOR_END: playback_status
+
 // ANCHOR: sound
 pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
     Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)

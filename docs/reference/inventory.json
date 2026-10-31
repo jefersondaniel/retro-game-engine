@@ -1413,7 +1413,7 @@
       "kind": "struct",
       "signature": "struct Audio",
       "docs": "",
-      "source": "crates/engine-core/src/audio.rs#L225",
+      "source": "crates/engine-core/src/audio.rs#L246",
       "dependency": false,
       "members": [
         {
@@ -1423,7 +1423,7 @@
           "kind": "function",
           "signature": "fn config(&self) -> engine::AudioConfig",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L273",
+          "source": "crates/engine-core/src/audio.rs#L294",
           "links": {}
         },
         {
@@ -1433,7 +1433,7 @@
           "kind": "function",
           "signature": "fn create_group(&mut self) -> engine::Result<engine::AudioGroupId>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L307",
+          "source": "crates/engine-core/src/audio.rs#L328",
           "links": {}
         },
         {
@@ -1453,7 +1453,7 @@
           "kind": "function",
           "signature": "fn destroy_group(&mut self, group: engine::AudioGroupId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L314",
+          "source": "crates/engine-core/src/audio.rs#L335",
           "links": {}
         },
         {
@@ -1463,7 +1463,7 @@
           "kind": "function",
           "signature": "fn fill(&mut self, buffer: &mut [i16])",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L303",
+          "source": "crates/engine-core/src/audio.rs#L324",
           "links": {}
         },
         {
@@ -1473,7 +1473,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L669",
+          "source": "crates/engine-core/src/audio.rs#L710",
           "links": {}
         },
         {
@@ -1483,7 +1483,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L658",
+          "source": "crates/engine-core/src/audio.rs#L699",
           "links": {}
         },
         {
@@ -1503,7 +1503,7 @@
           "kind": "function",
           "signature": "fn pause(&mut self, handle: engine::PlaybackHandle) -> engine::Result<()>",
           "docs": "Pauses a playback handle without destroying its playback position.\n\nMissing, stopped, failed, or host-suppressed handles are accepted no-ops.\nPausing a queued playback gates backend start until `resume` is called.\nThis is a runtime control, not a guaranteed initial-paused constructor:\n`play(); pause();` can briefly start an already-ready sound.",
-          "source": "crates/engine-core/src/audio.rs#L441",
+          "source": "crates/engine-core/src/audio.rs#L482",
           "links": {}
         },
         {
@@ -1513,8 +1513,20 @@
           "kind": "function",
           "signature": "fn play(&mut self, sound: engine::Sound, params: engine::PlayParams) -> engine::Result<engine::PlaybackHandle>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L372",
+          "source": "crates/engine-core/src/audio.rs#L393",
           "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Audio",
+          "symbol": "engine::Audio::playback_status",
+          "kind": "function",
+          "signature": "fn playback_status(&self, handle: engine::PlaybackHandle) -> engine::PlaybackStatus",
+          "docs": "Where a playback is in its life, as of the last `prepare` (which the\nhost runs before every frame). A non-looping voice becomes\n[`PlaybackStatus::Stopped`] on every backend once it has played to\nits end; so does a stopped, failed, or suppressed voice, and a handle\nfrom another `Audio`. Use it to sequence music, keep a sound from\ninterrupting itself, or reuse a limited set of voices.",
+          "source": "crates/engine-core/src/audio.rs#L446",
+          "links": {
+            "`PlaybackStatus::Stopped`": "engine::PlaybackStatus::Stopped"
+          }
         },
         {
           "hidden": false,
@@ -1523,7 +1535,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L277",
+          "source": "crates/engine-core/src/audio.rs#L298",
           "links": {}
         },
         {
@@ -1533,7 +1545,7 @@
           "kind": "function",
           "signature": "fn resume(&mut self, handle: engine::PlaybackHandle) -> engine::Result<()>",
           "docs": "Resumes a paused playback handle from its preserved playback position.\n\nMissing, stopped, failed, or host-suppressed handles are accepted no-ops.\nResuming a queued playback allows it to start once the sound is ready;\nresuming after `stop` does not resurrect the stopped voice.\nFor streamed wasm media, `Ok(())` means the browser resume request was\naccepted; audible playback can still resolve asynchronously.",
-          "source": "crates/engine-core/src/audio.rs#L475",
+          "source": "crates/engine-core/src/audio.rs#L516",
           "links": {}
         },
         {
@@ -1543,7 +1555,7 @@
           "kind": "function",
           "signature": "fn set_params(&mut self, handle: engine::PlaybackHandle, params: engine::PlayParams) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L419",
+          "source": "crates/engine-core/src/audio.rs#L460",
           "links": {}
         },
         {
@@ -1573,7 +1585,7 @@
           "kind": "function",
           "signature": "fn stop(&mut self, handle: engine::PlaybackHandle)",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L412",
+          "source": "crates/engine-core/src/audio.rs#L433",
           "links": {}
         },
         {
@@ -1583,7 +1595,7 @@
           "kind": "function",
           "signature": "fn stop_group(&mut self, group: engine::AudioGroupId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/audio.rs#L327",
+          "source": "crates/engine-core/src/audio.rs#L348",
           "links": {}
         },
         {
@@ -12564,6 +12576,129 @@
       },
       "aliases": [
         "engine::prelude::PlaybackHandle"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::PlaybackStatus": {
+      "hidden": false,
+      "symbol": "engine::PlaybackStatus",
+      "kind": "enum",
+      "signature": "enum PlaybackStatus",
+      "docs": "The lifecycle of one playback (`Audio::playback_status`).",
+      "source": "crates/engine-core/src/audio.rs#L227",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::PlaybackStatus::Paused",
+          "kind": "variant",
+          "signature": "Paused",
+          "docs": "Paused with its position kept; `resume` continues it.",
+          "source": "crates/engine-core/src/audio.rs#L233",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::PlaybackStatus::Playing",
+          "kind": "variant",
+          "signature": "Playing",
+          "docs": "Producing sound, or resuming.",
+          "source": "crates/engine-core/src/audio.rs#L231",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::PlaybackStatus::Queued",
+          "kind": "variant",
+          "signature": "Queued",
+          "docs": "Accepted while its sound is still loading; starts when it is ready.",
+          "source": "crates/engine-core/src/audio.rs#L229",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::PlaybackStatus::Stopped",
+          "kind": "variant",
+          "signature": "Stopped",
+          "docs": "Finished, stopped, failed, or never started. The handle is dead: a\nlater `play` returns a new one.",
+          "source": "crates/engine-core/src/audio.rs#L236",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::PlaybackStatus",
+          "symbol": "engine::PlaybackStatus::is_alive",
+          "kind": "function",
+          "signature": "const fn is_alive(self) -> bool",
+          "docs": "Queued, playing, or paused: the voice still holds its place.",
+          "source": "crates/engine-core/src/audio.rs#L241",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::PlaybackStatus",
+        "impl core::cmp::Eq for engine::PlaybackStatus",
+        "impl core::cmp::PartialEq for engine::PlaybackStatus",
+        "impl core::fmt::Debug for engine::PlaybackStatus",
+        "impl core::hash::Hash for engine::PlaybackStatus",
+        "impl core::marker::Copy for engine::PlaybackStatus",
+        "impl core::marker::Send for engine::PlaybackStatus",
+        "impl core::marker::Sync for engine::PlaybackStatus",
+        "impl core::marker::Unpin for engine::PlaybackStatus",
+        "impl core::panic::RefUnwindSafe for engine::PlaybackStatus",
+        "impl core::panic::UnwindSafe for engine::PlaybackStatus",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::PlaybackStatus": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::PlaybackStatus": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::PlaybackStatus": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::PlaybackStatus": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::PlaybackStatus": "core::hash::Hash",
+        "impl core::marker::Copy for engine::PlaybackStatus": "core::marker::Copy",
+        "impl core::marker::Send for engine::PlaybackStatus": "core::marker::Send",
+        "impl core::marker::Sync for engine::PlaybackStatus": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::PlaybackStatus": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::PlaybackStatus": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::PlaybackStatus": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::PlaybackStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::PlaybackStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::PlaybackStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::PlaybackStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::PlaybackStatus"
       ],
       "availability": [
         "libretro",

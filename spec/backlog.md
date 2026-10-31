@@ -171,14 +171,6 @@ these come next.
 
 ## Audio
 
-### Sound Playback Completion
-
-- Status: Open (v1)
-- Source: [ADR 0014](adr/0014-direct-call-audio.md)
-- Deferred because: A `PlaybackHandle` cannot report that a non-looping sound finished, so games cannot sequence music or reuse voice slots without guessing durations.
-- Revisit when: Before the first public release.
-- Notes: Stay within the direct-call model (no event queue): for example a queryable playback state that becomes finished on every backend, including streamed wasm media. The core already learns of completion from backend `Finished` events. It is also needed for priority sound channels (do not interrupt a sound that is still playing) and for voice caps enforced by games. Previously listed under Audio Playback API Extensions.
-
 ### Audio Playback API Extensions
 
 - Status: Open
@@ -187,7 +179,7 @@ these come next.
 - Revisit when: A game needs any of these:
   - initial-paused playback, seeking, or position queries;
   - fades or crossfades;
-  - completion callbacks (completion state is its own v1 entry);
+  - completion callbacks (completion state is `Audio::playback_status`);
   - loop tags or cue points embedded in assets;
   - streamed URL sources;
   - group gain buses or a stop-all;
@@ -493,4 +485,5 @@ these come next.
 - **Weighted blending over transparent texels:** the fixed shader writes premultiplied color and every blend mode lowers over it, so transparent texels never change the destination; `Add1`, `AddAlpha`, and `AddSrcDst` are removed as duplicates (ADR 0032, branch `feat/engine-gaps-v1`).
 - **Texture prewarm and renderer capability queries:** `Renderer::prewarm`, `max_texture_size`, and `RenderStats::resident_texture_bytes` (ADR 0033, branch `feat/engine-gaps-v1`). Per-item local transforms (shear, two-stage scale) landed with ADR 0032.
 - **Retained mesh extraction allocation:** `RenderMesh` shares its item's geometry and carries the transform, UV rectangle, and color modulation that hosts apply while filling vertex buffers, so warmed extraction allocates nothing (branch `feat/engine-gaps-v1`).
+- **Sound playback completion:** `Audio::playback_status` reports Queued, Playing, Paused, or Stopped on every backend (branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

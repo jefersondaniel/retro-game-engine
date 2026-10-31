@@ -594,6 +594,12 @@
     "block": "decoded_pcm"
   },
   {
+    "page": "docs/reference/playback-status.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "playback_status",
+    "block": "playback_status"
+  },
+  {
     "page": "docs/reference/loop-region.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "loop_region",

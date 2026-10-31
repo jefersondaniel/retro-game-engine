@@ -27,8 +27,8 @@ pub use assets::Assets;
 pub use audio::{
     Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay,
     BackendPlayDeferredReason, BackendPlaybackEvent, BackendPlaybackId, BackendResume,
-    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle, Sound,
-    SoundData, SoundPayload, StreamedAudioSource,
+    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle,
+    PlaybackStatus, Sound, SoundData, SoundPayload, StreamedAudioSource,
 };
 pub use effects::HostEffect;
 pub(crate) use font::FontPayload;
