@@ -118,6 +118,14 @@ these come next.
   - A remove operation and import progress events.
   - Libretro: game-declared content extensions, so a frontend can load a user file directly instead of a `.rge` marker.
 
+### Archive Sources Read From Another Source
+
+- Status: Open
+- Source: [ADR 0039](adr/0039-asset-sources-and-queries.md)
+- Deferred because: A mounted `AssetSource` answers synchronously and cannot read files from another source, so a game loads an archive's bytes with `load_binary` and mounts a source over them; the archive stays in memory while mounted. Browser `user://` reads are asynchronous, so a synchronous reader over another source's file does not work on the browser main thread.
+- Revisit when: A game needs archives too large to hold in memory, especially in a browser.
+- Notes: Options include mounting a source over a `Read + Seek` view of another source's file on load threads (native, libretro), and origin private file system sync access handles from a Web Worker in browsers.
+
 ### Full Default Loader Coverage
 
 - Status: Open

@@ -308,26 +308,140 @@ packaging runs it for you).
 ## Your Own Archives: Mounting A Source
 
 The engine reads no archive or compression format. If your game keeps
-content in zip files, packs, or a format of its own, open the container in
-your code and **mount** it as a source. Then every ordinary load works
-inside it:
+content in zip files, packs, or a format of its own, your code opens the
+container and **mounts** it as a source. After that, every ordinary load
+works inside it, and files loaded from it find their dependencies in it too.
 
-```rust
-ctx.assets.mount("pack", my_zip_source)?;           // once
-let title = ctx.assets.load_image("pack://title.png");
+A source cannot open files by itself: it only answers questions about the
+files it already holds. So the game first loads the archive like any other
+file, then hands its bytes to the source. Taking a zip of levels the player
+added as an example:
+
+```text
+ user://castle.zip ──load_binary──▶ bytes ──ZipPack::open──▶ mount("castle") ──▶ castle://level.json
 ```
 
-A source is any type implementing `AssetSource`. Three methods are
-required: `read(path)` returns a whole file, `probe(path)` describes one
-entry, and `list(dir)` lists a folder. A fourth, `read_range(path, range)`,
-answers `load_binary_range` and is optional: by default it calls `read` and
-copies the range out, which is correct but reads the whole file. Override it
-when your format can fetch just those bytes, such as an uncompressed entry
-you can seek into. See the [AssetSource reference](/reference/asset-source/)
-for a complete source. Sources run on load threads, so keep each call quick:
-decompress or build the file index when you create the source, not on every
-read. `user`, `http`, `https`, `file`, `data`, and `blob` cannot be used as
-source names.
+```rust
+// 1. Load the zip like any file.
+self.zip = Some(ctx.assets.load_binary("user://castle.zip"));
+
+// 2. On a later frame, once it has loaded, take its bytes, open it, and mount it.
+if let Some(zip) = self.zip {
+    if ctx.assets.binary_status(zip)? == ResourceStatus::Ready {
+        let mut bytes = Vec::new();
+        ctx.assets.take_binary(zip)?.read_to_end(&mut bytes)?;
+        ctx.assets.mount("castle", ZipPack::open(bytes)?)?;
+        self.zip = None;
+
+        // 3. Load from it like from anywhere else.
+        self.level = Some(ctx.assets.load::<Level>("castle://level.json"));
+    }
+}
+```
+
+`ZipPack` is your type. It implements `AssetSource`, which has three required
+methods: `read(path)` returns a whole file, `probe(path)` describes one
+entry, and `list(dir)` lists a folder. Paths arrive without the `castle://`
+prefix. This one uses the [`zip`](https://crates.io/crates/zip) crate as a
+dependency of your game; this feature set reads ordinary zip files and also
+builds for the web:
+
+```toml
+zip = { version = "8", default-features = false, features = ["deflate-flate2"] }
+```
+
+```rust
+use std::collections::HashMap;
+use std::io::{Cursor, Read};
+use std::sync::Mutex;
+
+pub struct ZipPack {
+    /// The zip, still compressed, behind a lock: sources are shared between
+    /// load threads, and reading a zip entry needs `&mut`.
+    archive: Mutex<zip::ZipArchive<Cursor<Vec<u8>>>>,
+    /// Every file's path and size, read once from the zip's table of contents.
+    sizes: HashMap<String, u64>,
+}
+
+impl ZipPack {
+    pub fn open(bytes: Vec<u8>) -> anyhow::Result<Self> {
+        let mut archive = zip::ZipArchive::new(Cursor::new(bytes))?;
+        let mut sizes = HashMap::new();
+        for index in 0..archive.len() {
+            let entry = archive.by_index_raw(index)?; // the header only, no decompression
+            if entry.is_file() {
+                sizes.insert(entry.name().to_string(), entry.size());
+            }
+        }
+        Ok(Self { archive: Mutex::new(archive), sizes })
+    }
+}
+
+/// The last component of a path: entries are named like files in a folder.
+fn file_name(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+impl AssetSource for ZipPack {
+    fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+        let mut archive = self.archive.lock().unwrap();
+        let mut file = archive.by_name(path)?; // decompresses this entry only
+        let mut bytes = Vec::with_capacity(file.size() as usize);
+        file.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
+        if let Some(&size) = self.sizes.get(path) {
+            return Ok(Some(AssetEntry::file(file_name(path), size)));
+        }
+        // Zips list files, not folders: a folder exists if a file is inside it.
+        let folder = format!("{path}/");
+        let is_folder = path.is_empty() || self.sizes.keys().any(|name| name.starts_with(&folder));
+        Ok(is_folder.then(|| AssetEntry::directory(file_name(path))))
+    }
+
+    fn list(&self, dir: &str) -> anyhow::Result<Vec<AssetEntry>> {
+        let prefix = if dir.is_empty() { String::new() } else { format!("{dir}/") };
+        let mut entries: Vec<AssetEntry> = Vec::new();
+        for (name, &size) in &self.sizes {
+            let Some(rest) = name.strip_prefix(&prefix) else { continue };
+            match rest.split_once('/') {
+                None => entries.push(AssetEntry::file(rest, size)),
+                Some((folder, _)) if !entries.iter().any(|entry| entry.name == folder) => {
+                    entries.push(AssetEntry::directory(folder))
+                }
+                Some(_) => {}
+            }
+        }
+        Ok(entries)
+    }
+}
+```
+
+Some details:
+
+- **Memory.** The zip stays in memory, compressed, for as long as it is
+  mounted; each `read` decompresses one entry. `ctx.assets.unmount("castle")`
+  frees it. This suits packs of tens of megabytes. Very large archives are
+  better split, or shipped unpacked.
+- **Ranged reads.** A fourth method, `read_range(path, range)`, answers
+  `load_binary_range` and is optional: by default it calls `read` and copies
+  the range out, which is correct but reads the whole file. Override it when
+  your format can fetch just those bytes, such as an uncompressed entry you
+  can seek into.
+- **Speed.** Sources run on load threads (and on the browser's main thread),
+  so keep each call quick: build indexes in `open`, as above, not on every
+  call.
+- **Case.** With `AssetPathCase::Insensitive`, match names regardless of case
+  (for example, key `sizes` by the lowercased path).
+- **Names.** `user`, `http`, `https`, `file`, `data`, and `blob` cannot be
+  used as source names.
+
+Why the game loads the archive first: a source answers synchronously,
+while reading player files in a browser is asynchronous, so a source cannot
+reach into another source's files on every host. Loading the archive's bytes
+through `ctx.assets` works the same everywhere.
 
 ## Custom Loaders
 
