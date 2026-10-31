@@ -45,3 +45,50 @@ fn oversized_fill_preserves_stereo_continuity_without_scratch_growth() -> anyhow
     }
     Ok(())
 }
+
+/// Mono `samples` at `source_rate`, played into a mono mixer at `output_rate`.
+fn mono_output(
+    source_rate: u32,
+    output_rate: u32,
+    samples: Vec<i16>,
+    params: PlayParams,
+    frames: usize,
+) -> anyhow::Result<Vec<i16>> {
+    let config = AudioConfig {
+        sample_rate: output_rate,
+        channels: 1,
+    };
+    let mut backend = SoftwareAudioBackend::new(config).expect("test backend");
+    let BackendInstall::Ready(sound) = backend.install_sound(
+        1,
+        &SoundPayload::Pcm(DecodedPcm::new(source_rate, 1, samples)?),
+    )?
+    else {
+        panic!("PCM should install immediately");
+    };
+    backend.play(sound, &params)?;
+    let mut output = vec![0; frames];
+    backend.fill(&mut output);
+    Ok(output)
+}
+
+#[test]
+fn upsampled_voices_interpolate_between_source_frames() -> anyhow::Result<()> {
+    // Twice the rate: every other output sample is a midpoint, and a one-shot
+    // holds its last frame instead of blending past its end.
+    assert_eq!(
+        mono_output(2, 4, vec![0, 100], PlayParams::default(), 5)?,
+        vec![0, 50, 100, 100, 0]
+    );
+    // A looping sound blends its last frame back toward its first.
+    assert_eq!(
+        mono_output(2, 4, vec![0, 100], PlayParams::default().looped(), 5)?,
+        vec![0, 50, 100, 50, 0]
+    );
+    // Equal rates stay sample for sample.
+    assert_eq!(
+        mono_output(4, 4, vec![7, -7, 9, -9], PlayParams::default(), 4)?,
+        vec![7, -7, 9, -9]
+    );
+    Ok(())
+}

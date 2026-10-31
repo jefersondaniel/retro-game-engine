@@ -201,17 +201,6 @@ these come next.
   - Wasm media elements can only wrap best-effort from `currentTime`; sample-exact wrapping needs an AudioWorklet stream.
   - Amend ADR 0014's streamed-loop consequence. Until then, warn on the software path.
 
-### Software Mixer Resampling and Output Latency
-
-- Status: Open
-- Source: `crates/engine-audio/src/audio/mixer.rs`, `crates/engine-native/src/app/runtime.rs`
-- Deferred because: The software mixer resamples with nearest-neighbor, which sounds harsh on low-rate sources (8–22 kHz). Native output uses a 1 s ring with no target fill level or drift control, so its latency is unknown.
-- Revisit when: Games use low-rate sound effects, or need tight audio/visual sync.
-- Notes:
-  - Linear interpolation in `Playback::mix_into` and in the streamed consumer: one extra read and lerp per sample, with no allocation.
-  - Keep the native ring near 2–3 frames, trim or pad to absorb drift, and report the fill level in diagnostics.
-  - Measure latency per host on a device with an audio sink.
-
 ### Wasm Audio Unlock Contract
 
 - Status: Open
@@ -325,7 +314,7 @@ these come next.
 - Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0027](adr/0027-ios-app-host.md), plans [`0028`](archive/plans/0028-native-desktop-runtime.md)–[`0030`](archive/plans/0030-native-desktop-controller-input.md), [`0036.04`](archive/plans/0036.04-libretro-docs-validation.md)
 - Deferred because: All five hosts are implemented. Native desktop proof comes from the smoke and verifier scripts, which may report `not_available` without a display or audio device; on macOS the smoke script passes (six visual captures and a real audio callback) on an Apple M1 with macOS 26.5. The Windows (MSVC) build passes the same script under Wine 10.15 on Linux (`NATIVE_DESKTOP_SMOKE_TARGET=x86_64-pc-windows-msvc`), and its engine unit tests pass under Wine and on a Windows CI runner. Libretro proof comes from local RetroArch and Mesa GLES2/GLES3 harnesses. Android proof so far is manual runs: on a Samsung SM-J260M (Mali-T720, Android 8.1, 32-bit) all 13 examples start and render, touch maps to exact logical coordinates in `logical-viewport`, and pause/resume keeps textures; `platform-scene` also runs with OpenSL ES audio on a Moto E5 Play (Adreno 308, Android 8.1) and on an Android 5.1 device with a Mali-450 (a Fire TV Stick, used only to validate Utgard and API 22). iOS proof is Simulator runs (iOS 26.4) of all 13 examples; see iOS App Host Follow-ups.
 - Revisit when: Examples are advertised as fully runnable on every host, or a release needs hardware-backed proof.
-- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), iOS runs on a physical device, and a Windows run on real hardware (Wine forwards to the host GL driver, so Windows GPU drivers are untested). Keep compile checks, harness captures, and device evidence clearly separated in reports.
+- Notes: Missing pieces: hardware-backed desktop evidence (a real GPU, audio device, and controllers in CI or a lab), more libretro frontends, physical ARM runtime validation, and Android runs on more GPUs (Adreno, PowerVR, 64-bit devices), iOS runs on a physical device, and a Windows run on real hardware (Wine forwards to the host GL driver, so Windows GPU drivers are untested). Also unmeasured: output latency per host on a device with an audio sink (native and Android keep a 50 ms target queue, reported as `queued_samples` by the audio smoke). Keep compile checks, harness captures, and device evidence clearly separated in reports.
 
 ### Android App Host Follow-ups
 
@@ -476,4 +465,5 @@ these come next.
 - **Retained mesh extraction allocation:** `RenderMesh` shares its item's geometry and carries the transform, UV rectangle, and color modulation that hosts apply while filling vertex buffers, so warmed extraction allocates nothing (branch `feat/engine-gaps-v1`).
 - **Sound playback completion:** `Audio::playback_status` reports Queued, Playing, Paused, or Stopped on every backend (branch `feat/engine-gaps-v1`).
 - **Pan on wasm:** each Web Audio voice, resident or streamed media, plays through an explicit stereo gain, a splitter, two gains, and a merger that apply the software mixer's balance law (branch `feat/engine-gaps-v1`).
+- **Software mixer resampling and output latency:** voices interpolate linearly between source frames (loop-aware), and the native pump refills the output ring to a target level each frame (PR #7), now reported as `queued_samples_after_push` in diagnostics (branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

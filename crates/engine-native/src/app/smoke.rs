@@ -276,6 +276,9 @@ pub struct AudioSmokeDiagnostics {
     pub non_zero_samples: u64,
     pub dropped_samples: u64,
     pub stream_errors: u64,
+    /// Output ring fill right after the latest push: the latency the pump
+    /// keeps, in samples.
+    pub queued_samples_after_push: u64,
 }
 
 pub fn run_audio_probe(options: AudioSmokeOptions) -> anyhow::Result<AudioSmokeOutcome> {
@@ -491,6 +494,7 @@ fn audio_smoke_diagnostics(diagnostics: NativeAudioDiagnostics) -> AudioSmokeDia
         non_zero_samples: diagnostics.non_zero_samples,
         dropped_samples: diagnostics.dropped_samples,
         stream_errors: diagnostics.stream_errors,
+        queued_samples_after_push: diagnostics.queued_samples_after_push,
     }
 }
 

@@ -90,6 +90,9 @@ impl NativeAudioOutput {
             let audible = samples[..pushed].iter().any(|&sample| sample != 0);
             self.diagnostics.audible.store(audible, Ordering::Relaxed);
         }
+        self.diagnostics
+            .queued_samples_after_push
+            .store(self.producer.occupied_len() as u64, Ordering::Relaxed);
         let dropped = samples.len().saturating_sub(pushed);
         if dropped > 0 {
             self.diagnostics
@@ -242,6 +245,9 @@ pub(crate) struct NativeAudioDiagnostics {
     pub(crate) non_zero_samples: u64,
     pub(crate) dropped_samples: u64,
     pub(crate) stream_errors: u64,
+    /// Samples queued for the device right after the latest push: the output
+    /// latency the pump keeps (its target fill level), in samples.
+    pub(crate) queued_samples_after_push: u64,
 }
 
 #[derive(Clone)]
@@ -268,6 +274,7 @@ pub(super) struct NativeAudioDiagnosticsAtomics {
     non_zero_samples: AtomicU64,
     dropped_samples: AtomicU64,
     stream_errors: AtomicU64,
+    queued_samples_after_push: AtomicU64,
     /// Whether the latest push held any sound; underruns count only then.
     audible: AtomicBool,
 }
@@ -281,6 +288,7 @@ impl NativeAudioDiagnosticsAtomics {
             non_zero_samples: self.non_zero_samples.load(Ordering::Relaxed),
             dropped_samples: self.dropped_samples.load(Ordering::Relaxed),
             stream_errors: self.stream_errors.load(Ordering::Relaxed),
+            queued_samples_after_push: self.queued_samples_after_push.load(Ordering::Relaxed),
         }
     }
 }

@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use engine_core::{BackendSoundId, PlayParams};
 
-use super::mixer::{mix_sample, remix_sample, stereo_gains, MixFormat};
+use super::mixer::{lerp_sample, mix_sample, remix_sample, stereo_gains, MixFormat};
 use crate::diagnostics::StreamDiagnosticsRecorder;
 use worker::{
     RetiredStreamWorker, StreamMessage, StreamWorker, MAX_STREAM_CHUNK_SAMPLES, STREAM_RING_CHUNKS,
@@ -179,22 +179,39 @@ impl StreamedPlayback {
             if source_frame >= self.available_frames() {
                 break;
             }
-            let mut source = [0_i16; 2];
-            for (source_channel, source_sample) in
-                source.iter_mut().enumerate().take(source_channels as usize)
-            {
-                *source_sample = self
-                    .source_samples
-                    .get(source_frame * source_channels as usize + source_channel);
-            }
+            // Interpolate toward the next decoded frame; hold the last one
+            // until more arrives (or at the end of the stream).
+            let next_frame = if source_frame + 1 < self.available_frames() {
+                source_frame + 1
+            } else {
+                source_frame
+            };
+            let fraction = (self.position_frames - source_frame as f64) as f32;
+            let read_frame = |frame: usize| {
+                let mut samples = [0_i16; 2];
+                for (source_channel, sample) in samples
+                    .iter_mut()
+                    .enumerate()
+                    .take(source_channels as usize)
+                {
+                    *sample = self
+                        .source_samples
+                        .get(frame * source_channels as usize + source_channel);
+                }
+                samples
+            };
+            let (current, next) = (read_frame(source_frame), read_frame(next_frame));
             for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let sample = remix_sample(
-                    &source[..source_channels as usize],
-                    0,
-                    source_channels as usize,
-                    channel,
-                    output_channels,
-                );
+                let remix = |samples: &[i16; 2]| {
+                    remix_sample(
+                        &samples[..source_channels as usize],
+                        0,
+                        source_channels as usize,
+                        channel,
+                        output_channels,
+                    )
+                };
+                let sample = lerp_sample(remix(&current), remix(&next), fraction);
                 let gain = if output_channels == 1 {
                     self.params.volume
                 } else if channel == 0 {

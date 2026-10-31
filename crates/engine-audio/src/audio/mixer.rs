@@ -4,6 +4,10 @@
 //! no cpal, thread, or decoder dependencies, which keeps transport behavior
 //! unit-testable without opening an OS audio device. Voices add to wide sample
 //! accumulators; the backend clamps once when publishing final i16 output.
+//! Voices resample by linear interpolation between a source frame and the
+//! next one (the loop start at a loop's end), which keeps low-rate sounds from
+//! the harsh aliasing of nearest-neighbor picks; at equal rates and pitch 1 the
+//! output is the source, sample for sample.
 
 use engine_core::{BackendSoundId, DecodedPcm, LoopRegion, PlayParams};
 
@@ -95,14 +99,19 @@ impl Playback {
                 break;
             }
 
+            let next_frame = self.next_frame(source_frame, sound.frames);
+            let fraction = (self.position_frames - source_frame as f64) as f32;
             for (channel, sample_out) in frame.iter_mut().enumerate() {
-                let sample = remix_sample(
-                    &sound.samples,
-                    source_frame,
-                    sound.channels as usize,
-                    channel,
-                    output_channels,
-                );
+                let remix = |frame| {
+                    remix_sample(
+                        &sound.samples,
+                        frame,
+                        sound.channels as usize,
+                        channel,
+                        output_channels,
+                    )
+                };
+                let sample = lerp_sample(remix(source_frame), remix(next_frame), fraction);
                 let gain = if output_channels == 1 {
                     self.params.volume
                 } else if channel == 0 {
@@ -119,6 +128,25 @@ impl Playback {
         }
 
         finished
+    }
+
+    /// The frame that follows `frame` in playback order, which interpolation
+    /// blends toward: the loop start at a loop region's end, the first frame
+    /// at the end of a looping sound, and `frame` itself at a one-shot's end.
+    fn next_frame(&self, frame: usize, sound_frames: usize) -> usize {
+        let next = frame + 1;
+        if let (Some(start), Some(end)) = (self.loop_start_frame, self.loop_end_frame) {
+            if start < end && end <= sound_frames && next >= end {
+                return start;
+            }
+        }
+        if next < sound_frames {
+            next
+        } else if self.params.looping {
+            0
+        } else {
+            frame
+        }
     }
 
     fn rewind_if_loop_end(&mut self, sound_frames: usize) -> bool {
@@ -192,6 +220,15 @@ pub(super) fn remix_sample(
 
     let source_channel = output_channel.min(source_channels - 1);
     samples[frame_start + source_channel]
+}
+
+/// Blend `from` toward `to` by `fraction` in `0.0..1.0`; 0 returns `from`
+/// exactly.
+pub(super) fn lerp_sample(from: i16, to: i16, fraction: f32) -> i16 {
+    if fraction == 0.0 {
+        return from;
+    }
+    (from as f32 + (to as f32 - from as f32) * fraction).round() as i16
 }
 
 pub(super) fn mix_sample(current: i64, incoming: i16, gain: f32) -> i64 {
