@@ -72,6 +72,7 @@ impl<G: Game> Session<G> {
     pub fn new(
         config: GameConfig,
         root: PathBuf,
+        user_root: Option<PathBuf>,
         save_root: PathBuf,
         gl: GlowRenderer,
     ) -> anyhow::Result<Self> {
@@ -132,7 +133,7 @@ impl<G: Game> Session<G> {
                     channels.requests,
                     channels.completions,
                     deps,
-                    crate::loader::host_sources(root, config.asset_path_case),
+                    crate::loader::host_sources(root, user_root, config.asset_path_case),
                 )?;
                 Ok((adapter, loader))
             });
@@ -323,7 +324,8 @@ impl<G: Game> Session<G> {
                 HostEffect::RequestOutputSize { .. }
                 | HostEffect::SetWindowTitle(_)
                 | HostEffect::SetFullscreen(_)
-                | HostEffect::SetCursorVisible(_) => {}
+                | HostEffect::SetCursorVisible(_)
+                | HostEffect::ImportUserContent(_) => {}
             }
         }
         if reset {

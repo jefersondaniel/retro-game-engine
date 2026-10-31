@@ -100,6 +100,11 @@ pub(super) fn request_immersive_mode() {
     immersive::request(android_app());
 }
 
+/// The app's external files directory, where players can copy content.
+pub(super) fn external_files_root() -> Option<PathBuf> {
+    android_app().external_data_path()
+}
+
 /// The app-private directory that `FileStorage` writes into.
 pub(super) fn user_data_root() -> Option<PathBuf> {
     android_app().internal_data_path()

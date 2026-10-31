@@ -10,9 +10,11 @@ use wasm_bindgen::JsCast;
 use web_sys::HtmlCanvasElement;
 
 mod fullscreen;
+mod gesture;
 mod listener;
 mod output;
 pub(crate) use fullscreen::CanvasFullscreen;
+pub(crate) use gesture::UserGestures;
 pub(crate) use listener::EventListener;
 
 pub(crate) use output::{

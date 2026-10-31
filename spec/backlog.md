@@ -106,20 +106,17 @@ these come next.
 - Revisit when: A game or helper needs subasset labels, hot reload, asset processors or meta files, or remote source routing.
 - Notes: Keep paths virtual and host-owned. Loaders never get raw filesystem access. Sources, path case policy, metadata queries, and ranged reads are decided in [ADR 0039](adr/0039-asset-sources-and-queries.md); writable sources and an IndexedDB fallback for browsers without the origin private file system remain.
 
-### User-Supplied Content Sources
+### User Content Follow-ups
 
 - Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), `crates/engine-wasm/src/loader.rs`, `crates/engine-native/src/app/loader.rs`, `crates/engine-libretro/src/core.rs`
-- Deferred because: Assets come from one host-owned root: the working directory on native, the origin root on web, and the `.rge` marker's directory on libretro. Players cannot point a game at content they own, and the web build cannot read local files at all.
-- Revisit when: A game ships without its content (mods, user-owned data packs), or is deployed under a URL subpath.
+- Source: [ADR 0039](adr/0039-asset-sources-and-queries.md), `crates/engine-wasm/src/user_content.rs`
+- Deferred because: `user://` covers reading player content on every host. Browsers without the origin private file system (or without writable streams) cannot import, folders dropped on the canvas are skipped, and games cannot delete imported files or learn the import progress.
+- Revisit when: Players report a browser that cannot import, or a game manages its imported content.
 - Notes:
-  - Mountable, host-owned sources: origin, directory, archive, and a user store.
-  - Web: directory picker, drag-and-drop, or a zip, copied into OPFS or IndexedDB with an index. This is separate from `ctx.storage`, which has a 16 MiB cap.
-  - Native: a content-root override (CLI or environment).
-  - Wasm: a base-URL option for subpath deployments.
-  - Libretro: game-declared content extensions.
-  - Archives as a source add a dependency (ADR 0038).
-  - Loaders still never touch files. Needs an ADR extending 0008.
+  - IndexedDB fallback for browsers without the origin private file system.
+  - Dropped folders through `webkitGetAsEntry`.
+  - A remove operation and import progress events.
+  - Libretro: game-declared content extensions, so a frontend can load a user file directly instead of a `.rge` marker.
 
 ### Full Default Loader Coverage
 
@@ -307,7 +304,7 @@ these come next.
 - Revisit when: A game ships with its own icon, needs command-line or URL options, or localizes.
 - Notes:
   - Native only: window icon, resizable flag. Libretro ignores both.
-  - Related small queries: launch options (argv, URL query, `.rge` marker contents) and preferred locale.
+  - Related small queries: game launch options (argv, URL query, `.rge` marker contents) and preferred locale. The engine reads only its own content-root and user-content options (ADR 0039).
   - The browser does not tell the game when the player leaves fullscreen with Escape; a fullscreen query would.
 
 ### Frame Capture and File Export

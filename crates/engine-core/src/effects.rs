@@ -24,4 +24,20 @@ pub enum HostEffect {
     /// Show or hide the mouse cursor over the game. Desktop and browsers;
     /// ignored elsewhere.
     SetCursorVisible(bool),
+    /// Ask the player for files to add to `user://`. Browsers open a file or
+    /// folder picker on the player's next key press or click and copy the
+    /// chosen files into the page's private storage;
+    /// `Assets::user_content_revision` changes when they are in. Other hosts
+    /// ignore it: players copy files into the `user://` directory.
+    ImportUserContent(UserContentImport),
+}
+
+/// What `HostEffect::ImportUserContent` asks the player to choose. Files
+/// keep their names; a folder keeps its own name and its subfolders.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserContentImport {
+    /// One or more files, copied to the root of `user://`.
+    Files,
+    /// A folder, copied with its name and subfolders (`user://kfm/...`).
+    Folder,
 }

@@ -20,6 +20,7 @@ mod loader;
 mod logging;
 mod runtime;
 mod storage;
+mod user_content;
 mod webgl;
 mod worker;
 

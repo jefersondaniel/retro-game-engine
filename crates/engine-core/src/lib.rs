@@ -34,7 +34,7 @@ pub use audio::{
 };
 #[doc(hidden)]
 pub use audio_probe::encoded_audio_sample_rate;
-pub use effects::HostEffect;
+pub use effects::{HostEffect, UserContentImport};
 pub(crate) use font::FontPayload;
 pub use font::{
     BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,

@@ -46,6 +46,13 @@ enters on the player's next key or pointer press after the request; Escape
 leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
 
+`ImportUserContent(UserContentImport::Folder)` lets a browser player add
+content to `user://`: the page opens a folder (or `Files`) picker on the next
+key or pointer press and copies the choice into the page's private storage.
+Files dropped on the canvas are copied too. `Assets::user_content_revision()`
+changes once they are in, so list `user://` again. Elsewhere players copy
+files into the host's `user://` directory instead (see the guide).
+
 <!-- BEGIN COMPILED: host_effect_fullscreen -->
 
 ```rust
@@ -77,6 +84,8 @@ Web Workers). The default level is `Info`; raise or lower it with
 host keeps it.
 
 <!-- API: engine::HostEffect -->
+
+<!-- API: engine::UserContentImport -->
 
 ## Continue
 

@@ -4,7 +4,9 @@
 //! 0039), so a large read or decode never stalls `retro_run`; the session
 //! joins them on unload. The game's content is the directory holding the
 //! `.rge` marker (or the frontend's system directory without content),
-//! served by `DirectorySource`.
+//! served by `DirectorySource`. `user://` is `<system dir>/<storage id>/`,
+//! where players put their own content; games without a storage id have
+//! none.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,10 +15,16 @@ use engine_core::host::load_workers::HostSources;
 use engine_core::host::sources::DirectorySource;
 use engine_core::AssetPathCase;
 
-pub(crate) fn host_sources(root: PathBuf, case: AssetPathCase) -> HostSources {
+pub(crate) fn host_sources(
+    root: PathBuf,
+    user_root: Option<PathBuf>,
+    case: AssetPathCase,
+) -> HostSources {
     HostSources {
         content: Arc::new(DirectorySource::new(root, case)),
-        user: None,
+        user: user_root.map(|root| {
+            Arc::new(DirectorySource::new(root, case)) as Arc<dyn engine_core::AssetSource>
+        }),
     }
 }
 
@@ -108,7 +116,7 @@ mod conformance_tests {
             channels.requests,
             channels.completions,
             assets.dependency_requester(),
-            host_sources(root.0.clone(), AssetPathCase::Insensitive),
+            host_sources(root.0.clone(), None, AssetPathCase::Insensitive),
         )?;
         frames_until(&mut assets, |assets| {
             assets.status(handle).unwrap() != ResourceStatus::Loading
@@ -143,7 +151,7 @@ mod conformance_tests {
             channels.requests,
             channels.completions,
             assets.dependency_requester(),
-            host_sources(root.0.clone(), AssetPathCase::Exact),
+            host_sources(root.0.clone(), None, AssetPathCase::Exact),
         )?;
         frames_until(&mut assets, |assets| {
             handles

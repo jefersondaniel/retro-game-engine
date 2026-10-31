@@ -41,8 +41,9 @@ pub(crate) fn spawn_load(
     decode_scheduler: DecodeScheduler,
     off_thread: OffThreadDecoder,
     diagnostics: Diagnostics,
-    case: AssetPathCase,
+    settings: LoadSettings,
 ) {
+    let case = settings.case;
     spawn_local(async move {
         let context = LoadDiagnosticContext::from_request(&request);
         match &request.source {
@@ -58,12 +59,18 @@ pub(crate) fn spawn_load(
                 return;
             }
             RequestSource::User => {
-                let error = anyhow::anyhow!("user:// content is not available in browsers yet");
-                deliver(
+                let completed = serve_user_content(
+                    &request,
+                    &settings,
+                    dependency_requester,
+                    &decode_scheduler,
                     &completions,
-                    CompletedLoad::failed_error(&request, error),
                     &diagnostics,
-                );
+                )
+                .await;
+                if let Some(completed) = completed {
+                    deliver(&completions, completed, &diagnostics);
+                }
                 return;
             }
         }
@@ -160,6 +167,56 @@ pub(crate) fn spawn_load(
             }
         }
     });
+}
+
+/// What every browser load needs from the game's configuration.
+#[derive(Clone)]
+pub(crate) struct LoadSettings {
+    pub(crate) case: AssetPathCase,
+    /// Names the game's `user://` directory.
+    pub(crate) user_game: std::rc::Rc<str>,
+}
+
+/// Answer a `user://` request from the origin private file system. Reads
+/// decode on the budgeted queue and return `None`; queries return their
+/// completion.
+async fn serve_user_content(
+    request: &LoadRequest,
+    settings: &LoadSettings,
+    dependency_requester: std::sync::Arc<dyn LoadDependencyRequester>,
+    decode_scheduler: &DecodeScheduler,
+    completions: &CompletedLoadTx,
+    diagnostics: &Diagnostics,
+) -> Option<CompletedLoad> {
+    let game = &settings.user_game;
+    let path = request.source_path.as_str();
+    let case = settings.case;
+    let range = match &request.operation {
+        LoadOperation::Probe => {
+            let answer = crate::user_content::probe(game, path, case).await;
+            return Some(complete_query(request, answer.map(AssetProbe::new)));
+        }
+        LoadOperation::List => {
+            let answer = crate::user_content::list(game, path, case).await;
+            return Some(complete_query(request, answer.map(AssetListing::new)));
+        }
+        LoadOperation::Read => None,
+        LoadOperation::ReadRange(range) => Some(range.clone()),
+    };
+    match crate::user_content::read(game, path, range, case).await {
+        Ok(bytes) => {
+            let request = request.clone();
+            let completions = completions.clone();
+            let diagnostics = diagnostics.clone();
+            decode_scheduler.push(Box::new(move || {
+                let deps = LoadDeps::new(request.path.clone(), dependency_requester);
+                let completed = decode_load_request_with_deps(&request, bytes, deps);
+                deliver(&completions, completed, &diagnostics);
+            }));
+            None
+        }
+        Err(error) => Some(CompletedLoad::failed_error(request, error)),
+    }
 }
 
 /// Answer a request from a game-mounted source on the budgeted queue: its
@@ -309,7 +366,32 @@ async fn fetch_asset_bytes(path: &str) -> Result<Vec<u8>, FetchFailure> {
     Ok(Uint8Array::new(&buffer).to_vec())
 }
 
+/// Where the game's content is served: `<meta name="rge-asset-base"
+/// content="...">` on the page (for a game under a URL subpath or on
+/// another host), else the origin root. Read once.
+fn asset_base() -> String {
+    thread_local! {
+        static BASE: String = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| {
+                document
+                    .query_selector("meta[name=\"rge-asset-base\"]")
+                    .ok()
+                    .flatten()
+            })
+            .and_then(|meta| meta.get_attribute("content"))
+            .filter(|base| !base.is_empty())
+            .map(|base| if base.ends_with('/') { base } else { format!("{base}/") })
+            .unwrap_or_else(|| "/".to_string());
+    }
+    BASE.with(String::clone)
+}
+
 fn asset_url(path: &str) -> anyhow::Result<String> {
+    asset_url_under(asset_base(), path)
+}
+
+fn asset_url_under(base: String, path: &str) -> anyhow::Result<String> {
     if path.starts_with('/') || path.contains("://") {
         anyhow::bail!("asset paths must be workspace-relative, got {path:?}");
     }
@@ -318,7 +400,7 @@ fn asset_url(path: &str) -> anyhow::Result<String> {
     }
     // Virtual names are literal filenames, not pre-escaped URLs. Encode UTF-8
     // bytes while preserving only path separators and URI-unreserved bytes.
-    let mut url = String::from("/");
+    let mut url = base;
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_' | b'.' | b'~') {
             url.push(char::from(byte));
@@ -475,22 +557,26 @@ mod tests {
     #[test]
     fn asset_urls_preserve_literal_virtual_names() {
         assert_eq!(
-            asset_url("assets/icon#1?.png").unwrap(),
+            asset_url_under("/".into(), "assets/icon#1?.png").unwrap(),
             "/assets/icon%231%3F.png"
         );
         assert_eq!(
-            asset_url("assets/100% café.png").unwrap(),
+            asset_url_under("/".into(), "assets/100% café.png").unwrap(),
             "/assets/100%25%20caf%C3%A9.png"
         );
         assert_eq!(
-            asset_url("assets/%2e%2e/x.bin").unwrap(),
+            asset_url_under("/".into(), "assets/%2e%2e/x.bin").unwrap(),
             "/assets/%252e%252e/x.bin"
         );
         assert_eq!(
-            asset_url("assets/a-b_c.~.png").unwrap(),
+            asset_url_under("/".into(), "assets/a-b_c.~.png").unwrap(),
             "/assets/a-b_c.~.png"
         );
-        assert!(asset_url("../escape.png").is_err());
+        assert!(asset_url_under("/".into(), "../escape.png").is_err());
+        assert_eq!(
+            asset_url_under("/games/kfm/".into(), "chars/a.def").unwrap(),
+            "/games/kfm/chars/a.def"
+        );
     }
 
     fn context(path: &str) -> LoadDiagnosticContext {

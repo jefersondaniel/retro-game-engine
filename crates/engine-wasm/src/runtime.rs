@@ -32,13 +32,14 @@ use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
     set_document_title, CanvasFullscreen, CanvasOutputClampReason, CanvasOutputClampTransition,
-    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState,
+    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState, UserGestures,
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
 use crate::lifecycle::{install_lifecycle_listeners, FrameClock, LifecycleListeners};
 use crate::loader::{spawn_load, DecodeScheduler, OffThreadDecoder};
 use crate::storage::IndexedDbStorage;
+use crate::user_content::UserContentImporter;
 use crate::webgl::{BrowserGl, ContextTransition};
 use crate::worker::WebWorkerExecutor;
 
@@ -80,7 +81,13 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
-    let fullscreen = CanvasFullscreen::new(&canvas);
+    let gestures = UserGestures::default();
+    let fullscreen = CanvasFullscreen::new(&canvas, gestures.clone());
+    let user_content = UserContentImporter::new(
+        config.storage_id.as_str().unwrap_or("default"),
+        gestures.clone(),
+    );
+    let drop_listeners = user_content.listen_for_drops(&canvas)?;
     let input_collector = BrowserInput::new(
         &canvas,
         ViewportConfig {
@@ -89,7 +96,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         },
         Rc::clone(&output_state),
         audio_unlock,
-        fullscreen.clone(),
+        gestures,
         &input_config,
     )?;
     let frame_clock = FrameClock::new();
@@ -137,6 +144,9 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         gl,
         canvas,
         fullscreen,
+        user_content,
+        seen_user_content_revision: 0,
+        _drop_listeners: drop_listeners,
         output_state,
         _output_listeners: output_listeners,
         _lifecycle_listeners: lifecycle_listeners,
@@ -144,6 +154,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         frame: 0,
         frame_clock,
         asset_path_case: config.asset_path_case,
+        user_game: config.storage_id.as_str().unwrap_or("default").into(),
         stopped: false,
         diagnostics,
     };
@@ -192,6 +203,9 @@ struct WasmRuntime<G: Game> {
     gl: BrowserGl,
     canvas: web_sys::HtmlCanvasElement,
     fullscreen: CanvasFullscreen,
+    user_content: UserContentImporter,
+    seen_user_content_revision: u64,
+    _drop_listeners: [crate::browser::EventListener; 2],
     output_state: Rc<RefCell<CanvasOutputState>>,
     _output_listeners: CanvasOutputListeners,
     _lifecycle_listeners: LifecycleListeners,
@@ -199,6 +213,8 @@ struct WasmRuntime<G: Game> {
     frame: u64,
     frame_clock: FrameClock,
     asset_path_case: engine_core::AssetPathCase,
+    /// Names the game's `user://` directory.
+    user_game: Rc<str>,
     stopped: bool,
     diagnostics: Diagnostics,
 }
@@ -220,6 +236,11 @@ impl<G: Game> WasmRuntime<G> {
         self.input_collector
             .sample_into(&self.input_bindings, &mut self.input);
         self.input_resolver.resolve(&mut self.input);
+        let revision = self.user_content.revision();
+        if revision != self.seen_user_content_revision {
+            self.seen_user_content_revision = revision;
+            self.assets.note_user_content_changed();
+        }
 
         self.drain_load_requests();
         self.off_thread_decoder.pump();
@@ -375,7 +396,10 @@ impl<G: Game> WasmRuntime<G> {
                     self.decode_scheduler.clone(),
                     self.off_thread_decoder.clone(),
                     self.diagnostics.clone(),
-                    self.asset_path_case,
+                    crate::loader::LoadSettings {
+                        case: self.asset_path_case,
+                        user_game: Rc::clone(&self.user_game),
+                    },
                 ),
                 Err(TryRecvError::Empty) => return,
                 Err(TryRecvError::Disconnected) => return,
@@ -433,6 +457,7 @@ impl<G: Game> WasmRuntime<G> {
                 HostEffect::SetCursorVisible(visible) => {
                     self.fullscreen.set_cursor_visible(visible)
                 }
+                HostEffect::ImportUserContent(pick) => self.user_content.request(pick),
                 HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
                     unreachable!("coordinator consumes quit and output size")
                 }

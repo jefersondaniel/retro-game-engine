@@ -48,6 +48,13 @@ enters on the player's next key or pointer press after the request; Escape
 leaves it without telling the game. Android and iOS games are always
 fullscreen, and a libretro frontend owns its window and cursor.
 
+`ImportUserContent(UserContentImport::Folder)` lets a browser player add
+content to `user://`: the page opens a folder (or `Files`) picker on the next
+key or pointer press and copies the choice into the page's private storage.
+Files dropped on the canvas are copied too. `Assets::user_content_revision()`
+changes once they are in, so list `user://` again. Elsewhere players copy
+files into the host's `user://` directory instead (see the guide).
+
 <!-- BEGIN COMPILED: host_effect_fullscreen -->
 
 ```rust
@@ -94,6 +101,8 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
+| [engine::HostEffect::ImportUserContent](#api-engine-3a-3aHostEffect-3a-3aImportUserContent) | <code>ImportUserContent(engine::UserContentImport)</code> | Ask the player for files to add to `user://`. Browsers open a file or folder picker on the player's next key press or click and copy the chosen files into the page's private storage; `Assets::user_content_revision` changes when they are in. Other hosts ignore it: players copy files into the `user://` directory. |
+| [engine::HostEffect::ImportUserContent::field::0](#api-engine-3a-3aHostEffect-3a-3aImportUserContent-3a-3afield-3a-3a0) | <code>0: engine::UserContentImport</code> | Whether the picker chooses files or a whole folder. |
 | [engine::HostEffect::ReportError](#api-engine-3a-3aHostEffect-3a-3aReportError) | <code>ReportError(alloc::string::String)</code> | Report an error where the host shows them (the libretro on-screen message; the console or stderr elsewhere). For routine diagnostics, log with `engine::log` at a level instead. |
 | [engine::HostEffect::ReportError::field::0](#api-engine-3a-3aHostEffect-3a-3aReportError-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned diagnostic text for the host reporting surface. The host chooses its presentation rather than requiring a particular dialog API. |
 | [engine::HostEffect::RequestGraphicsReset](#api-engine-3a-3aHostEffect-3a-3aRequestGraphicsReset) | <code>RequestGraphicsReset</code> | Requests host graphics recovery where supported. It is an intent message, not evidence that every host currently implements context recreation. |
@@ -107,6 +116,36 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::HostEffect::SetFullscreen::field::0](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen-3a-3afield-3a-3a0) | <code>0: bool</code> | True to enter fullscreen, false to return to a window. Repeating the current state does nothing. |
 | [engine::HostEffect::SetWindowTitle](#api-engine-3a-3aHostEffect-3a-3aSetWindowTitle) | <code>SetWindowTitle(alloc::string::String)</code> | Requests a runtime title change with owned text. The host decides how a title is represented in its environment. |
 | [engine::HostEffect::SetWindowTitle::field::0](#api-engine-3a-3aHostEffect-3a-3aSetWindowTitle-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned replacement title text for the host. This runtime request differs from GameConfig’s initial static title. |
+
+<a id="api-engine-3a-3aHostEffect-3a-3aImportUserContent"></a>
+
+#### `engine::HostEffect::ImportUserContent`
+
+```rust
+ImportUserContent(engine::UserContentImport)
+```
+
+Ask the player for files to add to `user://`. Browsers open a file or
+folder picker on the player's next key press or click and copy the
+chosen files into the page's private storage;
+`Assets::user_content_revision` changes when they are in. Other hosts
+ignore it: players copy files into the `user://` directory.
+
+Asks the player for files to copy into user://. Browsers open a file or folder picker on the next key or pointer press; other hosts ignore it because players copy files into the user:// directory.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L32)
+
+<a id="api-engine-3a-3aHostEffect-3a-3aImportUserContent-3a-3afield-3a-3a0"></a>
+
+#### `engine::HostEffect::ImportUserContent::field::0`
+
+```rust
+0: engine::UserContentImport
+```
+
+Whether the picker chooses files or a whole folder.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L32)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aReportError"></a>
 
@@ -335,6 +374,175 @@ impl core::panic::RefUnwindSafe for engine::HostEffect
 
 ```rust
 impl core::panic::UnwindSafe for engine::HostEffect
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aUserContentImport"></a>
+
+## API: `engine::UserContentImport`
+
+```rust
+enum UserContentImport
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L38)
+
+Available in the checked configurations: libretro, native, wasm.
+
+What `HostEffect::ImportUserContent` asks the player to choose. Files
+keep their names; a folder keeps its own name and its subfolders.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::UserContentImport::Files](#api-engine-3a-3aUserContentImport-3a-3aFiles) | <code>Files</code> | One or more files, copied to the root of `user://`. |
+| [engine::UserContentImport::Folder](#api-engine-3a-3aUserContentImport-3a-3aFolder) | <code>Folder</code> | A folder, copied with its name and subfolders (`user://kfm/...`). |
+
+<a id="api-engine-3a-3aUserContentImport-3a-3aFiles"></a>
+
+#### `engine::UserContentImport::Files`
+
+```rust
+Files
+```
+
+One or more files, copied to the root of `user://`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L40)
+
+<a id="api-engine-3a-3aUserContentImport-3a-3aFolder"></a>
+
+#### `engine::UserContentImport::Folder`
+
+```rust
+Folder
+```
+
+A folder, copied with its name and subfolders (`user://kfm/...`).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L42)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::UserContentImport
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::UserContentImport
 ```
 
 ```rust

@@ -1,11 +1,18 @@
 //! Native asset sources for the shared load worker pool.
 //!
 //! Loading itself runs on `engine_core::host::load_workers`; this module only
-//! says where the game's content lives. Desktop reads files under the current
-//! directory, iOS under the `.app` bundle, both through `DirectorySource`.
-//! Android reads the APK `assets/` directory, which cannot list
-//! subdirectories, so probes, listings, and case-insensitive lookups use the
-//! packaged `asset-index.txt` when present (ADR 0039).
+//! says where content lives (ADR 0039). Desktop reads the game's files under
+//! the current directory (or `--content <dir>` / `RGE_CONTENT_DIR`), iOS
+//! under the `.app` bundle, both through `DirectorySource`. Android reads the
+//! APK `assets/` directory, which cannot list subdirectories, so probes,
+//! listings, and case-insensitive lookups use the packaged `asset-index.txt`
+//! when present.
+//!
+//! `user://` is a directory the player can copy files into: desktop
+//! `--user-content <dir>` / `RGE_USER_CONTENT`, else `user-content/` in the
+//! working directory; iOS the app's `Documents` (shared through Finder and
+//! Files); Android the app's external files directory
+//! (`Android/data/<package>/files`).
 
 use std::sync::Arc;
 
@@ -14,17 +21,103 @@ use engine_core::{AssetPathCase, AssetSource};
 
 /// The sources native load workers serve.
 pub(crate) fn host_sources(case: AssetPathCase) -> anyhow::Result<HostSources> {
+    use engine_core::host::sources::DirectorySource;
     Ok(HostSources {
         content: content_source(case)?,
-        user: None,
+        user: user_root()
+            .map(|root| Arc::new(DirectorySource::new(root, case)) as Arc<dyn AssetSource>),
     })
+}
+
+/// `flag <value>`, `flag=<value>`, or the environment variable `env`.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn launch_option(flag: &str, env: &str) -> Option<std::path::PathBuf> {
+    option_in(std::env::args_os().skip(1), flag).or_else(|| std::env::var_os(env).map(Into::into))
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn option_in(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+    flag: &str,
+) -> Option<std::path::PathBuf> {
+    while let Some(arg) = args.next() {
+        if arg == flag {
+            return args.next().map(Into::into);
+        }
+        let value = arg
+            .to_str()
+            .and_then(|arg| arg.strip_prefix(flag))
+            .and_then(|rest| rest.strip_prefix('='));
+        if let Some(value) = value {
+            return Some(value.into());
+        }
+    }
+    None
+}
+
+#[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
+mod tests {
+    use super::option_in;
+    use std::path::PathBuf;
+
+    fn args(list: &[&str]) -> impl Iterator<Item = std::ffi::OsString> {
+        list.iter()
+            .map(std::ffi::OsString::from)
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
+    #[test]
+    fn options_take_a_separate_or_joined_value() {
+        assert_eq!(
+            option_in(args(&["--content", "/games/a"]), "--content"),
+            Some(PathBuf::from("/games/a"))
+        );
+        assert_eq!(
+            option_in(args(&["-v", "--content=/games/b"]), "--content"),
+            Some(PathBuf::from("/games/b"))
+        );
+        assert_eq!(
+            option_in(args(&["--user-content=x"]), "--content"),
+            None,
+            "a longer flag is not a match"
+        );
+        assert_eq!(option_in(args(&["--contents=y"]), "--content"), None);
+        assert_eq!(option_in(args(&["--content"]), "--content"), None);
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn user_root() -> Option<std::path::PathBuf> {
+    launch_option("--user-content", "RGE_USER_CONTENT").or_else(|| {
+        std::env::current_dir()
+            .ok()
+            .map(|dir| dir.join("user-content"))
+    })
+}
+
+/// The app's `Documents`, which Finder and the Files app can write to.
+#[cfg(target_os = "ios")]
+fn user_root() -> Option<std::path::PathBuf> {
+    let documents = std::path::PathBuf::from(std::env::var_os("HOME")?).join("Documents");
+    std::fs::create_dir_all(&documents).ok()?;
+    Some(documents)
+}
+
+/// `Android/data/<package>/files` on shared storage: reachable over USB
+/// without extra permissions.
+#[cfg(target_os = "android")]
+fn user_root() -> Option<std::path::PathBuf> {
+    let root = super::android::external_files_root()?;
+    std::fs::create_dir_all(&root).ok()?;
+    Some(root)
 }
 
 #[cfg(not(target_os = "android"))]
 fn content_source(case: AssetPathCase) -> anyhow::Result<Arc<dyn AssetSource>> {
     use engine_core::host::sources::DirectorySource;
     Ok(Arc::new(DirectorySource::new(asset_root()?, case).with_hint(
-        ". Run native examples from the workspace or game project root so relative asset paths resolve.",
+        ". Run native examples from the workspace or game project root so relative asset paths resolve, or pass --content <dir>.",
     )))
 }
 
@@ -45,6 +138,9 @@ fn asset_root() -> anyhow::Result<std::path::PathBuf> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn asset_root() -> anyhow::Result<std::path::PathBuf> {
+    if let Some(root) = launch_option("--content", "RGE_CONTENT_DIR") {
+        return Ok(root);
+    }
     std::env::current_dir().map_err(|error| {
         anyhow::anyhow!("native asset root discovery failed from current directory: {error}")
     })

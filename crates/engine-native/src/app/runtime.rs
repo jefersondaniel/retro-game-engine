@@ -949,6 +949,8 @@ fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAc
             HostEffect::SetCursorVisible(visible) => {
                 actions.push(NativeHostEffectAction::SetCursorVisible(*visible));
             }
+            // Players copy files into the user:// directory themselves.
+            HostEffect::ImportUserContent(_) => {}
         }
     }
     actions
