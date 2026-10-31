@@ -340,6 +340,18 @@ pub fn centered_title(
 }
 // ANCHOR_END: reference-text-measure
 
+// ANCHOR: reference-render-resolution
+/// A display option: chunky pixels at the game's resolution, or smooth
+/// rotation and scaling at the screen's.
+pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
+    ctx.renderer.set_render_resolution(if pixel_perfect {
+        RenderResolution::Logical
+    } else {
+        RenderResolution::Output
+    });
+}
+// ANCHOR_END: reference-render-resolution
+
 // ANCHOR: reference-asset-source
 /// Files the game already holds in memory, for example unpacked from its
 /// own archive format at startup.

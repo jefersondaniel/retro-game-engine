@@ -12,6 +12,7 @@ mod buffer;
 mod capabilities;
 mod frame_target;
 mod layout;
+mod present;
 mod residency;
 mod shader;
 mod state;
@@ -50,6 +51,11 @@ pub use frame_target::{
     ScissorOrigin,
 };
 pub use layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
+pub use present::{
+    present_quad, present_shader_source, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
+    PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
+    PRESENT_VERTEX_FLOATS,
+};
 pub use residency::{
     AppliedTextureActionPrefix, DrawableFrameIndex, ResidentTextureKey, SamplerKey, TextureAction,
     TextureActionPlan, TextureResidency, TextureResidencyPolicy, TextureResidencyScratch,

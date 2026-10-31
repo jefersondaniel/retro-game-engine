@@ -219,6 +219,218 @@ impl<T> core::convert::From<T> for T
 
 
 
+## Render resolution
+
+Hosts normally rasterize at the output's physical resolution, so rotated or
+scaled sprites and TrueType text stay smooth on large screens.
+`RenderResolution::Logical` (in `GameConfig::render_resolution`, or
+`Renderer::set_render_resolution` at run time) renders each frame at the
+logical size instead and scales it up with nearest filtering, the look of
+low-resolution games; every host then shows the same pixels. Libretro always
+renders at the logical size. Pair it with `Projection::IntegerScale` so every
+logical pixel gets the same number of screen pixels.
+
+<!-- BEGIN COMPILED: reference-render-resolution -->
+
+```rust
+/// A display option: chunky pixels at the game's resolution, or smooth
+/// rotation and scaling at the screen's.
+pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
+    ctx.renderer.set_render_resolution(if pixel_perfect {
+        RenderResolution::Logical
+    } else {
+        RenderResolution::Output
+    });
+}
+```
+<!-- END COMPILED: reference-render-resolution -->
+
+<a id="api-engine-3a-3aRenderResolution"></a>
+
+## API: `engine::RenderResolution`
+
+```rust
+enum RenderResolution
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L25)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Where hosts rasterize the scene (ADR 0040).
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::RenderResolution::Logical](#api-engine-3a-3aRenderResolution-3a-3aLogical) | <code>Logical</code> | Draw at the logical size into an offscreen image, then scale that image to the output with nearest filtering, as low-resolution games did. Every host then shows the same pixels (libretro always renders at the logical size). Pair with `Projection::IntegerScale` for evenly sized pixels. |
+| [engine::RenderResolution::Output](#api-engine-3a-3aRenderResolution-3a-3aOutput) | <code>Output</code> | Draw straight to the output at its physical resolution: rotated, scaled, and fractionally placed sprites and TrueType text stay smooth on large displays. |
+
+<a id="api-engine-3a-3aRenderResolution-3a-3aLogical"></a>
+
+#### `engine::RenderResolution::Logical`
+
+```rust
+Logical
+```
+
+Draw at the logical size into an offscreen image, then scale that
+image to the output with nearest filtering, as low-resolution games
+did. Every host then shows the same pixels (libretro always renders
+at the logical size). Pair with `Projection::IntegerScale` for evenly
+sized pixels.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L36)
+
+<a id="api-engine-3a-3aRenderResolution-3a-3aOutput"></a>
+
+#### `engine::RenderResolution::Output`
+
+```rust
+Output
+```
+
+Draw straight to the output at its physical resolution: rotated,
+scaled, and fractionally placed sprites and TrueType text stay smooth
+on large displays.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L30)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::RenderResolution
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::RenderResolution
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
 ## Continue
 
 Related types: [ViewportConfig](/reference/viewport-config/), [InvalidLogicalViewport](/reference/invalid-logical-viewport/), [Renderer](/reference/renderer/).

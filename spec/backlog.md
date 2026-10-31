@@ -56,7 +56,7 @@ these come next.
   - dirty-rect glyph uploads;
   - reordering non-contiguous state;
   - texture arrays, materials, or custom shaders;
-  - render targets, including a logical-resolution offscreen presentation mode so every host rasterizes identical pixels (needs an ADR under 0011);
+  - general render targets and post-processing (the logical-resolution presentation target is done, [ADR 0040](adr/0040-logical-render-resolution.md); a smooth upscale filter for it is open);
   - untextured geometry or a solid-color source;
   - linear filtering on sprites;
   - full color matrices.

@@ -648,6 +648,11 @@
       "page": "projection",
       "family": "Viewport"
     },
+    "engine::RenderResolution": {
+      "audience": "game",
+      "page": "projection",
+      "family": "Viewport"
+    },
     "engine::InvalidLogicalViewport": {
       "audience": "game",
       "page": "invalid-logical-viewport",

@@ -11,8 +11,8 @@ use glam::UVec2;
 
 use crate::{
     AssetPathCase, Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig,
-    Projection, RenderStats, Renderer, SampledInputs, Storage, StorageBackend, StorageId,
-    WorkerRegistry, Workers,
+    Projection, RenderResolution, RenderStats, Renderer, SampledInputs, Storage, StorageBackend,
+    StorageId, WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -60,6 +60,9 @@ pub struct GameConfig {
     /// How asset paths match stored names. `Insensitive` suits content
     /// authored on Windows.
     pub asset_path_case: AssetPathCase,
+    /// Whether hosts rasterize at the output's resolution or at the
+    /// logical size; `Renderer::set_render_resolution` changes it later.
+    pub render_resolution: RenderResolution,
 }
 
 impl Default for GameConfig {
@@ -72,6 +75,7 @@ impl Default for GameConfig {
             input: InputConfig::default(),
             storage_id: StorageId::unset(),
             asset_path_case: AssetPathCase::Exact,
+            render_resolution: RenderResolution::Output,
         }
     }
 }

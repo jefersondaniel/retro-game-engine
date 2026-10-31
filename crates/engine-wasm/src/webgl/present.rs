@@ -1,0 +1,203 @@
+//! `RenderResolution::Logical` in the browser (ADR 0040).
+//!
+//! Mirrors `engine-glow`'s presenter on WebGL1: the scene renders into an
+//! RGBA8 framebuffer object of the logical size, then one nearest-filtered
+//! quad draws it over the canvas's content rect after clearing the bars.
+//! Objects are created on first use, resized with the logical viewport, and
+//! dropped without delete calls after context loss. Callers invalidate their
+//! cached WebGL state and disable the standard vertex attributes first:
+//! WebGL rejects draws with enabled attributes that lack data.
+
+use engine_core::{ProjectionFit, UVec2};
+use engine_gl::{
+    present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
+    PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
+    PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
+};
+use web_sys::{
+    WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlRenderingContext as Gl, WebGlTexture,
+    WebGlUniformLocation,
+};
+
+pub(super) struct LogicalPresenter {
+    program: WebGlProgram,
+    texture_uniform: Option<WebGlUniformLocation>,
+    quad: WebGlBuffer,
+    target: Option<Target>,
+}
+
+struct Target {
+    framebuffer: WebGlFramebuffer,
+    texture: WebGlTexture,
+    size: UVec2,
+}
+
+impl LogicalPresenter {
+    pub(super) fn new(gl: &Gl) -> anyhow::Result<Self> {
+        let (vertex, fragment) = present_shader_source(ShaderDialect::GlslEs100);
+        let vertex = super::shader::compile_shader(gl, Gl::VERTEX_SHADER, &vertex)?;
+        let fragment = match super::shader::compile_shader(gl, Gl::FRAGMENT_SHADER, &fragment) {
+            Ok(fragment) => fragment,
+            Err(error) => {
+                gl.delete_shader(Some(&vertex));
+                return Err(error);
+            }
+        };
+        let program = gl
+            .create_program()
+            .ok_or_else(|| anyhow::anyhow!("failed to create the present program"))?;
+        gl.attach_shader(&program, &vertex);
+        gl.attach_shader(&program, &fragment);
+        gl.bind_attrib_location(
+            &program,
+            PRESENT_POSITION_LOCATION,
+            PRESENT_POSITION_ATTRIBUTE,
+        );
+        gl.bind_attrib_location(
+            &program,
+            PRESENT_TEX_COORD_LOCATION,
+            PRESENT_TEX_COORD_ATTRIBUTE,
+        );
+        gl.link_program(&program);
+        gl.delete_shader(Some(&vertex));
+        gl.delete_shader(Some(&fragment));
+        let linked = gl
+            .get_program_parameter(&program, Gl::LINK_STATUS)
+            .as_bool()
+            .unwrap_or(false);
+        if !linked {
+            let log = gl.get_program_info_log(&program).unwrap_or_default();
+            gl.delete_program(Some(&program));
+            anyhow::bail!("present program link failed: {log}");
+        }
+        let Some(quad) = gl.create_buffer() else {
+            gl.delete_program(Some(&program));
+            anyhow::bail!("failed to create the present quad buffer");
+        };
+        Ok(Self {
+            texture_uniform: gl.get_uniform_location(&program, PRESENT_TEXTURE_UNIFORM),
+            program,
+            quad,
+            target: None,
+        })
+    }
+
+    /// Bind the logical-size target for the scene, creating or resizing it.
+    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2) -> anyhow::Result<()> {
+        if self.target.as_ref().map(|target| target.size) != Some(size) {
+            self.delete_target(gl);
+            self.target = Some(create_target(gl, size)?);
+        }
+        let target = self.target.as_ref().expect("target created above");
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&target.framebuffer));
+        Ok(())
+    }
+
+    /// Draw the target onto the canvas at `fit`.
+    pub(super) fn present(&self, gl: &Gl, fit: ProjectionFit, clear: [f32; 4]) {
+        let Some(target) = &self.target else {
+            return;
+        };
+        let output = fit.physical_output_size;
+        let quad = present_quad(fit);
+        let stride = (PRESENT_VERTEX_FLOATS * 4) as i32;
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+        gl.viewport(0, 0, output.x as i32, output.y as i32);
+        gl.disable(Gl::SCISSOR_TEST);
+        gl.disable(Gl::BLEND);
+        gl.clear_color(clear[0], clear[1], clear[2], clear[3]);
+        gl.clear(Gl::COLOR_BUFFER_BIT);
+        gl.use_program(Some(&self.program));
+        gl.active_texture(Gl::TEXTURE0);
+        gl.bind_texture(Gl::TEXTURE_2D, Some(&target.texture));
+        gl.uniform1i(self.texture_uniform.as_ref(), 0);
+        gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.quad));
+        // SAFETY: the view lives only for this call, and nothing allocates
+        // in wasm memory before WebGL copies it.
+        unsafe {
+            let view = js_sys::Float32Array::view(&quad);
+            gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &view, Gl::STREAM_DRAW);
+        }
+        for (location, offset) in [
+            (PRESENT_POSITION_LOCATION, 0),
+            (PRESENT_TEX_COORD_LOCATION, 8),
+        ] {
+            gl.enable_vertex_attrib_array(location);
+            gl.vertex_attrib_pointer_with_i32(location, 2, Gl::FLOAT, false, stride, offset);
+        }
+        gl.draw_arrays(Gl::TRIANGLE_STRIP, 0, 4);
+        gl.disable_vertex_attrib_array(PRESENT_POSITION_LOCATION);
+        gl.disable_vertex_attrib_array(PRESENT_TEX_COORD_LOCATION);
+    }
+
+    fn delete_target(&mut self, gl: &Gl) {
+        if let Some(target) = self.target.take() {
+            gl.delete_framebuffer(Some(&target.framebuffer));
+            gl.delete_texture(Some(&target.texture));
+        }
+    }
+
+    pub(super) fn delete_with_current_context(mut self, gl: &Gl) {
+        self.delete_target(gl);
+        gl.delete_buffer(Some(&self.quad));
+        gl.delete_program(Some(&self.program));
+    }
+}
+
+fn create_target(gl: &Gl, size: UVec2) -> anyhow::Result<Target> {
+    let texture = gl
+        .create_texture()
+        .ok_or_else(|| anyhow::anyhow!("failed to create the logical-resolution texture"))?;
+    gl.bind_texture(Gl::TEXTURE_2D, Some(&texture));
+    let allocated = gl.tex_image_2d_with_i32_and_i32_and_i32_and_format_and_type_and_opt_u8_array(
+        Gl::TEXTURE_2D,
+        0,
+        Gl::RGBA as i32,
+        size.x as i32,
+        size.y as i32,
+        0,
+        Gl::RGBA,
+        Gl::UNSIGNED_BYTE,
+        None,
+    );
+    if let Err(error) = allocated {
+        gl.delete_texture(Some(&texture));
+        anyhow::bail!("allocating the logical-resolution texture failed: {error:?}");
+    }
+    for (parameter, value) in [
+        (Gl::TEXTURE_MIN_FILTER, Gl::NEAREST),
+        (Gl::TEXTURE_MAG_FILTER, Gl::NEAREST),
+        (Gl::TEXTURE_WRAP_S, Gl::CLAMP_TO_EDGE),
+        (Gl::TEXTURE_WRAP_T, Gl::CLAMP_TO_EDGE),
+    ] {
+        gl.tex_parameteri(Gl::TEXTURE_2D, parameter, value as i32);
+    }
+    let Some(framebuffer) = gl.create_framebuffer() else {
+        gl.delete_texture(Some(&texture));
+        anyhow::bail!("failed to create the logical-resolution framebuffer");
+    };
+    gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&framebuffer));
+    gl.framebuffer_texture_2d(
+        Gl::FRAMEBUFFER,
+        Gl::COLOR_ATTACHMENT0,
+        Gl::TEXTURE_2D,
+        Some(&texture),
+        0,
+    );
+    let status = gl.check_framebuffer_status(Gl::FRAMEBUFFER);
+    if status != Gl::FRAMEBUFFER_COMPLETE {
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
+        gl.delete_framebuffer(Some(&framebuffer));
+        gl.delete_texture(Some(&texture));
+        anyhow::bail!(
+            "logical-resolution target {}x{} is incomplete (status {status:#x})",
+            size.x,
+            size.y
+        );
+    }
+    Ok(Target {
+        framebuffer,
+        texture,
+        size,
+    })
+}

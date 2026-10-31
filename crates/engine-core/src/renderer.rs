@@ -52,7 +52,7 @@ pub use stats::{ImageInstallStats, RenderPath, RenderPrimitiveStats, RenderStats
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
     PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
-    ScissorProjectionInput, ViewportConfig,
+    RenderResolution, ScissorProjectionInput, ViewportConfig,
 };
 
 fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
@@ -170,6 +170,7 @@ pub enum HandleKind {
 pub struct Renderer {
     owner: ResourceOwner,
     viewport: ViewportConfig,
+    render_resolution: RenderResolution,
     backend_caps: RendererBackendCaps,
     clear_color: Color,
     next_layer_id: u64,
@@ -201,6 +202,7 @@ impl Renderer {
         Ok(Self {
             owner,
             viewport: config.viewport,
+            render_resolution: RenderResolution::Output,
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
             next_layer_id: 1,
@@ -274,6 +276,18 @@ impl Renderer {
 
     pub fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
+    }
+
+    /// Where hosts rasterize: at the output's resolution or at the logical
+    /// size. Starts as `GameConfig::render_resolution`.
+    pub fn render_resolution(&self) -> RenderResolution {
+        self.render_resolution
+    }
+
+    /// Switch rasterization from the next rendered frame. Games can offer
+    /// both as a display option.
+    pub fn set_render_resolution(&mut self, resolution: RenderResolution) {
+        self.render_resolution = resolution;
     }
 
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {

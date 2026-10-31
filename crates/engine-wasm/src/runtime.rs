@@ -70,7 +70,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let load_channels = assets
         .load_channels()
         .ok_or_else(|| anyhow::anyhow!("asset load channels were already taken"))?;
-    let renderer = runtime_builder.take_renderer(RendererConfig {
+    let mut renderer = runtime_builder.take_renderer(RendererConfig {
         viewport: ViewportConfig {
             size,
             projection: config.projection,
@@ -78,6 +78,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         backend_caps,
         ..RendererConfig::default()
     })?;
+    renderer.set_render_resolution(config.render_resolution);
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;

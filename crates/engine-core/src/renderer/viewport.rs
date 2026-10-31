@@ -20,6 +20,22 @@ pub enum Projection {
     Stretch,
 }
 
+/// Where hosts rasterize the scene (ADR 0040).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RenderResolution {
+    /// Draw straight to the output at its physical resolution: rotated,
+    /// scaled, and fractionally placed sprites and TrueType text stay smooth
+    /// on large displays.
+    #[default]
+    Output,
+    /// Draw at the logical size into an offscreen image, then scale that
+    /// image to the output with nearest filtering, as low-resolution games
+    /// did. Every host then shows the same pixels (libretro always renders
+    /// at the logical size). Pair with `Projection::IntegerScale` for evenly
+    /// sized pixels.
+    Logical,
+}
+
 /// Singleton logical viewport and host projection intent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewportConfig {

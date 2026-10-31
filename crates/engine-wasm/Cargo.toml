@@ -89,6 +89,7 @@ features = [
     "StorageManager",
     "Url",
     "WebGlBuffer",
+    "WebGlFramebuffer",
     "WebGl2RenderingContext",
     "WebGlProgram",
     "WebGlRenderingContext",

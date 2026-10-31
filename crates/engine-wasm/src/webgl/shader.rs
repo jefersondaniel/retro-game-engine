@@ -64,6 +64,14 @@ impl ShaderPrograms {
         self.last_vertex_base = None;
     }
 
+    /// Disable every standard attribute, before a pass that draws with
+    /// other buffers; `bind_for_frame` enables them again.
+    pub(super) fn unbind_attributes(&self, gl: &WebGlRenderingContext) {
+        for location in 0..STANDARD_SHADER_CONTRACT.attributes.len() as u32 {
+            gl.disable_vertex_attrib_array(location);
+        }
+    }
+
     /// Start a frame: no program is selected until the plan's first
     /// `StateCommand::Program`, which precedes every first draw.
     pub(super) fn bind_for_frame(&mut self, gl: &WebGlRenderingContext, logical_size: UVec2) {
@@ -237,7 +245,7 @@ fn webgl_component_type(component_type: VertexComponentType) -> u32 {
     }
 }
 
-fn compile_shader(
+pub(super) fn compile_shader(
     gl: &WebGlRenderingContext,
     shader_type: u32,
     source: &str,

@@ -97,6 +97,7 @@ impl<G: Game> Session<G> {
                 backend_caps: gl.backend_caps(),
                 ..Default::default()
             })?;
+            renderer.set_render_resolution(config.render_resolution);
             let mut audio = builder.take_audio_with_backend(
                 config.audio,
                 Box::new(engine_audio::SoftwareAudioBackend::new(config.audio)?),

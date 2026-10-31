@@ -10,7 +10,7 @@
 
 use engine_core::{
     host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
-    RenderStats, Renderer, RendererBackendCaps, UVec2,
+    RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
     BatchScratch, BufferCapacityState, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
@@ -22,6 +22,7 @@ use engine_gl::{
 mod buffers;
 mod capture;
 mod context;
+mod present;
 mod shader;
 mod state;
 mod submission;
@@ -29,6 +30,7 @@ mod textures;
 mod upload;
 
 use buffers::GlBuffers;
+use glow::HasContext;
 use shader::ShaderPrograms;
 use state::GlState;
 use textures::GlTextures;
@@ -55,6 +57,9 @@ pub struct GlowRenderer {
     next_drawable_frame: u64,
     diagnostics: GlDiagnostics,
     driver: DriverContext,
+    /// `RenderResolution::Logical`'s target and present pass, made on
+    /// first use.
+    presenter: Option<present::LogicalPresenter>,
     _thread_affinity: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
@@ -128,6 +133,7 @@ impl GlowRenderer {
             next_drawable_frame: 0,
             diagnostics: GlDiagnostics::default(),
             driver,
+            presenter: None,
             _thread_affinity: std::marker::PhantomData,
         })
     }
@@ -166,7 +172,15 @@ impl GlowRenderer {
         if self.driver.is_shared() && self.driver.has_attribute_divisors() {
             self.program.reset_attribute_divisors(&self.gl);
         }
-        let result = self.render_inner(renderer, physical_output_size);
+        // Libretro already renders at the logical size for the frontend to
+        // scale, so only exclusive hosts take the offscreen path.
+        let result = if renderer.render_resolution() == RenderResolution::Logical
+            && !self.driver.is_shared()
+        {
+            self.render_logical(renderer, physical_output_size)
+        } else {
+            self.render_inner(renderer, physical_output_size)
+        };
         // Libretro's video callback resumes the frontend renderer in this same
         // context. Release our bindings on success and on fallible upload paths.
         if self.driver.is_shared() {
@@ -174,6 +188,44 @@ impl GlowRenderer {
             self.driver.finish_frame(&self.gl);
         }
         self.clear_frame_scratch();
+        result
+    }
+
+    /// Render the scene at the logical size offscreen, then present it over
+    /// the drawable that `begin_frame` bound (ADR 0040).
+    fn render_logical(
+        &mut self,
+        renderer: &mut Renderer,
+        physical_output_size: UVec2,
+    ) -> anyhow::Result<RenderStats> {
+        if self.presenter.is_none() {
+            self.presenter = Some(present::LogicalPresenter::new(
+                &self.gl,
+                self.driver.dialect(),
+            )?);
+        }
+        let viewport = renderer.viewport();
+        let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
+        let presenter = self.presenter.as_mut().expect("presenter created above");
+        presenter.begin(&self.gl, viewport.size)?;
+        self.textures.invalidate_binding();
+        self.state.invalidate();
+        let result = self.render_inner(renderer, viewport.size);
+        self.program.unbind_attributes(&self.gl);
+        let color = renderer.clear_color();
+        self.presenter
+            .as_ref()
+            .expect("presenter created above")
+            .present(
+                &self.gl,
+                drawable,
+                viewport.fit_to_physical_output(physical_output_size),
+                [color.r, color.g, color.b, color.a],
+            );
+        // The present pass changed bindings these caches track.
+        self.state.invalidate();
+        self.textures.invalidate_binding();
+        self.program.invalidate_attribute_cache();
         result
     }
 
@@ -310,6 +362,9 @@ impl GlowRenderer {
     /// # Safety
     /// The creating context must be alive and current on this thread.
     pub unsafe fn reset_cached_gpu_state(&mut self) {
+        if let Some(presenter) = self.presenter.take() {
+            presenter.delete_with_current_context(&self.gl);
+        }
         self.textures.delete_all_with_current_context(&self.gl);
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
@@ -355,6 +410,9 @@ impl GlowRenderer {
     /// # Safety
     /// The creating context must remain alive and current on this thread.
     pub unsafe fn destroy_and_take_context(mut self) -> glow::Context {
+        if let Some(presenter) = self.presenter.take() {
+            presenter.delete_with_current_context(&self.gl);
+        }
         self.textures.delete_all_with_current_context(&self.gl);
         self.buffers.delete_with_current_context(&self.gl);
         self.program.delete_with_current_context(&self.gl);

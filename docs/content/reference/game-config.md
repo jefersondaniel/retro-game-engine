@@ -63,6 +63,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::GameConfig::field::input](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainput) | <code>input: engine::InputConfig</code> | Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames. |
 | [engine::GameConfig::field::internal_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3ainternal-5fresolution) | <code>internal_resolution: engine::UVec2</code> | Initial logical width and height, defaulting to 640 by 480. This is the game coordinate space, not the physical output size; zero or unsupported dimensions are rejected. |
 | [engine::GameConfig::field::projection](#api-engine-3a-3aGameConfig-3a-3afield-3a-3aprojection) | <code>projection: engine::Projection</code> | How logical content fits physical output; Letterbox is the default. Runtime changes use Renderer::set_logical_viewport. |
+| [engine::GameConfig::field::render_resolution](#api-engine-3a-3aGameConfig-3a-3afield-3a-3arender-5fresolution) | <code>render_resolution: engine::RenderResolution</code> | Whether hosts rasterize at the output's resolution or at the logical size; `Renderer::set_render_resolution` changes it later. |
 | [engine::GameConfig::field::storage_id](#api-engine-3a-3aGameConfig-3a-3afield-3a-3astorage-5fid) | <code>storage_id: engine::StorageId</code> | Identity for saved data; unset disables `ctx.storage` writes. It also names the game's `user://` directory under libretro. |
 | [engine::GameConfig::field::title](#api-engine-3a-3aGameConfig-3a-3afield-3a-3atitle) | <code>title: &amp;'static str</code> | Initial host window/title intent; defaults to retro-game-engine. Its static lifetime permits startup configuration without a runtime allocation. |
 
@@ -127,6 +128,19 @@ How logical content fits physical output; Letterbox is the default. Runtime chan
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L54)
 
+<a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3arender-5fresolution"></a>
+
+#### `engine::GameConfig::field::render_resolution`
+
+```rust
+render_resolution: engine::RenderResolution
+```
+
+Whether hosts rasterize at the output's resolution or at the
+logical size; `Renderer::set_render_resolution` changes it later.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L65)
+
 <a id="api-engine-3a-3aGameConfig-3a-3afield-3a-3astorage-5fid"></a>
 
 #### `engine::GameConfig::field::storage_id`
@@ -176,7 +190,7 @@ Uses the default title, 640×480 logical size, Letterbox projection and default 
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L66)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L69)
 
 ### Trait implementation inventory
 

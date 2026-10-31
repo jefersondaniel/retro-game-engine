@@ -1,0 +1,208 @@
+//! `RenderResolution::Logical` for glow hosts (ADR 0040).
+//!
+//! The scene renders into an RGBA8 framebuffer object of the logical size;
+//! `present` then clears the host's drawable to the bars' color and draws
+//! that texture once over the projection fit's content rect with nearest
+//! filtering. The program, quad buffer, and target are created on first use
+//! and resized with the logical viewport. Callers invalidate their cached
+//! GL state afterwards: this pass changes the program, texture binding,
+//! viewport, scissor, blend, and vertex attributes 0 and 1.
+
+use engine_core::{ProjectionFit, UVec2};
+use engine_gl::{
+    present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
+    PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
+    PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
+};
+use glow::HasContext;
+
+pub(super) struct LogicalPresenter {
+    program: glow::NativeProgram,
+    texture_uniform: Option<glow::NativeUniformLocation>,
+    quad: glow::NativeBuffer,
+    target: Option<Target>,
+}
+
+struct Target {
+    framebuffer: glow::NativeFramebuffer,
+    texture: glow::NativeTexture,
+    size: UVec2,
+}
+
+impl LogicalPresenter {
+    pub(super) fn new(gl: &glow::Context, dialect: ShaderDialect) -> anyhow::Result<Self> {
+        let (vertex, fragment) = present_shader_source(dialect);
+        let vertex = super::shader::compile_shader(gl, glow::VERTEX_SHADER, &vertex)?;
+        let fragment = match super::shader::compile_shader(gl, glow::FRAGMENT_SHADER, &fragment) {
+            Ok(fragment) => fragment,
+            Err(error) => {
+                unsafe { gl.delete_shader(vertex) };
+                return Err(error);
+            }
+        };
+        unsafe {
+            let program = gl.create_program().map_err(anyhow::Error::msg)?;
+            gl.attach_shader(program, vertex);
+            gl.attach_shader(program, fragment);
+            gl.bind_attrib_location(
+                program,
+                PRESENT_POSITION_LOCATION,
+                PRESENT_POSITION_ATTRIBUTE,
+            );
+            gl.bind_attrib_location(
+                program,
+                PRESENT_TEX_COORD_LOCATION,
+                PRESENT_TEX_COORD_ATTRIBUTE,
+            );
+            gl.link_program(program);
+            gl.delete_shader(vertex);
+            gl.delete_shader(fragment);
+            if !gl.get_program_link_status(program) {
+                let log = gl.get_program_info_log(program);
+                gl.delete_program(program);
+                anyhow::bail!("present program link failed: {log}");
+            }
+            let quad = match gl.create_buffer() {
+                Ok(quad) => quad,
+                Err(error) => {
+                    gl.delete_program(program);
+                    return Err(anyhow::Error::msg(error));
+                }
+            };
+            Ok(Self {
+                texture_uniform: gl.get_uniform_location(program, PRESENT_TEXTURE_UNIFORM),
+                program,
+                quad,
+                target: None,
+            })
+        }
+    }
+
+    /// Bind the logical-size target for the scene, creating or resizing it.
+    pub(super) fn begin(&mut self, gl: &glow::Context, size: UVec2) -> anyhow::Result<()> {
+        if self.target.as_ref().map(|target| target.size) != Some(size) {
+            self.delete_target(gl);
+            self.target = Some(create_target(gl, size)?);
+        }
+        let target = self.target.as_ref().expect("target created above");
+        unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer)) };
+        Ok(())
+    }
+
+    /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`.
+    pub(super) fn present(
+        &self,
+        gl: &glow::Context,
+        drawable: Option<glow::NativeFramebuffer>,
+        fit: ProjectionFit,
+        clear: [f32; 4],
+    ) {
+        let Some(target) = &self.target else {
+            return;
+        };
+        let output = fit.physical_output_size;
+        let quad = present_quad(fit);
+        let mut bytes = [0u8; 4 * PRESENT_VERTEX_FLOATS * 4];
+        for (chunk, value) in bytes.chunks_exact_mut(4).zip(quad) {
+            chunk.copy_from_slice(&value.to_ne_bytes());
+        }
+        let stride = (PRESENT_VERTEX_FLOATS * 4) as i32;
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, drawable);
+            gl.viewport(0, 0, output.x as i32, output.y as i32);
+            gl.disable(glow::SCISSOR_TEST);
+            gl.disable(glow::BLEND);
+            gl.clear_color(clear[0], clear[1], clear[2], clear[3]);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+            gl.use_program(Some(self.program));
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(target.texture));
+            gl.uniform_1_i32(self.texture_uniform.as_ref(), 0);
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quad));
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STREAM_DRAW);
+            for (location, offset) in [
+                (PRESENT_POSITION_LOCATION, 0),
+                (PRESENT_TEX_COORD_LOCATION, 8),
+            ] {
+                gl.enable_vertex_attrib_array(location);
+                gl.vertex_attrib_pointer_f32(location, 2, glow::FLOAT, false, stride, offset);
+            }
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            gl.disable_vertex_attrib_array(PRESENT_POSITION_LOCATION);
+            gl.disable_vertex_attrib_array(PRESENT_TEX_COORD_LOCATION);
+        }
+    }
+
+    fn delete_target(&mut self, gl: &glow::Context) {
+        if let Some(target) = self.target.take() {
+            unsafe {
+                gl.delete_framebuffer(target.framebuffer);
+                gl.delete_texture(target.texture);
+            }
+        }
+    }
+
+    pub(super) fn delete_with_current_context(mut self, gl: &glow::Context) {
+        self.delete_target(gl);
+        unsafe {
+            gl.delete_buffer(self.quad);
+            gl.delete_program(self.program);
+        }
+    }
+}
+
+fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
+    unsafe {
+        let texture = gl.create_texture().map_err(anyhow::Error::msg)?;
+        gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+        gl.tex_image_2d(
+            glow::TEXTURE_2D,
+            0,
+            glow::RGBA as i32,
+            size.x as i32,
+            size.y as i32,
+            0,
+            glow::RGBA,
+            glow::UNSIGNED_BYTE,
+            glow::PixelUnpackData::Slice(None),
+        );
+        for (parameter, value) in [
+            (glow::TEXTURE_MIN_FILTER, glow::NEAREST),
+            (glow::TEXTURE_MAG_FILTER, glow::NEAREST),
+            (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+            (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+        ] {
+            gl.tex_parameter_i32(glow::TEXTURE_2D, parameter, value as i32);
+        }
+        let framebuffer = match gl.create_framebuffer() {
+            Ok(framebuffer) => framebuffer,
+            Err(error) => {
+                gl.delete_texture(texture);
+                return Err(anyhow::Error::msg(error));
+            }
+        };
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
+        gl.framebuffer_texture_2d(
+            glow::FRAMEBUFFER,
+            glow::COLOR_ATTACHMENT0,
+            glow::TEXTURE_2D,
+            Some(texture),
+            0,
+        );
+        let status = gl.check_framebuffer_status(glow::FRAMEBUFFER);
+        if status != glow::FRAMEBUFFER_COMPLETE {
+            gl.delete_framebuffer(framebuffer);
+            gl.delete_texture(texture);
+            anyhow::bail!(
+                "logical-resolution target {}x{} is incomplete (status {status:#x})",
+                size.x,
+                size.y
+            );
+        }
+        Ok(Target {
+            framebuffer,
+            texture,
+            size,
+        })
+    }
+}

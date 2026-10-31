@@ -77,10 +77,11 @@ pub use renderer::{
     LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex,
     Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
     PresentationRect, Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPath,
-    RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderSprite,
-    RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,
-    ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteSource, StaleHandle,
-    TextureFilter, TextureWrap, UvRect, ViewportConfig, PALETTE_PAGE_SIZE,
+    RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderResolution,
+    RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps,
+    RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation,
+    SpriteSource, StaleHandle, TextureFilter, TextureWrap, UvRect, ViewportConfig,
+    PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;

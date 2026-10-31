@@ -79,3 +79,4 @@ that hold the full history.
 | [0037](0037-frame-time-pacing-and-focus.md) | Frame time, pacing, and focus on `FrameContext` | Accepted |
 | [0038](0038-log-facade-and-window-effects.md) | Game logging through the `log` facade, window host effects, and the dependency set | Accepted |
 | [0039](0039-asset-sources-and-queries.md) | Asset sources, path policy, metadata queries, and ranged reads | Accepted |
+| [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted |
