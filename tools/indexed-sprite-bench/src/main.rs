@@ -3,6 +3,7 @@
 //! Usage on an Android device (see README.md):
 //!   indexed-sprite-bench [DUMP]
 //!   indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP
+//!   indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]
 //! With no dump it uses a synthetic set shaped like a 720p fighter. The scene
 //! mode (`scene.rs`) mixes big and small sprites in one frame.
 //!
@@ -11,6 +12,7 @@
 //! with atlases, E residency policies replayed over the set's animations.
 
 mod atlas;
+mod engine;
 mod gl;
 mod scene;
 mod sim;
@@ -86,6 +88,17 @@ fn main() {
             panic!("usage: indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP");
         };
         scene::run(stage, hud, character);
+        return;
+    }
+    if args.first().map(String::as_str) == Some("engine") {
+        let Some(character) = args.get(1) else {
+            panic!("usage: indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]");
+        };
+        engine::run(
+            character,
+            args.get(2).map(String::as_str),
+            args.get(3).map(String::as_str),
+        );
         return;
     }
     let dump = args.first().cloned();

@@ -17,11 +17,27 @@ use raw_window_handle::{AndroidDisplayHandle, RawDisplayHandle};
 
 pub struct Gl {
     pub gl: glow::Context,
+    display: Display,
     _surface: Surface<PbufferSurface>,
     _context: PossiblyCurrentContext,
 }
 
+impl Gl {
+    /// Another dispatch table for the same current context, for code that
+    /// takes ownership of one (the engine's `GlowRenderer`).
+    pub fn new_glow(&self) -> glow::Context {
+        unsafe {
+            glow::Context::from_loader_function_cstr(|name| self.display.get_proc_address(name))
+        }
+    }
+}
+
 pub fn create() -> Result<Gl, String> {
+    create_sized(16, 16)
+}
+
+/// A context whose default framebuffer (the pbuffer) is `width` x `height`.
+pub fn create_sized(width: u32, height: u32) -> Result<Gl, String> {
     unsafe {
         let display = Display::new(
             RawDisplayHandle::Android(AndroidDisplayHandle::new()),
@@ -46,11 +62,12 @@ pub fn create() -> Result<Gl, String> {
         let context = display
             .create_context(&config, &attributes)
             .map_err(|e| format!("EGL context: {e}"))?;
-        let one = NonZeroU32::new(16).unwrap();
+        let size = |value: u32| NonZeroU32::new(value).ok_or("pbuffer size must be non-zero");
         let surface = display
             .create_pbuffer_surface(
                 &config,
-                &SurfaceAttributesBuilder::<PbufferSurface>::new().build(one, one),
+                &SurfaceAttributesBuilder::<PbufferSurface>::new()
+                    .build(size(width)?, size(height)?),
             )
             .map_err(|e| format!("EGL pbuffer: {e}"))?;
         let context = context
@@ -59,6 +76,7 @@ pub fn create() -> Result<Gl, String> {
         let gl = glow::Context::from_loader_function_cstr(|name| display.get_proc_address(name));
         Ok(Gl {
             gl,
+            display,
             _surface: surface,
             _context: context,
         })

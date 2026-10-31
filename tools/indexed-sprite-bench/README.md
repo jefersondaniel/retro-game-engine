@@ -18,7 +18,14 @@ CARGO_TARGET_DIR=$PWD/target scripts/android/cargo.sh build --release \
 adb push target/armv7-linux-androideabi/release/indexed-sprite-bench /data/local/tmp/
 adb shell /data/local/tmp/indexed-sprite-bench [SET_DUMP]
 adb shell /data/local/tmp/indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP
+adb shell /data/local/tmp/indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]
 ```
+
+The engine mode runs the engine's own renderer (`engine_core::Renderer` and
+`engine_glow::GlowRenderer`) offscreen, so it also measures engine changes on
+devices that cannot install engine apps. It reports resource creation time,
+per-frame render time, uploads, deferrals, draw calls, and a hash of the last
+frame.
 
 Without a dump the set mode uses a synthetic set shaped like a 720p
 character. The scene mode needs three dumps and composes one game frame: big
