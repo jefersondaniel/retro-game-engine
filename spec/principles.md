@@ -68,7 +68,7 @@ principle are not allowed.
 - Audio is direct-call (`play` / `stop` / `set_params` / `pause` / `resume`)
   with no event queue. `AudioBackend` is a host seam that game code never
   sees. [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md),
-  [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+  [ADR 0035](adr/0035-audio-formats-streaming-and-pcm-streams.md)
 
 ## API style
 

@@ -32,7 +32,7 @@ This example installs a short silent sound. The returned handle is controlled th
 enum SoundPayload
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L262)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L264)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -45,6 +45,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SoundPayload::Encoded::field::mime](#api-engine-3a-3aSoundPayload-3a-3aEncoded-3a-3afield-3a-3amime) | <code>mime: &amp;'static str</code> | Static MIME hint describing the encoded content, such as audio/ogg. The hint does not validate the actual bytes. |
 | [engine::SoundPayload::Pcm](#api-engine-3a-3aSoundPayload-3a-3aPcm) | <code>Pcm(engine::DecodedPcm)</code> | Decoded signed 16-bit interleaved audio with a declared source rate and channel count. Choose this for generated audio or a custom portable decoder. |
 | [engine::SoundPayload::Pcm::field::0](#api-engine-3a-3aSoundPayload-3a-3aPcm-3a-3afield-3a-3a0) | <code>0: engine::DecodedPcm</code> | Decoded PCM data, including source sample rate, channel count and interleaved samples. |
+| [engine::SoundPayload::PcmStream](#api-engine-3a-3aSoundPayload-3a-3aPcmStream) | <code>PcmStream(engine::PcmStreamConfig)</code> | A game-fed stream (`Audio::create_pcm_stream`): the backend keeps a buffer of this format that `AudioBackend::push_pcm` fills. |
+| [engine::SoundPayload::PcmStream::field::0](#api-engine-3a-3aSoundPayload-3a-3aPcmStream-3a-3afield-3a-3a0) | <code>0: engine::PcmStreamConfig</code> | Format and buffer size of a game-fed stream created by Audio::create_pcm_stream; the backend keeps a buffer of this shape that push_pcm fills. |
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aEncoded"></a>
 
@@ -56,7 +58,7 @@ Encoded { bytes: alloc::vec::Vec<u8>, mime: &'static str }
 
 Compressed audio bytes with a MIME hint. Decoding support is backend-specific; prefer the standard Assets::load_audio route for supported files.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L264)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L269)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aEncoded-3a-3afield-3a-3abytes"></a>
 
@@ -68,7 +70,7 @@ bytes: alloc::vec::Vec<u8>
 
 Encoded file bytes retained until the backend has processed the sound. These must represent a codec accepted by that host.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L265)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L270)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aEncoded-3a-3afield-3a-3amime"></a>
 
@@ -80,7 +82,7 @@ mime: &'static str
 
 Static MIME hint describing the encoded content, such as audio/ogg. The hint does not validate the actual bytes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L266)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L271)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aPcm"></a>
 
@@ -92,7 +94,7 @@ Pcm(engine::DecodedPcm)
 
 Decoded signed 16-bit interleaved audio with a declared source rate and channel count. Choose this for generated audio or a custom portable decoder.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L263)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L265)
 
 <a id="api-engine-3a-3aSoundPayload-3a-3aPcm-3a-3afield-3a-3a0"></a>
 
@@ -104,7 +106,32 @@ Decoded signed 16-bit interleaved audio with a declared source rate and channel 
 
 Decoded PCM data, including source sample rate, channel count and interleaved samples.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L263)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L265)
+
+<a id="api-engine-3a-3aSoundPayload-3a-3aPcmStream"></a>
+
+#### `engine::SoundPayload::PcmStream`
+
+```rust
+PcmStream(engine::PcmStreamConfig)
+```
+
+A game-fed stream (`Audio::create_pcm_stream`): the backend keeps a
+buffer of this format that `AudioBackend::push_pcm` fills.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L268)
+
+<a id="api-engine-3a-3aSoundPayload-3a-3aPcmStream-3a-3afield-3a-3a0"></a>
+
+#### `engine::SoundPayload::PcmStream::field::0`
+
+```rust
+0: engine::PcmStreamConfig
+```
+
+Format and buffer size of a game-fed stream created by Audio::create_pcm_stream; the backend keeps a buffer of this shape that push_pcm fills.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio/sound.rs#L268)
 
 ### Trait implementation inventory
 

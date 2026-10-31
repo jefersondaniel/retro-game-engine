@@ -36,6 +36,16 @@
       "page": "play-params",
       "family": "Audio"
     },
+    "engine::PcmStreamConfig": {
+      "audience": "game",
+      "page": "pcm-stream-config",
+      "family": "Audio",
+      "owner_operations": [
+        "engine::Audio::create_pcm_stream",
+        "engine::Audio::push_pcm",
+        "engine::Audio::pcm_stream_free_frames"
+      ]
+    },
     "engine::PlaybackStatus": {
       "audience": "game",
       "page": "playback-status",
@@ -1462,6 +1472,7 @@
     "engine::SoundPayload::Pcm": "Decoded signed 16-bit interleaved audio with a declared source rate and channel count. Choose this for generated audio or a custom portable decoder.",
     "engine::SoundPayload::Encoded": "Compressed audio bytes with a MIME hint. Decoding support is backend-specific; prefer the standard Assets::load_audio route for supported files.",
     "engine::SoundPayload::Pcm::field::0": "Decoded PCM data, including source sample rate, channel count and interleaved samples.",
+    "engine::SoundPayload::PcmStream::field::0": "Format and buffer size of a game-fed stream created by Audio::create_pcm_stream; the backend keeps a buffer of this shape that push_pcm fills.",
     "engine::SoundPayload::Encoded::field::bytes": "Encoded file bytes retained until the backend has processed the sound. These must represent a codec accepted by that host.",
     "engine::SoundPayload::Encoded::field::mime": "Static MIME hint describing the encoded content, such as audio/ogg. The hint does not validate the actual bytes.",
     "engine::DecodedPcm::new": "Validate and construct interleaved signed 16-bit samples. Sample rate and channel count must be nonzero; sample length must be divisible by the channel count. An empty vector is valid zero-duration PCM.",

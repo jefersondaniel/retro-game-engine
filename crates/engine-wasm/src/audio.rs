@@ -29,11 +29,13 @@ use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
 
 mod decode;
+mod pcm_stream;
 mod playback;
 mod transport_math;
 mod unlock;
 
 use decode::{run_decode_task, DecodeCompletion, PendingDecodeJobs};
+use pcm_stream::{PcmPlayback, WebPcmStream};
 use playback::{WebAudioPlayback, WebAudioPlaybackCompletion};
 pub(crate) use unlock::WebAudioUnlock;
 
@@ -61,6 +63,8 @@ pub(crate) struct WebAudioBackend {
     playbacks: HashMap<u64, WebAudioPlayback>,
     playback_completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     next_playback_id: u64,
+    /// Reused while copying PCM stream samples into Web Audio buffers.
+    pcm_scratch: Vec<f32>,
 }
 
 impl WebAudioBackend {
@@ -84,6 +88,7 @@ impl WebAudioBackend {
             playbacks: HashMap::new(),
             playback_completions: Rc::new(RefCell::new(VecDeque::new())),
             next_playback_id: 1,
+            pcm_scratch: Vec::new(),
         })
     }
 
@@ -298,6 +303,7 @@ impl WebAudioBackend {
             WebAudioSound::Streamed(_) => {
                 self.streamed_sounds = self.streamed_sounds.saturating_sub(1);
             }
+            WebAudioSound::PcmStream(_) => {}
         }
     }
 }
@@ -341,6 +347,14 @@ impl AudioBackend for WebAudioBackend {
             SoundPayload::Streamed { source, mime } => {
                 self.begin_media_install(sound_id, source, mime)?;
                 Ok(BackendInstall::Pending)
+            }
+            SoundPayload::PcmStream(config) => {
+                self.remove_installed_sound(sound_id);
+                self.sounds.insert(
+                    sound_id,
+                    WebAudioSound::PcmStream(WebPcmStream::new(*config)),
+                );
+                Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
             }
         }
     }
@@ -392,6 +406,15 @@ impl AudioBackend for WebAudioBackend {
     fn poll_playback_events(&mut self) -> Vec<(BackendPlaybackId, BackendPlaybackEvent)> {
         for playback in self.playbacks.values_mut() {
             playback.follow_loop_region();
+            if let WebAudioPlayback::Pcm(playback) = playback {
+                if let Some(WebAudioSound::PcmStream(stream)) =
+                    self.sounds.get_mut(&playback.sound_id)
+                {
+                    if let Err(error) = playback.pump(stream, &mut self.pcm_scratch) {
+                        self.diagnostics.pcm_stream_failed(&error);
+                    }
+                }
+            }
         }
         let mut completions = self.playback_completions.borrow_mut();
         let mut events = Vec::with_capacity(completions.len().min(MAX_PLAYBACK_EVENTS_PER_PREPARE));
@@ -420,10 +443,11 @@ impl AudioBackend for WebAudioBackend {
             return Ok(BackendPlay::Suppressed);
         }
 
+        let sound_id = sound.raw();
         let sound = self
             .sounds
-            .get(&sound.raw())
-            .ok_or_else(|| anyhow::anyhow!("Web Audio sound {} is not installed", sound.raw()))?;
+            .get(&sound_id)
+            .ok_or_else(|| anyhow::anyhow!("Web Audio sound {sound_id} is not installed"))?;
         match sound {
             WebAudioSound::Buffer {
                 buffer,
@@ -436,6 +460,13 @@ impl AudioBackend for WebAudioBackend {
             WebAudioSound::Streamed(streamed) => {
                 let (url, source_rate) = (streamed.url.clone(), streamed.source_rate);
                 self.play_streamed_url(&url, source_rate, params)
+            }
+            WebAudioSound::PcmStream(_) => {
+                let id = self.next_playback_id;
+                self.next_playback_id += 1;
+                let playback = PcmPlayback::start(sound_id, self.context.clone(), params)?;
+                self.playbacks.insert(id, WebAudioPlayback::Pcm(playback));
+                Ok(BackendPlay::Started(BackendPlaybackId::new(id)))
             }
         }
     }
@@ -485,6 +516,20 @@ impl AudioBackend for WebAudioBackend {
     fn drop_sound(&mut self, sound: BackendSoundId) {
         self.remove_installed_sound(sound.raw());
     }
+
+    fn push_pcm(&mut self, sound: BackendSoundId, samples: &[i16]) -> anyhow::Result<usize> {
+        match self.sounds.get_mut(&sound.raw()) {
+            Some(WebAudioSound::PcmStream(stream)) => Ok(stream.push(samples)),
+            _ => anyhow::bail!("Web Audio sound {} is not a PCM stream", sound.raw()),
+        }
+    }
+
+    fn pcm_stream_free_frames(&self, sound: BackendSoundId) -> usize {
+        match self.sounds.get(&sound.raw()) {
+            Some(WebAudioSound::PcmStream(stream)) => stream.free_frames(),
+            _ => 0,
+        }
+    }
 }
 
 impl Drop for WebAudioBackend {
@@ -510,6 +555,7 @@ enum WebAudioSound {
         source_rate: u32,
     },
     Streamed(WebStreamedSound),
+    PcmStream(WebPcmStream),
 }
 
 struct WebStreamedSound {

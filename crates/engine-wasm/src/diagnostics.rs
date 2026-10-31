@@ -130,6 +130,13 @@ impl Diagnostics {
         );
     }
 
+    pub(crate) fn pcm_stream_failed(&self, error: &anyhow::Error) {
+        self.error(
+            DiagnosticKey::AudioPlayback,
+            format!("failed to schedule PCM stream audio: {error:#}"),
+        );
+    }
+
     pub(crate) fn streamed_loop_region_rate_unknown(&self) {
         self.warn(
             DiagnosticKey::AudioPlayback,

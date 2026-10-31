@@ -18,6 +18,7 @@ use web_sys::{
     HtmlAudioElement, MediaElementAudioSourceNode,
 };
 
+use super::pcm_stream::PcmPlayback;
 use super::transport_math::{
     accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset,
     resolve_loop_seconds, stereo_gains, LoopSeconds, ResumeOffset,
@@ -37,7 +38,7 @@ pub(super) struct VoiceOutput {
 }
 
 impl VoiceOutput {
-    fn new(context: &AudioContext, params: &PlayParams) -> anyhow::Result<Self> {
+    pub(super) fn new(context: &AudioContext, params: &PlayParams) -> anyhow::Result<Self> {
         let gain = || {
             context
                 .create_gain()
@@ -74,17 +75,17 @@ impl VoiceOutput {
         Ok(output)
     }
 
-    fn input(&self) -> &AudioNode {
+    pub(super) fn input(&self) -> &AudioNode {
         &self.input
     }
 
-    fn set_params(&self, params: &PlayParams) {
+    pub(super) fn set_params(&self, params: &PlayParams) {
         let (left, right) = stereo_gains(params.volume, params.pan);
         self.left.gain().set_value(left);
         self.right.gain().set_value(right);
     }
 
-    fn disconnect(&self) {
+    pub(super) fn disconnect(&self) {
         for node in [
             &*self.input as &AudioNode,
             &self.splitter,
@@ -100,6 +101,7 @@ impl VoiceOutput {
 pub(super) enum WebAudioPlayback {
     Buffer(BufferPlayback),
     Media(MediaPlayback),
+    Pcm(PcmPlayback),
 }
 
 impl WebAudioPlayback {
@@ -172,6 +174,7 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(mut playback) => playback.stop(),
             Self::Media(mut playback) => playback.stop(),
+            Self::Pcm(mut playback) => playback.stop(),
         }
     }
 
@@ -182,6 +185,10 @@ impl WebAudioPlayback {
                 playback.pause();
                 Ok(())
             }
+            Self::Pcm(playback) => {
+                playback.pause();
+                Ok(())
+            }
         }
     }
 
@@ -189,6 +196,7 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(playback) => playback.resume(params),
             Self::Media(playback) => playback.resume(),
+            Self::Pcm(playback) => Ok(playback.resume(params)),
         }
     }
 
@@ -196,6 +204,10 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(playback) => playback.set_params(params),
             Self::Media(playback) => {
+                playback.set_params(params);
+                Ok(())
+            }
+            Self::Pcm(playback) => {
                 playback.set_params(params);
                 Ok(())
             }
@@ -209,6 +221,8 @@ impl WebAudioPlayback {
         match self {
             Self::Buffer(playback) => playback.resolve_completion(completion),
             Self::Media(playback) => playback.resolve_completion(completion),
+            // Stream voices never finish on their own.
+            Self::Pcm(_) => None,
         }
     }
 

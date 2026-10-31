@@ -122,3 +122,31 @@ fn resident_loop_regions_play_the_intro_once_then_repeat_the_region() -> anyhow:
     assert!(mono_output(4, 4, samples, region(LoopRegion::frames(1..5)?), 1).is_err());
     Ok(())
 }
+
+#[test]
+fn pcm_streams_play_what_the_game_pushes() -> anyhow::Result<()> {
+    use engine_core::PcmStreamConfig;
+
+    let mut backend = SoftwareAudioBackend::new(AudioConfig {
+        sample_rate: 8,
+        channels: 1,
+    })?;
+    let config = PcmStreamConfig::new(8, 1).buffer_frames(4);
+    let BackendInstall::Ready(stream) =
+        backend.install_sound(1, &SoundPayload::PcmStream(config))?
+    else {
+        panic!("PCM streams install immediately");
+    };
+    assert_eq!(backend.push_pcm(stream, &[1, 2, 3, 4, 5])?, 4);
+    assert_eq!(backend.pcm_stream_free_frames(stream), 0);
+    backend.play(stream, &PlayParams::default())?;
+
+    let mut output = [0; 6];
+    backend.fill(&mut output);
+    assert_eq!(output, [1, 2, 3, 4, 0, 0]);
+    assert_eq!(backend.pcm_stream_free_frames(stream), 4);
+    // An empty stream keeps its voice: nothing finished.
+    assert!(backend.poll_playback_events().is_empty());
+    assert!(backend.push_pcm(BackendSoundId::new(99), &[0]).is_err());
+    Ok(())
+}

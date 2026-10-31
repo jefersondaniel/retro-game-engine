@@ -6,7 +6,9 @@
 
 use std::fmt;
 
-use super::{BackendPlaybackId, BackendSoundId, PlayParams, SoundPayload};
+use std::collections::HashMap;
+
+use super::{BackendPlaybackId, BackendSoundId, PcmStreamConfig, PlayParams, SoundPayload};
 use crate::Result;
 
 pub enum BackendInstall {
@@ -125,6 +127,18 @@ pub trait AudioBackend: 'static {
 
     fn drop_sound(&mut self, _sound: BackendSoundId) {}
 
+    /// Appends interleaved samples to a stream installed from
+    /// [`SoundPayload::PcmStream`] and returns the frames accepted, at most
+    /// its free space. `Audio` checks that `samples` holds whole frames.
+    fn push_pcm(&mut self, _sound: BackendSoundId, _samples: &[i16]) -> Result<usize> {
+        anyhow::bail!("this audio backend does not support PCM streams")
+    }
+
+    /// Frames a PCM stream can take now.
+    fn pcm_stream_free_frames(&self, _sound: BackendSoundId) -> usize {
+        0
+    }
+
     fn fill(&mut self, buffer: &mut [i16]) {
         buffer.fill(0);
     }
@@ -133,6 +147,8 @@ pub trait AudioBackend: 'static {
 #[derive(Debug, Default)]
 pub(super) struct SilentAudioBackend {
     next_playback_id: u64,
+    /// PCM streams discard what they are given, so they never fill up.
+    pcm_streams: HashMap<BackendSoundId, PcmStreamConfig>,
 }
 
 impl AudioBackend for SilentAudioBackend {
@@ -140,8 +156,30 @@ impl AudioBackend for SilentAudioBackend {
         BackendStartGate::Open
     }
 
-    fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {
-        Ok(BackendInstall::Ready(BackendSoundId::new(sound_id)))
+    fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall> {
+        let sound = BackendSoundId::new(sound_id);
+        if let SoundPayload::PcmStream(config) = payload {
+            self.pcm_streams.insert(sound, *config);
+        }
+        Ok(BackendInstall::Ready(sound))
+    }
+
+    fn drop_sound(&mut self, sound: BackendSoundId) {
+        self.pcm_streams.remove(&sound);
+    }
+
+    fn push_pcm(&mut self, sound: BackendSoundId, samples: &[i16]) -> Result<usize> {
+        let config = self
+            .pcm_streams
+            .get(&sound)
+            .ok_or_else(|| anyhow::anyhow!("sound {} is not a PCM stream", sound.raw()))?;
+        Ok((samples.len() / config.channels as usize).min(config.buffer_frames as usize))
+    }
+
+    fn pcm_stream_free_frames(&self, sound: BackendSoundId) -> usize {
+        self.pcm_streams
+            .get(&sound)
+            .map_or(0, |config| config.buffer_frames as usize)
     }
 
     fn play(&mut self, _sound: BackendSoundId, _params: &PlayParams) -> Result<BackendPlay> {

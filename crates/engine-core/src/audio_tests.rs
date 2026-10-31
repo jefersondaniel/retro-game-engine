@@ -8,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 mod controls;
+mod pcm_stream;
 
 use super::*;
 use crate::allocation_counter::count_allocations;

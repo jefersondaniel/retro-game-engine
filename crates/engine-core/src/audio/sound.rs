@@ -11,7 +11,7 @@ use crate::resources::{
 };
 use crate::{HandleKind, ResourceStatus, Result, StaleHandle};
 
-use super::{Audio, BackendInstall, BackendSoundId};
+use super::{Audio, BackendInstall, BackendSoundId, PcmStreamConfig};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Sound {
@@ -66,8 +66,10 @@ impl Audio {
             }
             .into());
         }
-        if let SoundPayload::Pcm(pcm) = &data.payload {
-            pcm.validate()?;
+        match &data.payload {
+            SoundPayload::Pcm(pcm) => pcm.validate()?,
+            SoundPayload::PcmStream(config) => config.validate()?,
+            SoundPayload::Encoded { .. } | SoundPayload::Streamed { .. } => {}
         }
         match self
             .backend
@@ -261,6 +263,9 @@ impl SoundData {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SoundPayload {
     Pcm(DecodedPcm),
+    /// A game-fed stream (`Audio::create_pcm_stream`): the backend keeps a
+    /// buffer of this format that `AudioBackend::push_pcm` fills.
+    PcmStream(PcmStreamConfig),
     Encoded {
         bytes: Vec<u8>,
         mime: &'static str,

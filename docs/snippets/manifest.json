@@ -594,6 +594,12 @@
     "block": "decoded_pcm"
   },
   {
+    "page": "docs/reference/pcm-stream-config.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "pcm_stream_config",
+    "block": "pcm_stream_config"
+  },
+  {
     "page": "docs/reference/playback-status.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "playback_status",

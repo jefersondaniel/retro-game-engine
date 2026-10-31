@@ -72,6 +72,33 @@ pub fn play_unless_busy(
 }
 // ANCHOR_END: playback_status
 
+// ANCHOR: pcm_stream_config
+/// Pushes as much of a 440 Hz sine tone as the stream can take this frame.
+pub fn top_up_tone(
+    ctx: &mut FrameContext<'_>,
+    stream: Sound,
+    phase: &mut f32,
+    samples: &mut Vec<i16>,
+) -> anyhow::Result<()> {
+    let free = ctx.audio.pcm_stream_free_frames(stream)?;
+    samples.clear();
+    for _ in 0..free {
+        samples.push(((*phase * std::f32::consts::TAU).sin() * 8_000.0) as i16);
+        *phase = (*phase + 440.0 / 22_050.0).fract();
+    }
+    ctx.audio.push_pcm(stream, samples)?;
+    Ok(())
+}
+
+pub fn start_tone(ctx: &mut FrameContext<'_>) -> anyhow::Result<Sound> {
+    let stream = ctx
+        .audio
+        .create_pcm_stream(PcmStreamConfig::new(22_050, 1).buffer_seconds(0.1))?;
+    ctx.audio.play(stream, PlayParams::default().volume(0.3))?;
+    Ok(stream)
+}
+// ANCHOR_END: pcm_stream_config
+
 // ANCHOR: sound
 pub fn sound_ready(ctx: &mut FrameContext<'_>, sound: Sound) -> anyhow::Result<bool> {
     Ok(ctx.audio.sound_status(sound)? == ResourceStatus::Ready)

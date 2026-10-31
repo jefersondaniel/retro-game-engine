@@ -148,7 +148,7 @@ these come next.
 ### Full Default Loader Coverage
 
 - Status: Open
-- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+- Source: [ADR 0008](adr/0008-custom-loaders-and-asset-paths.md), [ADR 0035](adr/0035-audio-formats-streaming-and-pcm-streams.md)
 - Deferred because: Built-in loaders cover PNG/JPEG, WAV/OGG/MP3, TTF, and raw bytes; other formats are left to custom loaders.
 - Revisit when: A helper needs another image, audio, or font format by default, or a host needs its own decode/I/O policy.
 - Notes: See Broad Bitmap Font Format Coverage before adding a default font parser.
@@ -174,7 +174,7 @@ these come next.
 ### Audio Playback API Extensions
 
 - Status: Open
-- Source: [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+- Source: [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md), [ADR 0035](adr/0035-audio-formats-streaming-and-pcm-streams.md)
 - Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on every host; richer control was not needed yet.
 - Revisit when: A game needs any of these:
   - initial-paused playback, seeking, or position queries;
@@ -182,9 +182,8 @@ these come next.
   - completion callbacks (completion state is `Audio::playback_status`);
   - loop tags or cue points embedded in assets;
   - streamed URL sources;
-  - effects on groups (a mix bus beyond a volume multiplier);
-  - game-supplied streamed PCM sources (software synths, tracker playback, custom codecs).
-- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. An AudioWorklet stream would also make browser streamed loop seams sample-exact; media elements follow a loop region once per frame (ADR 0034).
+  - effects on groups (a mix bus beyond a volume multiplier).
+- Notes: Stay within the direct-call model. There is no event queue. An AudioWorklet stream on the web would make browser streamed loop seams sample-exact (media elements follow a loop region once per frame, ADR 0034) and remove the 0.15 s scheduling lookahead of web PCM streams (ADR 0035).
 
 ### Browser Audio Automation Coverage
 
@@ -445,4 +444,5 @@ these come next.
 - **Software mixer resampling and output latency:** voices interpolate linearly between source frames (loop-aware), and the native pump refills the output ring to a target level each frame (PR #7), now reported as `queued_samples_after_push` in diagnostics (branch `feat/engine-gaps-v1`).
 - **Streamed music: OGG and loop regions:** built-in loading streams OGG whose last page reports more than the resident budget, and the software mixer decodes it on the stream worker with lewton. `LoopRegion` takes seconds or sample frames with an open end, on resident and streamed sounds: sample-exact on the software mixer (passes end at the loop end and seek to the loop start), once per frame on browser media (ADR 0034, branch `feat/engine-gaps-v1`).
 - **Wasm audio unlock contract, group volume, and stop-all:** `Audio::is_unlocked`; looping voices requested before a browser unlock stay queued and start on it, one-shots are dropped; `Audio::set_group_volume` and `stop_all` (ADR 0034, branch `feat/engine-gaps-v1`).
+- **Game-fed PCM streams:** `Audio::create_pcm_stream`, `push_pcm`, and `pcm_stream_free_frames` on every host, with the `pcm-stream` example (ADR 0035, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

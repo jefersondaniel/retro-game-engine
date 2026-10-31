@@ -18,6 +18,7 @@ members = [
     "examples/mesh-basics",
     "examples/logical-viewport",
     "examples/palette-sprite",
+    "examples/pcm-stream",
     "examples/platform-scene",
     "examples/sprite-animation",
     "examples/text-hud",

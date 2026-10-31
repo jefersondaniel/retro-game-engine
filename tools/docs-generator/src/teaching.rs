@@ -37,6 +37,12 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             concepts: &["In-memory indexed image data", "Palette variants and index-zero transparency", "Swapping a retained sprite source"],
             uses_audio: false,
         },
+        "pcm-stream" => ExampleTeaching {
+            expected: "A sine tone plays and the screen tint follows the note, from deep blue at the lowest to warm orange at the highest. In a browser the tone starts with the first click, tap, or key press.",
+            controls: &["Left and right arrows step down and up a C major scale", "Space or a click pauses and resumes the tone"],
+            concepts: &["Creating a game-fed PCM stream", "Topping the stream up each frame with `pcm_stream_free_frames` and `push_pcm`", "Pausing a stream voice like any playback"],
+            uses_audio: true,
+        },
         "text-hud" => ExampleTeaching {
             expected: "HUD labels render from one TTF font; the score updates periodically and one label moves with fractional positioning.",
             controls: &[],

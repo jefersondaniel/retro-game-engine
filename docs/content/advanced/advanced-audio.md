@@ -54,6 +54,18 @@ after a worker join is acknowledged and frees a slot; host preparation does not
 fail for this temporary condition. Cancellation is cooperative at codec-operation
 and bounded transport-wait boundaries, not a hard wall-clock shutdown guarantee.
 
+## Game-Fed PCM Streams
+
+`Audio::create_pcm_stream` gives the game a sound it fills with `push_pcm`.
+Size each push with `pcm_stream_free_frames` so the stream stays full; a game
+that pushes once per frame needs a buffer longer than its slowest frame. The
+software mixer (native, Android, iOS, libretro) drains a fixed ring with the
+same interpolation as other voices. The browser backend moves pushed samples
+into short `AudioBuffer`s scheduled about 0.15 s ahead of the audio clock each
+frame: a main-thread stall longer than that leaves a gap, and pausing drops
+what was already scheduled. Render on a worker if generating the samples is
+expensive, and push the results from the game thread.
+
 ## Intro-To-Loop Playback
 
 ```rust

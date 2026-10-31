@@ -6,7 +6,7 @@ weight = 150
 ## Three Audio Identities
 
 - `Sound` is a store-backed asset handle for decoded, encoded, or streamed
-  source data.
+  source data, or for a PCM stream the game feeds itself.
 - `PlaybackHandle` identifies one queued/active playback event for transport
   control.
 - `AudioGroupId` is a retained runtime bucket for controlling related voices.
@@ -39,6 +39,30 @@ the returned `Sound` handle rather than a device-native object.
 two channels, and both values must be non-zero. Software-mixer hosts consume
 that format when constructing output; graph-style backends such as WebAudio can
 ignore it because the host graph owns its device format.
+
+## Game-Fed PCM Streams
+
+For audio the game makes itself, such as a synthesizer, a tracker or MIDI
+player, or a decoder for another format, create a PCM stream and top it up
+every frame:
+
+```rust
+let stream = ctx
+    .audio
+    .create_pcm_stream(PcmStreamConfig::new(22_050, 1).buffer_seconds(0.1))?;
+ctx.audio.play(stream, PlayParams::default())?;
+
+// Each frame: render as many frames as fit, then push them.
+let free = ctx.audio.pcm_stream_free_frames(stream)?;
+let samples = synth.render(free);
+ctx.audio.push_pcm(stream, &samples)?;
+```
+
+A stream plays one voice at a time with the usual volume, pan, pitch, group,
+and pause controls. It takes no loop region and never ends on its own: while it
+is empty it plays silence, and it continues when samples arrive. Latency is the
+buffer, plus about 0.15 s scheduled ahead in a browser. See the
+[PCM Stream example](/examples/pcm-stream/).
 
 ## Loading And Start Behavior
 

@@ -13,6 +13,7 @@ use crate::{HandleKind, Result, StaleHandle};
 mod backend;
 mod groups;
 mod loop_region;
+mod pcm_stream;
 mod playback;
 mod sound;
 
@@ -23,6 +24,7 @@ pub use backend::{
 };
 use groups::{group_scaled, AudioGroup};
 pub use loop_region::LoopRegion;
+pub use pcm_stream::PcmStreamConfig;
 use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
 pub use sound::{DecodedPcm, Sound, SoundData, SoundPayload, StreamedAudioSource};
 
@@ -206,8 +208,8 @@ pub struct Audio {
     next_playback_id: u64,
     groups: HashMap<AudioGroupId, AudioGroup>,
     playbacks: PlaybackRegistry,
-    /// Looping voices requested while the host blocked sound; they start
-    /// once it unlocks (`Audio::is_unlocked`).
+    /// Looping voices and PCM streams requested while the host blocked sound;
+    /// they start once it unlocks (`Audio::is_unlocked`).
     awaiting_unlock: Vec<PlaybackHandle>,
     pending_installs: HashMap<u64, (Sound, SoundData)>,
     backend_sounds: HashMap<Sound, BackendSoundId>,
@@ -320,6 +322,15 @@ impl Audio {
             .into());
         }
         self.validate_playback_group(params.group)?;
+        let pcm_stream = self.pcm_stream_config(sound).is_some();
+        if pcm_stream {
+            if params.loop_region.is_some() {
+                anyhow::bail!("a PCM stream has no end, so it cannot take a loop region");
+            }
+            if !self.playbacks.handles_for_sound(sound).is_empty() {
+                anyhow::bail!("a PCM stream plays one voice at a time; stop its voice first");
+            }
+        }
 
         let handle = PlaybackHandle(OwnedId::new(self.owner.id(), self.next_playback_id));
         self.next_playback_id += 1;
@@ -328,7 +339,8 @@ impl Audio {
             self.backend.playback_start_gate(),
             BackendStartGate::Suppress
         );
-        if locked && !params.looping {
+        // Long-lived voices wait for the unlock; one-shots would play late.
+        if locked && !params.looping && !pcm_stream {
             return Ok(handle);
         }
 
@@ -563,6 +575,7 @@ impl Audio {
         }
         let sound = playback.sound;
         let params = group_scaled(&self.groups, playback.params);
+        let waits_for_unlock = params.looping || self.pcm_stream_config(sound).is_some();
 
         if let Some(backend_id) = self.sound_backend_id(sound) {
             match self.backend.play(backend_id, &params) {
@@ -589,7 +602,7 @@ impl Audio {
                         self.playbacks.mark_start_candidate(handle);
                     }
                 },
-                Ok(BackendPlay::Suppressed) if params.looping => {
+                Ok(BackendPlay::Suppressed) if waits_for_unlock => {
                     self.awaiting_unlock.push(handle);
                 }
                 Ok(BackendPlay::Suppressed) => self.remove_playback(handle, false),

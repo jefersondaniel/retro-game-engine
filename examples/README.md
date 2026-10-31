@@ -21,6 +21,7 @@ Example | Description
 [`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader.
 [`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping.
 [`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources.
+[`pcm-stream`](./pcm-stream) | Synthesizes a tone in game code and plays it through a PCM stream.
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes.
 [`platform-scene`](./platform-scene) | Shows layers, resident and streamed audio controls, and a fixed HUD.
 [`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.

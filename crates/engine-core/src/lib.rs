@@ -28,8 +28,8 @@ pub use assets::Assets;
 pub use audio::{
     Audio, AudioBackend, AudioConfig, AudioGroupId, BackendInstall, BackendPlay,
     BackendPlayDeferredReason, BackendPlaybackEvent, BackendPlaybackId, BackendResume,
-    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle,
-    PlaybackStatus, Sound, SoundData, SoundPayload, StreamedAudioSource,
+    BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PcmStreamConfig, PlayParams,
+    PlaybackHandle, PlaybackStatus, Sound, SoundData, SoundPayload, StreamedAudioSource,
 };
 #[doc(hidden)]
 pub use audio_probe::encoded_audio_sample_rate;

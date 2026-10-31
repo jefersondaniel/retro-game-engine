@@ -715,6 +715,9 @@ pub struct AudioConfig {
 pub enum SoundPayload {
     /// Pre-decoded interleaved PCM. Accepted by every audible backend; installs synchronously.
     Pcm(DecodedPcm),
+    /// A game-fed stream (`Audio::create_pcm_stream`); the backend keeps a
+    /// buffer of this format that `AudioBackend::push_pcm` fills.
+    PcmStream(PcmStreamConfig),
     /// Encoded bytes; the active backend decodes on install.
     /// `mime` is a hint (e.g. "audio/wav", "audio/ogg") — backends may sniff bytes.
     /// Some future backends may decode synchronously; software mixers may reject Encoded
@@ -908,6 +911,19 @@ Host runner (audio output)    → audio.fill(&mut [i16])          (software-mixe
 `Audio::fill` delegates to the active backend. Software-mixer backends produce interleaved PCM into the buffer; graph-based backends (`WebAudioBackend`) leave the buffer untouched because the browser handles output through its own audio graph. Mixing is decoupled from render pacing as long as the host runner keeps the software-mixer shim filled; long game-thread stalls can still underrun.
 
 **Resident vs streamed audio.** `Sound` is the single game-facing handle for both short resident SFX and long streamed music. Resident compressed files are not memory-sized by their `.mp3`/`.ogg` byte count because they can expand to much larger PCM buffers, so built-in resident sounds are capped. Streamed compressed music avoids full PCM residency but still owns backend buffers, decoder/media state, and cleanup obligations. Streamed sounds support whole-file loops, loop regions, volume, pan, pause, resume, stop, unload, and groups; pitch applies to streams on the software mixer but not to browser media.
+
+**Game-fed PCM streams** ([ADR 0035](../adr/0035-audio-formats-streaming-and-pcm-streams.md)). For audio the game makes itself, create a stream and top it up each frame; it plays through the normal `play`/groups/pause API:
+
+```rust
+let stream = ctx.audio.create_pcm_stream(PcmStreamConfig::new(32_000, 2).buffer_seconds(0.1))?;
+ctx.audio.play(stream, PlayParams::default().group(music))?;
+// every frame:
+let free = ctx.audio.pcm_stream_free_frames(stream)?;
+let samples = self.tracker.render(free); // free * 2 interleaved i16 values
+ctx.audio.push_pcm(stream, &samples)?;
+```
+
+The software mixer drains a fixed ring per stream; the web backend schedules short `AudioBuffer`s about 0.15 s ahead of the audio clock each frame, so latency is the stream buffer plus that lookahead. The `pcm-stream` example plays a retunable tone.
 
 Intro->loop works on resident and streamed sounds ([ADR 0034](../adr/0034-loop-regions-in-frames-on-every-sound.md)):
 
@@ -2548,6 +2564,9 @@ pub enum SoundPayload {
     /// loaded PCM sounds become `Ready` on the `Audio::prepare` tick that
     /// installs the routed payload.
     Pcm(DecodedPcm),
+    /// Game-fed PCM stream ([ADR 0035](../adr/0035-audio-formats-streaming-and-pcm-streams.md)).
+    /// Installs `Ready` at once on every audible backend.
+    PcmStream(PcmStreamConfig),
     /// Encoded bytes; the active backend decodes on install. May install
     /// synchronously, through native worker completion, or asynchronously
     /// (e.g. `WebAudioBackend` via `decodeAudioData`). Backends that don't
@@ -2601,6 +2620,14 @@ impl Audio {
     pub fn sound_status(&self, sound: Sound) -> anyhow::Result<ResourceStatus>;
     pub fn sound_error(&self, sound: Sound) -> anyhow::Result<Option<String>>;
     pub fn unload_sound(&mut self, sound: Sound) -> anyhow::Result<()>; // idempotent
+
+    /// A sound the game feeds with its own samples (synthesizers, tracker or
+    /// MIDI players, custom codecs). Ready at once; plays one voice at a time,
+    /// takes no loop region, never ends on its own, and is silent while empty.
+    pub fn create_pcm_stream(&mut self, config: PcmStreamConfig) -> anyhow::Result<Sound>;
+    /// Appends interleaved frames; returns the frames accepted (as many as fit).
+    pub fn push_pcm(&mut self, stream: Sound, samples: &[i16]) -> anyhow::Result<usize>;
+    pub fn pcm_stream_free_frames(&self, stream: Sound) -> anyhow::Result<usize>;
 
     pub fn create_group(&mut self) -> anyhow::Result<AudioGroupId>;
     pub fn destroy_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>; // idempotent; stops members
@@ -2777,6 +2804,12 @@ pub trait AudioBackend: 'static {
     /// backend object was installed or an eventual successful backend ID is
     /// reported despite cancellation.
     fn drop_sound(&mut self, sound: BackendSoundId) {}
+
+    /// Appends whole interleaved frames to a `PcmStream` sound's buffer and
+    /// returns the frames accepted (at most its free space). The default
+    /// rejects PCM streams.
+    fn push_pcm(&mut self, sound: BackendSoundId, samples: &[i16]) -> anyhow::Result<usize>;
+    fn pcm_stream_free_frames(&self, sound: BackendSoundId) -> usize; // default 0
 
     /// `Deferred` is temporary: core returns it as a direct `Audio::play`
     /// error for a ready sound, but keeps a previously accepted loading voice

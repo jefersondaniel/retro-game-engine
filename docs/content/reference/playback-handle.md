@@ -32,7 +32,7 @@ Call `resume` when the game should continue this voice, or `stop` to end it. An 
 struct PlaybackHandle
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L59)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -69,7 +69,7 @@ impl engine::PlaybackHandle
 
 Return the playback’s local diagnostic number. The opaque handle also carries an owner identity; this raw value is not a cross-runtime or save-file identifier.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L62)
 
 ### Trait implementation inventory
 
