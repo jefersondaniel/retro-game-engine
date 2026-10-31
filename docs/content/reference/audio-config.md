@@ -34,7 +34,7 @@ Assign the returned value to `GameConfig::audio` in `Game::config`. A channel co
 struct AudioConfig
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L28)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L30)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -55,7 +55,7 @@ channels: u16
 
 Number of interleaved output channels; defaults to two and must be nonzero. This does not limit simultaneous voices.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L32)
 
 <a id="api-engine-3a-3aAudioConfig-3a-3afield-3a-3asample-5frate"></a>
 
@@ -67,7 +67,7 @@ sample_rate: u32
 
 Software-mixer output sample rate in frames per second; defaults to 48,000 and must be nonzero. Source sounds may use other rates.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L29)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L31)
 
 ### Engine trait implementations
 
@@ -93,7 +93,7 @@ impl core::default::Default for engine::AudioConfig
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L36)
 
 ### Trait implementation inventory
 

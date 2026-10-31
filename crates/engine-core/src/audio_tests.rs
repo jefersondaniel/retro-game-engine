@@ -7,6 +7,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+mod controls;
+
 use super::*;
 use crate::allocation_counter::count_allocations;
 use crate::audio::MAX_START_ATTEMPTS_PER_PREPARE;
@@ -27,6 +29,7 @@ struct SpyAudioState {
     fail_next_resume: Cell<bool>,
     resume_result: Cell<BackendResume>,
     start_gate: Cell<BackendStartGate>,
+    unlocked: Cell<bool>,
 }
 
 impl Default for SpyAudioState {
@@ -47,6 +50,7 @@ impl Default for SpyAudioState {
             fail_next_resume: Cell::new(false),
             resume_result: Cell::new(BackendResume::Resumed),
             start_gate: Cell::new(BackendStartGate::Open),
+            unlocked: Cell::new(true),
         }
     }
 }
@@ -68,6 +72,10 @@ impl SpyAudioBackend {
 impl AudioBackend for SpyAudioBackend {
     fn playback_start_gate(&self) -> BackendStartGate {
         self.state.borrow().start_gate.get()
+    }
+
+    fn is_unlocked(&self) -> bool {
+        self.state.borrow().unlocked.get()
     }
 
     fn install_sound(&mut self, sound_id: u64, _payload: &SoundPayload) -> Result<BackendInstall> {

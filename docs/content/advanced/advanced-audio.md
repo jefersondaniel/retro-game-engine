@@ -9,7 +9,7 @@ There are two valid policies, and the choice should follow gameplay intent.
 
 | Policy | Use it for | Trade-off |
 |---|---|---|
-| Play while loading | Casual SFX, ambience, non-critical startup music | Voice can begin late; browser pre-unlock request is suppressed |
+| Play while loading | Casual SFX, ambience, non-critical startup music | Voice can begin late; before a browser unlock, looping voices wait and one-shots are dropped |
 | Wait for `Audio::sound_status` | Avoiding load-late starts, authored intro/loop fixtures | Game owns a pending state and must surface failure; start is not sample-scheduled |
 
 ```rust
@@ -91,8 +91,10 @@ the browser accepted the request. Stopped/finished/failed/suppressed handles are
 no-op transport targets and cannot be resurrected.
 
 Use groups for ownership domains such as one character's voice lines or a screen
-of UI sounds. `stop_group` keeps the group available; `destroy_group` stops it
-and invalidates the group ID.
+of UI sounds, and for volume settings: `set_group_volume` scales every member,
+including voices started later. `stop_group` keeps the group available;
+`destroy_group` stops it and invalidates the group ID. `stop_all` stops every
+playback, for example when leaving a match.
 
 ## Build Channel Policy In A Helper
 
@@ -109,13 +111,16 @@ historical one-shots.
 
 ## Browser Unlock
 
-The browser requires a user gesture before reliable audible output. The host
-reports unlock state through console diagnostics but does not add engine-owned
-UI or a game-facing callback. Present an instruction in your own screen when
-audio is important, then trigger playback from/after configured input.
+The browser requires a user gesture before reliable audible output.
+`ctx.audio.is_unlocked()` reports it (always true off the web). Before the
+unlock, `play` keeps looping voices queued, so title music started on the
+first screen begins with the player's first click, tap, or key press. One-shot
+voices are dropped instead, since a sound effect that plays late would be
+wrong. The engine adds no UI: present an instruction in your own screen when
+audio is important.
 
 The public API does not currently include seek, fades/crossfades, completion
-callbacks, or initial-paused constructors. Build channel priority, replacement,
+callbacks (poll `playback_status` instead), or initial-paused constructors. Build channel priority, replacement,
 and cue semantics in helper code over `PlaybackHandle` and `AudioGroupId` rather
 than relying on backend completion order. [Platform Scene](/examples/platform-scene/)
 demonstrates resident and streamed controls.

@@ -72,6 +72,14 @@ pub enum BackendPlaybackEvent {
 pub trait AudioBackend: 'static {
     fn playback_start_gate(&self) -> BackendStartGate;
 
+    /// Whether sound can play yet; `Audio::is_unlocked` reports it. Hosts that
+    /// block audio until a user gesture (browsers) return false until then,
+    /// and `Audio` keeps looping voices queued meanwhile. Unlike
+    /// `playback_start_gate`, this is a plain query with no diagnostics.
+    fn is_unlocked(&self) -> bool {
+        true
+    }
+
     fn install_sound(&mut self, sound_id: u64, payload: &SoundPayload) -> Result<BackendInstall>;
 
     fn poll_installs(&mut self) -> Vec<(u64, std::result::Result<BackendSoundId, String>)> {

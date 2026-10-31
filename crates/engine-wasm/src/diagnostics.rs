@@ -108,7 +108,7 @@ impl Diagnostics {
     pub(crate) fn audio_locked_playback_suppressed(&self) {
         self.warn(
             DiagnosticKey::AudioSuppress,
-            "Browser audio is locked. Interact with the canvas/page to unlock audio. Sounds requested before unlock are suppressed and are not queued; trigger the sound again after unlock.",
+            "Browser audio is locked until the first click, tap, or key press on the page. Looping sounds requested before then start on unlock; one-shot sounds are dropped.",
         );
     }
 

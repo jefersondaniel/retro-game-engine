@@ -182,17 +182,9 @@ these come next.
   - completion callbacks (completion state is `Audio::playback_status`);
   - loop tags or cue points embedded in assets;
   - streamed URL sources;
-  - group gain buses or a stop-all;
+  - effects on groups (a mix bus beyond a volume multiplier);
   - game-supplied streamed PCM sources (software synths, tracker playback, custom codecs).
 - Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. An AudioWorklet stream would also make browser streamed loop seams sample-exact; media elements follow a loop region once per frame (ADR 0034).
-
-### Wasm Audio Unlock Contract
-
-- Status: Open
-- Source: [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md), plan [`0026.01`](archive/plans/0026.01-wasm-runtime-diagnostics-lifecycle.md)
-- Deferred because: Playback requested before the browser's audio unlock is dropped with a console diagnostic; games cannot observe unlock state.
-- Revisit when: A game needs queued pre-unlock playback or a game-visible unlock state or callback, for example looping music started on its first screen, before any user gesture.
-- Notes: This is a host contract question, not a game UI mandate. Games decide how to prompt the player.
 
 ### Browser Audio Automation Coverage
 
@@ -452,4 +444,5 @@ these come next.
 - **Pan on wasm:** each Web Audio voice, resident or streamed media, plays through an explicit stereo gain, a splitter, two gains, and a merger that apply the software mixer's balance law (branch `feat/engine-gaps-v1`).
 - **Software mixer resampling and output latency:** voices interpolate linearly between source frames (loop-aware), and the native pump refills the output ring to a target level each frame (PR #7), now reported as `queued_samples_after_push` in diagnostics (branch `feat/engine-gaps-v1`).
 - **Streamed music: OGG and loop regions:** built-in loading streams OGG whose last page reports more than the resident budget, and the software mixer decodes it on the stream worker with lewton. `LoopRegion` takes seconds or sample frames with an open end, on resident and streamed sounds: sample-exact on the software mixer (passes end at the loop end and seek to the loop start), once per frame on browser media (ADR 0034, branch `feat/engine-gaps-v1`).
+- **Wasm audio unlock contract, group volume, and stop-all:** `Audio::is_unlocked`; looping voices requested before a browser unlock stay queued and start on it, one-shots are dropped; `Audio::set_group_volume` and `stop_all` (ADR 0034, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

@@ -73,4 +73,4 @@ that hold the full history.
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Accepted |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
-| [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio with loop regions in frames on every sound | Accepted |
+| [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |

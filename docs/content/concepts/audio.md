@@ -51,9 +51,11 @@ Native streamed playback has a 16-worker active-or-retiring budget. A direct
 full. A stream accepted while loading stays queued if installation reaches the
 same limit and retries automatically after an existing worker finishes shutdown.
 
-Browser autoplay policy is different: before WebAudio is unlocked by a user
-gesture, play requests are suppressed, not queued for a later burst. Click,
-tap, or press a configured key and trigger the sound again.
+Browser autoplay policy is different: sound cannot play until the player's
+first click, tap, or key press. Until then, `ctx.audio.is_unlocked()` is false,
+looping voices such as music stay queued and start on unlock, and one-shot
+sound effects are dropped rather than saved for a late burst. Every other host
+is always unlocked. Prompt the player in your own screen if audio matters.
 
 For casual sound effects, play-on-loading is convenient. For a timing-critical
 music cue, gate the first play on
@@ -72,14 +74,19 @@ let speech = ctx.audio.play(
 ctx.audio.pause(speech)?;
 ctx.audio.resume(speech)?;
 ctx.audio.set_params(speech, PlayParams::default().volume(0.4))?;
+ctx.audio.set_group_volume(voices, 0.5)?;
 ctx.audio.stop(speech);
 ctx.audio.stop_group(voices)?;
 ctx.audio.destroy_group(voices)?;
+ctx.audio.stop_all();
 ```
 
 Pausing a queued sound prevents it from starting until resumed. Operations on a
 stopped, finished, failed, or host-suppressed playback are accepted no-ops.
-Destroying a group stops members and makes later group operations stale.
+A group's volume multiplies each member's own volume, now and for later plays,
+so one group for music and one for sound effects give players two volume
+settings. Destroying a group stops members and makes later group operations
+stale. `stop_all` stops every playback at once.
 
 `play(); pause();` is not a guaranteed initial-paused constructor: an already
 ready sound may start briefly. Initial-paused playback is not implemented.

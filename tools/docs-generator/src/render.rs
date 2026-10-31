@@ -207,7 +207,7 @@ fn render_example_page(root: &Path, example: &Example) -> Result<String, String>
         "- Missing `python3`: use an equivalent static server that serves the workspace root.\n",
     );
     if teaching.uses_audio {
-        out.push_str("- Silent browser audio: interact with the page/canvas and trigger the sound again; pre-unlock sounds are suppressed rather than queued.\n");
+        out.push_str("- Silent browser audio: click, tap, or press a key on the page first. Looping music requested earlier starts then; one-shot sounds requested before the unlock are dropped, so trigger them again.\n");
     }
     out.push_str("## Source Files\n\n");
     out.push_str("Start with the expanded shared `Game` implementation. The page turns each rendered source section into an accessible disclosure when JavaScript is available; without JavaScript, all syntax-highlighted source remains visible.\n\n");

@@ -4,7 +4,7 @@ title = "Audio"
 
 Play sound effects and music through the audio service in `FrameContext`. `Audio` owns installed sounds, playback instances, and groups; your game decides when a sound should start or stop. One loaded sound can be played several times at once, with a separate `PlaybackHandle` for each voice.
 
-Request content through `Assets::load_audio`, then pass the returned `Sound` to `Audio::play`. A loading sound can queue until ready. On the browser, play requests before a user gesture unlocks audio are suppressed rather than saved for a later burst: trigger the sound again after interaction. Keep the playback handle if you need transport control.
+Request content through `Assets::load_audio`, then pass the returned `Sound` to `Audio::play`. A loading sound can queue until ready. On the browser, sound waits for the player's first click, tap, or key press: `is_unlocked` reports it, looping voices requested earlier start on unlock, and earlier one-shots are dropped rather than saved for a late burst. Keep the playback handle if you need transport control.
 
 ## Example
 

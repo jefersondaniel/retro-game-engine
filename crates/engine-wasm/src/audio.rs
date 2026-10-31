@@ -307,6 +307,10 @@ impl AudioBackend for WebAudioBackend {
         self.unlock.playback_start_gate()
     }
 
+    fn is_unlocked(&self) -> bool {
+        self.unlock.is_unlocked()
+    }
+
     fn install_sound(
         &mut self,
         sound_id: u64,

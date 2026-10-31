@@ -349,7 +349,7 @@ Handles are typed: built-in `Sound`, `Image`, and `Font` are thin newtypes over 
 
 The game typically does not check the state — it just uses the handle:
 
-- `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, playback is suppressed instead of queued; interact with the page/canvas and trigger `play` again after unlock. On a `Failed` sound it is a silent no-op.
+- `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, a looping voice stays queued and starts on unlock, while a one-shot is dropped; `ctx.audio.is_unlocked()` reports the state. On a `Failed` sound it is a silent no-op.
 - `ctx.renderer.create_sprite(SpriteSource::Image(bg), …)` on a pending image creates the sprite immediately; the renderer skips drawing it until the image is ready, then draws normally.
 
 For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, one-shot `ctx.assets.take_binary(binary)?`, and idempotent `ctx.assets.unload_binary(binary)?`. Unload also releases pending, failed, or taken binary entries and lets a later load request the same path again. Missing custom-loader failures remain deduplicated until explicit unload, even if a matching loader is registered later.
@@ -830,7 +830,7 @@ Use `Audio::unload_sound(sound)` to explicitly remove a built-in sound resource.
 | `Loading` / `Installing` | Voice is queued. The voice starts once `is_ready()` flips. For sounds loaded through `Assets`, that means fetch + parse/decode + backend install have all finished. For direct `create_sound` async payloads, that means the backend install has completed. The handle is valid throughout. |
 | `Failed(err)`            | Voice is a no-op (silent, finishes immediately). Diagnostic available via `Audio::sound_error(sound)`. |
 
-The table above assumes the backend start gate is open. On wasm before WebAudio unlock, the backend suppresses `play()` before retaining a voice: the returned `PlaybackHandle` is accepted for API consistency, but it is effectively finished/no-op and will not start later. The console reports that pre-unlock sounds are suppressed and not queued. Trigger `play()` again after a user gesture unlocks WebAudio.
+The table above assumes the backend start gate is open. On wasm before WebAudio unlock ([ADR 0034](../adr/0034-loop-regions-in-frames-on-every-sound.md)), `play()` keeps a looping voice (`looping` or a loop region) `Queued` and starts it in the first `prepare` after the unlock, so title music needs no game code. A one-shot is suppressed: its handle reports `Stopped` and never starts, because a sound effect that plays late would be wrong. The console reports suppressed one-shots. `Audio::is_unlocked()` is false until the unlock, and always true on other hosts.
 
 `pause`, `resume`, `stop`, and `set_params` are accepted at any state. A `pause()` on a queued voice gates backend start until `resume(handle)?` clears the pause; if the sound is already ready, resume starts the queued voice through the normal backend path. A `stop()` on a queued voice cancels it before it ever produces audio.
 
@@ -2604,6 +2604,12 @@ impl Audio {
 
     pub fn create_group(&mut self) -> anyhow::Result<AudioGroupId>;
     pub fn destroy_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>; // idempotent; stops members
+    /// Multiplies every member's volume, now and for later plays (default 1).
+    pub fn set_group_volume(&mut self, group: AudioGroupId, volume: f32) -> anyhow::Result<()>;
+    pub fn group_volume(&self, group: AudioGroupId) -> anyhow::Result<f32>;
+
+    /// False until a browser's first user gesture; true on every other host.
+    pub fn is_unlocked(&self) -> bool;
 
     /// Start playback. Does not fail solely because of the sound's load state —
     /// see "Play-on-loading semantics" in §1. A ready sound can return an
@@ -2627,6 +2633,9 @@ impl Audio {
 
     /// Stop every active voice in the group.
     pub fn stop_group(&mut self, group: AudioGroupId) -> anyhow::Result<()>;
+
+    /// Stop every playback: queued, playing, or paused.
+    pub fn stop_all(&mut self);
 
     /// Update playback parameters mid-flight. No-op for a finished or unknown voice.
     pub fn set_params(&mut self, handle: PlaybackHandle, params: PlayParams) -> anyhow::Result<()>;
@@ -2727,6 +2736,10 @@ pub trait AudioBackend: 'static {
     /// Check whether the host currently permits a submitted playback to be retained.
     /// Browser audio unlock can return `Suppress` before a user gesture.
     fn playback_start_gate(&self) -> BackendStartGate;
+
+    /// Plain unlock query behind `Audio::is_unlocked` (default true). `Audio`
+    /// retries queued looping voices once it turns true.
+    fn is_unlocked(&self) -> bool { true }
 
     /// Begin installing a sound payload into the backend. Returns whether
     /// the provided framework id is immediately usable (`Ready`) or reserved
