@@ -344,6 +344,7 @@ impl<G: Game> NativeRuntime<G> {
             })
             .context("native renderer construction failed")?;
         renderer.set_render_resolution(config.render_resolution);
+        renderer.set_texture_budget(config.texture_budget);
         let audio_config = config.audio;
         let mut runtime_audio =
             create_audio(&mut runtime_builder, audio_config, options.audio_mode)

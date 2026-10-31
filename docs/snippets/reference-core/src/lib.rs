@@ -111,6 +111,47 @@ pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
 }
 // ANCHOR_END: reference-image-data
 
+// ANCHOR: reference-texture-budget-config
+/// A desktop game with large backgrounds: upload more per frame and keep
+/// more on the GPU than the defaults.
+pub fn large_content_config() -> GameConfig {
+    GameConfig {
+        texture_budget: TextureBudget {
+            upload_bytes_per_frame: 16 * 1024 * 1024,
+            resident_bytes: 256 * 1024 * 1024,
+        },
+        ..GameConfig::default()
+    }
+}
+// ANCHOR_END: reference-texture-budget-config
+
+// ANCHOR: reference-texture-budget-loading
+/// One frame of a loading screen. Nothing moves behind it, so slow frames
+/// go unnoticed: upload up to 64 MiB per frame until the next scene's
+/// pictures are on the GPU, then go back to the game's usual budget.
+/// Returns true when the scene can start.
+pub fn loading_screen_frame(
+    ctx: &mut FrameContext<'_>,
+    next_scene: &[SpriteSource],
+    usual: TextureBudget,
+) -> bool {
+    for source in next_scene {
+        ctx.renderer.prewarm(source);
+    }
+    let ready = !ctx.renderer.has_pending_work();
+    let budget = if ready {
+        usual
+    } else {
+        TextureBudget {
+            upload_bytes_per_frame: 64 * 1024 * 1024,
+            ..usual
+        }
+    };
+    ctx.renderer.set_texture_budget(budget);
+    ready
+}
+// ANCHOR_END: reference-texture-budget-loading
+
 // ANCHOR: reference-shrink-filter
 /// Turn loaded pixels into an image a mesh can draw on this device.
 /// Returns `None` while the file is still loading.

@@ -21,7 +21,6 @@ pub struct SampledInputs {
     pub(crate) system: SystemInputSnapshot,
     pub(crate) players: PlayerInputSet,
     pub(crate) pointer: PointerInputSnapshot,
-    pub(crate) text: TextInputSnapshot,
     pub(crate) keyboard: KeyboardSnapshot,
     pub(crate) controllers: ControllerSet,
     pub(crate) control_events: Vec<ControlEvent>,
@@ -39,7 +38,6 @@ impl SampledInputs {
             system: SystemInputSnapshot::default(),
             players: PlayerInputSet::empty_for_host_config(input_config),
             pointer: PointerInputSnapshot::default(),
-            text: TextInputSnapshot::default(),
             keyboard: KeyboardSnapshot::default(),
             controllers: ControllerSet::default(),
             control_events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
@@ -62,10 +60,6 @@ impl SampledInputs {
 
     pub fn pointer(&self) -> &PointerInputSnapshot {
         &self.pointer
-    }
-
-    pub fn text(&self) -> &TextInputSnapshot {
-        &self.text
     }
 
     pub fn action(&self, name: &str) -> ButtonState {
@@ -403,19 +397,6 @@ impl PointerInputSnapshot {
         match button {
             PointerButton::Primary => self.primary,
         }
-    }
-}
-
-#[derive(Debug, Default, Clone, PartialEq)]
-pub struct TextInputSnapshot;
-
-impl TextInputSnapshot {
-    pub(crate) fn empty_for_host() -> Self {
-        Self
-    }
-
-    pub fn is_empty(&self) -> bool {
-        true
     }
 }
 

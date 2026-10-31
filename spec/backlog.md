@@ -192,7 +192,7 @@ these come next.
 
 - Status: Open
 - Source: plan [`0003`](archive/plans/0003-portable-input-wasm.md)
-- Deferred because: Input models physical controls only; `TextInputSnapshot` stays empty.
+- Deferred because: Input models physical controls only. The always-empty `TextInputSnapshot` placeholder was removed so no API pretends to deliver text; add a real one with this work.
 - Revisit when: Name entry, chat, console input, UI widgets, or editor tooling needs text.
 - Notes: Keep text input separate from keyboard control mappings.
 

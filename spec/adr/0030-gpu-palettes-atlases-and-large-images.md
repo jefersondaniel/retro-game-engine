@@ -1,6 +1,6 @@
 # 0030. Indexed images draw with a GPU palette lookup, from atlases or tiles
 
-- Status: Accepted
+- Status: Superseded by [0042](0042-game-set-texture-budgets.md) (who sets the resident budget only; the rest stands)
 - Date: 2026-10-30
 - Supersedes: [0012](0012-indexed-images-cpu-palettes.md)
 

@@ -172,6 +172,8 @@ impl GlowRenderer {
         if self.driver.is_shared() && self.driver.has_attribute_divisors() {
             self.program.reset_attribute_divisors(&self.gl);
         }
+        // The game may change its texture budget between frames.
+        self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
         // Libretro already renders at the logical size for the frontend to
         // scale, so only exclusive hosts take the offscreen path.
         let result = if renderer.render_resolution() == RenderResolution::Logical

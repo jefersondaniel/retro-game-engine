@@ -30,6 +30,7 @@ mod resources;
 mod sprite;
 mod stats;
 mod text_metrics;
+mod texture_budget;
 pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
@@ -50,6 +51,7 @@ pub use primitives::{
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use stats::{ImageInstallStats, RenderPath, RenderPrimitiveStats, RenderStats};
+pub use texture_budget::TextureBudget;
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
     PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
@@ -172,6 +174,7 @@ pub struct Renderer {
     owner: ResourceOwner,
     viewport: ViewportConfig,
     render_resolution: RenderResolution,
+    texture_budget: TextureBudget,
     backend_caps: RendererBackendCaps,
     clear_color: Color,
     next_layer_id: u64,
@@ -203,6 +206,7 @@ impl Renderer {
             owner,
             viewport: config.viewport,
             render_resolution: RenderResolution::Output,
+            texture_budget: TextureBudget::default(),
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
             next_layer_id: 1,
@@ -269,6 +273,27 @@ impl Renderer {
     /// both as a display option.
     pub fn set_render_resolution(&mut self, resolution: RenderResolution) {
         self.render_resolution = resolution;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text_warned_missing_glyphs(&self, item: ItemId) -> Vec<char> {
+        self.texts.get(&item).map_or_else(Vec::new, |text| {
+            let warned = text.warned_missing_glyphs.borrow();
+            warned.iter().map(|&(_, ch)| ch).collect()
+        })
+    }
+
+    /// How much texture data the host uploads per frame and keeps on the
+    /// GPU. Starts as `GameConfig::texture_budget`.
+    pub fn texture_budget(&self) -> TextureBudget {
+        self.texture_budget
+    }
+
+    /// Change the texture budget from the next rendered frame, for example
+    /// to upload faster behind a loading screen and return to the usual
+    /// budget for play.
+    pub fn set_texture_budget(&mut self, budget: TextureBudget) {
+        self.texture_budget = budget;
     }
 
     pub fn create_layer(&mut self, config: LayerConfig) -> Result<LayerId> {

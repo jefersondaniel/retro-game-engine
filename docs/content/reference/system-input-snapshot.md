@@ -31,7 +31,7 @@ A game can toggle its own pause-menu state when this returns true. Use a held-st
 struct SystemInputSnapshot
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L181)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L175)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -59,7 +59,7 @@ impl engine::SystemInputSnapshot
 
 Read the portable Back button state. A pressed edge can navigate to a previous game screen without automatically quitting the host.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L198)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L192)
 
 <a id="api-engine-3a-3aSystemInputSnapshot-3a-3abutton"></a>
 
@@ -77,7 +77,7 @@ impl engine::SystemInputSnapshot
 
 Read Back or Menu by enum. The state does not perform the action; game code chooses the response.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L191)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L185)
 
 <a id="api-engine-3a-3aSystemInputSnapshot-3a-3amenu"></a>
 
@@ -95,7 +95,7 @@ impl engine::SystemInputSnapshot
 
 Read the portable Menu button state. A pressed edge can toggle a game-owned pause menu.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L202)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L196)
 
 ### Trait implementation inventory
 

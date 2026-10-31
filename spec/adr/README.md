@@ -59,7 +59,7 @@ that hold the full history.
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
 | [0018](0018-external-dependencies.md) | External dependency set and policy | Superseded by 0023 |
 | [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Superseded by 0029 |
-| [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Accepted |
+| [0020](0020-per-frame-texture-upload-budget.md) | Per-frame texture upload budget with deferred draws | Superseded by 0042 (who sets the budget only) |
 | [0021](0021-persistent-game-storage.md) | Persistent game storage with pluggable backends | Accepted |
 | [0022](0022-threading-and-workers.md) | Single-threaded game thread with message-passing workers | Accepted |
 | [0023](0023-external-dependencies.md) | External dependency set and policy (serde and postcard) | Superseded by 0025 |
@@ -69,7 +69,7 @@ that hold the full history.
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
-| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Accepted |
+| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
@@ -81,3 +81,4 @@ that hold the full history.
 | [0039](0039-asset-sources-and-queries.md) | Asset sources, path policy, metadata queries, and ranged reads | Accepted |
 | [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted |
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
+| [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |

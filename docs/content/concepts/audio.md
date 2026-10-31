@@ -140,8 +140,8 @@ show `ctx.audio.sound_error(sound)?` if it failed.
 **In a browser**, sound cannot play until the player's first click, tap, or
 key press: browsers block it. Until then `ctx.audio.is_unlocked()` is false.
 Looping sounds such as music wait and start on the unlock; one-shot effects
-requested before it are dropped, so they do not all play at once late. Every
-other platform is always unlocked. Ask for the click on your own screen if
+requested before it are dropped, so they do not all play at once late, and
+the browser console says so once. Every other platform is always unlocked. Ask for the click on your own screen if
 sound matters:
 
 ```rust

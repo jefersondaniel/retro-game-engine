@@ -81,4 +81,5 @@ build step by step.
 - **Quitting** ends the app process, and the next launch starts fresh.
 
 Not covered yet: several controllers at once, analog sticks, multi-touch,
-store-ready release signing, and devices that lose the GL context on resume.
+store-ready release signing, and devices that lose the GL context on resume
+(the game then stops with an error instead of rebuilding its textures).

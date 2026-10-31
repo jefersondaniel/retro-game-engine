@@ -53,7 +53,6 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SampledInputs::pointer](#api-engine-3a-3aSampledInputs-3a-3apointer) | <code>fn pointer(&amp;self) -&gt; &amp;engine::PointerInputSnapshot</code> | Borrow the current primary pointer snapshot in logical game coordinates. Check its optional position before hit testing. |
 | [engine::SampledInputs::sample_time](#api-engine-3a-3aSampledInputs-3a-3asample-5ftime) | <code>fn sample_time(&amp;self) -&gt; core::time::Duration</code> | When the host took this sample, on the clock event times use. Only differences between times are meaningful. |
 | [engine::SampledInputs::system](#api-engine-3a-3aSampledInputs-3a-3asystem) | <code>fn system(&amp;self) -&gt; &amp;engine::SystemInputSnapshot</code> | Borrow the system Back/Menu snapshot for this frame. Handling those requests remains game policy. |
-| [engine::SampledInputs::text](#api-engine-3a-3aSampledInputs-3a-3atext) | <code>fn text(&amp;self) -&gt; &amp;engine::TextInputSnapshot</code> | Borrow the text-entry snapshot. It is currently always empty; text input and IME are deferred. |
 
 <a id="api-engine-3a-3aSampledInputs-3a-3aaction"></a>
 
@@ -71,7 +70,7 @@ impl engine::SampledInputs
 
 Read the resolved state of a configured action name. Unknown names return an empty ButtonState; several bindings can contribute to one action.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L71)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L65)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3acapabilities"></a>
 
@@ -89,7 +88,7 @@ impl engine::SampledInputs
 
 What this host's input offers, such as whether it has a keyboard.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L118)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents"></a>
 
@@ -111,7 +110,7 @@ menus when order or timing within a frame matters (button
 sequences, a fixed tick). A tap shorter than a frame appears as a
 press and a release.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L84)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3acontrol-5fevents-5foverflowed"></a>
 
@@ -131,7 +130,7 @@ True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
 player and system events happened since the previous frame and
 [`control_events`](Self::control_events) was cut short.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L91)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3acontrollers"></a>
 
@@ -149,7 +148,7 @@ impl engine::SampledInputs
 
 Every controller slot, with raw buttons and sticks.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L75)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3adevice-5fevents"></a>
 
@@ -171,7 +170,7 @@ connecting or leaving. Read these for controls screens and
 developer shortcuts, where the device matters rather than the
 player.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L100)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3adevice-5fevents-5foverflowed"></a>
 
@@ -191,7 +190,7 @@ True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
 device events happened since the previous frame and
 [`device_events`](Self::device_events) was cut short.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L107)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3akeyboard"></a>
 
@@ -209,7 +208,7 @@ impl engine::SampledInputs
 
 Every keyboard key, bound or not.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L76)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L70)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3aplayers"></a>
 
@@ -227,7 +226,7 @@ impl engine::SampledInputs
 
 Borrow all configured logical player slots. Slot presence does not prove a controller is connected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L57)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3apointer"></a>
 
@@ -245,7 +244,7 @@ impl engine::SampledInputs
 
 Borrow the current primary pointer snapshot in logical game coordinates. Check its optional position before hit testing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L61)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3asample-5ftime"></a>
 
@@ -264,7 +263,7 @@ impl engine::SampledInputs
 When the host took this sample, on the clock event times use. Only
 differences between times are meaningful.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L119)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L113)
 
 <a id="api-engine-3a-3aSampledInputs-3a-3asystem"></a>
 
@@ -282,25 +281,7 @@ impl engine::SampledInputs
 
 Borrow the system Back/Menu snapshot for this frame. Handling those requests remains game policy.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L55)
-
-<a id="api-engine-3a-3aSampledInputs-3a-3atext"></a>
-
-#### `engine::SampledInputs::text`
-
-```rust
-fn text(&self) -> &engine::TextInputSnapshot
-```
-
-Implementation bounds:
-
-```rust
-impl engine::SampledInputs
-```
-
-Borrow the text-entry snapshot. It is currently always empty; text input and IME are deferred.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L67)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L53)
 
 ### Engine trait implementations
 
@@ -326,7 +307,7 @@ impl core::default::Default for engine::SampledInputs
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L130)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L124)
 
 ### Trait implementation inventory
 

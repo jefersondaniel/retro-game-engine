@@ -171,3 +171,20 @@ fn bitmap_font_texture_ids_do_not_alias_across_renderers() -> Result<()> {
     assert_ne!(page_id(&mut first)?, page_id(&mut second)?);
     Ok(())
 }
+
+#[test]
+fn missing_glyphs_are_reported_once_per_font_and_character() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let text = renderer.create_text(TextInit::new(font, layer).text("A B?"))?;
+
+    renderer.render_quads();
+    assert_eq!(renderer.text_warned_missing_glyphs(text), vec!['?']);
+
+    // A changed text lays out again but repeats no warning for `?`.
+    renderer.update_text(text, TextMutation::new().text("?? A Z"))?;
+    renderer.render_quads();
+    assert_eq!(renderer.text_warned_missing_glyphs(text), vec!['?', 'Z']);
+    Ok(())
+}

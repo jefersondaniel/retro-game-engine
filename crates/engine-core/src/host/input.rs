@@ -32,7 +32,7 @@ use crate::{
     ButtonState, ControlEvent, ControlEventKind, ControllerButton, ControllerSlot, DeviceEvent,
     DeviceEventKind, InputBindings, InputCapabilities, KeyboardKey, PlayerButton, PlayerId,
     PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
-    TextInputSnapshot, ValidatedInputConfig, MAX_CONTROLLERS, MAX_INPUT_EVENTS,
+    ValidatedInputConfig, MAX_CONTROLLERS, MAX_INPUT_EVENTS,
 };
 
 /// Raw transitions kept between two samples. Past this the oldest stay, the
@@ -696,7 +696,6 @@ impl HostInput {
             system(SystemButton::Menu),
         );
         out.pointer = pointer;
-        out.text = TextInputSnapshot::empty_for_host();
         out.sample_time = time;
         out.capabilities = self.capabilities;
     }

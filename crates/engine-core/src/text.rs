@@ -313,6 +313,10 @@ pub(crate) struct TextItem {
     pub(crate) insertion_order: u64,
     pub(crate) layout_revision: u64,
     pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
+    /// `(font debug id, character)` pairs already reported as missing from
+    /// the font, so a changing text (a score, a timer) warns about each
+    /// missing character once.
+    pub(crate) warned_missing_glyphs: RefCell<Vec<(u64, char)>>,
 }
 
 impl TextItem {
@@ -333,6 +337,7 @@ impl TextItem {
             insertion_order,
             layout_revision: 0,
             layout_cache: RefCell::new(None),
+            warned_missing_glyphs: RefCell::new(Vec::new()),
         }
     }
 
@@ -383,6 +388,7 @@ impl TextItem {
         let mut cache = self.layout_cache.borrow_mut();
         let cache_hit = cache.as_ref().is_some_and(|cache| cache.key == key);
         if !cache_hit {
+            self.warn_missing_glyphs(payload);
             *cache = Some(TextLayoutCache {
                 key,
                 lines: layout_text(payload, &self.text, self.font_size, self.options),
@@ -393,6 +399,42 @@ impl TextItem {
             .expect("text layout cache should be populated")
             .lines;
         f(lines)
+    }
+
+    /// Log characters the font cannot draw, once per font and character.
+    /// Runs only when the layout is rebuilt, never on unchanged frames.
+    fn warn_missing_glyphs(&self, payload: &FontPayload) {
+        if !self.text.chars().any(|ch| font_lacks_glyph(payload, ch)) {
+            return;
+        }
+        let font_id = self.font.debug_id();
+        let mut warned = self.warned_missing_glyphs.borrow_mut();
+        let mut missing = String::new();
+        for ch in self.text.chars() {
+            if font_lacks_glyph(payload, ch) && !warned.contains(&(font_id, ch)) {
+                warned.push((font_id, ch));
+                missing.push(ch);
+            }
+        }
+        if missing.is_empty() {
+            return;
+        }
+        let preview: String = self.text.chars().take(40).collect();
+        log::warn!(
+            "font {font_id} has no glyph for {missing:?} in text {preview:?}; those characters \
+             draw as the font's placeholder glyph or as blank space"
+        );
+    }
+}
+
+/// Whether `ch` is a visible character the font has no glyph for.
+fn font_lacks_glyph(payload: &FontPayload, ch: char) -> bool {
+    if ch.is_whitespace() || ch.is_control() {
+        return false;
+    }
+    match payload {
+        FontPayload::Ttf(font_data) => font_data.font().lookup_glyph_index(ch) == 0,
+        FontPayload::Bitmap(font_data) => font_data.glyph(ch).is_none(),
     }
 }
 

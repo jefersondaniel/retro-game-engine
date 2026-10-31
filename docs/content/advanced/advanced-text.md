@@ -68,6 +68,13 @@ let font = ctx.renderer.create_bitmap_font(data)?;
 duplicate characters. The resulting `Font` works exactly like a TrueType
 one, and `font_size_px` scales it: at its native height it is pixel-exact.
 
+Each font page must fit the device's maximum texture size
+(`ctx.renderer.max_texture_size()`, often 4096 or 2048 on older phones).
+Unlike ordinary images, font pages are not cut into tiles:
+`create_bitmap_font` returns an error for a page that is too large. Font
+tools can export several smaller pages instead of one big one; pages of
+1024 x 1024 or less work everywhere.
+
 Indexed (palette) font pictures are supported too:
 `BitmapFontColorMode::preserve_palette(mask)` keeps the artist's colors, and
 the text color then tints them.
@@ -97,7 +104,8 @@ letters are ready when they matter.
 Each character is drawn as one letter shape, with kerning, from one font.
 That means no joined or reordered scripts (Arabic, Hebrew right-to-left,
 Devanagari, Thai), no switching fonts or colors inside one text item, and no
-fallback font for missing characters. For a mixed-style line, use several
+fallback font for missing characters (the engine logs each missing
+character once, so you can see which ones your font needs). For a mixed-style line, use several
 text items side by side, placed with `measure_text`.
 
 The [Text HUD example](/examples/text-hud/) shows the TrueType options.

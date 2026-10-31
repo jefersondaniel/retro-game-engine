@@ -43,9 +43,13 @@ the engine a question, never by checking which platform it is:
   ([Fixed-step simulation](/advanced/time-and-simulation/#on-retroarch-one-step-per-frame)).
 - **Players switch away.** `ctx.focused` turns false when the window or
   app goes to the background; pause there. Held keys are released for you.
-- **The graphics device can be lost** (a browser reclaiming it, a phone
-  resuming). The game keeps running; pictures reappear on their own after a
-  few frames. Nothing to do unless you drew outside the engine.
+- **The graphics device can be lost.** A browser can reclaim it, and a
+  RetroArch frontend can recreate it when the player changes video settings.
+  The game keeps running and pictures reappear on their own after a few
+  frames; nothing to do unless you drew outside the engine. On Android and
+  iOS the engine keeps the graphics device while the app is in the
+  background. A phone that destroys it anyway is not handled yet: the game
+  stops with an error on resume ([Android](/advanced/android/)).
 - **Requests may be ignored.** Fullscreen on a phone, a cursor on a
   touchscreen: each platform does what it can.
 

@@ -90,6 +90,10 @@ See [Meshes](/concepts/meshes/).
 its own memory, called textures. The engine copies (uploads) an image to the
 GPU the first time it is drawn.
 
+**Texture budget.** How many bytes of pictures the engine uploads to the GPU
+per frame and keeps there; a game setting
+([Performance](/advanced/batching-performance/#texture-budgets)).
+
 **Draw call, batch.** A draw call is one request to the GPU. The engine
 groups neighboring items that use the same texture and settings into one
 batch, drawn with one call. Fewer calls run faster. See

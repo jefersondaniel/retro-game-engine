@@ -143,11 +143,6 @@
       "page": "action-input-snapshot",
       "family": "Input"
     },
-    "engine::TextInputSnapshot": {
-      "audience": "game",
-      "page": "text-input-snapshot",
-      "family": "Input"
-    },
     "engine::KeyboardKey": {
       "audience": "game",
       "page": "keyboard-key",
@@ -781,6 +776,11 @@
     "engine::RenderStats": {
       "audience": "game",
       "page": "render-stats",
+      "family": "Diagnostics"
+    },
+    "engine::TextureBudget": {
+      "audience": "game",
+      "page": "texture-budget",
       "family": "Diagnostics"
     },
     "engine::RenderPrimitiveStats": {
@@ -1543,7 +1543,6 @@
     "engine::SampledInputs::system": "Borrow the system Back/Menu snapshot for this frame. Handling those requests remains game policy.",
     "engine::SampledInputs::players": "Borrow all configured logical player slots. Slot presence does not prove a controller is connected.",
     "engine::SampledInputs::pointer": "Borrow the current primary pointer snapshot in logical game coordinates. Check its optional position before hit testing.",
-    "engine::SampledInputs::text": "Borrow the text-entry snapshot. It is currently always empty; text input and IME are deferred.",
     "engine::SampledInputs::action": "Read the resolved state of a configured action name. Unknown names return an empty ButtonState; several bindings can contribute to one action.",
     "engine::PlayerId::P1": "The first logical player slot, zero-based index 0. Every valid InputConfig includes this slot.",
     "engine::PlayerId::P2": "The second logical player slot, zero-based index 1. Configure at least two players before binding to it.",
@@ -1578,7 +1577,6 @@
     "engine::SystemInputSnapshot::back": "Read the portable Back button state. A pressed edge can navigate to a previous game screen without automatically quitting the host.",
     "engine::SystemInputSnapshot::menu": "Read the portable Menu button state. A pressed edge can toggle a game-owned pause menu.",
     "engine::ActionInputSnapshot::action": "Return the resolved state for the named action, or an empty ButtonState for an unknown name. Ordinary game code accesses the current host-resolved value through FrameContext.input.action.",
-    "engine::TextInputSnapshot::is_empty": "Return true. The current text-input seam has no delivered characters or composition events; this method is not evidence of implemented text entry.",
     "engine::KeyboardKey::COUNT": "Number of physical key positions supported by this vocabulary. It is not a platform scan-code range.",
     "engine::KeyboardKey::ALL": "Every supported physical key position in dense index order, useful for inspecting declarations or building control help.",
     "engine::KeyboardKey::index": "Return the dense zero-based position in ALL, useful for per-key tables. It is not a native scan code; save bindings with code() instead.",

@@ -63,7 +63,8 @@ the bytes with `load_binary` and work on them in a
 
 Submit and forget has one visible cost: a sprite shows up a few frames late
 when its image is still loading, or when its texture is still waiting to be
-uploaded to the GPU (hosts upload a limited amount per frame). Most scenery
+uploaded to the GPU (hosts upload a limited amount per frame, set by the
+[texture budget](/advanced/batching-performance/#texture-budgets)). Most scenery
 can fade in like that. Content that must be on screen the very frame it is
 first used, like a character's attack frames at the start of a round, goes
 behind a loading screen:

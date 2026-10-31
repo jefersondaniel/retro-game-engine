@@ -209,12 +209,6 @@ pub fn action_input_snapshot(actions: &engine::ActionInputSnapshot) -> bool {
 }
 // ANCHOR_END: action_input_snapshot
 
-// ANCHOR: text_input_snapshot
-pub fn text_input_snapshot(ctx: &FrameContext<'_>) -> bool {
-    ctx.input.text().is_empty()
-}
-// ANCHOR_END: text_input_snapshot
-
 // ANCHOR: keyboard_key
 pub fn keyboard_key() -> KeyboardBinding {
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right)

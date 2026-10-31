@@ -294,3 +294,26 @@ fn draw_ordinal_lookup_matches_use_ordinal() {
     assert!(!plan.is_draw_deferred(DrawOrdinal::new(0)));
     assert!(plan.is_draw_deferred(DrawOrdinal::new(1)));
 }
+
+#[test]
+fn game_texture_budget_sets_both_budgets() {
+    let default_policy = TextureResidencyPolicy::from(engine_core::TextureBudget::default());
+    assert_eq!(default_policy, TextureResidencyPolicy::default());
+
+    let policy = TextureResidencyPolicy::from(engine_core::TextureBudget {
+        upload_bytes_per_frame: 2 * SMALL,
+        resident_bytes: 3 * SMALL,
+    });
+    assert_eq!(
+        policy.upload_budget().max_bytes_per_frame(),
+        Some(2 * SMALL)
+    );
+    assert_eq!(policy.resident_budget().max_bytes(), Some(3 * SMALL));
+
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let batches = [image(1, 16), image(2, 16), image(3, 16)];
+    let (uploaded, deferred, _) = run_frame(&mut residency, &mut scratch, 1, &batches, &policy);
+    assert_eq!(uploaded, vec![0, 1]);
+    assert_eq!(deferred, vec![2]);
+}

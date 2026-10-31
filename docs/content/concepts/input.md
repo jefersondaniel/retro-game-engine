@@ -291,8 +291,9 @@ Letterbox bars and positions outside the canvas have no logical position,
 release held state so a key cannot remain stuck after focus returns.
 
 Typing text (for a player name, for example), several fingers at once, and
-gamepad rumble are not supported yet. `ctx.input.text()` exists for typing
-but is always empty for now.
+gamepad rumble are not supported yet. For a name entry today, let the player
+pick letters with buttons from an on-screen grid, which also works on
+controllers and in RetroArch.
 
 ## Input With A Fixed Simulation Step
 
