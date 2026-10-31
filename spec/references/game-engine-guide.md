@@ -190,8 +190,10 @@ impl SampledInputs {
     pub fn action(&self, name: &str) -> ButtonState;
     pub fn keyboard(&self) -> &KeyboardSnapshot;       // every key, bound or not
     pub fn controllers(&self) -> &ControllerSet;       // every pad slot, raw
-    pub fn events(&self) -> &[InputEvent];             // ordered, since last frame
-    pub fn events_overflowed(&self) -> bool;
+    pub fn control_events(&self) -> &[ControlEvent];   // player/system buttons, ordered
+    pub fn control_events_overflowed(&self) -> bool;
+    pub fn device_events(&self) -> &[DeviceEvent];     // keys and pads, ordered
+    pub fn device_events_overflowed(&self) -> bool;
     pub fn sample_time(&self) -> std::time::Duration; // clock of event times
     pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
@@ -2071,8 +2073,10 @@ impl SampledInputs {
     pub fn action(&self, name: &str) -> ButtonState;
     pub fn keyboard(&self) -> &KeyboardSnapshot;       // every key, bound or not
     pub fn controllers(&self) -> &ControllerSet;       // every pad slot, raw
-    pub fn events(&self) -> &[InputEvent];             // ordered, since last frame
-    pub fn events_overflowed(&self) -> bool;
+    pub fn control_events(&self) -> &[ControlEvent];   // player/system buttons, ordered
+    pub fn control_events_overflowed(&self) -> bool;
+    pub fn device_events(&self) -> &[DeviceEvent];     // keys and pads, ordered
+    pub fn device_events_overflowed(&self) -> bool;
     pub fn sample_time(&self) -> std::time::Duration; // clock of event times
     pub fn capabilities(&self) -> InputCapabilities;   // keyboard? host remaps?
 }
@@ -2976,12 +2980,15 @@ Games read three layers:
   or not; `ctx.input.controllers()` reports every `ControllerSlot` (up to
   `MAX_CONTROLLERS`) with connection, name, buttons, and stick axes. Use them
   for "press a key or button" capture, debug keys, or game-owned mappings.
-- **Ordered events.** `ctx.input.events()` lists raw transitions in the order
-  the host saw them, each followed by the `Player`/`System` transitions it
-  caused, with a run-wide `sequence` and a host `time` on the clock of
-  `ctx.input.sample_time()`. Taps shorter than a frame appear as press and
-  release. At most `MAX_INPUT_EVENTS` per frame; past it the list is cut and
-  `events_overflowed()` is true while snapshots stay right.
+- **Ordered events, one list per level.** `ctx.input.control_events()` lists
+  `Player`/`System` transitions (after bindings) for gameplay;
+  `ctx.input.device_events()` lists key, pad button, and connection
+  transitions (before bindings) for controls screens. Both share a run-wide
+  `sequence` (a device event is numbered just before the control events it
+  caused) and a host `time` on the clock of `ctx.input.sample_time()`. Taps
+  shorter than a frame appear as press and release. At most
+  `MAX_INPUT_EVENTS` per list per frame; past it that list is cut and its
+  `*_overflowed()` flag is true while snapshots stay right.
 
 `ButtonState::pressed`/`released` report any press or release since the
 previous frame, so a sub-frame tap reads as pressed and released while not

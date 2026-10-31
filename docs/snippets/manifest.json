@@ -768,6 +768,12 @@
     "block": "input_event"
   },
   {
+    "page": "docs/reference/input-event.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "device_event",
+    "block": "device_event"
+  },
+  {
     "page": "docs/reference/input-bindings.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "input_bindings",

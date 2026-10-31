@@ -12,8 +12,8 @@ use std::time::Duration;
 use glam::Vec2;
 
 use super::{
-    ControllerSet, InputCapabilities, InputEvent, KeyboardSnapshot, PlayerButton, PlayerId,
-    PointerButton, SystemButton, ValidatedInputConfig,
+    ControlEvent, ControllerSet, DeviceEvent, InputCapabilities, KeyboardSnapshot, PlayerButton,
+    PlayerId, PointerButton, SystemButton, ValidatedInputConfig,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,8 +24,10 @@ pub struct SampledInputs {
     pub(crate) text: TextInputSnapshot,
     pub(crate) keyboard: KeyboardSnapshot,
     pub(crate) controllers: ControllerSet,
-    pub(crate) events: Vec<InputEvent>,
-    pub(crate) events_overflowed: bool,
+    pub(crate) control_events: Vec<ControlEvent>,
+    pub(crate) control_events_overflowed: bool,
+    pub(crate) device_events: Vec<DeviceEvent>,
+    pub(crate) device_events_overflowed: bool,
     pub(crate) sample_time: Duration,
     pub(crate) capabilities: InputCapabilities,
     pub(crate) actions: ActionInputSnapshot,
@@ -40,8 +42,10 @@ impl SampledInputs {
             text: TextInputSnapshot::default(),
             keyboard: KeyboardSnapshot::default(),
             controllers: ControllerSet::default(),
-            events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
-            events_overflowed: false,
+            control_events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
+            control_events_overflowed: false,
+            device_events: Vec::with_capacity(super::MAX_INPUT_EVENTS),
+            device_events_overflowed: false,
             sample_time: Duration::ZERO,
             capabilities: InputCapabilities::new_for_host(),
             actions: ActionInputSnapshot::with_capacity(input_config.action_count()),
@@ -78,18 +82,36 @@ impl SampledInputs {
         &self.controllers
     }
 
-    /// Transitions since the previous frame, oldest first: raw keys and
-    /// controller buttons, connections, and the player and system buttons
-    /// they moved. A tap shorter than a frame appears as a press and a
-    /// release.
-    pub fn events(&self) -> &[InputEvent] {
-        &self.events
+    /// Player and system button changes since the previous frame, oldest
+    /// first, whatever key or pad moved them. Read these for gameplay and
+    /// menus when order or timing within a frame matters (button
+    /// sequences, a fixed tick). A tap shorter than a frame appears as a
+    /// press and a release.
+    pub fn control_events(&self) -> &[ControlEvent] {
+        &self.control_events
     }
 
     /// True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
-    /// events happened since the previous frame and the list was cut short.
-    pub fn events_overflowed(&self) -> bool {
-        self.events_overflowed
+    /// player and system events happened since the previous frame and
+    /// [`control_events`](Self::control_events) was cut short.
+    pub fn control_events_overflowed(&self) -> bool {
+        self.control_events_overflowed
+    }
+
+    /// Physical key and controller changes since the previous frame,
+    /// oldest first, before any binding: keys, pad buttons, and pads
+    /// connecting or leaving. Read these for controls screens and
+    /// developer shortcuts, where the device matters rather than the
+    /// player.
+    pub fn device_events(&self) -> &[DeviceEvent] {
+        &self.device_events
+    }
+
+    /// True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)
+    /// device events happened since the previous frame and
+    /// [`device_events`](Self::device_events) was cut short.
+    pub fn device_events_overflowed(&self) -> bool {
+        self.device_events_overflowed
     }
 
     /// When the host took this sample, on the clock event times use. Only

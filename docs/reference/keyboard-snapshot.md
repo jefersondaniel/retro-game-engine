@@ -4,7 +4,7 @@ title = "KeyboardSnapshot"
 
 `ctx.input.keyboard()` reports every `KeyboardKey` for the current frame, whether or not a binding uses it. Use it for screens that read keys directly, such as a "press a key" prompt on a controls screen, debug keys, or a game that maps keys to its own controls instead of `PlayerButton`s.
 
-Each key is a `ButtonState`. `pressed` and `released` report any press or release since the previous frame, so a tap shorter than a frame still shows as pressed (and released) even though the key is no longer down. `pressed_keys` lists this frame's presses in `KeyboardKey::ALL` order; when the order between keys matters, read `ctx.input.events()` instead.
+Each key is a `ButtonState`. `pressed` and `released` report any press or release since the previous frame, so a tap shorter than a frame still shows as pressed (and released) even though the key is no longer down. `pressed_keys` lists this frame's presses in `KeyboardKey::ALL` order; when the order between keys matters, read `ctx.input.device_events()` instead.
 
 Libretro reports no keyboard, so the snapshot is always empty there. In a browser the canvas must have focus, and some shortcuts never reach the page (see [KeyboardKey](/reference/keyboard-key/)).
 

@@ -156,19 +156,32 @@ usually applies an edge only to the first step while held state remains valid
 for every step. This policy belongs beside the game's accumulator and command
 history, not in host-specific input code.
 
-When order and short taps matter, read `ctx.input.events()`: every change since
-the previous frame, oldest first, with a host timestamp on the clock of
-`ctx.input.sample_time()`. Raw key and pad changes come with the `Player` or
-`System` changes they caused, so a game can feed per-player button events into
-its own tick:
+When order and short taps matter, read events instead of snapshots: every
+change since the previous frame, oldest first, with a host timestamp on the
+clock of `ctx.input.sample_time()`. Events come in the same two levels as
+snapshots, each in its own list:
+
+- `ctx.input.control_events()` holds player and system button changes, after
+  bindings. Gameplay reads these: they look the same whether a key or any pad
+  caused them, and they follow rebinding.
+- `ctx.input.device_events()` holds physical key and pad changes, before
+  bindings. Controls screens and developer shortcuts read these, because
+  there the device matters, not the player.
+
+A game feeding per-player button events into its own tick reads only the
+first list:
 
 ```rust
-for event in ctx.input.events() {
-    if let InputEventKind::Player { player, button, down } = event.kind {
+for event in ctx.input.control_events() {
+    if let ControlEventKind::Player { player, button, down } = event.kind {
         self.command_buffer(player).push(button, down, event.time);
     }
 }
 ```
+
+Both lists share one `sequence` counter, and a device event is numbered just
+before the control events it caused. Code that needs both, such as a replay
+recorder, merges them by `sequence`.
 
 Keep command sequences, charge timing, replay frames, and rollback buffers as
 game/helper data derived from these events and snapshots. That preserves

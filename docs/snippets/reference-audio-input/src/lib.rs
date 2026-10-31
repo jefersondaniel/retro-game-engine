@@ -255,8 +255,8 @@ pub fn right_stick_aim(ctx: &FrameContext<'_>) -> Vec2 {
 /// Player 1's presses since the previous frame, oldest first, including taps
 /// shorter than a frame.
 pub fn p1_presses(ctx: &FrameContext<'_>, history: &mut Vec<PlayerButton>) {
-    for event in ctx.input.events() {
-        if let InputEventKind::Player {
+    for event in ctx.input.control_events() {
+        if let ControlEventKind::Player {
             player: PlayerId::P1,
             button,
             down: true,
@@ -267,6 +267,20 @@ pub fn p1_presses(ctx: &FrameContext<'_>, history: &mut Vec<PlayerButton>) {
     }
 }
 // ANCHOR_END: input_event
+
+// ANCHOR: device_event
+/// The first key pressed since the previous frame, bound or not, for a
+/// "press a key for Jump" controls screen.
+pub fn first_key_pressed(ctx: &FrameContext<'_>) -> Option<KeyboardKey> {
+    ctx.input
+        .device_events()
+        .iter()
+        .find_map(|event| match event.kind {
+            DeviceEventKind::Key { key, down: true } => Some(key),
+            _ => None,
+        })
+}
+// ANCHOR_END: device_event
 
 // ANCHOR: input_bindings
 /// Bind the key the player just pressed to P1's A button, keeping the rest.

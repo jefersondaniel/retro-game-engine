@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `ctx.input.keyboard()` reports every `KeyboardKey` for the current frame, whether or not a binding uses it. Use it for screens that read keys directly, such as a "press a key" prompt on a controls screen, debug keys, or a game that maps keys to its own controls instead of `PlayerButton`s.
 
-Each key is a `ButtonState`. `pressed` and `released` report any press or release since the previous frame, so a tap shorter than a frame still shows as pressed (and released) even though the key is no longer down. `pressed_keys` lists this frame's presses in `KeyboardKey::ALL` order; when the order between keys matters, read `ctx.input.events()` instead.
+Each key is a `ButtonState`. `pressed` and `released` report any press or release since the previous frame, so a tap shorter than a frame still shows as pressed (and released) even though the key is no longer down. `pressed_keys` lists this frame's presses in `KeyboardKey::ALL` order; when the order between keys matters, read `ctx.input.device_events()` instead.
 
 Libretro reports no keyboard, so the snapshot is always empty there. In a browser the canvas must have focus, and some shortcuts never reach the page (see [KeyboardKey](/reference/keyboard-key/)).
 
@@ -44,7 +44,7 @@ Every keyboard key's state this frame, whether or not a binding uses it.
 | --- | --- | --- |
 | [engine::KeyboardSnapshot::down_keys](#api-engine-3a-3aKeyboardSnapshot-3a-3adown-5fkeys) | <code>fn down_keys(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = engine::KeyboardKey&gt;</code> | Keys held down at this frame's sample, in [`KeyboardKey::ALL`] order. |
 | [engine::KeyboardSnapshot::key](#api-engine-3a-3aKeyboardSnapshot-3a-3akey) | <code>fn key(&amp;self, key: engine::KeyboardKey) -&gt; engine::ButtonState</code> | The key's state this frame. A press and release that both happen between two frames reads as pressed and released but not down. |
-| [engine::KeyboardSnapshot::pressed_keys](#api-engine-3a-3aKeyboardSnapshot-3a-3apressed-5fkeys) | <code>fn pressed_keys(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = engine::KeyboardKey&gt;</code> | Keys pressed this frame, in [`KeyboardKey::ALL`] order. Use `ctx.input.events()` when the order of presses matters. |
+| [engine::KeyboardSnapshot::pressed_keys](#api-engine-3a-3aKeyboardSnapshot-3a-3apressed-5fkeys) | <code>fn pressed_keys(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = engine::KeyboardKey&gt;</code> | Keys pressed this frame, in [`KeyboardKey::ALL`] order. Use `ctx.input.device_events()` when the order of presses matters. |
 
 <a id="api-engine-3a-3aKeyboardSnapshot-3a-3adown-5fkeys"></a>
 
@@ -98,7 +98,7 @@ impl engine::KeyboardSnapshot
 ```
 
 Keys pressed this frame, in [`KeyboardKey::ALL`](/reference/keyboard-key/#api-engine-3a-3aKeyboardKey-3a-3aALL) order. Use
-`ctx.input.events()` when the order of presses matters.
+`ctx.input.device_events()` when the order of presses matters.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/keyboard.rs#L70)
 

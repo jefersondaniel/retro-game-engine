@@ -56,9 +56,35 @@ impl Rig {
         self.out.players().p1()
     }
 
-    fn kinds(&self) -> Vec<InputEventKind> {
-        self.out.events().iter().map(|event| event.kind).collect()
+    /// Both event lists merged by sequence, the order the collector
+    /// emitted them in.
+    fn kinds(&self) -> Vec<Any> {
+        let mut merged = self
+            .out
+            .device_events()
+            .iter()
+            .map(|event| (event.sequence, Any::Device(event.kind)))
+            .chain(
+                self.out
+                    .control_events()
+                    .iter()
+                    .map(|event| (event.sequence, Any::Control(event.kind))),
+            )
+            .collect::<Vec<_>>();
+        merged.sort_by_key(|(sequence, _)| *sequence);
+        merged.into_iter().map(|(_, kind)| kind).collect()
     }
+
+    fn event_count(&self) -> usize {
+        self.out.control_events().len() + self.out.device_events().len()
+    }
+}
+
+/// An event from either list, for tests that check their interleaving.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Any {
+    Device(DeviceEventKind),
+    Control(ControlEventKind),
 }
 
 fn pad(buttons: &[ControllerButton]) -> HostControllerFrame {
@@ -69,16 +95,16 @@ fn pad(buttons: &[ControllerButton]) -> HostControllerFrame {
     frame
 }
 
-fn key(key: KeyboardKey, down: bool) -> InputEventKind {
-    InputEventKind::Key { key, down }
+fn key(key: KeyboardKey, down: bool) -> Any {
+    Any::Device(DeviceEventKind::Key { key, down })
 }
 
-fn player(player: PlayerId, button: PlayerButton, down: bool) -> InputEventKind {
-    InputEventKind::Player {
+fn player(player: PlayerId, button: PlayerButton, down: bool) -> Any {
+    Any::Control(ControlEventKind::Player {
         player,
         button,
         down,
-    }
+    })
 }
 
 #[test]
@@ -101,7 +127,36 @@ fn bound_key_drives_player_button_and_raw_key() {
     rig.sample(ms(32));
     assert!(rig.p1().a().is_down());
     assert!(!rig.p1().a().pressed());
-    assert!(rig.out.events().is_empty());
+    assert_eq!(rig.event_count(), 0);
+}
+
+#[test]
+fn each_list_holds_one_level() {
+    let mut rig = Rig::new(1);
+    rig.host.key(KeyboardKey::KeyZ, true, ms(1));
+    rig.host.key(KeyboardKey::F12, true, ms(2));
+    rig.sample(ms(16));
+    let control = rig.out.control_events().iter().map(|event| event.kind);
+    assert!(control.eq([ControlEventKind::Player {
+        player: PlayerId::P1,
+        button: PlayerButton::A,
+        down: true
+    }]));
+    let device = rig.out.device_events().iter().map(|event| event.kind);
+    assert!(device.eq([
+        DeviceEventKind::Key {
+            key: KeyboardKey::KeyZ,
+            down: true
+        },
+        DeviceEventKind::Key {
+            key: KeyboardKey::F12,
+            down: true
+        },
+    ]));
+    // The player event follows the key that caused it.
+    let player_sequence = rig.out.control_events()[0].sequence;
+    assert_eq!(player_sequence, rig.out.device_events()[0].sequence + 1);
+    assert!(player_sequence < rig.out.device_events()[1].sequence);
 }
 
 #[test]
@@ -129,8 +184,9 @@ fn tap_shorter_than_a_frame_reads_as_pressed_and_released() {
     assert!(a.pressed() && a.released() && !a.is_down());
     let raw = rig.out.keyboard().key(KeyboardKey::KeyZ);
     assert!(raw.pressed() && raw.released() && !raw.is_down());
-    assert_eq!(rig.out.events().len(), 4);
-    assert_eq!(rig.out.events()[3].time, ms(5));
+    assert_eq!(rig.out.control_events().len(), 2);
+    assert_eq!(rig.out.device_events().len(), 2);
+    assert_eq!(rig.out.control_events()[1].time, ms(5));
 }
 
 #[test]
@@ -149,10 +205,10 @@ fn events_keep_order_and_sequence_across_frames() {
             player(PlayerId::P1, PlayerButton::B, true),
         ]
     );
-    let last = rig.out.events().last().unwrap().sequence;
+    let last = rig.out.control_events().last().unwrap().sequence;
     rig.host.key(KeyboardKey::KeyX, false, ms(20));
     rig.sample(ms(32));
-    assert_eq!(rig.out.events()[0].sequence, last + 1);
+    assert_eq!(rig.out.device_events()[0].sequence, last + 1);
 }
 
 #[test]
@@ -164,12 +220,7 @@ fn second_key_on_a_held_control_moves_no_player_button() {
     rig.sample(ms(16));
     assert!(rig.p1().a().is_down());
     assert!(!rig.p1().a().released());
-    let player_events = rig
-        .kinds()
-        .into_iter()
-        .filter(|kind| matches!(kind, InputEventKind::Player { .. }))
-        .count();
-    assert_eq!(player_events, 1);
+    assert_eq!(rig.out.control_events().len(), 1);
 }
 
 #[test]
@@ -193,10 +244,10 @@ fn controller_buttons_map_to_assigned_player_and_report_raw_state() {
     assert_eq!(raw.first_pressed(), Some(ControllerButton::South));
     assert_eq!(
         rig.kinds()[0],
-        InputEventKind::ControllerConnected {
+        Any::Device(DeviceEventKind::ControllerConnected {
             slot,
             connected: true
-        }
+        })
     );
     assert_eq!(rig.out.controllers().connected().count(), 1);
 }
@@ -348,10 +399,12 @@ fn system_buttons_merge_keyboard_and_host_keys() {
     rig.sample(ms(16));
     assert!(rig.out.system().menu().pressed());
     assert!(rig.out.system().back().pressed());
-    assert!(rig.kinds().contains(&InputEventKind::System {
-        button: SystemButton::Menu,
-        down: true
-    }));
+    assert!(rig
+        .kinds()
+        .contains(&Any::Control(ControlEventKind::System {
+            button: SystemButton::Menu,
+            down: true
+        })));
 }
 
 #[test]
@@ -406,15 +459,15 @@ fn disconnect_releases_held_buttons_first() {
     assert_eq!(
         rig.kinds(),
         vec![
-            InputEventKind::ControllerButton {
+            Any::Device(DeviceEventKind::ControllerButton {
                 slot,
                 button: ControllerButton::South,
                 down: false
-            },
-            InputEventKind::ControllerConnected {
+            }),
+            Any::Device(DeviceEventKind::ControllerConnected {
                 slot,
                 connected: false
-            },
+            }),
             player(PlayerId::P1, PlayerButton::A, false),
         ]
     );
@@ -430,12 +483,12 @@ fn dropped_transitions_still_leave_correct_levels() {
     }
     rig.host.key(KeyboardKey::KeyX, true, ms(999));
     rig.sample(ms(1000));
-    assert!(rig.out.events_overflowed());
+    assert!(rig.out.control_events_overflowed() && rig.out.device_events_overflowed());
     assert!(rig.p1().b().is_down(), "folded in at sample time");
     assert!(!rig.p1().a().is_down());
 
     rig.sample(ms(1016));
-    assert!(!rig.out.events_overflowed());
+    assert!(!rig.out.control_events_overflowed() && !rig.out.device_events_overflowed());
 }
 
 #[test]

@@ -29,15 +29,15 @@ use std::time::Duration;
 use super::controller::HostControllerFrame;
 use crate::input::{ControllerSet, KeySet, KeyboardSnapshot};
 use crate::{
-    ButtonState, ControllerButton, ControllerSlot, InputBindings, InputCapabilities, InputEvent,
-    InputEventKind, KeyboardKey, PlayerButton, PlayerId, PointerInputSnapshot, PortableControl,
-    SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig,
-    MAX_CONTROLLERS, MAX_INPUT_EVENTS,
+    ButtonState, ControlEvent, ControlEventKind, ControllerButton, ControllerSlot, DeviceEvent,
+    DeviceEventKind, InputBindings, InputCapabilities, KeyboardKey, PlayerButton, PlayerId,
+    PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
+    TextInputSnapshot, ValidatedInputConfig, MAX_CONTROLLERS, MAX_INPUT_EVENTS,
 };
 
 /// Raw transitions kept between two samples. Past this the oldest stay, the
 /// rest are folded into the sample as if they happened at sample time, and
-/// the frame reports `events_overflowed`.
+/// the frame reports both overflow flags.
 const MAX_PENDING: usize = 256;
 const PLAYER_BUTTON_COUNT: usize = PlayerButton::ALL.len();
 const SYSTEM_BUTTON_COUNT: usize = SystemButton::ALL.len();
@@ -340,8 +340,10 @@ impl HostInput {
 
         self.pending
             .sort_unstable_by_key(|pending| (pending.time, pending.order));
-        out.events.clear();
-        out.events_overflowed = self.pending_dropped;
+        out.control_events.clear();
+        out.device_events.clear();
+        out.control_events_overflowed = self.pending_dropped;
+        out.device_events_overflowed = self.pending_dropped;
         self.begin_replay();
         for index in 0..self.pending.len() {
             let pending = self.pending[index];
@@ -440,7 +442,7 @@ impl HostInput {
                     self.replay.keys_released.set(key, true);
                     self.rebind_held_keys.set(key, false);
                 }
-                self.emit(out, time, InputEventKind::Key { key, down });
+                self.emit_device(out, time, DeviceEventKind::Key { key, down });
             }
             PendingKind::Controller { slot, frame } => self.replay_frame(slot, frame, time, out),
             PendingKind::Connected { slot, connected } => {
@@ -453,10 +455,10 @@ impl HostInput {
                 } else {
                     self.replay.levels.connected |= 1 << slot;
                 }
-                self.emit(
+                self.emit_device(
                     out,
                     time,
-                    InputEventKind::ControllerConnected {
+                    DeviceEventKind::ControllerConnected {
                         slot: ControllerSlot::from_index(slot),
                         connected,
                     },
@@ -490,10 +492,10 @@ impl HostInput {
             } else {
                 self.replay.buttons_released[slot] |= bit;
             }
-            self.emit(
+            self.emit_device(
                 out,
                 time,
-                InputEventKind::ControllerButton {
+                DeviceEventKind::ControllerButton {
                     slot: ControllerSlot::from_index(slot),
                     button,
                     down,
@@ -585,7 +587,7 @@ impl HostInput {
                 self.emit(
                     out,
                     time,
-                    InputEventKind::Player {
+                    ControlEventKind::Player {
                         player: PlayerId::from_index(player),
                         button,
                         down,
@@ -615,16 +617,32 @@ impl HostInput {
             } else {
                 self.replay.system_released |= bit;
             }
-            self.emit(out, time, InputEventKind::System { button, down });
+            self.emit(out, time, ControlEventKind::System { button, down });
         }
     }
 
-    fn emit(&mut self, out: &mut SampledInputs, time: Duration, kind: InputEventKind) {
-        if out.events.len() >= MAX_INPUT_EVENTS {
-            out.events_overflowed = true;
+    /// Append a player or system event. Both lists share `next_sequence`,
+    /// so merged they keep the replay order.
+    fn emit(&mut self, out: &mut SampledInputs, time: Duration, kind: ControlEventKind) {
+        if out.control_events.len() >= MAX_INPUT_EVENTS {
+            out.control_events_overflowed = true;
             return;
         }
-        out.events.push(InputEvent {
+        out.control_events.push(ControlEvent {
+            sequence: self.next_sequence,
+            time,
+            kind,
+        });
+        self.next_sequence += 1;
+    }
+
+    /// Append a keyboard or controller event.
+    fn emit_device(&mut self, out: &mut SampledInputs, time: Duration, kind: DeviceEventKind) {
+        if out.device_events.len() >= MAX_INPUT_EVENTS {
+            out.device_events_overflowed = true;
+            return;
+        }
+        out.device_events.push(DeviceEvent {
             sequence: self.next_sequence,
             time,
             kind,

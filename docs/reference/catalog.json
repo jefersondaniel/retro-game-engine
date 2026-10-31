@@ -188,12 +188,22 @@
       "page": "input-capabilities",
       "family": "Input"
     },
-    "engine::InputEvent": {
+    "engine::ControlEvent": {
       "audience": "game",
       "page": "input-event",
       "family": "Input"
     },
-    "engine::InputEventKind": {
+    "engine::ControlEventKind": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::DeviceEvent": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::DeviceEventKind": {
       "audience": "game",
       "page": "input-event",
       "family": "Input"

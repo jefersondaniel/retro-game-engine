@@ -139,7 +139,7 @@
       "kind": "struct",
       "signature": "struct ActionInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L401",
+      "source": "crates/engine-core/src/input/snapshot.rs#L423",
       "dependency": false,
       "members": [
         {
@@ -149,7 +149,7 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L412",
+          "source": "crates/engine-core/src/input/snapshot.rs#L434",
           "links": {}
         }
       ],
@@ -5125,7 +5125,7 @@
       "kind": "struct",
       "signature": "struct ButtonState",
       "docs": "One control's state this frame. `pressed` and `released` report any\npress or release since the previous frame, so a tap shorter than a frame\nreads as pressed and released while not down, and a quick release and\nre-press reads as both while down.",
-      "source": "crates/engine-core/src/input/snapshot.rs#L122",
+      "source": "crates/engine-core/src/input/snapshot.rs#L144",
       "dependency": false,
       "members": [
         {
@@ -5135,7 +5135,7 @@
           "kind": "function",
           "signature": "const fn from_down_transition(previous_down: bool, current_down: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L129",
+          "source": "crates/engine-core/src/input/snapshot.rs#L151",
           "links": {}
         },
         {
@@ -5145,7 +5145,7 @@
           "kind": "function",
           "signature": "fn is_down(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L137",
+          "source": "crates/engine-core/src/input/snapshot.rs#L159",
           "links": {}
         },
         {
@@ -5155,7 +5155,7 @@
           "kind": "function",
           "signature": "fn pressed(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L141",
+          "source": "crates/engine-core/src/input/snapshot.rs#L163",
           "links": {}
         },
         {
@@ -5165,7 +5165,7 @@
           "kind": "function",
           "signature": "fn released(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L145",
+          "source": "crates/engine-core/src/input/snapshot.rs#L167",
           "links": {}
         }
       ],
@@ -5831,6 +5831,246 @@
       "trait_symbols": {},
       "compiler_trait_exclusions": {},
       "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::ControlEvent": {
+      "hidden": false,
+      "symbol": "engine::ControlEvent",
+      "kind": "struct",
+      "signature": "struct ControlEvent",
+      "docs": "A player or system button change, in the order the host observed it.",
+      "source": "crates/engine-core/src/input/events.rs#L33",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEvent::field::kind",
+          "kind": "field",
+          "signature": "kind: engine::ControlEventKind",
+          "docs": "What changed.",
+          "source": "crates/engine-core/src/input/events.rs#L44",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEvent::field::sequence",
+          "kind": "field",
+          "signature": "sequence: u64",
+          "docs": "Increases by one per event, shared with [`DeviceEvent::sequence`],\nfor the whole run, so events from both lists and several frames can\nbe merged and still sorted.",
+          "source": "crates/engine-core/src/input/events.rs#L37",
+          "links": {
+            "`DeviceEvent::sequence`": "engine::DeviceEvent::field::sequence"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEvent::field::time",
+          "kind": "field",
+          "signature": "time: core::time::Duration",
+          "docs": "When the host observed it, on the same clock as\n`ctx.input.sample_time()`. Browser gamepads use the pad's own\ntimestamp and libretro uses frame time, so their changes within one\nframe share a time.",
+          "source": "crates/engine-core/src/input/events.rs#L42",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::ControlEvent",
+        "impl core::cmp::PartialEq for engine::ControlEvent",
+        "impl core::fmt::Debug for engine::ControlEvent",
+        "impl core::marker::Copy for engine::ControlEvent",
+        "impl core::marker::Send for engine::ControlEvent",
+        "impl core::marker::Sync for engine::ControlEvent",
+        "impl core::marker::Unpin for engine::ControlEvent",
+        "impl core::panic::RefUnwindSafe for engine::ControlEvent",
+        "impl core::panic::UnwindSafe for engine::ControlEvent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::ControlEvent": "core::clone::Clone",
+        "impl core::cmp::PartialEq for engine::ControlEvent": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::ControlEvent": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::ControlEvent": "core::marker::Copy",
+        "impl core::marker::Send for engine::ControlEvent": "core::marker::Send",
+        "impl core::marker::Sync for engine::ControlEvent": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::ControlEvent": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::ControlEvent": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::ControlEvent": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::ControlEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::ControlEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::ControlEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::ControlEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::ControlEvent"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::ControlEventKind": {
+      "hidden": false,
+      "symbol": "engine::ControlEventKind",
+      "kind": "enum",
+      "signature": "enum ControlEventKind",
+      "docs": "A player or system button that went down or up, after keyboard\nbindings, controller assignment, and the default controller mapping.",
+      "source": "crates/engine-core/src/input/events.rs#L50",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::Player",
+          "kind": "variant",
+          "signature": "Player { player: engine::PlayerId, button: engine::PlayerButton, down: bool }",
+          "docs": "A player button changed.",
+          "source": "crates/engine-core/src/input/events.rs#L52",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::Player::field::button",
+          "kind": "field",
+          "signature": "button: engine::PlayerButton",
+          "docs": "The button.",
+          "source": "crates/engine-core/src/input/events.rs#L56",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::Player::field::down",
+          "kind": "field",
+          "signature": "down: bool",
+          "docs": "True when it went down.",
+          "source": "crates/engine-core/src/input/events.rs#L58",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::Player::field::player",
+          "kind": "field",
+          "signature": "player: engine::PlayerId",
+          "docs": "The player.",
+          "source": "crates/engine-core/src/input/events.rs#L54",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::System",
+          "kind": "variant",
+          "signature": "System { button: engine::SystemButton, down: bool }",
+          "docs": "A system button changed, from a bound key or a host key such as\nAndroid's Back.",
+          "source": "crates/engine-core/src/input/events.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::System::field::button",
+          "kind": "field",
+          "signature": "button: engine::SystemButton",
+          "docs": "The button.",
+          "source": "crates/engine-core/src/input/events.rs#L64",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ControlEventKind::System::field::down",
+          "kind": "field",
+          "signature": "down: bool",
+          "docs": "True when it went down.",
+          "source": "crates/engine-core/src/input/events.rs#L66",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::ControlEventKind",
+        "impl core::cmp::Eq for engine::ControlEventKind",
+        "impl core::cmp::PartialEq for engine::ControlEventKind",
+        "impl core::fmt::Debug for engine::ControlEventKind",
+        "impl core::marker::Copy for engine::ControlEventKind",
+        "impl core::marker::Send for engine::ControlEventKind",
+        "impl core::marker::Sync for engine::ControlEventKind",
+        "impl core::marker::Unpin for engine::ControlEventKind",
+        "impl core::panic::RefUnwindSafe for engine::ControlEventKind",
+        "impl core::panic::UnwindSafe for engine::ControlEventKind",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::ControlEventKind": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::ControlEventKind": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::ControlEventKind": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::ControlEventKind": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::ControlEventKind": "core::marker::Copy",
+        "impl core::marker::Send for engine::ControlEventKind": "core::marker::Send",
+        "impl core::marker::Sync for engine::ControlEventKind": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::ControlEventKind": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::ControlEventKind": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::ControlEventKind": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::ControlEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::ControlEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::ControlEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::ControlEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::ControlEventKind"
+      ],
       "availability": [
         "libretro",
         "native",
@@ -6757,6 +6997,278 @@
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
       },
       "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::DeviceEvent": {
+      "hidden": false,
+      "symbol": "engine::DeviceEvent",
+      "kind": "struct",
+      "signature": "struct DeviceEvent",
+      "docs": "A physical keyboard or controller change, in the order the host\nobserved it.",
+      "source": "crates/engine-core/src/input/events.rs#L73",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEvent::field::kind",
+          "kind": "field",
+          "signature": "kind: engine::DeviceEventKind",
+          "docs": "What changed.",
+          "source": "crates/engine-core/src/input/events.rs#L80",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEvent::field::sequence",
+          "kind": "field",
+          "signature": "sequence: u64",
+          "docs": "Increases by one per event, shared with [`ControlEvent::sequence`].",
+          "source": "crates/engine-core/src/input/events.rs#L75",
+          "links": {
+            "`ControlEvent::sequence`": "engine::ControlEvent::field::sequence"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEvent::field::time",
+          "kind": "field",
+          "signature": "time: core::time::Duration",
+          "docs": "When the host observed it, on the same clock as\n`ctx.input.sample_time()` (see [`ControlEvent::time`]).",
+          "source": "crates/engine-core/src/input/events.rs#L78",
+          "links": {
+            "`ControlEvent::time`": "engine::ControlEvent::field::time"
+          }
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::DeviceEvent",
+        "impl core::cmp::PartialEq for engine::DeviceEvent",
+        "impl core::fmt::Debug for engine::DeviceEvent",
+        "impl core::marker::Copy for engine::DeviceEvent",
+        "impl core::marker::Send for engine::DeviceEvent",
+        "impl core::marker::Sync for engine::DeviceEvent",
+        "impl core::marker::Unpin for engine::DeviceEvent",
+        "impl core::panic::RefUnwindSafe for engine::DeviceEvent",
+        "impl core::panic::UnwindSafe for engine::DeviceEvent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::DeviceEvent": "core::clone::Clone",
+        "impl core::cmp::PartialEq for engine::DeviceEvent": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::DeviceEvent": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::DeviceEvent": "core::marker::Copy",
+        "impl core::marker::Send for engine::DeviceEvent": "core::marker::Send",
+        "impl core::marker::Sync for engine::DeviceEvent": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::DeviceEvent": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::DeviceEvent": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::DeviceEvent": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::DeviceEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::DeviceEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::DeviceEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::DeviceEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::DeviceEvent"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::DeviceEventKind": {
+      "hidden": false,
+      "symbol": "engine::DeviceEventKind",
+      "kind": "enum",
+      "signature": "enum DeviceEventKind",
+      "docs": "What a keyboard or controller did, before any binding.",
+      "source": "crates/engine-core/src/input/events.rs#L85",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerButton",
+          "kind": "variant",
+          "signature": "ControllerButton { slot: engine::ControllerSlot, button: engine::ControllerButton, down: bool }",
+          "docs": "A controller button went down or up.",
+          "source": "crates/engine-core/src/input/events.rs#L94",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerButton::field::button",
+          "kind": "field",
+          "signature": "button: engine::ControllerButton",
+          "docs": "The button.",
+          "source": "crates/engine-core/src/input/events.rs#L98",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerButton::field::down",
+          "kind": "field",
+          "signature": "down: bool",
+          "docs": "True when it went down.",
+          "source": "crates/engine-core/src/input/events.rs#L100",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerButton::field::slot",
+          "kind": "field",
+          "signature": "slot: engine::ControllerSlot",
+          "docs": "The pad's slot.",
+          "source": "crates/engine-core/src/input/events.rs#L96",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerConnected",
+          "kind": "variant",
+          "signature": "ControllerConnected { slot: engine::ControllerSlot, connected: bool }",
+          "docs": "A pad connected to or left a slot. Its held buttons are released\nfirst when it leaves.",
+          "source": "crates/engine-core/src/input/events.rs#L104",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerConnected::field::connected",
+          "kind": "field",
+          "signature": "connected: bool",
+          "docs": "True when a pad arrived.",
+          "source": "crates/engine-core/src/input/events.rs#L108",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::ControllerConnected::field::slot",
+          "kind": "field",
+          "signature": "slot: engine::ControllerSlot",
+          "docs": "The slot.",
+          "source": "crates/engine-core/src/input/events.rs#L106",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::Key",
+          "kind": "variant",
+          "signature": "Key { key: engine::KeyboardKey, down: bool }",
+          "docs": "A physical key went down or up. Auto-repeat is not reported.",
+          "source": "crates/engine-core/src/input/events.rs#L87",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::Key::field::down",
+          "kind": "field",
+          "signature": "down: bool",
+          "docs": "True when it went down.",
+          "source": "crates/engine-core/src/input/events.rs#L91",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::DeviceEventKind::Key::field::key",
+          "kind": "field",
+          "signature": "key: engine::KeyboardKey",
+          "docs": "The key.",
+          "source": "crates/engine-core/src/input/events.rs#L89",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::DeviceEventKind",
+        "impl core::cmp::Eq for engine::DeviceEventKind",
+        "impl core::cmp::PartialEq for engine::DeviceEventKind",
+        "impl core::fmt::Debug for engine::DeviceEventKind",
+        "impl core::marker::Copy for engine::DeviceEventKind",
+        "impl core::marker::Send for engine::DeviceEventKind",
+        "impl core::marker::Sync for engine::DeviceEventKind",
+        "impl core::marker::Unpin for engine::DeviceEventKind",
+        "impl core::panic::RefUnwindSafe for engine::DeviceEventKind",
+        "impl core::panic::UnwindSafe for engine::DeviceEventKind",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::DeviceEventKind": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::DeviceEventKind": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::DeviceEventKind": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::DeviceEventKind": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::DeviceEventKind": "core::marker::Copy",
+        "impl core::marker::Send for engine::DeviceEventKind": "core::marker::Send",
+        "impl core::marker::Sync for engine::DeviceEventKind": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::DeviceEventKind": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::DeviceEventKind": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::DeviceEventKind": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::DeviceEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::DeviceEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::DeviceEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::DeviceEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::DeviceEventKind"
+      ],
       "availability": [
         "libretro",
         "native",
@@ -9771,344 +10283,6 @@
         "wasm"
       ]
     },
-    "engine::InputEvent": {
-      "hidden": false,
-      "symbol": "engine::InputEvent",
-      "kind": "struct",
-      "signature": "struct InputEvent",
-      "docs": "One input transition, in the order the host observed it.",
-      "source": "crates/engine-core/src/input/events.rs#L19",
-      "dependency": false,
-      "members": [
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEvent::field::kind",
-          "kind": "field",
-          "signature": "kind: engine::InputEventKind",
-          "docs": "What changed.",
-          "source": "crates/engine-core/src/input/events.rs#L29",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEvent::field::sequence",
-          "kind": "field",
-          "signature": "sequence: u64",
-          "docs": "Increases by one per event for the whole run, so events from several\nframes can be merged and still sorted.",
-          "source": "crates/engine-core/src/input/events.rs#L22",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEvent::field::time",
-          "kind": "field",
-          "signature": "time: core::time::Duration",
-          "docs": "When the host observed it, on the same clock as\n`ctx.input.sample_time()`. Browser gamepads use the pad's own\ntimestamp and libretro uses frame time, so their changes within one\nframe share a time.",
-          "source": "crates/engine-core/src/input/events.rs#L27",
-          "links": {}
-        }
-      ],
-      "trait_impls": [
-        "impl core::clone::Clone for engine::InputEvent",
-        "impl core::cmp::PartialEq for engine::InputEvent",
-        "impl core::fmt::Debug for engine::InputEvent",
-        "impl core::marker::Copy for engine::InputEvent",
-        "impl core::marker::Send for engine::InputEvent",
-        "impl core::marker::Sync for engine::InputEvent",
-        "impl core::marker::Unpin for engine::InputEvent",
-        "impl core::panic::RefUnwindSafe for engine::InputEvent",
-        "impl core::panic::UnwindSafe for engine::InputEvent",
-        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
-        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
-        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
-        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
-        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
-        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
-        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
-        "impl<T> core::convert::From<T> for T"
-      ],
-      "trait_symbols": {
-        "impl core::clone::Clone for engine::InputEvent": "core::clone::Clone",
-        "impl core::cmp::PartialEq for engine::InputEvent": "core::cmp::PartialEq",
-        "impl core::fmt::Debug for engine::InputEvent": "core::fmt::Debug",
-        "impl core::marker::Copy for engine::InputEvent": "core::marker::Copy",
-        "impl core::marker::Send for engine::InputEvent": "core::marker::Send",
-        "impl core::marker::Sync for engine::InputEvent": "core::marker::Sync",
-        "impl core::marker::Unpin for engine::InputEvent": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::InputEvent": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::InputEvent": "core::panic::UnwindSafe",
-        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
-        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
-        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
-        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
-        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
-        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
-        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
-        "impl<T> core::convert::From<T> for T": "core::convert::From"
-      },
-      "compiler_trait_exclusions": {
-        "impl core::clone::TrivialClone for engine::InputEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::Freeze for engine::InputEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::StructuralPartialEq for engine::InputEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::UnsafeUnpin for engine::InputEvent": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
-      },
-      "aliases": [
-        "engine::prelude::InputEvent"
-      ],
-      "availability": [
-        "libretro",
-        "native",
-        "wasm"
-      ]
-    },
-    "engine::InputEventKind": {
-      "hidden": false,
-      "symbol": "engine::InputEventKind",
-      "kind": "enum",
-      "signature": "enum InputEventKind",
-      "docs": "What changed. Raw device events come first; a `Player` or `System` event\nfollows when the change moves a mapped control.",
-      "source": "crates/engine-core/src/input/events.rs#L35",
-      "dependency": false,
-      "members": [
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerButton",
-          "kind": "variant",
-          "signature": "ControllerButton { slot: engine::ControllerSlot, button: engine::ControllerButton, down: bool }",
-          "docs": "A controller button went down or up.",
-          "source": "crates/engine-core/src/input/events.rs#L44",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerButton::field::button",
-          "kind": "field",
-          "signature": "button: engine::ControllerButton",
-          "docs": "The button.",
-          "source": "crates/engine-core/src/input/events.rs#L48",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerButton::field::down",
-          "kind": "field",
-          "signature": "down: bool",
-          "docs": "True when it went down.",
-          "source": "crates/engine-core/src/input/events.rs#L50",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerButton::field::slot",
-          "kind": "field",
-          "signature": "slot: engine::ControllerSlot",
-          "docs": "The pad's slot.",
-          "source": "crates/engine-core/src/input/events.rs#L46",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerConnected",
-          "kind": "variant",
-          "signature": "ControllerConnected { slot: engine::ControllerSlot, connected: bool }",
-          "docs": "A pad connected to or left a slot. Its held buttons are released\nfirst when it leaves.",
-          "source": "crates/engine-core/src/input/events.rs#L54",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerConnected::field::connected",
-          "kind": "field",
-          "signature": "connected: bool",
-          "docs": "True when a pad arrived.",
-          "source": "crates/engine-core/src/input/events.rs#L58",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::ControllerConnected::field::slot",
-          "kind": "field",
-          "signature": "slot: engine::ControllerSlot",
-          "docs": "The slot.",
-          "source": "crates/engine-core/src/input/events.rs#L56",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Key",
-          "kind": "variant",
-          "signature": "Key { key: engine::KeyboardKey, down: bool }",
-          "docs": "A physical key went down or up. Auto-repeat is not reported.",
-          "source": "crates/engine-core/src/input/events.rs#L37",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Key::field::down",
-          "kind": "field",
-          "signature": "down: bool",
-          "docs": "True when it went down.",
-          "source": "crates/engine-core/src/input/events.rs#L41",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Key::field::key",
-          "kind": "field",
-          "signature": "key: engine::KeyboardKey",
-          "docs": "The key.",
-          "source": "crates/engine-core/src/input/events.rs#L39",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Player",
-          "kind": "variant",
-          "signature": "Player { player: engine::PlayerId, button: engine::PlayerButton, down: bool }",
-          "docs": "A player button changed after keyboard bindings, controller\nassignment, and the default controller mapping.",
-          "source": "crates/engine-core/src/input/events.rs#L62",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Player::field::button",
-          "kind": "field",
-          "signature": "button: engine::PlayerButton",
-          "docs": "The button.",
-          "source": "crates/engine-core/src/input/events.rs#L66",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Player::field::down",
-          "kind": "field",
-          "signature": "down: bool",
-          "docs": "True when it went down.",
-          "source": "crates/engine-core/src/input/events.rs#L68",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::Player::field::player",
-          "kind": "field",
-          "signature": "player: engine::PlayerId",
-          "docs": "The player.",
-          "source": "crates/engine-core/src/input/events.rs#L64",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::System",
-          "kind": "variant",
-          "signature": "System { button: engine::SystemButton, down: bool }",
-          "docs": "A system button changed, from a bound key or a host key such as\nAndroid's Back.",
-          "source": "crates/engine-core/src/input/events.rs#L72",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::System::field::button",
-          "kind": "field",
-          "signature": "button: engine::SystemButton",
-          "docs": "The button.",
-          "source": "crates/engine-core/src/input/events.rs#L74",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": null,
-          "symbol": "engine::InputEventKind::System::field::down",
-          "kind": "field",
-          "signature": "down: bool",
-          "docs": "True when it went down.",
-          "source": "crates/engine-core/src/input/events.rs#L76",
-          "links": {}
-        }
-      ],
-      "trait_impls": [
-        "impl core::clone::Clone for engine::InputEventKind",
-        "impl core::cmp::Eq for engine::InputEventKind",
-        "impl core::cmp::PartialEq for engine::InputEventKind",
-        "impl core::fmt::Debug for engine::InputEventKind",
-        "impl core::marker::Copy for engine::InputEventKind",
-        "impl core::marker::Send for engine::InputEventKind",
-        "impl core::marker::Sync for engine::InputEventKind",
-        "impl core::marker::Unpin for engine::InputEventKind",
-        "impl core::panic::RefUnwindSafe for engine::InputEventKind",
-        "impl core::panic::UnwindSafe for engine::InputEventKind",
-        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
-        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
-        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
-        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
-        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
-        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
-        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
-        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
-        "impl<T> core::convert::From<T> for T"
-      ],
-      "trait_symbols": {
-        "impl core::clone::Clone for engine::InputEventKind": "core::clone::Clone",
-        "impl core::cmp::Eq for engine::InputEventKind": "core::cmp::Eq",
-        "impl core::cmp::PartialEq for engine::InputEventKind": "core::cmp::PartialEq",
-        "impl core::fmt::Debug for engine::InputEventKind": "core::fmt::Debug",
-        "impl core::marker::Copy for engine::InputEventKind": "core::marker::Copy",
-        "impl core::marker::Send for engine::InputEventKind": "core::marker::Send",
-        "impl core::marker::Sync for engine::InputEventKind": "core::marker::Sync",
-        "impl core::marker::Unpin for engine::InputEventKind": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::InputEventKind": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::InputEventKind": "core::panic::UnwindSafe",
-        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
-        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
-        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
-        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
-        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
-        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
-        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
-        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
-        "impl<T> core::convert::From<T> for T": "core::convert::From"
-      },
-      "compiler_trait_exclusions": {
-        "impl core::clone::TrivialClone for engine::InputEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::Freeze for engine::InputEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::StructuralPartialEq for engine::InputEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::UnsafeUnpin for engine::InputEventKind": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
-      },
-      "aliases": [
-        "engine::prelude::InputEventKind"
-      ],
-      "availability": [
-        "libretro",
-        "native",
-        "wasm"
-      ]
-    },
     "engine::InputResolver": {
       "hidden": false,
       "symbol": "engine::InputResolver",
@@ -12291,7 +12465,7 @@
           "symbol": "engine::KeyboardSnapshot::pressed_keys",
           "kind": "function",
           "signature": "fn pressed_keys(&self) -> impl core::iter::Iterator<Item = engine::KeyboardKey>",
-          "docs": "Keys pressed this frame, in [`KeyboardKey::ALL`] order. Use\n`ctx.input.events()` when the order of presses matters.",
+          "docs": "Keys pressed this frame, in [`KeyboardKey::ALL`] order. Use\n`ctx.input.device_events()` when the order of presses matters.",
           "source": "crates/engine-core/src/input/keyboard.rs#L70",
           "links": {
             "`KeyboardKey::ALL`": "engine::KeyboardKey::ALL"
@@ -13770,8 +13944,8 @@
       "symbol": "engine::MAX_INPUT_EVENTS",
       "kind": "constant",
       "signature": "const MAX_INPUT_EVENTS: usize = 512",
-      "docs": "Most events kept for one frame. Past it the frame's list is cut short\nand `ctx.input.events_overflowed()` is true; snapshots stay correct.",
-      "source": "crates/engine-core/src/input/events.rs#L15",
+      "docs": "Most events kept per list for one frame. Past it that list is cut short\nand its overflow flag (`ctx.input.control_events_overflowed()` or\n`device_events_overflowed()`) is true; snapshots stay correct.",
+      "source": "crates/engine-core/src/input/events.rs#L29",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -16651,7 +16825,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSet",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L186",
+      "source": "crates/engine-core/src/input/snapshot.rs#L208",
       "dependency": false,
       "members": [
         {
@@ -16661,7 +16835,7 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L201",
+          "source": "crates/engine-core/src/input/snapshot.rs#L223",
           "links": {}
         },
         {
@@ -16671,7 +16845,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L191",
+          "source": "crates/engine-core/src/input/snapshot.rs#L213",
           "links": {}
         },
         {
@@ -16681,7 +16855,7 @@
           "kind": "function",
           "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = (engine::PlayerId, &engine::PlayerInputSnapshot)>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L231",
+          "source": "crates/engine-core/src/input/snapshot.rs#L253",
           "links": {}
         },
         {
@@ -16691,7 +16865,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L227",
+          "source": "crates/engine-core/src/input/snapshot.rs#L249",
           "links": {}
         },
         {
@@ -16701,7 +16875,7 @@
           "kind": "function",
           "signature": "fn p1(&self) -> &engine::PlayerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L211",
+          "source": "crates/engine-core/src/input/snapshot.rs#L233",
           "links": {}
         },
         {
@@ -16711,7 +16885,7 @@
           "kind": "function",
           "signature": "fn p2(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L215",
+          "source": "crates/engine-core/src/input/snapshot.rs#L237",
           "links": {}
         },
         {
@@ -16721,7 +16895,7 @@
           "kind": "function",
           "signature": "fn p3(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L219",
+          "source": "crates/engine-core/src/input/snapshot.rs#L241",
           "links": {}
         },
         {
@@ -16731,7 +16905,7 @@
           "kind": "function",
           "signature": "fn p4(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L223",
+          "source": "crates/engine-core/src/input/snapshot.rs#L245",
           "links": {}
         },
         {
@@ -16741,7 +16915,7 @@
           "kind": "function",
           "signature": "fn player(&self, player: engine::PlayerId) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L207",
+          "source": "crates/engine-core/src/input/snapshot.rs#L229",
           "links": {}
         }
       ],
@@ -16808,7 +16982,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L247",
+      "source": "crates/engine-core/src/input/snapshot.rs#L269",
       "dependency": false,
       "members": [
         {
@@ -16818,7 +16992,7 @@
           "kind": "function",
           "signature": "fn a(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L315",
+          "source": "crates/engine-core/src/input/snapshot.rs#L337",
           "links": {}
         },
         {
@@ -16828,7 +17002,7 @@
           "kind": "function",
           "signature": "fn b(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L318",
+          "source": "crates/engine-core/src/input/snapshot.rs#L340",
           "links": {}
         },
         {
@@ -16838,7 +17012,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PlayerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L286",
+          "source": "crates/engine-core/src/input/snapshot.rs#L308",
           "links": {}
         },
         {
@@ -16848,7 +17022,7 @@
           "kind": "function",
           "signature": "fn c(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L321",
+          "source": "crates/engine-core/src/input/snapshot.rs#L343",
           "links": {}
         },
         {
@@ -16858,7 +17032,7 @@
           "kind": "function",
           "signature": "fn down(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L306",
+          "source": "crates/engine-core/src/input/snapshot.rs#L328",
           "links": {}
         },
         {
@@ -16868,7 +17042,7 @@
           "kind": "function",
           "signature": "fn left(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L309",
+          "source": "crates/engine-core/src/input/snapshot.rs#L331",
           "links": {}
         },
         {
@@ -16878,7 +17052,7 @@
           "kind": "function",
           "signature": "fn right(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L312",
+          "source": "crates/engine-core/src/input/snapshot.rs#L334",
           "links": {}
         },
         {
@@ -16888,7 +17062,7 @@
           "kind": "function",
           "signature": "fn select(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L336",
+          "source": "crates/engine-core/src/input/snapshot.rs#L358",
           "links": {}
         },
         {
@@ -16898,7 +17072,7 @@
           "kind": "function",
           "signature": "fn start(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L333",
+          "source": "crates/engine-core/src/input/snapshot.rs#L355",
           "links": {}
         },
         {
@@ -16908,7 +17082,7 @@
           "kind": "function",
           "signature": "fn up(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L303",
+          "source": "crates/engine-core/src/input/snapshot.rs#L325",
           "links": {}
         },
         {
@@ -16918,7 +17092,7 @@
           "kind": "function",
           "signature": "fn x(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L324",
+          "source": "crates/engine-core/src/input/snapshot.rs#L346",
           "links": {}
         },
         {
@@ -16928,7 +17102,7 @@
           "kind": "function",
           "signature": "fn y(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L327",
+          "source": "crates/engine-core/src/input/snapshot.rs#L349",
           "links": {}
         },
         {
@@ -16938,7 +17112,7 @@
           "kind": "function",
           "signature": "fn z(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L330",
+          "source": "crates/engine-core/src/input/snapshot.rs#L352",
           "links": {}
         }
       ],
@@ -17092,7 +17266,7 @@
       "kind": "struct",
       "signature": "struct PointerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L342",
+      "source": "crates/engine-core/src/input/snapshot.rs#L364",
       "dependency": false,
       "members": [
         {
@@ -17102,7 +17276,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PointerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L380",
+          "source": "crates/engine-core/src/input/snapshot.rs#L402",
           "links": {}
         },
         {
@@ -17112,7 +17286,7 @@
           "kind": "function",
           "signature": "fn delta(&self) -> engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L372",
+          "source": "crates/engine-core/src/input/snapshot.rs#L394",
           "links": {}
         },
         {
@@ -17122,7 +17296,7 @@
           "kind": "function",
           "signature": "fn from_state_for_host(is_inside: bool, position: core::option::Option<engine::Vec2>, delta: engine::Vec2, primary: engine::ButtonState) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L350",
+          "source": "crates/engine-core/src/input/snapshot.rs#L372",
           "links": {}
         },
         {
@@ -17132,7 +17306,7 @@
           "kind": "function",
           "signature": "fn is_inside(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L364",
+          "source": "crates/engine-core/src/input/snapshot.rs#L386",
           "links": {}
         },
         {
@@ -17142,7 +17316,7 @@
           "kind": "function",
           "signature": "fn position(&self) -> core::option::Option<engine::Vec2>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L368",
+          "source": "crates/engine-core/src/input/snapshot.rs#L390",
           "links": {}
         },
         {
@@ -17152,7 +17326,7 @@
           "kind": "function",
           "signature": "fn primary(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L376",
+          "source": "crates/engine-core/src/input/snapshot.rs#L398",
           "links": {}
         }
       ],
@@ -20451,7 +20625,7 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L67",
+          "source": "crates/engine-core/src/input/snapshot.rs#L71",
           "links": {}
         },
         {
@@ -20461,8 +20635,31 @@
           "kind": "function",
           "signature": "fn capabilities(&self) -> engine::InputCapabilities",
           "docs": "What this host's input offers, such as whether it has a keyboard.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L102",
+          "source": "crates/engine-core/src/input/snapshot.rs#L124",
           "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::SampledInputs",
+          "symbol": "engine::SampledInputs::control_events",
+          "kind": "function",
+          "signature": "fn control_events(&self) -> &[engine::ControlEvent]",
+          "docs": "Player and system button changes since the previous frame, oldest\nfirst, whatever key or pad moved them. Read these for gameplay and\nmenus when order or timing within a frame matters (button\nsequences, a fixed tick). A tap shorter than a frame appears as a\npress and a release.",
+          "source": "crates/engine-core/src/input/snapshot.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::SampledInputs",
+          "symbol": "engine::SampledInputs::control_events_overflowed",
+          "kind": "function",
+          "signature": "fn control_events_overflowed(&self) -> bool",
+          "docs": "True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)\nplayer and system events happened since the previous frame and\n[`control_events`](Self::control_events) was cut short.",
+          "source": "crates/engine-core/src/input/snapshot.rs#L97",
+          "links": {
+            "Self::control_events": "engine::SampledInputs::control_events",
+            "super::MAX_INPUT_EVENTS": "engine::MAX_INPUT_EVENTS"
+          }
         },
         {
           "hidden": false,
@@ -20471,8 +20668,31 @@
           "kind": "function",
           "signature": "fn controllers(&self) -> &engine::ControllerSet",
           "docs": "Every controller slot, with raw buttons and sticks.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L77",
+          "source": "crates/engine-core/src/input/snapshot.rs#L81",
           "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::SampledInputs",
+          "symbol": "engine::SampledInputs::device_events",
+          "kind": "function",
+          "signature": "fn device_events(&self) -> &[engine::DeviceEvent]",
+          "docs": "Physical key and controller changes since the previous frame,\noldest first, before any binding: keys, pad buttons, and pads\nconnecting or leaving. Read these for controls screens and\ndeveloper shortcuts, where the device matters rather than the\nplayer.",
+          "source": "crates/engine-core/src/input/snapshot.rs#L106",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::SampledInputs",
+          "symbol": "engine::SampledInputs::device_events_overflowed",
+          "kind": "function",
+          "signature": "fn device_events_overflowed(&self) -> bool",
+          "docs": "True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)\ndevice events happened since the previous frame and\n[`device_events`](Self::device_events) was cut short.",
+          "source": "crates/engine-core/src/input/snapshot.rs#L113",
+          "links": {
+            "Self::device_events": "engine::SampledInputs::device_events",
+            "super::MAX_INPUT_EVENTS": "engine::MAX_INPUT_EVENTS"
+          }
         },
         {
           "hidden": false,
@@ -20481,30 +20701,8 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L35",
+          "source": "crates/engine-core/src/input/snapshot.rs#L37",
           "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": "impl engine::SampledInputs",
-          "symbol": "engine::SampledInputs::events",
-          "kind": "function",
-          "signature": "fn events(&self) -> &[engine::InputEvent]",
-          "docs": "Transitions since the previous frame, oldest first: raw keys and\ncontroller buttons, connections, and the player and system buttons\nthey moved. A tap shorter than a frame appears as a press and a\nrelease.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L85",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": "impl engine::SampledInputs",
-          "symbol": "engine::SampledInputs::events_overflowed",
-          "kind": "function",
-          "signature": "fn events_overflowed(&self) -> bool",
-          "docs": "True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)\nevents happened since the previous frame and the list was cut short.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L91",
-          "links": {
-            "super::MAX_INPUT_EVENTS": "engine::MAX_INPUT_EVENTS"
-          }
         },
         {
           "hidden": false,
@@ -20513,7 +20711,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L108",
+          "source": "crates/engine-core/src/input/snapshot.rs#L130",
           "links": {}
         },
         {
@@ -20523,7 +20721,7 @@
           "kind": "function",
           "signature": "fn keyboard(&self) -> &engine::KeyboardSnapshot",
           "docs": "Every keyboard key, bound or not.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L72",
+          "source": "crates/engine-core/src/input/snapshot.rs#L76",
           "links": {}
         },
         {
@@ -20533,7 +20731,7 @@
           "kind": "function",
           "signature": "fn players(&self) -> &engine::PlayerInputSet",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L55",
+          "source": "crates/engine-core/src/input/snapshot.rs#L59",
           "links": {}
         },
         {
@@ -20543,7 +20741,7 @@
           "kind": "function",
           "signature": "fn pointer(&self) -> &engine::PointerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L59",
+          "source": "crates/engine-core/src/input/snapshot.rs#L63",
           "links": {}
         },
         {
@@ -20553,7 +20751,7 @@
           "kind": "function",
           "signature": "fn sample_time(&self) -> core::time::Duration",
           "docs": "When the host took this sample, on the clock event times use. Only\ndifferences between times are meaningful.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L97",
+          "source": "crates/engine-core/src/input/snapshot.rs#L119",
           "links": {}
         },
         {
@@ -20563,7 +20761,7 @@
           "kind": "function",
           "signature": "fn system(&self) -> &engine::SystemInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L51",
+          "source": "crates/engine-core/src/input/snapshot.rs#L55",
           "links": {}
         },
         {
@@ -20573,7 +20771,7 @@
           "kind": "function",
           "signature": "fn text(&self) -> &engine::TextInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L63",
+          "source": "crates/engine-core/src/input/snapshot.rs#L67",
           "links": {}
         }
       ],
@@ -23087,7 +23285,7 @@
       "kind": "struct",
       "signature": "struct SystemInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L159",
+      "source": "crates/engine-core/src/input/snapshot.rs#L181",
       "dependency": false,
       "members": [
         {
@@ -23097,7 +23295,7 @@
           "kind": "function",
           "signature": "fn back(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L176",
+          "source": "crates/engine-core/src/input/snapshot.rs#L198",
           "links": {}
         },
         {
@@ -23107,7 +23305,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::SystemButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L169",
+          "source": "crates/engine-core/src/input/snapshot.rs#L191",
           "links": {}
         },
         {
@@ -23117,7 +23315,7 @@
           "kind": "function",
           "signature": "fn menu(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L180",
+          "source": "crates/engine-core/src/input/snapshot.rs#L202",
           "links": {}
         }
       ],
@@ -23621,7 +23819,7 @@
       "kind": "struct",
       "signature": "struct TextInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L388",
+      "source": "crates/engine-core/src/input/snapshot.rs#L410",
       "dependency": false,
       "members": [
         {
@@ -23631,7 +23829,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L395",
+          "source": "crates/engine-core/src/input/snapshot.rs#L417",
           "links": {}
         }
       ],

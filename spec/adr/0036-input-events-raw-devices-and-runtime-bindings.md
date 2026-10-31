@@ -23,10 +23,17 @@ another player. Each host also carried its own copy of the keyboard mapping.
 - **Three layers on `ctx.input`.** Portable `PlayerButton`/`SystemButton`
   controls and named actions stay the main path. Raw `keyboard()` (every
   `KeyboardKey`) and `controllers()` (every `ControllerSlot`, up to
-  `MAX_CONTROLLERS`, with name and sticks) are an explicit opt-in. `events()`
-  lists raw transitions, each followed by the control transitions it caused,
-  with a run-wide sequence and a host time on `sample_time()`'s clock; at most
-  `MAX_INPUT_EVENTS` per frame, with an overflow flag.
+  `MAX_CONTROLLERS`, with name and sticks) are an explicit opt-in.
+- **Events in two lists, one per level.** `control_events()` (`ControlEvent`:
+  `Player`/`System`, after bindings) is what gameplay reads;
+  `device_events()` (`DeviceEvent`: `Key`, `ControllerButton`,
+  `ControllerConnected`, before bindings) is what controls screens read. A
+  single mixed list made every caller filter out the level it did not want,
+  and its generic name hid which level it held. Both lists share a run-wide
+  sequence, with a device event numbered just before the control events it
+  caused, so merging by sequence restores the true order; each has a host
+  time on `sample_time()`'s clock, at most `MAX_INPUT_EVENTS` entries per
+  frame, and its own overflow flag.
 - **Edges keep taps.** `ButtonState::pressed`/`released` mean "since the
   previous frame", so a sub-frame tap reads pressed and released while up.
 - **Runtime bindings.** `ctx.input_bindings: &mut InputBindings` owns the

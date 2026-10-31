@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 Distinguish a held button from the frame when it changes. Use `is_down` for continuous movement, `pressed` for a one-time jump or menu selection, and `released` for ending an interaction. Reading a state does not consume it.
 
-`pressed` and `released` report any press or release since the previous frame. A tap shorter than a frame therefore reads as pressed and released while not down, and a quick release and press reads as both while down. Edges belong to the delivered frame, not to an independent fixed simulation tick. If your game runs its own fixed-step loop, latch an edge until a simulation step handles it, or read the ordered `ctx.input.events()`.
+`pressed` and `released` report any press or release since the previous frame. A tap shorter than a frame therefore reads as pressed and released while not down, and a quick release and press reads as both while down. Edges belong to the delivered frame, not to an independent fixed simulation tick. If your game runs its own fixed-step loop, latch an edge until a simulation step handles it, or read the ordered `ctx.input.control_events()` (player and system buttons) or `ctx.input.device_events()` (keys and pads).
 
 ## Example
 
@@ -31,7 +31,7 @@ The helper checks one portable player action. For tests or game-side helpers, `f
 struct ButtonState
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L144)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -65,7 +65,7 @@ impl engine::ButtonState
 
 Build a state from previous/current held values: false→true is pressed, true→false is released, and an unchanged value has neither edge. Useful for pure input helpers and tests.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L151)
 
 <a id="api-engine-3a-3aButtonState-3a-3ais-5fdown"></a>
 
@@ -83,7 +83,7 @@ impl engine::ButtonState
 
 True while this button is held in the current sample, including its pressed frame. Use for continuous movement.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L137)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L159)
 
 <a id="api-engine-3a-3aButtonState-3a-3apressed"></a>
 
@@ -101,7 +101,7 @@ impl engine::ButtonState
 
 True only for an up-to-down transition in the delivered sample. Reading does not consume the edge; use for one-time actions.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L141)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L163)
 
 <a id="api-engine-3a-3aButtonState-3a-3areleased"></a>
 
@@ -119,7 +119,7 @@ impl engine::ButtonState
 
 True only for a down-to-up transition in the delivered sample. Reading does not consume the edge; use to end a hold interaction.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L167)
 
 ### Trait implementation inventory
 

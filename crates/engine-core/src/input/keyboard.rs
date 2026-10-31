@@ -66,7 +66,7 @@ impl KeyboardSnapshot {
     }
 
     /// Keys pressed this frame, in [`KeyboardKey::ALL`] order. Use
-    /// `ctx.input.events()` when the order of presses matters.
+    /// `ctx.input.device_events()` when the order of presses matters.
     pub fn pressed_keys(&self) -> impl Iterator<Item = KeyboardKey> {
         self.pressed.keys()
     }

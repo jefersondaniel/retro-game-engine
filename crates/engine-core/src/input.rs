@@ -27,7 +27,7 @@ pub use controller::{
     ControllerAxis, ControllerButton, ControllerSet, ControllerSlot, ControllerSnapshot,
     MAX_CONTROLLERS,
 };
-pub use events::{InputEvent, InputEventKind, MAX_INPUT_EVENTS};
+pub use events::{ControlEvent, ControlEventKind, DeviceEvent, DeviceEventKind, MAX_INPUT_EVENTS};
 pub(crate) use keyboard::KeySet;
 pub use keyboard::KeyboardSnapshot;
 pub use keyboard_key::KeyboardKey;

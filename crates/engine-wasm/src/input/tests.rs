@@ -173,7 +173,8 @@ mod keyboard {
         let sample = state.sample();
         let a = sample.players().p1().a();
         assert!(a.pressed() && a.released() && !a.is_down());
-        assert_eq!(sample.events().len(), 4);
+        assert_eq!(sample.control_events().len(), 2);
+        assert_eq!(sample.device_events().len(), 2);
     }
 
     #[test]
