@@ -1,6 +1,6 @@
 +++
 title = "Blending And Clipping"
-weight = 120
+weight = 140
 +++
 
 ## Blend Modes

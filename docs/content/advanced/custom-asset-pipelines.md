@@ -1,6 +1,6 @@
 +++
 title = "Custom Asset Pipelines"
-weight = 20
+weight = 30
 +++
 
 ## The Boundary

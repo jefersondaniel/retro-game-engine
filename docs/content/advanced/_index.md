@@ -4,30 +4,28 @@ template = "index.html"
 sort_by = "weight"
 +++
 
-These pages assume you understand the engine model, lifecycle, loading, retained
-renderer, and lifetime rules. They explain how to build deeper game systems
-without moving game policy into the framework or platform shell.
+These pages solve problems that appear as a game grows. Read them when you
+recognize the problem; none of them is needed for a first game. They assume
+you know the [Concepts](/concepts/).
 
-1. [Time and simulation](/advanced/time-and-simulation/): layer fixed steps, input latching, interpolation, and deterministic rules over `Game::frame`.
-2. [Content-driven games](/advanced/content-driven-games/): translate archives and authored metadata into generic assets, retained items, and helper state.
-3. [Custom asset pipelines](/advanced/custom-asset-pipelines/): register pure loaders, request dependencies, and construct renderer resources safely.
-4. [State snapshots](/advanced/state-snapshots/): separate authoritative game data from reconstructible live resources.
-5. [Batching and performance](/advanced/batching-performance/): reason about retained extraction, contiguous batches, uploads, and useful diagnostics.
-6. [Advanced audio](/advanced/advanced-audio/): choose readiness policy, resident/streamed playback, loop regions, and helper-owned channel policy.
-7. [Advanced text](/advanced/advanced-text/): understand TTF caching, output scale, bitmap fonts, and current typography limits.
-8. [Portability](/advanced/portability/): keep one game source honest across host environments.
-9. [Host integration](/advanced/host-integration/): separate game source, virtual content roots, host wrappers, and generated artifacts.
-10. [Coverage matrix](/advanced/coverage-matrix/): maintainer-facing evidence for public feature coverage.
+## Game Systems
 
-[Android app support](/advanced/android/) explains APK packaging, the Android
-lifecycle, touch, and the Back key.
+1. [Fixed-step simulation](/advanced/time-and-simulation/): your jump height or physics changes with the frame rate, or you want replays.
+2. [Data-driven games](/advanced/content-driven-games/): levels, characters, or items are described in data files rather than code.
+3. [Your own file formats](/advanced/custom-asset-pipelines/): load your level files or spritesheet metadata the same way the engine loads images.
+4. [Quick-save and rewind](/advanced/state-snapshots/): save the exact game state and restore it later.
 
-[iOS app support](/advanced/ios/) explains app bundles, the Simulator, device
-signing, and the iOS lifecycle.
+## Speed And Quality
 
-[Windows support](/advanced/windows/) explains building on Windows,
-cross-building from Linux or macOS, testing under Wine, and release builds
-without a console window.
+5. [Performance](/advanced/batching-performance/): the game slows down with many sprites, or you target slow phones.
+6. [Advanced audio](/advanced/advanced-audio/): which audio formats to use, long music files, and limits on overlapping sounds.
+7. [Advanced text](/advanced/advanced-text/): large character sets, pixel fonts drawn by an artist, and what text can and cannot do.
 
-[Libretro platform support](/advanced/libretro/) explains core packaging,
-frontend lifecycle, old OpenGL contexts and ARM build requirements.
+## Shipping On More Platforms
+
+8. [Portable games](/advanced/portability/): keep one game that behaves well everywhere.
+9. [Android](/advanced/android/): app packaging, the phone lifecycle, touch, and the Back button.
+10. [iOS](/advanced/ios/): app bundles, the Simulator, signing for a device, and the iOS lifecycle.
+11. [Windows](/advanced/windows/): building on Windows or from Linux and macOS, and release builds without a console window.
+12. [Libretro](/advanced/libretro/): ship the game as a core for RetroArch and other frontends.
+13. [Project layout and custom hosts](/advanced/host-integration/): how a game repository is organized, and what it takes to run the engine on a new platform.

@@ -78,6 +78,12 @@
     "block": "minimal-game::native-main"
   },
   {
+    "page": "docs/content/quick-start/_index.md",
+    "source": "docs/snippets/minimal-game/src/with_sprite.rs",
+    "anchor": "sprite-game",
+    "block": "minimal-game::sprite-game"
+  },
+  {
     "page": "docs/reference/ttf-font-data.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-ttf-data",

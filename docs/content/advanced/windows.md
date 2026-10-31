@@ -1,6 +1,6 @@
 +++
 title = "Windows support"
-weight = 98
+weight = 110
 +++
 
 On Windows, your game is the same native desktop program as on Linux and

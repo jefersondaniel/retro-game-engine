@@ -557,7 +557,7 @@ Closes this facade’s dependency reservation coordinator as its owner is releas
 
 [Trait documentation: `core::ops::Drop`](https://doc.rust-lang.org/stable/core/ops/trait.Drop.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L440)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L445)
 
 ### Trait implementation inventory
 

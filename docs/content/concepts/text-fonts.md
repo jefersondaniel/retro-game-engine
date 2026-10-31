@@ -1,6 +1,6 @@
 +++
 title = "Text And Fonts"
-weight = 140
+weight = 90
 +++
 
 ## Fonts Are Assets, Text Is Retained State

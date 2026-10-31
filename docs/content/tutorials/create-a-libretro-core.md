@@ -1,6 +1,6 @@
 +++
 title = "Create a libretro core"
-weight = 5
+weight = 6
 template = "page.html"
 +++
 

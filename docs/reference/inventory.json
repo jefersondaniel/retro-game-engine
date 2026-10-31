@@ -1510,7 +1510,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L440",
+          "source": "crates/engine-core/src/assets.rs#L445",
           "links": {}
         },
         {
@@ -1640,7 +1640,7 @@
           "kind": "function",
           "signature": "fn prepare_audio(&mut self, audio: &mut engine::Audio) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L320",
+          "source": "crates/engine-core/src/assets.rs#L325",
           "links": {}
         },
         {
@@ -1650,7 +1650,7 @@
           "kind": "function",
           "signature": "fn prepare_renderer(&mut self, renderer: &mut engine::Renderer) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L362",
+          "source": "crates/engine-core/src/assets.rs#L367",
           "links": {}
         },
         {

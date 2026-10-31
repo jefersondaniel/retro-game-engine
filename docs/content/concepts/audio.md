@@ -1,6 +1,6 @@
 +++
 title = "Audio"
-weight = 150
+weight = 100
 +++
 
 ## Three Audio Identities

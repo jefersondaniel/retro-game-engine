@@ -1,6 +1,6 @@
 +++
 title = "Advanced Text"
-weight = 40
+weight = 70
 +++
 
 ## Two Paths, One Retained Item

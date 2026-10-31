@@ -1,6 +1,6 @@
 +++
 title = "Android app support"
-weight = 96
+weight = 90
 +++
 
 On Android, your game runs as a regular app. The engine's native desktop runtime

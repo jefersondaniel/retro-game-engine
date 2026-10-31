@@ -1,6 +1,6 @@
 +++
 title = "Images, Indexed Images, And Palettes"
-weight = 80
+weight = 60
 +++
 
 ## RGBA Images

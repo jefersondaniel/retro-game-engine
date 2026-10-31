@@ -1,6 +1,6 @@
 +++
 title = "Host Integration"
-weight = 90
+weight = 130
 +++
 
 ## Preserve One Shared Game

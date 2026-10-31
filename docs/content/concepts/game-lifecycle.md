@@ -1,6 +1,6 @@
 +++
 title = "Game Lifecycle"
-weight = 10
+weight = 20
 +++
 
 ## Mental Model

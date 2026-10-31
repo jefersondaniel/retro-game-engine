@@ -1,6 +1,6 @@
 +++
 title = "Assets And Loading"
-weight = 50
+weight = 110
 +++
 
 ## Three Responsibilities

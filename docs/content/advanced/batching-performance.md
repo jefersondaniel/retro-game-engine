@@ -1,6 +1,6 @@
 +++
 title = "Batching And Performance"
-weight = 10
+weight = 50
 +++
 
 ## From Retained Items To Draws

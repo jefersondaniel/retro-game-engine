@@ -3,65 +3,95 @@ title = "Retro Game Engine Documentation"
 template = "index.html"
 +++
 
-Build 2D games in Rust with sprites, animation, text, sound, and portable input.
-You write the game rules; the engine loads assets and presents the result.
+Retro Game Engine is a Rust library for making 2D games: platformers,
+fighting games, shoot-'em-ups, puzzle and arcade games, especially ones with a
+pixel-art or retro look. You write one game in Rust, and the same code runs as
+a desktop app (Linux, Windows, macOS), in a web browser, on Android and iOS
+phones, and inside RetroArch.
 
-## Start Here
+## What The Engine Gives You
 
-**New to the engine?** Follow [Quick Start](/quick-start/) to run an example,
-change its background color, and create your own game crate. You will need basic
-Rust knowledge: structs, traits, and returning errors with `Result` and `?`.
+- **Drawing:** sprites, spritesheet animation, layers with a camera, text with
+  TrueType or pixel fonts, palette recoloring, glow and shadow blending, and
+  color effects such as hit flashes.
+- **Sound:** sound effects, music that loops after an intro, volume settings,
+  and sound your game generates itself.
+- **Input:** keyboard, gamepads, mouse, and touch, for several players, with
+  key rebinding and exact timing for button combinations.
+- **Files and saves:** loading that never freezes the game, loading screens,
+  files players add themselves, and saved settings and progress.
+- **Scaling:** pick a fixed game resolution such as 320 x 180 and the engine
+  fits it to any window or phone, with crisp pixels if you want them.
 
-**Want to understand the design first?** Read the
-[engine overview](/concepts/engine-model/). It explains what a game stores, what
-the engine manages, and what happens during one frame.
+## What You Write Yourself
 
-**Prefer to explore working code?** Browse the [examples](/examples/). Start
-with Clear Color, then Bouncing Sprite. Each page explains the result and shows
-the shared game source.
-
-**Ready to build a feature?** Follow the [tutorials](/tutorials/) to move a sprite,
-animate a sheet, add feedback, and replace a scene. Each page includes the exact
-compiled game you can run and change.
-
-**Looking up a type or method?** Open the [API reference](/reference/) for
-construct introductions, complete operation tables, and enum choices.
+The engine has no editor, physics engine, collision system, entity system, or
+UI widgets. Your game is plain Rust: positions, speeds, and scores are fields
+on your own struct, and the rules are your own functions. Small games need
+nothing more; bigger ones can add crates such as
+[rapier2d](https://rapier.rs) for physics or
+[hecs](https://docs.rs/hecs) for entities.
 
 ## How You Build A Game
 
-Your game is a Rust type implementing `Game`. Its `new` method creates the
-initial state. Its `frame` method reads input, advances your rules, and updates
-what the player sees and hears.
+Your game is a Rust type that implements the `Game` trait. Its `new` function
+sets the game up once. Its `frame` function runs about 60 times per second: it
+reads input, updates your state, and tells the engine what changed on screen.
 
-Graphics are **retained**: create a sprite once and it stays in the scene. Move
-it by updating its position; remove it when it is no longer needed. Loading an
-image gives you a handle immediately, so you can create the sprite while its
-image is still loading.
+```rust
+fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    if ctx.input.players().p1().right().is_down() {
+        self.x += 120.0 * ctx.dt.as_secs_f32(); // 120 pixels per second
+    }
+    ctx.renderer.update_sprite(self.player, SpriteMutation::new().position(vec2(self.x, 100.0)))?;
+    Ok(())
+}
+```
 
-The engine does not require a scene editor or a particular way to organize
-entities. Start with ordinary Rust fields for position, health, score, and
-resource handles. Add your own scene or entity system when your game needs one.
+Things on screen stay there between frames: you create a sprite once, then
+only send it changes, like the new position above. Files load in the
+background: asking for an image returns a handle at once, and you can build a
+sprite from it before the file has finished loading.
+
+## Start Here
+
+1. **[Quick Start](/quick-start/):** run an example, then create your own game
+   and see it on desktop and in the browser. You need basic Rust: structs,
+   traits, and `Result` with `?`.
+2. **[Tutorials](/tutorials/):** build a small game step by step: a walking,
+   animated character, coins with a score and sound, and a title screen.
+3. **[Concepts](/concepts/):** how each part works and when you need it, in
+   order. The [Glossary](/concepts/glossary/) explains the words.
+4. **[Examples](/examples/):** finished small programs to run and read.
+5. **[Reference](/reference/):** every type and function, with examples.
 
 ## Find A Task
 
 | I want to… | Read this | See it working |
 |---|---|---|
-| Understand startup and the frame callback | [Game lifecycle](/concepts/game-lifecycle/) | [Clear Color](/examples/clear-color/) |
-| Load an image and put it on screen | [Assets and loading](/concepts/assets-loading/), then [sprites](/concepts/atlases-sprites/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
-| Read controls and move something | [Move a sprite tutorial](/tutorials/move-a-sprite/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
-| Animate a spritesheet | [Atlases and sprites](/concepts/atlases-sprites/#animation-is-source-mutation) | [Sprite Animation](/examples/sprite-animation/) |
-| Arrange backgrounds and a camera | [Layers and transforms](/concepts/layers-transforms/) | [Platform Scene](/examples/platform-scene/) |
-| Draw a score or label | [Text and fonts](/concepts/text-fonts/) | [Text HUD](/examples/text-hud/) |
-| Play sound effects or music | [Audio](/concepts/audio/) | [Platform Scene](/examples/platform-scene/) |
-| Fit the game to different screen sizes | [Viewport and projection](/concepts/viewport-projection/) | [Logical Viewport](/examples/logical-viewport/) |
-| Release a scene's resources | [Release a scene tutorial](/tutorials/release-a-scene/) | Run and replace the tutorial scene with Space |
+| Show a picture and move it | [Move a character](/tutorials/move-a-sprite/) | [Bouncing Sprite](/examples/bouncing-sprite/) |
+| Animate a character | [Animate it](/tutorials/animate-a-spritesheet/) | [Sprite Animation](/examples/sprite-animation/) |
+| Show a score or a menu | [Text and fonts](/concepts/text-fonts/) | [Text HUD](/examples/text-hud/) |
+| Play sound effects and music | [Audio](/concepts/audio/) | [Platform Scene](/examples/platform-scene/) |
+| Scroll a level with a camera | [Layers and camera](/concepts/layers-transforms/) | [Platform Scene](/examples/platform-scene/) |
+| Switch between title, level, and game over | [Change screens](/tutorials/release-a-scene/) | |
+| Let players rebind keys or use gamepads | [Input](/concepts/input/) | |
+| Save settings or a high score | [Saving data](/concepts/saving-data/) | |
+| Show a loading screen | [Assets and loading](/concepts/assets-loading/#loading-screens) | |
+| Make glows, shadows, and hit flashes | [Blending, clipping, color effects](/concepts/blending-clipping/) | [Blend and Clip](/examples/blend-clip/) |
+| Fit the game to any screen size | [Screen size and scaling](/concepts/viewport-projection/) | [Logical Viewport](/examples/logical-viewport/) |
+| Print debug messages | [Logging](/concepts/frame-context/#logging) | |
+| Run heavy work without slowing the game | [Background work](/concepts/background-work/) | [Background Worker](/examples/background-worker/) |
 
-## Go Deeper When You Need To
+## Where It Runs
 
-[Concepts](/concepts/) explains everyday engine behavior, including loading,
-ownership, drawing order, and error handling. [Advanced topics](/advanced/)
-cover custom asset pipelines, fixed-step simulation, performance, and host
-integration. You do not need those advanced systems to start making a game.
+| Platform | How you build it |
+|---|---|
+| Desktop (Linux, Windows, macOS) | `cargo run --features native`; see the [Quick Start](/quick-start/) and [Windows](/advanced/windows/) |
+| Web browser | Compile to WebAssembly; see the [Quick Start](/quick-start/#2-run-the-same-example-in-a-browser) |
+| Android | [Run on Android](/tutorials/run-on-android/) |
+| iOS | [iOS](/advanced/ios/) |
+| RetroArch and other libretro frontends | [Make a libretro core](/tutorials/create-a-libretro-core/) |
 
-Native desktop, Android apps, iOS apps, web (wasm), and libretro are the
-supported hosts. Each runs the same `Game` implementation. See [host targets](/concepts/host-targets/) for the runtime boundaries.
+[Platforms](/concepts/host-targets/) lists what behaves differently on each,
+such as browsers needing a click before playing sound.

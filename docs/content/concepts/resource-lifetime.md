@@ -1,6 +1,6 @@
 +++
 title = "Resource Lifetime And Stale Handles"
-weight = 60
+weight = 160
 +++
 
 ## Handles Are Keys, Not Owners

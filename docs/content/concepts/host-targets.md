@@ -1,6 +1,6 @@
 +++
 title = "Host Contract"
-weight = 30
+weight = 180
 +++
 
 ## One Game, Different Environments

@@ -1,6 +1,6 @@
 +++
 title = "Libretro platform support"
-weight = 95
+weight = 120
 +++
 
 Libretro separates a game core from the frontend that presents it. A frontend

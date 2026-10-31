@@ -1,6 +1,6 @@
 +++
 title = "Typed Mutations And Diagnostics"
-weight = 100
+weight = 80
 +++
 
 ## Mutations Are Patches

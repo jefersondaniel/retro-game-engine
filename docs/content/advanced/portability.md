@@ -1,6 +1,6 @@
 +++
 title = "Portability Guidance"
-weight = 50
+weight = 80
 +++
 
 ## The Portable Core

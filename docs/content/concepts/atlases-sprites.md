@@ -1,6 +1,6 @@
 +++
 title = "Atlases And Sprites"
-weight = 90
+weight = 50
 +++
 
 ## Sprites Use One Source Vocabulary

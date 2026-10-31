@@ -1,6 +1,6 @@
 +++
 title = "FrameContext"
-weight = 20
+weight = 30
 +++
 
 ## Mental Model
