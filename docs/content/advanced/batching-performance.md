@@ -82,11 +82,11 @@ the table above shows what to group.
 ## First Appearance Stutters
 
 An image is copied to the GPU the first time it is drawn. To keep frames
-smooth, the engine copies at most about 8 MiB per frame; a level that shows
-many new images at once has some of them appear a frame or two late. For
-content that must be visible the moment it appears, use a loading screen that
-**prewarms** it: [Loading screens](/concepts/assets-loading/#loading-screens)
-shows how.
+smooth, the engine copies at most 8 MiB per frame by default (the
+[upload budget](#texture-budgets)); a level that shows many new images at
+once has some of them appear a frame or two late. For content that must be
+visible the moment it appears, use a loading screen that **prewarms** it:
+[Loading screens](/concepts/assets-loading/#loading-screens) shows how.
 
 ## Texture Size And Memory
 
@@ -99,9 +99,9 @@ sprite packer:
   ([Large pictures on a mesh](/concepts/meshes/#large-pictures-on-a-mesh)).
   Packing your own atlases no larger than this avoids the tiling.
 - `ctx.render_stats.resident_texture_bytes` is how much GPU memory textures
-  use after the last frame. Hosts keep it under a budget (64 MiB by default)
-  by dropping the textures drawn least recently, which upload again when next
-  drawn.
+  use after the last frame. Hosts keep it under the
+  [resident budget](#texture-budgets) (64 MiB by default) by dropping the
+  textures drawn least recently, which upload again when next drawn.
 
 ```rust
 let atlas_side = ctx.renderer.max_texture_size().min(4096);
@@ -114,6 +114,93 @@ engine::log::debug!(
 Watching the resident bytes while a scene plays shows whether its textures
 fit the budget. When they don't, textures keep being dropped and uploaded
 again, which shows up as `texture_uploads` every frame.
+
+## Texture Budgets
+
+Two numbers decide how the engine moves pictures to the GPU. Both are
+settings of your game, in a `TextureBudget`:
+
+| Setting | Default | What it limits |
+|---|---|---|
+| `upload_bytes_per_frame` | 8 MiB, two 1024 x 1024 pictures | Picture data copied to the GPU in one frame. What does not fit waits for the next frame, and so does whatever draws it. The first upload of a frame always goes through, so a picture bigger than the budget still appears. |
+| `resident_bytes` | 64 MiB | Picture data kept on the GPU. Beyond it, the pictures drawn least recently are dropped, and upload again the next time they are drawn. Pictures drawn this frame are never dropped. |
+
+Both count the bytes the GPU really stores: width x height x 4 for a
+full-color picture, width x height for an indexed (palette) one. A 2048 x
+2048 background is 16 MiB; the same size as an indexed image is 4 MiB.
+
+**When to change them.** The defaults suit a 2D game on a phone with 1 GB
+of memory. Change them when the numbers from
+[render stats](#measure-with-render-stats) say so:
+
+| You see | Means | Try |
+|---|---|---|
+| New scenes take many frames to fill in; `deferred_texture_uploads` is often above 0 | The upload budget is the bottleneck | A larger `upload_bytes_per_frame`, or only behind loading screens (below) |
+| Frames that show new pictures stutter on slow phones | Each upload frame does too much work | A smaller `upload_bytes_per_frame`, and prewarm on a loading screen |
+| `texture_uploads` above 0 while nothing new appears; `resident_texture_bytes` stays at the budget | The scene's pictures do not fit, so they keep being dropped and uploaded again | A larger `resident_bytes`, or smaller pictures (indexed images use a quarter of the memory) |
+| The game targets low-memory phones and also holds a lot of other data | Textures compete with everything else for the same memory | A smaller `resident_bytes` |
+
+On desktops, 256 MiB or more resident is usually fine. On phones, stay near
+the default unless you measured on your weakest target device: GPU memory
+there is shared with everything else the phone runs.
+
+**Set them at startup** in `GameConfig`:
+
+<!-- BEGIN COMPILED: reference-texture-budget-config -->
+
+```rust
+/// A desktop game with large backgrounds: upload more per frame and keep
+/// more on the GPU than the defaults.
+pub fn large_content_config() -> GameConfig {
+    GameConfig {
+        texture_budget: TextureBudget {
+            upload_bytes_per_frame: 16 * 1024 * 1024,
+            resident_bytes: 256 * 1024 * 1024,
+        },
+        ..GameConfig::default()
+    }
+}
+```
+<!-- END COMPILED: reference-texture-budget-config -->
+
+**Change them while the game runs** with `ctx.renderer.set_texture_budget`;
+the change applies from the next frame. A loading screen is the classic case:
+nothing moves behind it, so a slow frame is not noticed, and a large upload
+budget gets the next scene onto the GPU in fewer frames. Return to the usual
+budget for play:
+
+<!-- BEGIN COMPILED: reference-texture-budget-loading -->
+
+```rust
+/// One frame of a loading screen. Nothing moves behind it, so slow frames
+/// go unnoticed: upload up to 64 MiB per frame until the next scene's
+/// pictures are on the GPU, then go back to the game's usual budget.
+/// Returns true when the scene can start.
+pub fn loading_screen_frame(
+    ctx: &mut FrameContext<'_>,
+    next_scene: &[SpriteSource],
+    usual: TextureBudget,
+) -> bool {
+    for source in next_scene {
+        ctx.renderer.prewarm(source);
+    }
+    let ready = !ctx.renderer.has_pending_work();
+    let budget = if ready {
+        usual
+    } else {
+        TextureBudget {
+            upload_bytes_per_frame: 64 * 1024 * 1024,
+            ..usual
+        }
+    };
+    ctx.renderer.set_texture_budget(budget);
+    ready
+}
+```
+<!-- END COMPILED: reference-texture-budget-loading -->
+
+Keep the usual budget from `ctx.renderer.texture_budget()` in `new`, so the
+loading screen returns to whatever your `GameConfig` chose.
 
 ## Work Your Game Controls
 

@@ -146,6 +146,15 @@ impl Default for TextureResidencyPolicy {
     }
 }
 
+/// The game's `TextureBudget`, which hosts read from the renderer each frame.
+impl From<engine_core::TextureBudget> for TextureResidencyPolicy {
+    fn from(budget: engine_core::TextureBudget) -> Self {
+        Self::new(TextureResidentBudget::bytes(budget.resident_bytes)).with_upload_budget(
+            TextureUploadBudget::bytes_per_frame(budget.upload_bytes_per_frame),
+        )
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextureUploadReason {
     FirstUse,

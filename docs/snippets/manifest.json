@@ -762,12 +762,6 @@
     "block": "action_input_snapshot"
   },
   {
-    "page": "docs/reference/text-input-snapshot.md",
-    "source": "docs/snippets/reference-audio-input/src/lib.rs",
-    "anchor": "text_input_snapshot",
-    "block": "text_input_snapshot"
-  },
-  {
     "page": "docs/reference/keyboard-key.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "keyboard_key",
@@ -952,5 +946,29 @@
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-shrink-filter",
     "block": "reference-shrink-filter"
+  },
+  {
+    "page": "docs/reference/texture-budget.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-texture-budget-config",
+    "block": "reference-texture-budget-config"
+  },
+  {
+    "page": "docs/reference/texture-budget.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-texture-budget-loading",
+    "block": "reference-texture-budget-loading"
+  },
+  {
+    "page": "docs/content/advanced/batching-performance.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-texture-budget-config",
+    "block": "reference-texture-budget-config"
+  },
+  {
+    "page": "docs/content/advanced/batching-performance.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-texture-budget-loading",
+    "block": "reference-texture-budget-loading"
   }
 ]

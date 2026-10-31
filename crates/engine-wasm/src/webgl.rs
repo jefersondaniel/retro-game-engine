@@ -193,6 +193,8 @@ impl BrowserGl {
         if self.is_context_lost() {
             return Ok(self.skip_unavailable_surface());
         }
+        // The game may change its texture budget between frames.
+        self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
         let result = match renderer.render_resolution() {
             RenderResolution::Output => self.render_inner(renderer, physical_output_size),
             RenderResolution::Logical => self.render_logical(renderer, physical_output_size),

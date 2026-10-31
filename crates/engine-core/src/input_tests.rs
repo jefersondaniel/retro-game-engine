@@ -122,7 +122,6 @@ fn default_input_snapshots_are_empty() {
     assert!(!input.players().p1().up().is_down());
     assert!(!input.pointer().is_inside());
     assert_eq!(input.pointer().position(), None);
-    assert!(input.text().is_empty());
     assert!(!input.action("missing").is_down());
 }
 

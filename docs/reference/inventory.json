@@ -139,7 +139,7 @@
       "kind": "struct",
       "signature": "struct ActionInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L423",
+      "source": "crates/engine-core/src/input/snapshot.rs#L404",
       "dependency": false,
       "members": [
         {
@@ -149,7 +149,7 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L434",
+          "source": "crates/engine-core/src/input/snapshot.rs#L415",
           "links": {}
         }
       ],
@@ -5125,7 +5125,7 @@
       "kind": "struct",
       "signature": "struct ButtonState",
       "docs": "One control's state this frame. `pressed` and `released` report any\npress or release since the previous frame, so a tap shorter than a frame\nreads as pressed and released while not down, and a quick release and\nre-press reads as both while down.",
-      "source": "crates/engine-core/src/input/snapshot.rs#L144",
+      "source": "crates/engine-core/src/input/snapshot.rs#L138",
       "dependency": false,
       "members": [
         {
@@ -5135,7 +5135,7 @@
           "kind": "function",
           "signature": "const fn from_down_transition(previous_down: bool, current_down: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L151",
+          "source": "crates/engine-core/src/input/snapshot.rs#L145",
           "links": {}
         },
         {
@@ -5145,7 +5145,7 @@
           "kind": "function",
           "signature": "fn is_down(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L159",
+          "source": "crates/engine-core/src/input/snapshot.rs#L153",
           "links": {}
         },
         {
@@ -5155,7 +5155,7 @@
           "kind": "function",
           "signature": "fn pressed(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L163",
+          "source": "crates/engine-core/src/input/snapshot.rs#L157",
           "links": {}
         },
         {
@@ -5165,7 +5165,7 @@
           "kind": "function",
           "signature": "fn released(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L167",
+          "source": "crates/engine-core/src/input/snapshot.rs#L161",
           "links": {}
         }
       ],
@@ -7672,7 +7672,7 @@
       "kind": "struct",
       "signature": "struct FrameContext<'a>",
       "docs": "",
-      "source": "crates/engine-core/src/game.rs#L84",
+      "source": "crates/engine-core/src/game.rs#L88",
       "dependency": false,
       "members": [
         {
@@ -7682,7 +7682,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L100",
+          "source": "crates/engine-core/src/game.rs#L104",
           "links": {}
         },
         {
@@ -7692,7 +7692,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L102",
+          "source": "crates/engine-core/src/game.rs#L106",
           "links": {}
         },
         {
@@ -7702,7 +7702,7 @@
           "kind": "field",
           "signature": "dt: core::time::Duration",
           "docs": "Time since the previous frame, capped at `host::MAX_FRAME_DT` and\nzero on the first frame and after the game was hidden or suspended.",
-          "source": "crates/engine-core/src/game.rs#L88",
+          "source": "crates/engine-core/src/game.rs#L92",
           "links": {}
         },
         {
@@ -7712,7 +7712,7 @@
           "kind": "field",
           "signature": "focused: bool",
           "docs": "True while the game's window or page has focus and is visible.\nLibretro is always focused. The engine never pauses on focus loss;\nthe game decides.",
-          "source": "crates/engine-core/src/game.rs#L94",
+          "source": "crates/engine-core/src/game.rs#L98",
           "links": {}
         },
         {
@@ -7722,7 +7722,7 @@
           "kind": "field",
           "signature": "frame: u64",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L85",
+          "source": "crates/engine-core/src/game.rs#L89",
           "links": {}
         },
         {
@@ -7732,7 +7732,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L110",
+          "source": "crates/engine-core/src/game.rs#L114",
           "links": {}
         },
         {
@@ -7742,7 +7742,7 @@
           "kind": "field",
           "signature": "input: &'a engine::SampledInputs",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L95",
+          "source": "crates/engine-core/src/game.rs#L99",
           "links": {}
         },
         {
@@ -7752,7 +7752,7 @@
           "kind": "field",
           "signature": "input_bindings: &'a mut engine::InputBindings",
           "docs": "Keyboard bindings and controller assignment; changes apply from the\nnext frame's input.",
-          "source": "crates/engine-core/src/game.rs#L98",
+          "source": "crates/engine-core/src/game.rs#L102",
           "links": {}
         },
         {
@@ -7762,7 +7762,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L99",
+          "source": "crates/engine-core/src/game.rs#L103",
           "links": {}
         },
         {
@@ -7772,7 +7772,7 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L101",
+          "source": "crates/engine-core/src/game.rs#L105",
           "links": {}
         },
         {
@@ -7782,7 +7782,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L104",
+          "source": "crates/engine-core/src/game.rs#L108",
           "links": {}
         },
         {
@@ -7792,7 +7792,7 @@
           "kind": "field",
           "signature": "time: engine::FrameTime",
           "docs": "Monotonic and wall-clock time, and how the host paces frames.",
-          "source": "crates/engine-core/src/game.rs#L90",
+          "source": "crates/engine-core/src/game.rs#L94",
           "links": {}
         },
         {
@@ -7802,7 +7802,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L106",
+          "source": "crates/engine-core/src/game.rs#L110",
           "links": {}
         }
       ],
@@ -8249,6 +8249,16 @@
         {
           "hidden": false,
           "impl_context": null,
+          "symbol": "engine::GameConfig::field::texture_budget",
+          "kind": "field",
+          "signature": "texture_budget: engine::TextureBudget",
+          "docs": "How much texture data hosts upload per frame and keep on the GPU;\n`Renderer::set_texture_budget` changes it later.",
+          "source": "crates/engine-core/src/game.rs#L68",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
           "symbol": "engine::GameConfig::field::title",
           "kind": "field",
           "signature": "title: &'static str",
@@ -8263,7 +8273,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L69",
+          "source": "crates/engine-core/src/game.rs#L72",
           "links": {}
         }
       ],
@@ -8730,7 +8740,7 @@
       "kind": "enum",
       "signature": "enum HandleKind",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L155",
+      "source": "crates/engine-core/src/renderer.rs#L157",
       "dependency": false,
       "members": [
         {
@@ -8740,7 +8750,7 @@
           "kind": "variant",
           "signature": "Atlas",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L161",
+          "source": "crates/engine-core/src/renderer.rs#L163",
           "links": {}
         },
         {
@@ -8750,7 +8760,7 @@
           "kind": "variant",
           "signature": "AtlasRegion",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L162",
+          "source": "crates/engine-core/src/renderer.rs#L164",
           "links": {}
         },
         {
@@ -8760,7 +8770,7 @@
           "kind": "variant",
           "signature": "AudioGroup",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L167",
+          "source": "crates/engine-core/src/renderer.rs#L169",
           "links": {}
         },
         {
@@ -8770,7 +8780,7 @@
           "kind": "variant",
           "signature": "BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L160",
+          "source": "crates/engine-core/src/renderer.rs#L162",
           "links": {}
         },
         {
@@ -8780,7 +8790,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L158",
+          "source": "crates/engine-core/src/renderer.rs#L160",
           "links": {}
         },
         {
@@ -8790,7 +8800,7 @@
           "kind": "variant",
           "signature": "GenericAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L159",
+          "source": "crates/engine-core/src/renderer.rs#L161",
           "links": {}
         },
         {
@@ -8800,7 +8810,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L156",
+          "source": "crates/engine-core/src/renderer.rs#L158",
           "links": {}
         },
         {
@@ -8810,7 +8820,7 @@
           "kind": "variant",
           "signature": "IndexedImage",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L163",
+          "source": "crates/engine-core/src/renderer.rs#L165",
           "links": {}
         },
         {
@@ -8820,7 +8830,7 @@
           "kind": "variant",
           "signature": "Item",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L166",
+          "source": "crates/engine-core/src/renderer.rs#L168",
           "links": {}
         },
         {
@@ -8830,7 +8840,7 @@
           "kind": "variant",
           "signature": "Layer",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L165",
+          "source": "crates/engine-core/src/renderer.rs#L167",
           "links": {}
         },
         {
@@ -8840,7 +8850,7 @@
           "kind": "variant",
           "signature": "PaletteVariant",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L164",
+          "source": "crates/engine-core/src/renderer.rs#L166",
           "links": {}
         },
         {
@@ -8850,7 +8860,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L157",
+          "source": "crates/engine-core/src/renderer.rs#L159",
           "links": {}
         }
       ],
@@ -10782,7 +10792,7 @@
       "kind": "struct",
       "signature": "struct ItemId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L107",
+      "source": "crates/engine-core/src/renderer.rs#L109",
       "dependency": false,
       "members": [
         {
@@ -10792,7 +10802,7 @@
           "kind": "function",
           "signature": "fn from_raw_for_tests(id: u64) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L119",
+          "source": "crates/engine-core/src/renderer.rs#L121",
           "links": {}
         },
         {
@@ -10802,7 +10812,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L110",
+          "source": "crates/engine-core/src/renderer.rs#L112",
           "links": {}
         }
       ],
@@ -12706,7 +12716,7 @@
       "kind": "struct",
       "signature": "struct LayerConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L128",
+      "source": "crates/engine-core/src/renderer.rs#L130",
       "dependency": false,
       "members": [
         {
@@ -12716,7 +12726,7 @@
           "kind": "field",
           "signature": "priority: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L129",
+          "source": "crates/engine-core/src/renderer.rs#L131",
           "links": {}
         },
         {
@@ -12726,7 +12736,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L133",
+          "source": "crates/engine-core/src/renderer.rs#L135",
           "links": {}
         }
       ],
@@ -12799,7 +12809,7 @@
       "kind": "struct",
       "signature": "struct LayerId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L94",
+      "source": "crates/engine-core/src/renderer.rs#L96",
       "dependency": false,
       "members": [
         {
@@ -12809,7 +12819,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L97",
+          "source": "crates/engine-core/src/renderer.rs#L99",
           "links": {}
         }
       ],
@@ -16845,7 +16855,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSet",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L208",
+      "source": "crates/engine-core/src/input/snapshot.rs#L202",
       "dependency": false,
       "members": [
         {
@@ -16855,7 +16865,7 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L223",
+          "source": "crates/engine-core/src/input/snapshot.rs#L217",
           "links": {}
         },
         {
@@ -16865,7 +16875,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L213",
+          "source": "crates/engine-core/src/input/snapshot.rs#L207",
           "links": {}
         },
         {
@@ -16875,7 +16885,7 @@
           "kind": "function",
           "signature": "fn iter(&self) -> impl core::iter::Iterator<Item = (engine::PlayerId, &engine::PlayerInputSnapshot)>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L253",
+          "source": "crates/engine-core/src/input/snapshot.rs#L247",
           "links": {}
         },
         {
@@ -16885,7 +16895,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L249",
+          "source": "crates/engine-core/src/input/snapshot.rs#L243",
           "links": {}
         },
         {
@@ -16895,7 +16905,7 @@
           "kind": "function",
           "signature": "fn p1(&self) -> &engine::PlayerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L233",
+          "source": "crates/engine-core/src/input/snapshot.rs#L227",
           "links": {}
         },
         {
@@ -16905,7 +16915,7 @@
           "kind": "function",
           "signature": "fn p2(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L237",
+          "source": "crates/engine-core/src/input/snapshot.rs#L231",
           "links": {}
         },
         {
@@ -16915,7 +16925,7 @@
           "kind": "function",
           "signature": "fn p3(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L241",
+          "source": "crates/engine-core/src/input/snapshot.rs#L235",
           "links": {}
         },
         {
@@ -16925,7 +16935,7 @@
           "kind": "function",
           "signature": "fn p4(&self) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L245",
+          "source": "crates/engine-core/src/input/snapshot.rs#L239",
           "links": {}
         },
         {
@@ -16935,7 +16945,7 @@
           "kind": "function",
           "signature": "fn player(&self, player: engine::PlayerId) -> core::option::Option<&engine::PlayerInputSnapshot>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L229",
+          "source": "crates/engine-core/src/input/snapshot.rs#L223",
           "links": {}
         }
       ],
@@ -17002,7 +17012,7 @@
       "kind": "struct",
       "signature": "struct PlayerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L269",
+      "source": "crates/engine-core/src/input/snapshot.rs#L263",
       "dependency": false,
       "members": [
         {
@@ -17012,7 +17022,7 @@
           "kind": "function",
           "signature": "fn a(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L337",
+          "source": "crates/engine-core/src/input/snapshot.rs#L331",
           "links": {}
         },
         {
@@ -17022,7 +17032,7 @@
           "kind": "function",
           "signature": "fn b(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L340",
+          "source": "crates/engine-core/src/input/snapshot.rs#L334",
           "links": {}
         },
         {
@@ -17032,7 +17042,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PlayerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L308",
+          "source": "crates/engine-core/src/input/snapshot.rs#L302",
           "links": {}
         },
         {
@@ -17042,7 +17052,7 @@
           "kind": "function",
           "signature": "fn c(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L343",
+          "source": "crates/engine-core/src/input/snapshot.rs#L337",
           "links": {}
         },
         {
@@ -17052,7 +17062,7 @@
           "kind": "function",
           "signature": "fn down(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L328",
+          "source": "crates/engine-core/src/input/snapshot.rs#L322",
           "links": {}
         },
         {
@@ -17062,7 +17072,7 @@
           "kind": "function",
           "signature": "fn left(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L331",
+          "source": "crates/engine-core/src/input/snapshot.rs#L325",
           "links": {}
         },
         {
@@ -17072,7 +17082,7 @@
           "kind": "function",
           "signature": "fn right(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L334",
+          "source": "crates/engine-core/src/input/snapshot.rs#L328",
           "links": {}
         },
         {
@@ -17082,7 +17092,7 @@
           "kind": "function",
           "signature": "fn select(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L358",
+          "source": "crates/engine-core/src/input/snapshot.rs#L352",
           "links": {}
         },
         {
@@ -17092,7 +17102,7 @@
           "kind": "function",
           "signature": "fn start(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L355",
+          "source": "crates/engine-core/src/input/snapshot.rs#L349",
           "links": {}
         },
         {
@@ -17102,7 +17112,7 @@
           "kind": "function",
           "signature": "fn up(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L325",
+          "source": "crates/engine-core/src/input/snapshot.rs#L319",
           "links": {}
         },
         {
@@ -17112,7 +17122,7 @@
           "kind": "function",
           "signature": "fn x(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L346",
+          "source": "crates/engine-core/src/input/snapshot.rs#L340",
           "links": {}
         },
         {
@@ -17122,7 +17132,7 @@
           "kind": "function",
           "signature": "fn y(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L349",
+          "source": "crates/engine-core/src/input/snapshot.rs#L343",
           "links": {}
         },
         {
@@ -17132,7 +17142,7 @@
           "kind": "function",
           "signature": "fn z(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L352",
+          "source": "crates/engine-core/src/input/snapshot.rs#L346",
           "links": {}
         }
       ],
@@ -17286,7 +17296,7 @@
       "kind": "struct",
       "signature": "struct PointerInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L364",
+      "source": "crates/engine-core/src/input/snapshot.rs#L358",
       "dependency": false,
       "members": [
         {
@@ -17296,7 +17306,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::PointerButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L402",
+          "source": "crates/engine-core/src/input/snapshot.rs#L396",
           "links": {}
         },
         {
@@ -17306,7 +17316,7 @@
           "kind": "function",
           "signature": "fn delta(&self) -> engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L394",
+          "source": "crates/engine-core/src/input/snapshot.rs#L388",
           "links": {}
         },
         {
@@ -17316,7 +17326,7 @@
           "kind": "function",
           "signature": "fn from_state_for_host(is_inside: bool, position: core::option::Option<engine::Vec2>, delta: engine::Vec2, primary: engine::ButtonState) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L372",
+          "source": "crates/engine-core/src/input/snapshot.rs#L366",
           "links": {}
         },
         {
@@ -17326,7 +17336,7 @@
           "kind": "function",
           "signature": "fn is_inside(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L386",
+          "source": "crates/engine-core/src/input/snapshot.rs#L380",
           "links": {}
         },
         {
@@ -17336,7 +17346,7 @@
           "kind": "function",
           "signature": "fn position(&self) -> core::option::Option<engine::Vec2>",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L390",
+          "source": "crates/engine-core/src/input/snapshot.rs#L384",
           "links": {}
         },
         {
@@ -17346,7 +17356,7 @@
           "kind": "function",
           "signature": "fn primary(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L398",
+          "source": "crates/engine-core/src/input/snapshot.rs#L392",
           "links": {}
         }
       ],
@@ -19538,7 +19548,7 @@
       "kind": "struct",
       "signature": "struct Renderer",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L171",
+      "source": "crates/engine-core/src/renderer.rs#L173",
       "dependency": false,
       "members": [
         {
@@ -19610,7 +19620,7 @@
           "kind": "function",
           "signature": "fn clear_color(&self) -> engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L230",
+          "source": "crates/engine-core/src/renderer.rs#L234",
           "links": {}
         },
         {
@@ -19620,7 +19630,7 @@
           "kind": "function",
           "signature": "fn clear_layer_clip(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L309",
+          "source": "crates/engine-core/src/renderer.rs#L334",
           "links": {}
         },
         {
@@ -19670,7 +19680,7 @@
           "kind": "function",
           "signature": "fn create_layer(&mut self, config: engine::LayerConfig) -> engine::Result<engine::LayerId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L274",
+          "source": "crates/engine-core/src/renderer.rs#L299",
           "links": {}
         },
         {
@@ -19680,7 +19690,7 @@
           "kind": "function",
           "signature": "fn create_mesh(&mut self, init: engine::MeshInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L413",
+          "source": "crates/engine-core/src/renderer.rs#L438",
           "links": {}
         },
         {
@@ -19690,7 +19700,7 @@
           "kind": "function",
           "signature": "fn create_sprite(&mut self, source: engine::SpriteSource, init: engine::SpriteInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L332",
+          "source": "crates/engine-core/src/renderer.rs#L357",
           "links": {}
         },
         {
@@ -19700,7 +19710,7 @@
           "kind": "function",
           "signature": "fn create_text(&mut self, init: engine::TextInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L494",
+          "source": "crates/engine-core/src/renderer.rs#L519",
           "links": {}
         },
         {
@@ -19740,7 +19750,7 @@
           "kind": "function",
           "signature": "fn destroy_item(&mut self, item: engine::ItemId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L596",
+          "source": "crates/engine-core/src/renderer.rs#L621",
           "links": {}
         },
         {
@@ -19750,7 +19760,7 @@
           "kind": "function",
           "signature": "fn destroy_layer(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L319",
+          "source": "crates/engine-core/src/renderer.rs#L344",
           "links": {}
         },
         {
@@ -19842,7 +19852,7 @@
           "kind": "function",
           "signature": "fn max_logical_viewport_size(&self) -> engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L238",
+          "source": "crates/engine-core/src/renderer.rs#L242",
           "links": {}
         },
         {
@@ -19852,7 +19862,7 @@
           "kind": "function",
           "signature": "fn max_texture_size(&self) -> u32",
           "docs": "The largest texture side the host's GPU accepts. Images larger than\nthis still draw, as tiles (ADR 0030); games that pack or split their\nown images can size them from it.",
-          "source": "crates/engine-core/src/renderer.rs#L245",
+          "source": "crates/engine-core/src/renderer.rs#L249",
           "links": {}
         },
         {
@@ -19882,7 +19892,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L609",
+          "source": "crates/engine-core/src/renderer.rs#L634",
           "links": {}
         },
         {
@@ -19904,7 +19914,7 @@
           "kind": "function",
           "signature": "fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L613",
+          "source": "crates/engine-core/src/renderer.rs#L638",
           "links": {}
         },
         {
@@ -19924,7 +19934,7 @@
           "kind": "function",
           "signature": "fn render(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L617",
+          "source": "crates/engine-core/src/renderer.rs#L642",
           "links": {}
         },
         {
@@ -19934,7 +19944,7 @@
           "kind": "function",
           "signature": "fn render_primitives(&mut self) -> alloc::vec::Vec<engine::RenderPrimitive>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L639",
+          "source": "crates/engine-core/src/renderer.rs#L664",
           "links": {}
         },
         {
@@ -19944,7 +19954,7 @@
           "kind": "function",
           "signature": "fn render_primitives_into(&mut self, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L653",
+          "source": "crates/engine-core/src/renderer.rs#L678",
           "links": {}
         },
         {
@@ -19954,7 +19964,7 @@
           "kind": "function",
           "signature": "fn render_quads(&mut self) -> alloc::vec::Vec<engine::RenderQuad>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L627",
+          "source": "crates/engine-core/src/renderer.rs#L652",
           "links": {}
         },
         {
@@ -19964,7 +19974,7 @@
           "kind": "function",
           "signature": "fn render_quads_into(&mut self, quads: &mut alloc::vec::Vec<engine::RenderQuad>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L634",
+          "source": "crates/engine-core/src/renderer.rs#L659",
           "links": {}
         },
         {
@@ -19974,7 +19984,7 @@
           "kind": "function",
           "signature": "fn render_resolution(&self) -> engine::RenderResolution",
           "docs": "Where hosts rasterize: at the output's resolution or at the logical\nsize. Starts as `GameConfig::render_resolution`.",
-          "source": "crates/engine-core/src/renderer.rs#L264",
+          "source": "crates/engine-core/src/renderer.rs#L268",
           "links": {}
         },
         {
@@ -19984,7 +19994,7 @@
           "kind": "function",
           "signature": "fn render_sprites(&self) -> alloc::vec::Vec<engine::RenderSprite>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L622",
+          "source": "crates/engine-core/src/renderer.rs#L647",
           "links": {}
         },
         {
@@ -19994,7 +20004,7 @@
           "kind": "function",
           "signature": "fn set_clear_color(&mut self, color: engine::Color)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L258",
+          "source": "crates/engine-core/src/renderer.rs#L262",
           "links": {}
         },
         {
@@ -20004,7 +20014,7 @@
           "kind": "function",
           "signature": "fn set_layer_clip(&mut self, layer: engine::LayerId, clip: engine::LayerClip) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L299",
+          "source": "crates/engine-core/src/renderer.rs#L324",
           "links": {}
         },
         {
@@ -20014,7 +20024,7 @@
           "kind": "function",
           "signature": "fn set_layer_transform(&mut self, layer: engine::LayerId, transform: engine::Transform2D) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L289",
+          "source": "crates/engine-core/src/renderer.rs#L314",
           "links": {}
         },
         {
@@ -20024,7 +20034,7 @@
           "kind": "function",
           "signature": "fn set_logical_viewport(&mut self, viewport: engine::ViewportConfig) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L252",
+          "source": "crates/engine-core/src/renderer.rs#L256",
           "links": {}
         },
         {
@@ -20034,7 +20044,17 @@
           "kind": "function",
           "signature": "fn set_render_resolution(&mut self, resolution: engine::RenderResolution)",
           "docs": "Switch rasterization from the next rendered frame. Games can offer\nboth as a display option.",
-          "source": "crates/engine-core/src/renderer.rs#L270",
+          "source": "crates/engine-core/src/renderer.rs#L274",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::set_texture_budget",
+          "kind": "function",
+          "signature": "fn set_texture_budget(&mut self, budget: engine::TextureBudget)",
+          "docs": "Change the texture budget from the next rendered frame, for example\nto upload faster behind a loading screen and return to the usual\nbudget for play.",
+          "source": "crates/engine-core/src/renderer.rs#L295",
           "links": {}
         },
         {
@@ -20045,6 +20065,16 @@
           "signature": "fn text_size(&self, item: engine::ItemId) -> engine::Result<core::option::Option<engine::Vec2>>",
           "docs": "The box a retained `Text` item covers from its position, after\nwrapping at `max_width` and its `scale` (as magnitudes; a mirrored\nitem extends the other way). `None` while its font is loading or\nafter it failed.",
           "source": "crates/engine-core/src/renderer/text_metrics.rs#L52",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::texture_budget",
+          "kind": "function",
+          "signature": "fn texture_budget(&self) -> engine::TextureBudget",
+          "docs": "How much texture data the host uploads per frame and keeps on the\nGPU. Starts as `GameConfig::texture_budget`.",
+          "source": "crates/engine-core/src/renderer.rs#L288",
           "links": {}
         },
         {
@@ -20084,7 +20114,7 @@
           "kind": "function",
           "signature": "fn update_mesh(&mut self, item: engine::ItemId, mutation: engine::MeshMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L434",
+          "source": "crates/engine-core/src/renderer.rs#L459",
           "links": {}
         },
         {
@@ -20104,7 +20134,7 @@
           "kind": "function",
           "signature": "fn update_sprite(&mut self, item: engine::ItemId, mutation: engine::SpriteMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L353",
+          "source": "crates/engine-core/src/renderer.rs#L378",
           "links": {}
         },
         {
@@ -20114,7 +20144,7 @@
           "kind": "function",
           "signature": "fn update_text(&mut self, item: engine::ItemId, mutation: engine::TextMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L528",
+          "source": "crates/engine-core/src/renderer.rs#L553",
           "links": {}
         },
         {
@@ -20124,7 +20154,7 @@
           "kind": "function",
           "signature": "fn viewport(&self) -> engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L234",
+          "source": "crates/engine-core/src/renderer.rs#L238",
           "links": {}
         }
       ],
@@ -20177,7 +20207,7 @@
       "kind": "struct",
       "signature": "struct RendererBackendCaps",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L814",
+      "source": "crates/engine-core/src/renderer.rs#L839",
       "dependency": false,
       "members": [
         {
@@ -20187,7 +20217,7 @@
           "kind": "field",
           "signature": "max_logical_viewport_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L816",
+          "source": "crates/engine-core/src/renderer.rs#L841",
           "links": {}
         },
         {
@@ -20197,7 +20227,7 @@
           "kind": "field",
           "signature": "max_texture_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L815",
+          "source": "crates/engine-core/src/renderer.rs#L840",
           "links": {}
         },
         {
@@ -20207,7 +20237,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L820",
+          "source": "crates/engine-core/src/renderer.rs#L845",
           "links": {}
         }
       ],
@@ -20280,7 +20310,7 @@
       "kind": "struct",
       "signature": "struct RendererConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L797",
+      "source": "crates/engine-core/src/renderer.rs#L822",
       "dependency": false,
       "members": [
         {
@@ -20290,7 +20320,7 @@
           "kind": "field",
           "signature": "backend_caps: engine::RendererBackendCaps",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L800",
+          "source": "crates/engine-core/src/renderer.rs#L825",
           "links": {}
         },
         {
@@ -20300,7 +20330,7 @@
           "kind": "field",
           "signature": "clear_color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L799",
+          "source": "crates/engine-core/src/renderer.rs#L824",
           "links": {}
         },
         {
@@ -20310,7 +20340,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L798",
+          "source": "crates/engine-core/src/renderer.rs#L823",
           "links": {}
         },
         {
@@ -20320,7 +20350,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L804",
+          "source": "crates/engine-core/src/renderer.rs#L829",
           "links": {}
         }
       ],
@@ -20495,7 +20525,7 @@
       "kind": "enum",
       "signature": "enum ResourceStatus",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L139",
+      "source": "crates/engine-core/src/renderer.rs#L141",
       "dependency": false,
       "members": [
         {
@@ -20505,7 +20535,7 @@
           "kind": "variant",
           "signature": "Failed",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L143",
+          "source": "crates/engine-core/src/renderer.rs#L145",
           "links": {}
         },
         {
@@ -20515,7 +20545,7 @@
           "kind": "variant",
           "signature": "Installing",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L141",
+          "source": "crates/engine-core/src/renderer.rs#L143",
           "links": {}
         },
         {
@@ -20525,7 +20555,7 @@
           "kind": "variant",
           "signature": "Loading",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L140",
+          "source": "crates/engine-core/src/renderer.rs#L142",
           "links": {}
         },
         {
@@ -20535,7 +20565,7 @@
           "kind": "variant",
           "signature": "Ready",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L142",
+          "source": "crates/engine-core/src/renderer.rs#L144",
           "links": {}
         },
         {
@@ -20545,7 +20575,7 @@
           "kind": "variant",
           "signature": "Stale",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L144",
+          "source": "crates/engine-core/src/renderer.rs#L146",
           "links": {}
         }
       ],
@@ -20645,7 +20675,7 @@
           "kind": "function",
           "signature": "fn action(&self, name: &str) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L71",
+          "source": "crates/engine-core/src/input/snapshot.rs#L65",
           "links": {}
         },
         {
@@ -20655,7 +20685,7 @@
           "kind": "function",
           "signature": "fn capabilities(&self) -> engine::InputCapabilities",
           "docs": "What this host's input offers, such as whether it has a keyboard.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L124",
+          "source": "crates/engine-core/src/input/snapshot.rs#L118",
           "links": {}
         },
         {
@@ -20665,7 +20695,7 @@
           "kind": "function",
           "signature": "fn control_events(&self) -> &[engine::ControlEvent]",
           "docs": "Player and system button changes since the previous frame, oldest\nfirst, whatever key or pad moved them. Read these for gameplay and\nmenus when order or timing within a frame matters (button\nsequences, a fixed tick). A tap shorter than a frame appears as a\npress and a release.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L90",
+          "source": "crates/engine-core/src/input/snapshot.rs#L84",
           "links": {}
         },
         {
@@ -20675,7 +20705,7 @@
           "kind": "function",
           "signature": "fn control_events_overflowed(&self) -> bool",
           "docs": "True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)\nplayer and system events happened since the previous frame and\n[`control_events`](Self::control_events) was cut short.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L97",
+          "source": "crates/engine-core/src/input/snapshot.rs#L91",
           "links": {
             "Self::control_events": "engine::SampledInputs::control_events",
             "super::MAX_INPUT_EVENTS": "engine::MAX_INPUT_EVENTS"
@@ -20688,7 +20718,7 @@
           "kind": "function",
           "signature": "fn controllers(&self) -> &engine::ControllerSet",
           "docs": "Every controller slot, with raw buttons and sticks.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L81",
+          "source": "crates/engine-core/src/input/snapshot.rs#L75",
           "links": {}
         },
         {
@@ -20698,7 +20728,7 @@
           "kind": "function",
           "signature": "fn device_events(&self) -> &[engine::DeviceEvent]",
           "docs": "Physical key and controller changes since the previous frame,\noldest first, before any binding: keys, pad buttons, and pads\nconnecting or leaving. Read these for controls screens and\ndeveloper shortcuts, where the device matters rather than the\nplayer.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L106",
+          "source": "crates/engine-core/src/input/snapshot.rs#L100",
           "links": {}
         },
         {
@@ -20708,7 +20738,7 @@
           "kind": "function",
           "signature": "fn device_events_overflowed(&self) -> bool",
           "docs": "True when more than [`MAX_INPUT_EVENTS`](super::MAX_INPUT_EVENTS)\ndevice events happened since the previous frame and\n[`device_events`](Self::device_events) was cut short.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L113",
+          "source": "crates/engine-core/src/input/snapshot.rs#L107",
           "links": {
             "Self::device_events": "engine::SampledInputs::device_events",
             "super::MAX_INPUT_EVENTS": "engine::MAX_INPUT_EVENTS"
@@ -20721,7 +20751,7 @@
           "kind": "function",
           "signature": "fn empty_for_host_config(input_config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L37",
+          "source": "crates/engine-core/src/input/snapshot.rs#L36",
           "links": {}
         },
         {
@@ -20731,7 +20761,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L130",
+          "source": "crates/engine-core/src/input/snapshot.rs#L124",
           "links": {}
         },
         {
@@ -20741,7 +20771,7 @@
           "kind": "function",
           "signature": "fn keyboard(&self) -> &engine::KeyboardSnapshot",
           "docs": "Every keyboard key, bound or not.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L76",
+          "source": "crates/engine-core/src/input/snapshot.rs#L70",
           "links": {}
         },
         {
@@ -20751,7 +20781,7 @@
           "kind": "function",
           "signature": "fn players(&self) -> &engine::PlayerInputSet",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L59",
+          "source": "crates/engine-core/src/input/snapshot.rs#L57",
           "links": {}
         },
         {
@@ -20761,7 +20791,7 @@
           "kind": "function",
           "signature": "fn pointer(&self) -> &engine::PointerInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L63",
+          "source": "crates/engine-core/src/input/snapshot.rs#L61",
           "links": {}
         },
         {
@@ -20771,7 +20801,7 @@
           "kind": "function",
           "signature": "fn sample_time(&self) -> core::time::Duration",
           "docs": "When the host took this sample, on the clock event times use. Only\ndifferences between times are meaningful.",
-          "source": "crates/engine-core/src/input/snapshot.rs#L119",
+          "source": "crates/engine-core/src/input/snapshot.rs#L113",
           "links": {}
         },
         {
@@ -20781,17 +20811,7 @@
           "kind": "function",
           "signature": "fn system(&self) -> &engine::SystemInputSnapshot",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L55",
-          "links": {}
-        },
-        {
-          "hidden": false,
-          "impl_context": "impl engine::SampledInputs",
-          "symbol": "engine::SampledInputs::text",
-          "kind": "function",
-          "signature": "fn text(&self) -> &engine::TextInputSnapshot",
-          "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L67",
+          "source": "crates/engine-core/src/input/snapshot.rs#L53",
           "links": {}
         }
       ],
@@ -22132,7 +22152,7 @@
       "kind": "struct",
       "signature": "struct StaleHandle",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L149",
+      "source": "crates/engine-core/src/renderer.rs#L151",
       "dependency": false,
       "members": [
         {
@@ -22142,7 +22162,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L151",
+          "source": "crates/engine-core/src/renderer.rs#L153",
           "links": {}
         },
         {
@@ -22152,7 +22172,7 @@
           "kind": "field",
           "signature": "kind: engine::HandleKind",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L150",
+          "source": "crates/engine-core/src/renderer.rs#L152",
           "links": {}
         }
       ],
@@ -23396,7 +23416,7 @@
       "kind": "struct",
       "signature": "struct SystemInputSnapshot",
       "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L181",
+      "source": "crates/engine-core/src/input/snapshot.rs#L175",
       "dependency": false,
       "members": [
         {
@@ -23406,7 +23426,7 @@
           "kind": "function",
           "signature": "fn back(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L198",
+          "source": "crates/engine-core/src/input/snapshot.rs#L192",
           "links": {}
         },
         {
@@ -23416,7 +23436,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::SystemButton) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L191",
+          "source": "crates/engine-core/src/input/snapshot.rs#L185",
           "links": {}
         },
         {
@@ -23426,7 +23446,7 @@
           "kind": "function",
           "signature": "fn menu(&self) -> engine::ButtonState",
           "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L202",
+          "source": "crates/engine-core/src/input/snapshot.rs#L196",
           "links": {}
         }
       ],
@@ -23924,79 +23944,6 @@
         "wasm"
       ]
     },
-    "engine::TextInputSnapshot": {
-      "hidden": false,
-      "symbol": "engine::TextInputSnapshot",
-      "kind": "struct",
-      "signature": "struct TextInputSnapshot",
-      "docs": "",
-      "source": "crates/engine-core/src/input/snapshot.rs#L410",
-      "dependency": false,
-      "members": [
-        {
-          "hidden": false,
-          "impl_context": "impl engine::TextInputSnapshot",
-          "symbol": "engine::TextInputSnapshot::is_empty",
-          "kind": "function",
-          "signature": "fn is_empty(&self) -> bool",
-          "docs": "",
-          "source": "crates/engine-core/src/input/snapshot.rs#L417",
-          "links": {}
-        }
-      ],
-      "trait_impls": [
-        "impl core::clone::Clone for engine::TextInputSnapshot",
-        "impl core::cmp::PartialEq for engine::TextInputSnapshot",
-        "impl core::default::Default for engine::TextInputSnapshot",
-        "impl core::fmt::Debug for engine::TextInputSnapshot",
-        "impl core::marker::Send for engine::TextInputSnapshot",
-        "impl core::marker::Sync for engine::TextInputSnapshot",
-        "impl core::marker::Unpin for engine::TextInputSnapshot",
-        "impl core::panic::RefUnwindSafe for engine::TextInputSnapshot",
-        "impl core::panic::UnwindSafe for engine::TextInputSnapshot",
-        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
-        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
-        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
-        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
-        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
-        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
-        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
-        "impl<T> core::convert::From<T> for T"
-      ],
-      "trait_symbols": {
-        "impl core::clone::Clone for engine::TextInputSnapshot": "core::clone::Clone",
-        "impl core::cmp::PartialEq for engine::TextInputSnapshot": "core::cmp::PartialEq",
-        "impl core::default::Default for engine::TextInputSnapshot": "core::default::Default",
-        "impl core::fmt::Debug for engine::TextInputSnapshot": "core::fmt::Debug",
-        "impl core::marker::Send for engine::TextInputSnapshot": "core::marker::Send",
-        "impl core::marker::Sync for engine::TextInputSnapshot": "core::marker::Sync",
-        "impl core::marker::Unpin for engine::TextInputSnapshot": "core::marker::Unpin",
-        "impl core::panic::RefUnwindSafe for engine::TextInputSnapshot": "core::panic::RefUnwindSafe",
-        "impl core::panic::UnwindSafe for engine::TextInputSnapshot": "core::panic::UnwindSafe",
-        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
-        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
-        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
-        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
-        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
-        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
-        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
-        "impl<T> core::convert::From<T> for T": "core::convert::From"
-      },
-      "compiler_trait_exclusions": {
-        "impl core::marker::Freeze for engine::TextInputSnapshot": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::StructuralPartialEq for engine::TextInputSnapshot": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::UnsafeUnpin for engine::TextInputSnapshot": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
-      },
-      "aliases": [],
-      "availability": [
-        "libretro",
-        "native",
-        "wasm"
-      ]
-    },
     "engine::TextMutation": {
       "hidden": false,
       "symbol": "engine::TextMutation",
@@ -24484,6 +24431,129 @@
       },
       "aliases": [
         "engine::prelude::TextSnap"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::TextureBudget": {
+      "hidden": false,
+      "symbol": "engine::TextureBudget",
+      "kind": "struct",
+      "signature": "struct TextureBudget",
+      "docs": "How much texture data the host uploads to the GPU per frame and keeps\nthere. Both count real bytes per format: an RGBA pixel is 4 bytes, an\nindexed pixel 1.",
+      "source": "crates/engine-core/src/renderer/texture_budget.rs#L14",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TextureBudget",
+          "symbol": "engine::TextureBudget::DEFAULT_RESIDENT_BYTES",
+          "kind": "assoc_const",
+          "signature": "const DEFAULT_RESIDENT_BYTES: u64",
+          "docs": "Default resident budget: a busy 2D scene with room to spare on\nphones with 1 GB of memory.",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L34",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TextureBudget",
+          "symbol": "engine::TextureBudget::DEFAULT_UPLOAD_BYTES_PER_FRAME",
+          "kind": "assoc_const",
+          "signature": "const DEFAULT_UPLOAD_BYTES_PER_FRAME: u64",
+          "docs": "Default upload budget: two 1024 x 1024 RGBA pictures per frame.",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L31",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::TextureBudget::field::resident_bytes",
+          "kind": "field",
+          "signature": "resident_bytes: u64",
+          "docs": "Most texture bytes kept on the GPU. Beyond it, the textures drawn\nleast recently are freed and upload again the next time they are\ndrawn; textures drawn this frame are never freed. Higher values avoid\nre-uploads but use more GPU memory, which phones have little of.\nDefault 64 MiB.",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L26",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::TextureBudget::field::upload_bytes_per_frame",
+          "kind": "field",
+          "signature": "upload_bytes_per_frame: u64",
+          "docs": "Most texture bytes uploaded in one frame. Pictures that do not fit\nwait for a later frame, and what they draw is skipped until then; the\nfirst upload of a frame always goes through, so a picture larger than\nthe budget still appears. Higher values load scenes in fewer frames\nbut make the frames that upload slower. Default 8 MiB.",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L20",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::TextureBudget",
+          "symbol": "engine::TextureBudget::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/texture_budget.rs#L38",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::TextureBudget",
+        "impl core::cmp::Eq for engine::TextureBudget",
+        "impl core::cmp::PartialEq for engine::TextureBudget",
+        "impl core::default::Default for engine::TextureBudget",
+        "impl core::fmt::Debug for engine::TextureBudget",
+        "impl core::marker::Copy for engine::TextureBudget",
+        "impl core::marker::Send for engine::TextureBudget",
+        "impl core::marker::Sync for engine::TextureBudget",
+        "impl core::marker::Unpin for engine::TextureBudget",
+        "impl core::panic::RefUnwindSafe for engine::TextureBudget",
+        "impl core::panic::UnwindSafe for engine::TextureBudget",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::TextureBudget": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::TextureBudget": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::TextureBudget": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::TextureBudget": "core::default::Default",
+        "impl core::fmt::Debug for engine::TextureBudget": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::TextureBudget": "core::marker::Copy",
+        "impl core::marker::Send for engine::TextureBudget": "core::marker::Send",
+        "impl core::marker::Sync for engine::TextureBudget": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::TextureBudget": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::TextureBudget": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::TextureBudget": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::TextureBudget": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::TextureBudget": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::TextureBudget": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::TextureBudget": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::TextureBudget"
       ],
       "availability": [
         "libretro",

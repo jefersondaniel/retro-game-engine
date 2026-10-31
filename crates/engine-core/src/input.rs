@@ -34,5 +34,5 @@ pub use keyboard_key::KeyboardKey;
 pub use resolver::InputResolver;
 pub use snapshot::{
     ActionInputSnapshot, ButtonState, PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot,
-    SampledInputs, SystemInputSnapshot, TextInputSnapshot,
+    SampledInputs, SystemInputSnapshot,
 };

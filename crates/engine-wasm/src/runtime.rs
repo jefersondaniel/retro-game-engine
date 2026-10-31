@@ -79,6 +79,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         ..RendererConfig::default()
     })?;
     renderer.set_render_resolution(config.render_resolution);
+    renderer.set_texture_budget(config.texture_budget);
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;

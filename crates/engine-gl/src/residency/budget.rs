@@ -1,8 +1,10 @@
 //! Texture budgets for the residency planner: bytes uploaded per frame (ADR
 //! 0020) and bytes kept resident (ADR 0030).
 //!
-//! `TextureUploadBudget` and `TextureResidentBudget` are host-facing policy
-//! values. `UploadAllowance` is the private per-frame counter the planner
+//! `TextureUploadBudget` and `TextureResidentBudget` are the planner's policy
+//! values; hosts build them each frame from the game's
+//! `engine_core::TextureBudget` (ADR 0042), which also owns the defaults.
+//! `UploadAllowance` is the private per-frame counter the planner
 //! spends in draw order. The first upload of a frame is always granted, so a
 //! texture larger than the whole budget still uploads eventually instead of
 //! starving forever.
@@ -23,8 +25,8 @@ pub struct TextureUploadBudget {
 }
 
 impl TextureUploadBudget {
-    /// Default budget: two 1024x1024 RGBA8 textures per frame.
-    pub const DEFAULT_BYTES_PER_FRAME: u64 = 8 * 1024 * 1024;
+    pub const DEFAULT_BYTES_PER_FRAME: u64 =
+        engine_core::TextureBudget::DEFAULT_UPLOAD_BYTES_PER_FRAME;
 
     pub const fn bytes_per_frame(bytes: u64) -> Self {
         Self {
@@ -57,10 +59,7 @@ pub struct TextureResidentBudget {
 }
 
 impl TextureResidentBudget {
-    /// Default budget: enough for a measured fighting-game scene (stage, two
-    /// characters in index atlas pages, HUD) with room to spare on 1 GB
-    /// devices.
-    pub const DEFAULT_BYTES: u64 = 64 * 1024 * 1024;
+    pub const DEFAULT_BYTES: u64 = engine_core::TextureBudget::DEFAULT_RESIDENT_BYTES;
 
     pub const fn bytes(bytes: u64) -> Self {
         Self {

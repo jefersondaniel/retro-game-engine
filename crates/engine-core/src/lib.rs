@@ -55,8 +55,8 @@ pub use input::{
     DeviceEvent, DeviceEventKind, InputBindings, InputCapabilities, InputConfig, InputResolver,
     KeyboardBinding, KeyboardKey, KeyboardSnapshot, PlayerButton, PlayerId, PlayerInputSet,
     PlayerInputSnapshot, PointerButton, PointerInputSnapshot, PortableControl, SampledInputs,
-    SystemButton, SystemInputSnapshot, TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS,
-    MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+    SystemButton, SystemInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
+    MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
 };
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
@@ -80,7 +80,7 @@ pub use renderer::{
     RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderResolution,
     RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps,
     RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation,
-    SpriteSource, StaleHandle, TextureFilter, TextureWrap, UvRect, ViewportConfig,
+    SpriteSource, StaleHandle, TextureBudget, TextureFilter, TextureWrap, UvRect, ViewportConfig,
     PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
