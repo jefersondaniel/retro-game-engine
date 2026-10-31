@@ -203,7 +203,11 @@ impl DriverContext {
                 gl.disable(glow::RASTERIZER_DISCARD);
             }
             if self.sampler_objects {
+                // A frontend sampler (a mipmap filter, say) on either unit
+                // would override the draw texture's or the palette page's
+                // sampling; an incomplete palette page samples black.
                 gl.bind_sampler(0, None);
+                gl.bind_sampler(1, None);
             }
             if self.framebuffer_srgb {
                 gl.disable(glow::FRAMEBUFFER_SRGB);

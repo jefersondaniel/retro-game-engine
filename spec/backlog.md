@@ -43,6 +43,8 @@ these come next.
   - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
   - Adding an image re-uploads its whole page (4 MiB at 2048 x 2048) in the next frame. Images created during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet.
   - All pages of a large set upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late; see Texture Prewarm.
+  - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (index atlas or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
+  - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
 ### Retained Mesh Extraction Allocation
 

@@ -128,16 +128,18 @@ impl IndexAtlas {
     }
 
     /// Forget one image of `slot`'s page, freeing the page when it empties.
-    pub(crate) fn release(&mut self, slot: AtlasSlot) {
-        let Some(entry) = self.pages.get_mut(slot.page as usize) else {
-            return;
-        };
-        if let Some(page) = entry {
-            page.images = page.images.saturating_sub(1);
-            if page.images == 0 {
-                *entry = None;
-            }
+    /// Returns the texture id of a freed page, whose derived copies (tiles)
+    /// the caller drops.
+    pub(crate) fn release(&mut self, slot: AtlasSlot) -> Option<u64> {
+        let entry = self.pages.get_mut(slot.page as usize)?;
+        let page = entry.as_mut()?;
+        page.images = page.images.saturating_sub(1);
+        if page.images > 0 {
+            return None;
         }
+        let texture_id = page.texture_id;
+        *entry = None;
+        Some(texture_id)
     }
 
     pub(crate) fn page_texture(&self, page: u32) -> Option<IndexTextureSnapshot> {
@@ -160,7 +162,9 @@ impl IndexAtlas {
     fn find_space(&mut self, width: u32, height: u32) -> Option<(u32, u32, u32)> {
         let mut best: Option<(u32, usize, u32)> = None;
         for (page_index, page) in self.pages.iter().enumerate() {
-            let Some(page) = page else {
+            // Pages made before a reset lowered the texture limit stop
+            // taking images; they would only draw through tiles.
+            let Some(page) = page.as_ref().filter(|page| page.size <= self.page_size) else {
                 continue;
             };
             for (shelf_index, shelf) in page.shelves.iter().enumerate() {
@@ -179,9 +183,11 @@ impl IndexAtlas {
         if let Some((page, shelf, _)) = acceptable {
             return Some(self.take_shelf_space(page, shelf, width));
         }
+        let page_size = self.page_size;
         for (page_index, page) in self.pages.iter_mut().enumerate() {
             if let Some((x, y)) = page
                 .as_mut()
+                .filter(|page| page.size <= page_size)
                 .and_then(|page| page.open_shelf(width, height))
             {
                 return Some((page_index as u32, x, y));
@@ -338,7 +344,7 @@ mod tests {
         let a = atlas.insert(12, 12, &[0; 144]).unwrap();
         let b = atlas.insert(12, 12, &[0; 144]).unwrap();
         let old_id = atlas.page_texture(0).unwrap().id;
-        atlas.release(a);
+        assert_eq!(atlas.release(a), Some(old_id));
         assert_eq!(atlas.page_count(), 1);
         assert!(atlas.page_texture(0).is_none());
         let c = atlas.insert(12, 12, &[0; 144]).unwrap();
@@ -347,6 +353,20 @@ mod tests {
         atlas.release(b);
         atlas.release(c);
         assert_eq!(atlas.page_count(), 0);
+    }
+
+    #[test]
+    fn pages_larger_than_a_lowered_limit_take_no_more_images() {
+        let mut atlas = atlas(16);
+        let a = atlas.insert(1, 1, &[1]).unwrap();
+        atlas.set_max_texture_size(uvec2(8, 8));
+        let b = atlas.insert(1, 1, &[2]).unwrap();
+        assert_ne!(a.page, b.page);
+        assert_eq!(atlas.page_texture(b.page).unwrap().width, 8);
+        // The old page keeps drawing its images until they are unloaded.
+        let new_page = atlas.page_texture(b.page).unwrap().id;
+        assert_eq!(atlas.release(b), Some(new_page));
+        assert_eq!(atlas.page_texture(a.page).unwrap().width, 16);
     }
 
     #[test]

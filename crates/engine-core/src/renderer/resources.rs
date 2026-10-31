@@ -287,7 +287,10 @@ impl Renderer {
         {
             self.tiles.remove(state.texture_id);
             if let IndexStorage::Atlas(slot) = state.storage {
-                self.index_atlas.release(slot);
+                if let Some(page) = self.index_atlas.release(slot) {
+                    // Tiles of a page larger than a lowered texture limit.
+                    self.tiles.remove(page);
+                }
             }
             let variants = self
                 .owner
