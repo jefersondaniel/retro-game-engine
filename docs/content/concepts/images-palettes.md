@@ -36,7 +36,9 @@ let checker = ctx.renderer.create_image(ImageData::rgba8(2, 2, pixels)?)?;
 
 Images larger than the device's graphics chip accepts
 (`ctx.renderer.max_texture_size()`) still work on sprites: the engine splits
-them into tiles. Meshes cannot show such images.
+them into tiles. Meshes draw nothing from such images;
+[Large pictures on a mesh](/concepts/meshes/#large-pictures-on-a-mesh)
+shows how to shrink or split them.
 
 ## Palettes: Recoloring For Free
 

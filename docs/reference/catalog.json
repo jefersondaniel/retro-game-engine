@@ -484,6 +484,11 @@
       "page": "indexed-image-data",
       "family": "Images"
     },
+    "engine::ShrinkFilter": {
+      "audience": "game",
+      "page": "shrink-filter",
+      "family": "Images"
+    },
     "engine::Palette": {
       "audience": "game",
       "page": "palette",
@@ -1825,7 +1830,7 @@
     "engine::Renderer::create_text": "Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation.",
     "engine::Renderer::update_text": "Patches the selected text fields. Content/font/size/options changes invalidate layout as needed without replacing the ItemId.",
     "engine::Renderer::destroy_item": "Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale.",
-    "engine::ImageData::rgba8": "Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles.",
+    "engine::ImageData::rgba8": "Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles, but meshes draw nothing from them.",
     "engine::ImageData::dimensions": "Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.",
     "engine::ImageData::pixels": "Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.",
     "engine::ImageData::Rgba8": "Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.",

@@ -940,5 +940,17 @@
     "source": "docs/snippets/reference-core/src/workers.rs",
     "anchor": "worker-limits",
     "block": "worker-limits"
+  },
+  {
+    "page": "docs/reference/shrink-filter.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-shrink-filter",
+    "block": "reference-shrink-filter"
+  },
+  {
+    "page": "docs/content/concepts/meshes.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-shrink-filter",
+    "block": "reference-shrink-filter"
   }
 ]

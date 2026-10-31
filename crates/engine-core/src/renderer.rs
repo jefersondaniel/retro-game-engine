@@ -449,6 +449,7 @@ impl Renderer {
 
         if let Some(source) = mutation.source {
             mesh.source = source;
+            mesh.warned_oversized = false;
         }
         if let Some(geometry) = mutation.geometry {
             mesh.geometry = geometry;

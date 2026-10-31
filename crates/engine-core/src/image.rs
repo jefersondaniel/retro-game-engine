@@ -4,12 +4,18 @@
 //! generational key. Loading/ready/failed state lives in the runtime store so
 //! renderer internals can create, finish, unload, and query images without passing shared
 //! per-handle state through game code.
+//!
+//! `ImageData::shrunk_to_fit` lets a game shrink pixels before creating an
+//! image, for example to fit the GPU's maximum texture size; the resampling
+//! lives in `image/shrink.rs`.
 
 use std::fmt;
 use std::sync::Arc;
 
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
+
+pub(crate) mod shrink;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Image {
@@ -99,6 +105,40 @@ impl ImageData {
             Self::Rgba8 { pixels, .. } => pixels.clone(),
         }
     }
+
+    /// A copy no wider or taller than `max_side`, keeping the aspect ratio.
+    ///
+    /// An image that already fits is returned as is, without copying pixels.
+    /// The engine never shrinks images by itself; call this when an image
+    /// must fit a size, such as `ctx.renderer.max_texture_size()` for an
+    /// image a mesh draws, then pass the result to `create_image`. Shrinking
+    /// a large image takes a moment; do it on a loading screen.
+    pub fn shrunk_to_fit(&self, max_side: u32, filter: ShrinkFilter) -> Result<Self> {
+        if max_side == 0 {
+            anyhow::bail!("cannot shrink an image to fit a maximum side of 0");
+        }
+        let size = self.dimensions();
+        let target = shrink::fitted_size(size.0, size.1, max_side);
+        if target == size {
+            return Ok(self.clone());
+        }
+        let pixels = match filter {
+            ShrinkFilter::Average => shrink::average_rgba8(self.pixels(), size, target),
+            ShrinkFilter::Nearest => shrink::nearest(self.pixels(), 4, size, target),
+        };
+        Self::rgba8(target.0, target.1, pixels)
+    }
+}
+
+/// How `ImageData::shrunk_to_fit` turns several pixels into one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShrinkFilter {
+    /// Each new pixel is the average of the pixels it covers. Smooth, and
+    /// best for painted or photographic pictures.
+    Average,
+    /// Each new pixel copies the original pixel at its center. Keeps hard
+    /// pixel-art edges and exact colors, but drops whole rows and columns.
+    Nearest,
 }
 
 fn validate_rgba8(width: u32, height: u32, pixel_len: usize) -> Result<()> {

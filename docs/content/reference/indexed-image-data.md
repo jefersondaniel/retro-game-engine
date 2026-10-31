@@ -55,6 +55,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::IndexedImageData::height](#api-engine-3a-3aIndexedImageData-3a-3aheight) | <code>fn height(&amp;self) -&gt; u32</code> | Returns the source height in pixels, before any variant or retained-item transform. |
 | [engine::IndexedImageData::indices](#api-engine-3a-3aIndexedImageData-3a-3aindices) | <code>fn indices(&amp;self) -&gt; &amp;[u8]</code> | Borrows the row-major index bytes. Editing a copied buffer does not mutate an existing renderer-owned indexed source. |
 | [engine::IndexedImageData::new](#api-engine-3a-3aIndexedImageData-3a-3anew) | <code>fn new(width: u32, height: u32, indices: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Checks nonzero dimensions and one byte per pixel. Each byte is a palette index; its palette bounds are validated during conversion. |
+| [engine::IndexedImageData::shrunk_to_fit](#api-engine-3a-3aIndexedImageData-3a-3ashrunk-5fto-5ffit) | <code>fn shrunk_to_fit(&amp;self, max_side: u32) -&gt; engine::Result&lt;Self&gt;</code> | A copy no wider or taller than `max_side`, keeping the aspect ratio. |
 | [engine::IndexedImageData::width](#api-engine-3a-3aIndexedImageData-3a-3awidth) | <code>fn width(&amp;self) -&gt; u32</code> | Returns the source width in pixels, before any variant or retained-item transform. |
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3aheight"></a>
@@ -110,6 +111,29 @@ impl engine::IndexedImageData
 Checks nonzero dimensions and one byte per pixel. Each byte is a palette index; its palette bounds are validated during conversion.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L61)
+
+<a id="api-engine-3a-3aIndexedImageData-3a-3ashrunk-5fto-5ffit"></a>
+
+#### `engine::IndexedImageData::shrunk_to_fit`
+
+```rust
+fn shrunk_to_fit(&self, max_side: u32) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::IndexedImageData
+```
+
+A copy no wider or taller than `max_side`, keeping the aspect ratio.
+
+Palette indices cannot be averaged, so each new pixel copies the
+original pixel at its center (like `ShrinkFilter::Nearest`). An image
+that already fits is returned unchanged. The engine never shrinks
+images by itself.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L97)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3awidth"></a>
 
