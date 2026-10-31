@@ -78,14 +78,14 @@ impl Assets {
     }
 
     pub fn load<T: Asset>(&mut self, path: &str) -> Handle<T> {
-        match normalize_root_path(path) {
+        match normalize_root_path(path).inspect_err(warn_invalid_path) {
             Ok(path) => self.shared.load_custom_root::<T>(&path),
             Err(error) => self.shared.failed_handle::<T>(error),
         }
     }
 
     pub fn load_binary(&mut self, path: &str) -> BinaryAsset {
-        match normalize_root_path(path) {
+        match normalize_root_path(path).inspect_err(warn_invalid_path) {
             Ok(path) => self.shared.load_binary_root(&path),
             Err(error) => {
                 BinaryAsset::from_handle(self.shared.failed_handle::<BinaryAssetData>(error))
@@ -94,7 +94,7 @@ impl Assets {
     }
 
     pub fn load_image(&mut self, path: &str) -> Image {
-        match normalize_root_path(path) {
+        match normalize_root_path(path).inspect_err(warn_invalid_path) {
             Ok(path) => self.shared.load_image_root(&self.owner, &path),
             Err(error) => {
                 let image = self
@@ -110,7 +110,7 @@ impl Assets {
     }
 
     pub fn load_audio(&mut self, path: &str) -> Sound {
-        match normalize_root_path(path) {
+        match normalize_root_path(path).inspect_err(warn_invalid_path) {
             Ok(path) => self.shared.load_audio_root(&self.owner, &path),
             Err(error) => {
                 let sound = self
@@ -126,7 +126,7 @@ impl Assets {
     }
 
     pub fn load_ttf(&mut self, path: &str) -> Font {
-        match normalize_root_path(path) {
+        match normalize_root_path(path).inspect_err(warn_invalid_path) {
             Ok(path) => self.shared.load_ttf_root(&self.owner, &path),
             Err(error) => {
                 let font = self
@@ -235,7 +235,12 @@ impl Assets {
             Ok(LoadedAsset::Custom { type_id, value }) => {
                 self.settle_custom(completed.id, type_id, value)
             }
-            Err(error) => self.settle_failed(completed.id, error),
+            Err(error) => {
+                // A missing or broken file otherwise only shows as an item
+                // that never appears; say why where developers look.
+                log::warn!("{error:#}");
+                self.settle_failed(completed.id, error)
+            }
         }
     }
 
@@ -441,4 +446,9 @@ impl Drop for Assets {
         self.shared.close();
         self.reservation_rx.take();
     }
+}
+
+/// Report a path `load_*` rejects before any request is made.
+fn warn_invalid_path(error: &anyhow::Error) {
+    log::warn!("asset path rejected: {error:#}");
 }
