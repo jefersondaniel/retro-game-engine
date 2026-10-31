@@ -1,10 +1,14 @@
-//! Memory-bounded streamed MP3 playback state for software host audio.
+//! Memory-bounded streamed MP3 and OGG playback state for software host audio.
 //!
 //! `StreamedPlayback` consumes bounded worker messages into a fixed PCM ring and
 //! performs only remix/resample work on the game thread. Worker ownership,
-//! decoder transport, cancellation, and joining live in [`worker`]; codec work
-//! never runs from `mix_into` or the cpal callback.
+//! decoder transport, cancellation, and joining live in [`worker`], and codec
+//! passes in [`codecs`]; codec work never runs from `mix_into` or the cpal
+//! callback. Loop regions are applied by the worker: it ends each pass at the
+//! loop end and starts the next at the loop start, so the ring holds the PCM in
+//! playback order.
 
+mod codecs;
 pub(super) mod worker;
 
 pub(super) use worker::StreamWorkerReaper;
@@ -18,18 +22,33 @@ use engine_core::{BackendSoundId, PlayParams};
 
 use super::mixer::{lerp_sample, mix_sample, remix_sample, stereo_gains, MixFormat};
 use crate::diagnostics::StreamDiagnosticsRecorder;
+pub(super) use worker::StreamCodec;
 use worker::{
     RetiredStreamWorker, StreamMessage, StreamWorker, MAX_STREAM_CHUNK_SAMPLES, STREAM_RING_CHUNKS,
 };
 
 pub(super) struct StreamedSound {
     bytes: Arc<[u8]>,
+    codec: StreamCodec,
     diagnostics: StreamDiagnosticsRecorder,
 }
 
 impl StreamedSound {
+    pub(super) fn new(
+        bytes: Arc<[u8]>,
+        codec: StreamCodec,
+        diagnostics: StreamDiagnosticsRecorder,
+    ) -> Self {
+        Self {
+            bytes,
+            codec,
+            diagnostics,
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn mp3(bytes: Arc<[u8]>, diagnostics: StreamDiagnosticsRecorder) -> Self {
-        Self { bytes, diagnostics }
+        Self::new(bytes, StreamCodec::Mp3, diagnostics)
     }
 
     #[cfg(test)]
@@ -46,6 +65,7 @@ impl StreamedSound {
         StreamedPlayback::new(
             sound_id,
             Arc::clone(&self.bytes),
+            self.codec,
             params,
             worker_slot,
             self.diagnostics.clone(),
@@ -76,11 +96,18 @@ impl StreamedPlayback {
     fn new(
         sound_id: BackendSoundId,
         bytes: Arc<[u8]>,
+        codec: StreamCodec,
         params: PlayParams,
         worker_slot: usize,
         diagnostics: StreamDiagnosticsRecorder,
     ) -> anyhow::Result<Self> {
-        let worker = StreamWorker::start(bytes, params.looping, diagnostics)?;
+        let worker = StreamWorker::start(
+            bytes,
+            codec,
+            params.looping,
+            params.loop_region,
+            diagnostics,
+        )?;
         Ok(Self::with_worker(sound_id, params, worker_slot, worker))
     }
 
@@ -263,21 +290,21 @@ impl StreamedPlayback {
                     }
                     if chunk.samples.len() > MAX_STREAM_CHUNK_SAMPLES {
                         self.consumer_state = StreamConsumerState::Failed(StreamFailure::Static(
-                            "streamed MP3 worker exceeded the chunk sample bound",
+                            "streamed audio worker exceeded the chunk sample bound",
                         ));
                         self.worker.recycle(chunk.samples);
                         return;
                     }
                     if chunk.sample_rate == 0 || !(1..=2).contains(&chunk.channels) {
                         self.consumer_state = StreamConsumerState::Failed(StreamFailure::Static(
-                            "streamed MP3 worker produced an invalid audio format",
+                            "streamed audio worker produced an invalid audio format",
                         ));
                         self.worker.recycle(chunk.samples);
                         return;
                     }
                     if !chunk.samples.len().is_multiple_of(chunk.channels as usize) {
                         self.consumer_state = StreamConsumerState::Failed(StreamFailure::Static(
-                            "streamed MP3 worker produced a partial interleaved frame",
+                            "streamed audio worker produced a partial interleaved frame",
                         ));
                         self.worker.recycle(chunk.samples);
                         return;
@@ -288,7 +315,7 @@ impl StreamedPlayback {
                         || self.source_channels != Some(chunk.channels)
                     {
                         self.consumer_state = StreamConsumerState::Failed(StreamFailure::Static(
-                            "streamed MP3 changed audio format mid-stream",
+                            "streamed audio changed format mid-stream",
                         ));
                         self.worker.recycle(chunk.samples);
                         return;
@@ -319,7 +346,7 @@ impl StreamedPlayback {
                 }
                 StreamMessage::Disconnected => {
                     self.consumer_state = StreamConsumerState::Failed(StreamFailure::Static(
-                        "streamed MP3 worker disconnected without a terminal message",
+                        "streamed audio worker disconnected without a terminal message",
                     ));
                     return;
                 }

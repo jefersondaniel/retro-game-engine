@@ -126,7 +126,7 @@ fn streamed_mp3_payload_installs_without_resident_pcm_and_outputs_audio() {
     };
     assert!(matches!(
         backend.sounds.get(&sound_id),
-        Some(SoftwareSound::StreamedMp3(_))
+        Some(SoftwareSound::Streamed(_))
     ));
     backend
         .play(sound_id, &PlayParams::default())
@@ -173,7 +173,7 @@ fn streamed_mp3_install_shares_payload_bytes() {
     else {
         panic!("streamed MP3 should install synchronously");
     };
-    let Some(SoftwareSound::StreamedMp3(installed)) = backend.sounds.get(&sound_id) else {
+    let Some(SoftwareSound::Streamed(installed)) = backend.sounds.get(&sound_id) else {
         panic!("streamed MP3 should retain software stream state");
     };
 

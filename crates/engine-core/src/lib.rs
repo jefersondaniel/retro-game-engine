@@ -9,6 +9,7 @@ pub mod host;
 mod assets;
 mod audio;
 mod audio_decode;
+mod audio_probe;
 mod effects;
 mod font;
 mod game;
@@ -30,6 +31,8 @@ pub use audio::{
     BackendSoundId, BackendStartGate, DecodedPcm, LoopRegion, PlayParams, PlaybackHandle,
     PlaybackStatus, Sound, SoundData, SoundPayload, StreamedAudioSource,
 };
+#[doc(hidden)]
+pub use audio_probe::encoded_audio_sample_rate;
 pub use effects::HostEffect;
 pub(crate) use font::FontPayload;
 pub use font::{

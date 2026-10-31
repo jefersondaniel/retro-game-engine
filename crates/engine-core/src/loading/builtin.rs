@@ -6,7 +6,7 @@
 //! resources. Wasm-specific MP3 streaming remains selected by request route
 //! metadata before byte fetch.
 
-use crate::audio_decode::{decode_or_stream_mp3, decode_wav};
+use crate::audio_decode::{decode_or_stream_mp3, decode_wav, route_ogg};
 use crate::{BinaryAssetData, ImageData, Result, SoundData, TtfFontData};
 
 use super::{AssetKind, CompletedLoad, LoadDeps, LoadRequest, LoadedAsset};
@@ -105,7 +105,7 @@ pub fn decode_sound_data(path: &str, bytes: Vec<u8>) -> Result<SoundData> {
         .to_ascii_lowercase();
     match extension.as_str() {
         "wav" | "wave" => decode_wav(path, &bytes),
-        "ogg" => SoundData::encoded(bytes, "audio/ogg"),
+        "ogg" => route_ogg(bytes),
         "mp3" => decode_or_stream_mp3(path, bytes),
         _ => anyhow::bail!(
             "unsupported audio format for {path:?}; built-in formats are WAV, OGG Vorbis, and MP3"

@@ -86,8 +86,8 @@ ready sound may start briefly. Initial-paused playback is not implemented.
 
 ## Looping
 
-`PlayParams::looped()` loops the whole sound. Resident audio can capture a
-precise intro-to-loop region at play time:
+`PlayParams::looped()` loops the whole sound. A loop region plays an intro
+once, then repeats a section until the voice stops:
 
 ```rust
 let region = LoopRegion::seconds(0.25..2.40)?;
@@ -97,10 +97,17 @@ let music = ctx.audio.play(
 )?;
 ```
 
-The range is seconds from the sound start and must be finite, non-negative, and
-non-empty. It is captured by the original `play` call. A later `set_params`
-cannot add, replace, or clear that region. Streamed browser media supports
-whole-file looping but not the same precise region semantics.
+Bounds are seconds or sample frames from the sound start.
+`LoopRegion::frames(185_220..1_702_260)` takes the loop points music tools
+report, counted at the sound's own sample rate, and an open end such as
+`LoopRegion::frames(185_220..)` loops through the end of the sound. Bounds must
+be non-empty, and seconds finite and non-negative. The region is captured by
+the original `play` call; a later `set_params` cannot add, replace, or clear it.
+
+Loop regions work on resident and streamed sounds. The software mixer loops
+streamed music sample-exactly. Browser media elements can only loop a whole
+file, so a streamed browser voice seeks back to the loop start once per frame,
+which is accurate to about a frame.
 
 ## Backend Policy And Cleanup
 

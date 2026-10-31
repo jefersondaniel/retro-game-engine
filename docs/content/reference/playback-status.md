@@ -39,7 +39,7 @@ pub fn play_unless_busy(
 enum PlaybackStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L227)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L180)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -71,7 +71,7 @@ Paused
 
 Paused with its position kept; `resume` continues it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L233)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L186)
 
 <a id="api-engine-3a-3aPlaybackStatus-3a-3aPlaying"></a>
 
@@ -83,7 +83,7 @@ Playing
 
 Producing sound, or resuming.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L231)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L184)
 
 <a id="api-engine-3a-3aPlaybackStatus-3a-3aQueued"></a>
 
@@ -95,7 +95,7 @@ Queued
 
 Accepted while its sound is still loading; starts when it is ready.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L229)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L182)
 
 <a id="api-engine-3a-3aPlaybackStatus-3a-3aStopped"></a>
 
@@ -108,7 +108,7 @@ Stopped
 Finished, stopped, failed, or never started. The handle is dead: a
 later `play` returns a new one.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L236)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L189)
 
 <a id="api-engine-3a-3aPlaybackStatus-3a-3ais-5falive"></a>
 
@@ -126,7 +126,7 @@ impl engine::PlaybackStatus
 
 Queued, playing, or paused: the voice still holds its place.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L241)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/audio.rs#L194)
 
 ### Trait implementation inventory
 

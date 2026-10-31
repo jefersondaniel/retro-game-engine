@@ -183,18 +183,10 @@ fn loop_region_frames(
     let Some(region) = region else {
         return Ok((None, None));
     };
-    // Bounds are public f32 seconds: compare at that precision before checking
-    // the rounded sample-frame interval below.
-    let duration = (sound.frames as f64 / sound.sample_rate as f64) as f32;
-    if region.start_seconds() >= duration || region.end_seconds() > duration {
-        anyhow::bail!("loop region exceeds resident sound duration {duration}s");
-    }
-    let start = (region.start_seconds() * sound.sample_rate as f32).round() as usize;
-    let end = (region.end_seconds() * sound.sample_rate as f32).round() as usize;
-    if start >= end || end > sound.frames {
-        anyhow::bail!("loop region is empty or out of range after conversion to sample frames");
-    }
-    Ok((Some(start), Some(end)))
+    let range = region
+        .frame_range(sound.sample_rate, sound.frames as u64)
+        .map_err(|error| anyhow::anyhow!("resident sound loop region: {error}"))?;
+    Ok((Some(range.start as usize), Some(range.end as usize)))
 }
 
 pub(super) fn stereo_gains(params: PlayParams) -> (f32, f32) {

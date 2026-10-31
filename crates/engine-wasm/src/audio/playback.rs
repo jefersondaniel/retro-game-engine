@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use engine_core::{BackendPlaybackEvent, BackendPlaybackId, BackendResume, LoopRegion, PlayParams};
+use engine_core::{BackendPlaybackEvent, BackendPlaybackId, BackendResume, PlayParams};
 use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
@@ -19,8 +19,8 @@ use web_sys::{
 };
 
 use super::transport_math::{
-    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset, stereo_gains,
-    ResumeOffset,
+    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset,
+    resolve_loop_seconds, stereo_gains, LoopSeconds, ResumeOffset,
 };
 use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
@@ -107,6 +107,7 @@ impl WebAudioPlayback {
         playback: BackendPlaybackId,
         context: AudioContext,
         buffer: AudioBuffer,
+        source_rate: u32,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
@@ -114,6 +115,7 @@ impl WebAudioPlayback {
             playback,
             context,
             buffer,
+            source_rate,
             params,
             completions,
         )?))
@@ -123,6 +125,7 @@ impl WebAudioPlayback {
         playback: BackendPlaybackId,
         context: &AudioContext,
         element: HtmlAudioElement,
+        source_rate: u32,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
         diagnostics: Diagnostics,
@@ -153,6 +156,11 @@ impl WebAudioPlayback {
             output,
             generation: 0,
             resume_pending: false,
+            loop_window: params.loop_region.map(|region| MediaLoop {
+                start: region.start_seconds(source_rate),
+                end: region.end_seconds(source_rate),
+                last_time: 0.0,
+            }),
             completions,
             diagnostics,
             _ended_listener: ended_listener,
@@ -203,6 +211,14 @@ impl WebAudioPlayback {
             Self::Media(playback) => playback.resolve_completion(completion),
         }
     }
+
+    /// Once per frame: moves a streamed voice with a loop region back to its
+    /// loop start. Resident voices loop in the audio graph and need nothing.
+    pub(super) fn follow_loop_region(&mut self) {
+        if let Self::Media(playback) = self {
+            playback.follow_loop_region();
+        }
+    }
 }
 
 pub(super) struct BufferPlayback {
@@ -213,6 +229,8 @@ pub(super) struct BufferPlayback {
     source_ended: Option<Closure<dyn FnMut(Event)>>,
     output: VoiceOutput,
     params: PlayParams,
+    /// The loop region resolved for this buffer, fixed at play time.
+    loop_seconds: Option<LoopSeconds>,
     started_at: f64,
     accumulated_offset: f64,
     paused: bool,
@@ -225,9 +243,14 @@ impl BufferPlayback {
         playback: BackendPlaybackId,
         context: AudioContext,
         buffer: AudioBuffer,
+        source_rate: u32,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
+        let loop_seconds = params
+            .loop_region
+            .map(|region| resolve_loop_seconds(region, source_rate, buffer.duration()))
+            .transpose()?;
         let output = VoiceOutput::new(&context, params)?;
         let mut playback = Self {
             playback,
@@ -237,6 +260,7 @@ impl BufferPlayback {
             source_ended: None,
             output,
             params: *params,
+            loop_seconds,
             started_at: 0.0,
             accumulated_offset: 0.0,
             paused: false,
@@ -272,7 +296,7 @@ impl BufferPlayback {
         match normalize_resume_offset(
             self.accumulated_offset,
             self.buffer.duration(),
-            self.params.loop_region,
+            self.loop_seconds,
             self.params.looping,
         ) {
             ResumeOffset::Finished => Ok(BackendResume::Finished),
@@ -294,12 +318,13 @@ impl BufferPlayback {
         self.accumulated_offset = normalize_playback_offset(
             self.accumulated_offset,
             self.buffer.duration(),
-            &self.params,
+            self.loop_seconds,
+            self.params.looping,
         );
         self.params = *params;
         self.output.set_params(params);
         if let Some(source) = &self.source {
-            if self.params.loop_region.is_none() {
+            if self.loop_seconds.is_none() {
                 source.set_loop(self.params.looping);
             }
             source
@@ -320,7 +345,8 @@ impl BufferPlayback {
         self.accumulated_offset = normalize_playback_offset(
             self.accumulated_offset,
             self.buffer.duration(),
-            &self.params,
+            self.loop_seconds,
+            self.params.looping,
         );
         self.started_at = self.context.current_time();
     }
@@ -343,7 +369,7 @@ impl BufferPlayback {
             .create_buffer_source()
             .map_err(|error| js_error("failed to create Web Audio source", error))?;
         source.set_buffer(Some(&self.buffer));
-        configure_source_looping(&source, self.buffer.duration(), &self.params)?;
+        configure_source_looping(&source, self.loop_seconds, self.params.looping);
         source
             .playback_rate()
             .set_value(self.params.pitch.max(0.01));
@@ -401,13 +427,52 @@ pub(super) struct MediaPlayback {
     output: VoiceOutput,
     generation: u64,
     resume_pending: bool,
+    loop_window: Option<MediaLoop>,
     completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     diagnostics: Diagnostics,
     _ended_listener: Closure<dyn FnMut(Event)>,
     _error_listener: Closure<dyn FnMut(Event)>,
 }
 
+/// A streamed voice's loop region in seconds. Media elements can only loop
+/// the whole file, so the backend checks the element's time once per frame
+/// and seeks back: best effort, accurate to a frame or so.
+struct MediaLoop {
+    start: f64,
+    /// `None` loops through the end of the file.
+    end: Option<f64>,
+    last_time: f64,
+}
+
+/// A backwards jump bigger than this means the element wrapped to 0.
+const MEDIA_WRAP_THRESHOLD_SECONDS: f64 = 0.25;
+
 impl MediaPlayback {
+    fn follow_loop_region(&mut self) {
+        let Some(window) = &mut self.loop_window else {
+            return;
+        };
+        if self.element.paused() {
+            return;
+        }
+        let time = self.element.current_time();
+        let past_end = window.end.filter(|end| time >= *end);
+        // Without an end, or with one past the end of the file, the element
+        // loops the whole file: catch the wrap to 0 and skip the intro.
+        let wrapped = time + MEDIA_WRAP_THRESHOLD_SECONDS < window.last_time && time < window.start;
+        let target = match (past_end, wrapped) {
+            (Some(end), _) => Some(window.start + (time - end)),
+            (None, true) => Some(window.start + time),
+            (None, false) => None,
+        };
+        if let Some(target) = target {
+            self.element.set_current_time(target);
+            window.last_time = target;
+        } else {
+            window.last_time = time;
+        }
+    }
+
     fn stop(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.resume_pending = false;
@@ -570,75 +635,14 @@ fn media_finished_listener(
 
 fn configure_source_looping(
     source: &AudioBufferSourceNode,
-    duration_seconds: f64,
-    params: &PlayParams,
-) -> anyhow::Result<()> {
-    let Some(region) = params.loop_region else {
-        source.set_loop(params.looping);
-        return Ok(());
+    loop_seconds: Option<LoopSeconds>,
+    looping: bool,
+) {
+    let Some(LoopSeconds { start, end }) = loop_seconds else {
+        source.set_loop(looping);
+        return;
     };
-
-    let (start, end) = validate_loop_region_duration(region, duration_seconds)?;
-
     source.set_loop(true);
     source.set_loop_start(start);
     source.set_loop_end(end);
-    Ok(())
-}
-
-fn validate_loop_region_duration(
-    region: LoopRegion,
-    duration_seconds: f64,
-) -> anyhow::Result<(f64, f64)> {
-    let start = region.start_seconds() as f64;
-    let end = region.end_seconds() as f64;
-    // LoopRegion uses f32 seconds, so an exact endpoint such as 0.1 must
-    // compare at that precision even though WebAudio reports an f64 duration.
-    let public_duration = duration_seconds as f32;
-    if region.start_seconds() >= public_duration || region.end_seconds() > public_duration {
-        anyhow::bail!(
-            "loop region {:.3}..{:.3}s exceeds resident sound duration {:.3}s",
-            start,
-            end,
-            duration_seconds
-        );
-    }
-    Ok((start, end.min(duration_seconds)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exact_clip_endpoints_accept_f32_rounding_and_clamp_browser_end() {
-        for duration in [0.1_f64, 0.2] {
-            let region = LoopRegion::seconds(0.0..duration as f32).unwrap();
-            assert_eq!(
-                validate_loop_region_duration(region, duration).unwrap(),
-                (0.0, duration)
-            );
-        }
-    }
-
-    #[test]
-    fn validates_loop_region_against_resident_duration() {
-        let region = LoopRegion::seconds(0.05..0.24).unwrap();
-        assert_eq!(
-            validate_loop_region_duration(region, 0.277).unwrap(),
-            (0.05000000074505806, 0.23999999463558197)
-        );
-
-        let start_past_duration = LoopRegion::seconds(0.3..0.4).unwrap();
-        let error = validate_loop_region_duration(start_past_duration, 0.277).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("exceeds resident sound duration"));
-
-        let end_past_duration = LoopRegion::seconds(0.05..0.4).unwrap();
-        let error = validate_loop_region_duration(end_past_duration, 0.277).unwrap_err();
-        assert!(error
-            .to_string()
-            .contains("exceeds resident sound duration"));
-    }
 }

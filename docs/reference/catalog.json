@@ -1476,7 +1476,7 @@
     "engine::PlayParams::field::pan": "Stereo position, default 0 (center). Conventional range is −1 left through +1 right. The current reference browser backend does not apply pan.",
     "engine::PlayParams::field::pitch": "Playback-rate multiplier, default 1. Increasing it raises pitch and shortens playback duration. Native and resident browser playback apply pitch; streamed browser media currently does not.",
     "engine::PlayParams::field::looping": "Whole-sound looping flag, default false. A region captured by the original play request forces looping regardless of later replacements.",
-    "engine::PlayParams::field::loop_region": "Optional resident intro-to-loop bounds, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region.",
+    "engine::PlayParams::field::loop_region": "Optional intro-to-loop bounds in seconds or sample frames, default None. Captured only at the original Audio::play; subsequent parameter updates cannot alter or disable a captured region.",
     "engine::PlayParams::field::group": "Optional live group membership, default None. Later set_params replaces membership, so preserve this field when changing only gain or pitch.",
     "engine::InputConfig::with_player_count": "Return configuration with the requested logical slot count. Validation requires 1 through MAX_PLAYERS; this builder does not connect controllers or validate immediately.",
     "engine::InputConfig::player_count": "Return the declared logical player count. It is not the number of currently connected controllers.",

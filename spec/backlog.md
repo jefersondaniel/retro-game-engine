@@ -174,7 +174,7 @@ these come next.
 ### Audio Playback API Extensions
 
 - Status: Open
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
+- Source: [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md)
 - Deferred because: Playback covers play/stop/params, groups, loop regions, and pause/resume on every host; richer control was not needed yet.
 - Revisit when: A game needs any of these:
   - initial-paused playback, seeking, or position queries;
@@ -184,27 +184,12 @@ these come next.
   - streamed URL sources;
   - group gain buses or a stop-all;
   - game-supplied streamed PCM sources (software synths, tracker playback, custom codecs).
-- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. Streamed loop regions have their own entry.
-
-### Streamed Music: OGG and Loop Regions
-
-- Status: Open (v1)
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), [ADR 0015](adr/0015-audio-formats-and-budgets.md), `crates/engine-audio/src/audio/decoder.rs`, `crates/engine-audio/src/audio/stream.rs`
-- Deferred because:
-  - The software mixer streams only MP3, so OGG longer than 30 s fails on native and libretro, even though ADR 0015 says OGG streams there.
-  - Streamed playback ignores `loop_region` on every host: wasm logs it, and the software path drops it silently.
-  - Loop regions are `f32` seconds with an explicit end.
-- Revisit when: Before the first public release, since the ADR and the code disagree. Earlier if a game ships long OGG music, or music with an intro followed by a loop section.
-- Notes:
-  - Stream OGG via `lewton` through the MP3 worker transport.
-  - Add sample-frame loop constructors with an open end (end of file), and seek or decode forward on wrap in the stream worker.
-  - Wasm media elements can only wrap best-effort from `currentTime`; sample-exact wrapping needs an AudioWorklet stream.
-  - Amend ADR 0014's streamed-loop consequence. Until then, warn on the software path.
+- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. An AudioWorklet stream would also make browser streamed loop seams sample-exact; media elements follow a loop region once per frame (ADR 0034).
 
 ### Wasm Audio Unlock Contract
 
 - Status: Open
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), plan [`0026.01`](archive/plans/0026.01-wasm-runtime-diagnostics-lifecycle.md)
+- Source: [ADR 0034](adr/0034-loop-regions-in-frames-on-every-sound.md), plan [`0026.01`](archive/plans/0026.01-wasm-runtime-diagnostics-lifecycle.md)
 - Deferred because: Playback requested before the browser's audio unlock is dropped with a console diagnostic; games cannot observe unlock state.
 - Revisit when: A game needs queued pre-unlock playback or a game-visible unlock state or callback, for example looping music started on its first screen, before any user gesture.
 - Notes: This is a host contract question, not a game UI mandate. Games decide how to prompt the player.
@@ -466,4 +451,5 @@ these come next.
 - **Sound playback completion:** `Audio::playback_status` reports Queued, Playing, Paused, or Stopped on every backend (branch `feat/engine-gaps-v1`).
 - **Pan on wasm:** each Web Audio voice, resident or streamed media, plays through an explicit stereo gain, a splitter, two gains, and a merger that apply the software mixer's balance law (branch `feat/engine-gaps-v1`).
 - **Software mixer resampling and output latency:** voices interpolate linearly between source frames (loop-aware), and the native pump refills the output ring to a target level each frame (PR #7), now reported as `queued_samples_after_push` in diagnostics (branch `feat/engine-gaps-v1`).
+- **Streamed music: OGG and loop regions:** built-in loading streams OGG whose last page reports more than the resident budget, and the software mixer decodes it on the stream worker with lewton. `LoopRegion` takes seconds or sample frames with an open end, on resident and streamed sounds: sample-exact on the software mixer (passes end at the loop end and seek to the loop start), once per frame on browser media (ADR 0034, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

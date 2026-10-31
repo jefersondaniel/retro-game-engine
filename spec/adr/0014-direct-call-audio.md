@@ -1,6 +1,6 @@
 # 0014. Direct-call audio over a host-owned `AudioBackend`
 
-- Status: Accepted
+- Status: Superseded by [0034](0034-loop-regions-in-frames-on-every-sound.md)
 - Date: 2026-10-29
 - Origin: guide §1 "Audio Contract", [0004](../archive/plans/0004-audio-runtime-wasm.md), [0023](../archive/plans/0023-bgm-intro-loop-region.md), [0025](../archive/plans/0025-audio-pause-resume.md), [0026](../archive/plans/0026-wasm-runtime-polish.md), [0029](../archive/plans/0029-native-desktop-audio-output.md), [0036.02](../archive/plans/0036.02-shared-software-audio.md)
 

@@ -295,19 +295,70 @@ fn deferred_prepare_start_attempts_are_bounded() -> Result<()> {
 }
 
 #[test]
-fn loop_region_seconds_validates_and_reports_seconds() -> Result<()> {
+fn loop_region_seconds_validates_and_converts_to_frames() -> Result<()> {
     fn assert_copy<T: Copy>() {}
 
     let region = LoopRegion::seconds(4.2..38.6)?;
     assert_copy::<LoopRegion>();
-    assert_eq!(region.start_seconds(), 4.2);
-    assert_eq!(region.end_seconds(), 38.6);
-    assert!((region.duration_seconds() - 34.4).abs() < 0.001);
+    assert_eq!(region.start_seconds(44_100), 4.2_f32 as f64);
+    assert_eq!(region.end_seconds(44_100), Some(38.6_f32 as f64));
+    assert_eq!(region.start_frame(44_100), 185_220);
+    assert_eq!(region.end_frame(44_100), Some(1_702_260));
+    assert_eq!(LoopRegion::seconds(1.5..)?.end_frame(8_000), None);
+    assert_eq!(LoopRegion::seconds(..2.0)?.start_frame(8_000), 0);
     assert!(LoopRegion::seconds(-0.1..1.0).is_err());
     assert!(LoopRegion::seconds(f32::NAN..1.0).is_err());
     assert!(LoopRegion::seconds(0.0..f32::INFINITY).is_err());
+    assert!(LoopRegion::seconds(f32::INFINITY..).is_err());
     assert!(LoopRegion::seconds(1.0..1.0).is_err());
     assert!(LoopRegion::seconds(2.0..1.0).is_err());
+    Ok(())
+}
+
+#[test]
+fn loop_region_frames_count_at_the_sound_rate_and_may_end_open() -> Result<()> {
+    let region = LoopRegion::frames(100..400)?;
+    assert_eq!(region.start_frame(8_000), 100);
+    assert_eq!(region.start_frame(48_000), 100);
+    assert_eq!(region.end_frame(48_000), Some(400));
+    assert_eq!(region.start_seconds(8_000), 0.0125);
+    assert_eq!(region.end_seconds(8_000), Some(0.05));
+    assert_eq!(LoopRegion::frames(100..=399)?, region);
+    assert_eq!(LoopRegion::frames(100..)?.end_frame(8_000), None);
+    assert!(LoopRegion::frames(5..5).is_err());
+    assert!(LoopRegion::frames(6..5).is_err());
+    Ok(())
+}
+
+#[test]
+fn loop_region_frame_range_resolves_the_open_end_and_checks_the_sound() -> Result<()> {
+    assert_eq!(
+        LoopRegion::frames(100..)?.frame_range(8_000, 1_000)?,
+        100..1_000
+    );
+    assert_eq!(
+        LoopRegion::frames(100..400)?.frame_range(8_000, 1_000)?,
+        100..400
+    );
+    assert!(LoopRegion::frames(100..1_001)?
+        .frame_range(8_000, 1_000)
+        .is_err());
+    assert!(LoopRegion::frames(1_000..)?
+        .frame_range(8_000, 1_000)
+        .is_err());
+    // Seconds compare with the duration at f32 precision.
+    let duration = (1_000.0_f64 / 44_100.0) as f32;
+    assert_eq!(
+        LoopRegion::seconds(0.0..duration)?.frame_range(44_100, 1_000)?,
+        0..1_000
+    );
+    assert!(LoopRegion::seconds(0.0..duration + 0.001)?
+        .frame_range(44_100, 1_000)
+        .is_err());
+    // Seconds that round to an empty frame range are rejected.
+    assert!(LoopRegion::seconds(0.01..0.02)?
+        .frame_range(10, 10)
+        .is_err());
     Ok(())
 }
 

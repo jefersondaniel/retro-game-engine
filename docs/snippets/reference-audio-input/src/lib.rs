@@ -35,7 +35,10 @@ pub fn decoded_pcm() -> anyhow::Result<DecodedPcm> {
 
 // ANCHOR: loop_region
 pub fn loop_region() -> anyhow::Result<PlayParams> {
-    let region = LoopRegion::seconds(0.25..2.40)?;
+    // Loop points in sample frames; `LoopRegion::seconds(4.2..38.6)` is the
+    // same region in seconds for a 44.1 kHz sound, and `185_220..` would loop
+    // through the end of the sound.
+    let region = LoopRegion::frames(185_220..1_702_260)?;
     Ok(PlayParams::default().loop_region(region))
 }
 // ANCHOR_END: loop_region

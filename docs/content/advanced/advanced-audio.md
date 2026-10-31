@@ -32,19 +32,20 @@ it may start briefly before pause reaches the backend.
 
 ## Resident And Streamed Sources
 
-Resident PCM/decoded sounds support pitch and authored intro-to-loop regions,
-but `play` starts as soon as the backend can accept it; there is no scheduled or
+Resident PCM/decoded sounds support pitch, but `play` starts as soon as the backend can accept it; there is no scheduled or
 sample-accurate start API. Resident data consumes memory proportional to decoded
 duration. Byte-backed streamed media shares one immutable compressed allocation
 between framework and backend state, keeping long sources memory-bounded without
 file-sized install copies; it still follows host media capabilities and has
 fewer precise controls.
 
-Graph backends can route resident content through decoded buffers and long
-sources through environment media elements. Software-mixer backends consume PCM
-and may implement bounded streaming. Treat precise loop regions, pan, pitch, and
-streaming as capability/policy questions; choose a conservative content path for
-behavior that must be consistent across hosts.
+Built-in loading streams MP3 and OGG Vorbis longer than 30 seconds (or 8 MiB
+of decoded samples); an OGG's length comes from its last page. Graph backends
+route resident content through decoded buffers and long sources through
+environment media elements. The software mixer decodes streams on a bounded
+worker per voice. Treat pitch on streamed browser media and loop precision as
+capability questions; choose a conservative content path for behavior that must
+be consistent across hosts.
 
 Native desktop permits at most 16 active-or-retiring streamed decoder workers.
 A direct `Audio::play` for a ready stream returns a contextual error at capacity.
@@ -65,15 +66,22 @@ let handle = ctx.audio.play(
 )?;
 ```
 
-Validate the authored range in seconds and pass it to the original `play` call.
-The backend also checks the decoded duration when known. `set_params` updates
+Give the authored range in seconds, or in sample frames with
+`LoopRegion::frames(start..end)` (`start..` loops through the end), and pass it
+to the original `play` call. Frames count at the rate the sound was encoded at,
+on every host. The backend checks the range against the decoded duration when
+it knows it. `set_params` updates
 supported live parameters. Volume and pan follow the same balance law on every
 host (panning right attenuates the left channel linearly, and the reverse);
 streamed wasm media applies volume, pan, and whole-file looping, but not pitch. A captured loop region is preserved and keeps that
 playback looping, so `set_params` cannot replace, clear, or disable it.
 
-Streamed paths can loop the whole source but do not promise precise region
-boundaries. Choose resident content when the authored loop seam is visible.
+Streamed sounds loop their region too. The software mixer (native, Android,
+iOS, libretro) ends each decode pass at the loop end and seeks to the loop
+start, so the seam is sample-exact. Browser media elements only loop whole
+files: the web host checks a streamed voice once per frame and seeks back, so
+the seam can be off by about a frame. Choose resident content when a browser
+seam must be exact.
 
 ## Pause, Resume, Stop, And Groups
 

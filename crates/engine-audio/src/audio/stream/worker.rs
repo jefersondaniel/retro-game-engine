@@ -1,12 +1,15 @@
 //! Persistent decoder worker and bounded transport for streamed software audio.
 //!
-//! One worker owns every decode pass for one streamed playback. Authoritative
-//! loop/cancel atomics plus a coalescing wake channel restart it after EOF.
+//! One worker owns every decode pass for one streamed playback. The first pass
+//! starts at the beginning of the sound; when the voice loops, each later pass
+//! starts at the loop start (frame 0 without a loop region). A pass with a
+//! loop region also ends at the loop end. Codec passes live in
+//! [`super::codecs`]. Authoritative loop/cancel atomics plus a coalescing wake
+//! channel restart the worker after EOF.
 //! Generation tags let the consumer reject output from a restart canceled before
 //! its PCM arrives, while four recycled chunk buffers bound transport.
 //! `StreamWorkerReaper` is the sole join site for stream decoder workers.
 
-use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{
     self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError,
@@ -15,14 +18,9 @@ use std::sync::Arc;
 use std::thread::{Builder as ThreadBuilder, JoinHandle};
 use std::time::Duration;
 
-use symphonia::core::audio::GenericAudioBufferRef;
-use symphonia::core::codecs::audio::AudioDecoderOptions;
-use symphonia::core::errors::Error as SymphoniaError;
-use symphonia::core::formats::probe::Hint;
-use symphonia::core::formats::{FormatOptions, TrackType};
-use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
+use engine_core::LoopRegion;
 
+use super::codecs::{stream_mp3_pass, stream_ogg_pass};
 use crate::diagnostics::join_worker_with_warning;
 use crate::diagnostics::StreamDiagnosticsRecorder;
 
@@ -34,6 +32,13 @@ pub(super) const MAX_STREAM_MESSAGES_PER_MIX: usize = 4;
 pub(super) const STREAM_REAPER_CAPACITY: usize = 64;
 pub(in crate::audio) const MAX_STREAM_WORKERS: usize = 16;
 const RECYCLE_WAIT: Duration = Duration::from_millis(10);
+
+/// The compressed formats the software mixer streams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::audio) enum StreamCodec {
+    Mp3,
+    Ogg,
+}
 
 pub(super) enum StreamMessage {
     Chunk(StreamChunk),
@@ -96,15 +101,22 @@ pub(super) struct StreamWorker {
 impl StreamWorker {
     pub(super) fn start(
         bytes: Arc<[u8]>,
+        codec: StreamCodec,
         looping: bool,
+        loop_region: Option<LoopRegion>,
         diagnostics: StreamDiagnosticsRecorder,
     ) -> anyhow::Result<Self> {
-        Self::start_with_driver(bytes, looping, diagnostics, Arc::new(stream_mp3_once))
+        let driver: Arc<DecodePassDriver> = match codec {
+            StreamCodec::Mp3 => Arc::new(stream_mp3_pass),
+            StreamCodec::Ogg => Arc::new(stream_ogg_pass),
+        };
+        Self::start_with_driver(bytes, looping, loop_region, diagnostics, driver)
     }
 
     pub(super) fn start_with_driver(
         bytes: Arc<[u8]>,
         looping: bool,
+        loop_region: Option<LoopRegion>,
         diagnostics: StreamDiagnosticsRecorder,
         driver: Arc<DecodePassDriver>,
     ) -> anyhow::Result<Self> {
@@ -128,12 +140,13 @@ impl StreamWorker {
         #[cfg(test)]
         let worker_counts = Arc::clone(&counts);
         let handle = ThreadBuilder::new()
-            .name("engine-audio-audio-mp3-stream-worker".to_owned())
+            .name("engine-audio-audio-stream-worker".to_owned())
             .spawn(move || {
                 #[cfg(test)]
                 let _live = LiveWorkerGuard::started(worker_counts);
-                run_mp3_stream_worker(
+                run_stream_worker(
                     bytes,
+                    loop_region,
                     worker_control,
                     wake_rx,
                     message_tx,
@@ -143,7 +156,7 @@ impl StreamWorker {
                 );
             })
             .map_err(|error| {
-                anyhow::anyhow!("software streamed MP3 worker failed to start: {error}")
+                anyhow::anyhow!("software streamed audio worker failed to start: {error}")
             })?;
         Ok(Self {
             control,
@@ -236,8 +249,9 @@ impl Drop for StreamWorker {
     }
 }
 
-fn run_mp3_stream_worker(
+fn run_stream_worker(
     bytes: Arc<[u8]>,
+    loop_region: Option<LoopRegion>,
     control: WorkerControl,
     wake: Receiver<()>,
     messages: SyncSender<StreamMessage>,
@@ -245,15 +259,28 @@ fn run_mp3_stream_worker(
     diagnostics: StreamDiagnosticsRecorder,
     driver: Arc<DecodePassDriver>,
 ) {
+    let mut from_loop_start = false;
     loop {
         if control.cancelled.load(Ordering::Acquire) {
             return;
         }
-        let generation = control.generation.load(Ordering::Acquire);
-        match driver(&bytes, generation, &control.cancelled, &messages, &recycle) {
+        let pass = DecodePass {
+            bytes: &bytes,
+            generation: control.generation.load(Ordering::Acquire),
+            from_loop_start,
+            loop_region,
+            cancelled: &control.cancelled,
+            messages: &messages,
+            recycle: &recycle,
+        };
+        let generation = pass.generation;
+        let outcome = driver(&pass);
+        // Every pass after the first replays the loop.
+        from_loop_start = true;
+        match outcome {
             Ok(DecodePassOutcome::EndOfFile { produced_pcm }) => {
                 if !produced_pcm {
-                    let error = "streamed MP3 decode pass reached EOF without producing PCM";
+                    let error = "streamed audio decode pass reached its end without producing PCM";
                     diagnostics.record_stream_error(error);
                     let _ = messages.send(StreamMessage::Error(error.to_owned()));
                     return;
@@ -296,119 +323,22 @@ pub(super) enum DecodePassOutcome {
     Cancelled,
 }
 
-pub(super) type DecodePassDriver = dyn Fn(
-        &Arc<[u8]>,
-        u64,
-        &AtomicBool,
-        &SyncSender<StreamMessage>,
-        &Receiver<Vec<i16>>,
-    ) -> anyhow::Result<DecodePassOutcome>
-    + Send
-    + Sync
-    + 'static;
-
-fn stream_mp3_once(
-    bytes: &Arc<[u8]>,
-    generation: u64,
-    cancelled: &AtomicBool,
-    messages: &SyncSender<StreamMessage>,
-    recycle: &Receiver<Vec<i16>>,
-) -> anyhow::Result<DecodePassOutcome> {
-    let source = Box::new(Cursor::new(Arc::clone(bytes)));
-    let stream = MediaSourceStream::new(source, Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("mp3");
-    let mut format = symphonia::default::get_probe()
-        .probe(
-            &hint,
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(|error| anyhow::anyhow!("failed to probe streamed MP3 audio: {error}"))?;
-    let track = format
-        .default_track(TrackType::Audio)
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 has no default audio track"))?;
-    let codec_params = track
-        .codec_params
-        .as_ref()
-        .and_then(|params| params.audio())
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 track has no audio codec parameters"))?;
-    let track_id = track.id;
-    let sample_rate = codec_params
-        .sample_rate
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 track has no sample rate"))?;
-    let channels = codec_params
-        .channels
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("streamed MP3 track has no channel layout"))?
-        .count() as u16;
-    if channels == 0 || channels > 2 {
-        anyhow::bail!("streamed MP3 track has unsupported channel count {channels}");
-    }
-    let mut decoder = symphonia::default::get_codecs()
-        .make_audio_decoder(codec_params, &AudioDecoderOptions::default())
-        .map_err(|error| anyhow::anyhow!("failed to create streamed MP3 decoder: {error}"))?;
-    let mut produced_pcm = false;
-
-    loop {
-        if cancelled.load(Ordering::Acquire) {
-            return Ok(DecodePassOutcome::Cancelled);
-        }
-        let Some(packet) = format.next_packet()? else {
-            break;
-        };
-        if packet.track_id != track_id {
-            continue;
-        }
-        match decoder.decode(&packet) {
-            Ok(buffer) => {
-                if buffer.samples_interleaved() > MAX_STREAM_CHUNK_SAMPLES {
-                    anyhow::bail!(
-                        "streamed MP3 decoder produced {} samples, exceeding chunk maximum {MAX_STREAM_CHUNK_SAMPLES}",
-                        buffer.samples_interleaved()
-                    );
-                }
-                if buffer.samples_interleaved() == 0 {
-                    continue;
-                }
-                let Some(mut samples) = wait_for_recycled_buffer(recycle, cancelled) else {
-                    return Ok(DecodePassOutcome::Cancelled);
-                };
-                copy_symphonia_samples(&mut samples, buffer);
-                if !samples.is_empty()
-                    && messages
-                        .send(StreamMessage::Chunk(StreamChunk {
-                            generation,
-                            sample_rate,
-                            channels,
-                            samples,
-                        }))
-                        .is_err()
-                {
-                    return Ok(DecodePassOutcome::OutputDisconnected);
-                }
-                produced_pcm = true;
-            }
-            Err(SymphoniaError::DecodeError(error)) => {
-                return Err(anyhow::anyhow!(
-                    "failed to decode streamed MP3 packet: {error}"
-                ));
-            }
-            Err(SymphoniaError::ResetRequired) => {
-                anyhow::bail!("streamed MP3 decoder reset is not supported in software audio");
-            }
-            Err(error) => {
-                return Err(anyhow::anyhow!(
-                    "failed to decode streamed MP3 packet: {error}"
-                ));
-            }
-        }
-    }
-    Ok(DecodePassOutcome::EndOfFile { produced_pcm })
+/// One decode pass: where it starts, and the transport it sends PCM through.
+pub(super) struct DecodePass<'a> {
+    pub(super) bytes: &'a Arc<[u8]>,
+    pub(super) generation: u64,
+    /// Start at the loop start rather than the beginning of the sound.
+    pub(super) from_loop_start: bool,
+    pub(super) loop_region: Option<LoopRegion>,
+    pub(super) cancelled: &'a AtomicBool,
+    pub(super) messages: &'a SyncSender<StreamMessage>,
+    pub(super) recycle: &'a Receiver<Vec<i16>>,
 }
 
-fn wait_for_recycled_buffer(
+pub(super) type DecodePassDriver =
+    dyn Fn(&DecodePass<'_>) -> anyhow::Result<DecodePassOutcome> + Send + Sync + 'static;
+
+pub(super) fn wait_for_recycled_buffer(
     recycle: &Receiver<Vec<i16>>,
     cancelled: &AtomicBool,
 ) -> Option<Vec<i16>> {
@@ -422,13 +352,6 @@ fn wait_for_recycled_buffer(
             Err(RecvTimeoutError::Disconnected) => return None,
         }
     }
-}
-
-fn copy_symphonia_samples(samples: &mut Vec<i16>, buffer: GenericAudioBufferRef<'_>) {
-    samples.clear();
-    debug_assert!(buffer.samples_interleaved() <= samples.capacity());
-    samples.resize(buffer.samples_interleaved(), 0);
-    buffer.copy_to_slice_interleaved(samples.as_mut_slice());
 }
 
 pub(in crate::audio) struct RetiredStreamWorker {

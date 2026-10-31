@@ -53,7 +53,7 @@ that hold the full history.
 | [0011](0011-logical-viewport-and-coordinates.md) | Logical viewport, projection, and coordinate conventions | Accepted |
 | [0012](0012-indexed-images-cpu-palettes.md) | Indexed images become CPU-converted palette variants | Superseded by 0030 |
 | [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
-| [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Accepted |
+| [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Superseded by 0034 |
 | [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Accepted |
 | [0016](0016-portable-input.md) | Portable player input and controller mapping | Accepted |
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
@@ -73,3 +73,4 @@ that hold the full history.
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Accepted |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
+| [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio with loop regions in frames on every sound | Accepted |

@@ -130,10 +130,10 @@ impl Diagnostics {
         );
     }
 
-    pub(crate) fn streamed_loop_region_ignored(&self) {
+    pub(crate) fn streamed_loop_region_rate_unknown(&self) {
         self.warn(
             DiagnosticKey::AudioPlayback,
-            "wasm streamed audio ignores loop regions; falling back to whole-file looping",
+            "streamed audio has no known sample rate; a loop region given in frames is placed at the output rate",
         );
     }
 

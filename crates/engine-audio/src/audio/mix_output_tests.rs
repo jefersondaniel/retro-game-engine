@@ -92,3 +92,33 @@ fn upsampled_voices_interpolate_between_source_frames() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn resident_loop_regions_play_the_intro_once_then_repeat_the_region() -> anyhow::Result<()> {
+    use engine_core::LoopRegion;
+
+    let samples = vec![1, 2, 3, 4];
+    let region = |region| PlayParams::default().loop_region(region);
+    assert_eq!(
+        mono_output(4, 4, samples.clone(), region(LoopRegion::frames(1..3)?), 8)?,
+        vec![1, 2, 3, 2, 3, 2, 3, 2]
+    );
+    // An open end loops through the end of the sound.
+    assert_eq!(
+        mono_output(4, 4, samples.clone(), region(LoopRegion::frames(2..)?), 8)?,
+        vec![1, 2, 3, 4, 3, 4, 3, 4]
+    );
+    // Seconds resolve at the sound's rate: 0.25 s is frame 1 at 4 Hz.
+    assert_eq!(
+        mono_output(
+            4,
+            4,
+            samples.clone(),
+            region(LoopRegion::seconds(0.25..)?),
+            6
+        )?,
+        vec![1, 2, 3, 4, 2, 3]
+    );
+    assert!(mono_output(4, 4, samples, region(LoopRegion::frames(1..5)?), 1).is_err());
+    Ok(())
+}

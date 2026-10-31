@@ -6,12 +6,12 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::ops::Range;
 
 use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner, SoundState};
 use crate::{HandleKind, Result, StaleHandle};
 
 mod backend;
+mod loop_region;
 mod playback;
 mod sound;
 
@@ -20,6 +20,7 @@ pub use backend::{
     AudioBackend, BackendInstall, BackendPlay, BackendPlayDeferredReason, BackendPlaybackEvent,
     BackendResume, BackendStartGate,
 };
+pub use loop_region::LoopRegion;
 use playback::{effective_play_params, PlaybackInstance, PlaybackRegistry, PlaybackState};
 pub use sound::{DecodedPcm, Sound, SoundData, SoundPayload, StreamedAudioSource};
 
@@ -76,55 +77,6 @@ impl AudioGroupId {
     }
 }
 
-/// A playback loop region expressed in seconds from the start of a resident sound.
-///
-/// Loop regions are chosen when `Audio::play` is called. Later
-/// `Audio::set_params` calls can adjust live parameters, but cannot add,
-/// replace, or clear a loop region for an existing queued or active voice.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LoopRegion {
-    start_seconds: f32,
-    end_seconds: f32,
-}
-
-impl LoopRegion {
-    /// Builds a loop region from `start..end` seconds.
-    ///
-    /// Both bounds must be finite, `start` must be non-negative, and `start`
-    /// must be less than `end`. Duration-relative checks happen in the backend
-    /// when the resident sound's decoded duration is known.
-    pub fn seconds(range: Range<f32>) -> Result<Self> {
-        if !range.start.is_finite() || !range.end.is_finite() {
-            anyhow::bail!("loop region bounds must be finite seconds");
-        }
-        if range.start < 0.0 {
-            anyhow::bail!("loop region start must be non-negative");
-        }
-        if range.start >= range.end {
-            anyhow::bail!("loop region start must be before end");
-        }
-        Ok(Self {
-            start_seconds: range.start,
-            end_seconds: range.end,
-        })
-    }
-
-    /// Returns the loop start in seconds from the beginning of the sound.
-    pub fn start_seconds(self) -> f32 {
-        self.start_seconds
-    }
-
-    /// Returns the loop end in seconds from the beginning of the sound.
-    pub fn end_seconds(self) -> f32 {
-        self.end_seconds
-    }
-
-    /// Returns `end_seconds - start_seconds`.
-    pub fn duration_seconds(self) -> f32 {
-        self.end_seconds - self.start_seconds
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlayParams {
     pub volume: f32,
@@ -176,7 +128,8 @@ impl PlayParams {
         self
     }
 
-    /// Selects a resident intro-to-loop region and implies looping.
+    /// Plays an intro, then loops `region` until stopped; implies looping.
+    /// Works on resident and streamed sounds.
     ///
     /// The region is captured only by `Audio::play`. Calling
     /// `Audio::set_params(handle, params.loop_region(...))` on an existing

@@ -21,9 +21,9 @@ use crate::diagnostics::{StreamDiagnosticsReader, StreamDiagnosticsRecorder};
 use decoder::{DecodePayload, DecodeWorker};
 use mixer::{output_sample, MixFormat, Playback, ResidentSound};
 use stream::worker::{Retirement, MAX_STREAM_WORKERS};
-use stream::{StreamWorkerReaper, StreamedPlayback, StreamedSound};
+use stream::{StreamCodec, StreamWorkerReaper, StreamedPlayback, StreamedSound};
 
-/// Resident PCM and bounded streamed MP3 mixer for thread-capable std hosts.
+/// Resident PCM and bounded streamed MP3/OGG mixer for thread-capable std hosts.
 ///
 /// Mixing writes into the caller buffer; the host owns playback transport.
 pub struct SoftwareAudioBackend {
@@ -87,11 +87,16 @@ impl SoftwareAudioBackend {
         backend_id
     }
 
-    fn install_streamed_mp3(&mut self, sound_id: u64, bytes: Arc<[u8]>) -> BackendSoundId {
+    fn install_streamed(
+        &mut self,
+        sound_id: u64,
+        bytes: Arc<[u8]>,
+        codec: StreamCodec,
+    ) -> BackendSoundId {
         let backend_id = BackendSoundId::new(sound_id);
         self.sounds.insert(
             backend_id,
-            SoftwareSound::StreamedMp3(StreamedSound::mp3(bytes, self.diagnostics.clone())),
+            SoftwareSound::Streamed(StreamedSound::new(bytes, codec, self.diagnostics.clone())),
         );
         backend_id
     }
@@ -210,8 +215,13 @@ impl AudioBackend for SoftwareAudioBackend {
             SoundPayload::Streamed {
                 source: StreamedAudioSource::Bytes(bytes),
                 mime,
-            } if *mime == "audio/mpeg" => {
-                let backend_id = self.install_streamed_mp3(sound_id, bytes.clone());
+            } if matches!(*mime, "audio/mpeg" | "audio/ogg") => {
+                let codec = if *mime == "audio/ogg" {
+                    StreamCodec::Ogg
+                } else {
+                    StreamCodec::Mp3
+                };
+                let backend_id = self.install_streamed(sound_id, bytes.clone(), codec);
                 Ok(BackendInstall::Ready(backend_id))
             }
             SoundPayload::Encoded { mime, .. } => {
@@ -240,7 +250,7 @@ impl AudioBackend for SoftwareAudioBackend {
         };
         let playback_id = BackendPlaybackId::new(self.next_playback_id);
         self.next_playback_id = self.next_playback_id.saturating_add(1);
-        let streamed = matches!(sound_data, SoftwareSound::StreamedMp3(_));
+        let streamed = matches!(sound_data, SoftwareSound::Streamed(_));
         let playback = if streamed {
             let Some(worker_slot) = self.acquire_stream_worker_slot() else {
                 return Ok(BackendPlay::Deferred(BackendPlayDeferredReason::Capacity {
@@ -248,7 +258,7 @@ impl AudioBackend for SoftwareAudioBackend {
                     limit: MAX_STREAM_WORKERS,
                 }));
             };
-            let SoftwareSound::StreamedMp3(streamed) = self
+            let SoftwareSound::Streamed(streamed) = self
                 .sounds
                 .get(&sound)
                 .expect("streamed sound was validated before slot acquisition")
@@ -378,7 +388,7 @@ impl AudioBackend for SoftwareAudioBackend {
 
 enum SoftwareSound {
     Resident(ResidentSound),
-    StreamedMp3(StreamedSound),
+    Streamed(StreamedSound),
 }
 
 enum SoftwarePlayback {
@@ -425,7 +435,7 @@ impl SoftwarePlayback {
             (Self::Resident(playback), SoftwareSound::Resident(sound)) => {
                 playback.mix_into(buffer, sound, mix_format)
             }
-            (Self::Streamed(playback), SoftwareSound::StreamedMp3(_)) => {
+            (Self::Streamed(playback), SoftwareSound::Streamed(_)) => {
                 playback.mix_into(buffer, mix_format)
             }
             _ => true,

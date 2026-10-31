@@ -585,10 +585,10 @@ if rg -n "let _ = completion_tx\\.send" crates/engine-audio/src/audio/decoder.rs
     exit 1
 fi
 rg -n "ThreadBuilder::new\\(\\)" crates/engine-audio/src/audio/stream/worker.rs
-rg -n "engine-audio-audio-mp3-stream-worker" crates/engine-audio/src/audio/stream/worker.rs
-rg -n "software streamed MP3 worker failed to start" crates/engine-audio/src/audio/stream/worker.rs
+rg -n "engine-audio-audio-stream-worker" crates/engine-audio/src/audio/stream/worker.rs
+rg -n "software streamed audio worker failed to start" crates/engine-audio/src/audio/stream/worker.rs
 if rg -n "let _ = sender\\.send\\(StreamMessage::Error" crates/engine-audio/src/audio/stream/worker.rs; then
-    echo "native streamed MP3 worker ignores disconnected error receiver" >&2
+    echo "native streamed audio worker ignores disconnected error receiver" >&2
     exit 1
 fi
 if rg -n "let _ = mix_format" crates/engine-audio/src/audio/mixer.rs; then
