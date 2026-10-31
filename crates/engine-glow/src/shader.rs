@@ -1,95 +1,112 @@
-//! Shared OpenGL/GLES shader program and vertex layout binding.
+//! Shared OpenGL/GLES shader programs (one per `ShaderVariant`) and the
+//! vertex layout binding they share.
+//!
+//! Every variant is compiled at startup so a draw never compiles. Attribute
+//! locations are bound to the contract order before linking, so the vertex
+//! pointers set once per vertex base serve every program. Uniform values are
+//! program state: each program remembers what it was last given and receives
+//! the frame's resolution and current source scale when it is selected.
 
 use engine_core::UVec2;
 use engine_gl::{
-    shader_source, ShaderDialect, VertexAttribute, VertexBase, VertexComponentType,
+    shader_source, ShaderDialect, ShaderVariant, SourceScale, VertexBase, VertexComponentType,
     STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
 };
 use glow::HasContext;
 
-pub(super) struct StandardProgram {
-    program: glow::NativeProgram,
-    attributes: Vec<BoundAttribute>,
-    uniforms: StandardUniforms,
+pub(super) struct ShaderPrograms {
+    programs: Vec<VariantProgram>,
+    current: Option<ShaderVariant>,
+    resolution: UVec2,
+    source_scale: SourceScale,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
 
-#[derive(Clone)]
-struct BoundAttribute {
-    descriptor: VertexAttribute,
-    location: u32,
+struct VariantProgram {
+    program: glow::NativeProgram,
+    resolution: glow::NativeUniformLocation,
+    source_scale: glow::NativeUniformLocation,
+    applied_resolution: Option<UVec2>,
+    applied_source_scale: Option<SourceScale>,
 }
 
-pub(super) struct StandardUniforms {
-    pub(super) texture: glow::NativeUniformLocation,
-    pub(super) resolution: glow::NativeUniformLocation,
-    pub(super) repeat: glow::NativeUniformLocation,
-    pub(super) source_scale: glow::NativeUniformLocation,
-}
-
-impl StandardProgram {
+impl ShaderPrograms {
     pub(super) fn new(gl: &glow::Context, dialect: ShaderDialect) -> anyhow::Result<Self> {
-        let source = shader_source(dialect);
-        let vertex_shader = compile_shader(gl, glow::VERTEX_SHADER, source.vertex)?;
-        let fragment_shader = match compile_shader(gl, glow::FRAGMENT_SHADER, source.fragment) {
-            Ok(shader) => shader,
-            Err(error) => {
-                unsafe { gl.delete_shader(vertex_shader) };
-                return Err(error);
-            }
-        };
-        let program = link_program(gl, vertex_shader, fragment_shader)?;
-        let (attributes, uniforms) = match bind_program_interfaces(gl, program) {
-            Ok(bindings) => bindings,
-            Err(error) => {
-                unsafe { gl.delete_program(program) };
-                return Err(error);
-            }
-        };
-
-        Ok(Self {
-            program,
-            attributes,
-            uniforms,
+        let mut programs = Self {
+            programs: Vec::with_capacity(ShaderVariant::COUNT),
+            current: None,
+            resolution: UVec2::ONE,
+            source_scale: SourceScale::ONE,
             last_vertex_base: None,
             frame_attribute_applications: 0,
-        })
-    }
-
-    pub(super) fn uniforms(&self) -> &StandardUniforms {
-        &self.uniforms
-    }
-
-    pub(super) fn bind_for_frame(&mut self, gl: &glow::Context, logical_size: UVec2) {
-        unsafe {
-            gl.use_program(Some(self.program));
-            gl.active_texture(glow::TEXTURE0);
-            gl.uniform_1_i32(Some(&self.uniforms.texture), 0);
-            for attribute in &self.attributes {
-                gl.enable_vertex_attrib_array(attribute.location);
+        };
+        for variant in ShaderVariant::ALL {
+            match VariantProgram::new(gl, dialect, variant) {
+                Ok(program) => programs.programs.push(program),
+                Err(error) => {
+                    programs.delete_with_current_context(gl);
+                    return Err(error);
+                }
             }
-            gl.uniform_2_f32(
-                Some(&self.uniforms.resolution),
-                logical_size.x as f32,
-                logical_size.y as f32,
-            );
+        }
+        Ok(programs)
+    }
+
+    /// Start a frame: no program is selected until the plan's first
+    /// `StateCommand::Program`, which precedes every first draw.
+    pub(super) fn bind_for_frame(&mut self, gl: &glow::Context, logical_size: UVec2) {
+        self.resolution = logical_size;
+        self.current = None;
+        unsafe {
+            gl.active_texture(glow::TEXTURE0);
+            for location in attribute_locations() {
+                gl.enable_vertex_attrib_array(location);
+            }
+        }
+    }
+
+    pub(super) fn use_variant(&mut self, gl: &glow::Context, variant: ShaderVariant) -> bool {
+        if self.current == Some(variant) {
+            return false;
+        }
+        let program = &mut self.programs[variant.index()];
+        unsafe {
+            gl.use_program(Some(program.program));
+            if program.applied_resolution != Some(self.resolution) {
+                gl.uniform_2_f32(
+                    Some(&program.resolution),
+                    self.resolution.x as f32,
+                    self.resolution.y as f32,
+                );
+                program.applied_resolution = Some(self.resolution);
+            }
+        }
+        program.apply_source_scale(gl, self.source_scale);
+        self.current = Some(variant);
+        true
+    }
+
+    /// Returns whether the current program's uniform changed.
+    pub(super) fn set_source_scale(&mut self, gl: &glow::Context, scale: SourceScale) -> bool {
+        self.source_scale = scale;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_source_scale(gl, scale),
+            None => false,
         }
     }
 
     // Call after selecting our default vertex array. Pointer updates do not
     // reset divisors, and even non-instanced draws consume divisor state.
     pub(super) fn reset_attribute_divisors(&self, gl: &glow::Context) {
-        for attribute in &self.attributes {
-            unsafe { gl.vertex_attrib_divisor(attribute.location, 0) };
+        for location in attribute_locations() {
+            unsafe { gl.vertex_attrib_divisor(location, 0) };
         }
     }
 
     pub(super) fn unbind_attributes(&self, gl: &glow::Context) {
-        for attribute in &self.attributes {
-            unsafe {
-                gl.disable_vertex_attrib_array(attribute.location);
-            }
+        for location in attribute_locations() {
+            unsafe { gl.disable_vertex_attrib_array(location) };
         }
     }
 
@@ -101,15 +118,10 @@ impl StandardProgram {
         if self.last_vertex_base == Some(vertex_base) {
             return Ok(());
         }
-        for descriptor in STANDARD_VERTEX_LAYOUT.attributes() {
-            let bound = self
-                .attributes
-                .iter()
-                .find(|attribute| attribute.descriptor.name == descriptor.name)
-                .ok_or_else(|| anyhow::anyhow!("attribute {} was not bound", descriptor.name))?;
+        for (location, descriptor) in STANDARD_VERTEX_LAYOUT.attributes().iter().enumerate() {
             unsafe {
                 gl.vertex_attrib_pointer_f32(
-                    bound.location,
+                    location as u32,
                     descriptor.components as i32,
                     component_type(descriptor.component_type),
                     descriptor.normalized,
@@ -126,13 +138,17 @@ impl StandardProgram {
         Ok(())
     }
 
+    /// Forget cached driver state after another renderer may have run.
     pub(super) fn invalidate_attribute_cache(&mut self) {
         self.last_vertex_base = None;
+        self.current = None;
     }
 
     pub(super) fn delete_with_current_context(&mut self, gl: &glow::Context) {
-        unsafe { gl.delete_program(self.program) };
-        self.attributes.clear();
+        for program in self.programs.drain(..) {
+            unsafe { gl.delete_program(program.program) };
+        }
+        self.current = None;
         self.last_vertex_base = None;
         self.frame_attribute_applications = 0;
     }
@@ -146,29 +162,60 @@ impl StandardProgram {
     }
 }
 
-fn bind_program_interfaces(
-    gl: &glow::Context,
-    program: glow::NativeProgram,
-) -> anyhow::Result<(Vec<BoundAttribute>, StandardUniforms)> {
-    let attributes = STANDARD_VERTEX_LAYOUT
-        .attributes()
-        .iter()
-        .copied()
-        .map(|descriptor| {
-            let location = attrib_location(gl, program, descriptor.name)?;
-            Ok(BoundAttribute {
-                descriptor,
-                location,
-            })
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
-    let uniforms = StandardUniforms {
-        texture: uniform_location(gl, program, "u_texture")?,
-        resolution: uniform_location(gl, program, "u_resolution")?,
-        repeat: uniform_location(gl, program, "u_repeat")?,
-        source_scale: uniform_location(gl, program, "u_source_scale")?,
-    };
-    Ok((attributes, uniforms))
+impl VariantProgram {
+    fn new(
+        gl: &glow::Context,
+        dialect: ShaderDialect,
+        variant: ShaderVariant,
+    ) -> anyhow::Result<Self> {
+        let source = shader_source(dialect, variant);
+        let vertex_shader = compile_shader(gl, glow::VERTEX_SHADER, &source.vertex)?;
+        let fragment_shader = match compile_shader(gl, glow::FRAGMENT_SHADER, &source.fragment) {
+            Ok(shader) => shader,
+            Err(error) => {
+                unsafe { gl.delete_shader(vertex_shader) };
+                return Err(error);
+            }
+        };
+        let program = link_program(gl, vertex_shader, fragment_shader)?;
+        let uniforms = (|| -> anyhow::Result<_> {
+            let texture = uniform_location(gl, program, "u_texture")?;
+            unsafe {
+                gl.use_program(Some(program));
+                gl.uniform_1_i32(Some(&texture), 0);
+            }
+            Ok((
+                uniform_location(gl, program, "u_resolution")?,
+                uniform_location(gl, program, "u_source_scale")?,
+            ))
+        })();
+        match uniforms {
+            Ok((resolution, source_scale)) => Ok(Self {
+                program,
+                resolution,
+                source_scale,
+                applied_resolution: None,
+                applied_source_scale: None,
+            }),
+            Err(error) => {
+                unsafe { gl.delete_program(program) };
+                Err(error)
+            }
+        }
+    }
+
+    fn apply_source_scale(&mut self, gl: &glow::Context, scale: SourceScale) -> bool {
+        if self.applied_source_scale == Some(scale) {
+            return false;
+        }
+        unsafe { gl.uniform_2_f32(Some(&self.source_scale), scale.rgb, scale.alpha) };
+        self.applied_source_scale = Some(scale);
+        true
+    }
+}
+
+fn attribute_locations() -> impl Iterator<Item = u32> {
+    0..STANDARD_SHADER_CONTRACT.attributes.len() as u32
 }
 
 fn component_type(component_type: VertexComponentType) -> u32 {
@@ -212,6 +259,9 @@ fn link_program(
         };
         gl.attach_shader(program, vertex_shader);
         gl.attach_shader(program, fragment_shader);
+        for (location, name) in STANDARD_SHADER_CONTRACT.attributes.iter().enumerate() {
+            gl.bind_attrib_location(program, location as u32, name);
+        }
         gl.link_program(program);
         gl.delete_shader(vertex_shader);
         gl.delete_shader(fragment_shader);
@@ -222,20 +272,6 @@ fn link_program(
             gl.delete_program(program);
             anyhow::bail!("shader program link failed: {log}")
         }
-    }
-}
-
-fn attrib_location(
-    gl: &glow::Context,
-    program: glow::NativeProgram,
-    name: &str,
-) -> anyhow::Result<u32> {
-    if !STANDARD_SHADER_CONTRACT.attributes.contains(&name) {
-        anyhow::bail!("attribute {name} is not in the shared shader contract");
-    }
-    unsafe {
-        gl.get_attrib_location(program, name)
-            .ok_or_else(|| anyhow::anyhow!("shader attribute {name} was not found"))
     }
 }
 

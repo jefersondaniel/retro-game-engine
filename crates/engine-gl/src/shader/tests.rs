@@ -1,5 +1,11 @@
 use super::*;
 
+const DIALECTS: [ShaderDialect; 3] = [
+    ShaderDialect::GlslEs100,
+    ShaderDialect::Glsl120Compat,
+    ShaderDialect::Glsl150Core,
+];
+
 #[test]
 fn shader_contract_names_match_baseline_layout() {
     let layout_names = crate::STANDARD_VERTEX_LAYOUT
@@ -8,69 +14,97 @@ fn shader_contract_names_match_baseline_layout() {
         .map(|attribute| attribute.name)
         .collect::<Vec<_>>();
     assert_eq!(layout_names, STANDARD_SHADER_CONTRACT.attributes);
-    assert!(STANDARD_SHADER_CONTRACT.uniforms.contains(&"u_resolution"));
-    assert!(STANDARD_SHADER_CONTRACT.uniforms.contains(&"u_repeat"));
-    assert!(STANDARD_SHADER_CONTRACT
-        .uniforms
-        .contains(&"u_source_scale"));
+    assert_eq!(
+        STANDARD_SHADER_CONTRACT.uniforms,
+        ["u_texture", "u_resolution", "u_source_scale"]
+    );
+    assert_eq!(
+        STANDARD_SHADER_CONTRACT.attribute_location("a_color_fx"),
+        Some(4)
+    );
+}
+
+#[test]
+fn variant_indices_are_dense_and_match_all() {
+    for (index, variant) in ShaderVariant::ALL.iter().enumerate() {
+        assert_eq!(variant.index(), index);
+    }
+    assert_eq!(ShaderVariant::default().index(), 0);
+}
+
+#[test]
+fn every_source_declares_every_contract_name() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            let source = shader_source(dialect, variant);
+            for attribute in STANDARD_SHADER_CONTRACT.attributes {
+                assert!(source.vertex.contains(attribute), "{dialect:?} {variant:?}");
+            }
+            assert!(source.vertex.contains("u_resolution"));
+            assert!(source.fragment.contains("u_texture"));
+            assert!(source.fragment.contains("u_source_scale"));
+        }
+    }
+}
+
+#[test]
+fn only_repeat_variants_compute_the_coordinate_in_the_fragment_shader() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            let fragment = shader_source(dialect, variant).fragment;
+            assert_eq!(
+                fragment.contains("#define REPEAT"),
+                variant.repeat,
+                "{dialect:?} {variant:?}"
+            );
+            assert_eq!(
+                fragment.contains("#define COLOR_EFFECTS"),
+                variant.color_effects
+            );
+        }
+    }
+    // The direct path hands the varying straight to the sampler.
+    assert!(FRAGMENT_BODY.contains("TEXTURE(u_texture, v_tex_coord)"));
+    assert!(FRAGMENT_BODY.contains("UV_PRECISION vec2 uv = fract(v_tex_coord)"));
 }
 
 #[test]
 fn es100_source_uses_precision_and_legacy_fragment_output() {
-    let source = shader_source(ShaderDialect::GlslEs100);
+    let source = shader_source(ShaderDialect::GlslEs100, ShaderVariant::default());
     assert!(source.fragment.contains("precision mediump float"));
-    assert!(source.fragment.contains("gl_FragColor"));
-    assert!(source.fragment.contains("fract(v_tex_coord)"));
-    assert!(source.vertex.contains("attribute vec2 a_position"));
+    assert!(source.fragment.contains("GL_FRAGMENT_PRECISION_HIGH"));
+    assert!(source.fragment.contains("#define FRAG_COLOR gl_FragColor"));
+    assert!(source.vertex.contains("#define ATTRIBUTE attribute"));
+    assert!(!source.vertex.contains("#version"));
+}
+
+#[test]
+fn desktop_sources_start_with_their_version_and_have_no_es_precision() {
+    for (dialect, version) in [
+        (ShaderDialect::Glsl120Compat, "#version 120"),
+        (ShaderDialect::Glsl150Core, "#version 150"),
+    ] {
+        for variant in ShaderVariant::ALL {
+            let source = shader_source(dialect, variant);
+            assert!(source.vertex.starts_with(version));
+            assert!(source.fragment.starts_with(version));
+            assert!(!source.fragment.contains("precision"));
+            assert!(!source.fragment.contains("highp"));
+        }
+    }
 }
 
 #[test]
 fn glsl150_source_uses_core_profile_inputs_and_output() {
-    let source = shader_source(ShaderDialect::Glsl150Core);
-    assert!(source.vertex.starts_with("#version 150"));
-    assert!(source.fragment.starts_with("#version 150"));
-    assert!(source.vertex.contains("in vec2 a_position"));
+    let source = shader_source(ShaderDialect::Glsl150Core, ShaderVariant::new(true, true));
+    assert!(source.vertex.contains("#define ATTRIBUTE in"));
     assert!(source.fragment.contains("out vec4 o_color"));
-    assert!(source.fragment.contains("texture(u_texture, uv)"));
-    for removed in ["attribute ", "varying ", "texture2D", "gl_FragColor"] {
+    assert!(source.fragment.contains("#define TEXTURE texture\n"));
+    for removed in ["attribute", "varying", "texture2D", "gl_FragColor"] {
         assert!(!source.vertex.contains(removed), "vertex uses {removed}");
         assert!(
             !source.fragment.contains(removed),
             "fragment uses {removed}"
         );
     }
-}
-
-#[test]
-fn every_dialect_keeps_the_same_color_math() {
-    // The three sources are hand-written copies; the color pipeline lines must
-    // not drift between them.
-    let es = shader_source(ShaderDialect::GlslEs100).fragment;
-    for dialect in [ShaderDialect::Glsl120Compat, ShaderDialect::Glsl150Core] {
-        let other = shader_source(dialect).fragment;
-        for line in es.lines().filter(|line| {
-            line.contains("desaturate")
-                || line.contains("luma")
-                || line.contains("rgb =")
-                || line.contains("source =")
-                || line.contains("uv =")
-        }) {
-            assert!(
-                other.contains(line.trim()),
-                "{dialect:?} lacks `{}`",
-                line.trim()
-            );
-        }
-    }
-}
-
-#[test]
-fn glsl120_source_uses_compatibility_semantics_without_es_precision() {
-    let source = shader_source(ShaderDialect::Glsl120Compat);
-    assert!(source.vertex.starts_with("#version 120"));
-    assert!(source.fragment.starts_with("#version 120"));
-    assert!(!source.fragment.contains("precision mediump float"));
-    assert!(source.fragment.contains("gl_FragColor"));
-    assert!(source.fragment.contains("texture2D"));
-    assert!(source.vertex.contains("attribute vec2 a_position"));
 }

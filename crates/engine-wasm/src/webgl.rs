@@ -36,7 +36,7 @@ use buffers::WebGlBuffers;
 use context::WebGlContext;
 pub(crate) use context_loss::ContextTransition;
 use context_loss::{ContextLossListeners, ContextLossTracker};
-use shader::StandardProgram;
+use shader::ShaderPrograms;
 use state::WebGlState;
 use textures::WebGlTextures;
 
@@ -46,7 +46,7 @@ pub(crate) struct BrowserGl {
     context: WebGlContext,
     context_loss_listeners: ContextLossListeners,
     context_loss: ContextLossTracker,
-    program: StandardProgram,
+    program: ShaderPrograms,
     buffers: WebGlBuffers,
     state: WebGlState,
     textures: WebGlTextures,
@@ -406,8 +406,8 @@ impl BrowserGl {
 /// the frame loop assumes. Used at startup and after a context restore.
 fn create_gpu_objects(
     gl: &web_sys::WebGlRenderingContext,
-) -> anyhow::Result<(StandardProgram, WebGlBuffers)> {
-    let mut program = StandardProgram::new(gl)?;
+) -> anyhow::Result<(ShaderPrograms, WebGlBuffers)> {
+    let mut program = ShaderPrograms::new(gl)?;
     let buffers = match WebGlBuffers::new(gl) {
         Ok(buffers) => buffers,
         Err(error) => {
@@ -415,7 +415,6 @@ fn create_gpu_objects(
             return Err(error);
         }
     };
-    gl.use_program(Some(program.program()));
     gl.disable(web_sys::WebGlRenderingContext::SCISSOR_TEST);
     Ok((program, buffers))
 }
@@ -449,7 +448,7 @@ struct SubmitOutcome {
 
 fn submit_commands(
     gl: &web_sys::WebGlRenderingContext,
-    program: &mut StandardProgram,
+    program: &mut ShaderPrograms,
     state: &mut WebGlState,
     textures: &mut WebGlTextures,
     commands: &[SubmissionCommand],
@@ -463,7 +462,7 @@ fn submit_commands(
     for command in commands {
         match *command {
             SubmissionCommand::State(command) => {
-                if let Err(error) = state.apply(gl, program.uniforms(), command) {
+                if let Err(error) = state.apply(gl, program, command) {
                     outcome.applied_texture_actions = next_texture_action;
                     outcome.error = Some(error);
                     return outcome;

@@ -275,7 +275,7 @@ pub(crate) fn record_startup_contract(
 ) -> anyhow::Result<RecordedStartup> {
     let validated = capabilities.validate()?;
     STANDARD_VERTEX_LAYOUT.validate_standard()?;
-    let source = shader_source(validated.dialect);
+    let source = shader_source(validated.dialect, crate::ShaderVariant::default());
     Ok(RecordedStartup {
         path: validated.path,
         shader_dialect: source.dialect,

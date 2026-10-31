@@ -216,8 +216,18 @@ fn color_and_transform_are_vertex_data_not_batch_keys() {
     let frame = build_quads(&quads);
 
     assert_eq!(frame.batches().len(), 1);
+    assert!(frame.batches()[0].key.shader.color_effects);
     assert_eq!(frame.vertices()[4..8], [0.7, 0.8, 0.9, 1.0]);
     assert_eq!(frame.vertices()[8..13], [0.2, 0.3, 0.4, 1.0, 0.6]);
+}
+
+#[test]
+fn identity_transforms_draw_without_the_color_effect_program() {
+    let quads = vec![image_quad(1, 0.0), image_quad(1, 2.0)];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    assert!(!frame.batches()[0].key.shader.color_effects);
+    assert!(!frame.batches()[0].key.shader.repeat);
 }
 
 #[test]

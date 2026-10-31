@@ -12,7 +12,6 @@ use std::sync::Arc;
 
 use engine_core::{
     BitmapFontPageTexture, GlyphAtlasTexture, ImageSnapshot, RenderPrimitiveState, TextureFilter,
-    TextureWrap,
 };
 
 use crate::{allocation_counter::count_allocations, Batch, BatchKey, BatchTexture, SubmissionPath};
@@ -118,7 +117,7 @@ fn batch(texture: BatchTexture, filter: TextureFilter) -> Batch {
         key: BatchKey {
             texture: texture.key(),
             filter,
-            wrap: TextureWrap::ClampToEdge,
+            shader: crate::ShaderVariant::default(),
             path: SubmissionPath::DynamicVertex,
             state: RenderPrimitiveState::default(),
         },

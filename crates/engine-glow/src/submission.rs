@@ -2,7 +2,7 @@
 //! Draws whose texture upload the residency plan deferred (ADR 0020) are
 //! skipped; every other draw is submitted in order. GPU resource allocation
 //! and state translation stay in their sibling modules.
-use crate::{shader::StandardProgram, state::GlState, textures::GlTextures};
+use crate::{shader::ShaderPrograms, state::GlState, textures::GlTextures};
 use engine_core::{RenderPath, RenderPrimitiveStats, RenderStats};
 use engine_gl::{RenderPathStats, SubmissionCommand, TextureActionPlan};
 use glow::HasContext;
@@ -21,7 +21,7 @@ pub(super) struct SubmitOutcome {
 
 pub(super) fn submit_commands(
     gl: &glow::Context,
-    program: &mut StandardProgram,
+    program: &mut ShaderPrograms,
     state: &mut GlState,
     textures: &mut GlTextures,
     commands: &[SubmissionCommand],
@@ -35,7 +35,7 @@ pub(super) fn submit_commands(
     for command in commands {
         match *command {
             SubmissionCommand::State(command) => {
-                if let Err(error) = state.apply(gl, program.uniforms(), command) {
+                if let Err(error) = state.apply(gl, program, command) {
                     outcome.applied_texture_actions = next_texture_action;
                     outcome.error = Some(error);
                     return outcome;

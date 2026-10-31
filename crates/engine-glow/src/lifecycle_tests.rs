@@ -53,6 +53,12 @@ unsafe extern "system" fn object_status(_: u32, _: u32, status: *mut i32) {
         *status = 1;
     }
 }
+unsafe extern "system" fn bind_location(_: u32, _: u32, _: *const i8) {
+    call();
+}
+unsafe extern "system" fn uniform_int(_: i32, _: i32) {
+    call();
+}
 unsafe extern "system" fn location(_: u32, _: *const i8) -> i32 {
     call();
     0
@@ -76,6 +82,9 @@ unsafe extern "system" fn delete_program(_: u32) {
     call();
     DELETIONS.with(|n| n.set(n.get() + 1));
 }
+/// One program per shader variant plus the vertex and index buffers.
+const OWNED_OBJECTS: usize = engine_gl::ShaderVariant::COUNT + 2;
+
 fn renderer() -> GlowRenderer {
     let gl = unsafe {
         glow::Context::from_loader_function(|name| match name {
@@ -89,6 +98,8 @@ fn renderer() -> GlowRenderer {
             "glAttachShader" => two_args as *const c_void,
             "glGetShaderiv" | "glGetProgramiv" => object_status as *const c_void,
             "glGetAttribLocation" | "glGetUniformLocation" => location as *const c_void,
+            "glBindAttribLocation" => bind_location as *const c_void,
+            "glUniform1i" => uniform_int as *const c_void,
             "glGenBuffers" => gen_buffers as *const c_void,
             "glDeleteBuffers" => delete_buffers as *const c_void,
             "glDeleteProgram" => delete_program as *const c_void,
@@ -119,13 +130,13 @@ fn dropping_or_abandoning_lost_context_makes_no_driver_calls() {
 }
 
 #[test]
-fn controlled_destroy_deletes_program_and_both_buffers_once() {
+fn controlled_destroy_deletes_programs_and_both_buffers_once() {
     let renderer = renderer();
     DELETIONS.with(|n| n.set(0));
     unsafe {
         renderer.delete_with_current_context();
     }
-    assert_eq!(DELETIONS.with(Cell::get), 3);
+    assert_eq!(DELETIONS.with(Cell::get), OWNED_OBJECTS);
 }
 
 #[test]
@@ -149,7 +160,7 @@ fn live_reset_reuses_context_and_deletes_each_object_generation_once() {
     let renderer = renderer();
     DELETIONS.with(|n| n.set(0));
     let context = unsafe { renderer.destroy_and_take_context() };
-    assert_eq!(DELETIONS.with(Cell::get), 3);
+    assert_eq!(DELETIONS.with(Cell::get), OWNED_OBJECTS);
     let rebuilt = unsafe {
         GlowRenderer::new(
             context,
@@ -160,9 +171,9 @@ fn live_reset_reuses_context_and_deletes_each_object_generation_once() {
         .unwrap()
     };
     // Construction used the original dispatch table without any frontend loader.
-    assert_eq!(DELETIONS.with(Cell::get), 3);
+    assert_eq!(DELETIONS.with(Cell::get), OWNED_OBJECTS);
     unsafe {
         rebuilt.delete_with_current_context();
     }
-    assert_eq!(DELETIONS.with(Cell::get), 6);
+    assert_eq!(DELETIONS.with(Cell::get), 2 * OWNED_OBJECTS);
 }

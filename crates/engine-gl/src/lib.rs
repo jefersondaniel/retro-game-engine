@@ -58,13 +58,12 @@ pub use residency::{
     UnusedFrameGrace,
 };
 pub use shader::{
-    shader_source, ShaderContract, ShaderDialect, ShaderSource, GLSL_120_COMPAT_SOURCE,
-    GLSL_ES_100_SOURCE, STANDARD_SHADER_CONTRACT,
+    shader_source, ShaderContract, ShaderDialect, ShaderSource, ShaderVariant,
+    STANDARD_SHADER_CONTRACT,
 };
 pub use state::{
     lower_blend, BlendCommand, BlendConstant, BlendEquation, BlendFactor, ClearCommand,
-    GlClearColor, GlScissorRect, GlViewport, RepeatCommand, ScissorCommand, SourceScale,
-    StateCommand,
+    GlClearColor, GlScissorRect, GlViewport, ScissorCommand, SourceScale, StateCommand,
 };
 pub use submission::{
     BatchIndex, DrawCommand, DrawOrdinal, DrawableBatch, IndexBufferByteOffset, IndexCount,

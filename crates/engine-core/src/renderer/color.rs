@@ -76,6 +76,16 @@ impl ColorTransform {
         self.add
     }
 
+    /// Whether the transform leaves colors unchanged. Renderers draw these
+    /// with a cheaper shader that skips the add, invert, and desaturate math.
+    pub fn is_identity(self) -> bool {
+        self.add.r == 0.0
+            && self.add.g == 0.0
+            && self.add.b == 0.0
+            && !self.invert
+            && self.desaturate == 0.0
+    }
+
     pub const fn is_inverted(self) -> bool {
         self.invert
     }

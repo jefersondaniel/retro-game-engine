@@ -11,7 +11,7 @@ use engine_core::{project_logical_clip_to_physical_scissor, ScissorProjectionInp
 use crate::buffer::{plan_buffer_uploads_into, BufferAction, BufferUsageBytes, BufferUsageStats};
 use crate::state::{
     gl_scissor_from_y_down, lower_blend, BlendCommand, ClearCommand, GlClearColor, GlScissorRect,
-    GlViewport, RepeatCommand, ScissorCommand, SourceScale, StateCommand,
+    GlViewport, ScissorCommand, SourceScale, StateCommand,
 };
 use crate::{
     Batch, BatchFrame, BufferCapacityState, BufferUploadPlan, GlFrameTarget, GlPlanError,
@@ -394,7 +394,7 @@ fn plan_draws(
     let mut current_blend: Option<BlendCommand> = None;
     let mut current_source_scale: Option<SourceScale> = None;
     let mut current_scissor: Option<GlScissorRect> = None;
-    let mut current_repeat: Option<RepeatCommand> = None;
+    let mut current_shader: Option<crate::ShaderVariant> = None;
 
     for (batch_index, batch) in batches.iter().enumerate() {
         let Some(scissor) = drawable_scissor(target, batch) else {
@@ -424,10 +424,9 @@ fn plan_draws(
             )?;
             current_scissor = Some(scissor);
         }
-        let repeat = RepeatCommand::from_wrap(batch.key.wrap);
-        if current_repeat != Some(repeat) {
-            push_state(scratch, StateCommand::Repeat(repeat))?;
-            current_repeat = Some(repeat);
+        if current_shader != Some(batch.key.shader) {
+            push_state(scratch, StateCommand::Program(batch.key.shader))?;
+            current_shader = Some(batch.key.shader);
         }
 
         let draw = DrawCommand {

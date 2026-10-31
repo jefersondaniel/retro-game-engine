@@ -8,7 +8,7 @@ use super::*;
 
 use std::sync::Arc;
 
-use engine_core::{ImageSnapshot, RenderPrimitiveState, TextureFilter, TextureWrap};
+use engine_core::{ImageSnapshot, RenderPrimitiveState, TextureFilter};
 
 use crate::{Batch, BatchKey, BatchTexture, SubmissionPath};
 
@@ -41,7 +41,7 @@ fn batch(texture: BatchTexture) -> Batch {
         key: BatchKey {
             texture: texture.key(),
             filter: TextureFilter::Nearest,
-            wrap: TextureWrap::ClampToEdge,
+            shader: crate::ShaderVariant::default(),
             path: SubmissionPath::DynamicVertex,
             state: RenderPrimitiveState::default(),
         },
