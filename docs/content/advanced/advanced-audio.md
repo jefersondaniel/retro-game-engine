@@ -67,9 +67,9 @@ let handle = ctx.audio.play(
 
 Validate the authored range in seconds and pass it to the original `play` call.
 The backend also checks the decoded duration when known. `set_params` updates
-supported live parameters, but backend parity varies: resident wasm supports
-volume and pitch but currently no pan path; streamed wasm media applies volume
-and whole-file looping only. A captured loop region is preserved and keeps that
+supported live parameters. Volume and pan follow the same balance law on every
+host (panning right attenuates the left channel linearly, and the reverse);
+streamed wasm media applies volume, pan, and whole-file looping, but not pitch. A captured loop region is preserved and keeps that
 playback looping, so `set_params` cannot replace, clear, or disable it.
 
 Streamed paths can loop the whole source but do not promise precise region

@@ -108,7 +108,6 @@ impl WebAudioBackend {
             self.diagnostics.streamed_loop_region_ignored();
         }
         element.set_loop(params.looping);
-        element.set_volume(params.volume.max(0.0) as f64);
         let promise = element
             .play()
             .map_err(|error| js_error("failed to start streamed audio", error))?;
@@ -132,6 +131,7 @@ impl WebAudioBackend {
             id,
             WebAudioPlayback::media(
                 playback,
+                &self.context,
                 element,
                 params,
                 Rc::clone(&self.playback_completions),

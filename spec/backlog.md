@@ -184,18 +184,7 @@ these come next.
   - streamed URL sources;
   - group gain buses or a stop-all;
   - game-supplied streamed PCM sources (software synths, tracker playback, custom codecs).
-- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. Pan parity and streamed loop regions have their own entries.
-
-### Pan on Wasm
-
-- Status: Open (v1)
-- Source: [ADR 0014](adr/0014-direct-call-audio.md), `crates/engine-wasm/src/audio/`
-- Deferred because: The web backend ignores `PlayParams::pan`. There is no panner node, so positional sound works only on native and libretro.
-- Revisit when: Before the first public release.
-- Notes:
-  - Use a per-voice splitter, two gains, and a merger implementing the software mixer's `stereo_gains` balance law. Do not use `StereoPannerNode`: it is equal-power and would diverge from the other hosts.
-  - Apply live updates through `set_params`.
-  - Add a host-conformance case.
+- Notes: Stay within the direct-call model. There is no event queue. Game-supplied streams conflict with ADR 0015's rule that games do not choose streaming, so they need a superseding ADR, and an AudioWorklet on web. Streamed loop regions have their own entry.
 
 ### Streamed Music: OGG and Loop Regions
 
@@ -486,4 +475,5 @@ these come next.
 - **Texture prewarm and renderer capability queries:** `Renderer::prewarm`, `max_texture_size`, and `RenderStats::resident_texture_bytes` (ADR 0033, branch `feat/engine-gaps-v1`). Per-item local transforms (shear, two-stage scale) landed with ADR 0032.
 - **Retained mesh extraction allocation:** `RenderMesh` shares its item's geometry and carries the transform, UV rectangle, and color modulation that hosts apply while filling vertex buffers, so warmed extraction allocates nothing (branch `feat/engine-gaps-v1`).
 - **Sound playback completion:** `Audio::playback_status` reports Queued, Playing, Paused, or Stopped on every backend (branch `feat/engine-gaps-v1`).
+- **Pan on wasm:** each Web Audio voice, resident or streamed media, plays through an explicit stereo gain, a splitter, two gains, and a merger that apply the software mixer's balance law (branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

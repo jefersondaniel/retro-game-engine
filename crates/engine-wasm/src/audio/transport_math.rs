@@ -6,6 +6,19 @@
 
 use engine_core::{LoopRegion, PlayParams};
 
+/// Left and right gains for a voice: the same balance law as the software
+/// mixer (`stereo_gains` in engine-audio), so a pan sounds alike on every
+/// host. Panning right attenuates the left channel linearly and leaves the
+/// right at full volume, and the reverse. `StereoPannerNode` would be
+/// equal-power and differ.
+pub(super) fn stereo_gains(volume: f32, pan: f32) -> (f32, f32) {
+    let volume = volume.max(0.0);
+    let pan = pan.clamp(-1.0, 1.0);
+    let left = if pan > 0.0 { 1.0 - pan } else { 1.0 };
+    let right = if pan < 0.0 { 1.0 + pan } else { 1.0 };
+    (volume * left, volume * right)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum ResumeOffset {
     Start(f64),
@@ -69,6 +82,17 @@ pub(super) fn normalize_resume_offset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stereo_gains_follow_the_software_mixer_balance_law() {
+        assert_eq!(stereo_gains(1.0, 0.0), (1.0, 1.0));
+        assert_eq!(stereo_gains(0.5, 1.0), (0.0, 0.5));
+        assert_eq!(stereo_gains(0.5, -1.0), (0.5, 0.0));
+        assert_eq!(stereo_gains(1.0, 0.25), (0.75, 1.0));
+        assert_eq!(stereo_gains(1.0, -0.25), (1.0, 0.75));
+        assert_eq!(stereo_gains(1.0, 3.0), (0.0, 1.0));
+        assert_eq!(stereo_gains(-1.0, 0.0), (0.0, 0.0));
+    }
 
     fn assert_start_close(offset: ResumeOffset, expected: f64) {
         let ResumeOffset::Start(actual) = offset else {

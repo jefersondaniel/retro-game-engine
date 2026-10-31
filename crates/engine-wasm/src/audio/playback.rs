@@ -13,14 +13,89 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{spawn_local, JsFuture};
 use web_sys::{
-    AudioBuffer, AudioBufferSourceNode, AudioContext, Event, GainNode, HtmlAudioElement,
+    AudioBuffer, AudioBufferSourceNode, AudioContext, AudioNode, ChannelCountMode,
+    ChannelInterpretation, ChannelMergerNode, ChannelSplitterNode, Event, GainNode,
+    HtmlAudioElement, MediaElementAudioSourceNode,
 };
 
 use super::transport_math::{
-    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset, ResumeOffset,
+    accumulate_elapsed_offset, normalize_playback_offset, normalize_resume_offset, stereo_gains,
+    ResumeOffset,
 };
 use crate::browser::js_error;
 use crate::diagnostics::Diagnostics;
+
+/// One voice's volume and pan: `input` upmixes the source to stereo (a mono
+/// source plays on both sides), a splitter feeds one gain per side, and a
+/// merger joins them at the destination. Gains follow `stereo_gains`.
+pub(super) struct VoiceOutput {
+    input: GainNode,
+    splitter: ChannelSplitterNode,
+    left: GainNode,
+    right: GainNode,
+    merger: ChannelMergerNode,
+}
+
+impl VoiceOutput {
+    fn new(context: &AudioContext, params: &PlayParams) -> anyhow::Result<Self> {
+        let gain = || {
+            context
+                .create_gain()
+                .map_err(|error| js_error("failed to create Web Audio gain", error))
+        };
+        let input = gain()?;
+        input.set_channel_count(2);
+        input.set_channel_count_mode(ChannelCountMode::Explicit);
+        input.set_channel_interpretation(ChannelInterpretation::Speakers);
+        let splitter = context
+            .create_channel_splitter_with_number_of_outputs(2)
+            .map_err(|error| js_error("failed to create Web Audio splitter", error))?;
+        let merger = context
+            .create_channel_merger_with_number_of_inputs(2)
+            .map_err(|error| js_error("failed to create Web Audio merger", error))?;
+        let (left, right) = (gain()?, gain()?);
+        let connect = |result: Result<AudioNode, wasm_bindgen::JsValue>| {
+            result.map_err(|error| js_error("failed to connect Web Audio voice", error))
+        };
+        connect(input.connect_with_audio_node(&splitter))?;
+        connect(splitter.connect_with_audio_node_and_output(&left, 0))?;
+        connect(splitter.connect_with_audio_node_and_output(&right, 1))?;
+        connect(left.connect_with_audio_node_and_output_and_input(&merger, 0, 0))?;
+        connect(right.connect_with_audio_node_and_output_and_input(&merger, 0, 1))?;
+        connect(merger.connect_with_audio_node(&context.destination()))?;
+        let output = Self {
+            input,
+            splitter,
+            left,
+            right,
+            merger,
+        };
+        output.set_params(params);
+        Ok(output)
+    }
+
+    fn input(&self) -> &AudioNode {
+        &self.input
+    }
+
+    fn set_params(&self, params: &PlayParams) {
+        let (left, right) = stereo_gains(params.volume, params.pan);
+        self.left.gain().set_value(left);
+        self.right.gain().set_value(right);
+    }
+
+    fn disconnect(&self) {
+        for node in [
+            &*self.input as &AudioNode,
+            &self.splitter,
+            &self.left,
+            &self.right,
+            &self.merger,
+        ] {
+            let _ = node.disconnect();
+        }
+    }
+}
 
 pub(super) enum WebAudioPlayback {
     Buffer(BufferPlayback),
@@ -46,13 +121,23 @@ impl WebAudioPlayback {
 
     pub(super) fn media(
         playback: BackendPlaybackId,
+        context: &AudioContext,
         element: HtmlAudioElement,
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
         diagnostics: Diagnostics,
     ) -> anyhow::Result<Self> {
         element.set_loop(params.looping);
-        element.set_volume(params.volume.max(0.0) as f64);
+        // Volume and pan come from the voice's gains; the element plays at
+        // full volume into the graph.
+        element.set_volume(1.0);
+        let source = context
+            .create_media_element_source(&element)
+            .map_err(|error| js_error("failed to route streamed audio into Web Audio", error))?;
+        let output = VoiceOutput::new(context, params)?;
+        source
+            .connect_with_audio_node(output.input())
+            .map_err(|error| js_error("failed to connect streamed audio", error))?;
         let ended_listener = media_finished_listener(playback, Rc::clone(&completions));
         element
             .add_event_listener_with_callback("ended", ended_listener.as_ref().unchecked_ref())
@@ -64,6 +149,8 @@ impl WebAudioPlayback {
         Ok(Self::Media(MediaPlayback {
             playback,
             element,
+            source,
+            output,
             generation: 0,
             resume_pending: false,
             completions,
@@ -124,7 +211,7 @@ pub(super) struct BufferPlayback {
     buffer: AudioBuffer,
     source: Option<AudioBufferSourceNode>,
     source_ended: Option<Closure<dyn FnMut(Event)>>,
-    gain: GainNode,
+    output: VoiceOutput,
     params: PlayParams,
     started_at: f64,
     accumulated_offset: f64,
@@ -141,20 +228,14 @@ impl BufferPlayback {
         params: &PlayParams,
         completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
     ) -> anyhow::Result<Self> {
-        let gain = context
-            .create_gain()
-            .map_err(|error| js_error("failed to create Web Audio gain", error))?;
-        gain.gain().set_value(params.volume.max(0.0));
-        gain.connect_with_audio_node(&context.destination())
-            .map_err(|error| js_error("failed to connect Web Audio gain", error))?;
-
+        let output = VoiceOutput::new(&context, params)?;
         let mut playback = Self {
             playback,
             context,
             buffer,
             source: None,
             source_ended: None,
-            gain,
+            output,
             params: *params,
             started_at: 0.0,
             accumulated_offset: 0.0,
@@ -168,7 +249,7 @@ impl BufferPlayback {
 
     fn stop(&mut self) {
         self.stop_source();
-        let _ = self.gain.disconnect();
+        self.output.disconnect();
     }
 
     fn pause(&mut self) -> anyhow::Result<()> {
@@ -183,7 +264,7 @@ impl BufferPlayback {
 
     fn resume(&mut self, params: &PlayParams) -> anyhow::Result<BackendResume> {
         self.params = *params;
-        self.gain.gain().set_value(params.volume.max(0.0));
+        self.output.set_params(params);
         if !self.paused {
             return Ok(BackendResume::Resumed);
         }
@@ -216,7 +297,7 @@ impl BufferPlayback {
             &self.params,
         );
         self.params = *params;
-        self.gain.gain().set_value(params.volume.max(0.0));
+        self.output.set_params(params);
         if let Some(source) = &self.source {
             if self.params.loop_region.is_none() {
                 source.set_loop(self.params.looping);
@@ -267,7 +348,7 @@ impl BufferPlayback {
             .playback_rate()
             .set_value(self.params.pitch.max(0.01));
         source
-            .connect_with_audio_node(&self.gain)
+            .connect_with_audio_node(self.output.input())
             .map_err(|error| js_error("failed to connect Web Audio source", error))?;
         let completion =
             source_finished_listener(self.playback, generation, Rc::clone(&self.completions));
@@ -315,6 +396,9 @@ impl Drop for BufferPlayback {
 pub(super) struct MediaPlayback {
     playback: BackendPlaybackId,
     element: HtmlAudioElement,
+    /// The element's route into the graph; kept so it can be disconnected.
+    source: MediaElementAudioSourceNode,
+    output: VoiceOutput,
     generation: u64,
     resume_pending: bool,
     completions: Rc<RefCell<VecDeque<WebAudioPlaybackCompletion>>>,
@@ -331,6 +415,8 @@ impl MediaPlayback {
         let _ = self.element.pause();
         self.element.set_src("");
         self.element.load();
+        let _ = self.source.disconnect();
+        self.output.disconnect();
     }
 
     fn pause(&mut self) {
@@ -375,7 +461,7 @@ impl MediaPlayback {
     }
 
     fn set_params(&self, params: &PlayParams) {
-        self.element.set_volume(params.volume.max(0.0) as f64);
+        self.output.set_params(params);
         self.element.set_loop(params.looping);
     }
 

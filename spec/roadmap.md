@@ -76,7 +76,7 @@ Before the first public launch, also finish the backlog entries marked
 `Open (v1)`: User-Rebindable Input (saved through
 `ctx.storage`), removing the deprecated handle `id()` methods, and the known
 defects: Native Analog Stick
-Direction, Pan on Wasm, and Streamed Music (OGG and loop regions). Persistent
+Direction and Streamed Music (OGG and loop regions). Persistent
 game storage ([ADR 0021](adr/0021-persistent-game-storage.md)) and background
 workers with off-main-thread image decoding
 ([ADR 0022](adr/0022-threading-and-workers.md)) are done.
