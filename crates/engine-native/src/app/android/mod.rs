@@ -99,7 +99,30 @@ extern "C" {
     ) -> libc::c_int;
 }
 
+const ANDROID_LOG_VERBOSE: libc::c_int = 2;
+const ANDROID_LOG_DEBUG: libc::c_int = 3;
 const ANDROID_LOG_INFO: libc::c_int = 4;
+const ANDROID_LOG_WARN: libc::c_int = 5;
+const ANDROID_LOG_ERROR: libc::c_int = 6;
+
+/// Write one `engine::log` record to logcat with its level's priority.
+pub(super) fn write_log(level: engine_core::log::Level, line: &str) {
+    use engine_core::log::Level;
+    let priority = match level {
+        Level::Error => ANDROID_LOG_ERROR,
+        Level::Warn => ANDROID_LOG_WARN,
+        Level::Info => ANDROID_LOG_INFO,
+        Level::Debug => ANDROID_LOG_DEBUG,
+        Level::Trace => ANDROID_LOG_VERBOSE,
+    };
+    let tag = CString::new(LOG_TAG).expect("static tag has no NUL");
+    if let Ok(text) = CString::new(line.replace('\0', "")) {
+        // SAFETY: both pointers are valid NUL-terminated strings for the call.
+        unsafe {
+            __android_log_write(priority, tag.as_ptr(), text.as_ptr());
+        }
+    }
+}
 
 /// Route fds 1 and 2 through a pipe whose lines a background thread writes to
 /// logcat. Android discards process stdio otherwise. Failure is silent: there

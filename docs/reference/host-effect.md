@@ -40,6 +40,42 @@ impl Game for ReferenceGame {
 ```
 <!-- END COMPILED: reference-lifecycle -->
 
+`SetFullscreen` and `SetCursorVisible` act on desktop windows and browser
+pages. A browser only enters fullscreen from a user gesture, so the page
+enters on the player's next key or pointer press after the request; Escape
+leaves it without telling the game. Android and iOS games are always
+fullscreen, and a libretro frontend owns its window and cursor.
+
+<!-- BEGIN COMPILED: host_effect_fullscreen -->
+
+```rust
+/// Toggles fullscreen from the menu button and logs the change.
+pub fn toggle_fullscreen(ctx: &mut FrameContext<'_>, fullscreen: &mut bool) {
+    if ctx.input.system().menu().pressed() {
+        *fullscreen = !*fullscreen;
+        engine::log::info!("fullscreen: {fullscreen}");
+        ctx.host_effects
+            .push(engine::HostEffect::SetFullscreen(*fullscreen));
+        ctx.host_effects
+            .push(engine::HostEffect::SetCursorVisible(!*fullscreen));
+    }
+}
+```
+<!-- END COMPILED: host_effect_fullscreen -->
+
+## Logging
+
+`ReportError` is for errors the player should see. For diagnostics, use the
+re-exported [`log`](https://docs.rs/log/0.4/log/) facade, as the example
+above does with `engine::log::info!`.
+
+Each host installs a sink before `Game::new`: stderr on desktop and iOS,
+logcat with the matching priority on Android (tag `engine`), the frontend's
+log interface under libretro, and the browser console (also inside engine
+Web Workers). The default level is `Info`; raise or lower it with
+`engine::log::set_max_level`. A game that installs its own logger before the
+host keeps it.
+
 <!-- API: engine::HostEffect -->
 
 ## Continue

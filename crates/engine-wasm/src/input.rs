@@ -22,7 +22,7 @@ use wasm_bindgen::JsCast;
 use web_sys::{Event, EventTarget, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent};
 
 use crate::audio::WebAudioUnlock;
-use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState};
+use crate::browser::{js_error, CanvasFullscreen, CanvasOutputSnapshot, CanvasOutputState};
 
 mod keyboard;
 
@@ -85,6 +85,7 @@ impl BrowserInput {
         viewport: ViewportConfig,
         output_state: Rc<RefCell<CanvasOutputState>>,
         audio_unlock: WebAudioUnlock,
+        fullscreen: CanvasFullscreen,
         input_config: &ValidatedInputConfig,
     ) -> anyhow::Result<Self> {
         let html: &HtmlElement = canvas.unchecked_ref();
@@ -107,8 +108,13 @@ impl BrowserInput {
         listeners.push(add_event_listener(&target, "keydown", {
             let state = Rc::clone(&state);
             let audio_unlock = audio_unlock.clone();
+            let fullscreen = fullscreen.clone();
             move |event| {
                 let event = event.unchecked_into::<KeyboardEvent>();
+                // Escape is not a user activation; it leaves fullscreen.
+                if event.code() != "Escape" {
+                    fullscreen.on_user_gesture();
+                }
                 if let Some(key) = keyboard_key_from_code(&event.code()) {
                     let kept = state.borrow_mut().handle_key(
                         key,
@@ -149,11 +155,13 @@ impl BrowserInput {
             let canvas = canvas.clone();
             let output_state = Rc::clone(&output_state);
             let audio_unlock = audio_unlock.clone();
+            let fullscreen = fullscreen.clone();
             move |event| {
                 let event = event.unchecked_into::<PointerEvent>();
                 if !event.is_primary() {
                     return;
                 }
+                fullscreen.on_user_gesture();
                 let mut state = state.borrow_mut();
                 if state.active_pointer_id.is_some() {
                     return;

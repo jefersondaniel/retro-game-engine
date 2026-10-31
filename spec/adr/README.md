@@ -70,10 +70,11 @@ that hold the full history.
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
 | [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Accepted |
-| [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Accepted |
+| [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
 | [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |
 | [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
 | [0036](0036-input-events-raw-devices-and-runtime-bindings.md) | Input: shared collector, ordered events, raw devices, and runtime bindings | Accepted |
 | [0037](0037-frame-time-pacing-and-focus.md) | Frame time, pacing, and focus on `FrameContext` | Accepted |
+| [0038](0038-log-facade-and-window-effects.md) | Game logging through the `log` facade, window host effects, and the dependency set | Accepted |

@@ -10,6 +10,7 @@ fontdue.workspace = true
 glam.workspace = true
 hound.workspace = true
 image.workspace = true
+log.workspace = true
 postcard.workspace = true
 serde.workspace = true
 thiserror.workspace = true

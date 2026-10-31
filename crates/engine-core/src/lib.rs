@@ -65,6 +65,9 @@ pub use loading::{
     LoadDependencyRequester, LoadDeps, LoadRequest, LoadRequestRx, LoadedAsset, Loader,
     LoaderRoute, MissingLoader, ReadSeek, StreamPayload,
 };
+/// The `log` facade: log with `engine::log::warn!(...)` and the host shows it
+/// where its platform keeps logs.
+pub use log;
 pub use renderer::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasRegion,
     AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform,

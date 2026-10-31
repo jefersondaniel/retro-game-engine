@@ -305,7 +305,11 @@ impl<G: Game> Session<G> {
                     rt.set_message(message, 180);
                 }
                 HostEffect::RequestGraphicsReset => reset = true,
-                HostEffect::RequestOutputSize { .. } | HostEffect::SetWindowTitle(_) => {}
+                // The frontend owns the window, fullscreen, and cursor.
+                HostEffect::RequestOutputSize { .. }
+                | HostEffect::SetWindowTitle(_)
+                | HostEffect::SetFullscreen(_)
+                | HostEffect::SetCursorVisible(_) => {}
             }
         }
         if reset {

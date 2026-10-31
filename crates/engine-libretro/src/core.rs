@@ -167,6 +167,7 @@ impl<G: Game> Core for EngineCore<G> {
     }
     fn on_set_environment(&mut self, env: &mut Environment<'_>) {
         env.set_support_no_game(true);
+        crate::logging::install(env.logger());
     }
     fn load_game(&mut self, game: Option<GameInfo<'_>>, rt: &mut Runtime<'_>) -> bool {
         let result = (|| -> anyhow::Result<()> {

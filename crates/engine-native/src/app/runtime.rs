@@ -118,6 +118,7 @@ struct NativeApp<G: Game> {
 
 impl<G: Game> NativeApp<G> {
     fn new(options: RuntimeOptions) -> Self {
+        super::logging::install();
         Self {
             options,
             config: G::config(),
@@ -618,6 +619,12 @@ impl<G: Game> NativeRuntime<G> {
                 NativeHostEffectAction::RequestGraphicsReset => {
                     self.pending_graphics_reset = true;
                 }
+                NativeHostEffectAction::SetFullscreen(fullscreen) => {
+                    self.windowed.set_fullscreen(fullscreen);
+                }
+                NativeHostEffectAction::SetCursorVisible(visible) => {
+                    self.windowed.set_cursor_visible(visible);
+                }
             }
         }
         if report_limiter.suppressed() > 0 {
@@ -905,6 +912,8 @@ enum NativeHostEffectAction {
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
+    SetFullscreen(bool),
+    SetCursorVisible(bool),
 }
 
 fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAction> {
@@ -928,6 +937,12 @@ fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAc
             }
             HostEffect::RequestGraphicsReset => {
                 actions.push(NativeHostEffectAction::RequestGraphicsReset);
+            }
+            HostEffect::SetFullscreen(fullscreen) => {
+                actions.push(NativeHostEffectAction::SetFullscreen(*fullscreen));
+            }
+            HostEffect::SetCursorVisible(visible) => {
+                actions.push(NativeHostEffectAction::SetCursorVisible(*visible));
             }
         }
     }
@@ -1181,6 +1196,8 @@ mod tests {
             HostEffect::ReportError("diagnostic".to_owned()),
             HostEffect::RequestGraphicsReset,
             HostEffect::SetWindowTitle("second".to_owned()),
+            HostEffect::SetFullscreen(true),
+            HostEffect::SetCursorVisible(false),
             HostEffect::RequestQuit,
         ];
 
@@ -1195,6 +1212,8 @@ mod tests {
                 NativeHostEffectAction::ReportError("diagnostic".to_owned()),
                 NativeHostEffectAction::RequestGraphicsReset,
                 NativeHostEffectAction::SetWindowTitle("second".to_owned()),
+                NativeHostEffectAction::SetFullscreen(true),
+                NativeHostEffectAction::SetCursorVisible(false),
                 NativeHostEffectAction::RequestQuit,
             ]
         );

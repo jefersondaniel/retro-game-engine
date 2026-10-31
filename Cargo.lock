@@ -528,6 +528,7 @@ dependencies = [
  "glam",
  "hound",
  "image",
+ "log",
  "postcard",
  "puremp3",
  "serde",

@@ -121,7 +121,7 @@ these come next.
   - Native: a content-root override (CLI or environment).
   - Wasm: a base-URL option for subpath deployments.
   - Libretro: game-declared content extensions.
-  - Archives as a source add a dependency (ADR 0031).
+  - Archives as a source add a dependency (ADR 0038).
   - Loaders still never touch files. Needs an ADR extending 0008.
 
 ### Asset Path Resolution and Metadata Queries
@@ -259,7 +259,7 @@ these come next.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
   - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.
-  - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; a `SetFullscreen` host effect (see Window and Display Host Effects) would cover both.
+  - Full screen: sticky immersive mode is always on. Display cutouts (notches) are not requested yet (`layoutInDisplayCutoutMode`, API 28+), and games cannot opt out; Android ignores `HostEffect::SetFullscreen`, which could cover both.
   - Audio: OpenSL ES on every version (ADR 0031). AAudio on API 26+ would lower latency but needs a second backend loaded at run time; measure first. The device queue holds four 10 ms buffers, and AudioFlinger reports underruns only at start and resume while the ring fills.
   - Back: games that ignore `SystemButton::Back` cannot be left with Back, only with Home. A default (finish on Back unless the game opts out) would be a host policy decision.
   - Evidence: no CI device or emulator run yet; CI only compiles the Android targets. When testing by hand, launch with the screen on: the test device's system force-stopped apps (`am_kill ... stop`) started while it was turning the screen off.
@@ -323,24 +323,16 @@ these come next.
 - Revisit when: A game offers a vsync or frame-rate option, or targets a system whose native rate is not 60 Hz.
 - Notes: `HostEffect::SetVsync(bool)` on native (a documented no-op on web and libretro); libretro rates through `SET_SYSTEM_AV_INFO`, reported as `FramePacing::Fixed { hz }`.
 
-### Leveled Host Logging
-
-- Status: Open
-- Source: [ADR 0004](adr/0004-error-handling.md), `crates/engine-core/src/effects.rs`
-- Deferred because: `HostEffect::ReportError` is the only portable output, libretro shows every report on screen, and `eprintln!` from game code is lost on web.
-- Revisit when: Games need to log content warnings or diagnostics on every host.
-- Notes: Add `HostEffect::Log { level, message }`, or a `log` facade, which is a new dependency and needs an ADR 0031 update. Route it to stderr (logcat on Android), the browser console, and the libretro logger, never the frontend OSD.
-
 ### Window and Display Host Effects
 
 - Status: Open
-- Source: [ADR 0024](adr/0024-android-app-host.md), `crates/engine-core/src/effects.rs`
-- Deferred because: Host effects cover quit, output size, title, error reports, and graphics reset. There is no control over fullscreen, cursor, vsync, icon, or resizing, and native vsync is fixed at 1.
-- Revisit when: A game offers display options in its settings.
+- Source: [ADR 0038](adr/0038-log-facade-and-window-effects.md), `crates/engine-core/src/effects.rs`
+- Deferred because: Games can go fullscreen and hide the cursor, but cannot set the window icon or resizable flag, read launch options, or learn the preferred locale. Vsync is under Game-Selectable Frame Rate and Vsync.
+- Revisit when: A game ships with its own icon, needs command-line or URL options, or localizes.
 - Notes:
-  - `SetFullscreen` (on web, deferred to the next user gesture) and `SetCursorVisible`.
-  - Native only: `SetVsync`, window icon, resizable flag. Libretro ignores all of them.
+  - Native only: window icon, resizable flag. Libretro ignores both.
   - Related small queries: launch options (argv, URL query, `.rge` marker contents) and preferred locale.
+  - The browser does not tell the game when the player leaves fullscreen with Escape; a fullscreen query would.
 
 ### Frame Capture and File Export
 

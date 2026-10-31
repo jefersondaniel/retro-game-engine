@@ -9,8 +9,10 @@ use wasm_bindgen::prelude::Closure;
 use wasm_bindgen::JsCast;
 use web_sys::HtmlCanvasElement;
 
+mod fullscreen;
 mod listener;
 mod output;
+pub(crate) use fullscreen::CanvasFullscreen;
 pub(crate) use listener::EventListener;
 
 pub(crate) use output::{

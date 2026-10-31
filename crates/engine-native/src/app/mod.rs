@@ -16,6 +16,7 @@ mod frame_pacing;
 mod gl;
 mod input;
 mod loader;
+mod logging;
 mod runtime;
 mod storage;
 

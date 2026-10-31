@@ -311,6 +311,20 @@ pub fn controls_prompt(ctx: &FrameContext<'_>) -> &'static str {
 }
 // ANCHOR_END: input_capabilities
 
+// ANCHOR: host_effect_fullscreen
+/// Toggles fullscreen from the menu button and logs the change.
+pub fn toggle_fullscreen(ctx: &mut FrameContext<'_>, fullscreen: &mut bool) {
+    if ctx.input.system().menu().pressed() {
+        *fullscreen = !*fullscreen;
+        engine::log::info!("fullscreen: {fullscreen}");
+        ctx.host_effects
+            .push(engine::HostEffect::SetFullscreen(*fullscreen));
+        ctx.host_effects
+            .push(engine::HostEffect::SetCursorVisible(!*fullscreen));
+    }
+}
+// ANCHOR_END: host_effect_fullscreen
+
 // ANCHOR: frame_time
 const TICK: std::time::Duration = std::time::Duration::from_micros(16_667);
 

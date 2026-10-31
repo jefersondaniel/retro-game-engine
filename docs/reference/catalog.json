@@ -985,6 +985,11 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
+    "engine::log": {
+      "audience": "dependency",
+      "upstream_url": "https://docs.rs/log/0.4/log/",
+      "reason": "Dependency-owned logging facade; the engine only installs a per-host sink, described on the HostEffect page."
+    },
     "engine::Vec2": {
       "audience": "dependency",
       "upstream_url": "https://docs.rs/glam/0.30.10/glam/struct.Vec2.html",
@@ -1654,8 +1659,10 @@
     "engine::HostEffect::RequestQuit": "Requests normal host shutdown after the callback. Game code need not close a native window or call a browser API.",
     "engine::HostEffect::RequestOutputSize": "Requests a physical output width and height, subject to host capabilities. This does not mutate the renderer's logical viewport configuration.",
     "engine::HostEffect::SetWindowTitle": "Requests a runtime title change with owned text. The host decides how a title is represented in its environment.",
-    "engine::HostEffect::ReportError": "Sends an owned diagnostic message to the host's reporting surface without prescribing a dialog or console implementation.",
+    "engine::HostEffect::ReportError": "Sends an owned error message to the host's reporting surface, such as the libretro on-screen message or the browser console. Routine diagnostics belong in engine::log at a level instead.",
     "engine::HostEffect::RequestGraphicsReset": "Requests host graphics recovery where supported. It is an intent message, not evidence that every host currently implements context recreation.",
+    "engine::HostEffect::SetFullscreen": "Enters or leaves fullscreen. Desktop uses borderless fullscreen on the current monitor; browsers enter on the next key or pointer press; Android, iOS and libretro ignore it.",
+    "engine::HostEffect::SetCursorVisible": "Shows or hides the mouse cursor over the game on desktop and in browsers. Other hosts ignore it.",
     "engine::Assets::register_loader": "Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically.",
     "engine::Assets::register_boxed": "Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection.",
     "engine::Assets::load": "Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry.",
@@ -2088,6 +2095,8 @@
     "engine::AssetReadiness::Failed::field::0": "The shared original anyhow failure. Repeated polls preserve the same error allocation and concrete downcast information.",
     "engine::HostEffect::ReportError::field::0": "Owned diagnostic text for the host reporting surface. The host chooses its presentation rather than requiring a particular dialog API.",
     "engine::HostEffect::SetWindowTitle::field::0": "Owned replacement title text for the host. This runtime request differs from GameConfig’s initial static title.",
+    "engine::HostEffect::SetFullscreen::field::0": "True to enter fullscreen, false to return to a window. Repeating the current state does nothing.",
+    "engine::HostEffect::SetCursorVisible::field::0": "False hides the cursor while it is over the game; true restores the platform cursor.",
     "engine::AssetRead::impl::core::ops::Deref::Target": "The loaded asset type T viewed through this read guard. Dereferencing does not acquire a long-lived store mutex.",
     "engine::AssetRead::impl::core::ops::Deref::deref": "Borrows the retained ready payload. End the facade borrow or copy needed metadata before mutable asset operations that conflict with it.",
     "engine::AssetReadiness::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",

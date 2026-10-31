@@ -38,6 +38,8 @@ pub const MAX_FRAME_DT: std::time::Duration = std::time::Duration::from_millis(2
 pub mod controller;
 #[doc(hidden)]
 pub mod input;
+#[doc(hidden)]
+pub mod logging;
 
 /// `ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):
 /// `Game::workers` validated, one thread per worker.

@@ -1,7 +1,7 @@
 //! Browser host-runner public seam for wasm builds.
 //!
 //! This crate exposes only the wasm entry macro, `run`, the hidden Web Worker
-//! entry point, logging, and the hidden wasm-bindgen re-export used by
+//! entry point, and the hidden wasm-bindgen re-export used by
 //! `engine::run!`. Browser subsystems live in
 //! private modules so WebAudio, WebGL, DOM, input, and loading details do not
 //! become game-facing API.
@@ -17,6 +17,7 @@ mod host_effects;
 mod input;
 mod lifecycle;
 mod loader;
+mod logging;
 mod runtime;
 mod storage;
 mod webgl;
@@ -56,6 +57,7 @@ macro_rules! export_start {
 pub use worker::remote::worker_main;
 
 pub fn run<G: Game>() -> anyhow::Result<()> {
+    logging::install();
     // The start function also runs when an engine Web Worker instantiates
     // its copy of the game; the worker entry point takes over there.
     if worker::engine_in_worker() {

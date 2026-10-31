@@ -31,7 +31,7 @@ use wasm_bindgen::prelude::Closure;
 use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
-    set_document_title, CanvasOutputClampReason, CanvasOutputClampTransition,
+    set_document_title, CanvasFullscreen, CanvasOutputClampReason, CanvasOutputClampTransition,
     CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState,
 };
 use crate::diagnostics::Diagnostics;
@@ -79,6 +79,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let web_audio = WebAudioBackend::new(diagnostics.clone())?;
     let audio_unlock = web_audio.unlock_handle();
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
+    let fullscreen = CanvasFullscreen::new(&canvas);
     let input_collector = BrowserInput::new(
         &canvas,
         ViewportConfig {
@@ -87,6 +88,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         },
         Rc::clone(&output_state),
         audio_unlock,
+        fullscreen.clone(),
         &input_config,
     )?;
     let frame_clock = FrameClock::new();
@@ -133,6 +135,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         render_stats: RenderStats::default(),
         gl,
         canvas,
+        fullscreen,
         output_state,
         _output_listeners: output_listeners,
         _lifecycle_listeners: lifecycle_listeners,
@@ -186,6 +189,7 @@ struct WasmRuntime<G: Game> {
     render_stats: RenderStats,
     gl: BrowserGl,
     canvas: web_sys::HtmlCanvasElement,
+    fullscreen: CanvasFullscreen,
     output_state: Rc<RefCell<CanvasOutputState>>,
     _output_listeners: CanvasOutputListeners,
     _lifecycle_listeners: LifecycleListeners,
@@ -420,6 +424,10 @@ impl<G: Game> WasmRuntime<G> {
                     if self.gl.reset_cached_gpu_state() {
                         self.rebuild_after_graphics_reset(queue)?;
                     }
+                }
+                HostEffect::SetFullscreen(fullscreen) => self.fullscreen.set_fullscreen(fullscreen),
+                HostEffect::SetCursorVisible(visible) => {
+                    self.fullscreen.set_cursor_visible(visible)
                 }
                 HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
                     unreachable!("coordinator consumes quit and output size")

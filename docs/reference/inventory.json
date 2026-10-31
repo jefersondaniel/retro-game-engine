@@ -7683,8 +7683,8 @@
           "symbol": "engine::HostEffect::ReportError",
           "kind": "variant",
           "signature": "ReportError(alloc::string::String)",
-          "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L11",
+          "docs": "Report an error where the host shows them (the libretro on-screen\nmessage; the console or stderr elsewhere). For routine diagnostics,\nlog with `engine::log` at a level instead.",
+          "source": "crates/engine-core/src/effects.rs#L17",
           "links": {}
         },
         {
@@ -7694,7 +7694,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L11",
+          "source": "crates/engine-core/src/effects.rs#L17",
           "links": {}
         },
         {
@@ -7704,7 +7704,7 @@
           "kind": "variant",
           "signature": "RequestGraphicsReset",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L12",
+          "source": "crates/engine-core/src/effects.rs#L18",
           "links": {}
         },
         {
@@ -7724,7 +7724,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L9",
+          "source": "crates/engine-core/src/effects.rs#L11",
           "links": {}
         },
         {
@@ -7734,7 +7734,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L9",
+          "source": "crates/engine-core/src/effects.rs#L10",
           "links": {}
         },
         {
@@ -7750,11 +7750,51 @@
         {
           "hidden": false,
           "impl_context": null,
+          "symbol": "engine::HostEffect::SetCursorVisible",
+          "kind": "variant",
+          "signature": "SetCursorVisible(bool)",
+          "docs": "Show or hide the mouse cursor over the game. Desktop and browsers;\nignored elsewhere.",
+          "source": "crates/engine-core/src/effects.rs#L26",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SetCursorVisible::field::0",
+          "kind": "field",
+          "signature": "0: bool",
+          "docs": "",
+          "source": "crates/engine-core/src/effects.rs#L26",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SetFullscreen",
+          "kind": "variant",
+          "signature": "SetFullscreen(bool)",
+          "docs": "Enter or leave fullscreen. Desktop switches to borderless fullscreen\non the current monitor. Browsers only allow entering from a user\ngesture, so the page enters on the next key press or click. Android\nand iOS are always fullscreen, and libretro leaves it to the frontend.",
+          "source": "crates/engine-core/src/effects.rs#L23",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SetFullscreen::field::0",
+          "kind": "field",
+          "signature": "0: bool",
+          "docs": "",
+          "source": "crates/engine-core/src/effects.rs#L23",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
           "symbol": "engine::HostEffect::SetWindowTitle",
           "kind": "variant",
           "signature": "SetWindowTitle(alloc::string::String)",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L10",
+          "source": "crates/engine-core/src/effects.rs#L13",
           "links": {}
         },
         {
@@ -7764,7 +7804,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L10",
+          "source": "crates/engine-core/src/effects.rs#L13",
           "links": {}
         }
       ],
@@ -24948,7 +24988,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L272",
+      "source": "crates/engine-core/src/host.rs#L274",
       "dependency": false,
       "members": [
         {
@@ -24958,7 +24998,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L281",
+          "source": "crates/engine-core/src/host.rs#L283",
           "links": {}
         },
         {
@@ -24968,7 +25008,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L285",
+          "source": "crates/engine-core/src/host.rs#L287",
           "links": {}
         },
         {
@@ -24978,7 +25018,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L291",
+          "source": "crates/engine-core/src/host.rs#L293",
           "links": {}
         },
         {
@@ -24988,7 +25028,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L295",
+          "source": "crates/engine-core/src/host.rs#L297",
           "links": {}
         },
         {
@@ -24998,7 +25038,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L277",
+          "source": "crates/engine-core/src/host.rs#L279",
           "links": {}
         }
       ],
@@ -25022,7 +25062,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L266",
+      "source": "crates/engine-core/src/host.rs#L268",
       "dependency": false,
       "members": [
         {
@@ -25032,7 +25072,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L267",
+          "source": "crates/engine-core/src/host.rs#L269",
           "links": {}
         },
         {
@@ -25042,7 +25082,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L268",
+          "source": "crates/engine-core/src/host.rs#L270",
           "links": {}
         }
       ],
@@ -25432,7 +25472,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths.",
-      "source": "crates/engine-core/src/host.rs#L199",
+      "source": "crates/engine-core/src/host.rs#L201",
       "dependency": false,
       "members": [
         {
@@ -25442,7 +25482,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L217",
+          "source": "crates/engine-core/src/host.rs#L219",
           "links": {}
         },
         {
@@ -25452,7 +25492,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L229",
+          "source": "crates/engine-core/src/host.rs#L231",
           "links": {}
         },
         {
@@ -25462,7 +25502,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L213",
+          "source": "crates/engine-core/src/host.rs#L215",
           "links": {}
         },
         {
@@ -25472,7 +25512,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L225",
+          "source": "crates/engine-core/src/host.rs#L227",
           "links": {}
         },
         {
@@ -25482,7 +25522,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L221",
+          "source": "crates/engine-core/src/host.rs#L223",
           "links": {}
         },
         {
@@ -25492,7 +25532,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L204",
+          "source": "crates/engine-core/src/host.rs#L206",
           "links": {}
         }
       ],
@@ -25593,7 +25633,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L85",
+      "source": "crates/engine-core/src/host.rs#L87",
       "dependency": false,
       "members": [
         {
@@ -25603,7 +25643,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L113",
+          "source": "crates/engine-core/src/host.rs#L115",
           "links": {}
         },
         {
@@ -25613,7 +25653,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L123",
+          "source": "crates/engine-core/src/host.rs#L125",
           "links": {}
         },
         {
@@ -25623,7 +25663,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L141",
+          "source": "crates/engine-core/src/host.rs#L143",
           "links": {}
         },
         {
@@ -25633,7 +25673,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L150",
+          "source": "crates/engine-core/src/host.rs#L152",
           "links": {}
         },
         {
@@ -25643,7 +25683,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L132",
+          "source": "crates/engine-core/src/host.rs#L134",
           "links": {}
         }
       ],
@@ -25694,7 +25734,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L94",
+      "source": "crates/engine-core/src/host.rs#L96",
       "dependency": false,
       "members": [
         {
@@ -25704,7 +25744,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L96",
+          "source": "crates/engine-core/src/host.rs#L98",
           "links": {}
         },
         {
@@ -25714,7 +25754,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L100",
+          "source": "crates/engine-core/src/host.rs#L102",
           "links": {}
         },
         {
@@ -25724,7 +25764,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L98",
+          "source": "crates/engine-core/src/host.rs#L100",
           "links": {}
         }
       ],
@@ -25793,7 +25833,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L106",
+      "source": "crates/engine-core/src/host.rs#L108",
       "dependency": false,
       "members": [
         {
@@ -25803,7 +25843,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L108",
+          "source": "crates/engine-core/src/host.rs#L110",
           "links": {}
         }
       ],
@@ -26316,7 +26356,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L241",
+      "source": "crates/engine-core/src/host.rs#L243",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26552,13 +26592,89 @@
         "native"
       ]
     },
+    "engine::host::logging": {
+      "hidden": true,
+      "symbol": "engine::host::logging",
+      "kind": "module",
+      "signature": "mod logging",
+      "docs": "Host side of game logging through the `log` facade.\n\nGames and their libraries log with `engine::log::{error, warn, info,\ndebug, trace}!`. Each host installs one sink at startup that routes\nrecords to where that platform shows them: stderr on desktop, logcat on\nAndroid, the browser console, the libretro frontend's log. Never the\nlibretro on-screen display; `HostEffect::ReportError` is for that.\n\nThe `log` facade allows one logger per process, so whichever installs\nfirst wins: the host normally, or a game that installs its own before\nthe host starts (for example in `main`).",
+      "source": "crates/engine-core/src/host/logging.rs#L1",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::logging::DEFAULT_LOG_LEVEL": {
+      "hidden": true,
+      "symbol": "engine::host::logging::DEFAULT_LOG_LEVEL",
+      "kind": "constant",
+      "signature": "const DEFAULT_LOG_LEVEL: log::LevelFilter = log::LevelFilter::Info",
+      "docs": "The level hosts enable by default. Games can raise or lower it with\n`engine::log::set_max_level`.",
+      "source": "crates/engine-core/src/host/logging.rs#L15",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::logging::format_record": {
+      "hidden": true,
+      "symbol": "engine::host::logging::format_record",
+      "kind": "function",
+      "signature": "fn format_record(record: &log::Record<'_>) -> alloc::string::String",
+      "docs": "The line every engine sink writes: `[WARN my_game::parser] message`.",
+      "source": "crates/engine-core/src/host/logging.rs#L26",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::logging::install_logger": {
+      "hidden": true,
+      "symbol": "engine::host::logging::install_logger",
+      "kind": "function",
+      "signature": "fn install_logger(logger: &'static dyn log::Log)",
+      "docs": "Install `logger` as the process logger at `DEFAULT_LOG_LEVEL`, unless\none is already installed; then the existing logger and level stay.",
+      "source": "crates/engine-core/src/host/logging.rs#L19",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::host::refresh_renderer_backend_caps_for_reset": {
       "hidden": true,
       "symbol": "engine::host::refresh_renderer_backend_caps_for_reset",
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L183",
+      "source": "crates/engine-core/src/host.rs#L185",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26577,7 +26693,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L256",
+      "source": "crates/engine-core/src/host.rs#L258",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26596,7 +26712,7 @@
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
       "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):\n`Game::workers` validated, one thread per worker.",
-      "source": "crates/engine-core/src/host.rs#L46",
+      "source": "crates/engine-core/src/host.rs#L48",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -26606,6 +26722,25 @@
       "availability": [
         "libretro",
         "native"
+      ]
+    },
+    "engine::log": {
+      "hidden": false,
+      "symbol": "engine::log",
+      "kind": "dependency",
+      "signature": "pub use engine::log as log",
+      "docs": "",
+      "source": null,
+      "dependency": true,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
       ]
     },
     "engine::project_logical_clip_to_physical_scissor": {

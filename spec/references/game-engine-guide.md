@@ -313,10 +313,14 @@ pub enum HostEffect {
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
+    SetFullscreen(bool),
+    SetCursorVisible(bool),
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*.
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*. `SetFullscreen` switches desktop windows to borderless fullscreen on the current monitor; a browser page enters fullscreen on the player's next key or pointer press, because browsers require a user gesture, and the player can leave with Escape without the game being told. Android and iOS are always fullscreen and libretro leaves it to the frontend, so they ignore it. `SetCursorVisible` hides or shows the mouse cursor over the game on desktop and in browsers.
+
+For diagnostics that the player should not see, log through `engine::log` (the re-exported `log` 0.4 facade, [ADR 0038](../adr/0038-log-facade-and-window-effects.md)) instead of `ReportError`: `engine::log::warn!("missing sound {name}")`. Each host installs a sink before `Game::new` at `Info` level: stderr on desktop and iOS, logcat with the matching priority on Android, the browser console (pages and engine Web Workers), and the libretro frontend's log, never its on-screen messages. Change the level with `engine::log::set_max_level`; a logger the game installs first is kept.
 
 `RequestOutputSize` is interpreted per host:
 
@@ -330,7 +334,7 @@ The host runner owns the outer loop, input sampling, filesystem, audio output, a
 
 Resources can be created and used in the same `frame(ctx)` call. `ctx.assets.load_image(path)` returns an `Image` handle you may immediately pass to `ctx.renderer.create_sprite(...)` — the sprite renders nothing until the image's bytes arrive (typically a frame or two later); after that it draws normally. `ctx.assets.load_audio(path)` returns a `Sound` handle you may immediately pass to `ctx.audio.play(sound, params)?` — the voice is queued and starts producing audio as soon as the active audio backend has installed the loader's payload. There is no deferred-creation rule and no framework-enforced readiness gate. (Strict-mode games — fighting / rhythm — may impose their own gate before allowing in-game `play()` calls; see *Audio Contract → Strict-mode note*.)
 
-On wasm, browser diagnostics are console-first. Startup failures, frame errors, `HostEffect::ReportError`, asset fetch/decode failures, WebAudio unlock transitions, and shell import failures are written to the browser developer console with bounded flood limiting. The engine does not add a DOM error overlay, public diagnostics callback, or game-facing wasm logging API; games that need in-game error presentation own that UI and can also emit portable `HostEffect::ReportError` messages.
+On wasm, browser diagnostics are console-first. Startup failures, frame errors, `HostEffect::ReportError`, asset fetch/decode failures, WebAudio unlock transitions, and shell import failures are written to the browser developer console with bounded flood limiting. The engine does not add a DOM error overlay or public diagnostics callback; game logs through `engine::log` go to the console unthrottled at their own level, and games that need in-game error presentation own that UI and can also emit portable `HostEffect::ReportError` messages.
 
 The split is deliberate: **`Assets` owns I/O** (path → handle), **`Renderer` owns the runtime graph** (handle + init → drawable item), **`Audio` owns the playback API and voice state** (handle + params → playing voice), while the selected `AudioBackend` owns mixing / decode. Adding a new asset kind only touches `Assets`; changing how sprites batch only touches `Renderer`.
 
@@ -2183,6 +2187,8 @@ pub enum HostEffect {
     SetWindowTitle(String),
     ReportError(String),
     RequestGraphicsReset,
+    SetFullscreen(bool),
+    SetCursorVisible(bool),
 }
 ```
 

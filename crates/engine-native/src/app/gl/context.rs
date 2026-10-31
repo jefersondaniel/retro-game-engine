@@ -119,6 +119,20 @@ impl WindowedContext {
         self.window.set_title(title);
     }
 
+    /// Borderless fullscreen on the window's current monitor. Android and
+    /// iOS windows are always fullscreen, so this does nothing there.
+    pub(crate) fn set_fullscreen(&self, fullscreen: bool) {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        self.window
+            .set_fullscreen(fullscreen.then_some(winit::window::Fullscreen::Borderless(None)));
+        #[cfg(any(target_os = "android", target_os = "ios"))]
+        let _ = fullscreen;
+    }
+
+    pub(crate) fn set_cursor_visible(&self, visible: bool) {
+        self.window.set_cursor_visible(visible);
+    }
+
     pub(crate) fn swap_buffers(&self) -> anyhow::Result<()> {
         let Some(surface) = &self.surface else {
             return Ok(());
