@@ -59,8 +59,9 @@ principle are not allowed.
 - Game coordinates are logical, y-down pixels on one renderer-owned logical
   viewport. Physical output is private to each host.
   [ADR 0011](adr/0011-logical-viewport-and-coordinates.md)
-- Indexed-to-RGBA conversion is CPU-only.
-  [ADR 0012](adr/0012-indexed-images-cpu-palettes.md)
+- Indexed images are drawn with a palette lookup on the GPU, from 8-bit index
+  textures and renderer-owned palette rows; no host converts them to RGBA.
+  [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)
 
 ## Audio
 
