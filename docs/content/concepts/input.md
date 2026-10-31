@@ -33,17 +33,21 @@ fn config() -> GameConfig {
 }
 ```
 
-Bindings are static because hosts validate and allocate their input state before
-the game starts. The current limits are 16 players, 64 unique actions, 256
-keyboard bindings, and 256 action bindings.
+These are the starting bindings; hosts validate them before the game starts.
+The current limits are 16 players, 64 unique actions, 256 keyboard bindings,
+and 256 action bindings. Keyboard bindings and controller assignment can
+change later through `ctx.input_bindings` (see below); named actions cannot.
 
 ## Read A Frame Snapshot
 
 Each `ButtonState` has three views:
 
 - `is_down()` remains true while the control is held;
-- `pressed()` is true only on the up-to-down edge;
-- `released()` is true only on the down-to-up edge.
+- `pressed()` is true when the control went down since the previous frame;
+- `released()` is true when it went up since the previous frame.
+
+A tap shorter than a frame reads as pressed and released while not down, so
+it is never lost.
 
 Read a portable player directly when the physical meaning is useful:
 
@@ -70,10 +74,47 @@ An action aggregates all of its declared controls. Direct player reads remain
 first-class; the action layer is optional.
 
 `PlayerButton::A/B/C/X/Y/Z` are portable arcade/fighter labels, not promises
-about letters printed on a physical gamepad. Native and browser hosts map
-standard controllers into this vocabulary and preserve player slots rather than
-compacting disconnected devices. On Android, gamepad buttons and the D-pad
-drive player 1.
+about letters printed on a physical gamepad. Controller slot N drives player N
+by default: South→A, East→B, West→X, North→Y, left shoulder→C, right
+shoulder→Z, plus Start, Select, the d-pad, and the left stick. Slots are never
+compacted when a pad disconnects. On Android, gamepad buttons and the D-pad
+drive slot 0.
+
+## Raw Keys And Pads
+
+Some screens need devices rather than player buttons: "press a key" prompts,
+debug keys, or a game that maps pads itself.
+
+```rust
+// Every key, bound or not.
+if let Some(key) = ctx.input.keyboard().pressed_keys().next() {
+    self.captured = Some(key);
+}
+// Every pad slot: connection, name, buttons, and sticks.
+for (slot, pad) in ctx.input.controllers().connected() {
+    if pad.button(ControllerButton::RightTrigger).pressed() {
+        self.fire(slot);
+    }
+}
+```
+
+Pads use one physical layout on every host (the W3C standard gamepad). Stick
+Y grows downward. Libretro reports no keyboard, and iOS no pads yet.
+
+## Change Bindings While Running
+
+`ctx.input_bindings` holds the keyboard bindings and controller assignment in
+use. A controls screen replaces them; changes apply from the next frame, and
+keys or pads held across a change drive nothing until released.
+
+```rust
+ctx.input_bindings.set_keyboard(&new_bindings)?;
+ctx.input_bindings
+    .set_controller_player(ControllerSlot::from_index(1), Some(PlayerId::P1))?;
+```
+
+Saving them is game data: write `KeyboardKey::code` names to `ctx.storage` and
+apply them at startup. On libretro the frontend remaps the RetroPad itself.
 
 ## System, Pointer, And Text
 
@@ -100,7 +141,7 @@ Letterbox bars and positions outside the canvas have no logical position,
 release held state so a key cannot remain stuck after focus returns.
 
 `ctx.input.text()` exists as a reserved snapshot but is currently always empty.
-Text entry/IME, multi-touch, haptics, and runtime rebinding are not implemented.
+Text entry/IME, multi-touch, and haptics are not implemented.
 
 ## Input At A Fixed Simulation Rate
 
@@ -111,9 +152,23 @@ usually applies an edge only to the first step while held state remains valid
 for every step. This policy belongs beside the game's accumulator and command
 history, not in host-specific input code.
 
+When order and short taps matter, read `ctx.input.events()`: every change since
+the previous frame, oldest first, with a host timestamp on the clock of
+`ctx.input.sample_time()`. Raw key and pad changes come with the `Player` or
+`System` changes they caused, so a game can feed per-player button events into
+its own tick:
+
+```rust
+for event in ctx.input.events() {
+    if let InputEventKind::Player { player, button, down } = event.kind {
+        self.command_buffer(player).push(button, down, event.time);
+    }
+}
+```
+
 Keep command sequences, charge timing, replay frames, and rollback buffers as
-game/helper data derived from the portable snapshot. That preserves identical
-rules regardless of which device API produced the buttons.
+game/helper data derived from these events and snapshots. That preserves
+identical rules regardless of which device API produced the buttons.
 
 **Next:** [Assets and Loading](/concepts/assets-loading/) introduces the first
 asynchronous service. See [Bouncing Sprite](/examples/bouncing-sprite/) for

@@ -720,6 +720,36 @@
     "block": "keyboard_key"
   },
   {
+    "page": "docs/reference/keyboard-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "keyboard_snapshot",
+    "block": "keyboard_snapshot"
+  },
+  {
+    "page": "docs/reference/controller-snapshot.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "controller_snapshot",
+    "block": "controller_snapshot"
+  },
+  {
+    "page": "docs/reference/controller-button.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "controller_button",
+    "block": "controller_button"
+  },
+  {
+    "page": "docs/reference/input-event.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_event",
+    "block": "input_event"
+  },
+  {
+    "page": "docs/reference/input-bindings.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "input_bindings",
+    "block": "input_bindings"
+  },
+  {
     "page": "docs/reference/player-button.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "player_button",

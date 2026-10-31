@@ -35,7 +35,7 @@ Configure the intended player count at startup. Do not infer controller connecti
 struct PlayerInputSet
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L158)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L179)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -67,7 +67,7 @@ impl engine::PlayerInputSet
 
 Iterate slots in zero-based player order with both PlayerId and snapshot. Use this when the same gameplay rule applies to several players.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L203)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L224)
 
 <a id="api-engine-3a-3aPlayerInputSet-3a-3alen"></a>
 
@@ -85,7 +85,7 @@ impl engine::PlayerInputSet
 
 Return the number of configured logical slots, including slots with no active device.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L199)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L220)
 
 <a id="api-engine-3a-3aPlayerInputSet-3a-3ap1"></a>
 
@@ -103,7 +103,7 @@ impl engine::PlayerInputSet
 
 Borrow player one, which exists in every valid input configuration. This does not assert that a device is connected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L183)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L204)
 
 <a id="api-engine-3a-3aPlayerInputSet-3a-3ap2"></a>
 
@@ -121,7 +121,7 @@ impl engine::PlayerInputSet
 
 Borrow player two when at least two slots were configured; otherwise return None.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L187)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L208)
 
 <a id="api-engine-3a-3aPlayerInputSet-3a-3ap3"></a>
 
@@ -139,7 +139,7 @@ impl engine::PlayerInputSet
 
 Borrow player three when at least three slots were configured; otherwise return None.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L191)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L212)
 
 <a id="api-engine-3a-3aPlayerInputSet-3a-3ap4"></a>
 
@@ -157,7 +157,7 @@ impl engine::PlayerInputSet
 
 Borrow player four when at least four slots were configured; otherwise return None.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L195)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L216)
 
 <a id="api-engine-3a-3aPlayerInputSet-3a-3aplayer"></a>
 
@@ -175,7 +175,7 @@ impl engine::PlayerInputSet
 
 Look up a logical slot, returning None when its index is outside the configured count. A present but unavailable device slot still returns an empty snapshot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L179)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L200)
 
 ### Engine trait implementations
 
@@ -201,7 +201,7 @@ impl core::default::Default for engine::PlayerInputSet
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L163)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L184)
 
 ### Trait implementation inventory
 

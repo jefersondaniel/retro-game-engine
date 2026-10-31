@@ -221,6 +221,80 @@ pub fn keyboard_key() -> KeyboardBinding {
 }
 // ANCHOR_END: keyboard_key
 
+// ANCHOR: keyboard_snapshot
+/// "Press a key" capture: the first key pressed this frame, bound or not.
+pub fn captured_key(ctx: &FrameContext<'_>) -> Option<KeyboardKey> {
+    ctx.input.keyboard().pressed_keys().next()
+}
+// ANCHOR_END: keyboard_snapshot
+
+// ANCHOR: controller_snapshot
+/// "Press a button" capture over every connected pad.
+pub fn captured_button(ctx: &FrameContext<'_>) -> Option<(ControllerSlot, ControllerButton)> {
+    ctx.input
+        .controllers()
+        .connected()
+        .find_map(|(slot, pad)| pad.first_pressed().map(|button| (slot, button)))
+}
+// ANCHOR_END: controller_snapshot
+
+// ANCHOR: controller_button
+pub fn right_stick_aim(ctx: &FrameContext<'_>) -> Vec2 {
+    let pad = ctx.input.controllers().slot(ControllerSlot::from_index(0));
+    if !pad.button(ControllerButton::RightTrigger).is_down() {
+        return Vec2::ZERO;
+    }
+    vec2(
+        pad.axis(ControllerAxis::RightX),
+        pad.axis(ControllerAxis::RightY),
+    )
+}
+// ANCHOR_END: controller_button
+
+// ANCHOR: input_event
+/// Player 1's presses since the previous frame, oldest first, including taps
+/// shorter than a frame.
+pub fn p1_presses(ctx: &FrameContext<'_>, history: &mut Vec<PlayerButton>) {
+    for event in ctx.input.events() {
+        if let InputEventKind::Player {
+            player: PlayerId::P1,
+            button,
+            down: true,
+        } = event.kind
+        {
+            history.push(button);
+        }
+    }
+}
+// ANCHOR_END: input_event
+
+// ANCHOR: input_bindings
+/// Bind the key the player just pressed to P1's A button, keeping the rest.
+pub fn rebind_p1_a(ctx: &mut FrameContext<'_>, key: KeyboardKey) -> anyhow::Result<()> {
+    let mut bindings: Vec<KeyboardBinding> = ctx
+        .input_bindings
+        .keyboard()
+        .iter()
+        .copied()
+        .filter(|binding| {
+            binding.control
+                != PortableControl::Player {
+                    player: PlayerId::P1,
+                    button: PlayerButton::A,
+                }
+        })
+        .collect();
+    bindings.push(KeyboardBinding::player(key, PlayerId::P1, PlayerButton::A));
+    ctx.input_bindings.set_keyboard(&bindings)
+}
+
+/// Let the second pad drive player 1 as well.
+pub fn share_p1(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    ctx.input_bindings
+        .set_controller_player(ControllerSlot::from_index(1), Some(PlayerId::P1))
+}
+// ANCHOR_END: input_bindings
+
 // ANCHOR: player_button
 pub fn player_button(ctx: &FrameContext<'_>, button: PlayerButton) -> bool {
     ctx.input.players().p1().button(button).pressed()

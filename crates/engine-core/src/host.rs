@@ -8,7 +8,7 @@
 use crate::resources::ResourceOwner;
 use crate::{
     Assets, Audio, AudioBackend, AudioConfig, FrameContext, Game, RenderPrimitive, Renderer,
-    RendererBackendCaps, RendererConfig, Result, SampledInputs,
+    RendererBackendCaps, RendererConfig, Result,
 };
 
 #[doc(hidden)]
@@ -31,6 +31,8 @@ pub use crate::worker::{
 
 #[doc(hidden)]
 pub mod controller;
+#[doc(hidden)]
+pub mod input;
 
 /// `ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):
 /// `Game::workers` validated, one thread per worker.
@@ -253,11 +255,6 @@ pub fn render_primitives_for_host(
     let mut scratch = RenderPrimitiveScratch::new();
     extract_render_primitives_into(renderer, context, &mut scratch);
     scratch.primitives
-}
-
-#[doc(hidden)]
-pub trait InputSource {
-    fn sample_into(&mut self, out: &mut SampledInputs);
 }
 
 #[doc(hidden)]

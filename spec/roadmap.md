@@ -73,8 +73,9 @@ and ADR 0027 for iOS.
      host-author reference.
 
 Before the first public launch, also finish the backlog entries marked
-`Open (v1)`: User-Rebindable Input (saved through
-`ctx.storage`) and removing the deprecated handle `id()` methods. Persistent
+`Open (v1)`: removing the deprecated handle `id()` methods. Runtime
+input bindings are done ([ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md));
+games save them through `ctx.storage`. Persistent
 game storage ([ADR 0021](adr/0021-persistent-game-storage.md)) and background
 workers with off-main-thread image decoding
 ([ADR 0022](adr/0022-threading-and-workers.md)) are done.

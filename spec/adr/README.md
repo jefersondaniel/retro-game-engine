@@ -55,7 +55,7 @@ that hold the full history.
 | [0013](0013-text-rendering.md) | One `Font`/`Text` path for TTF and bitmap fonts | Accepted |
 | [0014](0014-direct-call-audio.md) | Direct-call audio over a host-owned `AudioBackend` | Superseded by 0034 |
 | [0015](0015-audio-formats-and-budgets.md) | Built-in audio formats, resident budget, and streaming | Superseded by 0035 |
-| [0016](0016-portable-input.md) | Portable player input and controller mapping | Accepted |
+| [0016](0016-portable-input.md) | Portable player input and controller mapping | Superseded by 0036 |
 | [0017](0017-game-facing-api-style.md) | Game-facing API style | Accepted |
 | [0018](0018-external-dependencies.md) | External dependency set and policy | Superseded by 0023 |
 | [0019](0019-documentation-site.md) | Documentation site on Zola and Cloudflare Workers | Superseded by 0029 |
@@ -75,3 +75,4 @@ that hold the full history.
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
 | [0034](0034-loop-regions-in-frames-on-every-sound.md) | Direct-call audio: loop regions in frames, group volume, and unlock queueing | Accepted |
 | [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
+| [0036](0036-input-events-raw-devices-and-runtime-bindings.md) | Input: shared collector, ordered events, raw devices, and runtime bindings | Accepted |

@@ -154,6 +154,8 @@ impl AudioBackend for SpyAudioBackend {
 #[test]
 fn adapter_constructs_and_frames_game() -> Result<()> {
     let input = SampledInputs::default();
+    let mut input_bindings =
+        InputBindings::for_host_config(&InputConfig::default().validate().unwrap());
     let mut runtime = host::RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;
     let mut renderer = runtime.take_renderer(RendererConfig::default())?;
@@ -163,6 +165,7 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
         frame: 0,
         dt: Duration::ZERO,
         input: &input,
+        input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,

@@ -1,88 +1,23 @@
-//! Native desktop keyboard state and configured binding aggregation.
+//! Native keyboard translation from winit physical keys.
 //!
-//! This module translates winit physical key codes into the engine's portable
-//! `KeyboardKey` vocabulary. It is host-internal: game code declares bindings
-//! through `InputConfig`, then reads portable snapshots from `FrameContext`.
+//! winit names physical keys after W3C `KeyboardEvent.code`, so each maps to
+//! the engine's `KeyboardKey` of the same name (winit calls Meta "Super").
+//! Key levels, bindings, and events live in `engine_core::host::input`.
 
-use engine_core::{KeyboardBinding, KeyboardKey, PortableControl, ValidatedInputConfig};
-use winit::event::{ElementState, WindowEvent};
+use engine_core::KeyboardKey;
+use winit::event::{ElementState, KeyEvent};
 use winit::keyboard::{KeyCode, PhysicalKey};
 
-use super::{player_button_index, system_button_index, PLAYER_BUTTON_COUNT};
-
-pub(super) struct NativeKeyboardInput {
-    bindings: &'static [KeyboardBinding],
-    player_count: usize,
-    current_keys: [bool; KeyboardKey::COUNT],
-    previous_keys: [bool; KeyboardKey::COUNT],
-}
-
-impl NativeKeyboardInput {
-    pub(super) fn new(config: &ValidatedInputConfig) -> Self {
-        Self {
-            bindings: config.keyboard_bindings(),
-            player_count: config.player_count(),
-            current_keys: [false; KeyboardKey::COUNT],
-            previous_keys: [false; KeyboardKey::COUNT],
-        }
+/// The key and whether it is now down; `None` for auto-repeat and keys the
+/// engine does not name.
+pub(super) fn key_transition(event: &KeyEvent) -> Option<(KeyboardKey, bool)> {
+    if event.repeat {
+        return None;
     }
-
-    pub(super) fn handle_window_event(&mut self, event: &WindowEvent) {
-        match event {
-            WindowEvent::KeyboardInput {
-                event,
-                is_synthetic: false,
-                ..
-            } => {
-                if let PhysicalKey::Code(code) = event.physical_key {
-                    if let Some(key) = map_key_code(code) {
-                        self.current_keys[key.index()] = event.state == ElementState::Pressed;
-                    }
-                }
-            }
-            WindowEvent::Focused(false) => {
-                self.current_keys = [false; KeyboardKey::COUNT];
-            }
-            _ => {}
-        }
-    }
-
-    pub(super) fn accumulate(
-        &self,
-        system_previous_down: &mut [bool; 2],
-        system_current_down: &mut [bool; 2],
-        player_previous_down: &mut [[bool; PLAYER_BUTTON_COUNT]],
-        player_current_down: &mut [[bool; PLAYER_BUTTON_COUNT]],
-    ) {
-        for binding in self.bindings {
-            let current = self.current_keys[binding.key.index()];
-            let previous = self.previous_keys[binding.key.index()];
-            match binding.control {
-                PortableControl::System(button) => {
-                    let index = system_button_index(button);
-                    system_previous_down[index] |= previous;
-                    system_current_down[index] |= current;
-                }
-                PortableControl::Player { player, button } => {
-                    if player.index() < self.player_count {
-                        let button_index = player_button_index(button);
-                        player_previous_down[player.index()][button_index] |= previous;
-                        player_current_down[player.index()][button_index] |= current;
-                    }
-                }
-                PortableControl::Pointer(_) => {}
-            }
-        }
-    }
-
-    pub(super) fn advance_frame(&mut self) {
-        self.previous_keys = self.current_keys;
-    }
-
-    #[cfg(test)]
-    pub(super) fn set_key_for_test(&mut self, key: KeyboardKey, down: bool) {
-        self.current_keys[key.index()] = down;
-    }
+    let PhysicalKey::Code(code) = event.physical_key else {
+        return None;
+    };
+    map_key_code(code).map(|key| (key, event.state == ElementState::Pressed))
 }
 
 fn map_key_code(code: KeyCode) -> Option<KeyboardKey> {
@@ -342,17 +277,5 @@ mod tests {
             }
         }
         assert_eq!(mapped, KeyboardKey::COUNT);
-    }
-
-    #[test]
-    fn focus_loss_clears_current_keys_without_erasing_previous_state() {
-        let config = engine_core::InputConfig::default().validate().unwrap();
-        let mut input = NativeKeyboardInput::new(&config);
-        input.set_key_for_test(KeyboardKey::Space, true);
-        input.advance_frame();
-        input.handle_window_event(&WindowEvent::Focused(false));
-
-        assert!(input.previous_keys[KeyboardKey::Space.index()]);
-        assert!(!input.current_keys[KeyboardKey::Space.index()]);
     }
 }

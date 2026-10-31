@@ -153,6 +153,61 @@
       "page": "keyboard-key",
       "family": "Input"
     },
+    "engine::ControllerAxis": {
+      "audience": "game",
+      "page": "controller-button",
+      "family": "Input"
+    },
+    "engine::ControllerButton": {
+      "audience": "game",
+      "page": "controller-button",
+      "family": "Input"
+    },
+    "engine::ControllerSet": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::ControllerSlot": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::ControllerSnapshot": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::InputBindings": {
+      "audience": "game",
+      "page": "input-bindings",
+      "family": "Input"
+    },
+    "engine::InputEvent": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::InputEventKind": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
+    "engine::KeyboardSnapshot": {
+      "audience": "game",
+      "page": "keyboard-snapshot",
+      "family": "Input"
+    },
+    "engine::MAX_CONTROLLERS": {
+      "audience": "game",
+      "page": "controller-snapshot",
+      "family": "Input"
+    },
+    "engine::MAX_INPUT_EVENTS": {
+      "audience": "game",
+      "page": "input-event",
+      "family": "Input"
+    },
     "engine::PlayerButton": {
       "audience": "game",
       "page": "player-button",
@@ -871,10 +926,6 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
-    "engine::host::InputSource": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
     "engine::host::RenderPrimitiveScratch": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
@@ -899,23 +950,7 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
-    "engine::host::controller::HostControllerAxis": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::controller::HostControllerButton": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
     "engine::host::controller::HostControllerFrame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::controller::HostControllerInput": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
-    },
-    "engine::host::controller::HostControllerSlot": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) framework transport, diagnostic or host/test implementation seam; not a game-author reference construct."
     },
@@ -1107,39 +1142,11 @@
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
-    "engine::SampledInputs::set_raw_snapshots_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
     "engine::PlayerInputSet::empty_for_host_config": {
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
-    "engine::PlayerInputSet::player_mut_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::PlayerInputSet::reset_to_empty_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::PlayerInputSnapshot::with_button_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::PlayerInputSnapshot::set_button_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
     "engine::PointerInputSnapshot::from_state_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::SystemInputSnapshot::from_buttons_for_host": {
-      "audience": "host",
-      "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
-    },
-    "engine::TextInputSnapshot::empty_for_host": {
       "audience": "host",
       "reason": "Host-owned sampling or audio preparation; ordinary games receive this service through FrameContext."
     },
@@ -1271,10 +1278,6 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
-    "engine::host::InputSource::sample_into": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
     "engine::host::RenderPrimitiveScratch::as_slice": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
@@ -1303,62 +1306,6 @@
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
-    "engine::host::controller::HostControllerAxis::LeftX": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerAxis::LeftY": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadDown": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadLeft": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadRight": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::DpadUp": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::East": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::LeftShoulder": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::North": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::RightShoulder": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::Select": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::South": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::Start": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerButton::West": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
     "engine::host::controller::HostControllerFrame::clear": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
@@ -1376,42 +1323,6 @@
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
     "engine::host::controller::HostControllerFrame::set_normalized_axis": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::advance_frame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::begin_frame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::current_down": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::invalidate_current": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::new": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::previous_down": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerInput::set_slot_frame": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerSlot::from_index": {
-      "audience": "hidden",
-      "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
-    },
-    "engine::host::controller::HostControllerSlot::index": {
       "audience": "hidden",
       "reason": "Explicitly doc(hidden) host/test or implementation operation; normal game usage is documented on the owning facade."
     },
@@ -1491,7 +1402,7 @@
     "engine::PlayParams::field::group": "Optional live group membership, default None. Later set_params replaces membership, so preserve this field when changing only gain or pitch.",
     "engine::InputConfig::with_player_count": "Return configuration with the requested logical slot count. Validation requires 1 through MAX_PLAYERS; this builder does not connect controllers or validate immediately.",
     "engine::InputConfig::player_count": "Return the declared logical player count. It is not the number of currently connected controllers.",
-    "engine::InputConfig::with_keyboard": "Replace the static keyboard-to-portable-control declarations. These are startup defaults, not a runtime rebinding operation.",
+    "engine::InputConfig::with_keyboard": "Set the starting keyboard-to-portable-control bindings. Replace them while the game runs through ctx.input_bindings.",
     "engine::InputConfig::keyboard_bindings": "Return the configured static keyboard mappings for inspection. Empty by default.",
     "engine::InputConfig::with_actions": "Replace the static named-action declarations. Multiple controls may contribute to one action name; their held states are combined.",
     "engine::InputConfig::action_bindings": "Return the static action-name-to-control mappings. This inspects declarations rather than sampled button state.",
@@ -1692,7 +1603,7 @@
     "engine::GameConfig::field::input": "Portable player, keyboard and action binding configuration validated before input sampling. Define action slots here before querying them in frames.",
     "engine::FrameContext::field::frame": "Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract.",
     "engine::FrameContext::field::dt": "Elapsed host frame duration. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code.",
-    "engine::FrameContext::field::input": "Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value.",
+    "engine::FrameContext::field::input": "Immutable input sampled before this callback: system, players, pointer, text, actions, raw keyboard and controllers, and ordered events. A viewport or binding change now affects later samples, not this value.",
     "engine::FrameContext::field::render_stats": "Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.",
     "engine::FrameContext::field::assets": "Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.",
     "engine::FrameContext::field::renderer": "Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.",

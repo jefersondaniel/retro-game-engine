@@ -22,7 +22,7 @@ use engine_core::host::{
     StorageDriver,
 };
 use engine_core::{
-    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputResolver,
+    Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputBindings, InputResolver,
     LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
     Storage, UVec2, ViewportConfig, WorkerRegistry, Workers,
 };
@@ -97,8 +97,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         diagnostics.clone(),
     )?;
     let input_resolver = InputResolver::new(&input_config);
-    let raw_input = SampledInputs::empty_for_host_config(&input_config);
     let input = SampledInputs::empty_for_host_config(&input_config);
+    let input_bindings = InputBindings::for_host_config(&input_config);
     let host_effects = Vec::new();
     let storage_backend = G::storage().unwrap_or_else(|| Box::new(IndexedDbStorage::new()));
     let (storage_driver, storage) = StorageDriver::start(config.storage_id, storage_backend)?;
@@ -126,8 +126,8 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         workers,
         input_collector,
         input_resolver,
-        raw_input,
         input,
+        input_bindings,
         host_effects,
         render_stats: RenderStats::default(),
         gl,
@@ -177,7 +177,7 @@ struct WasmRuntime<G: Game> {
     workers: Workers,
     input_collector: BrowserInput,
     input_resolver: InputResolver,
-    raw_input: SampledInputs,
+    input_bindings: InputBindings,
     input: SampledInputs,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
@@ -207,9 +207,9 @@ impl<G: Game> WasmRuntime<G> {
         }
         self.apply_context_transition()?;
         let output_snapshot = self.prepare_output_for_frame();
-        self.input_collector.sample_into(&mut self.raw_input);
-        self.input_resolver
-            .resolve_into(&self.raw_input, &mut self.input);
+        self.input_collector
+            .sample_into(&self.input_bindings, &mut self.input);
+        self.input_resolver.resolve(&mut self.input);
 
         self.drain_load_requests();
         self.off_thread_decoder.pump();
@@ -224,6 +224,7 @@ impl<G: Game> WasmRuntime<G> {
             frame: self.frame,
             dt,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -272,6 +273,7 @@ impl<G: Game> WasmRuntime<G> {
             frame: 0,
             dt: Duration::ZERO,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: RenderStats::default(),
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -330,6 +332,7 @@ impl<G: Game> WasmRuntime<G> {
             frame: self.frame,
             dt: Duration::ZERO,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,

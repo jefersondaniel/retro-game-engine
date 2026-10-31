@@ -1,6 +1,6 @@
 # 0016. Portable player input and controller mapping
 
-- Status: Accepted
+- Status: Superseded by [0036](0036-input-events-raw-devices-and-runtime-bindings.md)
 - Date: 2026-10-29
 - Origin: [0003](../archive/plans/0003-portable-input-wasm.md), [0019](../archive/plans/0019-six-button-fighter-input.md), [0022](../archive/plans/0022-browser-gamepad-input.md), [0026](../archive/plans/0026-wasm-runtime-polish.md), [0030](../archive/plans/0030-native-desktop-controller-input.md), [0036.03](../archive/plans/0036.03-libretro-host.md)
 

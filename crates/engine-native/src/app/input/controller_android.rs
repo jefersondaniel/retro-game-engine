@@ -7,21 +7,22 @@
 //! gilrs has no Android backend, and winit's Android backend exposes gamepad
 //! buttons only as key events with no device id, and never exposes stick or
 //! hat axes. This adapter therefore folds every connected pad into controller
-//! slot 0: face buttons, shoulders, Start/Select, and D-pad keys become one
-//! `HostControllerFrame`, and portable mapping stays in
-//! `engine_core::host::controller`. Per-device slots and analog sticks are
-//! backlog work ("Android Controllers").
+//! slot 0: face buttons, shoulders, triggers, stick clicks, Start/Select, and
+//! D-pad keys become one `HostControllerFrame` handed to
+//! `engine_core::host::input`, which owns mapping, edges, and events.
+//! Per-device slots and analog sticks are backlog work ("Android
+//! Controllers").
+
+use std::time::Duration;
 
 use engine_core::{
-    host::controller::{
-        HostControllerButton, HostControllerFrame, HostControllerInput, HostControllerSlot,
-    },
-    PlayerId, SystemButton, ValidatedInputConfig,
+    host::{controller::HostControllerFrame, input::HostInput},
+    ControllerButton, ControllerSlot, SystemButton,
 };
 use winit::event::{ElementState, WindowEvent};
 use winit::keyboard::{KeyCode, NativeKeyCode, PhysicalKey};
 
-use super::{player_button_index, system_button_index, PLAYER_BUTTONS, PLAYER_BUTTON_COUNT};
+use super::NativeClock;
 
 // android.view.KeyEvent key codes that winit reports as unidentified keys.
 const KEYCODE_BUTTON_A: u32 = 96;
@@ -30,44 +31,48 @@ const KEYCODE_BUTTON_X: u32 = 99;
 const KEYCODE_BUTTON_Y: u32 = 100;
 const KEYCODE_BUTTON_L1: u32 = 102;
 const KEYCODE_BUTTON_R1: u32 = 103;
+const KEYCODE_BUTTON_L2: u32 = 104;
+const KEYCODE_BUTTON_R2: u32 = 105;
+const KEYCODE_BUTTON_THUMBL: u32 = 106;
+const KEYCODE_BUTTON_THUMBR: u32 = 107;
 const KEYCODE_BUTTON_START: u32 = 108;
 const KEYCODE_BUTTON_SELECT: u32 = 109;
 const KEYCODE_BACK: u32 = 4;
 const KEYCODE_MENU: u32 = 82;
 
 pub(super) struct NativeControllerInput {
-    mapper: HostControllerInput,
-    player_count: usize,
     frame: HostControllerFrame,
-    connected: bool,
-    system_current: [bool; 2],
-    system_previous: [bool; 2],
 }
 
 impl NativeControllerInput {
-    pub(super) fn new(config: &ValidatedInputConfig) -> anyhow::Result<Self> {
+    pub(super) fn new() -> anyhow::Result<Self> {
         Ok(Self {
-            mapper: HostControllerInput::new(config),
-            player_count: config.player_count(),
             frame: HostControllerFrame::new(),
-            connected: false,
-            system_current: [false; 2],
-            system_previous: [false; 2],
         })
     }
 
-    pub(super) fn handle_window_event(&mut self, event: &WindowEvent) {
-        let WindowEvent::KeyboardInput {
-            event,
-            is_synthetic: false,
-            ..
-        } = event
-        else {
-            return;
+    pub(super) fn handle_window_event(
+        &mut self,
+        event: &WindowEvent,
+        host: &mut HostInput,
+        time: Duration,
+    ) {
+        let event = match event {
+            WindowEvent::KeyboardInput {
+                event,
+                is_synthetic: false,
+                ..
+            } => event,
+            // The facade already released everything in the collector.
+            WindowEvent::Focused(false) => {
+                self.frame.clear();
+                return;
+            }
+            _ => return,
         };
         let down = event.state == ElementState::Pressed;
         if let Some(system) = system_button(event.physical_key) {
-            self.system_current[system_button_index(system)] = down;
+            host.system_button(system, down, time);
             return;
         }
         let Some(button) = controller_button(event.physical_key) else {
@@ -75,54 +80,16 @@ impl NativeControllerInput {
         };
         // A pad counts as connected from its first button press; winit has no
         // connect events on Android.
-        self.connected = true;
+        let slot = ControllerSlot::from_index(0);
+        if !host.is_controller_connected(slot) {
+            host.connect_controller(slot, "", time);
+        }
         self.frame.set_button(button, down);
+        host.controller(slot, self.frame, time);
     }
 
-    /// OR the Back/Menu key state into the facade's system button arrays.
-    pub(super) fn accumulate_system(
-        &self,
-        previous_down: &mut [bool; 2],
-        current_down: &mut [bool; 2],
-    ) {
-        for index in 0..previous_down.len() {
-            previous_down[index] |= self.system_previous[index];
-            current_down[index] |= self.system_current[index];
-        }
-    }
-
-    pub(super) fn accumulate(
-        &mut self,
-        player_previous_down: &mut [[bool; PLAYER_BUTTON_COUNT]],
-        player_current_down: &mut [[bool; PLAYER_BUTTON_COUNT]],
-    ) {
-        self.mapper.begin_frame();
-        if self.connected {
-            self.mapper
-                .set_slot_frame(HostControllerSlot::from_index(0), self.frame);
-        }
-        for player_index in 0..self.player_count {
-            let player = PlayerId::from_index(player_index);
-            for button in PLAYER_BUTTONS {
-                let button_index = player_button_index(button);
-                player_previous_down[player_index][button_index] |=
-                    self.mapper.previous_down(player, button);
-                player_current_down[player_index][button_index] |=
-                    self.mapper.current_down(player, button);
-            }
-        }
-    }
-
-    pub(super) fn advance_frame(&mut self) {
-        self.mapper.advance_frame();
-        self.system_previous = self.system_current;
-    }
-
-    pub(super) fn invalidate_current(&mut self) {
-        self.frame.clear();
-        self.system_current = [false; 2];
-        self.mapper.invalidate_current();
-    }
+    /// Android pads arrive as window events; nothing to poll.
+    pub(super) fn poll(&mut self, _host: &mut HostInput, _clock: &NativeClock) {}
 }
 
 fn system_button(key: PhysicalKey) -> Option<SystemButton> {
@@ -133,21 +100,25 @@ fn system_button(key: PhysicalKey) -> Option<SystemButton> {
     }
 }
 
-fn controller_button(key: PhysicalKey) -> Option<HostControllerButton> {
+fn controller_button(key: PhysicalKey) -> Option<ControllerButton> {
     match key {
-        PhysicalKey::Code(KeyCode::ArrowUp) => Some(HostControllerButton::DpadUp),
-        PhysicalKey::Code(KeyCode::ArrowDown) => Some(HostControllerButton::DpadDown),
-        PhysicalKey::Code(KeyCode::ArrowLeft) => Some(HostControllerButton::DpadLeft),
-        PhysicalKey::Code(KeyCode::ArrowRight) => Some(HostControllerButton::DpadRight),
+        PhysicalKey::Code(KeyCode::ArrowUp) => Some(ControllerButton::DpadUp),
+        PhysicalKey::Code(KeyCode::ArrowDown) => Some(ControllerButton::DpadDown),
+        PhysicalKey::Code(KeyCode::ArrowLeft) => Some(ControllerButton::DpadLeft),
+        PhysicalKey::Code(KeyCode::ArrowRight) => Some(ControllerButton::DpadRight),
         PhysicalKey::Unidentified(NativeKeyCode::Android(code)) => match code {
-            KEYCODE_BUTTON_A => Some(HostControllerButton::South),
-            KEYCODE_BUTTON_B => Some(HostControllerButton::East),
-            KEYCODE_BUTTON_X => Some(HostControllerButton::West),
-            KEYCODE_BUTTON_Y => Some(HostControllerButton::North),
-            KEYCODE_BUTTON_L1 => Some(HostControllerButton::LeftShoulder),
-            KEYCODE_BUTTON_R1 => Some(HostControllerButton::RightShoulder),
-            KEYCODE_BUTTON_START => Some(HostControllerButton::Start),
-            KEYCODE_BUTTON_SELECT => Some(HostControllerButton::Select),
+            KEYCODE_BUTTON_A => Some(ControllerButton::South),
+            KEYCODE_BUTTON_B => Some(ControllerButton::East),
+            KEYCODE_BUTTON_X => Some(ControllerButton::West),
+            KEYCODE_BUTTON_Y => Some(ControllerButton::North),
+            KEYCODE_BUTTON_L1 => Some(ControllerButton::LeftShoulder),
+            KEYCODE_BUTTON_R1 => Some(ControllerButton::RightShoulder),
+            KEYCODE_BUTTON_L2 => Some(ControllerButton::LeftTrigger),
+            KEYCODE_BUTTON_R2 => Some(ControllerButton::RightTrigger),
+            KEYCODE_BUTTON_THUMBL => Some(ControllerButton::LeftStick),
+            KEYCODE_BUTTON_THUMBR => Some(ControllerButton::RightStick),
+            KEYCODE_BUTTON_START => Some(ControllerButton::Start),
+            KEYCODE_BUTTON_SELECT => Some(ControllerButton::Select),
             _ => None,
         },
         _ => None,

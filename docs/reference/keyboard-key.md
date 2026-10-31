@@ -6,7 +6,7 @@ Name physical keyboard positions when defining the game’s default controls. `K
 
 The vocabulary is the W3C `KeyboardEvent.code` physical set: letters, digits, punctuation, Tab, Caps Lock, Backspace, left and right Shift, Control, Alt, and Meta, the editing and navigation keys, arrows, the numpad, F1 to F12, Print Screen, Scroll Lock, and Pause. `code()` returns that name and `from_code` reads it back, which suits saved bindings. It is not text input: use a key's position, not the character it types.
 
-In a browser the engine calls `preventDefault` only for keys the game binds, so other keys keep their browser behavior. Browsers keep some shortcuts for themselves, such as Ctrl+T, Ctrl+W, and Ctrl+1 to 8, and a game cannot receive them; operating systems may keep others, such as the Meta key. Prefer letters, digits, arrows, and Space for default controls.
+In a browser, while the canvas has focus, the engine keeps bound keys from the page (`preventDefault`). It keeps other keys too, so arrows and Space do not scroll the page, except while Ctrl, Alt, or Meta is held, and except Tab and F1 to F12, which keep their browser behavior. Browsers keep some shortcuts for themselves, such as Ctrl+T, Ctrl+W, and Ctrl+1 to 8, and a game cannot receive them; operating systems may keep others, such as the Meta key. Prefer letters, digits, arrows, and Space for default controls.
 
 ## Example
 

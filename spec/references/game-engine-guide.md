@@ -169,6 +169,7 @@ pub struct FrameContext<'a> {
     pub frame:        u64,                   // monotonic frame counter
     pub dt:           std::time::Duration,   // elapsed time since previous frame
     pub input:        &'a SampledInputs,
+    pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub render_stats: RenderStats,           // previous host render diagnostics
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
@@ -185,8 +186,15 @@ impl SampledInputs {
     pub fn pointer(&self) -> &PointerInputSnapshot;
     pub fn text(&self) -> &TextInputSnapshot;
     pub fn action(&self, name: &str) -> ButtonState;
+    pub fn keyboard(&self) -> &KeyboardSnapshot;       // every key, bound or not
+    pub fn controllers(&self) -> &ControllerSet;       // every pad slot, raw
+    pub fn events(&self) -> &[InputEvent];             // ordered, since last frame
+    pub fn events_overflowed(&self) -> bool;
+    pub fn sample_time(&self) -> std::time::Duration; // clock of event times
 }
 
+/// Down now, plus any press or release since the previous frame: a tap
+/// shorter than a frame reads pressed + released while not down.
 pub struct ButtonState { /* down + pressed/released edges */ }
 impl ButtonState {
     pub fn is_down(self) -> bool;
@@ -587,8 +595,9 @@ implemented hosts. The seams are documented for future hosts and for anyone
 porting to a new platform (see *Appendix B*).
 
 ```rust
-// Input sampling: the host runner implements the `InputSource` trait (see §6)
-// and feeds the result to each frame as `ctx.input: &SampledInputs`.
+// Input sampling: the host runner feeds raw key, pad, and system-key changes
+// to `engine_core::host::input::HostInput` (see §6), which writes
+// `ctx.input: &SampledInputs` through the game's `ctx.input_bindings`.
 
 // Runtime composition: one RuntimeBuilder gives all three facades the same
 // private resource owner. Each part can be taken exactly once.
@@ -651,7 +660,7 @@ porting to a new platform (see *Appendix B*).
 // backend texture upload may remain lazy.
 ```
 
-A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `InputSource::sample_into` retained raw input → `InputResolver::resolve_into` retained frame input → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `Workers::pump` → `HostAdapter::frame` → saved-data `StorageDriver::pump` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. The wasm host follows this retained shared submission-planning sequence while keeping WebGL handles and browser context details host-local; custom host runners should follow the same scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
+A host runner implements input sampling, picks an `AudioBackend`, plumbs the platform's audio output to `Audio::fill` (directly inside `retro_run` on libretro; through a `Send`-able shim shared with the platform audio callback thread on standalone), wires `LoadChannels` to its worker/load pump, and runs the per-frame sequence: `HostInput::sample_into` with the game's `InputBindings` into the retained frame input → `InputResolver::resolve` named actions in place → load request drain → `Assets::prepare` → graphics-reset handling if pending → `Assets::prepare_renderer` → `Assets::prepare_audio` → `Renderer::prepare` → `Audio::prepare` → `Workers::pump` → `HostAdapter::frame` → saved-data `StorageDriver::pump` → software-mixer audio-output pump if the backend needs one → check that a platform drawable/current framebuffer is available → compute the frame `ProjectionFit` and drawable-only `engine_gl::GlFrameTarget` → `engine_core::host::extract_render_primitives_into` with host-owned primitive scratch → `engine_gl::BatchPlanner::build_frame_into` with host-owned batch scratch → `engine_gl::SubmissionPlanner::plan_frame_into` with the current renderer clear color, buffer capacity mirrors, and retained submission scratch → plan texture residency for the submission's drawable batches → apply semantic buffer actions, framebuffer/clear/state commands, texture actions, and named-unit draw commands → commit only successfully applied buffer and texture side effects → clear submission, texture, batch, and primitive scratch contents before propagating draw errors → apply host effects. Surface-unavailable frames use the explicit skip paths, clear scratch, emit no GL commands, do not age texture residency, and do not mutate buffer capacity mirrors. The wasm host follows this retained shared submission-planning sequence while keeping WebGL handles and browser context details host-local; custom host runners should follow the same scratch sequence. Runtime game code communicates with the host runner only through `ctx` fields and the asset handles returned by `ctx.assets.load_*` / `ctx.assets.load::<T>` calls — it never touches `LoadRequest`, `CompletedLoad`, the decoder registry, any `AudioBackend` type, or `engine_gl` planning types directly. Normal game authors register loaders at startup through `Game::loaders()`; custom host runners forward those loaders into `Assets` during runtime construction. There is no separate `Filesystem` trait in the public framework API.
 
 ### Resource Lifetime
 
@@ -2026,6 +2035,7 @@ pub struct FrameContext<'a> {
     pub frame:        u64,
     pub dt:           std::time::Duration,
     pub input:        &'a SampledInputs,
+    pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
     pub render_stats: RenderStats,
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
@@ -2041,8 +2051,15 @@ impl SampledInputs {
     pub fn pointer(&self) -> &PointerInputSnapshot;
     pub fn text(&self) -> &TextInputSnapshot;
     pub fn action(&self, name: &str) -> ButtonState;
+    pub fn keyboard(&self) -> &KeyboardSnapshot;       // every key, bound or not
+    pub fn controllers(&self) -> &ControllerSet;       // every pad slot, raw
+    pub fn events(&self) -> &[InputEvent];             // ordered, since last frame
+    pub fn events_overflowed(&self) -> bool;
+    pub fn sample_time(&self) -> std::time::Duration; // clock of event times
 }
 
+/// Down now, plus any press or release since the previous frame: a tap
+/// shorter than a frame reads pressed + released while not down.
 pub struct ButtonState { /* down + pressed/released edges */ }
 impl ButtonState {
     pub fn is_down(self) -> bool;
@@ -2888,62 +2905,88 @@ A third party can implement `AudioBackend` for a target the framework hasn't see
 ### Inputs
 
 ```rust
-/// Implemented by the host runner; called once per frame to produce
-/// the `SampledInputs` value surfaced to the game as `ctx.input`.
-pub trait InputSource {
-    fn sample_into(&mut self, out: &mut SampledInputs);
+// Host side (engine_core::host::input): one collector per host runner.
+impl HostInput {
+    pub fn new(config: &ValidatedInputConfig) -> Self;
+    pub fn key(&mut self, key: KeyboardKey, down: bool, time: Duration);
+    pub fn connect_controller(&mut self, slot: ControllerSlot, name: &str, time: Duration);
+    pub fn disconnect_controller(&mut self, slot: ControllerSlot, time: Duration);
+    pub fn controller(&mut self, slot: ControllerSlot, frame: HostControllerFrame, time: Duration);
+    pub fn system_button(&mut self, button: SystemButton, down: bool, time: Duration);
+    pub fn release_all(&mut self, time: Duration);        // focus loss, hidden page
+    pub fn is_key_bound(&self, key: KeyboardKey) -> bool;  // browser preventDefault policy
+    pub fn sample_into(&mut self, time: Duration, pointer: PointerInputSnapshot,
+                       bindings: &InputBindings, out: &mut SampledInputs);
 }
 ```
 
-Host runners sample platform devices into portable controls first. Browser keys,
-browser standard gamepads, native keyboard scancodes, and
-libretro controller state do not reach game code directly. Games declare static
-keyboard defaults with `KeyboardBinding` and may optionally declare named actions
-with `ActionBinding`. The shared framework resolver applies
-`GameConfig.input.action_bindings` so named actions have identical aggregate edge
-semantics on every host: an action is down when any bound portable control is
-down, `pressed()` fires only when that aggregate changes from up to down, and
-`released()` fires only when it changes from down to up. Direct reads such as
-`ctx.input.players().p1().a().pressed()` are first-class and do not require an
-action name.
+Host runners translate platform devices into raw transitions and hand them to
+the shared `HostInput` collector ([ADR 0036](../adr/0036-input-events-raw-devices-and-runtime-bindings.md)):
+physical keys with a timestamp, controller frames per slot in the W3C standard
+layout (`HostControllerFrame`: 16 `ControllerButton`s and two sticks with Y
+growing downward), connections, and host-only system keys such as Android's
+Back. Once per frame the collector replays the transitions since the previous
+sample in time order and writes `SampledInputs`: player and system buttons
+through the game's `InputBindings`, raw keyboard and controller snapshots, and
+the ordered event list. Mapping lives in the collector, so every host applies
+bindings, controller assignment, edge rules, and focus-loss suppression the
+same way.
 
-The current binding surface is intentionally portable and fighter-friendly:
+Games read three layers:
 
-- `SystemButton::{Back, Menu}` for global host/menu semantics. Start is a
-  player-owned control, not a global system button.
-- A configured `1..=MAX_PLAYERS` player set addressed by `PlayerId` (`P1` for
-  ordinary player-one examples, `PlayerId::from_index(i)` in loops). Each
-  player exposes `PlayerButton::{Up, Down, Left, Right, A, B, C, X, Y, Z,
-  Start, Select}`. The `A/B/C/X/Y/Z` labels are portable arcade/fighter action
-  labels, not physical gamepad-face labels.
-- A primary pointer button with inside-only internal-resolution coordinates.
+- **Portable controls.** `ctx.input.players()` and `ctx.input.system()` with
+  `PlayerButton::{Up, Down, Left, Right, A, B, C, X, Y, Z, Start, Select}` and
+  `SystemButton::{Back, Menu}`. `A/B/C/X/Y/Z` are portable arcade/fighter
+  labels, not gamepad face labels. Named actions (`ActionBinding`) aggregate
+  controls; an action is down while any of its controls is.
+- **Raw devices.** `ctx.input.keyboard()` reports every `KeyboardKey`, bound
+  or not; `ctx.input.controllers()` reports every `ControllerSlot` (up to
+  `MAX_CONTROLLERS`) with connection, name, buttons, and stick axes. Use them
+  for "press a key or button" capture, debug keys, or game-owned mappings.
+- **Ordered events.** `ctx.input.events()` lists raw transitions in the order
+  the host saw them, each followed by the `Player`/`System` transitions it
+  caused, with a run-wide `sequence` and a host `time` on the clock of
+  `ctx.input.sample_time()`. Taps shorter than a frame appear as press and
+  release. At most `MAX_INPUT_EVENTS` per frame; past it the list is cut and
+  `events_overflowed()` is true while snapshots stay right.
 
-`InputConfig::default()` declares one player and no implicit gameplay keys.
-Games add keyboard defaults with `.with_keyboard(&[KeyboardBinding::player(...)])`
-and add optional named actions with `.with_actions(&[ActionBinding::player(...)])`.
-The wasm reference runtime honors configured `KeyboardKey` bindings through
-browser `KeyboardEvent.code`, calls `preventDefault()` only for configured keys
-while the canvas owns focus, and leaves unconfigured represented keys inert. It
-also polls W3C `mapping == "standard"` browser gamepads once per frame. The
-native desktop runtime polls `gilrs` gamepads. Both hosts translate physical
-controls through the same shared controller mapper: South -> `A`, East -> `B`,
-West -> `X`, North -> `Y`, L1 -> `C`, R1 -> `Z`, Select/Start -> player
-`Select`/`Start`, dpad and left stick -> directions with a fixed `0.35`
-deadzone. Browser slot/index `N` maps directly to `PlayerId::from_index(N)`;
-native desktop assigns gilrs gamepad ids to stable first-seen player slots
-without compaction. These are automatic host mappings; game examples should
-still teach `InputConfig`, optional `ActionBinding`, and `ctx.input.players()`
-rather than host-controller internals. Libretro maps stable RetroPad ports
-through that shared controller frame.
+`ButtonState::pressed`/`released` report any press or release since the
+previous frame, so a sub-frame tap reads as pressed and released while not
+down, on keys, pad buttons, player buttons, and actions alike.
 
-Browser lifecycle is release-only from game code's perspective. Canvas blur,
-window blur, hidden tabs, and `pagehide` clear held keyboard, pointer, and
-gamepad state so controls do not stick; the next sampled input reports one
-release edge and then settles to idle. Hidden/pagehide also resets the next
-delivered `FrameContext::dt` to `Duration::ZERO` so a hidden-tab delay is not
-delivered as one large simulation step. RAF scheduling, loading, and WebAudio
-remain browser/host-owned; the engine does not add a focus callback, pause
-callback, or wasm-only state for games to branch on.
+`InputConfig` declares the player count, the starting keyboard bindings, and
+named actions. `ctx.input_bindings` (`InputBindings`) holds the bindings in
+use: `set_keyboard`/`reset_keyboard` replace them (validated with the same
+limits), and `set_controller_player` makes a slot drive another player or
+none (slot N drives player N by default). Changes apply from the next frame;
+keys and pads held across a change drive nothing until released. Saving
+bindings is game data: store `KeyboardKey::code` names through `ctx.storage`.
+
+The default controller mapping is South -> `A`, East -> `B`, West -> `X`,
+North -> `Y`, left shoulder -> `C`, right shoulder -> `Z`, Select/Start ->
+player `Select`/`Start`, d-pad and left stick -> directions with a fixed
+`0.35` deadzone. Triggers, stick clicks, and the right stick are raw-only.
+
+Per host:
+
+- **Native desktop:** winit physical keys and gilrs pads. gilrs events are
+  drained in order with their timestamps; a new pad takes the first free slot
+  and a disconnect frees it.
+- **Android:** winit keys; every pad folds into slot 0 (no sticks); Back and
+  Menu keys are system buttons.
+- **iOS:** hardware keyboards and touch; no controllers yet.
+- **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; W3C
+  `mapping == "standard"` gamepads polled once per frame, slot N =
+  `getGamepads()[N]`, stamped with `Gamepad.timestamp`. While the canvas has
+  focus the page keeps bound keys from the browser always, and other keys too
+  unless Ctrl, Alt, or Meta is held, or the key is Tab or F1-F12.
+- **Libretro:** one RetroPad per player port, polled per `retro_run` and
+  stamped with frame time; no keyboard.
+
+Focus loss, hidden tabs, and Android pause call `release_all`: every held key
+and button reports one release, and pad buttons or sticks held through it stay
+ignored until let go. Hidden/pagehide also resets the next `dt` to zero. The
+engine does not pause the game.
 
 ```rust
 const KEYS: &[KeyboardBinding] = &[
@@ -2963,29 +3006,19 @@ fn frame(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     if ctx.input.players().p1().a().pressed() {
         // jump, confirm, attack, etc.
     }
+    // Controls screen: bind the next key pressed to P1's A.
+    if let Some(key) = ctx.input.keyboard().pressed_keys().next() {
+        ctx.input_bindings.set_keyboard(&[
+            KeyboardBinding::player(key, PlayerId::P1, PlayerButton::A),
+        ])?;
+    }
     Ok(())
 }
 ```
 
-Migration guide for the breaking prototype input replacement:
-
-| Old API | New API |
-|---|---|
-| `player0()` | `p1()` |
-| `player(index)` / bare player indexes | `player(PlayerId::from_index(index))`; examples use `PlayerId::P1` |
-| `InputBinding` | `ActionBinding` |
-| `InputConfig::new(bindings)` | `InputConfig::default().with_actions(bindings)` |
-| fixed wasm gameplay keys | explicit `KeyboardBinding` declarations |
-| `SystemButton::Start` | `PlayerButton::Start` |
-| `PlayerButton::{ActionSouth, ActionEast, ActionWest, ActionNorth}` | choose the appropriate `PlayerButton::{A, B, C, X, Y, Z}` label; no aliases are provided |
-
-Raw keyboard keys, DOM event data, runtime rebinding UI, persisted binding files,
-game-declarable gamepad bindings, text input,
-libretro keyboard callbacks, haptics, and multi-touch gestures are layered on
-later APIs rather than this slice. Future controller host runners should
-translate platform devices into the shared host controller frame before writing
-`SampledInputs`, so games keep the same portable player-button and action
-semantics across hosts.
+Not covered yet: text input, multi-touch, haptics, analog trigger values,
+non-standard browser pads, per-device Android pads, and libretro keyboard
+callbacks (see the backlog).
 
 ### Renderer (selected — full surface to be expanded)
 
@@ -3714,8 +3747,9 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let LoadChannels { requests, completions } = assets.load_channels()
         .ok_or_else(|| anyhow::anyhow!("load channels already taken"))?;
     let deps = assets.dependency_requester();
-    let mut raw_input = SampledInputs::empty_for_host_config(&input_config);
+    let mut host_input = engine_core::host::input::HostInput::new(&input_config);
     let mut input = SampledInputs::empty_for_host_config(&input_config);
+    let mut input_bindings = InputBindings::for_host_config(&input_config);
     let mut input_resolver = InputResolver::new(&input_config);
     // Saved data loads before the game is constructed (ADR 0021).
     let backend = G::storage().unwrap_or_else(platform_default_storage);
@@ -3729,7 +3763,7 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
     let mut host_effects = Vec::new();
     let mut adapter = GameAdapter::<G>::new(&mut FrameContext {
         frame: 0, dt: std::time::Duration::ZERO, input: &input,
-        render_stats: RenderStats::default(), assets: &mut assets,
+        input_bindings: &mut input_bindings, render_stats: RenderStats::default(), assets: &mut assets,
         renderer: &mut renderer, audio: &mut audio, storage: &mut storage,
         workers: &mut workers, host_effects: &mut host_effects,
     })?;
@@ -3742,8 +3776,12 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
         loop {
             // Constructor effects are unsupported; use GameConfig for startup.
             host_effects.clear();
-            platform_sample_input(&mut raw_input);
-            input_resolver.resolve_into(&raw_input, &mut input);
+            // Platform callbacks fed host_input.key(..)/controller(..) since
+            // the previous frame.
+            host_input.sample_into(
+                platform_now(), platform_pointer(), &input_bindings, &mut input,
+            );
+            input_resolver.resolve(&mut input);
             let dt = platform_frame_delta();
 
             // A synchronous host advances queued I/O here; a worker/async host
@@ -3763,7 +3801,8 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
                     &mut renderer, platform_renderer_caps()?,
                 )?;
                 adapter.on_graphics_reset(&mut FrameContext {
-                    frame, dt, input: &input, render_stats, assets: &mut assets,
+                    frame, dt, input: &input, input_bindings: &mut input_bindings,
+                    render_stats, assets: &mut assets,
                     renderer: &mut renderer, audio: &mut audio,
                     storage: &mut storage, workers: &mut workers,
                     host_effects: &mut host_effects,
@@ -3772,7 +3811,8 @@ pub fn run<G: Game>() -> anyhow::Result<()> {
             // Replies arrive between frames, never during one.
             workers.pump();
             adapter.frame(&mut FrameContext {
-                frame, dt, input: &input, render_stats, assets: &mut assets,
+                frame, dt, input: &input, input_bindings: &mut input_bindings,
+                render_stats, assets: &mut assets,
                 renderer: &mut renderer, audio: &mut audio,
                 storage: &mut storage, workers: &mut workers,
                 host_effects: &mut host_effects,

@@ -1,116 +1,31 @@
-//! Pure keyboard mapping and held-key aggregation for the wasm host.
+//! Browser keyboard translation and the page-default policy.
 //!
-//! DOM listener ownership stays in `input.rs`; this module translates browser
-//! `KeyboardEvent.code` strings into configured portable controls, tracks held
-//! physical keys, and exposes aggregate button edges without touching web-sys.
+//! DOM listener ownership stays in `input.rs`. This module maps
+//! `KeyboardEvent.code` strings to `KeyboardKey` and decides which key events
+//! the engine keeps from the browser (`preventDefault`). Key levels,
+//! bindings, and events live in `engine_core::host::input`.
 
-use engine_core::{ButtonState, KeyboardKey, PortableControl, SystemButton, ValidatedInputConfig};
-
-use super::{player_button_index, PLAYER_BUTTONS};
-
-pub(super) struct KeyboardInput {
-    player_key_masks: Vec<[u128; PLAYER_BUTTON_COUNT]>,
-    system_back_key_mask: u128,
-    system_menu_key_mask: u128,
-    configured_keys: [bool; KeyboardKey::COUNT],
-    keys_down_mask: u128,
-    previous_keys_down_mask: u128,
-}
-
-impl KeyboardInput {
-    pub(super) fn new(input_config: &ValidatedInputConfig) -> Self {
-        let mut player_key_masks = vec![[0; PLAYER_BUTTON_COUNT]; input_config.player_count()];
-        let mut system_back_key_mask = 0;
-        let mut system_menu_key_mask = 0;
-        let mut configured_keys = [false; KeyboardKey::COUNT];
-        for binding in input_config.keyboard_bindings() {
-            configured_keys[binding.key.index()] = true;
-            let key_bit = keyboard_key_bit(binding.key);
-            match binding.control {
-                PortableControl::System(SystemButton::Back) => system_back_key_mask |= key_bit,
-                PortableControl::System(SystemButton::Menu) => system_menu_key_mask |= key_bit,
-                PortableControl::Player { player, button } => {
-                    if let Some(button_index) = player_button_index(button) {
-                        if let Some(masks) = player_key_masks.get_mut(player.index()) {
-                            masks[button_index] |= key_bit;
-                        }
-                    }
-                }
-                PortableControl::Pointer(_) => {}
-            }
-        }
-
-        Self {
-            player_key_masks,
-            system_back_key_mask,
-            system_menu_key_mask,
-            configured_keys,
-            keys_down_mask: 0,
-            previous_keys_down_mask: 0,
-        }
-    }
-
-    pub(super) fn button(&self, control: PortableControl) -> ButtonState {
-        let current = self.current_down(control);
-        let previous = self.previous_down(control);
-        ButtonState::from_down_transition(previous, current)
-    }
-
-    pub(super) fn current_down(&self, control: PortableControl) -> bool {
-        self.control_down(control, self.keys_down_mask)
-    }
-
-    pub(super) fn previous_down(&self, control: PortableControl) -> bool {
-        self.control_down(control, self.previous_keys_down_mask)
-    }
-
-    pub(super) fn handle_key_down(&mut self, key: KeyboardKey, repeat: bool) -> bool {
-        let consumed = self.configured_keys[key.index()];
-        if consumed && !repeat {
-            self.keys_down_mask |= keyboard_key_bit(key);
-        }
-        consumed
-    }
-
-    pub(super) fn handle_key_up(&mut self, key: KeyboardKey) -> bool {
-        let consumed = self.configured_keys[key.index()];
-        if consumed {
-            self.keys_down_mask &= !keyboard_key_bit(key);
-        }
-        consumed
-    }
-
-    pub(super) fn advance_frame(&mut self) {
-        self.previous_keys_down_mask = self.keys_down_mask;
-    }
-
-    pub(super) fn invalidate_held_keys(&mut self) {
-        self.keys_down_mask = 0;
-    }
-
-    fn control_down(&self, control: PortableControl, keys_down_mask: u128) -> bool {
-        let key_mask = match control {
-            PortableControl::System(SystemButton::Back) => self.system_back_key_mask,
-            PortableControl::System(SystemButton::Menu) => self.system_menu_key_mask,
-            PortableControl::Player { player, button } => self
-                .player_key_masks
-                .get(player.index())
-                .and_then(|masks| player_button_index(button).map(|index| masks[index]))
-                .unwrap_or(0),
-            PortableControl::Pointer(_) => 0,
-        };
-        key_mask & keys_down_mask != 0
-    }
-}
-
-const PLAYER_BUTTON_COUNT: usize = PLAYER_BUTTONS.len();
-
-/// Key sets are 128-bit masks; engine-core asserts `KeyboardKey::COUNT <= 128`.
-fn keyboard_key_bit(key: KeyboardKey) -> u128 {
-    1 << key.index()
-}
+use engine_core::KeyboardKey;
 
 /// DOM `KeyboardEvent.code` values are the engine's key names.
 pub(super) fn keyboard_key_from_code(code: &str) -> Option<KeyboardKey> {
     KeyboardKey::from_code(code)
+}
+
+/// Whether to keep this key event from the browser while the canvas has
+/// focus. A bound key is always kept. Other keys are kept too, so arrows and
+/// Space do not scroll the page under a game reading raw keys, except while
+/// Ctrl, Alt, or Meta is held (browser and system shortcuts), and except Tab
+/// (leaving the canvas) and F1 to F12 (help, reload, fullscreen, developer
+/// tools).
+pub(super) fn keeps_key_from_browser(key: KeyboardKey, bound: bool, modified: bool) -> bool {
+    bound || (!modified && !left_to_browser(key))
+}
+
+fn left_to_browser(key: KeyboardKey) -> bool {
+    use KeyboardKey::*;
+    matches!(
+        key,
+        Tab | F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12
+    )
 }

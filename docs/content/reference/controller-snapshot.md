@@ -1,0 +1,689 @@
++++
+title = "Controller snapshots"
+[extra]
+generated_by = "docs-generator"
++++
+
+`ctx.input.controllers()` reports every controller slot for the current frame: whether a pad is connected, the name the host gives it, each physical `ControllerButton`, and both sticks. Use it to build a "press a button" prompt, to show which pads are present, or to map pads to your own controls instead of the default `PlayerButton` mapping.
+
+A `ControllerSlot` is a desktop pad, a browser gamepad index, or a libretro port. A pad keeps its slot while it stays connected, and slots are never compacted when another pad leaves; a disconnected pad's slot can be reused by the next pad. There are at most `MAX_CONTROLLERS` slots. Names identify a model, not one physical pad, and may be empty.
+
+What each host reports:
+
+- Desktop: every pad gilrs sees, with its driver name.
+- Browser: pads with the W3C standard mapping; other pads read as disconnected.
+- Android: every pad folds into slot 0, without sticks or a name.
+- Libretro: one RetroPad per enabled player port.
+- iOS: no controllers yet.
+
+Buttons follow the same rule as keys: a press and release between two frames reads as pressed and released but not down. Sticks have no deadzone here.
+
+## Example
+
+The example uses `engine::prelude::*`; explicit `engine::` paths name types outside the prelude. Functions accepting `FrameContext` are helpers called from your game callback.
+
+<!-- BEGIN COMPILED: controller_snapshot -->
+
+```rust
+/// "Press a button" capture over every connected pad.
+pub fn captured_button(ctx: &FrameContext<'_>) -> Option<(ControllerSlot, ControllerButton)> {
+    ctx.input
+        .controllers()
+        .connected()
+        .find_map(|(slot, pad)| pad.first_pressed().map(|button| (slot, button)))
+}
+```
+<!-- END COMPILED: controller_snapshot -->
+
+<a id="api-engine-3a-3aControllerSet"></a>
+
+## API: `engine::ControllerSet`
+
+```rust
+struct ControllerSet
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L181)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Every controller slot, connected or not.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::ControllerSet::connected](#api-engine-3a-3aControllerSet-3a-3aconnected) | <code>fn connected(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = (engine::ControllerSlot, &amp;engine::ControllerSnapshot)&gt;</code> | Connected slots in slot order. |
+| [engine::ControllerSet::slot](#api-engine-3a-3aControllerSet-3a-3aslot) | <code>fn slot(&amp;self, slot: engine::ControllerSlot) -&gt; &amp;engine::ControllerSnapshot</code> | The slot's snapshot; slots past [`MAX_CONTROLLERS`] read as disconnected. |
+
+<a id="api-engine-3a-3aControllerSet-3a-3aconnected"></a>
+
+#### `engine::ControllerSet::connected`
+
+```rust
+fn connected(&self) -> impl core::iter::Iterator<Item = (engine::ControllerSlot, &engine::ControllerSnapshot)>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSet
+```
+
+Connected slots in slot order.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L209)
+
+<a id="api-engine-3a-3aControllerSet-3a-3aslot"></a>
+
+#### `engine::ControllerSet::slot`
+
+```rust
+fn slot(&self, slot: engine::ControllerSlot) -> &engine::ControllerSnapshot
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSet
+```
+
+The slot's snapshot; slots past [`MAX_CONTROLLERS`](/reference/controller-snapshot/#api-engine-3a-3aMAX-5fCONTROLLERS) read as
+disconnected.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L196)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::ControllerSet::impl::core::default::Default::default](#api-engine-3a-3aControllerSet-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Implementation of [core::default::Default](https://doc.rust-lang.org/stable/core/default/trait.Default.html). |
+
+<a id="api-engine-3a-3aControllerSet-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault"></a>
+
+#### `engine::ControllerSet::impl::core::default::Default::default`
+
+```rust
+fn default() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl core::default::Default for engine::ControllerSet
+```
+
+
+
+[Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L186)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::ControllerSet
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aControllerSnapshot"></a>
+
+## API: `engine::ControllerSnapshot`
+
+```rust
+struct ControllerSnapshot
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L131)
+
+Available in the checked configurations: libretro, native, wasm.
+
+One controller slot as sampled for this frame.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::ControllerSnapshot::axis](#api-engine-3a-3aControllerSnapshot-3a-3aaxis) | <code>fn axis(&amp;self, axis: engine::ControllerAxis) -&gt; f32</code> | The stick axis in `-1.0..=1.0` with no deadzone applied. |
+| [engine::ControllerSnapshot::button](#api-engine-3a-3aControllerSnapshot-3a-3abutton) | <code>fn button(&amp;self, button: engine::ControllerButton) -&gt; engine::ButtonState</code> | The button's state this frame. A press and release that both happen between two frames reads as pressed and released but not down. |
+| [engine::ControllerSnapshot::first_pressed](#api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed) | <code>fn first_pressed(&amp;self) -&gt; core::option::Option&lt;engine::ControllerButton&gt;</code> | The first button pressed this frame, in [`ControllerButton::ALL`] order. Useful for &quot;press a button&quot; capture. |
+| [engine::ControllerSnapshot::is_connected](#api-engine-3a-3aControllerSnapshot-3a-3ais-5fconnected) | <code>fn is_connected(&amp;self) -&gt; bool</code> | True while a pad occupies this slot. |
+| [engine::ControllerSnapshot::name](#api-engine-3a-3aControllerSnapshot-3a-3aname) | <code>fn name(&amp;self) -&gt; &amp;str</code> | The name the host reports, such as the browser's `Gamepad.id` or the desktop driver's product name. Empty when the host has none. Names identify a model, not one physical pad. |
+
+<a id="api-engine-3a-3aControllerSnapshot-3a-3aaxis"></a>
+
+#### `engine::ControllerSnapshot::axis`
+
+```rust
+fn axis(&self, axis: engine::ControllerAxis) -> f32
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSnapshot
+```
+
+The stick axis in `-1.0..=1.0` with no deadzone applied.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L165)
+
+<a id="api-engine-3a-3aControllerSnapshot-3a-3abutton"></a>
+
+#### `engine::ControllerSnapshot::button`
+
+```rust
+fn button(&self, button: engine::ControllerButton) -> engine::ButtonState
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSnapshot
+```
+
+The button's state this frame. A press and release that both happen
+between two frames reads as pressed and released but not down.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L155)
+
+<a id="api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed"></a>
+
+#### `engine::ControllerSnapshot::first_pressed`
+
+```rust
+fn first_pressed(&self) -> core::option::Option<engine::ControllerButton>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSnapshot
+```
+
+The first button pressed this frame, in [`ControllerButton::ALL`](/reference/controller-button/#api-engine-3a-3aControllerButton-3a-3aALL)
+order. Useful for "press a button" capture.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L171)
+
+<a id="api-engine-3a-3aControllerSnapshot-3a-3ais-5fconnected"></a>
+
+#### `engine::ControllerSnapshot::is_connected`
+
+```rust
+fn is_connected(&self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSnapshot
+```
+
+True while a pad occupies this slot.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L142)
+
+<a id="api-engine-3a-3aControllerSnapshot-3a-3aname"></a>
+
+#### `engine::ControllerSnapshot::name`
+
+```rust
+fn name(&self) -> &str
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSnapshot
+```
+
+The name the host reports, such as the browser's `Gamepad.id` or the
+desktop driver's product name. Empty when the host has none. Names
+identify a model, not one physical pad.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L149)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::ControllerSnapshot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aControllerSlot"></a>
+
+## API: `engine::ControllerSlot`
+
+```rust
+struct ControllerSlot
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L21)
+
+Available in the checked configurations: libretro, native, wasm.
+
+A host controller slot: a desktop pad, a browser gamepad index, or a
+libretro port. Slots are stable while a pad stays connected and are never
+compacted when another pad disconnects.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::ControllerSlot::from_index](#api-engine-3a-3aControllerSlot-3a-3afrom-5findex) | <code>const fn from_index(index: usize) -&gt; Self</code> | The slot with this zero-based index. Indices at or above [`MAX_CONTROLLERS`] are never connected. |
+| [engine::ControllerSlot::index](#api-engine-3a-3aControllerSlot-3a-3aindex) | <code>const fn index(self) -&gt; usize</code> | The slot's zero-based index. |
+
+<a id="api-engine-3a-3aControllerSlot-3a-3afrom-5findex"></a>
+
+#### `engine::ControllerSlot::from_index`
+
+```rust
+const fn from_index(index: usize) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSlot
+```
+
+The slot with this zero-based index. Indices at or above
+[`MAX_CONTROLLERS`](/reference/controller-snapshot/#api-engine-3a-3aMAX-5fCONTROLLERS) are never connected.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L26)
+
+<a id="api-engine-3a-3aControllerSlot-3a-3aindex"></a>
+
+#### `engine::ControllerSlot::index`
+
+```rust
+const fn index(self) -> usize
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSlot
+```
+
+The slot's zero-based index.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L31)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Ord.html)
+
+```rust
+impl core::cmp::Ord for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialOrd.html)
+
+```rust
+impl core::cmp::PartialOrd for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::ControllerSlot
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::ControllerSlot
+```
+
+```rust
+impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aMAX-5fCONTROLLERS"></a>
+
+## API: `engine::MAX_CONTROLLERS`
+
+```rust
+const MAX_CONTROLLERS: usize = 16
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L15)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Most controller slots a host reports.
+
+
+
+## Learn More
+
+[ControllerButton](/reference/controller-button/) names the buttons and sticks. Choose which player each slot drives with [InputBindings](/reference/input-bindings/).

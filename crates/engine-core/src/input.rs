@@ -1,38 +1,36 @@
-//! Portable input API split into config, snapshots, and action resolution.
+//! Portable input API: config, runtime bindings, snapshots, events, and
+//! action resolution.
 //!
-//! Game code declares host-neutral input configuration and reads immutable
-//! snapshots. Host runners validate configuration once, sample platform devices,
-//! and write snapshots through explicitly host-named APIs.
+//! Game code declares default bindings in `InputConfig`, reads snapshots and
+//! ordered events through `ctx.input`, and may replace keyboard bindings or
+//! controller assignment through `ctx.input_bindings`. Host runners feed raw
+//! device changes to `host::input::HostInput`, which writes the snapshots.
 
+mod bindings;
 mod config;
+mod controller;
+mod events;
+mod keyboard;
 mod keyboard_key;
 mod resolver;
 mod snapshot;
 
+pub use bindings::InputBindings;
 pub use config::{
     ActionBinding, InputConfig, KeyboardBinding, PlayerButton, PlayerId, PointerButton,
     PortableControl, SystemButton, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
     MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
 };
+pub use controller::{
+    ControllerAxis, ControllerButton, ControllerSet, ControllerSlot, ControllerSnapshot,
+    MAX_CONTROLLERS,
+};
+pub use events::{InputEvent, InputEventKind, MAX_INPUT_EVENTS};
+pub(crate) use keyboard::KeySet;
+pub use keyboard::KeyboardSnapshot;
 pub use keyboard_key::KeyboardKey;
 pub use resolver::InputResolver;
 pub use snapshot::{
     ActionInputSnapshot, ButtonState, PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot,
     SampledInputs, SystemInputSnapshot, TextInputSnapshot,
 };
-
-#[cfg(test)]
-pub(crate) const PLAYER_BUTTONS: &[PlayerButton] = &[
-    PlayerButton::Up,
-    PlayerButton::Down,
-    PlayerButton::Left,
-    PlayerButton::Right,
-    PlayerButton::A,
-    PlayerButton::B,
-    PlayerButton::C,
-    PlayerButton::X,
-    PlayerButton::Y,
-    PlayerButton::Z,
-    PlayerButton::Start,
-    PlayerButton::Select,
-];

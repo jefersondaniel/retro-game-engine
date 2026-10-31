@@ -36,7 +36,7 @@ Use the returned position for your game’s hit testing. After changing the logi
 struct PointerInputSnapshot
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L321)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L335)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -66,7 +66,7 @@ impl engine::PointerInputSnapshot
 
 Read the selected portable pointer button. Primary is currently the only supported variant.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L359)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L373)
 
 <a id="api-engine-3a-3aPointerInputSnapshot-3a-3adelta"></a>
 
@@ -84,7 +84,7 @@ impl engine::PointerInputSnapshot
 
 Return the sampled movement in logical coordinates. Outside the game area it is zero; the API does not promise raw relative mouse motion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L351)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L365)
 
 <a id="api-engine-3a-3aPointerInputSnapshot-3a-3ais-5finside"></a>
 
@@ -102,7 +102,7 @@ impl engine::PointerInputSnapshot
 
 Report whether the tracked pointer is inside the presented logical game area. Letterbox bars are outside that area.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L343)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L357)
 
 <a id="api-engine-3a-3aPointerInputSnapshot-3a-3aposition"></a>
 
@@ -120,7 +120,7 @@ impl engine::PointerInputSnapshot
 
 Return the pointer’s logical coordinates when inside the game area, otherwise None. These are not browser CSS or framebuffer pixel coordinates.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L347)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L361)
 
 <a id="api-engine-3a-3aPointerInputSnapshot-3a-3aprimary"></a>
 
@@ -138,7 +138,7 @@ impl engine::PointerInputSnapshot
 
 Read the primary pointer ButtonState. Combine it with position for click/touch hit testing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L355)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/snapshot.rs#L369)
 
 ### Trait implementation inventory
 

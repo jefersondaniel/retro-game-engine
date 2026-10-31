@@ -18,7 +18,7 @@ use engine_core::host::{
     HostAdapter, RuntimeBuilder, StorageDriver,
 };
 use engine_core::{
-    Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputResolver,
+    Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputBindings, InputResolver,
     LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, Storage, UVec2,
     ViewportConfig, Workers,
 };
@@ -272,7 +272,7 @@ struct NativeRuntime<G: Game> {
     audio_pump: NativeAudioPump,
     input_collector: NativeInput,
     input_resolver: InputResolver,
-    raw_input: SampledInputs,
+    input_bindings: InputBindings,
     input: SampledInputs,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
@@ -334,8 +334,8 @@ impl<G: Game> NativeRuntime<G> {
         let input_collector =
             NativeInput::new(&input_config).context("native input startup failed")?;
         let input_resolver = InputResolver::new(&input_config);
-        let raw_input = SampledInputs::empty_for_host_config(&input_config);
         let input = SampledInputs::empty_for_host_config(&input_config);
+        let mut input_bindings = InputBindings::for_host_config(&input_config);
         let mut host_effects = Vec::new();
         let (storage_driver, mut storage) =
             start_storage::<G>(&config).context("native saved-data startup failed")?;
@@ -344,6 +344,7 @@ impl<G: Game> NativeRuntime<G> {
             frame: 0,
             dt: Duration::ZERO,
             input: &input,
+            input_bindings: &mut input_bindings,
             render_stats: RenderStats::default(),
             assets: &mut assets,
             renderer: &mut renderer,
@@ -384,8 +385,8 @@ impl<G: Game> NativeRuntime<G> {
             audio_pump,
             input_collector,
             input_resolver,
-            raw_input,
             input,
+            input_bindings,
             host_effects,
             render_stats: RenderStats::default(),
             gl,
@@ -462,10 +463,10 @@ impl<G: Game> NativeRuntime<G> {
         self.input_collector.sample_into_for_viewport(
             self.renderer.viewport(),
             physical_output_size,
-            &mut self.raw_input,
+            &self.input_bindings,
+            &mut self.input,
         );
-        self.input_resolver
-            .resolve_into(&self.raw_input, &mut self.input);
+        self.input_resolver.resolve(&mut self.input);
 
         self.assets.prepare().with_context(|| {
             format!(
@@ -501,6 +502,7 @@ impl<G: Game> NativeRuntime<G> {
             frame: frame_step.frame,
             dt: frame_step.dt,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -620,6 +622,7 @@ impl<G: Game> NativeRuntime<G> {
             frame,
             dt: Duration::ZERO,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,

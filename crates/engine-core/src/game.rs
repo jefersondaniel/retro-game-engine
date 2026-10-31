@@ -10,8 +10,8 @@ use std::time::Duration;
 use glam::UVec2;
 
 use crate::{
-    Assets, Audio, AudioConfig, HostEffect, InputConfig, Projection, RenderStats, Renderer,
-    SampledInputs, Storage, StorageBackend, StorageId, WorkerRegistry, Workers,
+    Assets, Audio, AudioConfig, HostEffect, InputBindings, InputConfig, Projection, RenderStats,
+    Renderer, SampledInputs, Storage, StorageBackend, StorageId, WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -75,6 +75,9 @@ pub struct FrameContext<'a> {
     pub frame: u64,
     pub dt: Duration,
     pub input: &'a SampledInputs,
+    /// Keyboard bindings and controller assignment; changes apply from the
+    /// next frame's input.
+    pub input_bindings: &'a mut InputBindings,
     pub render_stats: RenderStats,
     pub assets: &'a mut Assets,
     pub renderer: &'a mut Renderer,

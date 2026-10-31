@@ -71,6 +71,7 @@ fn host_recipe_installs_completed_assets_before_game_frame() -> Result<()> {
     let config = RecipeGame::config();
     let input_config = config.input.validate()?;
     let input = SampledInputs::empty_for_host_config(&input_config);
+    let mut input_bindings = crate::InputBindings::for_host_config(&input_config);
     let mut runtime = RuntimeBuilder::new()?;
     let mut assets = runtime.take_assets()?;
     let mut renderer = runtime.take_renderer(RendererConfig {
@@ -95,6 +96,7 @@ fn host_recipe_installs_completed_assets_before_game_frame() -> Result<()> {
         frame: 0,
         dt: Duration::ZERO,
         input: &input,
+        input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,
@@ -132,6 +134,7 @@ fn host_recipe_installs_completed_assets_before_game_frame() -> Result<()> {
         frame: 0,
         dt: Duration::ZERO,
         input: &input,
+        input_bindings: &mut input_bindings,
         render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,

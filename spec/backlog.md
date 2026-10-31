@@ -195,19 +195,6 @@ these come next.
 
 ## Input
 
-### Ordered Input Events Within a Frame
-
-- Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-core/src/input/snapshot.rs`
-- Deferred because: Input is sampled as levels once per `frame`, so a press and release between two samples is lost, and the order of transitions within one frame is unknown.
-- Revisit when: A game runs its own fixed tick at a rate other than the display's, or recognizes timed button sequences (combos, charge inputs, simultaneous presses).
-- Notes:
-  - A bounded, allocation-free list of control and raw transitions since the previous frame, with sequence numbers and host timestamps. Level snapshots stay.
-  - Native: winit and gilrs events; gilrs events are drained and discarded today.
-  - Web: DOM events with `timeStamp`.
-  - Libretro: synthesized from polling.
-  - This reports what the host saw and adds no framework tick, so it does not touch Fixed-Tick Input Buffering, Replay, and Netplay Semantics.
-
 ### Text Input and IME
 
 - Status: Open
@@ -224,25 +211,21 @@ these come next.
 - Revisit when: A feature needs multi-touch, pointer capture, wheel scrolling, mouse lock, custom cursors, or on-screen touch controls.
 - Notes: Platform event details stay in host runners.
 
-### User-Rebindable Input and Controller Profiles
+### Controller Profiles and Key Labels
 
-- Status: Open (v1)
-- Source: [ADR 0016](adr/0016-portable-input.md)
-- Deferred because: Bindings are static game-declared keyboard defaults, and controllers use the fixed shared mapping.
-- Revisit when: A game or editor needs user-configurable controls, game-declared gamepad bindings, persisted controller profiles, or localized button labels.
+- Status: Open
+- Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md)
+- Deferred because: Games can rebind keys, reassign pads, and read raw keys and pads, but the engine has no layout-aware key names, no stable controller identity across sessions, no analog trigger values, and drops browser pads without the standard mapping.
+- Revisit when: A controls screen needs to show the character a key types, remember a specific pad, read trigger pressure, or support arcade sticks that browsers do not map.
 - Notes:
-  - Design these together. Keep `KeyboardBinding` and `ActionBinding` host-neutral.
-  - User bindings are saved through `ctx.storage` ([ADR 0021](adr/0021-persistent-game-storage.md)), not a separate mechanism; their stored format needs an ADR.
-  - Bindings become owned runtime data, which supersedes ADR 0016's static `&'static` tables.
-  - "Press a key or button" capture needs raw device snapshots: every key, plus per-slot physical buttons and axes, connection state, and a stable id and name.
-  - Also needed: controller-to-player assignment and hot-plug events.
-  - Libretro frontends do their own remapping, so expose an input capability flag that lets games hide their key-configuration screens there.
-  - Decide whether rebinding is engine-owned or games map raw devices themselves. Doing both doubles the API surface.
+  - Key labels: winit logical keys; on the web `navigator.keyboard.getLayoutMap()` where available.
+  - Identity: gilrs UUID on desktop; the browser `Gamepad.id` string is only a model name.
+  - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
 
 ### Libretro System Buttons
 
 - Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), `crates/engine-libretro/src/input.rs`
+- Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md), `crates/engine-libretro/src/input.rs`
 - Deferred because: Libretro always passes an empty `SystemInputSnapshot`, so `SystemButton::Menu` and `Back` never fire there, and games have no keyboard to fall back on.
 - Revisit when: A libretro game needs pause or back navigation.
 - Notes: Map them from the RetroPad (for example Start, Select+Start, or L3/R3) and name the mapping in the input descriptors.
@@ -250,7 +233,7 @@ these come next.
 ### Haptics and Libretro Keyboard Input
 
 - Status: Open
-- Source: [ADR 0016](adr/0016-portable-input.md), plan [`0036.03`](archive/plans/0036.03-libretro-host.md)
+- Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md), plan [`0036.03`](archive/plans/0036.03-libretro-host.md)
 - Deferred because: Controller support covers browser standard gamepads, `gilrs` on desktop, and RetroPad polling. Haptics and libretro keyboard callbacks are not implemented.
 - Revisit when: A game needs rumble, or libretro games need keyboard input.
 - Notes: Libretro keyboard callbacks need their own ADR and may only be best-effort semantic keys if the frontend cannot provide physical positions compatible with `KeyboardKey`.
@@ -428,4 +411,5 @@ these come next.
 - **Game-fed PCM streams:** `Audio::create_pcm_stream`, `push_pcm`, and `pcm_stream_free_frames` on every host, with the `pcm-stream` example (ADR 0035, branch `feat/engine-gaps-v1`).
 - **Native analog stick direction:** the native host negates gilrs' up-positive stick Y to the shared down-positive convention (branch `feat/engine-gaps-v1`).
 - **Full physical keyboard vocabulary:** `KeyboardKey` covers the W3C `KeyboardEvent.code` physical set (107 keys) with `code` / `from_code`; the web host maps DOM codes through it and tracks keys in a 128-bit set (branch `feat/engine-gaps-v1`).
+- **Ordered input events, raw devices, and runtime bindings:** a shared `HostInput` collector replays timestamped key and pad changes on every host; `ctx.input.events()`, `keyboard()`, and `controllers()`; sub-frame taps kept in `ButtonState`; `ctx.input_bindings` replaces keyboard bindings and assigns pad slots to players at runtime (ADR 0036, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

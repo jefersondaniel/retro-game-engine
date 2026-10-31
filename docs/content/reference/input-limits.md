@@ -70,7 +70,7 @@ const MAX_KEYBOARD_BINDINGS: usize = 256
 
 Available in the checked configurations: libretro, native, wasm.
 
-Maximum raw keyboard binding entries accepted during startup validation.
+Maximum keyboard binding entries, at startup and at runtime.
 
 
 

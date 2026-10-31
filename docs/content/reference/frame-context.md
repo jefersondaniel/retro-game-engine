@@ -4,7 +4,7 @@ title = "FrameContext"
 generated_by = "docs-generator"
 +++
 
-`FrameContext` lends a game the current frame's services. It combines elapsed time and immutable sampled input with mutable asset, renderer and audio owners. Keep gameplay state and copied resource IDs in your `Game`, rather than trying to retain the borrowed context.
+`FrameContext` lends a game the current frame's services. It combines elapsed time and immutable sampled input with mutable input bindings and asset, renderer and audio owners. Keep gameplay state and copied resource IDs in your `Game`, rather than trying to retain the borrowed context.
 
 The input snapshot was captured before the callback. `render_stats` describes the previous render attempt; it is not a prediction for this callback's mutations. Emit host effects during frames or reset callbacks, and use `GameConfig` for initial configuration.
 
@@ -63,7 +63,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::FrameContext::field::dt](#api-engine-3a-3aFrameContext-3a-3afield-3a-3adt) | <code>dt: core::time::Duration</code> | Elapsed host frame duration. Convert it explicitly to seconds for velocity integration; implement any fixed-step accumulator in game code. |
 | [engine::FrameContext::field::frame](#api-engine-3a-3aFrameContext-3a-3afield-3a-3aframe) | <code>frame: u64</code> | Host frame counter for this callback. It identifies runtime progression, not a serialized simulation tick or deterministic replay contract. |
 | [engine::FrameContext::field::host_effects](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ahost-5feffects) | <code>host_effects: &amp;'a mut alloc::vec::Vec&lt;engine::HostEffect&gt;</code> | Requests emitted during `frame` or `on_graphics_reset` for the host to apply. Requests emitted during `new` are not supported; use `GameConfig` for initial configuration and return an error to reject startup. |
-| [engine::FrameContext::field::input](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput) | <code>input: &amp;'a engine::SampledInputs</code> | Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value. |
+| [engine::FrameContext::field::input](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput) | <code>input: &amp;'a engine::SampledInputs</code> | Immutable input sampled before this callback: system, players, pointer, text, actions, raw keyboard and controllers, and ordered events. A viewport or binding change now affects later samples, not this value. |
+| [engine::FrameContext::field::input_bindings](#api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput-5fbindings) | <code>input_bindings: &amp;'a mut engine::InputBindings</code> | Keyboard bindings and controller assignment; changes apply from the next frame's input. |
 | [engine::FrameContext::field::render_stats](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats) | <code>render_stats: engine::RenderStats</code> | Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching. |
 | [engine::FrameContext::field::renderer](#api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer) | <code>renderer: &amp;'a mut engine::Renderer</code> | Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback. |
 | [engine::FrameContext::field::storage](#api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage) | <code>storage: &amp;'a mut engine::Storage</code> | Saved game data, loaded before `Game::new`. |
@@ -79,7 +80,7 @@ assets: &'a mut engine::Assets
 
 Mutable asset owner for submitting loads, checking pure-data readiness and releasing generic/binary entries. Retain returned handles, not this borrowed facade.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L82)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aaudio"></a>
 
@@ -91,7 +92,7 @@ audio: &'a mut engine::Audio
 
 Mutable direct-call audio facade. Sound resources and individual playback handles have different lifetimes; loading can remain pending after a play request.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L84)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3adt"></a>
 
@@ -129,7 +130,7 @@ Requests emitted during `frame` or `on_graphics_reset` for the host to
 apply. Requests emitted during `new` are not supported; use `GameConfig`
 for initial configuration and return an error to reject startup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L92)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput"></a>
 
@@ -139,9 +140,22 @@ for initial configuration and return an error to reject startup.
 input: &'a engine::SampledInputs
 ```
 
-Immutable input sampled before this callback, including system, players, pointer, text and actions. A viewport change now affects later samples, not this value.
+Immutable input sampled before this callback: system, players, pointer, text, actions, raw keyboard and controllers, and ordered events. A viewport or binding change now affects later samples, not this value.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L77)
+
+<a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3ainput-5fbindings"></a>
+
+#### `engine::FrameContext::field::input_bindings`
+
+```rust
+input_bindings: &'a mut engine::InputBindings
+```
+
+Keyboard bindings and controller assignment; changes apply from the
+next frame's input.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L80)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arender-5fstats"></a>
 
@@ -153,7 +167,7 @@ render_stats: engine::RenderStats
 
 Read-only observations from the previous host render attempt. Skipped output may report zero; these fields do not control batching.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L81)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3arenderer"></a>
 
@@ -165,7 +179,7 @@ renderer: &'a mut engine::Renderer
 
 Mutable retained renderer owner. Create resources/items once and patch them as game state changes; host extraction occurs outside the callback.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L83)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3astorage"></a>
 
@@ -177,7 +191,7 @@ storage: &'a mut engine::Storage
 
 Saved game data, loaded before `Game::new`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L86)
 
 <a id="api-engine-3a-3aFrameContext-3a-3afield-3a-3aworkers"></a>
 
@@ -189,7 +203,7 @@ workers: &'a mut engine::Workers
 
 Background workers registered in `Game::workers`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/game.rs#L88)
 
 ### Trait implementation inventory
 

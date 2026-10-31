@@ -41,7 +41,7 @@ pub(crate) struct Session<G: Game> {
     audio_pump: AudioPump,
     input_source: Input,
     resolver: InputResolver,
-    raw: SampledInputs,
+    input_bindings: InputBindings,
     input: SampledInputs,
     effects: Vec<HostEffect>,
     frame: u64,
@@ -85,12 +85,14 @@ impl<G: Game> Session<G> {
                 StorageDriver::start(config.storage_id, backend)?;
             load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
             let input = SampledInputs::empty_for_host_config(&input_config);
+            let mut input_bindings = InputBindings::for_host_config(&input_config);
             let mut effects = Vec::new();
             let mut workers = thread_workers::<G>()?;
             let adapter = GameAdapter::<G>::new(&mut FrameContext {
                 frame: 0,
                 dt: Duration::ZERO,
                 input: &input,
+                input_bindings: &mut input_bindings,
                 render_stats: RenderStats::default(),
                 assets: &mut assets,
                 renderer: &mut renderer,
@@ -120,8 +122,8 @@ impl<G: Game> Session<G> {
                 audio_pump,
                 input_source: Input::new(&input_config),
                 resolver: InputResolver::new(&input_config),
-                raw: SampledInputs::empty_for_host_config(&input_config),
                 input,
+                input_bindings,
                 effects,
                 frame: 0,
                 stats: RenderStats::default(),
@@ -195,6 +197,7 @@ impl<G: Game> Session<G> {
             frame: self.frame,
             dt: Duration::ZERO,
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -213,9 +216,16 @@ impl<G: Game> Session<G> {
         if self.gl.is_none() {
             return Ok(());
         }
-        self.input_source
-            .sample(rt, devices, self.renderer.viewport().size, &mut self.raw);
-        self.resolver.resolve_into(&self.raw, &mut self.input);
+        self.input_source.sample(
+            rt,
+            devices,
+            self.renderer.viewport().size,
+            // Libretro paces frames; its input clock is frame time.
+            Duration::from_secs_f64(self.frame as f64 / FPS as f64),
+            &self.input_bindings,
+            &mut self.input,
+        );
+        self.resolver.resolve(&mut self.input);
         self.loader.advance();
         self.assets.prepare()?;
         self.assets.prepare_renderer(&mut self.renderer)?;
@@ -227,6 +237,7 @@ impl<G: Game> Session<G> {
             frame: self.frame,
             dt: Duration::from_secs_f64(1.0 / FPS as f64),
             input: &self.input,
+            input_bindings: &mut self.input_bindings,
             render_stats: self.stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,

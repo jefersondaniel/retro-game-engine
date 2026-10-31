@@ -49,10 +49,12 @@ pub use generic_assets::{
 pub use glam::{uvec2, vec2, UVec2, Vec2};
 pub use image::{Image, ImageData, ImageSnapshot};
 pub use input::{
-    ActionBinding, ActionInputSnapshot, ButtonState, InputConfig, InputResolver, KeyboardBinding,
-    KeyboardKey, PlayerButton, PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton,
-    PointerInputSnapshot, PortableControl, SampledInputs, SystemButton, SystemInputSnapshot,
-    TextInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
+    ActionBinding, ActionInputSnapshot, ButtonState, ControllerAxis, ControllerButton,
+    ControllerSet, ControllerSlot, ControllerSnapshot, InputBindings, InputConfig, InputEvent,
+    InputEventKind, InputResolver, KeyboardBinding, KeyboardKey, KeyboardSnapshot, PlayerButton,
+    PlayerId, PlayerInputSet, PlayerInputSnapshot, PointerButton, PointerInputSnapshot,
+    PortableControl, SampledInputs, SystemButton, SystemInputSnapshot, TextInputSnapshot,
+    ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS,
     MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
 };
 pub use loading::{
