@@ -246,6 +246,30 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 }
 // ANCHOR_END: reference-draw-state
 
+// ANCHOR: reference-palette-effect
+/// A palette-style flash, `(color + add) * mul` over a half-gray sprite, and a
+/// translucent shadow that darkens only the shadow's visible pixels.
+pub fn hit_flash(ctx: &mut FrameContext<'_>, item: ItemId, shadow: ItemId) -> anyhow::Result<()> {
+    let (add, mul) = (Color::rgb(0.25, 0.0, 0.0), 1.5);
+    let gray = GrayscaleWeights::new(0.3125, 0.4375, 0.25)?;
+    ctx.renderer.update_sprite(
+        item,
+        SpriteMutation::new()
+            .color_mod(Color::rgb(mul, mul, mul))
+            .color_transform(
+                ColorTransform::identity()
+                    .add(Color::rgb(add.r * mul, add.g * mul, add.b * mul))
+                    .desaturate(0.5)
+                    .with_grayscale_weights(gray),
+            ),
+    )?;
+    ctx.renderer.update_sprite(
+        shadow,
+        SpriteMutation::new().blend(BlendMode::alpha_src_dst_u8(0, 160)),
+    )
+}
+// ANCHOR_END: reference-palette-effect
+
 // ANCHOR: reference-viewport
 pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     ctx.renderer

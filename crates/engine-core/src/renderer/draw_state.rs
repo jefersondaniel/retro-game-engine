@@ -9,26 +9,37 @@ use glam::{vec2, UVec2, Vec2};
 
 use crate::{Result, Transform2D};
 
+/// How an item's color combines with what is already drawn (ADR 0032).
+///
+/// `S` is the item's color after the color transform, `a` its alpha
+/// (texture alpha times `color_mod` alpha), and `D` the destination. Every
+/// mode weights the source by `a`, so fully transparent texels leave the
+/// destination unchanged in every mode: masked sprites never touch their
+/// bounding rectangle. Results clamp to `0.0..=1.0`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlendMode {
+    /// Replace: writes `S·a` and `a`, ignoring the destination.
     None,
+    /// `S·a + D·(1 - a)`, standard transparency. The default.
     Alpha,
+    /// `D + S·a`.
     Add,
+    /// `D - S·a`.
     Subtract,
-    Add1,
-    AddAlpha,
+    /// `D·S` where opaque, blending toward `D` as `a` falls.
     Multiply,
+    /// `S·src + D·dst` where opaque, with weights in `0..=255` units
+    /// (255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals
+    /// `Add`, and `(255 - w, w)` is a translucent draw with weight `w` on
+    /// the destination.
     AlphaSrcDst { src: u8, dst: u8 },
-    AddSrcDst { src: u8, dst: u8 },
 }
 
 impl BlendMode {
+    /// [`BlendMode::AlphaSrcDst`] with source and destination weights in
+    /// `0..=255` units.
     pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self {
         Self::AlphaSrcDst { src, dst }
-    }
-
-    pub const fn add_src_dst_u8(src: u8, dst: u8) -> Self {
-        Self::AddSrcDst { src, dst }
     }
 }
 

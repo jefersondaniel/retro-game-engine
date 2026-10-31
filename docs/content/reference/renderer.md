@@ -501,7 +501,7 @@ impl engine::Renderer
 
 Removes a variant and its dependent retained items and cache entry. Repeated or foreign cleanup is idempotent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L302)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L305)
 
 <a id="api-engine-3a-3aRenderer-3a-3afont-5ferror"></a>
 
@@ -717,7 +717,7 @@ impl engine::Renderer
 
 Releases a font and dependent retained text according to owner cleanup semantics. Another copied Font does not keep it alive.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L328)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L331)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5fimage"></a>
 

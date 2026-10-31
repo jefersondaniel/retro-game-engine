@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn standard_layout_matches_vertex_stream_contract() {
-    assert_eq!(crate::STANDARD_VERTEX_LAYOUT.stride_bytes(), 14 * 4);
+    assert_eq!(crate::STANDARD_VERTEX_LAYOUT.stride_bytes(), 16 * 4);
     let attrs = crate::STANDARD_VERTEX_LAYOUT.attributes();
     assert_eq!(attrs.len(), 6);
     assert_eq!(attrs[0].semantic, VertexSemantic::Position);
@@ -19,7 +19,7 @@ fn standard_layout_matches_vertex_stream_contract() {
     assert_eq!(attrs[4].byte_offset(), 44);
     assert_eq!(attrs[5].semantic, VertexSemantic::Palette);
     assert_eq!(attrs[5].name, "a_palette");
-    assert_eq!(attrs[5].byte_offset(), 52);
+    assert_eq!(attrs[5].byte_offset(), 60);
     crate::STANDARD_VERTEX_LAYOUT
         .validate_standard()
         .expect("standard layout validates");
@@ -32,6 +32,6 @@ fn semantic_lookup_and_base_vertex_offsets_work() {
         .expect("color fx");
     assert_eq!(
         attr.byte_offset_for_base_vertex(2, crate::STANDARD_VERTEX_LAYOUT.stride_bytes()),
-        2 * 14 * 4 + 44
+        2 * 16 * 4 + 44
     );
 }

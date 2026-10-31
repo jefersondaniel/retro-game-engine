@@ -22,17 +22,18 @@ let glow = ctx.renderer.create_sprite(
 | `None` | Replace destination color without blending |
 | `Alpha` | Ordinary transparent sprites and text |
 | `Add` | Add source contribution for light/glow effects |
-| `Subtract` | Subtractive/darkening legacy effects |
+| `Subtract` | Subtractive/darkening effects |
 | `Multiply` | Shadows, tint masks, and dark overlays |
-| `Add1` | Full additive legacy-style source/destination combination |
-| `AddAlpha` | Additive result weighted by source alpha |
-| `AlphaSrcDst { src, dst }` | Custom alpha-combine weights in 0..=255 |
-| `AddSrcDst { src, dst }` | Custom additive weights in 0..=255 |
+| `AlphaSrcDst { src, dst }` | `S·src + D·dst` with weights in 0..=255 (255 is 1.0) |
 
-Use `BlendMode::alpha_src_dst_u8` and `add_src_dst_u8` to name custom-weight
-construction. Helpers can translate format-specific blend syntax into these
-generic modes; game content should not require custom shaders for common 2D
-compositing.
+Every mode weights the source by its alpha, so fully transparent texels leave
+the destination unchanged: a masked sprite drawn with `Add`, `Multiply`, or a
+weighted blend affects only its visible pixels, never its bounding rectangle.
+Use `BlendMode::alpha_src_dst_u8(src, dst)` for weighted blends, such as a
+half-translucent shadow (`(128, 127)`), a reflection, or an additive draw that
+dims the background (`(255, 128)`). Helpers can translate format-specific blend
+syntax into these generic modes; game content should not require custom
+shaders for common 2D compositing.
 
 ## Modulation And Color Transforms
 
@@ -47,8 +48,12 @@ ctx.renderer.update_sprite(
 )?;
 ```
 
-The defined order is: sample texture RGB, desaturate, multiply by `color_mod`,
-add transform RGB, optionally invert RGB, then clamp straight-alpha output.
+The defined order is: sample texture RGB, desaturate toward its gray (Rec.601
+luma unless `with_grayscale_weights` picks other weights), optionally invert,
+multiply by `color_mod`, add transform RGB, then clamp. `color_mod` and the add
+are signed and unclamped, so a negative add darkens and a `color_mod` above 1
+brightens. A palette-style effect written as `(color + add) * mul` is
+`color_mod = mul` with an add of `add * mul`, and costs no texture upload.
 Helpers include `flash`, `grayscale`, and `inverted`. Call
 `clear_color_transform()` to return to identity without changing modulation.
 

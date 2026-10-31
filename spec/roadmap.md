@@ -74,7 +74,7 @@ and ADR 0027 for iOS.
 Before the first public launch, also finish the backlog entries marked
 `Open (v1)`: Sound Playback Completion, User-Rebindable Input (saved through
 `ctx.storage`), removing the deprecated handle `id()` methods, and the known
-defects: Weighted Blending Over Transparent Texels, Native Analog Stick
+defects: Native Analog Stick
 Direction, Pan on Wasm, and Streamed Music (OGG and loop regions). Persistent
 game storage ([ADR 0021](adr/0021-persistent-game-storage.md)) and background
 workers with off-main-thread image decoding

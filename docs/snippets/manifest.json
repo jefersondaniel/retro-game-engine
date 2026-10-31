@@ -384,6 +384,12 @@
     "block": "reference-draw-state"
   },
   {
+    "page": "docs/reference/grayscale-weights.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-palette-effect",
+    "block": "reference-palette-effect"
+  },
+  {
     "page": "docs/reference/blend-mode.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-draw-state",

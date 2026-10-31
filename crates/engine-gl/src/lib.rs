@@ -62,8 +62,8 @@ pub use shader::{
     STANDARD_SHADER_CONTRACT,
 };
 pub use state::{
-    lower_blend, BlendCommand, BlendConstant, BlendEquation, BlendFactor, ClearCommand,
-    GlClearColor, GlScissorRect, GlViewport, ScissorCommand, SourceScale, StateCommand,
+    lower_blend, BlendCommand, BlendEquation, BlendFactor, ClearCommand, GlClearColor,
+    GlScissorRect, GlViewport, ScissorCommand, SourceScale, StateCommand,
 };
 pub use submission::{
     BatchIndex, DrawCommand, DrawOrdinal, DrawableBatch, IndexBufferByteOffset, IndexCount,

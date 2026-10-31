@@ -2,9 +2,9 @@
 title = "ColorTransform"
 +++
 
-`ColorTransform` expresses per-item desaturation, additive RGB and inversion effects without a custom shader. The renderer applies these operations in a defined order around color modulation, preserving sampled alpha separately.
+`ColorTransform` expresses per-item desaturation, inversion and additive RGB effects without a custom shader. The renderer applies them in a fixed order: desaturate toward the weighted gray, invert, multiply by the item's color modulation, add, clamp. Sampled alpha is only multiplied by the modulation alpha.
 
-Identity adds no RGB, performs no inversion and desaturates by zero. Additive color ignores its alpha component; desaturation is clamped to zero through one. Fluent operations change one component without erasing the others.
+Identity adds no RGB, performs no inversion and desaturates by zero. Additive color ignores its alpha component and is signed and unclamped; desaturation is clamped to zero through one, with weights from [GrayscaleWeights](/reference/grayscale-weights/). Fluent operations change one component without erasing the others.
 
 ## Use it
 

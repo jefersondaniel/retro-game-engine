@@ -33,7 +33,7 @@ mod tiles;
 mod viewport;
 
 pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
-pub use color::{Color, ColorTransform};
+pub use color::{Color, ColorTransform, GrayscaleWeights};
 pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };

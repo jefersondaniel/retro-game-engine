@@ -112,12 +112,6 @@ impl GlState {
                     blend_factor(command.src_alpha),
                     blend_factor(command.dst_alpha),
                 );
-                gl.blend_color(
-                    command.constant.r,
-                    command.constant.g,
-                    command.constant.b,
-                    command.constant.a,
-                );
             } else {
                 gl.disable(glow::BLEND);
             }
@@ -153,6 +147,5 @@ fn blend_factor(factor: BlendFactor) -> u32 {
         BlendFactor::SrcAlpha => glow::SRC_ALPHA,
         BlendFactor::OneMinusSrcAlpha => glow::ONE_MINUS_SRC_ALPHA,
         BlendFactor::DstColor => glow::DST_COLOR,
-        BlendFactor::ConstantAlpha => glow::CONSTANT_ALPHA,
     }
 }

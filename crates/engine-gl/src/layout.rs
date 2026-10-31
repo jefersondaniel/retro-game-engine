@@ -82,8 +82,8 @@ impl VertexLayout {
             (VertexSemantic::TexCoord, "a_tex_coord", 2, 8),
             (VertexSemantic::Color, "a_color", 4, 16),
             (VertexSemantic::ColorAdd, "a_color_add", 3, 32),
-            (VertexSemantic::ColorFx, "a_color_fx", 2, 44),
-            (VertexSemantic::Palette, "a_palette", 1, 52),
+            (VertexSemantic::ColorFx, "a_color_fx", 4, 44),
+            (VertexSemantic::Palette, "a_palette", 1, 60),
         ];
         if self.attributes.len() != expected.len() {
             return Err(crate::GlPlanError::InvalidLayout("unexpected attribute count").into());

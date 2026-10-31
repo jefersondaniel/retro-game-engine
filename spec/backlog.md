@@ -70,6 +70,14 @@ these come next.
   - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
 
+### Geometry Upload Budgeting
+
+- Status: Open
+- Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plan [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md)
+- Deferred because: ADR 0020 paces texture uploads, but every frame still uploads the full `BatchFrame` geometry span.
+- Revisit when: Geometry-heavy scenes show upload cost.
+- Notes: Candidates are uploading only the drawable part of the geometry, chunked, ring, or fenced buffer policies, and map-buffer or orphaning choices. Prompt texture deletion is covered by the resident byte budget ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
+
 ## Text
 
 ### Advanced Text Rendering
@@ -490,4 +498,5 @@ these come next.
 - **Stale indexed-image calls in the guide:** examples use `palette_variant` and `create_indexed_image(IndexedImageData)` (branch `perf/indexed-sprites`).
 - **Palette variant memory footprint (spike):** decided in ADR 0030 and done on branch `perf/indexed-sprites`: GPU palette lookup from index textures and shared palette rows, index atlas pages for small indexed images, tiles for images larger than the maximum texture size, and a resident byte budget with least-recently-drawn eviction. Measurements are in `references/indexed-sprite-measurements.md`.
 - **Sprite shader sampled the wrong texels:** the fragment shader computed its coordinate at `mediump` (fp16 on Mali and Adreno), which cannot address every texel of 2048- and 3200-wide textures. Shader variants now sample the varying directly unless the draw repeats, and skip the ColorTransform math without a color effect (branch `perf/indexed-sprites`).
+- **Weighted blending over transparent texels:** the fixed shader writes premultiplied color and every blend mode lowers over it, so transparent texels never change the destination; `Add1`, `AddAlpha`, and `AddSrcDst` are removed as duplicates (ADR 0032, branch `feat/engine-gaps-v1`).
 - **Shared GL and audio execution:** `engine-glow` and `engine-audio`, in PR #2 (plans `0036.01`, `0036.02`).

@@ -46,7 +46,7 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 enum LayerClip
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L111)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,7 +73,7 @@ Layer(engine::ClipRect)
 
 A rectangle transformed from layer coordinates into logical screen bounds. Rotated clips use conservative axis-aligned bounds.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L112)
 
 <a id="api-engine-3a-3aLayerClip-3a-3aLayer-3a-3afield-3a-3a0"></a>
 
@@ -85,7 +85,7 @@ A rectangle transformed from layer coordinates into logical screen bounds. Rotat
 
 The validated clipping rectangle in the enclosing layer coordinate space, transformed before projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L112)
 
 <a id="api-engine-3a-3aLayerClip-3a-3aScreen"></a>
 
@@ -97,7 +97,7 @@ Screen(engine::ClipRect)
 
 A fixed logical screen rectangle combined with other applicable clips before backend scissoring.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L102)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L113)
 
 <a id="api-engine-3a-3aLayerClip-3a-3aScreen-3a-3afield-3a-3a0"></a>
 
@@ -109,7 +109,7 @@ A fixed logical screen rectangle combined with other applicable clips before bac
 
 The validated clipping rectangle in logical screen space, independent of the local transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L102)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L113)
 
 <a id="api-engine-3a-3aLayerClip-3a-3alayer"></a>
 
@@ -127,7 +127,7 @@ impl engine::LayerClip
 
 Wraps a validated rectangle in layer coordinates so it follows that transform before logical-to-physical projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L117)
 
 <a id="api-engine-3a-3aLayerClip-3a-3alayer-5fxywh"></a>
 
@@ -145,7 +145,7 @@ impl engine::LayerClip
 
 Validates positive finite dimensions and constructs a layer-space clip in one call. Invalid rectangle values return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L110)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L121)
 
 <a id="api-engine-3a-3aLayerClip-3a-3ascreen"></a>
 
@@ -163,7 +163,7 @@ impl engine::LayerClip
 
 Wraps a validated rectangle in logical screen coordinates; it stays fixed relative to the viewport rather than following the local transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L114)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L125)
 
 <a id="api-engine-3a-3aLayerClip-3a-3ascreen-5fxywh"></a>
 
@@ -181,7 +181,7 @@ impl engine::LayerClip
 
 Validates positive finite dimensions and constructs a logical screen-space clip. These values are not physical window pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L129)
 
 ### Trait implementation inventory
 

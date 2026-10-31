@@ -46,7 +46,7 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 struct Color
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L10)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L17)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -80,7 +80,7 @@ impl engine::Color
 
 Opaque black: RGB zero, alpha one. Useful for clear colors and a zero additive RGB component.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L18)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L25)
 
 <a id="api-engine-3a-3aColor-3a-3aWHITE"></a>
 
@@ -98,7 +98,7 @@ impl engine::Color
 
 Opaque white: every channel one. It is the identity color for multiplicative item modulation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L19)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L26)
 
 <a id="api-engine-3a-3aColor-3a-3afield-3a-3aa"></a>
 
@@ -110,7 +110,7 @@ a: f32
 
 Opacity component; RGB remains straight rather than premultiplied. Item modulation multiplies sampled alpha by this value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L14)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L21)
 
 <a id="api-engine-3a-3aColor-3a-3afield-3a-3ab"></a>
 
@@ -122,7 +122,7 @@ b: f32
 
 Blue component of straight-alpha color data. Palette construction requires finite channel values.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L13)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L20)
 
 <a id="api-engine-3a-3aColor-3a-3afield-3a-3ag"></a>
 
@@ -134,7 +134,7 @@ g: f32
 
 Green component of straight-alpha color data. It is independent of alpha until the renderer applies blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L12)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L19)
 
 <a id="api-engine-3a-3aColor-3a-3afield-3a-3ar"></a>
 
@@ -146,7 +146,7 @@ r: f32
 
 Red component of straight-alpha color data. Multiplicative item tint uses this channel against the sampled red value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L11)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L18)
 
 <a id="api-engine-3a-3aColor-3a-3amodulate"></a>
 
@@ -164,7 +164,7 @@ impl engine::Color
 
 Multiplies corresponding RGBA channels, including alpha. White is the identity; this is not additive color transformation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L29)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L36)
 
 <a id="api-engine-3a-3aColor-3a-3argb"></a>
 
@@ -182,7 +182,7 @@ impl engine::Color
 
 Constructs opaque RGB by supplying alpha one. Use rgba when opacity must be explicit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L32)
 
 <a id="api-engine-3a-3aColor-3a-3argba"></a>
 
@@ -200,7 +200,7 @@ impl engine::Color
 
 Constructs straight-alpha channel data directly. It does not allocate a texture or automatically premultiply RGB by alpha.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L21)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L28)
 
 ### Trait implementation inventory
 

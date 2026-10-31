@@ -135,24 +135,6 @@ pub enum BlendFactor {
     SrcAlpha,
     OneMinusSrcAlpha,
     DstColor,
-    ConstantAlpha,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct BlendConstant {
-    pub r: f32,
-    pub g: f32,
-    pub b: f32,
-    pub a: f32,
-}
-
-impl BlendConstant {
-    pub const ZERO: Self = Self {
-        r: 0.0,
-        g: 0.0,
-        b: 0.0,
-        a: 0.0,
-    };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -164,7 +146,6 @@ pub struct BlendCommand {
     pub dst_rgb: BlendFactor,
     pub src_alpha: BlendFactor,
     pub dst_alpha: BlendFactor,
-    pub constant: BlendConstant,
     pub source_scale: SourceScale,
 }
 
@@ -178,99 +159,53 @@ impl BlendCommand {
             dst_rgb: BlendFactor::Zero,
             src_alpha: BlendFactor::One,
             dst_alpha: BlendFactor::Zero,
-            constant: BlendConstant::ZERO,
             source_scale: SourceScale::ONE,
         }
     }
 }
 
+/// Lower a blend mode to fixed-function state (ADR 0032).
+///
+/// The shader writes premultiplied color, `(rgb * a * scale.rgb, a *
+/// scale.alpha)`, so every mode leaves the destination unchanged under a
+/// transparent texel (`a == 0`), and a masked sprite never touches its
+/// bounding rectangle. Every blended mode keeps destination alpha as
+/// `a' + D.a * (1 - a')`.
 pub fn lower_blend(mode: BlendMode) -> BlendCommand {
     use BlendEquation::{Add, ReverseSubtract};
-    use BlendFactor::{DstColor, One, OneMinusSrcAlpha, SrcAlpha, Zero};
+    use BlendFactor::{DstColor, One, OneMinusSrcAlpha};
 
+    let blended = |equation_rgb, src_rgb, dst_rgb, source_scale| BlendCommand {
+        enabled: true,
+        equation_rgb,
+        equation_alpha: Add,
+        src_rgb,
+        dst_rgb,
+        src_alpha: One,
+        dst_alpha: OneMinusSrcAlpha,
+        source_scale,
+    };
     match mode {
         BlendMode::None => BlendCommand::disabled(),
-        BlendMode::Alpha => BlendCommand {
-            enabled: true,
-            equation_rgb: Add,
-            equation_alpha: Add,
-            src_rgb: SrcAlpha,
-            dst_rgb: OneMinusSrcAlpha,
-            src_alpha: One,
-            dst_alpha: OneMinusSrcAlpha,
-            constant: BlendConstant::ZERO,
-            source_scale: SourceScale::ONE,
-        },
-        BlendMode::Add | BlendMode::AddAlpha => BlendCommand {
-            enabled: true,
-            equation_rgb: Add,
-            equation_alpha: Add,
-            src_rgb: SrcAlpha,
-            dst_rgb: One,
-            src_alpha: One,
-            dst_alpha: OneMinusSrcAlpha,
-            constant: BlendConstant::ZERO,
-            source_scale: SourceScale::ONE,
-        },
-        BlendMode::Subtract => BlendCommand {
-            enabled: true,
-            equation_rgb: ReverseSubtract,
-            equation_alpha: Add,
-            src_rgb: SrcAlpha,
-            dst_rgb: One,
-            src_alpha: One,
-            dst_alpha: OneMinusSrcAlpha,
-            constant: BlendConstant::ZERO,
-            source_scale: SourceScale::ONE,
-        },
-        BlendMode::Add1 => BlendCommand {
-            enabled: true,
-            equation_rgb: Add,
-            equation_alpha: Add,
-            src_rgb: One,
-            dst_rgb: One,
-            src_alpha: One,
-            dst_alpha: OneMinusSrcAlpha,
-            constant: BlendConstant::ZERO,
-            source_scale: SourceScale::ONE,
-        },
-        BlendMode::Multiply => BlendCommand {
-            enabled: true,
-            equation_rgb: Add,
-            equation_alpha: Add,
-            src_rgb: DstColor,
-            dst_rgb: Zero,
-            src_alpha: One,
-            dst_alpha: OneMinusSrcAlpha,
-            constant: BlendConstant::ZERO,
-            source_scale: SourceScale::ONE,
-        },
-        BlendMode::AlphaSrcDst { src, dst } => weighted(src, dst, SrcAlpha, false),
-        BlendMode::AddSrcDst { src, dst } => weighted(src, dst, One, true),
-    }
-}
-
-fn weighted(src: u8, dst: u8, src_rgb: BlendFactor, scale_source_rgb: bool) -> BlendCommand {
-    let srcw = src as f32 / 255.0;
-    let dstw = dst as f32 / 255.0;
-    BlendCommand {
-        enabled: true,
-        equation_rgb: BlendEquation::Add,
-        equation_alpha: BlendEquation::Add,
-        src_rgb,
-        dst_rgb: BlendFactor::ConstantAlpha,
-        src_alpha: BlendFactor::One,
-        dst_alpha: BlendFactor::ConstantAlpha,
-        constant: BlendConstant {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: dstw,
-        },
-        source_scale: SourceScale {
-            rgb: if scale_source_rgb { srcw } else { 1.0 },
-            alpha: srcw,
-        },
+        // S·a + D·(1 - a)
+        BlendMode::Alpha => blended(Add, One, OneMinusSrcAlpha, SourceScale::ONE),
+        // D + S·a
+        BlendMode::Add => blended(Add, One, One, SourceScale::ONE),
+        // D - S·a
+        BlendMode::Subtract => blended(ReverseSubtract, One, One, SourceScale::ONE),
+        // D·(S·a + 1 - a): D·S where opaque, D where transparent.
+        BlendMode::Multiply => blended(Add, DstColor, OneMinusSrcAlpha, SourceScale::ONE),
+        // S·a·src + D·(1 - a·(1 - dst)): S·src + D·dst where opaque, D where
+        // transparent. The alpha the blend reads is a·(1 - dst).
+        BlendMode::AlphaSrcDst { src, dst } => blended(
+            Add,
+            One,
+            OneMinusSrcAlpha,
+            SourceScale {
+                rgb: src as f32 / 255.0,
+                alpha: 1.0 - dst as f32 / 255.0,
+            },
+        ),
     }
 }
 

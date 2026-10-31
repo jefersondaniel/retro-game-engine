@@ -1157,7 +1157,7 @@ renderer.update_sprite(
         .rotation(0.25)
         .origin(vec2(16.0, 16.0))
         .flip_h(true)
-        .blend(BlendMode::AddAlpha)
+        .blend(BlendMode::Add)
         .clip(ItemClip::local_xywh(0.0, 0.0, 120.0, 16.0)?)
         .color_mod(Color::rgba(1.0, 0.8, 0.8, 1.0))
         .color_transform(ColorTransform::flash(Color::rgb(0.3, 0.15, 0.0)))
@@ -1356,19 +1356,17 @@ BlendMode::None
 BlendMode::Alpha          // standard alpha blend
 BlendMode::Add            // additive
 BlendMode::Subtract       // subtractive
-BlendMode::Add1           // additive with full alpha (legacy)
-BlendMode::AddAlpha       // additive with premultiplied RGB (correct AddAlpha)
 BlendMode::Multiply       // multiply
 
-// Custom source/destination weights in 0..=255 units
+// Custom source/destination weights in 0..=255 units (255 is 1.0)
 BlendMode::alpha_src_dst_u8(128, 128)
-BlendMode::add_src_dst_u8(200, 55)
+BlendMode::alpha_src_dst_u8(255, 128)
 ```
 
 Usage:
 
 ```rust
-renderer.update_sprite(item_id, SpriteMutation::new().blend(BlendMode::AddAlpha))?;
+renderer.update_sprite(item_id, SpriteMutation::new().blend(BlendMode::Add))?;
 renderer.update_mesh(item_id, MeshMutation::new().blend(BlendMode::Multiply))?;
 renderer.update_text(
     item_id,
@@ -1376,9 +1374,11 @@ renderer.update_text(
 )?;
 ```
 
-`ColorTransform` is a per-item color effect value for additive flashes, grayscale fades, inversion, and combinations. It is separate from `color_mod`: `color_mod` multiplies the sampled source, while `ColorTransform::flash(Color::rgb(...))` adds RGB, `ColorTransform::grayscale(amount)` desaturates sampled RGB by an amount in `0.0..=1.0`, and `ColorTransform::inverted()` inverts the final RGB. Chain `.add(Color)`, `.desaturate(amount)`, `.with_invert()`, and `.without_invert()` for combinations. The additive color is RGB-only; alpha in the `Color` argument is ignored. Use `.clear_color_transform()` to return an item to identity.
+`ColorTransform` is a per-item color effect value for additive flashes, grayscale fades, inversion, and combinations. It is separate from `color_mod`: `color_mod` multiplies the sampled source, while `ColorTransform::flash(Color::rgb(...))` adds RGB, `ColorTransform::grayscale(amount)` desaturates sampled RGB by an amount in `0.0..=1.0`, and `ColorTransform::inverted()` inverts the sampled RGB. Chain `.add(Color)`, `.desaturate(amount)`, `.with_grayscale_weights(GrayscaleWeights)`, `.with_invert()`, and `.without_invert()` for combinations. The order is fixed (ADR 0032): desaturate toward the weighted gray, invert, multiply by `color_mod`, add, clamp. `color_mod` and the add are signed and unclamped; only the result clamps. The additive color is RGB-only; alpha in the `Color` argument is ignored. Use `.clear_color_transform()` to return an item to identity.
 
-`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, multiplying by `color_mod`, adding RGB from `ColorTransform`, optionally inverting RGB, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. Results clamp to `0.0..=1.0`: `None` writes `S`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)` and `Sa + D.a * (1 - Sa)`; `Add` and `AddAlpha` add `S.rgb * Sa` to `D.rgb`; `Subtract` computes `D.rgb - S.rgb * Sa`; `Add1` adds full `S.rgb`; `Multiply` computes `D.rgb * S.rgb`; `AlphaSrcDst` uses `S.rgb * Sa * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`; `AddSrcDst` uses `S.rgb * srcw + D.rgb * dstw` and `Sa * srcw + D.a * dstw`.
+Palette-style effects defined as `(color + add) * mul` (flashes, fades to black or white, inverted hits, dimming) map to `color_mod(mul)` and `ColorTransform::identity().add(add * mul)`, so they cost no texture uploads however often they change.
+
+`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, optionally inverting it, multiplying by `color_mod`, adding RGB from `ColorTransform`, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. The fixed shader writes premultiplied color, so every mode weights the source by `Sa` and fully transparent texels leave `D` unchanged ([ADR 0032](../adr/0032-premultiplied-blending-and-color-transforms.md)). Results clamp to `0.0..=1.0`: `None` writes `S.rgb * Sa` and `Sa`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)`; `Add` is `D.rgb + S.rgb * Sa`; `Subtract` is `D.rgb - S.rgb * Sa`; `Multiply` is `D.rgb * (S.rgb * Sa + 1 - Sa)`; `AlphaSrcDst` is `S.rgb * Sa * srcw + D.rgb * (1 - Sa * (1 - dstw))`, which is `S.rgb * srcw + D.rgb * dstw` on opaque texels. Every blended mode writes alpha `a' + D.a * (1 - a')`, where `a'` is `Sa`, or `Sa * (1 - dstw)` for `AlphaSrcDst`.
 
 ### 3.7 Clipping
 
@@ -3154,7 +3154,7 @@ primitives.clear();
 draw_result?;
 ```
 
-That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform add, invert, desaturate). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
+That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform desaturate, invert, add). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
 
 For libretro, `GlFrameTarget` physical size means the core drawable/current hardware framebuffer size for the current `retro_run`, not the frontend presentation window; hosts should not bake frontend letterbox bars into the submitted core output.
 
@@ -3168,15 +3168,11 @@ pub enum BlendMode {
     Alpha,
     Add,
     Subtract,
-    Add1,
-    AddAlpha,
     Multiply,
     AlphaSrcDst { src: u8, dst: u8 },
-    AddSrcDst { src: u8, dst: u8 },
 }
 impl BlendMode {
     pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self;
-    pub const fn add_src_dst_u8(src: u8, dst: u8) -> Self;
 }
 
 pub struct ColorTransform;
@@ -3187,6 +3183,7 @@ impl ColorTransform {
     pub const fn inverted() -> Self;
     pub const fn add(self, add: Color) -> Self;
     pub fn desaturate(self, amount: f32) -> Self;
+    pub const fn with_grayscale_weights(self, weights: GrayscaleWeights) -> Self;
     pub const fn with_invert(self) -> Self;
     pub const fn without_invert(self) -> Self;
 }
@@ -3348,8 +3345,8 @@ Maps directly onto the generic blend primitives:
 | M.U.G.E.N        | Framework                                    |
 |------------------|----------------------------------------------|
 | `(none)`         | `BlendMode::None`                            |
-| `A`              | `BlendMode::Alpha`                           |
-| `A1`             | `BlendMode::Add1`                            |
+| `A`              | `BlendMode::Add`                             |
+| `A1`             | `BlendMode::alpha_src_dst_u8(255, 128)`      |
 | `AS<src>D<dst>`  | `BlendMode::alpha_src_dst_u8(src, dst)`      |
 | `S`              | `BlendMode::Subtract`                        |
 

@@ -157,7 +157,7 @@ fn full_default_quad_run_stays_one_batch_at_new_stride() {
             * std::mem::size_of::<f32>()
             + DEFAULT_MAX_QUADS_PER_BATCH * INDICES_PER_QUAD * std::mem::size_of::<u16>()
     );
-    assert_eq!(frame.stats().total_geometry_bytes, 966_656);
+    assert_eq!(frame.stats().total_geometry_bytes, 1_097_728);
 }
 
 #[test]
@@ -235,7 +235,7 @@ fn vertex_stride_and_transform_offsets_match_layout_contract() {
     let quad = image_quad(1, 0.0);
     let frame = build_quads(&[quad]);
 
-    assert_eq!(FLOATS_PER_VERTEX, 14);
+    assert_eq!(FLOATS_PER_VERTEX, 16);
     assert_eq!(STANDARD_VERTEX_LAYOUT.stride_bytes(), FLOATS_PER_VERTEX * 4);
     assert_eq!(
         frame.vertices().len(),

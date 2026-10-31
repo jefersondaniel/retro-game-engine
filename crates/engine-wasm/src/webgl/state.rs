@@ -109,12 +109,6 @@ impl WebGlState {
                 blend_factor(command.src_alpha),
                 blend_factor(command.dst_alpha),
             );
-            gl.blend_color(
-                command.constant.r,
-                command.constant.g,
-                command.constant.b,
-                command.constant.a,
-            );
         } else {
             gl.disable(WebGlRenderingContext::BLEND);
         }
@@ -172,7 +166,6 @@ fn blend_factor(factor: BlendFactor) -> u32 {
         BlendFactor::SrcAlpha => WebGlRenderingContext::SRC_ALPHA,
         BlendFactor::OneMinusSrcAlpha => WebGlRenderingContext::ONE_MINUS_SRC_ALPHA,
         BlendFactor::DstColor => WebGlRenderingContext::DST_COLOR,
-        BlendFactor::ConstantAlpha => WebGlRenderingContext::CONSTANT_ALPHA,
     }
 }
 
