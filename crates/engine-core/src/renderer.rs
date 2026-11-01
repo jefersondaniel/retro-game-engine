@@ -395,7 +395,9 @@ impl Renderer {
         if let Some(source) = mutation.source {
             sprite.source = source;
         }
-        if let Some(z) = mutation.z {
+        // Games often send every field each frame; only a new depth changes
+        // the draw order, so an unchanged one must not trigger a re-sort.
+        if let Some(z) = mutation.z.filter(|z| *z != sprite.z) {
             sprite.z = z;
             self.render_order_dirty = true;
         }
@@ -482,7 +484,9 @@ impl Renderer {
         if let Some(wrap) = mutation.wrap {
             mesh.wrap = wrap;
         }
-        if let Some(z) = mutation.z {
+        // Games often send every field each frame; only a new depth changes
+        // the draw order, so an unchanged one must not trigger a re-sort.
+        if let Some(z) = mutation.z.filter(|z| *z != mesh.z) {
             mesh.z = z;
             self.render_order_dirty = true;
         }
@@ -589,7 +593,9 @@ impl Renderer {
             text.font_size = font_size;
             text.mark_layout_dirty();
         }
-        if let Some(z) = mutation.z {
+        // Games often send every field each frame; only a new depth changes
+        // the draw order, so an unchanged one must not trigger a re-sort.
+        if let Some(z) = mutation.z.filter(|z| *z != text.z) {
             text.z = z;
             self.render_order_dirty = true;
         }
@@ -725,8 +731,10 @@ impl Renderer {
                     kind: OrderedItemKind::Mesh(*item),
                 })
             }));
+        // Insertion order makes every key unique, so an unstable sort gives
+        // the same order as a stable one without its scratch allocation.
         self.render_order
-            .sort_by_key(|item| (item.priority, item.z, item.insertion_order));
+            .sort_unstable_by_key(|item| (item.priority, item.z, item.insertion_order));
         self.render_order_dirty = false;
     }
 

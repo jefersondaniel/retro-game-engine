@@ -173,3 +173,75 @@ fn warmed_mesh_extraction_does_not_allocate() -> Result<()> {
     assert_eq!(scratch.len(), 1);
     Ok(())
 }
+
+#[test]
+fn resending_depths_each_frame_allocates_zero() -> Result<()> {
+    // Games that redescribe every item each frame send `z` even when it did
+    // not change; that must not rebuild and re-sort the draw order.
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mut items = Vec::new();
+    for index in 0..1_024 {
+        items.push(renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer).z(index % 7),
+        )?);
+    }
+
+    let mut scratch = RenderPrimitiveScratch::new();
+    let context = output_context(&renderer);
+    extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    scratch.clear();
+
+    let allocations = count_allocations(|| {
+        for (index, item) in items.iter().enumerate() {
+            let mutation = SpriteMutation::new()
+                .z(index as i32 % 7)
+                .position(vec2(index as f32, 0.0));
+            renderer.update_sprite(*item, mutation).unwrap();
+        }
+        extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(scratch.len(), 1_024);
+    Ok(())
+}
+
+#[test]
+fn a_changed_depth_still_reorders_without_allocating() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mut items = Vec::new();
+    for index in 0..1_024 {
+        items.push(
+            renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer).z(index))?,
+        );
+    }
+
+    let mut scratch = RenderPrimitiveScratch::new();
+    let context = output_context(&renderer);
+    extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    scratch.clear();
+
+    // Reverse the order: the last item now draws first.
+    let allocations = count_allocations(|| {
+        for (index, item) in items.iter().enumerate() {
+            renderer
+                .update_sprite(*item, SpriteMutation::new().z(-(index as i32)))
+                .unwrap();
+        }
+        extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    });
+    assert_eq!(allocations, 0);
+    renderer.update_sprite(items[0], SpriteMutation::new().position(vec2(5.0, 0.0)))?;
+    renderer.update_sprite(items[1_023], SpriteMutation::new().position(vec2(9.0, 0.0)))?;
+    scratch.clear();
+    extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    let first = format!("{:?}", scratch.as_slice()[0]);
+    let last = format!("{:?}", scratch.as_slice()[1_023]);
+    assert!(first.contains("9.0"), "{first}");
+    assert!(last.contains("5.0"), "{last}");
+    Ok(())
+}
