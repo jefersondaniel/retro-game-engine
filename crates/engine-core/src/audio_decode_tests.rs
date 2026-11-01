@@ -7,6 +7,9 @@ use crate::audio_decode::{
     decode_or_stream_mp3_with_diagnostics, RESIDENT_MAX_I16_BYTES, RESIDENT_MAX_SECONDS,
 };
 
+#[cfg(not(target_arch = "wasm32"))]
+mod mp3_damage;
+
 #[test]
 fn wav_fixture_decodes_to_resident_pcm() {
     let data = include_bytes!("../../../examples/assets/audio-formats/kenney-sfx-coin.wav");
@@ -68,7 +71,7 @@ fn first_frame_mp3_estimate_routes_early_without_allocating_resident_samples() {
         decode_or_stream_mp3_with_diagnostics("adventure.mp3", data.to_vec())
             .expect("long MP3 should route from the early hint");
 
-    assert_eq!(diagnostics.decoded_frames, 1);
+    assert_eq!(diagnostics.decoded_frames, 0);
     assert_eq!(diagnostics.resident_samples_high_water, 0);
     assert_eq!(diagnostics.resident_capacity_high_water, 0);
 }
@@ -165,6 +168,7 @@ fn zero_only_mp3_padding_after_complete_frame_is_accepted() {
 
     assert_eq!(diagnostics.decoded_frames, frame_count);
     assert_eq!(pcm.samples.len(), frame_count * MP3_SAMPLES_PER_FRAME);
+    assert!(diagnostics.damage.is_empty());
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -197,23 +201,7 @@ fn malformed_mp3_before_routing_boundary_is_a_load_error() {
         .to_string();
 
     assert!(error.contains("broken-before-boundary.mp3"));
-    assert!(error.contains("first MP3 frame"));
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[test]
-fn middle_mp3_corruption_before_routing_boundary_is_a_load_error() {
-    let mut bytes = valid_mp3_with_frame_count(12);
-    let corruption_offset = HIGH_BITRATE_FRAME_BYTES + 4 * LOW_BITRATE_FRAME.len();
-    bytes.splice(corruption_offset..corruption_offset, [0x01, 0x02, 0x03]);
-
-    let error = decode_sound_data("middle-corruption.mp3", bytes)
-        .expect_err("unrecognized bytes between valid frames must fail before routing")
-        .to_string();
-
-    assert!(error.contains("middle-corruption.mp3"));
-    assert!(error.contains("before resident/stream routing completed"));
-    assert!(error.contains("skipped 3 unrecognized byte(s)"));
+    assert!(error.contains("no MP3 audio frame found"));
 }
 
 #[test]
