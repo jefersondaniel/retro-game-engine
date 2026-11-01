@@ -77,7 +77,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshMutation::color_mod](#api-engine-3a-3aMeshMutation-3a-3acolor-5fmod) | <code>fn color_mod(self, color: engine::Color) -&gt; Self</code> | Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::color_transform](#api-engine-3a-3aMeshMutation-3a-3acolor-5ftransform) | <code>fn color_transform(self, color_transform: engine::ColorTransform) -&gt; Self</code> | Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::geometry](#api-engine-3a-3aMeshMutation-3a-3ageometry) | <code>fn geometry(self, geometry: engine::MeshGeometry) -&gt; Self</code> | Replaces the validated indexed triangles. The resulting UVs are rechecked against the selected source and wrap mode. Only this selected patch property changes; unmentioned fields are preserved. |
-| [engine::MeshMutation::local_transform](#api-engine-3a-3aMeshMutation-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::shear` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
+| [engine::MeshMutation::local_transform](#api-engine-3a-3aMeshMutation-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::skew` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::MeshMutation::new](#api-engine-3a-3aMeshMutation-3a-3anew) | <code>fn new() -&gt; Self</code> | Creates an empty partial update; applying it leaves the retained item unchanged. |
 | [engine::MeshMutation::origin](#api-engine-3a-3aMeshMutation-3a-3aorigin) | <code>fn origin(self, origin: engine::Vec2) -&gt; Self</code> | Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::position](#api-engine-3a-3aMeshMutation-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved. |
@@ -230,7 +230,7 @@ impl engine::MeshMutation
 
 An extra transform applied to the item's local coordinates after the
 origin offset and before scale, flips, rotation, and position: for
-example `Transform2D::shear` for a leaning shadow, or a first scale and
+example `Transform2D::skew` for a leaning shadow, or a first scale and
 flip stage under the item's own. Identity by default.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L277)

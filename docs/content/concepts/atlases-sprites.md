@@ -140,8 +140,8 @@ function like this one.
 
 Position, scale, flips, and rotation cover most needs. `local_transform`
 adds any other `Transform2D` close to the image, before those, for shapes
-they cannot make. The common one is **shear**, which slants an image like a
-parallelogram: `Transform2D::shear(vec2(k, 0.0))` moves each row sideways by
+they cannot make. The common one is **skew**, which slants an image like a
+parallelogram: `Transform2D::skew(vec2(k, 0.0))` moves each row sideways by
 `k` times its height.
 
 A shadow on the floor, made from the character's own frame: squash it
@@ -154,7 +154,7 @@ let shadow = ctx.renderer.create_sprite(
     SpriteInit::new(floor_layer)
         .origin(feet)                 // the shadow hangs from the feet
         .position(vec2(x, ground_y))
-        .local_transform(Transform2D::shear(vec2(-0.6, 0.0)))
+        .local_transform(Transform2D::skew(vec2(-0.6, 0.0)))
         .scale(vec2(1.0, -0.3))       // flip and squash
         .color_mod(Color::rgba(0.0, 0.0, 0.0, 0.5)),
 )?;

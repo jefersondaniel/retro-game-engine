@@ -165,7 +165,7 @@ impl MeshInit {
 
     /// An extra transform applied to the item's local coordinates after the
     /// origin offset and before scale, flips, rotation, and position: for
-    /// example `Transform2D::shear` for a leaning shadow, or a first scale and
+    /// example `Transform2D::skew` for a leaning shadow, or a first scale and
     /// flip stage under the item's own. Identity by default.
     pub fn local_transform(mut self, transform: Transform2D) -> Self {
         self.local_transform = transform;
@@ -272,7 +272,7 @@ impl MeshMutation {
 
     /// An extra transform applied to the item's local coordinates after the
     /// origin offset and before scale, flips, rotation, and position: for
-    /// example `Transform2D::shear` for a leaning shadow, or a first scale and
+    /// example `Transform2D::skew` for a leaning shadow, or a first scale and
     /// flip stage under the item's own. Identity by default.
     pub fn local_transform(mut self, transform: Transform2D) -> Self {
         self.local_transform = Some(transform);

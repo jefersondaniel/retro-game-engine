@@ -1346,12 +1346,12 @@ fn local_transforms_apply_after_the_origin_and_before_scale_and_position() -> Re
             .position(vec2(100.0, 50.0))
             .scale(vec2(1.0, 1.0 / 3.0))
             .origin(vec2(5.0, 20.0))
-            .local_transform(Transform2D::shear(vec2(-0.5, 0.0))),
+            .local_transform(Transform2D::skew(vec2(-0.5, 0.0))),
     )?;
     let quads = renderer.render_quads();
-    // Top-left (0, 0) is 20 above the origin: sheared 10 right, at y = -20/3.
+    // Top-left (0, 0) is 20 above the origin: skewed 10 right, at y = -20/3.
     assert_eq!(quads[0].positions[0], vec2(105.0, 50.0 - 20.0 / 3.0));
-    // Bottom-left (0, 20) sits on the origin's row and does not shear.
+    // Bottom-left (0, 20) sits on the origin's row and does not skew.
     assert_eq!(quads[0].positions[2], vec2(95.0, 50.0));
 
     renderer.update_sprite(
@@ -1366,7 +1366,7 @@ fn local_transforms_apply_after_the_origin_and_before_scale_and_position() -> Re
     let mesh = renderer.create_mesh(
         MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
             .position(vec2(10.0, 20.0))
-            .local_transform(Transform2D::shear(vec2(1.0, 0.0))),
+            .local_transform(Transform2D::skew(vec2(1.0, 0.0))),
     )?;
     let primitives = renderer.render_primitives();
     let mesh_primitive = primitives
@@ -1376,7 +1376,7 @@ fn local_transforms_apply_after_the_origin_and_before_scale_and_position() -> Re
             _ => None,
         })
         .expect("mesh primitive");
-    // The unit quad's (1, 1) corner shears to (2, 1).
+    // The unit quad's (1, 1) corner skews to (2, 1).
     assert_eq!(mesh_primitive.vertex(3).position, vec2(12.0, 21.0));
     Ok(())
 }

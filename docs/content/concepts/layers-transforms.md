@@ -82,7 +82,7 @@ ctx.renderer.set_layer_transform(self.world, Transform2D::translation(-camera))?
 ## Screen Shake And Zoom
 
 A layer transform can combine several moves. `Transform2D` has
-`translation`, `scale`, `scale_uniform`, `rotation`, and `shear`, and
+`translation`, `scale`, `scale_uniform`, `rotation`, and `skew`, and
 combines with `*`: in `a * b`, `b` is applied first, then `a`.
 
 ```rust
