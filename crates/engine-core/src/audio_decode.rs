@@ -2,11 +2,19 @@
 //!
 //! This module keeps file-format specifics out of `loading.rs`. Resident sounds
 //! are capped before or during decode. Long compressed music is routed as a
-//! streamed `Sound` payload so backends can avoid full PCM residency.
+//! streamed `Sound` payload so backends can avoid full PCM residency. On
+//! native targets, MP3 frames are found by [`mp3_frames`] before `puremp3`
+//! decodes them, so damage that players play through doesn't fail a load.
 
 use std::io::Cursor;
 
 use crate::{DecodedPcm, Result, SoundData};
+
+#[cfg(not(target_arch = "wasm32"))]
+mod mp3_frames;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(crate) use mp3_frames::Mp3Damage;
 
 pub(crate) const RESIDENT_MAX_SECONDS: u64 = 30;
 pub(crate) const RESIDENT_MAX_I16_BYTES: usize = 8 * 1024 * 1024;
@@ -79,11 +87,12 @@ pub(crate) fn decode_or_stream_mp3_with_diagnostics(
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Mp3DecodeDiagnostics {
     pub(crate) decoded_frames: usize,
     pub(crate) resident_samples_high_water: usize,
     pub(crate) resident_capacity_high_water: usize,
+    pub(crate) damage: mp3_frames::Mp3Damage,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -102,101 +111,74 @@ enum ResidentMp3DecodeOutcome {
 #[cfg(not(target_arch = "wasm32"))]
 fn decode_resident_mp3(path: &str, bytes: &[u8]) -> Result<ResidentMp3DecodeReport> {
     let audio_bytes = mp3_audio_bytes(path, bytes)?;
-    let cursor = Cursor::new(audio_bytes);
-    let mut decoder = puremp3::Mp3Decoder::new(cursor);
-    let first = decoder.next_frame().map_err(|error| {
-        anyhow::anyhow!("failed to decode first MP3 frame for {path:?}: {error}")
+    let first = mp3_frames::first_frame(audio_bytes).ok_or_else(|| {
+        anyhow::anyhow!("failed to decode MP3 {path:?}: no MP3 audio frame found")
     })?;
-    let first_end = decoder.get_ref().position() as usize;
-    validate_decoded_frame_start(path, &first, first_end, 0)?;
-    let sample_rate = first.header.sample_rate.hz();
-    let channels = first.header.channels.num_channels() as u16;
-    let bit_rate = first.header.bitrate.bps().max(1) as usize;
-    let estimated_seconds = audio_bytes.len().saturating_mul(8) / bit_rate;
+    let estimated_seconds = audio_bytes.len().saturating_mul(8) / first.bitrate_bps as usize;
     if estimated_seconds as u64 > RESIDENT_MAX_SECONDS {
         return Ok(ResidentMp3DecodeReport {
             outcome: ResidentMp3DecodeOutcome::EarlyStreamHint,
-            diagnostics: Mp3DecodeDiagnostics {
-                decoded_frames: 1,
-                resident_samples_high_water: 0,
-                resident_capacity_high_water: 0,
-            },
+            diagnostics: Mp3DecodeDiagnostics::default(),
         });
     }
 
-    let max_samples = resident_sample_limit(sample_rate, channels);
-    let first_frame_samples = decoded_frame_samples(&first, channels);
-    let mut samples = Vec::with_capacity(first_frame_samples.min(max_samples));
-    let mut capacity_high_water = samples.capacity();
-    let mut decoded_frames = 1;
-    if !append_mp3_frame(
-        &mut samples,
-        &first,
-        channels,
-        max_samples,
-        &mut capacity_high_water,
-    ) {
-        return Ok(budget_crossed_report(
-            decoded_frames,
-            samples.len(),
-            capacity_high_water,
-        ));
+    let frames = mp3_frames::scan(audio_bytes)
+        .map_err(|error| anyhow::anyhow!("failed to decode MP3 {path:?}: {error}"))?;
+    if !frames.damage.is_empty() {
+        log::warn!(
+            "MP3 {path:?} is damaged; playing it as players do: {}",
+            frames.damage
+        );
     }
-    let mut expected_frame_start = first_end;
+    let sample_rate = frames.format.sample_rate;
+    let channels = frames.format.channels;
+    let max_samples = resident_sample_limit(sample_rate, channels);
+    let mut diagnostics = Mp3DecodeDiagnostics {
+        damage: frames.damage,
+        ..Mp3DecodeDiagnostics::default()
+    };
+    let mut samples = Vec::new();
 
-    loop {
-        if expected_frame_start >= audio_bytes.len() {
-            break;
-        }
-        if audio_bytes[expected_frame_start..]
-            .iter()
-            .all(|byte| *byte == 0)
-        {
-            break;
-        }
+    // `puremp3` gets only the frames the scan accepted, back to back, so each
+    // call must consume exactly the next one.
+    let (input, frame_ends) = frames.decoder_input(audio_bytes);
+    let mut decoder = puremp3::Mp3Decoder::new(Cursor::new(input.as_slice()));
+    for frame_end in frame_ends {
         let frame = decoder.next_frame().map_err(|error| {
             anyhow::anyhow!(
                 "failed to decode MP3 {path:?} before resident/stream routing completed: {error}"
             )
         })?;
-        decoded_frames += 1;
-        let frame_end = decoder.get_ref().position() as usize;
-        validate_decoded_frame_start(path, &frame, frame_end, expected_frame_start)?;
-        expected_frame_start = frame_end;
-        if frame.header.sample_rate.hz() != sample_rate
-            || frame.header.channels.num_channels() as u16 != channels
-        {
+        if decoder.get_ref().position() as usize != frame_end {
             anyhow::bail!(
-                "failed to decode MP3 {path:?} before resident/stream routing completed: audio format changed between frames"
+                "failed to decode MP3 {path:?} before resident/stream routing completed: decoder lost frame alignment"
             );
         }
+        diagnostics.decoded_frames += 1;
         if !append_mp3_frame(
             &mut samples,
             &frame,
             channels,
             max_samples,
-            &mut capacity_high_water,
+            &mut diagnostics.resident_capacity_high_water,
         ) {
-            return Ok(budget_crossed_report(
-                decoded_frames,
-                samples.len(),
-                capacity_high_water,
-            ));
+            diagnostics.resident_samples_high_water = samples.len();
+            return Ok(ResidentMp3DecodeReport {
+                outcome: ResidentMp3DecodeOutcome::BudgetCrossed,
+                diagnostics,
+            });
         }
     }
+    debug_assert_eq!(diagnostics.decoded_frames, frames.len());
 
-    let resident_samples_high_water = samples.len();
+    diagnostics.resident_samples_high_water = samples.len();
     Ok(ResidentMp3DecodeReport {
         outcome: ResidentMp3DecodeOutcome::Decoded(DecodedPcm::new(
             sample_rate,
             channels,
             samples,
         )?),
-        diagnostics: Mp3DecodeDiagnostics {
-            decoded_frames,
-            resident_samples_high_water,
-            resident_capacity_high_water: capacity_high_water,
-        },
+        diagnostics,
     })
 }
 
@@ -360,59 +342,6 @@ fn push_capped_sample(path: &str, samples: &mut Vec<i16>, sample: i16, max: usiz
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn budget_crossed_report(
-    decoded_frames: usize,
-    resident_samples_high_water: usize,
-    resident_capacity_high_water: usize,
-) -> ResidentMp3DecodeReport {
-    ResidentMp3DecodeReport {
-        outcome: ResidentMp3DecodeOutcome::BudgetCrossed,
-        diagnostics: Mp3DecodeDiagnostics {
-            decoded_frames,
-            resident_samples_high_water,
-            resident_capacity_high_water,
-        },
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn validate_decoded_frame_start(
-    path: &str,
-    frame: &puremp3::Frame,
-    frame_end: usize,
-    expected_start: usize,
-) -> Result<()> {
-    let frame_len = mp3_frame_len(frame);
-    let actual_start = frame_end.checked_sub(frame_len).ok_or_else(|| {
-        anyhow::anyhow!(
-            "failed to decode MP3 {path:?} before resident/stream routing completed: invalid decoded frame extent"
-        )
-    })?;
-    if actual_start != expected_start {
-        let skipped = actual_start.saturating_sub(expected_start);
-        anyhow::bail!(
-            "failed to decode MP3 {path:?} before resident/stream routing completed: skipped {skipped} unrecognized byte(s) before decoded frame"
-        );
-    }
-    Ok(())
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn mp3_frame_len(frame: &puremp3::Frame) -> usize {
-    let coefficient = match frame.header.version {
-        puremp3::MpegVersion::Mpeg1 => 144,
-        puremp3::MpegVersion::Mpeg2 | puremp3::MpegVersion::Mpeg2_5 => 72,
-    };
-    coefficient * frame.header.bitrate.bps() as usize / frame.header.sample_rate.hz() as usize
-        + usize::from(frame.header.padding)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn decoded_frame_samples(frame: &puremp3::Frame, channels: u16) -> usize {
-    frame.num_samples.saturating_mul(channels as usize)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 fn append_mp3_frame(
     samples: &mut Vec<i16>,
     frame: &puremp3::Frame,
@@ -420,7 +349,7 @@ fn append_mp3_frame(
     max: usize,
     capacity_high_water: &mut usize,
 ) -> bool {
-    let frame_samples = decoded_frame_samples(frame, channels);
+    let frame_samples = frame.num_samples.saturating_mul(channels as usize);
     if frame_samples > max.saturating_sub(samples.len()) {
         return false;
     }
