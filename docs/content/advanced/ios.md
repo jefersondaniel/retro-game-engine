@@ -65,20 +65,34 @@ signed by a team it trusts:
    lists the certificate's name; Xcode keeps profiles under
    `~/Library/Developer/Xcode/UserData/Provisioning Profiles` (older Xcode:
    `~/Library/MobileDevice/Provisioning Profiles`).
-3. Build and sign:
+3. Install `ios-deploy` (`brew install ios-deploy`), which installs and
+   launches apps over USB on every iOS version. Xcode's own `devicectl` only
+   works with iOS 17 and newer.
+4. With the device connected and unlocked, build, sign, install, and launch
+   it in one step. The bundle identifier must be the one in the profile:
 
 ```bash
 IOS_SIGN_IDENTITY="Apple Development: you@example.com (TEAMID)" \
 IOS_PROVISIONING_PROFILE=path/to/profile.mobileprovision \
-  scripts/ios/build_app.sh -p my-game --assets assets --device --bundle-id com.example.mygame
+  scripts/ios/build_app.sh -p my-game --assets assets --device \
+  --bundle-id com.example.mygame --run
 ```
 
-The script embeds the profile and signs the app with the profile's
-entitlements. Over SSH, unlock the keychain first with
-`security unlock-keychain`. Install the app from Xcode's Devices and
-Simulators window (any iOS version), or with
-`xcrun devicectl device install app --device <id> target/ios/my-game.app` on
-iOS 17 and newer.
+The script embeds the profile, signs the app with the profile's
+entitlements, and hands it to `ios-deploy`. With several devices connected,
+set `IOS_DEVICE` to the one to use. Without `ios-deploy`, set `IOS_DEVICE` to
+an identifier from `xcrun devicectl list devices` (iOS 17 and newer), or
+leave out `--run` and install `target/ios/my-game.app` from Xcode's Devices
+and Simulators window.
+
+If the phone says **Untrusted Developer** the first time, trust your
+developer profile in Settings > General > VPN & Device Management and launch
+the app again.
+
+Run device builds from Terminal on the Mac itself. Signing reads your login
+keychain, which an SSH session cannot use: `codesign` then fails with
+`errSecInternalComponent` even after `security unlock-keychain`. Installing
+and launching with `ios-deploy` work over SSH.
 
 ## What the host does for you
 

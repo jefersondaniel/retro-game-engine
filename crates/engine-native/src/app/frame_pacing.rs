@@ -118,7 +118,9 @@ impl NativeFrameLimiter {
 }
 
 /// The frame interval for a display refresh rate in millihertz, or 60 Hz
-/// when the platform does not report one.
+/// when the platform does not report one. iOS has no software frame limit
+/// (`gl/context_ios.rs`), so only glutin hosts and tests use it.
+#[cfg_attr(target_os = "ios", allow(dead_code))]
 pub(super) fn refresh_interval(refresh_millihertz: Option<u32>) -> Duration {
     let millihertz = refresh_millihertz
         .filter(|rate| *rate >= 1_000)

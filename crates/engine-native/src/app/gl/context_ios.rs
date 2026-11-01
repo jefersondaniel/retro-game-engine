@@ -140,6 +140,18 @@ impl WindowedContext {
     /// iOS apps have no window title.
     pub(crate) fn set_title(&self, _title: &str) {}
 
+    /// iOS apps are always fullscreen; the request is ignored.
+    pub(crate) fn set_fullscreen(&self, _fullscreen: bool) {}
+
+    /// Touchscreens have no cursor; the request is ignored.
+    pub(crate) fn set_cursor_visible(&self, _visible: bool) {}
+
+    /// No software frame limit: the loop draws again once a frame is
+    /// presented, and Core Animation paces presentation to the display.
+    pub(crate) fn frame_limit(&self) -> Option<std::time::Duration> {
+        None
+    }
+
     pub(crate) fn swap_buffers(&self) -> anyhow::Result<()> {
         if !self.active {
             return Ok(());
