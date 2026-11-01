@@ -69,7 +69,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SpriteInit::field::flip_h](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3aflip-5fh) | <code>flip_h: bool</code> | Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. |
 | [engine::SpriteInit::field::flip_v](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3aflip-5fv) | <code>flip_v: bool</code> | Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. |
 | [engine::SpriteInit::field::layer](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3alayer) | <code>layer: engine::LayerId</code> | The LayerId owning this item. Creation validates that it belongs to the current renderer. |
-| [engine::SpriteInit::field::local_transform](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3alocal-5ftransform) | <code>local_transform: engine::Transform2D</code> | Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a shear for a leaning shadow. Identity by default. |
+| [engine::SpriteInit::field::local_transform](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3alocal-5ftransform) | <code>local_transform: engine::Transform2D</code> | Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a skew for a leaning shadow. Identity by default. |
 | [engine::SpriteInit::field::origin](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3aorigin) | <code>origin: engine::Vec2</code> | Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. |
 | [engine::SpriteInit::field::position](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3aposition) | <code>position: engine::Vec2</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. |
 | [engine::SpriteInit::field::rotation](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3arotation) | <code>rotation: f32</code> | Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. |
@@ -77,7 +77,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SpriteInit::field::z](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3az) | <code>z: i32</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. |
 | [engine::SpriteInit::flip_h](#api-engine-3a-3aSpriteInit-3a-3aflip-5fh) | <code>fn flip_h(self, flip_h: bool) -&gt; Self</code> | Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. The builder returns the updated initialization value for chaining. |
 | [engine::SpriteInit::flip_v](#api-engine-3a-3aSpriteInit-3a-3aflip-5fv) | <code>fn flip_v(self, flip_v: bool) -&gt; Self</code> | Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. The builder returns the updated initialization value for chaining. |
-| [engine::SpriteInit::local_transform](#api-engine-3a-3aSpriteInit-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::shear` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
+| [engine::SpriteInit::local_transform](#api-engine-3a-3aSpriteInit-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::skew` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::SpriteInit::new](#api-engine-3a-3aSpriteInit-3a-3anew) | <code>fn new(layer: engine::LayerId) -&gt; Self</code> | Starts complete sprite initialization with its owning layer and standard transform/draw defaults. The texture source is supplied separately to create_sprite. |
 | [engine::SpriteInit::origin](#api-engine-3a-3aSpriteInit-3a-3aorigin) | <code>fn origin(self, origin: engine::Vec2) -&gt; Self</code> | Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. The builder returns the updated initialization value for chaining. |
 | [engine::SpriteInit::position](#api-engine-3a-3aSpriteInit-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining. |
@@ -286,7 +286,7 @@ The LayerId owning this item. Creation validates that it belongs to the current 
 local_transform: engine::Transform2D
 ```
 
-Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a shear for a leaning shadow. Identity by default.
+Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a skew for a leaning shadow. Identity by default.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L29)
 
@@ -402,7 +402,7 @@ impl engine::SpriteInit
 
 An extra transform applied to the item's local coordinates after the
 origin offset and before scale, flips, rotation, and position: for
-example `Transform2D::shear` for a leaning shadow, or a first scale and
+example `Transform2D::skew` for a leaning shadow, or a first scale and
 flip stage under the item's own. Identity by default.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L91)

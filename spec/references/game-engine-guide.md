@@ -1208,7 +1208,7 @@ renderer.update_sprite(
         .scale(vec2(1.5, 1.0))
         .rotation(0.25)
         .origin(vec2(16.0, 16.0))
-        .local_transform(Transform2D::shear(vec2(0.25, 0.0))) // after origin, before scale
+        .local_transform(Transform2D::skew(vec2(0.25, 0.0))) // after origin, before scale
         .flip_h(true)
         .blend(BlendMode::Add)
         .clip(ItemClip::local_xywh(0.0, 0.0, 120.0, 16.0)?)

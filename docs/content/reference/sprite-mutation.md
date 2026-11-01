@@ -64,7 +64,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SpriteMutation::color_transform](#api-engine-3a-3aSpriteMutation-3a-3acolor-5ftransform) | <code>fn color_transform(self, color_transform: engine::ColorTransform) -&gt; Self</code> | Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::SpriteMutation::flip_h](#api-engine-3a-3aSpriteMutation-3a-3aflip-5fh) | <code>fn flip_h(self, flip_h: bool) -&gt; Self</code> | Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::SpriteMutation::flip_v](#api-engine-3a-3aSpriteMutation-3a-3aflip-5fv) | <code>fn flip_v(self, flip_v: bool) -&gt; Self</code> | Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. Only this selected patch property changes; unmentioned fields are preserved. |
-| [engine::SpriteMutation::local_transform](#api-engine-3a-3aSpriteMutation-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::shear` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
+| [engine::SpriteMutation::local_transform](#api-engine-3a-3aSpriteMutation-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::skew` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::SpriteMutation::new](#api-engine-3a-3aSpriteMutation-3a-3anew) | <code>fn new() -&gt; Self</code> | Creates an empty partial update; applying it leaves the retained item unchanged. |
 | [engine::SpriteMutation::origin](#api-engine-3a-3aSpriteMutation-3a-3aorigin) | <code>fn origin(self, origin: engine::Vec2) -&gt; Self</code> | Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::SpriteMutation::position](#api-engine-3a-3aSpriteMutation-3a-3aposition) | <code>fn position(self, position: engine::Vec2) -&gt; Self</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved. |
@@ -234,7 +234,7 @@ impl engine::SpriteMutation
 
 An extra transform applied to the item's local coordinates after the
 origin offset and before scale, flips, rotation, and position: for
-example `Transform2D::shear` for a leaning shadow, or a first scale and
+example `Transform2D::skew` for a leaning shadow, or a first scale and
 flip stage under the item's own. Identity by default.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L198)

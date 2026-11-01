@@ -52,12 +52,12 @@ impl Transform2D {
         Self::scale(Vec2::splat(scale))
     }
 
-    /// Shear: `x += y * shear.x` and `y += x * shear.y`. A shadow leaning
-    /// with the light uses `shear(vec2(k, 0.0))`.
-    pub const fn shear(shear: Vec2) -> Self {
+    /// Skew: `x += y * skew.x` and `y += x * skew.y`. A shadow leaning
+    /// with the light uses `skew(vec2(k, 0.0))`.
+    pub const fn skew(skew: Vec2) -> Self {
         Self {
-            m21: shear.x,
-            m12: shear.y,
+            m21: skew.x,
+            m12: skew.y,
             ..Self::identity()
         }
     }
@@ -143,13 +143,13 @@ mod tests {
     }
 
     #[test]
-    fn shear_offsets_each_axis_by_the_other() {
+    fn skew_offsets_each_axis_by_the_other() {
         assert_eq!(
-            Transform2D::shear(vec2(0.5, 0.0)).transform_point(vec2(2.0, 4.0)),
+            Transform2D::skew(vec2(0.5, 0.0)).transform_point(vec2(2.0, 4.0)),
             vec2(4.0, 4.0)
         );
         assert_eq!(
-            Transform2D::shear(vec2(0.0, -1.0)).transform_point(vec2(2.0, 4.0)),
+            Transform2D::skew(vec2(0.0, -1.0)).transform_point(vec2(2.0, 4.0)),
             vec2(2.0, 2.0)
         );
     }

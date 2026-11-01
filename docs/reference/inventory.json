@@ -14626,7 +14626,7 @@
           "symbol": "engine::MeshInit::local_transform",
           "kind": "function",
           "signature": "fn local_transform(self, transform: engine::Transform2D) -> Self",
-          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::shear` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
+          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::skew` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
           "source": "crates/engine-core/src/renderer/mesh.rs#L170",
           "links": {}
         },
@@ -14849,7 +14849,7 @@
           "symbol": "engine::MeshMutation::local_transform",
           "kind": "function",
           "signature": "fn local_transform(self, transform: engine::Transform2D) -> Self",
-          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::shear` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
+          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::skew` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
           "source": "crates/engine-core/src/renderer/mesh.rs#L277",
           "links": {}
         },
@@ -21666,7 +21666,7 @@
           "symbol": "engine::SpriteInit::local_transform",
           "kind": "function",
           "signature": "fn local_transform(self, transform: engine::Transform2D) -> Self",
-          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::shear` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
+          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::skew` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
           "source": "crates/engine-core/src/renderer/sprite.rs#L91",
           "links": {}
         },
@@ -21889,7 +21889,7 @@
           "symbol": "engine::SpriteMutation::local_transform",
           "kind": "function",
           "signature": "fn local_transform(self, transform: engine::Transform2D) -> Self",
-          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::shear` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
+          "docs": "An extra transform applied to the item's local coordinates after the\norigin offset and before scale, flips, rotation, and position: for\nexample `Transform2D::skew` for a leaning shadow, or a first scale and\nflip stage under the item's own. Identity by default.",
           "source": "crates/engine-core/src/renderer/sprite.rs#L198",
           "links": {}
         },
@@ -24889,10 +24889,10 @@
         {
           "hidden": false,
           "impl_context": "impl engine::Transform2D",
-          "symbol": "engine::Transform2D::shear",
+          "symbol": "engine::Transform2D::skew",
           "kind": "function",
-          "signature": "const fn shear(shear: engine::Vec2) -> Self",
-          "docs": "Shear: `x += y * shear.x` and `y += x * shear.y`. A shadow leaning\nwith the light uses `shear(vec2(k, 0.0))`.",
+          "signature": "const fn skew(skew: engine::Vec2) -> Self",
+          "docs": "Skew: `x += y * skew.x` and `y += x * skew.y`. A shadow leaning\nwith the light uses `skew(vec2(k, 0.0))`.",
           "source": "crates/engine-core/src/transform.rs#L57",
           "links": {}
         },

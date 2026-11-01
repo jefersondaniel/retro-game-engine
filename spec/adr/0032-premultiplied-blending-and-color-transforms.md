@@ -53,7 +53,7 @@ gray weights, so they could not be expressed exactly.
   desaturate, and the red and green weights (blue is the remainder).
 - Sprites and meshes take an optional `local_transform(Transform2D)`,
   applied after the origin offset and before scale, flips, rotation, and
-  position, and `Transform2D::shear` builds a shear. Shadows that lean,
+  position, and `Transform2D::skew` builds a skew. Shadows that lean,
   skewed backgrounds, and two-stage scale and flip need no hand-built mesh.
   This changes extraction only.
 
