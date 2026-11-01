@@ -1,7 +1,9 @@
 //! End-to-end post-routing corruption regression for the bounded MP3 worker.
 //!
-//! The fixture crosses core's resident budget before the damaged packet. A
-//! clean prefix first proves that the worker can decode up to that packet.
+//! The fixture crosses core's resident budget before the damaged packets. A
+//! clean prefix first proves that the worker can decode up to them. A pass
+//! skips a few packets that fail to decode, so the damage runs longer than
+//! `MAX_CONSECUTIVE_MP3_DECODE_ERRORS`.
 
 use std::sync::Arc;
 use std::thread;
@@ -24,7 +26,11 @@ fn streamed_corruption_surfaces_as_worker_diagnostic() {
         (None, 0)
     );
 
-    bytes[corrupt_offset + 4..corrupt_offset + LOW_BITRATE_FRAME.len()].fill(0xff);
+    // Damage every frame's data after its header, past the skip limit.
+    for frame in 0..40 {
+        let frame_offset = corrupt_offset + frame * LOW_BITRATE_FRAME.len();
+        bytes[frame_offset + 4..frame_offset + LOW_BITRATE_FRAME.len()].fill(0xff);
+    }
     let routed = engine_core::decode_sound_data("post-boundary-corruption.mp3", bytes)
         .expect("routing must stop before the post-budget corruption");
     let SoundPayload::Streamed {
@@ -35,9 +41,7 @@ fn streamed_corruption_surfaces_as_worker_diagnostic() {
         panic!("over-budget MP3 must route to streaming");
     };
     let (error, errors) = decode_stream(bytes);
-    assert!(error
-        .unwrap()
-        .contains("failed to decode streamed MP3 packet"));
+    assert!(error.unwrap().contains("streamed MP3 packets in a row"));
     assert_eq!(errors, 1);
 }
 

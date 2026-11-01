@@ -32,6 +32,12 @@ use super::worker::{
 /// back keeps the loop start inside the decoded output.
 const OGG_SEEK_PREROLL_FRAMES: u64 = 8_192;
 
+/// Undecodable MP3 packets in a row a pass skips before failing. Players
+/// skip a packet that fails to decode (a frame whose bit reservoir is
+/// missing, damaged main data) and play on; this many in a row (about a
+/// second) means the stream is not MP3 audio any more.
+const MAX_CONSECUTIVE_MP3_DECODE_ERRORS: usize = 38;
+
 /// Where a pass starts and stops, and the chunking of its output.
 struct PassOutput<'p, 'a> {
     pass: &'p DecodePass<'a>,
@@ -169,6 +175,8 @@ pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
         decoder.reset();
     }
     let mut samples = Vec::with_capacity(MAX_STREAM_CHUNK_SAMPLES);
+    let mut skipped_packets = 0;
+    let mut consecutive_errors = 0;
 
     loop {
         if pass.cancelled.load(Ordering::Acquire) {
@@ -184,6 +192,7 @@ pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
         let position = packet.pts.get().max(0) as u64;
         match decoder.decode(&packet) {
             Ok(buffer) => {
+                consecutive_errors = 0;
                 if buffer.samples_interleaved() > MAX_STREAM_CHUNK_SAMPLES {
                     anyhow::bail!(
                         "streamed MP3 decoder produced {} samples, exceeding chunk maximum {MAX_STREAM_CHUNK_SAMPLES}",
@@ -198,9 +207,13 @@ pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
                 }
             }
             Err(SymphoniaError::DecodeError(error)) => {
-                return Err(anyhow::anyhow!(
-                    "failed to decode streamed MP3 packet: {error}"
-                ));
+                skipped_packets += 1;
+                consecutive_errors += 1;
+                if consecutive_errors > MAX_CONSECUTIVE_MP3_DECODE_ERRORS {
+                    anyhow::bail!(
+                        "failed to decode {consecutive_errors} streamed MP3 packets in a row: {error}"
+                    );
+                }
             }
             Err(SymphoniaError::ResetRequired) => {
                 anyhow::bail!("streamed MP3 decoder reset is not supported in software audio");
@@ -211,6 +224,9 @@ pub(super) fn stream_mp3_pass(pass: &DecodePass<'_>) -> anyhow::Result<DecodePas
                 ));
             }
         }
+    }
+    if skipped_packets > 0 {
+        eprintln!("streamed MP3 audio: skipped {skipped_packets} undecodable packet(s)");
     }
     Ok(output.end_of_pass())
 }
@@ -415,5 +431,36 @@ mod tests {
         let (looped, outcome) = run_pass(stream_mp3_pass, ADVENTURE_MP3, true, Some(region));
         assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
         assert_eq!(looped, intro[441_000 * 2..]);
+    }
+
+    #[test]
+    fn mp3_passes_ignore_text_after_the_last_frame() {
+        let (clean, _) = run_pass(stream_mp3_pass, ADVENTURE_MP3, false, None);
+        let mut damaged = ADVENTURE_MP3.to_vec();
+        damaged.extend_from_slice(b"<br />\n<b>Warning</b>: text appended by a download<br />\n");
+
+        let (decoded, outcome) = run_pass(stream_mp3_pass, &damaged, false, None);
+
+        assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+        assert_eq!(decoded, clean);
+    }
+
+    #[test]
+    fn mp3_passes_skip_a_packet_that_fails_to_decode() {
+        let (clean, _) = run_pass(stream_mp3_pass, ADVENTURE_MP3, false, None);
+        // Damaged main data in the middle: `symphonia` reports a decode
+        // error for the packet holding it.
+        let mut damaged = ADVENTURE_MP3.to_vec();
+        let middle = damaged.len() / 2;
+        for (index, byte) in damaged[middle..middle + 3_000].iter_mut().enumerate() {
+            if index % 7 != 0 {
+                *byte = 0x55 ^ index as u8;
+            }
+        }
+
+        let (decoded, outcome) = run_pass(stream_mp3_pass, &damaged, false, None);
+
+        assert_eq!(outcome, DecodePassOutcome::EndOfFile { produced_pcm: true });
+        assert!(decoded.len() > clean.len() * 9 / 10);
     }
 }
