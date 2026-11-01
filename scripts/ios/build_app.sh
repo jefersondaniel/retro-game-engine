@@ -9,8 +9,12 @@
 # path, so asset paths resolve unchanged. Simulator builds are signed ad hoc
 # and need no Apple account. Physical devices (`--device`) need a signing
 # identity and a provisioning profile from your team; the profile is embedded
-# and its entitlements are signed into the app. See
-# docs/content/advanced/ios.md.
+# and its entitlements are signed into the app. `--device --run` installs and
+# launches over USB with ios-deploy (any iOS version; `brew install
+# ios-deploy`), or with `xcrun devicectl` on iOS 17 and newer when ios-deploy
+# is missing. Signing reads the login keychain, so run device builds from a
+# Terminal in the Mac's desktop session; over SSH, codesign fails with
+# errSecInternalComponent. See docs/content/advanced/ios.md.
 #
 # The deployment target is iOS 15.0 so the app also runs on an iPhone 8
 # (iOS 16.7).
@@ -29,9 +33,11 @@ Usage: scripts/ios/build_app.sh -p CRATE [options]
   --simulator NAME        Simulator device name (default "iPhone 17")
   --device                build for a physical device (aarch64-apple-ios) and
                           sign with IOS_SIGN_IDENTITY and
-                          IOS_PROVISIONING_PROFILE; does not install
+                          IOS_PROVISIONING_PROFILE
   --out DIR               output directory (default target/ios)
-  --run                   boot the Simulator, install, and launch the app
+  --run                   install and launch the app: in the Simulator, or with
+                          --device on the connected device (ios-deploy, or
+                          devicectl with IOS_DEVICE on iOS 17 and newer)
 USAGE
 }
 
@@ -71,9 +77,9 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   echo "iOS apps are built on macOS with Xcode." >&2
   exit 1
 fi
-if [[ "$device" -eq 1 && "$run" -eq 1 ]]; then
-  echo "--run installs into the Simulator. Install device builds with Xcode's Devices window," >&2
-  echo "or xcrun devicectl on iOS 17 and newer; see docs/content/advanced/ios.md." >&2
+if [[ "$device" -eq 1 && "$run" -eq 1 ]] \
+  && [[ -z "${IOS_SIGN_IDENTITY:-}" || -z "${IOS_PROVISIONING_PROFILE:-}" ]]; then
+  echo "--device --run needs a signed app: set IOS_SIGN_IDENTITY and IOS_PROVISIONING_PROFILE." >&2
   exit 2
 fi
 
@@ -166,7 +172,20 @@ else
 fi
 echo "App: $app"
 
-if [[ "$run" -eq 1 ]]; then
+if [[ "$run" -eq 1 && "$device" -eq 1 ]]; then
+  if command -v ios-deploy >/dev/null 2>&1; then
+    # ios-deploy talks to the device through MobileDevice, which also serves
+    # iOS 16 and older; devicectl (CoreDevice) needs iOS 17.
+    ios-deploy --bundle "$app" --justlaunch ${IOS_DEVICE:+--id "$IOS_DEVICE"}
+  elif [[ -n "${IOS_DEVICE:-}" ]]; then
+    xcrun devicectl device install app --device "$IOS_DEVICE" "$app"
+    xcrun devicectl device process launch --device "$IOS_DEVICE" "$bundle_id"
+  else
+    echo "Install ios-deploy (brew install ios-deploy) to run on a device, or on iOS 17" >&2
+    echo "and newer set IOS_DEVICE to an identifier from xcrun devicectl list devices." >&2
+    exit 2
+  fi
+elif [[ "$run" -eq 1 ]]; then
   if ! xcrun simctl list devices booted | grep -Fq "$simulator ("; then
     xcrun simctl boot "$simulator"
   fi
