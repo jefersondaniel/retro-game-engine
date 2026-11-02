@@ -212,7 +212,7 @@
       "kind": "trait",
       "signature": "trait Asset: core::marker::Send + core::marker::Sync + 'static",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L17",
+      "source": "crates/engine-core/src/generic_assets.rs#L18",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -233,7 +233,7 @@
       "kind": "struct",
       "signature": "struct AssetEntry",
       "docs": "One file or directory, as a source stores it.",
-      "source": "crates/engine-core/src/loading/source.rs#L74",
+      "source": "crates/engine-core/src/loading/source.rs#L198",
       "dependency": false,
       "members": [
         {
@@ -243,7 +243,7 @@
           "kind": "function",
           "signature": "fn directory(name: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "A directory entry; its size is 0.",
-          "source": "crates/engine-core/src/loading/source.rs#L95",
+          "source": "crates/engine-core/src/loading/source.rs#L219",
           "links": {}
         },
         {
@@ -253,7 +253,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetEntryKind",
           "docs": "File or directory.",
-          "source": "crates/engine-core/src/loading/source.rs#L79",
+          "source": "crates/engine-core/src/loading/source.rs#L203",
           "links": {}
         },
         {
@@ -263,7 +263,7 @@
           "kind": "field",
           "signature": "name: alloc::string::String",
           "docs": "The last path component with the case the source stores, which may\ndiffer from the request under `AssetPathCase::Insensitive`.",
-          "source": "crates/engine-core/src/loading/source.rs#L77",
+          "source": "crates/engine-core/src/loading/source.rs#L201",
           "links": {}
         },
         {
@@ -273,7 +273,7 @@
           "kind": "field",
           "signature": "size: u64",
           "docs": "Size in bytes; 0 for directories.",
-          "source": "crates/engine-core/src/loading/source.rs#L81",
+          "source": "crates/engine-core/src/loading/source.rs#L205",
           "links": {}
         },
         {
@@ -283,7 +283,7 @@
           "kind": "function",
           "signature": "fn file(name: impl core::convert::Into<alloc::string::String>, size: u64) -> Self",
           "docs": "A file entry, as sources return from `probe` and `list`.",
-          "source": "crates/engine-core/src/loading/source.rs#L86",
+          "source": "crates/engine-core/src/loading/source.rs#L210",
           "links": {}
         },
         {
@@ -293,7 +293,7 @@
           "kind": "function",
           "signature": "fn is_directory(&self) -> bool",
           "docs": "Whether this is a directory.",
-          "source": "crates/engine-core/src/loading/source.rs#L109",
+          "source": "crates/engine-core/src/loading/source.rs#L233",
           "links": {}
         },
         {
@@ -303,7 +303,7 @@
           "kind": "function",
           "signature": "fn is_file(&self) -> bool",
           "docs": "Whether this is a file.",
-          "source": "crates/engine-core/src/loading/source.rs#L104",
+          "source": "crates/engine-core/src/loading/source.rs#L228",
           "links": {}
         }
       ],
@@ -370,7 +370,7 @@
       "kind": "enum",
       "signature": "enum AssetEntryKind",
       "docs": "Whether a directory entry is a file or a directory.",
-      "source": "crates/engine-core/src/loading/source.rs#L65",
+      "source": "crates/engine-core/src/loading/source.rs#L189",
       "dependency": false,
       "members": [
         {
@@ -380,7 +380,7 @@
           "kind": "variant",
           "signature": "Directory",
           "docs": "A directory that `Assets::list` can open.",
-          "source": "crates/engine-core/src/loading/source.rs#L69",
+          "source": "crates/engine-core/src/loading/source.rs#L193",
           "links": {}
         },
         {
@@ -390,7 +390,7 @@
           "kind": "variant",
           "signature": "File",
           "docs": "A readable file.",
-          "source": "crates/engine-core/src/loading/source.rs#L67",
+          "source": "crates/engine-core/src/loading/source.rs#L191",
           "links": {}
         }
       ],
@@ -461,7 +461,7 @@
       "kind": "enum",
       "signature": "enum AssetKind",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L48",
+      "source": "crates/engine-core/src/loading.rs#L49",
       "dependency": false,
       "members": [
         {
@@ -471,7 +471,7 @@
           "kind": "variant",
           "signature": "Binary",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L52",
+          "source": "crates/engine-core/src/loading.rs#L53",
           "links": {}
         },
         {
@@ -481,7 +481,7 @@
           "kind": "variant",
           "signature": "Custom",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L53",
+          "source": "crates/engine-core/src/loading.rs#L54",
           "links": {}
         },
         {
@@ -491,7 +491,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L51",
+          "source": "crates/engine-core/src/loading.rs#L52",
           "links": {}
         },
         {
@@ -501,7 +501,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L49",
+          "source": "crates/engine-core/src/loading.rs#L50",
           "links": {}
         },
         {
@@ -511,7 +511,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L50",
+          "source": "crates/engine-core/src/loading.rs#L51",
           "links": {}
         }
       ],
@@ -582,7 +582,7 @@
       "kind": "struct",
       "signature": "struct AssetListing",
       "docs": "The answer to `Assets::list`: a directory's entries, sorted by name.",
-      "source": "crates/engine-core/src/loading/source.rs#L156",
+      "source": "crates/engine-core/src/loading/source.rs#L280",
       "dependency": false,
       "members": [
         {
@@ -592,7 +592,7 @@
           "kind": "function",
           "signature": "fn directories(&self) -> impl core::iter::Iterator<Item = &engine::AssetEntry>",
           "docs": "The subdirectories, sorted by name.",
-          "source": "crates/engine-core/src/loading/source.rs#L178",
+          "source": "crates/engine-core/src/loading/source.rs#L302",
           "links": {}
         },
         {
@@ -602,7 +602,7 @@
           "kind": "function",
           "signature": "fn entries(&self) -> &[engine::AssetEntry]",
           "docs": "Every entry, sorted by name.",
-          "source": "crates/engine-core/src/loading/source.rs#L168",
+          "source": "crates/engine-core/src/loading/source.rs#L292",
           "links": {}
         },
         {
@@ -612,7 +612,7 @@
           "kind": "function",
           "signature": "fn files(&self) -> impl core::iter::Iterator<Item = &engine::AssetEntry>",
           "docs": "The files, sorted by name.",
-          "source": "crates/engine-core/src/loading/source.rs#L173",
+          "source": "crates/engine-core/src/loading/source.rs#L297",
           "links": {}
         },
         {
@@ -622,7 +622,7 @@
           "kind": "function",
           "signature": "fn new(entries: alloc::vec::Vec<engine::AssetEntry>) -> Self",
           "docs": "Hosts build answers; the entries are sorted here.",
-          "source": "crates/engine-core/src/loading/source.rs#L162",
+          "source": "crates/engine-core/src/loading/source.rs#L286",
           "links": {}
         }
       ],
@@ -693,7 +693,7 @@
       "kind": "struct",
       "signature": "struct AssetLoadFailed",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L66",
+      "source": "crates/engine-core/src/loading.rs#L67",
       "dependency": false,
       "members": [
         {
@@ -703,7 +703,7 @@
           "kind": "field",
           "signature": "asset_type_name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L70",
+          "source": "crates/engine-core/src/loading.rs#L71",
           "links": {}
         },
         {
@@ -713,7 +713,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L67",
+          "source": "crates/engine-core/src/loading.rs#L68",
           "links": {}
         },
         {
@@ -723,7 +723,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetKind",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L69",
+          "source": "crates/engine-core/src/loading.rs#L70",
           "links": {}
         },
         {
@@ -733,7 +733,7 @@
           "kind": "field",
           "signature": "loader_name: core::option::Option<&'static str>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L72",
+          "source": "crates/engine-core/src/loading.rs#L73",
           "links": {}
         },
         {
@@ -743,7 +743,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L68",
+          "source": "crates/engine-core/src/loading.rs#L69",
           "links": {}
         },
         {
@@ -753,7 +753,7 @@
           "kind": "field",
           "signature": "route: engine::LoaderRoute",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L71",
+          "source": "crates/engine-core/src/loading.rs#L72",
           "links": {}
         },
         {
@@ -763,7 +763,7 @@
           "kind": "field",
           "signature": "source: anyhow::Error",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L74",
+          "source": "crates/engine-core/src/loading.rs#L75",
           "links": {}
         },
         {
@@ -773,7 +773,7 @@
           "kind": "function",
           "signature": "fn for_request(request: &engine::LoadRequest, source: anyhow::Error) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L79",
+          "source": "crates/engine-core/src/loading.rs#L80",
           "links": {}
         }
       ],
@@ -840,7 +840,7 @@
       "kind": "struct",
       "signature": "struct AssetNotFound",
       "docs": "Nothing is at an asset path: the file, or a directory on the way to it,\ndoes not exist (ADR 0047).\n\nA failed load of a missing file holds this error instead of\n`AssetLoadFailed`, with `path` as the game wrote it (including any\n`user://` or `name://` prefix), so a game can tell \"not there\" from \"there\nbut broken\": `error.is::<AssetNotFound>()`. Network errors, server errors\nand permission errors are ordinary failures. A missing file that a loader\nasked for as a dependency fails the asset that needed it with\n`AssetLoadFailed`, since that asset itself exists.\n\n`AssetSource`s return it for a missing path from `read`, `read_range` and\n`list`; anything else they return is a failure.",
-      "source": "crates/engine-core/src/loading/source.rs#L34",
+      "source": "crates/engine-core/src/loading/source.rs#L35",
       "dependency": false,
       "members": [
         {
@@ -850,7 +850,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "The missing path.",
-          "source": "crates/engine-core/src/loading/source.rs#L36",
+          "source": "crates/engine-core/src/loading/source.rs#L37",
           "links": {}
         },
         {
@@ -860,7 +860,7 @@
           "kind": "function",
           "signature": "fn hint(self, detail: impl core::fmt::Display) -> Self",
           "docs": "Add where the source looked, or a hint for fixing it, to the message.",
-          "source": "crates/engine-core/src/loading/source.rs#L49",
+          "source": "crates/engine-core/src/loading/source.rs#L50",
           "links": {}
         },
         {
@@ -870,7 +870,7 @@
           "kind": "function",
           "signature": "fn new(path: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L41",
+          "source": "crates/engine-core/src/loading/source.rs#L42",
           "links": {}
         }
       ],
@@ -1169,7 +1169,7 @@
       "kind": "struct",
       "signature": "struct AssetProbe",
       "docs": "The answer to `Assets::probe`: the entry at a path, if any.",
-      "source": "crates/engine-core/src/loading/source.rs#L116",
+      "source": "crates/engine-core/src/loading/source.rs#L240",
       "dependency": false,
       "members": [
         {
@@ -1179,7 +1179,7 @@
           "kind": "function",
           "signature": "fn entry(&self) -> core::option::Option<&engine::AssetEntry>",
           "docs": "What is at the path, with the name as stored.",
-          "source": "crates/engine-core/src/loading/source.rs#L127",
+          "source": "crates/engine-core/src/loading/source.rs#L251",
           "links": {}
         },
         {
@@ -1189,7 +1189,7 @@
           "kind": "function",
           "signature": "fn exists(&self) -> bool",
           "docs": "Whether anything is at the path.",
-          "source": "crates/engine-core/src/loading/source.rs#L132",
+          "source": "crates/engine-core/src/loading/source.rs#L256",
           "links": {}
         },
         {
@@ -1199,7 +1199,7 @@
           "kind": "function",
           "signature": "fn is_directory(&self) -> bool",
           "docs": "Whether a directory is at the path.",
-          "source": "crates/engine-core/src/loading/source.rs#L142",
+          "source": "crates/engine-core/src/loading/source.rs#L266",
           "links": {}
         },
         {
@@ -1209,7 +1209,7 @@
           "kind": "function",
           "signature": "fn is_file(&self) -> bool",
           "docs": "Whether a file is at the path.",
-          "source": "crates/engine-core/src/loading/source.rs#L137",
+          "source": "crates/engine-core/src/loading/source.rs#L261",
           "links": {}
         },
         {
@@ -1219,7 +1219,7 @@
           "kind": "function",
           "signature": "fn new(entry: core::option::Option<engine::AssetEntry>) -> Self",
           "docs": "Hosts build answers; games read them through `Assets::get`.",
-          "source": "crates/engine-core/src/loading/source.rs#L122",
+          "source": "crates/engine-core/src/loading/source.rs#L246",
           "links": {}
         },
         {
@@ -1229,7 +1229,7 @@
           "kind": "function",
           "signature": "fn size(&self) -> core::option::Option<u64>",
           "docs": "The file size in bytes, or `None` when nothing is there.",
-          "source": "crates/engine-core/src/loading/source.rs#L147",
+          "source": "crates/engine-core/src/loading/source.rs#L271",
           "links": {}
         }
       ],
@@ -1292,13 +1292,122 @@
         "wasm"
       ]
     },
+    "engine::AssetRangePastEnd": {
+      "hidden": false,
+      "symbol": "engine::AssetRangePastEnd",
+      "kind": "struct",
+      "signature": "struct AssetRangePastEnd",
+      "docs": "A ranged read started past the end of its file (ADR 0048).\n\nA failed `load_binary_range` holds this error instead of\n`AssetLoadFailed`, with `path` as the game wrote it, so a game can tell a\nbad offset from a network error: `error.is::<AssetRangePastEnd>()`. A range\nstarting exactly at the end is not an error; it reads as empty.",
+      "source": "crates/engine-core/src/loading/source.rs#L75",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetRangePastEnd::field::file_length",
+          "kind": "field",
+          "signature": "file_length: core::option::Option<u64>",
+          "docs": "The file's size in bytes, when the source could tell. A cross-origin\nweb server may hide it.",
+          "source": "crates/engine-core/src/loading/source.rs#L82",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetRangePastEnd::field::path",
+          "kind": "field",
+          "signature": "path: alloc::string::String",
+          "docs": "The file that was read.",
+          "source": "crates/engine-core/src/loading/source.rs#L77",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::AssetRangePastEnd::field::range",
+          "kind": "field",
+          "signature": "range: core::ops::Range<u64>",
+          "docs": "The range that was asked for.",
+          "source": "crates/engine-core/src/loading/source.rs#L79",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::AssetRangePastEnd",
+        "impl core::cmp::Eq for engine::AssetRangePastEnd",
+        "impl core::cmp::PartialEq for engine::AssetRangePastEnd",
+        "impl core::error::Error for engine::AssetRangePastEnd",
+        "impl core::fmt::Debug for engine::AssetRangePastEnd",
+        "impl core::fmt::Display for engine::AssetRangePastEnd",
+        "impl core::marker::Send for engine::AssetRangePastEnd",
+        "impl core::marker::Sync for engine::AssetRangePastEnd",
+        "impl core::marker::Unpin for engine::AssetRangePastEnd",
+        "impl core::panic::RefUnwindSafe for engine::AssetRangePastEnd",
+        "impl core::panic::UnwindSafe for engine::AssetRangePastEnd",
+        "impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a",
+        "impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T",
+        "impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::AssetRangePastEnd": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::AssetRangePastEnd": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::AssetRangePastEnd": "core::cmp::PartialEq",
+        "impl core::error::Error for engine::AssetRangePastEnd": "core::error::Error",
+        "impl core::fmt::Debug for engine::AssetRangePastEnd": "core::fmt::Debug",
+        "impl core::fmt::Display for engine::AssetRangePastEnd": "core::fmt::Display",
+        "impl core::marker::Send for engine::AssetRangePastEnd": "core::marker::Send",
+        "impl core::marker::Sync for engine::AssetRangePastEnd": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::AssetRangePastEnd": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::AssetRangePastEnd": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::AssetRangePastEnd": "core::panic::UnwindSafe",
+        "impl<'a, T> thiserror::aserror::AsDynError<'a> for T where T: core::error::Error + 'a": "thiserror::aserror::AsDynError",
+        "impl<E> anyhow::kind::TraitKind for E where E: core::convert::Into<anyhow::Error>": "anyhow::kind::TraitKind",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> alloc::string::ToString for T where T: core::fmt::Display + ?core::marker::Sized": "alloc::string::ToString",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From",
+        "impl<T> thiserror::provide::ThiserrorProvide for T where T: core::error::Error + ?core::marker::Sized": "thiserror::provide::ThiserrorProvide"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::AssetRangePastEnd": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::AssetRangePastEnd": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::AssetRangePastEnd": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::AssetRangePastEnd"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::AssetRead": {
       "hidden": false,
       "symbol": "engine::AssetRead",
       "kind": "struct",
       "signature": "struct AssetRead<'a, T: engine::Asset>",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L81",
+      "source": "crates/engine-core/src/generic_assets.rs#L82",
       "dependency": false,
       "members": [
         {
@@ -1308,7 +1417,7 @@
           "kind": "trait_assoc_type",
           "signature": "type Target = T",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L121",
+          "source": "crates/engine-core/src/generic_assets.rs#L122",
           "links": {}
         },
         {
@@ -1318,7 +1427,7 @@
           "kind": "trait_function",
           "signature": "fn deref(&self) -> &<Self as core::ops::Deref>::Target",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L123",
+          "source": "crates/engine-core/src/generic_assets.rs#L124",
           "links": {}
         }
       ],
@@ -1372,7 +1481,7 @@
       "kind": "enum",
       "signature": "enum AssetReadiness<'a, T: engine::Asset>",
       "docs": "Readiness state for a custom asset handle.\n\n`Ready` carries a shared reference-counted read handle. It does not hold the\ngeneric asset-store lock, so nested `Assets` queries are safe while it lives.",
-      "source": "crates/engine-core/src/generic_assets.rs#L90",
+      "source": "crates/engine-core/src/generic_assets.rs#L91",
       "dependency": false,
       "members": [
         {
@@ -1382,7 +1491,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::sync::Arc<anyhow::Error>)",
           "docs": "The load failed.\n\nThe shared error preserves the original loader failure identity, so\nrepeated polls can clone the `Arc` cheaply and downcast the same\n`anyhow::Error` value.",
-          "source": "crates/engine-core/src/generic_assets.rs#L104",
+          "source": "crates/engine-core/src/generic_assets.rs#L105",
           "links": {}
         },
         {
@@ -1392,7 +1501,7 @@
           "kind": "field",
           "signature": "0: alloc::sync::Arc<anyhow::Error>",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L104",
+          "source": "crates/engine-core/src/generic_assets.rs#L105",
           "links": {}
         },
         {
@@ -1402,7 +1511,7 @@
           "kind": "variant",
           "signature": "Loading",
           "docs": "The load has not completed or has not been installed into the generic\nasset store yet.",
-          "source": "crates/engine-core/src/generic_assets.rs#L93",
+          "source": "crates/engine-core/src/generic_assets.rs#L94",
           "links": {}
         },
         {
@@ -1412,7 +1521,7 @@
           "kind": "variant",
           "signature": "Ready(engine::AssetRead<'a, T>)",
           "docs": "The custom asset is ready to read.\n\nThe contained read handle keeps the asset value alive without holding the\ngeneric asset-store lock.",
-          "source": "crates/engine-core/src/generic_assets.rs#L98",
+          "source": "crates/engine-core/src/generic_assets.rs#L99",
           "links": {}
         },
         {
@@ -1422,7 +1531,7 @@
           "kind": "field",
           "signature": "0: engine::AssetRead<'a, T>",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L98",
+          "source": "crates/engine-core/src/generic_assets.rs#L99",
           "links": {}
         },
         {
@@ -1432,7 +1541,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L108",
+          "source": "crates/engine-core/src/generic_assets.rs#L109",
           "links": {}
         }
       ],
@@ -1487,7 +1596,7 @@
       "kind": "trait",
       "signature": "trait AssetSource: core::marker::Send + core::marker::Sync + 'static",
       "docs": "A namespace of readable files: `name://path` once mounted with\n`Assets::mount`.\n\nPaths arrive normalized and without the `name://` prefix: `/`-separated,\nno `.` or `..`, and `\"\"` for the source's root in `list`. Under\n`AssetPathCase::Insensitive` a source should match case-insensitively.\nSources run on load threads (and on the browser main thread), so keep\neach call short: decompress or index up front, not per read.",
-      "source": "crates/engine-core/src/loading/source.rs#L193",
+      "source": "crates/engine-core/src/loading/source.rs#L317",
       "dependency": false,
       "members": [
         {
@@ -1497,7 +1606,7 @@
           "kind": "function",
           "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
           "docs": "The entries directly inside directory `path`. A missing directory is\nan `AssetNotFound` error.",
-          "source": "crates/engine-core/src/loading/source.rs#L211",
+          "source": "crates/engine-core/src/loading/source.rs#L340",
           "links": {}
         },
         {
@@ -1507,7 +1616,7 @@
           "kind": "function",
           "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
           "docs": "The entry at `path`, or `None` when there is nothing there.",
-          "source": "crates/engine-core/src/loading/source.rs#L207",
+          "source": "crates/engine-core/src/loading/source.rs#L336",
           "links": {}
         },
         {
@@ -1517,7 +1626,7 @@
           "kind": "function",
           "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "The whole file. A missing file is an `AssetNotFound` error.",
-          "source": "crates/engine-core/src/loading/source.rs#L195",
+          "source": "crates/engine-core/src/loading/source.rs#L319",
           "links": {}
         },
         {
@@ -1525,9 +1634,9 @@
           "impl_context": null,
           "symbol": "engine::AssetSource::read_range",
           "kind": "function",
-          "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<alloc::vec::Vec<u8>>",
-          "docs": "Bytes `range` of the file, shortened at its end; answers\n`Assets::load_binary_range`. The default reads the whole file and\ncopies the range out. Override it when the source can read part of a\nfile directly, such as by seeking.",
-          "source": "crates/engine-core/src/loading/source.rs#L201",
+          "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<engine::BinaryRange>",
+          "docs": "Bytes covering `range` of the file, shortened at its end; answers\n`Assets::load_binary_range`. The answer may cover more than the range.\nA range starting past the end is an `AssetRangePastEnd` error, and one\nstarting exactly at the end is empty.\n\nThe default reads the whole file and answers with all of it, so a\ngame can use the rest instead of paying for another whole read.\nOverride it when the source can read part of a file directly, such as\nby seeking.",
+          "source": "crates/engine-core/src/loading/source.rs#L330",
           "links": {}
         }
       ],
@@ -1549,7 +1658,7 @@
       "kind": "struct",
       "signature": "struct Assets",
       "docs": "",
-      "source": "crates/engine-core/src/assets.rs#L26",
+      "source": "crates/engine-core/src/assets.rs#L27",
       "dependency": false,
       "members": [
         {
@@ -1559,7 +1668,7 @@
           "kind": "function",
           "signature": "fn binary_error(&self, binary: engine::BinaryAsset) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L195",
+          "source": "crates/engine-core/src/assets.rs#L196",
           "links": {}
         },
         {
@@ -1569,7 +1678,7 @@
           "kind": "function",
           "signature": "fn binary_status(&self, binary: engine::BinaryAsset) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L191",
+          "source": "crates/engine-core/src/assets.rs#L192",
           "links": {}
         },
         {
@@ -1579,7 +1688,7 @@
           "kind": "function",
           "signature": "fn dependency_requester(&self) -> alloc::sync::Arc<dyn engine::LoadDependencyRequester>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L76",
+          "source": "crates/engine-core/src/assets.rs#L77",
           "links": {}
         },
         {
@@ -1589,7 +1698,7 @@
           "kind": "function",
           "signature": "fn error<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L174",
+          "source": "crates/engine-core/src/assets.rs#L175",
           "links": {}
         },
         {
@@ -1599,7 +1708,7 @@
           "kind": "function",
           "signature": "fn get<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<engine::AssetRead<'_, T>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L170",
+          "source": "crates/engine-core/src/assets.rs#L171",
           "links": {}
         },
         {
@@ -1609,7 +1718,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L39",
+          "source": "crates/engine-core/src/assets.rs#L40",
           "links": {}
         },
         {
@@ -1619,7 +1728,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L470",
+          "source": "crates/engine-core/src/assets.rs#L480",
           "links": {}
         },
         {
@@ -1639,7 +1748,7 @@
           "kind": "function",
           "signature": "fn load<T: engine::Asset>(&mut self, path: &str) -> engine::Handle<T>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L80",
+          "source": "crates/engine-core/src/assets.rs#L81",
           "links": {}
         },
         {
@@ -1649,7 +1758,7 @@
           "kind": "function",
           "signature": "fn load_audio(&mut self, path: &str) -> engine::Sound",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L134",
+          "source": "crates/engine-core/src/assets.rs#L135",
           "links": {}
         },
         {
@@ -1659,7 +1768,7 @@
           "kind": "function",
           "signature": "fn load_binary(&mut self, path: &str) -> engine::BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L87",
+          "source": "crates/engine-core/src/assets.rs#L88",
           "links": {}
         },
         {
@@ -1668,8 +1777,8 @@
           "symbol": "engine::Assets::load_binary_range",
           "kind": "function",
           "signature": "fn load_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset",
-          "docs": "Read bytes `range` of the file at `path`, for formats that keep an\nindex of their contents (read the header, then the parts needed). A\nrange past the end of the file is shortened; one starting past it\nfails. Requests for the same path and range share a handle.",
-          "source": "crates/engine-core/src/assets/sources.rs#L65",
+          "docs": "Read bytes `range` of the file at `path`, for formats that keep an\nindex of their contents (read the header, then the parts needed). A\nrange past the end of the file is shortened, and one starting exactly\nat the end is empty; one starting past it fails with\n`AssetRangePastEnd`. Requests for the same path and range share a\nhandle.\n\n`take_binary` returns exactly the range. Some sources must fetch the\nwhole file to answer (a web server that ignores `Range`, a mounted\nsource with no `read_range` of its own); `take_binary_range` hands\nover everything that was fetched, so the next range need not fetch\nthe file again.",
+          "source": "crates/engine-core/src/assets/sources.rs#L73",
           "links": {}
         },
         {
@@ -1679,7 +1788,7 @@
           "kind": "function",
           "signature": "fn load_channels(&mut self) -> core::option::Option<engine::LoadChannels>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L69",
+          "source": "crates/engine-core/src/assets.rs#L70",
           "links": {}
         },
         {
@@ -1689,7 +1798,7 @@
           "kind": "function",
           "signature": "fn load_image(&mut self, path: &str) -> engine::Image",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L96",
+          "source": "crates/engine-core/src/assets.rs#L97",
           "links": {}
         },
         {
@@ -1699,7 +1808,7 @@
           "kind": "function",
           "signature": "fn load_image_in(&mut self, atlas: engine::Atlas, path: &str) -> engine::Image",
           "docs": "Load an image file into `atlas`. When it finishes loading, the\nengine packs it into the atlas's shared textures, so its sprites batch\nwith the atlas's other images; it is freed with the atlas\n(`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`).\nLoading the same path into the same atlas again returns the same\nimage; loading it with `load_image` gives a separate image.",
-          "source": "crates/engine-core/src/assets.rs#L106",
+          "source": "crates/engine-core/src/assets.rs#L107",
           "links": {}
         },
         {
@@ -1709,7 +1818,7 @@
           "kind": "function",
           "signature": "fn load_ttf(&mut self, path: &str) -> engine::Font",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L150",
+          "source": "crates/engine-core/src/assets.rs#L151",
           "links": {}
         },
         {
@@ -1729,7 +1838,7 @@
           "kind": "function",
           "signature": "fn note_user_content_changed(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L98",
+          "source": "crates/engine-core/src/assets/sources.rs#L106",
           "links": {}
         },
         {
@@ -1739,7 +1848,7 @@
           "kind": "function",
           "signature": "fn path_case(&self) -> engine::AssetPathCase",
           "docs": "How hosts match path case (`GameConfig::asset_path_case`).",
-          "source": "crates/engine-core/src/assets/sources.rs#L79",
+          "source": "crates/engine-core/src/assets/sources.rs#L87",
           "links": {}
         },
         {
@@ -1749,7 +1858,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L221",
+          "source": "crates/engine-core/src/assets.rs#L231",
           "links": {}
         },
         {
@@ -1759,7 +1868,7 @@
           "kind": "function",
           "signature": "fn prepare_audio(&mut self, audio: &mut engine::Audio) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L350",
+          "source": "crates/engine-core/src/assets.rs#L360",
           "links": {}
         },
         {
@@ -1769,7 +1878,7 @@
           "kind": "function",
           "signature": "fn prepare_renderer(&mut self, renderer: &mut engine::Renderer) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L392",
+          "source": "crates/engine-core/src/assets.rs#L402",
           "links": {}
         },
         {
@@ -1789,7 +1898,7 @@
           "kind": "function",
           "signature": "fn readiness<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::AssetReadiness<'_, T>>",
           "docs": "Return the current state of a custom asset handle with one store lookup.\n\n`AssetReadiness::Ready` carries an [`AssetRead`] that keeps the ready value\nalive without holding the generic asset-store lock. `AssetReadiness::Failed`\nreturns the original loader error behind an `Arc`, preserving downcasts\nand identity across repeated polls.",
-          "source": "crates/engine-core/src/assets.rs#L187",
+          "source": "crates/engine-core/src/assets.rs#L188",
           "links": {
             "`AssetRead`": "engine::AssetRead"
           }
@@ -1801,7 +1910,7 @@
           "kind": "function",
           "signature": "fn register_boxed(&mut self, loader: engine::BoxedLoader) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L65",
+          "source": "crates/engine-core/src/assets.rs#L66",
           "links": {}
         },
         {
@@ -1811,7 +1920,7 @@
           "kind": "function",
           "signature": "fn register_loader<L: engine::Loader>(&mut self, loader: L) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L61",
+          "source": "crates/engine-core/src/assets.rs#L62",
           "links": {}
         },
         {
@@ -1821,7 +1930,7 @@
           "kind": "function",
           "signature": "fn set_path_case(&mut self, case: engine::AssetPathCase)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L93",
+          "source": "crates/engine-core/src/assets/sources.rs#L101",
           "links": {}
         },
         {
@@ -1831,7 +1940,7 @@
           "kind": "function",
           "signature": "fn status<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L166",
+          "source": "crates/engine-core/src/assets.rs#L167",
           "links": {}
         },
         {
@@ -1841,7 +1950,17 @@
           "kind": "function",
           "signature": "fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "The loaded bytes, moved out of the asset without a copy; a second\ntake fails with `BinaryAssetTaken`. Wrap them in\n`std::io::Cursor::new(bytes)` to read them as a stream.",
-          "source": "crates/engine-core/src/assets.rs#L205",
+          "source": "crates/engine-core/src/assets.rs#L206",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::take_binary_range",
+          "kind": "function",
+          "signature": "fn take_binary_range(&self, binary: engine::BinaryAsset) -> engine::Result<engine::BinaryRange>",
+          "docs": "The loaded bytes with where they sit in the file, moved out like\n`take_binary`. After `load_binary_range` they cover at least the range\nand may be the whole file, when the source could not read just part\nof it. Keep them to serve later ranges without fetching the file\nagain (ADR 0048).",
+          "source": "crates/engine-core/src/assets.rs#L215",
           "links": {}
         },
         {
@@ -1851,7 +1970,7 @@
           "kind": "function",
           "signature": "fn unload<T: engine::Asset>(&mut self, handle: engine::Handle<T>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L209",
+          "source": "crates/engine-core/src/assets.rs#L219",
           "links": {}
         },
         {
@@ -1861,7 +1980,7 @@
           "kind": "function",
           "signature": "fn unload_binary(&mut self, binary: engine::BinaryAsset) -> engine::Result<()>",
           "docs": "Release a binary asset, including pending, failed, or already taken data.\nCopied handles become stale; unloading stale or foreign handles is a no-op.",
-          "source": "crates/engine-core/src/assets.rs#L217",
+          "source": "crates/engine-core/src/assets.rs#L227",
           "links": {}
         },
         {
@@ -1881,7 +2000,7 @@
           "kind": "function",
           "signature": "fn user_content_revision(&self) -> u64",
           "docs": "A counter that goes up each time new player content reaches\n`user://`: a browser import (`HostEffect::ImportUserContent`) or files\ndropped on the game. Keep the last value you saw and list `user://`\nagain when it differs. It starts at 0 and never changes on hosts\nwhere players copy files into a folder themselves.",
-          "source": "crates/engine-core/src/assets/sources.rs#L88",
+          "source": "crates/engine-core/src/assets/sources.rs#L96",
           "links": {}
         }
       ],
@@ -3502,7 +3621,7 @@
       "kind": "struct",
       "signature": "struct BinaryAsset",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L152",
+      "source": "crates/engine-core/src/generic_assets.rs#L253",
       "dependency": false,
       "members": [
         {
@@ -3512,7 +3631,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L159",
+          "source": "crates/engine-core/src/generic_assets.rs#L260",
           "links": {}
         },
         {
@@ -3522,7 +3641,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L169",
+          "source": "crates/engine-core/src/generic_assets.rs#L270",
           "links": {}
         }
       ],
@@ -3595,9 +3714,39 @@
       "kind": "struct",
       "signature": "struct BinaryAssetData",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L129",
+      "source": "crates/engine-core/src/generic_assets.rs#L138",
       "dependency": false,
       "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::BinaryAssetData",
+          "symbol": "engine::BinaryAssetData::from_range",
+          "kind": "function",
+          "signature": "fn from_range(path: &str, requested: core::ops::Range<u64>, read: engine::BinaryRange) -> engine::Result<Self>",
+          "docs": "The answer to a ranged read of `path`. Fails when `read` does not\ncover `requested`, so a source or server that answered with the wrong\nbytes, or too few, fails the load instead of misleading the game.\nAfterwards `read.get(requested)` always answers. Hosts and\n`serve_request` call this; a game's source only returns a `BinaryRange`.",
+          "source": "crates/engine-core/src/generic_assets.rs#L172",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::BinaryAssetData",
+          "symbol": "engine::BinaryAssetData::holding_file",
+          "kind": "function",
+          "signature": "fn holding_file(self, held: alloc::boxed::Box<dyn engine::HeldFile>) -> Self",
+          "docs": "Keep `held`, the whole file, for `Assets::take_binary_range`. Taking\nthe asset either way, or unloading it, releases it.",
+          "source": "crates/engine-core/src/generic_assets.rs#L203",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::fmt::Debug for engine::BinaryAssetData",
+          "symbol": "engine::BinaryAssetData::impl::core::fmt::Debug::fmt",
+          "kind": "trait_function",
+          "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
+          "docs": "",
+          "source": "crates/engine-core/src/generic_assets.rs#L151",
+          "links": {}
+        },
         {
           "hidden": false,
           "impl_context": "impl engine::BinaryAssetData",
@@ -3605,7 +3754,7 @@
           "kind": "function",
           "signature": "fn new(bytes: alloc::vec::Vec<u8>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L134",
+          "source": "crates/engine-core/src/generic_assets.rs#L157",
           "links": {}
         }
       ],
@@ -3662,7 +3811,7 @@
       "kind": "struct",
       "signature": "struct BinaryAssetTaken",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L178",
+      "source": "crates/engine-core/src/generic_assets.rs#L279",
       "dependency": false,
       "members": [],
       "trait_impls": [
@@ -3714,6 +3863,165 @@
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
       },
       "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::BinaryRange": {
+      "hidden": false,
+      "symbol": "engine::BinaryRange",
+      "kind": "struct",
+      "signature": "struct BinaryRange",
+      "docs": "Bytes of a file as a ranged read fetched them (ADR 0048): at least what\nwas asked for, up to the whole file. `Assets::take_binary_range` returns\none, and `AssetSource::read_range` builds one.\n\nA source that cannot read part of a file, or a web server that ignores\n`Range`, has already fetched all of it. Keeping those bytes lets a game\nfinish in one pass instead of fetching the file again for its next range.",
+      "source": "crates/engine-core/src/loading/source.rs#L100",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::BinaryRange::field::bytes",
+          "kind": "field",
+          "signature": "bytes: alloc::vec::Vec<u8>",
+          "docs": "The bytes, which can begin before and end after the requested range.",
+          "source": "crates/engine-core/src/loading/source.rs#L104",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::BinaryRange::field::file_length",
+          "kind": "field",
+          "signature": "file_length: core::option::Option<u64>",
+          "docs": "The file's size in bytes, when the source could tell. A cross-origin\nweb server may hide it.",
+          "source": "crates/engine-core/src/loading/source.rs#L107",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::BinaryRange::field::start",
+          "kind": "field",
+          "signature": "start: u64",
+          "docs": "Where `bytes` starts in the file.",
+          "source": "crates/engine-core/src/loading/source.rs#L102",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BinaryRange",
+          "symbol": "engine::BinaryRange::from_slice",
+          "kind": "function",
+          "signature": "fn from_slice(path: &str, file: &[u8], range: core::ops::Range<u64>) -> engine::Result<Self>",
+          "docs": "Bytes `range` of `file`, copied out and shortened at its end, for a\nsource that keeps the file in memory. A range starting past the end\nis an `AssetRangePastEnd` error naming `path`; one starting exactly at\nthe end is empty.",
+          "source": "crates/engine-core/src/loading/source.rs#L134",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BinaryRange",
+          "symbol": "engine::BinaryRange::get",
+          "kind": "function",
+          "signature": "fn get(&self, range: core::ops::Range<u64>) -> core::option::Option<&[u8]>",
+          "docs": "The part of the file in `range`, or `None` when these bytes do not\nreach it. A range past the end of the file is shortened, when the\nfile's size is known.",
+          "source": "crates/engine-core/src/loading/source.rs#L157",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BinaryRange",
+          "symbol": "engine::BinaryRange::is_whole_file",
+          "kind": "function",
+          "signature": "fn is_whole_file(&self) -> bool",
+          "docs": "Whether `bytes` is the whole file. `false` when the file's size is\nunknown.",
+          "source": "crates/engine-core/src/loading/source.rs#L150",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BinaryRange",
+          "symbol": "engine::BinaryRange::new",
+          "kind": "function",
+          "signature": "fn new(start: u64, bytes: alloc::vec::Vec<u8>) -> Self",
+          "docs": "`bytes` starting at offset `start` of a file of unknown size. Sources\nthat know the size add it with [`Self::with_file_length`].",
+          "source": "crates/engine-core/src/loading/source.rs#L113",
+          "links": {
+            "`Self::with_file_length`": "engine::BinaryRange::with_file_length"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BinaryRange",
+          "symbol": "engine::BinaryRange::whole_file",
+          "kind": "function",
+          "signature": "fn whole_file(bytes: alloc::vec::Vec<u8>) -> Self",
+          "docs": "A whole file.",
+          "source": "crates/engine-core/src/loading/source.rs#L122",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BinaryRange",
+          "symbol": "engine::BinaryRange::with_file_length",
+          "kind": "function",
+          "signature": "fn with_file_length(self, file_length: u64) -> Self",
+          "docs": "Record the file's size in bytes.",
+          "source": "crates/engine-core/src/loading/source.rs#L143",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::BinaryRange",
+        "impl core::cmp::Eq for engine::BinaryRange",
+        "impl core::cmp::PartialEq for engine::BinaryRange",
+        "impl core::fmt::Debug for engine::BinaryRange",
+        "impl core::marker::Send for engine::BinaryRange",
+        "impl core::marker::Sync for engine::BinaryRange",
+        "impl core::marker::Unpin for engine::BinaryRange",
+        "impl core::panic::RefUnwindSafe for engine::BinaryRange",
+        "impl core::panic::UnwindSafe for engine::BinaryRange",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::BinaryRange": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::BinaryRange": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::BinaryRange": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::BinaryRange": "core::fmt::Debug",
+        "impl core::marker::Send for engine::BinaryRange": "core::marker::Send",
+        "impl core::marker::Sync for engine::BinaryRange": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::BinaryRange": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::BinaryRange": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::BinaryRange": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::BinaryRange": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::BinaryRange": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::BinaryRange": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::BinaryRange"
+      ],
       "availability": [
         "libretro",
         "native",
@@ -5636,7 +5944,7 @@
       "kind": "struct",
       "signature": "struct CompletedLoad",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L129",
+      "source": "crates/engine-core/src/loading.rs#L130",
       "dependency": false,
       "members": [
         {
@@ -5645,8 +5953,8 @@
           "symbol": "engine::CompletedLoad::failed_error",
           "kind": "function",
           "signature": "fn failed_error(request: &engine::LoadRequest, error: anyhow::Error) -> Self",
-          "docs": "Fail `request` with `error`, wrapped in `AssetLoadFailed` unless it\nalready is one. A source's `AssetNotFound` for the requested path\nitself is kept unwrapped, renamed to the path as the game wrote it\n(ADR 0047); one for another path (a loader's missing dependency) is\nwrapped like any failure.",
-          "source": "crates/engine-core/src/loading.rs#L157",
+          "docs": "Fail `request` with `error`, wrapped in `AssetLoadFailed` unless it\nalready is one. A source's `AssetNotFound` (ADR 0047) or\n`AssetRangePastEnd` (ADR 0048) for the requested path itself is kept\nunwrapped, renamed to the path as the game wrote it; one for another\npath (a loader's missing dependency) is wrapped like any failure.",
+          "source": "crates/engine-core/src/loading.rs#L158",
           "links": {}
         },
         {
@@ -5656,7 +5964,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L130",
+          "source": "crates/engine-core/src/loading.rs#L131",
           "links": {}
         },
         {
@@ -5666,7 +5974,7 @@
           "kind": "field",
           "signature": "result: core::result::Result<engine::LoadedAsset, alloc::sync::Arc<anyhow::Error>>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L131",
+          "source": "crates/engine-core/src/loading.rs#L132",
           "links": {}
         },
         {
@@ -5676,7 +5984,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L135",
+          "source": "crates/engine-core/src/loading.rs#L136",
           "links": {}
         }
       ],
@@ -5729,7 +6037,7 @@
       "kind": "type_alias",
       "signature": "type CompletedLoadTx = std::sync::mpsc::Sender<engine::CompletedLoad>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L199",
+      "source": "crates/engine-core/src/loading.rs#L210",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -8251,7 +8559,7 @@
       "kind": "struct",
       "signature": "struct GenericHandleKey",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L74",
+      "source": "crates/engine-core/src/generic_assets.rs#L75",
       "dependency": false,
       "members": [],
       "trait_impls": [
@@ -8534,7 +8842,7 @@
       "kind": "struct",
       "signature": "struct Handle<T: engine::Asset>",
       "docs": "",
-      "source": "crates/engine-core/src/generic_assets.rs#L19",
+      "source": "crates/engine-core/src/generic_assets.rs#L20",
       "dependency": false,
       "members": [
         {
@@ -8544,7 +8852,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L36",
+          "source": "crates/engine-core/src/generic_assets.rs#L37",
           "links": {}
         },
         {
@@ -8554,7 +8862,7 @@
           "kind": "trait_function",
           "signature": "fn clone(&self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L42",
+          "source": "crates/engine-core/src/generic_assets.rs#L43",
           "links": {}
         },
         {
@@ -8564,7 +8872,7 @@
           "kind": "trait_function",
           "signature": "fn eq(&self, other: &Self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L50",
+          "source": "crates/engine-core/src/generic_assets.rs#L51",
           "links": {}
         },
         {
@@ -8574,7 +8882,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L64",
+          "source": "crates/engine-core/src/generic_assets.rs#L65",
           "links": {}
         },
         {
@@ -8584,7 +8892,7 @@
           "kind": "trait_function",
           "signature": "fn hash<H: core::hash::Hasher>(&self, state: &mut H)",
           "docs": "",
-          "source": "crates/engine-core/src/generic_assets.rs#L58",
+          "source": "crates/engine-core/src/generic_assets.rs#L59",
           "links": {}
         }
       ],
@@ -8841,6 +9149,36 @@
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
       },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::HeldFile": {
+      "hidden": true,
+      "symbol": "engine::HeldFile",
+      "kind": "trait",
+      "signature": "trait HeldFile: core::marker::Send + core::marker::Sync + 'static",
+      "docs": "A whole file a host keeps outside the game's memory until the game asks\nfor it (ADR 0048). The browser holds a response this way, because wasm\nmemory never shrinks.",
+      "source": "crates/engine-core/src/generic_assets.rs#L133",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::HeldFile::copy_out",
+          "kind": "function",
+          "signature": "fn copy_out(&self) -> engine::Result<alloc::vec::Vec<u8>>",
+          "docs": "Copy the file into the game's memory.",
+          "source": "crates/engine-core/src/generic_assets.rs#L135",
+          "links": {}
+        }
+      ],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
       "aliases": [],
       "availability": [
         "libretro",
@@ -12847,7 +13185,7 @@
       "kind": "struct",
       "signature": "struct LoadChannels",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L201",
+      "source": "crates/engine-core/src/loading.rs#L212",
       "dependency": false,
       "members": [
         {
@@ -12857,7 +13195,7 @@
           "kind": "field",
           "signature": "completions: engine::CompletedLoadTx",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L203",
+          "source": "crates/engine-core/src/loading.rs#L214",
           "links": {}
         },
         {
@@ -12867,7 +13205,7 @@
           "kind": "field",
           "signature": "requests: engine::LoadRequestRx",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L202",
+          "source": "crates/engine-core/src/loading.rs#L213",
           "links": {}
         }
       ],
@@ -12918,7 +13256,7 @@
       "kind": "trait",
       "signature": "trait LoadDependencyRequester: core::marker::Send + core::marker::Sync",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L207",
+      "source": "crates/engine-core/src/loading.rs#L218",
       "dependency": false,
       "members": [
         {
@@ -12928,7 +13266,7 @@
           "kind": "function",
           "signature": "fn load_audio_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L216",
+          "source": "crates/engine-core/src/loading.rs#L227",
           "links": {}
         },
         {
@@ -12938,7 +13276,7 @@
           "kind": "function",
           "signature": "fn load_binary_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::BinaryAsset>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L218",
+          "source": "crates/engine-core/src/loading.rs#L229",
           "links": {}
         },
         {
@@ -12948,7 +13286,7 @@
           "kind": "function",
           "signature": "fn load_custom_dependency(&self, parent_path: &str, path: engine::AssetPath, output_type: core::any::TypeId, output_name: &'static str) -> engine::Result<engine::GenericHandleKey>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L208",
+          "source": "crates/engine-core/src/loading.rs#L219",
           "links": {}
         },
         {
@@ -12958,7 +13296,7 @@
           "kind": "function",
           "signature": "fn load_image_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L215",
+          "source": "crates/engine-core/src/loading.rs#L226",
           "links": {}
         },
         {
@@ -12968,7 +13306,7 @@
           "kind": "function",
           "signature": "fn load_ttf_dependency(&self, parent_path: &str, path: engine::AssetPath) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L217",
+          "source": "crates/engine-core/src/loading.rs#L228",
           "links": {}
         }
       ],
@@ -12988,7 +13326,7 @@
       "kind": "struct",
       "signature": "struct LoadDeps",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L222",
+      "source": "crates/engine-core/src/loading.rs#L233",
       "dependency": false,
       "members": [
         {
@@ -12998,7 +13336,7 @@
           "kind": "function",
           "signature": "fn load<T: engine::Asset>(&self, path: engine::AssetPath) -> engine::Result<engine::Handle<T>>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L243",
+          "source": "crates/engine-core/src/loading.rs#L254",
           "links": {}
         },
         {
@@ -13008,7 +13346,7 @@
           "kind": "function",
           "signature": "fn load_audio(&self, path: engine::AssetPath) -> engine::Result<engine::Sound>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L263",
+          "source": "crates/engine-core/src/loading.rs#L274",
           "links": {}
         },
         {
@@ -13018,7 +13356,7 @@
           "kind": "function",
           "signature": "fn load_binary(&self, path: engine::AssetPath) -> engine::Result<engine::BinaryAsset>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L277",
+          "source": "crates/engine-core/src/loading.rs#L288",
           "links": {}
         },
         {
@@ -13028,7 +13366,7 @@
           "kind": "function",
           "signature": "fn load_image(&self, path: engine::AssetPath) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L256",
+          "source": "crates/engine-core/src/loading.rs#L267",
           "links": {}
         },
         {
@@ -13038,7 +13376,7 @@
           "kind": "function",
           "signature": "fn load_ttf(&self, path: engine::AssetPath) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L270",
+          "source": "crates/engine-core/src/loading.rs#L281",
           "links": {}
         },
         {
@@ -13048,7 +13386,7 @@
           "kind": "function",
           "signature": "fn new(parent_path: alloc::string::String, requester: alloc::sync::Arc<dyn engine::LoadDependencyRequester>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L229",
+          "source": "crates/engine-core/src/loading.rs#L240",
           "links": {}
         }
       ],
@@ -13106,7 +13444,7 @@
       "kind": "enum",
       "signature": "enum LoadOperation",
       "docs": "What a request asks of its source.",
-      "source": "crates/engine-core/src/loading/source.rs#L230",
+      "source": "crates/engine-core/src/loading/source.rs#L345",
       "dependency": false,
       "members": [
         {
@@ -13116,7 +13454,7 @@
           "kind": "variant",
           "signature": "List",
           "docs": "`Assets::list`.",
-          "source": "crates/engine-core/src/loading/source.rs#L238",
+          "source": "crates/engine-core/src/loading/source.rs#L353",
           "links": {}
         },
         {
@@ -13126,7 +13464,7 @@
           "kind": "variant",
           "signature": "Probe",
           "docs": "`Assets::probe`.",
-          "source": "crates/engine-core/src/loading/source.rs#L236",
+          "source": "crates/engine-core/src/loading/source.rs#L351",
           "links": {}
         },
         {
@@ -13136,7 +13474,7 @@
           "kind": "variant",
           "signature": "Read",
           "docs": "The whole file, decoded by the request's loader.",
-          "source": "crates/engine-core/src/loading/source.rs#L232",
+          "source": "crates/engine-core/src/loading/source.rs#L347",
           "links": {}
         },
         {
@@ -13146,7 +13484,7 @@
           "kind": "variant",
           "signature": "ReadRange(core::ops::Range<u64>)",
           "docs": "Part of a file, as raw bytes (`load_binary_range`).",
-          "source": "crates/engine-core/src/loading/source.rs#L234",
+          "source": "crates/engine-core/src/loading/source.rs#L349",
           "links": {}
         },
         {
@@ -13156,7 +13494,7 @@
           "kind": "field",
           "signature": "0: core::ops::Range<u64>",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L234",
+          "source": "crates/engine-core/src/loading/source.rs#L349",
           "links": {}
         }
       ],
@@ -13221,7 +13559,7 @@
       "kind": "struct",
       "signature": "struct LoadRequest",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L98",
+      "source": "crates/engine-core/src/loading.rs#L99",
       "dependency": false,
       "members": [
         {
@@ -13231,7 +13569,7 @@
           "kind": "field",
           "signature": "asset_type: core::any::TypeId",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L102",
+          "source": "crates/engine-core/src/loading.rs#L103",
           "links": {}
         },
         {
@@ -13241,7 +13579,7 @@
           "kind": "field",
           "signature": "asset_type_name: &'static str",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L103",
+          "source": "crates/engine-core/src/loading.rs#L104",
           "links": {}
         },
         {
@@ -13251,7 +13589,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L99",
+          "source": "crates/engine-core/src/loading.rs#L100",
           "links": {}
         },
         {
@@ -13261,7 +13599,7 @@
           "kind": "field",
           "signature": "kind: engine::AssetKind",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L101",
+          "source": "crates/engine-core/src/loading.rs#L102",
           "links": {}
         },
         {
@@ -13271,7 +13609,7 @@
           "kind": "field",
           "signature": "loader: core::option::Option<engine::BoxedLoader>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L105",
+          "source": "crates/engine-core/src/loading.rs#L106",
           "links": {}
         },
         {
@@ -13281,7 +13619,7 @@
           "kind": "field",
           "signature": "operation: engine::LoadOperation",
           "docs": "What to do: read and decode, read a range, probe, or list.",
-          "source": "crates/engine-core/src/loading.rs#L107",
+          "source": "crates/engine-core/src/loading.rs#L108",
           "links": {}
         },
         {
@@ -13291,7 +13629,7 @@
           "kind": "field",
           "signature": "path: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L100",
+          "source": "crates/engine-core/src/loading.rs#L101",
           "links": {}
         },
         {
@@ -13301,7 +13639,7 @@
           "kind": "field",
           "signature": "route: engine::LoaderRoute",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L104",
+          "source": "crates/engine-core/src/loading.rs#L105",
           "links": {}
         },
         {
@@ -13311,7 +13649,7 @@
           "kind": "field",
           "signature": "source: engine::RequestSource",
           "docs": "Who answers: the game's content, `user://`, or a mounted source.",
-          "source": "crates/engine-core/src/loading.rs#L109",
+          "source": "crates/engine-core/src/loading.rs#L110",
           "links": {}
         },
         {
@@ -13321,7 +13659,7 @@
           "kind": "field",
           "signature": "source_path: alloc::string::String",
           "docs": "`path` inside its source: without the `name://` prefix, and `\"\"`\nfor a source's root.",
-          "source": "crates/engine-core/src/loading.rs#L112",
+          "source": "crates/engine-core/src/loading.rs#L113",
           "links": {}
         },
         {
@@ -13331,7 +13669,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L116",
+          "source": "crates/engine-core/src/loading.rs#L117",
           "links": {}
         }
       ],
@@ -13389,7 +13727,7 @@
       "kind": "type_alias",
       "signature": "type LoadRequestRx = std::sync::mpsc::Receiver<engine::LoadRequest>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L198",
+      "source": "crates/engine-core/src/loading.rs#L209",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -13408,7 +13746,7 @@
       "kind": "enum",
       "signature": "enum LoadedAsset",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L175",
+      "source": "crates/engine-core/src/loading.rs#L186",
       "dependency": false,
       "members": [
         {
@@ -13418,7 +13756,7 @@
           "kind": "variant",
           "signature": "Binary(engine::BinaryAssetData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L179",
+          "source": "crates/engine-core/src/loading.rs#L190",
           "links": {}
         },
         {
@@ -13428,7 +13766,7 @@
           "kind": "field",
           "signature": "0: engine::BinaryAssetData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L179",
+          "source": "crates/engine-core/src/loading.rs#L190",
           "links": {}
         },
         {
@@ -13438,7 +13776,7 @@
           "kind": "variant",
           "signature": "Custom { type_id: core::any::TypeId, value: alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync> }",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L180",
+          "source": "crates/engine-core/src/loading.rs#L191",
           "links": {}
         },
         {
@@ -13448,7 +13786,7 @@
           "kind": "field",
           "signature": "type_id: core::any::TypeId",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L181",
+          "source": "crates/engine-core/src/loading.rs#L192",
           "links": {}
         },
         {
@@ -13458,7 +13796,7 @@
           "kind": "field",
           "signature": "value: alloc::boxed::Box<dyn core::any::Any + core::marker::Send + core::marker::Sync>",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L182",
+          "source": "crates/engine-core/src/loading.rs#L193",
           "links": {}
         },
         {
@@ -13468,7 +13806,7 @@
           "kind": "variant",
           "signature": "Font(engine::TtfFontData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L178",
+          "source": "crates/engine-core/src/loading.rs#L189",
           "links": {}
         },
         {
@@ -13478,7 +13816,7 @@
           "kind": "field",
           "signature": "0: engine::TtfFontData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L178",
+          "source": "crates/engine-core/src/loading.rs#L189",
           "links": {}
         },
         {
@@ -13488,7 +13826,7 @@
           "kind": "variant",
           "signature": "Image(engine::ImageData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L176",
+          "source": "crates/engine-core/src/loading.rs#L187",
           "links": {}
         },
         {
@@ -13498,7 +13836,7 @@
           "kind": "field",
           "signature": "0: engine::ImageData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L176",
+          "source": "crates/engine-core/src/loading.rs#L187",
           "links": {}
         },
         {
@@ -13508,7 +13846,7 @@
           "kind": "variant",
           "signature": "Sound(engine::SoundData)",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L177",
+          "source": "crates/engine-core/src/loading.rs#L188",
           "links": {}
         },
         {
@@ -13518,7 +13856,7 @@
           "kind": "field",
           "signature": "0: engine::SoundData",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L177",
+          "source": "crates/engine-core/src/loading.rs#L188",
           "links": {}
         }
       ],
@@ -13621,7 +13959,7 @@
       "kind": "enum",
       "signature": "enum LoaderRoute",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L57",
+      "source": "crates/engine-core/src/loading.rs#L58",
       "dependency": false,
       "members": [
         {
@@ -13631,7 +13969,7 @@
           "kind": "variant",
           "signature": "Binary",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L61",
+          "source": "crates/engine-core/src/loading.rs#L62",
           "links": {}
         },
         {
@@ -13641,7 +13979,7 @@
           "kind": "variant",
           "signature": "BuiltIn",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L58",
+          "source": "crates/engine-core/src/loading.rs#L59",
           "links": {}
         },
         {
@@ -13651,7 +13989,7 @@
           "kind": "variant",
           "signature": "BuiltInWasmStreamedMp3",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L59",
+          "source": "crates/engine-core/src/loading.rs#L60",
           "links": {}
         },
         {
@@ -13661,7 +13999,7 @@
           "kind": "variant",
           "signature": "Custom",
           "docs": "",
-          "source": "crates/engine-core/src/loading.rs#L60",
+          "source": "crates/engine-core/src/loading.rs#L61",
           "links": {}
         }
       ],
@@ -17977,7 +18315,7 @@
       "kind": "trait",
       "signature": "trait ReadSeek: std::io::Read + std::io::Seek",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L42",
+      "source": "crates/engine-core/src/loading.rs#L43",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -20411,7 +20749,7 @@
       "kind": "enum",
       "signature": "enum RequestSource",
       "docs": "Which source answers a request.",
-      "source": "crates/engine-core/src/loading/source.rs#L243",
+      "source": "crates/engine-core/src/loading/source.rs#L358",
       "dependency": false,
       "members": [
         {
@@ -20421,7 +20759,7 @@
           "kind": "variant",
           "signature": "Content",
           "docs": "The game's own content root.",
-          "source": "crates/engine-core/src/loading/source.rs#L245",
+          "source": "crates/engine-core/src/loading/source.rs#L360",
           "links": {}
         },
         {
@@ -20431,7 +20769,7 @@
           "kind": "variant",
           "signature": "Game(alloc::sync::Arc<dyn engine::AssetSource>)",
           "docs": "A source the game mounted.",
-          "source": "crates/engine-core/src/loading/source.rs#L249",
+          "source": "crates/engine-core/src/loading/source.rs#L364",
           "links": {}
         },
         {
@@ -20441,7 +20779,7 @@
           "kind": "field",
           "signature": "0: alloc::sync::Arc<dyn engine::AssetSource>",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L249",
+          "source": "crates/engine-core/src/loading/source.rs#L364",
           "links": {}
         },
         {
@@ -20451,7 +20789,7 @@
           "kind": "variant",
           "signature": "User",
           "docs": "`user://`.",
-          "source": "crates/engine-core/src/loading/source.rs#L247",
+          "source": "crates/engine-core/src/loading/source.rs#L362",
           "links": {}
         },
         {
@@ -20461,7 +20799,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/loading/source.rs#L253",
+          "source": "crates/engine-core/src/loading/source.rs#L368",
           "links": {}
         }
       ],
@@ -23542,7 +23880,7 @@
       "kind": "type_alias",
       "signature": "type StreamPayload = alloc::boxed::Box<dyn engine::ReadSeek + core::marker::Send + 'static>",
       "docs": "",
-      "source": "crates/engine-core/src/loading.rs#L45",
+      "source": "crates/engine-core/src/loading.rs#L46",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -27142,7 +27480,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L334",
+      "source": "crates/engine-core/src/host.rs#L335",
       "dependency": false,
       "members": [
         {
@@ -27152,7 +27490,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L343",
+          "source": "crates/engine-core/src/host.rs#L344",
           "links": {}
         },
         {
@@ -27162,7 +27500,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L347",
+          "source": "crates/engine-core/src/host.rs#L348",
           "links": {}
         },
         {
@@ -27172,7 +27510,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L353",
+          "source": "crates/engine-core/src/host.rs#L354",
           "links": {}
         },
         {
@@ -27182,7 +27520,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L357",
+          "source": "crates/engine-core/src/host.rs#L358",
           "links": {}
         },
         {
@@ -27192,7 +27530,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L339",
+          "source": "crates/engine-core/src/host.rs#L340",
           "links": {}
         }
       ],
@@ -27216,7 +27554,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L328",
+      "source": "crates/engine-core/src/host.rs#L329",
       "dependency": false,
       "members": [
         {
@@ -27226,7 +27564,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L329",
+          "source": "crates/engine-core/src/host.rs#L330",
           "links": {}
         },
         {
@@ -27236,7 +27574,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L330",
+          "source": "crates/engine-core/src/host.rs#L331",
           "links": {}
         }
       ],
@@ -27468,7 +27806,7 @@
       "kind": "constant",
       "signature": "const MAX_FRAME_DT: core::time::Duration = _",
       "docs": "Longest `dt` any host delivers. A longer stall (a breakpoint, a slow\nload, a busy main thread) reaches the game as this much time, so a\nfixed-step game catches up a bounded number of steps.",
-      "source": "crates/engine-core/src/host.rs#L37",
+      "source": "crates/engine-core/src/host.rs#L38",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -27626,7 +27964,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths. Atlas, palette and glyph pages are\nwritten in place only when no snapshot of them is alive; a held snapshot\nmakes the next write copy the whole page (ADR 0045).",
-      "source": "crates/engine-core/src/host.rs#L210",
+      "source": "crates/engine-core/src/host.rs#L211",
       "dependency": false,
       "members": [
         {
@@ -27636,7 +27974,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L234",
+          "source": "crates/engine-core/src/host.rs#L235",
           "links": {}
         },
         {
@@ -27646,7 +27984,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L246",
+          "source": "crates/engine-core/src/host.rs#L247",
           "links": {}
         },
         {
@@ -27656,7 +27994,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L225",
+          "source": "crates/engine-core/src/host.rs#L226",
           "links": {}
         },
         {
@@ -27666,7 +28004,7 @@
           "kind": "function",
           "signature": "fn culled_items(&self) -> u32",
           "docs": "Items the last extraction culled (ADR 0046).",
-          "source": "crates/engine-core/src/host.rs#L230",
+          "source": "crates/engine-core/src/host.rs#L231",
           "links": {}
         },
         {
@@ -27676,7 +28014,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L242",
+          "source": "crates/engine-core/src/host.rs#L243",
           "links": {}
         },
         {
@@ -27686,7 +28024,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L238",
+          "source": "crates/engine-core/src/host.rs#L239",
           "links": {}
         },
         {
@@ -27696,7 +28034,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L216",
+          "source": "crates/engine-core/src/host.rs#L217",
           "links": {}
         }
       ],
@@ -27985,7 +28323,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L94",
+      "source": "crates/engine-core/src/host.rs#L95",
       "dependency": false,
       "members": [
         {
@@ -27995,7 +28333,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L122",
+          "source": "crates/engine-core/src/host.rs#L123",
           "links": {}
         },
         {
@@ -28005,7 +28343,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L132",
+          "source": "crates/engine-core/src/host.rs#L133",
           "links": {}
         },
         {
@@ -28015,7 +28353,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L150",
+          "source": "crates/engine-core/src/host.rs#L151",
           "links": {}
         },
         {
@@ -28025,7 +28363,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L159",
+          "source": "crates/engine-core/src/host.rs#L160",
           "links": {}
         },
         {
@@ -28035,7 +28373,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L141",
+          "source": "crates/engine-core/src/host.rs#L142",
           "links": {}
         }
       ],
@@ -28086,7 +28424,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L103",
+      "source": "crates/engine-core/src/host.rs#L104",
       "dependency": false,
       "members": [
         {
@@ -28096,7 +28434,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L105",
+          "source": "crates/engine-core/src/host.rs#L106",
           "links": {}
         },
         {
@@ -28106,7 +28444,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L109",
+          "source": "crates/engine-core/src/host.rs#L110",
           "links": {}
         },
         {
@@ -28116,7 +28454,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L107",
+          "source": "crates/engine-core/src/host.rs#L108",
           "links": {}
         }
       ],
@@ -28185,7 +28523,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L115",
+      "source": "crates/engine-core/src/host.rs#L116",
       "dependency": false,
       "members": [
         {
@@ -28195,7 +28533,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L117",
+          "source": "crates/engine-core/src/host.rs#L118",
           "links": {}
         }
       ],
@@ -28552,7 +28890,26 @@
       "kind": "function",
       "signature": "fn begin_render_frame(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, runs: &mut alloc::vec::Vec<engine::host::RenderRun>)",
       "docs": "Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order\nif needed, prepare text glyphs, and list the frame's runs in draw order.\nHosts compare each run's key and stamp with what they cached, call\n`extract_run_into` for runs that changed, then `extract_prewarm_into`.",
-      "source": "crates/engine-core/src/host.rs#L265",
+      "source": "crates/engine-core/src/host.rs#L266",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::check_range_start": {
+      "hidden": true,
+      "symbol": "engine::host::check_range_start",
+      "kind": "function",
+      "signature": "fn check_range_start(path: &str, range: &core::ops::Range<u64>, file_length: u64) -> engine::Result<()>",
+      "docs": "Fail with `AssetRangePastEnd` unless `range` starts inside a file of\n`file_length` bytes, or exactly at its end.",
+      "source": "crates/engine-core/src/loading/source.rs#L175",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -28570,8 +28927,8 @@
       "symbol": "engine::host::complete_query",
       "kind": "function",
       "signature": "fn complete_query<T: engine::Asset>(request: &engine::LoadRequest, answer: engine::Result<T>) -> engine::CompletedLoad",
-      "docs": "Deliver a probe or listing answer (or its failure) for `request`.",
-      "source": "crates/engine-core/src/loading/source.rs#L301",
+      "docs": "Deliver a probe, listing or ranged read answer (or its failure) for\n`request`.",
+      "source": "crates/engine-core/src/loading/source.rs#L419",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -28765,7 +29122,7 @@
       "kind": "function",
       "signature": "fn extract_prewarm_into(renderer: &mut engine::Renderer, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
       "docs": "Append this frame's prewarm requests as upload-only primitives\n(ADR 0033); call after every run, so real draws get the upload budget\nfirst.",
-      "source": "crates/engine-core/src/host.rs#L290",
+      "source": "crates/engine-core/src/host.rs#L291",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -28784,7 +29141,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage, with\nevery layer transform baked into positions.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L302",
+      "source": "crates/engine-core/src/host.rs#L303",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -28803,7 +29160,7 @@
       "kind": "function",
       "signature": "fn extract_run_into(renderer: &mut engine::Renderer, index: usize, context: engine::host::RendererOutputContext, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>) -> engine::host::RunExtraction",
       "docs": "Append run `index` of the last `begin_render_frame` list to `primitives`\n(which this does not clear), culled (ADR 0046), and return the transform\nhosts apply to its positions on the GPU and how many items it culled.",
-      "source": "crates/engine-core/src/host.rs#L277",
+      "source": "crates/engine-core/src/host.rs#L278",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29314,7 +29671,7 @@
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L192",
+      "source": "crates/engine-core/src/host.rs#L193",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29333,7 +29690,7 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L318",
+      "source": "crates/engine-core/src/host.rs#L319",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29352,7 +29709,7 @@
       "kind": "function",
       "signature": "fn serve_request(request: &engine::LoadRequest, content: &dyn engine::AssetSource, user: core::option::Option<&dyn engine::AssetSource>, deps: engine::LoadDeps) -> engine::CompletedLoad",
       "docs": "Answer `request` with blocking calls on `content`, `user` (when the host\nhas a user directory), or the request's own game source.",
-      "source": "crates/engine-core/src/loading/source.rs#L264",
+      "source": "crates/engine-core/src/loading/source.rs#L379",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29529,7 +29886,7 @@
       "kind": "struct",
       "signature": "struct DirectorySource",
       "docs": "A directory tree served with blocking filesystem calls.",
-      "source": "crates/engine-core/src/host/sources.rs#L181",
+      "source": "crates/engine-core/src/host/sources.rs#L182",
       "dependency": false,
       "members": [
         {
@@ -29539,7 +29896,7 @@
           "kind": "trait_function",
           "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L313",
+          "source": "crates/engine-core/src/host/sources.rs#L309",
           "links": {}
         },
         {
@@ -29549,7 +29906,7 @@
           "kind": "trait_function",
           "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L295",
+          "source": "crates/engine-core/src/host/sources.rs#L291",
           "links": {}
         },
         {
@@ -29559,7 +29916,7 @@
           "kind": "trait_function",
           "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L272",
+          "source": "crates/engine-core/src/host/sources.rs#L273",
           "links": {}
         },
         {
@@ -29567,9 +29924,9 @@
           "impl_context": "impl engine::AssetSource for engine::host::sources::DirectorySource",
           "symbol": "engine::host::sources::DirectorySource::impl::engine::AssetSource::read_range",
           "kind": "trait_function",
-          "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<alloc::vec::Vec<u8>>",
+          "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<engine::BinaryRange>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L277",
+          "source": "crates/engine-core/src/host/sources.rs#L278",
           "links": {}
         },
         {
@@ -29579,7 +29936,7 @@
           "kind": "function",
           "signature": "fn new(root: impl core::convert::Into<std::path::PathBuf>, case: engine::AssetPathCase) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L190",
+          "source": "crates/engine-core/src/host/sources.rs#L191",
           "links": {}
         },
         {
@@ -29589,7 +29946,7 @@
           "kind": "function",
           "signature": "fn resolve(&self, path: &str) -> engine::Result<core::option::Option<std::path::PathBuf>>",
           "docs": "The filesystem path for `path`, or `None` when nothing matches.\nExact paths are not checked for existence; the caller's call\nreports a missing file.",
-          "source": "crates/engine-core/src/host/sources.rs#L210",
+          "source": "crates/engine-core/src/host/sources.rs#L211",
           "links": {}
         },
         {
@@ -29599,7 +29956,7 @@
           "kind": "function",
           "signature": "fn root(&self) -> &std::path::Path",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L203",
+          "source": "crates/engine-core/src/host/sources.rs#L204",
           "links": {}
         },
         {
@@ -29609,7 +29966,7 @@
           "kind": "function",
           "signature": "fn with_hint(self, hint: &'static str) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L198",
+          "source": "crates/engine-core/src/host/sources.rs#L199",
           "links": {}
         }
       ],
@@ -29687,7 +30044,7 @@
       "kind": "function",
       "signature": "fn take_released_textures(renderer: &mut engine::Renderer, into: &mut alloc::vec::Vec<u64>)",
       "docs": "Move into `into` the ids of textures the game freed since the last call:\nunloaded images, destroyed atlases' pages, and their tiles. Hosts delete\nthose GPU textures in their next frame instead of waiting for the resident\nbudget to evict them (ADR 0043).",
-      "source": "crates/engine-core/src/host.rs#L256",
+      "source": "crates/engine-core/src/host.rs#L257",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29706,7 +30063,7 @@
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
       "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):\n`Game::workers` validated, one thread per worker.",
-      "source": "crates/engine-core/src/host.rs#L55",
+      "source": "crates/engine-core/src/host.rs#L56",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29790,25 +30147,6 @@
       "aliases": [
         "engine::prelude::run"
       ],
-      "availability": [
-        "libretro",
-        "native",
-        "wasm"
-      ]
-    },
-    "engine::slice_range": {
-      "hidden": false,
-      "symbol": "engine::slice_range",
-      "kind": "function",
-      "signature": "fn slice_range(bytes: &[u8], range: core::ops::Range<u64>) -> engine::Result<&[u8]>",
-      "docs": "The part of `bytes` in `range`, shortened at the end. A range starting\npast the end is an error; one starting exactly at the end is empty.",
-      "source": "crates/engine-core/src/loading/source.rs#L216",
-      "dependency": false,
-      "members": [],
-      "trait_impls": [],
-      "trait_symbols": {},
-      "compiler_trait_exclusions": {},
-      "aliases": [],
       "availability": [
         "libretro",
         "native",

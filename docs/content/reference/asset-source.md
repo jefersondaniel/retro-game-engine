@@ -8,7 +8,7 @@ generated_by = "docs-generator"
 
 The engine reads no archive or compression format. A game that keeps content in zip files, packs, or a format of its own reads the container once (for example with `load_binary`, or from `user://` content the player supplied) and mounts an `AssetSource` over it. Sources run on load threads, and on the browser main thread, so they are `Send + Sync` and each call should be quick: decompress or index up front.
 
-Paths arrive without the `name://` prefix, normalized (`/` separators, no `.` or `..`), with `""` for the source root in `list`. Under `AssetPathCase::Insensitive`, match names case-insensitively. `read_range` defaults to reading the whole file and copying the range out with `slice_range`.
+Paths arrive without the `name://` prefix, normalized (`/` separators, no `.` or `..`), with `""` for the source root in `list`. Under `AssetPathCase::Insensitive`, match names case-insensitively. `read_range` defaults to reading the whole file and answering with all of it, in a [BinaryRange](/reference/binary-range/), so a game can use the rest without another read. Override it when your format can reach those bytes directly: answer with `BinaryRange::new(start, bytes)`, and fail with [AssetRangePastEnd](/reference/asset-range-past-end/) for a range starting past the end (`BinaryRange::from_slice` does this for a file in memory).
 
 ## Use it
 
@@ -65,7 +65,7 @@ pub fn load_from_pack(ctx: &mut FrameContext<'_>, pack: MemoryPack) -> anyhow::R
 trait AssetSource: core::marker::Send + core::marker::Sync + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L193)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L317)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -85,7 +85,7 @@ each call short: decompress or index up front, not per read.
 | [engine::AssetSource::list](#api-engine-3a-3aAssetSource-3a-3alist) | <code>fn list(&amp;self, path: &amp;str) -&gt; engine::Result&lt;alloc::vec::Vec&lt;engine::AssetEntry&gt;&gt;</code> | The entries directly inside directory `path`. A missing directory is an `AssetNotFound` error. |
 | [engine::AssetSource::probe](#api-engine-3a-3aAssetSource-3a-3aprobe) | <code>fn probe(&amp;self, path: &amp;str) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetEntry&gt;&gt;</code> | The entry at `path`, or `None` when there is nothing there. |
 | [engine::AssetSource::read](#api-engine-3a-3aAssetSource-3a-3aread) | <code>fn read(&amp;self, path: &amp;str) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | The whole file. A missing file is an `AssetNotFound` error. |
-| [engine::AssetSource::read_range](#api-engine-3a-3aAssetSource-3a-3aread-5frange) | <code>fn read_range(&amp;self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | Bytes `range` of the file, shortened at its end; answers `Assets::load_binary_range`. The default reads the whole file and copies the range out. Override it when the source can read part of a file directly, such as by seeking. |
+| [engine::AssetSource::read_range](#api-engine-3a-3aAssetSource-3a-3aread-5frange) | <code>fn read_range(&amp;self, path: &amp;str, range: core::ops::Range&lt;u64&gt;) -&gt; engine::Result&lt;engine::BinaryRange&gt;</code> | Bytes covering `range` of the file, shortened at its end; answers `Assets::load_binary_range`. The answer may cover more than the range. A range starting past the end is an `AssetRangePastEnd` error, and one starting exactly at the end is empty. |
 
 <a id="api-engine-3a-3aAssetSource-3a-3alist"></a>
 
@@ -98,7 +98,7 @@ fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>
 The entries directly inside directory `path`. A missing directory is
 an `AssetNotFound` error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L211)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L340)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aprobe"></a>
 
@@ -110,7 +110,7 @@ fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::Asset
 
 The entry at `path`, or `None` when there is nothing there.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L207)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L336)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aread"></a>
 
@@ -122,39 +122,27 @@ fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>
 
 The whole file. A missing file is an `AssetNotFound` error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L195)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L319)
 
 <a id="api-engine-3a-3aAssetSource-3a-3aread-5frange"></a>
 
 #### `engine::AssetSource::read_range`
 
 ```rust
-fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<alloc::vec::Vec<u8>>
+fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<engine::BinaryRange>
 ```
 
-Bytes `range` of the file, shortened at its end; answers
-`Assets::load_binary_range`. The default reads the whole file and
-copies the range out. Override it when the source can read part of a
-file directly, such as by seeking.
+Bytes covering `range` of the file, shortened at its end; answers
+`Assets::load_binary_range`. The answer may cover more than the range.
+A range starting past the end is an `AssetRangePastEnd` error, and one
+starting exactly at the end is empty.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L201)
+The default reads the whole file and answers with all of it, so a
+game can use the rest instead of paying for another whole read.
+Override it when the source can read part of a file directly, such as
+by seeking.
 
-
-
-<a id="api-engine-3a-3aslice-5frange"></a>
-
-## API: `engine::slice_range`
-
-```rust
-fn slice_range(bytes: &[u8], range: core::ops::Range<u64>) -> engine::Result<&[u8]>
-```
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L216)
-
-Available in the checked configurations: libretro, native, wasm.
-
-The part of `bytes` in `range`, shortened at the end. A range starting
-past the end is an error; one starting exactly at the end is empty.
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L330)
 
 
 

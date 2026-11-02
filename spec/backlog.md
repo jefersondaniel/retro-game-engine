@@ -55,7 +55,17 @@ these come next.
 - Notes:
   - Return `Arc<anyhow::Error>` from those calls, as `Assets::error` does.
   - Streamed music on the web is not fetched at load time, so a missing streamed file cannot report `AssetNotFound`.
-  - Android's `ApkSource` has no `read_range` of its own, so ranged reads of APK assets read the whole file.
+
+### Ranged Read Refinements
+
+- Status: Open
+- Source: [ADR 0048](adr/0048-honest-ranged-reads.md), issue #32
+- Deferred because: One whole transfer per file is acceptable for a game that keeps what `take_binary_range` returned, and no game has asked for the rest.
+- Revisit when: A game reads large files from servers that ignore `Range` and cannot afford the whole transfer, or reads so many ranges that opening a file per read shows up.
+- Notes:
+  - Streaming the reply and aborting when a `200` arrives stopped the transfer at 131 KB of 32 MiB in both browsers (issue #32). A game that does not need the rest could opt out of it.
+  - Directory and APK sources open the file on each read.
+  - Cancellation, priority and a concurrency limit for ranged reads; a game can queue its own requests for now.
 
 ### Culling Refinements
 

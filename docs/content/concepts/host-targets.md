@@ -41,6 +41,7 @@ themselves. Each has an API that lets the same code handle all of them:
 | The game is always fullscreen | Android, iOS, RetroArch | Fullscreen requests are ignored |
 | `println!` output is lost | Browser, Android | Log with `engine::log` ([Logging](/concepts/frame-context/#logging)) |
 | `std::time::Instant` and `SystemTime` crash | Browser | Use `ctx.time` instead |
+| Reading part of a file can fetch all of it | A web server that ignores `Range`; slow for compressed Android assets | Keep what `take_binary_range` returns; store those files uncompressed on Android ([Assets and loading](/concepts/assets-loading/#reading-part-of-a-big-file)) |
 | File names are case-sensitive | Linux, Android, browser servers | Match the case exactly, or set `AssetPathCase::Insensitive` ([Assets and loading](/concepts/assets-loading/#writing-paths)) |
 
 To find out whether a game is running on, say, a phone, prefer these

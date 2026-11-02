@@ -154,6 +154,11 @@ the background, so the game never waits on them. A load fails with
 exists but cannot be read or decoded; see
 [When a file is missing](/concepts/assets-loading/#when-a-file-is-missing).
 
+**Ranged read.** Loading only part of a file with `load_binary_range`, for
+formats that say where their contents are. Some sources must fetch the whole
+file anyway; see
+[Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file).
+
 **Loader.** Code that turns a file's bytes into data. The engine has loaders
 for images, sounds, and fonts; you can write your own for your file formats.
 See [Your own file formats](/advanced/custom-asset-pipelines/).

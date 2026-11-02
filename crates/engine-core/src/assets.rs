@@ -11,9 +11,10 @@ use std::sync::Arc;
 use crate::loading::{normalize_root_path, LoadDependencyRequester};
 use crate::resources::{foreign_facade_error, FontState, ImageState, ResourceOwner, SoundState};
 use crate::{
-    Asset, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BoxedLoader,
-    CompletedLoad, CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels, LoadRequestRx,
-    LoadedAsset, Loader, Renderer, ResourceStatus, Result, Sound, SoundData, TtfFontData,
+    Asset, AssetRead, AssetReadiness, Audio, BinaryAsset, BinaryAssetData, BinaryRange,
+    BoxedLoader, CompletedLoad, CompletedLoadTx, Font, Handle, Image, ImageData, LoadChannels,
+    LoadRequestRx, LoadedAsset, Loader, Renderer, ResourceStatus, Result, Sound, SoundData,
+    TtfFontData,
 };
 
 mod request;
@@ -204,6 +205,15 @@ impl Assets {
     /// `std::io::Cursor::new(bytes)` to read them as a stream.
     pub fn take_binary(&self, binary: BinaryAsset) -> Result<Vec<u8>> {
         self.shared.take_binary(binary)
+    }
+
+    /// The loaded bytes with where they sit in the file, moved out like
+    /// `take_binary`. After `load_binary_range` they cover at least the range
+    /// and may be the whole file, when the source could not read just part
+    /// of it. Keep them to serve later ranges without fetching the file
+    /// again (ADR 0048).
+    pub fn take_binary_range(&self, binary: BinaryAsset) -> Result<BinaryRange> {
+        self.shared.take_binary_range(binary)
     }
 
     pub fn unload<T: Asset>(&mut self, handle: Handle<T>) -> Result<()> {

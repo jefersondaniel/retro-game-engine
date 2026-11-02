@@ -39,7 +39,7 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 struct BinaryAssetData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L138)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -65,7 +65,33 @@ impl engine::BinaryAssetData
 
 Takes ownership of a byte vector for later one-shot consumption through Assets::take_binary. This constructs data only; it does not reserve a loading handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L157)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::BinaryAssetData::impl::core::fmt::Debug::fmt](#api-engine-3a-3aBinaryAssetData-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt) | <code>fn fmt(&amp;self, f: &amp;mut core::fmt::Formatter&lt;'_&gt;) -&gt; core::fmt::Result</code> | Implementation of [core::fmt::Debug](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html). |
+
+<a id="api-engine-3a-3aBinaryAssetData-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt"></a>
+
+#### `engine::BinaryAssetData::impl::core::fmt::Debug::fmt`
+
+```rust
+fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+```
+
+Implementation bounds:
+
+```rust
+impl core::fmt::Debug for engine::BinaryAssetData
+```
+
+
+
+[Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L151)
 
 ### Trait implementation inventory
 

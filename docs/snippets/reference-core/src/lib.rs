@@ -251,6 +251,86 @@ pub fn demonstrate_taken(
 }
 // ANCHOR_END: reference-binary-taken
 
+// ANCHOR: reference-binary-range
+/// Reads parts of one big file, fetching only when the last read did not
+/// reach the part it needs. Call `read` each frame until it returns the
+/// bytes.
+pub struct PartReader {
+    path: String,
+    loading: Option<BinaryAsset>,
+    fetched: Option<BinaryRange>,
+}
+
+impl PartReader {
+    pub fn new(path: &str) -> Self {
+        Self {
+            path: path.to_string(),
+            loading: None,
+            fetched: None,
+        }
+    }
+
+    pub fn read(
+        &mut self,
+        ctx: &mut FrameContext<'_>,
+        part: std::ops::Range<u64>,
+    ) -> anyhow::Result<Option<Vec<u8>>> {
+        // A server that ignored `Range` left the whole file here.
+        let held = self
+            .fetched
+            .as_ref()
+            .and_then(|read| read.get(part.clone()));
+        if let Some(bytes) = held {
+            return Ok(Some(bytes.to_vec()));
+        }
+        let loading = *self
+            .loading
+            .get_or_insert_with(|| ctx.assets.load_binary_range(&self.path, part));
+        match ctx.assets.binary_status(loading)? {
+            ResourceStatus::Ready => {
+                self.fetched = Some(ctx.assets.take_binary_range(loading)?);
+                ctx.assets.unload_binary(loading)?;
+                self.loading = None;
+                Ok(None) // the next call finds the part in `fetched`
+            }
+            ResourceStatus::Failed => {
+                let error = ctx.assets.binary_error(loading)?;
+                anyhow::bail!("reading {}: {error:?}", self.path)
+            }
+            _ => Ok(None),
+        }
+    }
+}
+// ANCHOR_END: reference-binary-range
+
+// ANCHOR: reference-asset-range-past-end
+/// What became of a record that a file's table of contents points at.
+pub enum Record {
+    Loading,
+    Ready(Vec<u8>),
+    /// The table of contents points past the end of the file.
+    Damaged,
+}
+
+pub fn read_record(ctx: &mut FrameContext<'_>, record: BinaryAsset) -> anyhow::Result<Record> {
+    match ctx.assets.binary_status(record)? {
+        ResourceStatus::Ready => Ok(Record::Ready(ctx.assets.take_binary(record)?)),
+        ResourceStatus::Failed => {
+            let error = ctx
+                .assets
+                .binary_error(record)?
+                .expect("failed loads keep their error");
+            if error.is::<AssetRangePastEnd>() {
+                Ok(Record::Damaged)
+            } else {
+                anyhow::bail!("{error:#}")
+            }
+        }
+        _ => Ok(Record::Loading),
+    }
+}
+// ANCHOR_END: reference-asset-range-past-end
+
 // ANCHOR: reference-asset-not-found
 /// Looks for a file in several folders, in order: the player's mods first,
 /// then the game's own files. Call it each frame with the handle of the

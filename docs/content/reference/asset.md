@@ -49,7 +49,7 @@ pub fn game_loaders() -> Vec<BoxedLoader> {
 trait Asset: core::marker::Send + core::marker::Sync + 'static
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L17)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L18)
 
 Available in the checked configurations: libretro, native, wasm.
 

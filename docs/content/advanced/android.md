@@ -46,6 +46,16 @@ Useful options:
 | `--orientation portrait` | `sensorLandscape` |
 | `--app-id com.example.mygame` | `dev.retrogameengine.<crate>` |
 | `--release` | debug profile |
+| `--no-compress pak` (repeatable) | The build tools choose: most files are compressed |
+
+Packaging compresses most assets, which keeps the APK small and is what you
+want for files you load whole. A file you read in small parts with
+`load_binary_range` is the exception, because reaching a late part of a
+compressed file means decompressing everything before it.
+`--no-compress` stores files with that ending as they are, so each read goes
+straight to its bytes, at the price of a bigger APK.
+[Reading part of a big file](/concepts/assets-loading/#reading-part-of-a-big-file)
+has the numbers.
 
 Read the host's reports and any panic message with `adb logcat -s engine`.
 [Run a game on Android](/tutorials/run-on-android/) walks through the first

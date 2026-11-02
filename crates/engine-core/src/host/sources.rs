@@ -174,7 +174,8 @@ mod directory {
     use std::ops::Range;
     use std::path::{Path, PathBuf};
 
-    use crate::{AssetEntry, AssetNotFound, AssetPathCase, AssetSource, Result};
+    use crate::loading::check_range_start;
+    use crate::{AssetEntry, AssetNotFound, AssetPathCase, AssetSource, BinaryRange, Result};
 
     /// A directory tree served with blocking filesystem calls.
     #[derive(Debug, Clone)]
@@ -274,22 +275,17 @@ mod directory {
             fs::read(&resolved).map_err(|error| self.io_error(path, &resolved, error))
         }
 
-        fn read_range(&self, path: &str, range: Range<u64>) -> Result<Vec<u8>> {
+        fn read_range(&self, path: &str, range: Range<u64>) -> Result<BinaryRange> {
             let resolved = self.resolve_existing(path)?;
             let mut file =
                 fs::File::open(&resolved).map_err(|error| self.io_error(path, &resolved, error))?;
             let len = file.metadata()?.len();
-            anyhow::ensure!(
-                range.start <= len,
-                "range {}..{} starts past the end of {path:?} ({len} bytes)",
-                range.start,
-                range.end
-            );
+            check_range_start(path, &range, len)?;
             file.seek(SeekFrom::Start(range.start))?;
             let mut bytes = Vec::new();
             file.take(range.end.saturating_sub(range.start))
                 .read_to_end(&mut bytes)?;
-            Ok(bytes)
+            Ok(BinaryRange::new(range.start, bytes).with_file_length(len))
         }
 
         fn probe(&self, path: &str) -> Result<Option<AssetEntry>> {
@@ -334,5 +330,7 @@ mod directory {
 
 #[cfg(test)]
 mod not_found_tests;
+#[cfg(test)]
+mod range_tests;
 #[cfg(test)]
 mod tests;

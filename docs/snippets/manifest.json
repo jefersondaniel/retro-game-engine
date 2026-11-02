@@ -984,6 +984,18 @@
     "block": "reference-visibility"
   },
   {
+    "page": "docs/reference/binary-range.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-binary-range",
+    "block": "reference-binary-range"
+  },
+  {
+    "page": "docs/reference/asset-range-past-end.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-range-past-end",
+    "block": "reference-asset-range-past-end"
+  },
+  {
     "page": "docs/reference/asset-not-found.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-asset-not-found",

@@ -346,6 +346,7 @@
         "engine::Assets::load_binary",
         "engine::Assets::binary_status",
         "engine::Assets::take_binary",
+        "engine::Assets::take_binary_range",
         "engine::Assets::unload_binary"
       ]
     },
@@ -389,9 +390,14 @@
       "page": "asset-source",
       "family": "Loading"
     },
-    "engine::slice_range": {
+    "engine::BinaryRange": {
       "audience": "game",
-      "page": "asset-source",
+      "page": "binary-range",
+      "family": "Loading"
+    },
+    "engine::AssetRangePastEnd": {
+      "audience": "game",
+      "page": "asset-range-past-end",
       "family": "Loading"
     },
     "engine::AssetProbe": {
@@ -1757,6 +1763,7 @@
     "engine::Assets::error": "Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting: a missing file is AssetNotFound, other load failures AssetLoadFailed. Stale handles fail the query itself.",
     "engine::Assets::binary_status": "Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation.",
     "engine::Assets::binary_error": "Returns a stored binary load failure without taking the bytes: AssetNotFound for a missing file, AssetLoadFailed otherwise. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.",
+    "engine::Assets::take_binary_range": "Moves out everything the read fetched as a BinaryRange: at least a ranged read's range, up to the whole file when the source could not read just part of it. It counts as the one take, like take_binary. Keep the result to serve later parts of the file without fetching them.",
     "engine::Assets::take_binary": "Moves the loaded bytes out as a Vec<u8>, the buffer the loader filled rather than a copy. A later take through any alias reports BinaryAssetTaken; the bytes stay yours after the entry is unloaded. Wrap them in std::io::Cursor to read them as a stream.",
     "engine::AssetNotFound::new": "Creates the error for a missing path. Game-written AssetSource implementations return it from read, read_range and list for a path they do not have, so loads can report the file as missing rather than broken.",
     "engine::Assets::unload": "Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry.",

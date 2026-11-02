@@ -44,6 +44,8 @@ pub use font::{
 pub use game::{FrameContext, Game, GameConfig, Result};
 #[doc(hidden)]
 pub use generic_assets::GenericHandleKey;
+#[doc(hidden)]
+pub use generic_assets::HeldFile;
 pub use generic_assets::{
     Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
 };
@@ -60,11 +62,12 @@ pub use input::{
 };
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,
-    decode_sound_data, slice_range, AssetEntry, AssetEntryKind, AssetKind, AssetListing,
-    AssetLoadFailed, AssetNotFound, AssetPath, AssetPathCase, AssetProbe, AssetSource, BoxedLoader,
-    CompletedLoad, CompletedLoadTx, DecoderRegistry, DuplicateLoaderRegistration, InvalidAssetPath,
-    LoadChannels, LoadDependencyRequester, LoadDeps, LoadOperation, LoadRequest, LoadRequestRx,
-    LoadedAsset, Loader, LoaderRoute, MissingLoader, ReadSeek, RequestSource, StreamPayload,
+    decode_sound_data, AssetEntry, AssetEntryKind, AssetKind, AssetListing, AssetLoadFailed,
+    AssetNotFound, AssetPath, AssetPathCase, AssetProbe, AssetRangePastEnd, AssetSource,
+    BinaryRange, BoxedLoader, CompletedLoad, CompletedLoadTx, DecoderRegistry,
+    DuplicateLoaderRegistration, InvalidAssetPath, LoadChannels, LoadDependencyRequester, LoadDeps,
+    LoadOperation, LoadRequest, LoadRequestRx, LoadedAsset, Loader, LoaderRoute, MissingLoader,
+    ReadSeek, RequestSource, StreamPayload,
 };
 /// The `log` facade: log with `engine::log::warn!(...)` and the host shows it
 /// where its platform keeps logs.

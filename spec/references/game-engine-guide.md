@@ -378,7 +378,7 @@ The game typically does not check the state — it just uses the handle:
 - `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, a looping voice stays queued and starts on unlock, while a one-shot is dropped; `ctx.audio.is_unlocked()` reports the state. On a `Failed` sound it is a silent no-op.
 - `ctx.renderer.create_sprite(SpriteSource::Image(bg), …)` on a pending image creates the sprite immediately; the renderer skips drawing it until the image is ready, then draws normally.
 
-For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, one-shot `ctx.assets.take_binary(binary)?` (the loaded `Vec<u8>` itself, no copy), and idempotent `ctx.assets.unload_binary(binary)?`. Unload also releases pending, failed, or taken binary entries and lets a later load request the same path again. Missing custom-loader failures remain deduplicated until explicit unload, even if a matching loader is registered later.
+For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, one-shot `ctx.assets.take_binary(binary)?` (the loaded `Vec<u8>` itself, no copy) or `ctx.assets.take_binary_range(binary)?` (a `BinaryRange` with everything a ranged read fetched, ADR 0048), and idempotent `ctx.assets.unload_binary(binary)?`. Unload also releases pending, failed, or taken binary entries and lets a later load request the same path again. Missing custom-loader failures remain deduplicated until explicit unload, even if a matching loader is registered later.
 
 #### Non-blocking guarantee
 
@@ -1017,6 +1017,7 @@ games still serialize their own gameplay state into the bytes they store.
 - `StaleHandle { kind: HandleKind, id: u64 }` — using a destroyed/unknown ID, an explicitly unloaded asset handle, or a handle from another runtime owner in a non-idempotent operation. Store-backed handles and renderer/audio runtime IDs carry private owner identity in addition to local generation/ID checks. Foreign-use errors retain a downcastable `StaleHandle` source and add context directing custom hosts to construct all facades from one `RuntimeBuilder`. Idempotent unload/destroy calls are safe and never mutate a foreign owner.
 - Load failures — the host runner could not fulfill a load, no loader was registered for the requested `(extension, asset type)` pair, the loader errored, or the active audio backend rejected the produced `SoundPayload`. Built-in asset failures are queried through their exact owner, such as `ctx.renderer.image_error(image)?`, `ctx.renderer.font_error(font)?`, `ctx.audio.sound_error(sound)?`, and `ctx.assets.binary_error(binary)?`. Custom asset handles expose failures through owner-side `Assets::error(handle)`. The built-in raw-byte `BinaryAssetData` loader is the terminal fallback for `BinaryAsset` loads.
 - `AssetNotFound { path }` — the file does not exist (ADR 0047). A failed load of a missing file holds it in place of `AssetLoadFailed`, with the path as the game wrote it, so a search across folders tests `error.is::<AssetNotFound>()` and moves on; permission, network, other HTTP statuses (404 and 410 are missing) and decode errors stay failures, and a loader's missing dependency fails its asset with `AssetLoadFailed`. `AssetSource::read`, `read_range` and `list` return it for paths a source does not have. Picture, sound and font errors are strings and cannot carry it yet.
+- `AssetRangePastEnd { path, range, file_length }` — a `load_binary_range` started past the end of its file (ADR 0048). A failed handle holds it in place of `AssetLoadFailed`, on every host. A range running past the end is shortened and one starting exactly at the end is empty. `file_length` is `None` when a cross-origin web server hides the size.
 - `BinaryAssetTaken` — `Assets::take_binary(binary)` was called after the underlying byte buffer had already been drained by this copy or a sibling copy.
 
 All other errors propagate as `anyhow::Error`.
@@ -2376,7 +2377,7 @@ impl Assets {
     pub fn load_image_in(&mut self, atlas: Atlas, path: &str) -> Image;       // same, packed into the atlas once loaded (ADR 0043)
     pub fn load_ttf(&mut self,   path: &str)                   -> Font;        // loads font outlines; size is per-text-item
     pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // wraps load::<BinaryAssetData> in the BinaryAsset newtype
-    pub fn load_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset; // part of a file; deduplicated by (path, range)
+    pub fn load_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset; // part of a file; deduplicated by (path, range); ADR 0048
 
     // Sources and metadata (ADR 0039). Paths are `[source "://"] path`: no
     // prefix is the game's content, `user://` the player's, other prefixes
@@ -2412,6 +2413,10 @@ impl Assets {
     /// subsequent calls on any copy return `Err(BinaryAssetTaken)`. Wrap the
     /// bytes in `std::io::Cursor` to stream them.
     pub fn take_binary(&self, binary: BinaryAsset) -> anyhow::Result<Vec<u8>>;
+    /// Take everything the read fetched: at least a ranged read's range, up to
+    /// the whole file when the source could not read just part of it (ADR 0048).
+    /// Counts as the one take.
+    pub fn take_binary_range(&self, binary: BinaryAsset) -> anyhow::Result<BinaryRange>;
 
     // --- Completion settle (host-runner-facing) ---
     //
