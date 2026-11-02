@@ -542,7 +542,7 @@ impl TextureResidency {
         scratch.pending_frame = Some(frame);
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
-        plan_releases(&self.released, scratch)?;
+        forget_released(&self.released, scratch);
         collect_uses(batches, scratch)?;
         plan_usage_actions(
             self.reset_rebuild_pending,
@@ -550,6 +550,7 @@ impl TextureResidency {
             policy.upload_budget(),
             scratch,
         )?;
+        plan_releases(&self.released, &self.residents, scratch)?;
         plan_evictions(policy.resident_budget(), scratch)?;
         finish_stats(&self.residents, scratch);
         Ok(())
@@ -570,7 +571,7 @@ impl TextureResidency {
         scratch.pending_frame = Some(frame);
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
-        plan_releases(&self.released, scratch)?;
+        forget_released(&self.released, scratch);
         collect_submission_uses(batches, drawable_batches, scratch)?;
         plan_usage_actions(
             self.reset_rebuild_pending,
@@ -578,6 +579,7 @@ impl TextureResidency {
             policy.upload_budget(),
             scratch,
         )?;
+        plan_releases(&self.released, &self.residents, scratch)?;
         plan_evictions(policy.resident_budget(), scratch)?;
         finish_stats(&self.residents, scratch);
         Ok(())
@@ -965,14 +967,24 @@ fn record_deferral(stats: &mut TextureUploadStats, bytes: u64) {
         TextureUploadBytes::new(stats.deferred_upload_bytes.get().saturating_add(bytes));
 }
 
-/// Delete the residents whose sources were freed, before this frame's uses
-/// and the budget see them.
+/// Stop counting the residents whose sources were freed, before this frame's
+/// uses and the budget see them.
+fn forget_released(released: &[ResidentTextureKey], scratch: &mut TextureResidencyScratch) {
+    for key in released {
+        scratch.planned_residents.remove(key);
+    }
+}
+
+/// Delete the residents whose sources were freed. An action with no use ordinal
+/// ends the prefix a host applies before a draw, so these go after every use's
+/// actions: a frame can free one texture and first draw another.
 fn plan_releases(
     released: &[ResidentTextureKey],
+    residents: &HashMap<ResidentTextureKey, ResidentTexture>,
     scratch: &mut TextureResidencyScratch,
 ) -> anyhow::Result<()> {
     for key in released {
-        if scratch.planned_residents.remove(key).is_some() {
+        if residents.contains_key(key) {
             push_action(
                 &mut scratch.actions,
                 TextureAction::DeleteResident { key: *key },
