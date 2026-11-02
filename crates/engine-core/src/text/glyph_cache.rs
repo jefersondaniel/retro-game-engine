@@ -4,6 +4,11 @@
 //! Layout stays in logical renderer units; cached glyph bitmaps are rasterized at
 //! the host-derived quantized output scale and converted back to logical metrics
 //! before extraction emits backend-neutral quads.
+//!
+//! Each page is one copy-on-write pixel buffer shared with hosts. Glyphs are
+//! written while text is prepared, each logged in the page's
+//! `TextureChanges` under the version `finish_frame` publishes, so hosts
+//! upload only new glyphs (ADR 0045).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -11,7 +16,7 @@ use std::sync::Arc;
 
 use crate::renderer::output_scale::QuantizedOutputScale;
 use crate::renderer::texture_id::allocate_texture_id;
-use crate::renderer::{GlyphAtlasTexture, SpriteRegionRect};
+use crate::renderer::{GlyphAtlasTexture, SpriteRegionRect, TextureChanges};
 use crate::TtfFontData;
 
 use super::{GlyphLine, GLYPH_ATLAS_SIZE, GLYPH_PADDING};
@@ -430,8 +435,14 @@ pub(crate) struct GlyphAtlasPage {
     row_height: u32,
     version: u64,
     dirty: bool,
-    pixels: Vec<u8>,
-    snapshot: Arc<[u8]>,
+    /// Shared with hosts as the page texture. Glyphs are written only while
+    /// text is prepared, before extraction hands snapshots out, and hosts
+    /// drop snapshots after each render, so writes normally happen in place;
+    /// a still-shared page is copied first.
+    pixels: Arc<[u8]>,
+    /// Glyph rectangles by the version that publishes them, so hosts
+    /// upload only new glyphs.
+    changes: TextureChanges,
 }
 
 impl GlyphAtlasPage {
@@ -442,7 +453,6 @@ impl GlyphAtlasPage {
             pixel[1] = 255;
             pixel[2] = 255;
         }
-        let snapshot = Arc::from(pixels.clone().into_boxed_slice());
         Self {
             id,
             width,
@@ -452,8 +462,8 @@ impl GlyphAtlasPage {
             row_height: 0,
             version: 0,
             dirty: false,
-            pixels,
-            snapshot,
+            pixels: Arc::from(pixels.into_boxed_slice()),
+            changes: TextureChanges::none(),
         }
     }
 
@@ -497,16 +507,22 @@ impl GlyphAtlasPage {
     }
 
     fn write_alpha_rect(&mut self, rect: SpriteRegionRect, alpha: &[u8]) {
+        // Published by the next `finish_snapshot`.
+        self.changes.record(self.version + 1, rect);
+        if Arc::get_mut(&mut self.pixels).is_none() {
+            self.pixels = Arc::from(self.pixels.to_vec().into_boxed_slice());
+        }
+        let pixels = Arc::get_mut(&mut self.pixels).expect("pixels were just made unique");
         for row in 0..rect.height as usize {
             for col in 0..rect.width as usize {
                 let src = row * rect.width as usize + col;
                 let dst =
                     ((rect.y as usize + row) * self.width as usize + rect.x as usize + col) * 4;
                 let coverage = alpha[src];
-                self.pixels[dst] = 255;
-                self.pixels[dst + 1] = 255;
-                self.pixels[dst + 2] = 255;
-                self.pixels[dst + 3] = coverage;
+                pixels[dst] = 255;
+                pixels[dst + 1] = 255;
+                pixels[dst + 2] = 255;
+                pixels[dst + 3] = coverage;
             }
         }
         self.dirty = true;
@@ -518,18 +534,18 @@ impl GlyphAtlasPage {
             return false;
         }
         self.version += 1;
-        self.snapshot = Arc::from(self.pixels.clone().into_boxed_slice());
         self.dirty = false;
         true
     }
 
     fn texture(&self) -> GlyphAtlasTexture {
         GlyphAtlasTexture {
+            changes: self.changes.clone(),
             id: self.id,
             version: self.version,
             width: self.width,
             height: self.height,
-            pixels: Arc::clone(&self.snapshot),
+            pixels: Arc::clone(&self.pixels),
         }
     }
 }

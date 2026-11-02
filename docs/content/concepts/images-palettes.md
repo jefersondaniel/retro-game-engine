@@ -116,8 +116,9 @@ effects its own variant: create them with slightly different palettes, or
 create the flash palette as a separate variant and switch the sprite's source
 to it.
 
-Changing a palette is cheap (one small upload), fine for a flash or a
-team change; avoid changing palettes every frame for many sprites.
+Changing a palette is cheap: the GPU receives only that palette's row,
+1 KiB. That is fine for a flash or a team change; avoid changing palettes
+every frame for many sprites.
 
 ## Freeing Images
 

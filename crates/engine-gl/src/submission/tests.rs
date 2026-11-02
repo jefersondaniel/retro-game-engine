@@ -44,6 +44,7 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
         item: ItemId::from_raw_for_tests(id),
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
+                changes: Default::default(),
                 id,
                 revision: 0,
                 width: 2,
@@ -83,6 +84,7 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
     .expect("test mesh geometry");
     let texture = RenderTexture::Image {
         snapshot: ImageSnapshot {
+            changes: Default::default(),
             id,
             revision: 0,
             width: 2,

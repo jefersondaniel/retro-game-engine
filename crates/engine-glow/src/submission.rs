@@ -150,6 +150,7 @@ pub(super) fn map_render_stats(
         batches: batch_stats.batches,
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
+        uploaded_texture_bytes: outcome.texture_upload_bytes,
         deferred_texture_uploads,
         resident_texture_bytes,
         buffer_uploads,

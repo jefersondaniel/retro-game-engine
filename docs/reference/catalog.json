@@ -943,6 +943,10 @@
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
     },
+    "engine::TextureChanges": {
+      "audience": "host",
+      "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
+    },
     "engine::PhysicalScissorRect": {
       "audience": "host",
       "reason": "Host rendering extraction/presentation data; game callbacks use retained Renderer operations."
@@ -2230,10 +2234,10 @@
     "engine::Atlas::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",
     "engine::HandleKind::Atlas": "Identifies a destroyed or foreign image atlas in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::Renderer::create_atlas": "Creates an empty atlas. Its pages are made as images are added; images in it share textures so their sprites batch, and destroy_atlas frees them as a unit.",
-    "engine::Renderer::create_image_in": "Validates and packs full-color ImageData into the atlas's pages; an image too large for a page gets a texture of its own that still belongs to the atlas. Adding an image uploads its page again in the next frame.",
+    "engine::Renderer::create_image_in": "Validates and packs full-color ImageData into the atlas's pages; an image too large for a page gets a texture of its own that still belongs to the atlas. Adding an image to a page already on the GPU uploads only that image's area in the next frame.",
     "engine::Renderer::create_indexed_image_in": "Packs an indexed source into the atlas's index pages, separate from its full-color pages. Palette variants of images in one atlas batch together whatever their palettes.",
     "engine::Renderer::destroy_atlas": "Unloads every image in the atlas, including images still loading into it, with their palette variants, sprite sheets and dependent items, and releases its pages to hosts, which free them on the GPU in the next frame. Destroying a destroyed or foreign atlas does nothing.",
     "engine::Assets::load_image_in": "Reserves an Image whose file is packed into the atlas when it finishes loading. Loading the same path into the same atlas returns the same image; load_image of that path is a separate image.",
-    "engine::ImageSnapshot::field::revision": "Changes when an atlas page gains an image, so hosts upload it again; a texture of one image keeps revision 0."
+    "engine::ImageSnapshot::field::revision": "Changes when an atlas page gains an image, so hosts upload the change; a texture of one image keeps revision 0."
   }
 }

@@ -87,6 +87,7 @@ pub(crate) fn image_quad_with(
         item: ItemId::from_raw_for_tests(id),
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
+                changes: Default::default(),
                 id,
                 revision: 0,
                 width: 2,
@@ -108,6 +109,7 @@ pub(crate) fn image_quad_with_pixels(id: u64, x: f32, pixels: Arc<[u8]>) -> Rend
         item: ItemId::from_raw_for_tests(id),
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
+                changes: Default::default(),
                 id,
                 revision: 0,
                 width: 2,
@@ -135,6 +137,7 @@ pub(crate) fn revisioned_quad(
         item: ItemId::from_raw_for_tests(id),
         texture: RenderTexture::GlyphAtlas {
             page: engine_core::GlyphAtlasTexture {
+                changes: Default::default(),
                 id,
                 version: revision,
                 width: 2,
@@ -156,6 +159,7 @@ pub(crate) fn glyph_quad(id: u64, version: u64, x: f32) -> RenderPrimitive {
         item: ItemId::from_raw_for_tests(id),
         texture: RenderTexture::GlyphAtlas {
             page: GlyphAtlasTexture {
+                changes: Default::default(),
                 id,
                 version,
                 width: 2,
@@ -209,6 +213,7 @@ pub(crate) fn mesh(id: u64, x: f32, vertices: usize, wrap: TextureWrap) -> Rende
     .expect("test mesh geometry");
     let texture = RenderTexture::Image {
         snapshot: ImageSnapshot {
+            changes: Default::default(),
             id,
             revision: 0,
             width: 2,

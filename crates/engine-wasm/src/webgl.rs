@@ -660,6 +660,7 @@ fn map_render_stats(
         batches: batch_stats.batches,
         draw_calls: outcome.draw_calls,
         texture_uploads: outcome.texture_uploads,
+        uploaded_texture_bytes: outcome.texture_upload_bytes,
         deferred_texture_uploads,
         resident_texture_bytes,
         buffer_uploads,
@@ -707,6 +708,7 @@ mod tests {
         let outcome = SubmitOutcome {
             draw_calls: 4,
             texture_uploads: 2,
+            texture_upload_bytes: 4_356,
             ..SubmitOutcome::default()
         };
 
@@ -722,6 +724,7 @@ mod tests {
         assert_eq!(stats.batches, 4);
         assert_eq!(stats.draw_calls, 4);
         assert_eq!(stats.texture_uploads, 2);
+        assert_eq!(stats.uploaded_texture_bytes, 4_356);
         assert_eq!(stats.deferred_texture_uploads, 3);
         assert_eq!(stats.buffer_uploads, 2);
         assert_eq!(stats.uploaded_vertex_bytes, 256);

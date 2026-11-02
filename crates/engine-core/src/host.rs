@@ -202,7 +202,9 @@ pub fn refresh_renderer_backend_caps_for_reset(
 /// vector capacity across frames. Extraction clears stale elements before
 /// filling it, but extracted primitives can hold CPU image/glyph/page snapshots;
 /// hosts should call `clear` after backend batch or command planning and on
-/// skipped render/reset/destroy paths.
+/// skipped render/reset/destroy paths. Atlas, palette and glyph pages are
+/// written in place only when no snapshot of them is alive; a held snapshot
+/// makes the next write copy the whole page (ADR 0045).
 #[doc(hidden)]
 #[derive(Debug, Default)]
 pub struct RenderPrimitiveScratch {

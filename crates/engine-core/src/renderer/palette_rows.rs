@@ -7,7 +7,8 @@
 //! still batch (each vertex carries its row). A row's texels change only while
 //! no variant uses it: `update_palette_variant` moves the variant to another
 //! row instead of rewriting a shared one. Writing a row bumps the page
-//! revision, and hosts re-upload the page once in the next frame.
+//! revision and logs the row, so hosts upload only that row in the next
+//! frame (ADR 0045).
 //!
 //! Pages stay allocated once created (256 KiB each); freed rows are reused.
 
@@ -19,6 +20,7 @@ use crate::Result;
 use super::indexed::{palette_row_texels, MaskPolicy, Palette, PaletteRow};
 use super::primitives::{PalettePageTexture, PALETTE_PAGE_SIZE};
 use super::texture_id::allocate_texture_id;
+use super::{SpriteRegionRect, TextureChanges};
 
 const ROW_BYTES: usize = PALETTE_PAGE_SIZE as usize * 4;
 
@@ -38,6 +40,8 @@ struct PalettePage {
     /// Palette variants using each row; 0 means the row is free.
     users: Vec<u32>,
     keys: Vec<Option<RowKey>>,
+    /// Rows written by revision, so hosts upload only those (ADR 0045).
+    changes: TextureChanges,
 }
 
 impl PaletteRows {
@@ -86,6 +90,7 @@ impl PaletteRows {
         self.pages
             .get(row.page as usize)
             .map(|page| PalettePageTexture {
+                changes: page.changes.clone(),
                 id: page.texture_id,
                 revision: page.revision,
                 pixels: page.pixels.clone(),
@@ -120,6 +125,7 @@ impl PalettePage {
             pixels: Arc::from(vec![0u8; ROW_BYTES * rows].into_boxed_slice()),
             users: vec![0; rows],
             keys: vec![None; rows],
+            changes: TextureChanges::none(),
         })
     }
 
@@ -135,6 +141,15 @@ impl PalettePage {
             }
         }
         self.revision += 1;
+        self.changes.record(
+            self.revision,
+            SpriteRegionRect {
+                x: 0,
+                y: row,
+                width: PALETTE_PAGE_SIZE,
+                height: 1,
+            },
+        );
     }
 }
 
@@ -187,6 +202,26 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(rows.page_count(), 2);
+    }
+
+    #[test]
+    fn row_writes_are_logged_and_neighbouring_rows_merge() {
+        let mut rows = PaletteRows::default();
+        let first = rows.acquire(&palette(1.0), MaskPolicy::Opaque).unwrap();
+        let start = rows.page_texture(first).unwrap().revision;
+        let second = rows.acquire(&palette(0.5), MaskPolicy::Opaque).unwrap();
+        assert_eq!(second.row, first.row + 1);
+        let page = rows.page_texture(second).unwrap();
+        let regions: Vec<_> = page.changes.since(start - 1).unwrap().collect();
+        assert_eq!(
+            regions,
+            [SpriteRegionRect {
+                x: 0,
+                y: u32::from(first.row),
+                width: PALETTE_PAGE_SIZE,
+                height: 2,
+            }]
+        );
     }
 
     #[test]

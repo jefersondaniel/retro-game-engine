@@ -177,7 +177,8 @@ impl RecordedFrame {
                     counts.texture += 1;
                     match event {
                         RecordedTextureEvent::CreateUpload { upload_bytes, .. }
-                        | RecordedTextureEvent::UploadExisting { upload_bytes, .. } => {
+                        | RecordedTextureEvent::UploadExisting { upload_bytes, .. }
+                        | RecordedTextureEvent::UploadRegions { upload_bytes, .. } => {
                             counts.texture_uploads += 1;
                             counts.uploaded_texture_bytes = TextureUploadBytes::new(
                                 counts
@@ -240,6 +241,14 @@ pub(crate) enum RecordedTextureEvent {
         revision: TextureRevision,
         size: TextureSize,
         reason: TextureUploadReason,
+        upload_bytes: TextureUploadBytes,
+    },
+    UploadRegions {
+        key: ResidentTextureKey,
+        ordinal: TextureUseOrdinal,
+        identity: crate::TextureIdentity,
+        since: TextureRevision,
+        revision: TextureRevision,
         upload_bytes: TextureUploadBytes,
     },
     SetSampler {
@@ -422,6 +431,21 @@ fn recorded_texture_event(action: &TextureAction) -> RecordedTextureEvent {
             size: upload.size(),
             reason: *reason,
             upload_bytes: TextureUploadBytes::new(upload.bytes()),
+        },
+        TextureAction::UploadRegions {
+            key,
+            ordinal,
+            upload,
+            since,
+        } => RecordedTextureEvent::UploadRegions {
+            key: *key,
+            ordinal: *ordinal,
+            identity: upload.identity(),
+            since: *since,
+            revision: upload.revision(),
+            upload_bytes: TextureUploadBytes::new(
+                upload.region_upload_bytes(*since).unwrap_or_default(),
+            ),
         },
         TextureAction::SetSampler {
             key,

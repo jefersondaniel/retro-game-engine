@@ -12,6 +12,7 @@ use glam::Vec2;
 use crate::{Image, ImageData, ImageSnapshot};
 
 use super::mesh::{MeshGeometry, MeshVertex, TextureWrap};
+use super::texture_changes::TextureChanges;
 use super::{Color, ColorTransform, ItemId, RenderPrimitiveState, SpriteRegionRect};
 use crate::Transform2D;
 
@@ -181,6 +182,9 @@ pub struct IndexTextureSnapshot {
     pub width: u32,
     pub height: u32,
     pub indices: Arc<[u8]>,
+    /// The rectangles written since earlier revisions, so hosts can upload
+    /// only those (ADR 0045); empty for textures that never change.
+    pub changes: TextureChanges,
 }
 
 /// A `PALETTE_PAGE_SIZE` square RGBA8 texture whose rows are palettes.
@@ -189,6 +193,9 @@ pub struct PalettePageTexture {
     pub id: u64,
     pub revision: u64,
     pub pixels: Arc<[u8]>,
+    /// The rectangles written since earlier revisions, so hosts can upload
+    /// only those (ADR 0045); empty for textures that never change.
+    pub changes: TextureChanges,
 }
 
 impl PalettePageTexture {
@@ -212,6 +219,9 @@ pub struct GlyphAtlasTexture {
     pub width: u32,
     pub height: u32,
     pub pixels: Arc<[u8]>,
+    /// The rectangles written since earlier revisions, so hosts can upload
+    /// only those (ADR 0045); empty for textures that never change.
+    pub changes: TextureChanges,
 }
 
 #[derive(Debug, Clone)]

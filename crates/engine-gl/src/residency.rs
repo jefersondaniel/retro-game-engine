@@ -3,7 +3,9 @@
 //! This module plans pure texture lifecycle actions from `BatchFrame` batches. It
 //! tracks resident identity, upload revisions, sampler state, the resident
 //! byte budget with least-recently-drawn eviction (`budget.rs`, ADR 0030), the
-//! per-frame upload budget (`budget.rs`, ADR 0020), and
+//! per-frame upload budget (`budget.rs`, ADR 0020), region uploads of
+//! textures that changed in place (`TextureAction::UploadRegions`, ADR 0045),
+//! and
 //! context-loss cleanup without storing or returning any backend-native
 //! GL/WebGL/libretro handles. Host renderers interpret the action plan through
 //! their platform APIs, skip draws the plan marks as deferred, and then commit
@@ -176,6 +178,15 @@ pub enum TextureAction {
         upload: TextureUploadSource,
         reason: TextureUploadReason,
     },
+    /// Upload only the rectangles of `upload` written after the resident's
+    /// revision `since` (`TextureUploadSource::regions_since`), with
+    /// `glTexSubImage2D` (ADR 0045).
+    UploadRegions {
+        key: ResidentTextureKey,
+        ordinal: TextureUseOrdinal,
+        upload: TextureUploadSource,
+        since: TextureRevision,
+    },
     SetSampler {
         key: ResidentTextureKey,
         sampler: SamplerKey,
@@ -195,6 +206,7 @@ impl TextureAction {
         match self {
             Self::CreateAndUpload { key, .. }
             | Self::UploadExisting { key, .. }
+            | Self::UploadRegions { key, .. }
             | Self::SetSampler { key, .. }
             | Self::DeleteResident { key }
             | Self::ForgetResident { key } => Some(*key),
@@ -206,6 +218,7 @@ impl TextureAction {
         match self {
             Self::CreateAndUpload { ordinal, .. }
             | Self::UploadExisting { ordinal, .. }
+            | Self::UploadRegions { ordinal, .. }
             | Self::SetSampler { ordinal, .. } => Some(*ordinal),
             Self::DeleteResident { .. }
             | Self::ForgetResident { .. }
@@ -220,6 +233,8 @@ pub struct TextureUploadStats {
     pub planned_upload_bytes: TextureUploadBytes,
     pub first_use_uploads: u32,
     pub revision_uploads: u32,
+    /// Revision uploads that send only the changed rectangles (ADR 0045).
+    pub region_uploads: u32,
     pub reset_rebuild_uploads: u32,
     /// Textures whose upload did not fit the frame budget; their draws are skipped.
     pub deferred_uploads: u32,
@@ -663,6 +678,14 @@ impl TextureResidency {
                     },
                 );
             }
+            TextureAction::UploadRegions { key, upload, .. } => {
+                if let Some(resident) = self.residents.get_mut(key) {
+                    resident.revision = upload.revision();
+                    if let Some(frame) = frame {
+                        resident.last_used = frame;
+                    }
+                }
+            }
             TextureAction::SetSampler { key, sampler, .. } => {
                 if let Some(resident) = self.residents.get_mut(key) {
                     resident.sampler = Some(*sampler);
@@ -802,7 +825,50 @@ fn plan_usage_actions(
             Some(_) => None,
         };
 
-        if let Some(reason) = upload_reason {
+        // A resident of the same size can catch up by uploading only what
+        // changed since its revision.
+        let regions = match (upload_reason, resident) {
+            (Some(TextureUploadReason::RevisionChanged), Some(resident))
+                if resident.size == use_record.size =>
+            {
+                use_record
+                    .upload
+                    .region_upload_bytes(resident.revision)
+                    .map(|bytes| (resident, bytes))
+            }
+            _ => None,
+        };
+        if let Some((resident, bytes)) = regions {
+            if !allowance.try_grant(bytes) {
+                scratch.deferred_keys.insert(use_record.key);
+                scratch.deferred_uses.insert(use_record.ordinal);
+                record_deferral(&mut scratch.stats.uploads, bytes);
+                continue;
+            }
+            push_action(
+                &mut scratch.actions,
+                TextureAction::UploadRegions {
+                    key: use_record.key,
+                    ordinal: use_record.ordinal,
+                    upload: use_record.upload.clone(),
+                    since: resident.revision,
+                },
+            )?;
+            record_upload(
+                &mut scratch.stats.uploads,
+                bytes,
+                TextureUploadReason::RevisionChanged,
+            );
+            scratch.stats.uploads.region_uploads += 1;
+            scratch.planned_residents.insert(
+                use_record.key,
+                ResidentTexture {
+                    revision: use_record.revision,
+                    last_used: frame,
+                    ..resident
+                },
+            );
+        } else if let Some(reason) = upload_reason {
             let bytes = use_record.upload.bytes();
             if !allowance.try_grant(bytes) {
                 // Keep the old resident (if any) alive: the key stays live, so
@@ -972,5 +1038,7 @@ fn additional_to_reach(len: usize, capacity: usize, desired: usize) -> usize {
 
 #[cfg(test)]
 mod budget_tests;
+#[cfg(test)]
+mod region_tests;
 #[cfg(test)]
 mod tests;
