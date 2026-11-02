@@ -1,6 +1,6 @@
 +++
 title = "Mesh Basics"
-description = "Draws textured meshes from image, atlas-region, and palette-variant sources."
+description = "Draws textured meshes from image, sprite-region, and palette-variant sources."
 template = "example.html"
 [extra]
 generated_by = "docs-generator"
@@ -8,7 +8,7 @@ package = "mesh-basics"
 wasm = true
 +++
 
-Draws textured meshes from image, atlas-region, and palette-variant sources.
+Draws textured meshes from image, sprite-region, and palette-variant sources.
 
 ## What To Expect
 

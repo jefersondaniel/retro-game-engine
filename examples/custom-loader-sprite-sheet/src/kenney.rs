@@ -1,5 +1,10 @@
 //! Example-owned Kenney TextureAtlas XML loader.
 //!
+//! Kenney calls its sheet description a "TextureAtlas": an XML list of named
+//! rectangles in one image. In this engine that is a sprite sheet (named
+//! rectangles of one image), not an `Atlas` (separate images the engine
+//! packs), so the loader turns it into sprite regions.
+//!
 //! This module intentionally lives in the example crate. It demonstrates the
 //! custom loader contract without making Kenney XML a built-in engine format.
 

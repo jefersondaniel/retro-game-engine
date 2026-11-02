@@ -2,7 +2,7 @@
 title = "RenderStats"
 +++
 
-`RenderStats` reports what the host observed in its most recently completed render attempt: drawn primitives, batches, draw calls, upload work, and how many parts of layers were kept from the previous frame or rebuilt. It helps diagnose changes in a scene without exposing GPU objects to game code.
+`RenderStats` describes the last frame drawn, in `ctx.render_stats`: how many sprites, letters and meshes were drawn and in how many draw calls, what was copied to the GPU, how many layers were reused or rebuilt, and how many items were skipped because they could not be seen (`culled_items`). Use it to find out what a scene costs and whether a change made it cheaper; [Performance](/advanced/batching-performance/#measure-with-render-stats) explains how to read each number.
 
 The current callback has not yet been extracted, so these values describe the previous attempt. Skipped or unavailable output may report zeros. Counts are observations, not performance guarantees or controls that a game should use to choose a backend.
 
@@ -35,4 +35,4 @@ pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
 
 Related types: [ResourceStatus](/reference/resource-status/), [StaleHandle](/reference/stale-handle/), [HandleKind](/reference/handle-kind/), [RenderPrimitiveStats](/reference/render-primitive-stats/).
 
-[Mutations and diagnostics](/concepts/typed-mutations-diagnostics/) explains counters. [Resource lifetime](/concepts/resource-lifetime/) explains stale handles and cleanup.
+[Performance](/advanced/batching-performance/#measure-with-render-stats) explains each counter and what to do about it. [Resource lifetime](/concepts/resource-lifetime/) explains stale handles and cleanup.

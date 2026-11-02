@@ -55,6 +55,14 @@ fn leave_level(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 }
 ```
 
+A level that loads many separate pictures has a shorter way: load them into
+one atlas with `load_image_in(level_atlas, path)`, and free them all with
+one `ctx.renderer.destroy_atlas(level_atlas)`
+([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
+
+Freed pictures leave the graphics chip's memory in the next frame, not
+right away; the handles stop working at once.
+
 Keep things every screen uses, such as the UI font or the menu sound, in
 your game struct and never free them; load them once in `new`.
 

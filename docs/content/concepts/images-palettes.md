@@ -106,7 +106,7 @@ your own code:
 
 `ctx.renderer.update_palette_variant(variant, palette)` changes the colors of
 an existing variant: every sprite showing it changes at once. That is how to
-make a hit flash or a shimmer.
+make a hit flash or a team change.
 
 One thing to watch: when you ask for the same indexed image and the same
 colors twice, the engine may return the same variant both times. If two
@@ -116,9 +116,13 @@ effects its own variant: create them with slightly different palettes, or
 create the flash palette as a separate variant and switch the sprite's source
 to it.
 
-Changing a palette is cheap: the GPU receives only that palette's row,
-1 KiB. That is fine for a flash or a team change; avoid changing palettes
-every frame for many sprites.
+Changing a palette is cheap for the GPU, which receives only that palette's
+row (1 KiB), but the engine then rebuilds every layer once, because any of
+them may show the variant. Now and then, for a flash or a team change, that
+does not matter. For an effect that changes every frame, such as a shimmer
+or a glowing outline, create a few variants once and switch the sprite's
+`source` between them: that only rebuilds the sprite's own layer
+([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)).
 
 ## Freeing Images
 

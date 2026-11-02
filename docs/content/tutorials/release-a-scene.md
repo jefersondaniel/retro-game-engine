@@ -151,6 +151,11 @@ Things to try:
 - Add a third screen, `GameOver`, shown after 10 coins.
 - Keep the music playing across screens: load and play it in `new`, keep its
   `Sound` in `SceneOwnershipGame`, and remove it from `Level`.
+- Free the level's pictures in one call: create an atlas in `Level::create`
+  with `ctx.renderer.create_atlas()?`, load the coin with
+  `ctx.assets.load_image_in(atlas, ...)`, and replace its `unload_image` with
+  `ctx.renderer.destroy_atlas(atlas)?`. With many pictures, an atlas also
+  draws them faster ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
 
 ## What You Learned
 
@@ -160,8 +165,9 @@ Things to try:
 - Unloading frees a file's memory, and unloading a sound stops it.
 - Things every screen shares belong to the game struct.
 
-Your game can now walk, animate, collect, score, and switch screens. Put it
-on a phone with [Run on Android](/tutorials/run-on-android/), or read
+Your game can now walk, animate, collect, score, and switch screens. Next,
+[Scroll a bigger level](/tutorials/scroll-a-level/) makes the level wider
+than the screen and keeps it cheap to draw. Read
 [Freeing resources](/concepts/resource-lifetime/) for more about what to
 free and when.
 

@@ -67,7 +67,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::create_layer](#api-engine-3a-3aRenderer-3a-3acreate-5flayer) | <code>fn create_layer(&amp;mut self, config: engine::LayerConfig) -&gt; engine::Result&lt;engine::LayerId&gt;</code> | Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup. |
 | [engine::Renderer::create_mesh](#api-engine-3a-3aRenderer-3a-3acreate-5fmesh) | <code>fn create_mesh(&amp;mut self, init: engine::MeshInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates retained indexed geometry with its source, layer and draw state. Sprite-region UV/wrap restrictions are validated before insertion. |
 | [engine::Renderer::create_sprite](#api-engine-3a-3aRenderer-3a-3acreate-5fsprite) | <code>fn create_sprite(&amp;mut self, source: engine::SpriteSource, init: engine::SpriteInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates a retained textured quad from source and initialization. Pending sources are allowed; the returned ItemId persists through later typed updates. |
-| [engine::Renderer::create_sprite_sheet](#api-engine-3a-3aRenderer-3a-3acreate-5fsprite-5fsheet) | <code>fn create_sprite_sheet(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;engine::SpriteSheet&gt;</code> | Creates a sprite sheet over a live or pending image owned by this renderer. It does not parse a file format, pack images or copy pixels; the image may itself be packed in an Atlas. |
+| [engine::Renderer::create_sprite_sheet](#api-engine-3a-3aRenderer-3a-3acreate-5fsprite-5fsheet) | <code>fn create_sprite_sheet(&amp;mut self, image: engine::Image) -&gt; engine::Result&lt;engine::SpriteSheet&gt;</code> | Starts naming rectangles of one picture that an artist or a packing tool already laid out, so sprites can show its parts; add each rectangle with sprite_region. It reads no sheet file format and copies no pixels. The picture may itself be in an Atlas. |
 | [engine::Renderer::create_text](#api-engine-3a-3aRenderer-3a-3acreate-5ftext) | <code>fn create_text(&amp;mut self, init: engine::TextInit) -&gt; engine::Result&lt;engine::ItemId&gt;</code> | Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation. |
 | [engine::Renderer::create_ttf_font](#api-engine-3a-3aRenderer-3a-3acreate-5fttf-5ffont) | <code>fn create_ttf_font(&amp;mut self, data: engine::TtfFontData) -&gt; engine::Result&lt;engine::Font&gt;</code> | Creates a ready Font from pure validated TTF data. Glyph rasterization remains renderer-managed as text uses the font. |
 | [engine::Renderer::destroy_atlas](#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas) | <code>fn destroy_atlas(&amp;mut self, atlas: engine::Atlas) -&gt; engine::Result&lt;()&gt;</code> | Unload every image in `atlas` (and images still loading into it), their palette variants and sprite sheets, and the sprites and meshes showing them, then free its pages. Destroying a destroyed or foreign atlas does nothing. |
@@ -165,7 +165,7 @@ impl engine::Renderer
 
 An empty atlas. Its texture pages are made as images are added.
 
-Creates an empty atlas. Its pages are made as images are added; images in it share textures so their sprites batch, and destroy_atlas frees them as a unit.
+Creates an empty atlas: a group of pictures the engine packs into shared textures, so sprites showing them can be drawn together in fewer draw calls. Add pictures with create_image_in, create_indexed_image_in or Assets::load_image_in, and free them all at once with destroy_atlas. Use one atlas per set of pictures that appear and go away together, such as a level, a screen or a character.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L70)
 
@@ -226,7 +226,7 @@ A full-color image packed into `atlas`'s pages, so its sprites batch
 with the atlas's other images. It is freed with the atlas, or alone
 with `unload_image`.
 
-Validates and packs full-color ImageData into the atlas's pages; an image too large for a page gets a texture of its own that still belongs to the atlas. Adding an image to a page already on the GPU uploads only that image's area in the next frame.
+Like create_image, but packs the picture into the atlas instead of giving it a texture of its own. Sprites, sprite sheets and meshes use the returned Image as usual. A picture too large for an atlas page gets its own texture but is still freed with the atlas. Adding a picture to a page that is already on the GPU sends only that picture's area in the next frame, so atlases can grow during play.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L83)
 
@@ -271,7 +271,7 @@ An indexed image packed into `atlas`'s index pages. Sprites of its
 palette variants batch with the atlas's other indexed images, whatever
 their palettes.
 
-Packs an indexed source into the atlas's index pages, separate from its full-color pages. Palette variants of images in one atlas batch together whatever their palettes.
+Like create_indexed_image, but packs the indexed picture into the atlas. Indexed and full-color pictures go on separate pages of the same atlas. Sprites showing any palette variant of the atlas's indexed pictures can be drawn together, whatever their palettes.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L99)
 
@@ -343,7 +343,7 @@ Implementation bounds:
 impl engine::Renderer
 ```
 
-Creates a sprite sheet over a live or pending image owned by this renderer. It does not parse a file format, pack images or copy pixels; the image may itself be packed in an Atlas.
+Starts naming rectangles of one picture that an artist or a packing tool already laid out, so sprites can show its parts; add each rectangle with sprite_region. It reads no sheet file format and copies no pixels. The picture may itself be in an Atlas.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite_sheet.rs#L91)
 
@@ -402,7 +402,7 @@ their palette variants and sprite sheets, and the sprites and meshes
 showing them, then free its pages. Destroying a destroyed or foreign
 atlas does nothing.
 
-Unloads every image in the atlas, including images still loading into it, with their palette variants, sprite sheets and dependent items, and releases its pages to hosts, which free them on the GPU in the next frame. Destroying a destroyed or foreign atlas does nothing.
+Frees an atlas and everything in it: its pictures (also those still loading into it), their palette variants and sprite sheets, and the sprites and meshes that show them. The GPU memory is released in the next frame. Destroying an atlas that is already gone does nothing.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L141)
 

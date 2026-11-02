@@ -18,7 +18,7 @@ engine = { path = "../../crates/engine" }
 
 [package.metadata.example]
 name = "Mesh Basics"
-description = "Draws textured meshes from image, atlas-region, and palette-variant sources."
+description = "Draws textured meshes from image, sprite-region, and palette-variant sources."
 category = "Basics"
 wasm = true
 native = true

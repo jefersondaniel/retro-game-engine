@@ -40,6 +40,14 @@ A sprite shows one of three kinds of picture, its **source**:
 All three work the same way afterwards: the same position, scale, flips,
 layers, and effects.
 
+**How pictures reach the screen.** A picture is drawn by the graphics chip
+(GPU), from its own copy of the picture, called a **texture**. Sprites that
+are drawn one after another and use the same texture are drawn together in
+one request to the GPU, a **draw call**; switching textures starts a new
+one. A few dozen sprites never notice. With hundreds of small pictures,
+it pays to have them share a texture: the next page,
+[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/), shows how.
+
 ## Position, Size, Rotation, And Facing
 
 `SpriteInit` (when creating) and `SpriteMutation` (when changing) take the
@@ -53,6 +61,7 @@ same settings:
 | `rotation(radians)` | `0` | Turns it clockwise around the origin |
 | `flip_h(true)`, `flip_v(true)` | off | Mirrors it left-right or upside down, around the origin |
 | `z(n)` | `0` | Which sprites in the same layer draw on top: higher is in front |
+| `visible(bool)` | `true` | Hides the sprite without destroying it; it keeps its place and costs nothing while hidden ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)) |
 
 **Set the origin first** when a sprite flips or rotates. A character that
 should turn around in place needs its origin at its middle; a rotating
@@ -178,7 +187,7 @@ removes every sprite on it, and destroying a sprite sheet removes the sprites
 that show its regions. [Freeing resources](/concepts/resource-lifetime/) explains
 when to free the images themselves.
 
-**Next:** [Images and palettes](/concepts/images-palettes/) shows how to
-recolor sprites with palettes. To see sprites working, compare
+**Next:** [Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)
+explains when many pictures should share a texture, and how. To see sprites working, compare
 [Bouncing Sprite](/examples/bouncing-sprite/) with
 [Sprite Animation](/examples/sprite-animation/).

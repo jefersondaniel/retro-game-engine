@@ -11,6 +11,7 @@ libretro = ["engine/libretro"]
 tutorial-animation = []
 tutorial-feedback = []
 tutorial-scene = []
+tutorial-scrolling = []
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -33,6 +34,11 @@ required-features = ["native"]
 [[bin]]
 name = "release-a-scene"
 path = "src/bin/release-a-scene.rs"
+required-features = ["native"]
+
+[[bin]]
+name = "scroll-a-level"
+path = "src/bin/scroll-a-level.rs"
 required-features = ["native"]
 
 [dependencies]

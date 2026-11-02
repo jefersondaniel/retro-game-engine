@@ -20,11 +20,11 @@ Example | Description
 [`clear-color`](./clear-color) | Clears the output to a fixed color.
 [`custom-loader-sprite-sheet`](./custom-loader-sprite-sheet) | Loads Kenney TextureAtlas XML through an example-owned custom loader.
 [`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping.
-[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources.
+[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, sprite-region, and palette-variant sources.
 [`pcm-stream`](./pcm-stream) | Synthesizes a tone in game code and plays it through a PCM stream.
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes.
 [`platform-scene`](./platform-scene) | Shows layers, resident and streamed audio controls, and a fixed HUD.
-[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney sprite sheet.
+[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet.
 [`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font.
 
 Native examples run through an explicit Cargo feature. Each native launcher is a thin wrapper that calls the same public `engine::run!(ExampleGame)` macro as library-style targets:

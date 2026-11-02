@@ -18,7 +18,7 @@ engine = { path = "../../crates/engine" }
 
 [package.metadata.example]
 name = "Sprite Animation"
-description = "Animates a sprite by cycling hard-coded atlas regions from a Kenney sprite sheet."
+description = "Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet."
 category = "Basics"
 wasm = true
 native = true

@@ -9321,7 +9321,7 @@
       "kind": "struct",
       "signature": "struct ImageInstallStats",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/stats.rs#L75",
+      "source": "crates/engine-core/src/renderer/stats.rs#L78",
       "dependency": false,
       "members": [
         {
@@ -9331,7 +9331,7 @@
           "kind": "field",
           "signature": "installed_bytes: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L77",
+          "source": "crates/engine-core/src/renderer/stats.rs#L80",
           "links": {}
         },
         {
@@ -9341,7 +9341,7 @@
           "kind": "field",
           "signature": "installed_images: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L76",
+          "source": "crates/engine-core/src/renderer/stats.rs#L79",
           "links": {}
         }
       ],
@@ -19018,7 +19018,7 @@
           "kind": "field",
           "signature": "buffer_uploads: u32",
           "docs": "Number of backend buffer upload actions applied during the render attempt.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L54",
+          "source": "crates/engine-core/src/renderer/stats.rs#L55",
           "links": {}
         },
         {
@@ -19028,7 +19028,7 @@
           "kind": "field",
           "signature": "culled_items: u32",
           "docs": "Items not drawn because nothing of them can show: they lie outside\nthe screen or their clip, or their clips leave nothing (ADR 0046).\nOn layers whose transform the GPU applies, items up to half a screen\nbeyond the edges are still drawn and not counted, so the layer can\nmove without being extracted again. Hidden items are not counted.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L70",
+          "source": "crates/engine-core/src/renderer/stats.rs#L73",
           "links": {}
         },
         {
@@ -19038,7 +19038,7 @@
           "kind": "field",
           "signature": "deferred_texture_uploads: u32",
           "docs": "Number of textures whose upload was deferred to a later frame by the\nhost's per-frame upload budget, prewarm requests included. Draws\nusing them were skipped. Loading screens should ask\n`Renderer::has_pending_work` instead, which also covers sources still\nloading and requests made this frame.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L48",
+          "source": "crates/engine-core/src/renderer/stats.rs#L49",
           "links": {}
         },
         {
@@ -19057,8 +19057,8 @@
           "symbol": "engine::RenderStats::field::layers_rebuilt",
           "kind": "field",
           "signature": "layers_rebuilt: u32",
-          "docs": "Parts of layers extracted and uploaded again because something in\nthem, or a resource they draw, changed.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L64",
+          "docs": "Layers built again this frame because an item on them, or a picture\nthey show, changed. Changing one item rebuilds its whole layer;\nmoving the layer itself with `set_layer_transform` does not.",
+          "source": "crates/engine-core/src/renderer/stats.rs#L67",
           "links": {}
         },
         {
@@ -19067,8 +19067,8 @@
           "symbol": "engine::RenderStats::field::layers_reused",
           "kind": "field",
           "signature": "layers_reused: u32",
-          "docs": "Parts of layers (runs of the draw order on one layer) whose geometry\nwas kept from an earlier frame because nothing in them changed.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L61",
+          "docs": "Layers drawn from what an earlier frame built, because nothing on\nthem changed; they cost almost nothing. Layers that share a priority\nwith another layer can count as several parts.",
+          "source": "crates/engine-core/src/renderer/stats.rs#L63",
           "links": {}
         },
         {
@@ -19088,7 +19088,7 @@
           "kind": "field",
           "signature": "resident_texture_bytes: u64",
           "docs": "Bytes of GPU texture memory resident after the render, counted per\nformat (an index texel is one byte). Hosts keep it under a resident\nbudget by evicting the least recently drawn textures (ADR 0030).",
-          "source": "crates/engine-core/src/renderer/stats.rs#L52",
+          "source": "crates/engine-core/src/renderer/stats.rs#L53",
           "links": {}
         },
         {
@@ -19097,8 +19097,8 @@
           "symbol": "engine::RenderStats::field::texture_uploads",
           "kind": "field",
           "signature": "texture_uploads: u32",
-          "docs": "Number of backend texture uploads applied during the render attempt.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L38",
+          "docs": "Pictures copied to the GPU in this frame: pictures drawn for the\nfirst time, and pictures that changed. 0 on most frames.",
+          "source": "crates/engine-core/src/renderer/stats.rs#L39",
           "links": {}
         },
         {
@@ -19107,8 +19107,8 @@
           "symbol": "engine::RenderStats::field::uploaded_texture_bytes",
           "kind": "field",
           "signature": "uploaded_texture_bytes: u64",
-          "docs": "Bytes of texel data those uploads sent. A texture that changed in\nplace (an image added to an atlas page, a palette row written, a new\nglyph) sends only the rectangles that changed (ADR 0045).",
-          "source": "crates/engine-core/src/renderer/stats.rs#L42",
+          "docs": "Bytes those copies sent. A picture that changed in place sends only\nwhat changed: a picture added to an atlas page, a palette's row, a\nletter of text shown for the first time (ADR 0045).",
+          "source": "crates/engine-core/src/renderer/stats.rs#L43",
           "links": {}
         },
         {
@@ -19117,8 +19117,8 @@
           "symbol": "engine::RenderStats::field::uploaded_vertex_bytes",
           "kind": "field",
           "signature": "uploaded_vertex_bytes: u32",
-          "docs": "Bytes of vertex data uploaded. Layers that did not change upload\nnothing, so this is 0 when nothing changed or only layer transforms\nmoved (ADR 0044).",
-          "source": "crates/engine-core/src/renderer/stats.rs#L58",
+          "docs": "Bytes of shape data (the corners of sprites, letters and meshes)\nsent to the GPU. Layers that did not change send nothing, so this is\n0 when nothing changed or only layers moved (ADR 0044).",
+          "source": "crates/engine-core/src/renderer/stats.rs#L59",
           "links": {}
         }
       ],

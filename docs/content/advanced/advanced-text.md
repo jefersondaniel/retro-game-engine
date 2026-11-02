@@ -95,9 +95,15 @@ smoothly between pixels.
 The engine prepares each letter the first time it is shown, at most 128 new
 letters per frame, to keep frames smooth. Text with many characters not seen
 before, such as the first screen of Japanese or Chinese dialogue, can
-therefore appear over a few frames. If it must appear at once, show it first
-on a loading screen, for example off-screen or fully transparent, so the
-letters are ready when they matter.
+therefore appear over a few frames. If it must appear at once, create it on
+a loading screen first, placed off screen or fully transparent: visible
+text has its letters prepared even where it cannot be seen. Hidden text
+(`visible(false)`) prepares nothing, so it does not help here.
+
+Each frame that shows letters for the first time also makes the engine
+rebuild every layer once. That is no problem for a score gaining a digit;
+for a stream of new characters every frame, prepare them on a loading
+screen as above.
 
 ## What Text Cannot Do Yet
 

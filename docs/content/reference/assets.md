@@ -285,7 +285,7 @@ with the atlas's other images; it is freed with the atlas
 Loading the same path into the same atlas again returns the same
 image; loading it with `load_image` gives a separate image.
 
-Reserves an Image whose file is packed into the atlas when it finishes loading. Loading the same path into the same atlas returns the same image; load_image of that path is a separate image.
+Like load_image, but packs the file into the atlas once it has loaded. Loading the same path into the same atlas again returns the same Image; load_image of that path is a separate picture with its own texture.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L106)
 

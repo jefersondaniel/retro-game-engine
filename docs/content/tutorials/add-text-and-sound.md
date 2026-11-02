@@ -64,7 +64,10 @@ These lines are added to `new`:
   within a layer, a higher `z` is drawn later, on top.
 - **The score is a text item.** Like a sprite, you create it once and change
   its text later. It sits on a second layer, `hud`, whose higher priority
-  (100) draws it above the world layer whatever happens there.
+  (100) draws it above the world layer whatever happens there. A separate
+  layer is also cheaper: the engine reuses a layer where nothing changed,
+  so the score costs almost nothing on the frames it stays the same
+  ([What a layer costs](/concepts/layers-transforms/#what-a-layer-costs)).
 - **`load_ttf`** loads a font file. The text can be created before the font
   has loaded; it appears when the font is ready.
 - **`load_audio`** loads the coin sound and returns a `Sound`. Loading it

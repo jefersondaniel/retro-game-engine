@@ -1,6 +1,6 @@
 +++
 title = "Sprite Animation"
-description = "Animates a sprite by cycling hard-coded atlas regions from a Kenney sprite sheet."
+description = "Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet."
 template = "example.html"
 [extra]
 generated_by = "docs-generator"
@@ -8,7 +8,7 @@ package = "sprite-animation"
 wasm = true
 +++
 
-Animates a sprite by cycling hard-coded atlas regions from a Kenney sprite sheet.
+Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet.
 
 ## What To Expect
 

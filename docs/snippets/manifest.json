@@ -994,5 +994,59 @@
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-asset-not-found",
     "block": "reference-asset-not-found"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-layers",
+    "block": "scroll-layers"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-state",
+    "block": "scroll-state"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-atlas",
+    "block": "scroll-atlas"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-world",
+    "block": "scroll-world"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-camera",
+    "block": "scroll-camera"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-collect",
+    "block": "scroll-collect"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-stats",
+    "block": "scroll-stats"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-release",
+    "block": "scroll-release"
+  },
+  {
+    "page": "docs/content/tutorials/scroll-a-level.md",
+    "source": "docs/snippets/learning-paths/src/scrolling.rs",
+    "anchor": "scroll-game",
+    "block": "scroll-game"
   }
 ]
