@@ -498,31 +498,28 @@ impl Renderer {
     }
 
     fn remove_items_using_image(&mut self, image: Image) {
-        let before = self.sprites.len();
-        self.sprites.retain(|_, sprite| match sprite.source {
-            SpriteSource::Image(source) => source != image,
-            SpriteSource::SpriteRegion(region) => self.owner.with_store(|stores| {
+        let owner = self.owner.clone();
+        let region_shows = |region| {
+            owner.with_store(|stores| {
                 stores
                     .sprite_region(region)
                     .and_then(|state| state.source_image)
-                    != Some(image)
-            }),
-            SpriteSource::PaletteVariant(_) => true,
-        });
-        let before_meshes = self.meshes.len();
-        self.meshes.retain(|_, mesh| match mesh.source {
-            MeshSource::Image(source) => source != image,
-            MeshSource::SpriteRegion(region) => self.owner.with_store(|stores| {
-                stores
-                    .sprite_region(region)
-                    .and_then(|state| state.source_image)
-                    != Some(image)
-            }),
-            MeshSource::PaletteVariant(_) => true,
-        });
-        if self.sprites.len() != before || self.meshes.len() != before_meshes {
-            self.render_order_dirty = true;
-        }
+                    == Some(image)
+            })
+        };
+        self.remove_items_where(
+            |sprite| match sprite.source {
+                SpriteSource::Image(source) => source == image,
+                SpriteSource::SpriteRegion(region) => region_shows(region),
+                SpriteSource::PaletteVariant(_) => false,
+            },
+            |mesh| match mesh.source {
+                MeshSource::Image(source) => source == image,
+                MeshSource::SpriteRegion(region) => region_shows(region),
+                MeshSource::PaletteVariant(_) => false,
+            },
+            |_| false,
+        );
     }
 
     fn remove_sprite_sheets_using_image(&mut self, image: Image) {

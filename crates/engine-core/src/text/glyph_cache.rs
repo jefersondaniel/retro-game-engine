@@ -34,10 +34,10 @@ pub(crate) struct TtfGlyphCache {
     atlas_supported: bool,
     budget: GlyphBuildBudget,
     diagnostics: TtfGlyphCacheDiagnostics,
-    /// Changes whenever a page's pixels, the pages, or the raster scale
-    /// change, so extracted text that hosts reuse is extracted again
-    /// (`layer_runs.rs`).
-    generation: u64,
+    /// Texture ids of pages dropped since `take_dropped_pages`: text drawn
+    /// from them must be extracted again (`layer_runs.rs`). Pages that only
+    /// gain letters keep every glyph where it was, so they are not listed.
+    dropped_pages: Vec<u64>,
 }
 
 impl fmt::Debug for TtfGlyphCache {
@@ -63,12 +63,20 @@ impl TtfGlyphCache {
             atlas_supported: true,
             budget: GlyphBuildBudget::default(),
             diagnostics: TtfGlyphCacheDiagnostics::default(),
-            generation: 0,
+            dropped_pages: Vec::new(),
         }
     }
 
-    pub(crate) fn generation(&self) -> u64 {
-        self.generation
+    /// Move the texture ids of pages dropped since the last call into
+    /// `into`.
+    pub(crate) fn take_dropped_pages(&mut self, into: &mut Vec<u64>) {
+        into.append(&mut self.dropped_pages);
+    }
+
+    fn drop_all_pages(&mut self) {
+        let dropped = &mut self.dropped_pages;
+        dropped.extend(self.pages.values().flatten().map(|page| page.id));
+        self.pages.clear();
     }
 
     /// Texts drawn at a fallback scale or skipped this frame because their
@@ -87,11 +95,11 @@ impl TtfGlyphCache {
         if !self.entries.keys().any(|key| key.font_id == font_id) {
             return;
         }
+        self.drop_all_pages();
         self.entries = HashMap::new();
         self.pages = HashMap::new();
         self.previous_scale = None;
         self.budget.dirty_pages = HashSet::new();
-        self.generation += 1;
     }
 }
 
@@ -129,15 +137,12 @@ impl TtfGlyphCache {
         self.diagnostics = TtfGlyphCacheDiagnostics::default();
         if max_texture_size < GLYPH_ATLAS_SIZE {
             let pruned = self.total_page_count();
+            self.drop_all_pages();
             self.entries.clear();
-            self.pages.clear();
             self.previous_scale = None;
             self.current_scale = scale;
             self.atlas_supported = false;
             self.diagnostics.pruned_pages = pruned as u32;
-            if pruned > 0 {
-                self.generation += 1;
-            }
             return;
         }
         self.atlas_supported = true;
@@ -146,7 +151,6 @@ impl TtfGlyphCache {
             self.previous_scale = Some(self.current_scale);
             self.current_scale = scale;
             self.prune_inactive_scales();
-            self.generation += 1;
         }
     }
 
@@ -230,14 +234,10 @@ impl TtfGlyphCache {
     }
 
     pub(crate) fn finish_frame(&mut self) {
-        let mut changed = false;
         for pages in self.pages.values_mut() {
             for page in pages {
-                changed |= page.finish_snapshot();
+                page.finish_snapshot();
             }
-        }
-        if changed {
-            self.generation += 1;
         }
     }
 
@@ -387,8 +387,14 @@ impl TtfGlyphCache {
         let current = self.current_scale;
         let previous = self.previous_scale;
         let before = self.total_page_count();
-        self.pages
-            .retain(|scale, _| *scale == current || Some(*scale) == previous);
+        let dropped = &mut self.dropped_pages;
+        self.pages.retain(|scale, pages| {
+            let keep = *scale == current || Some(*scale) == previous;
+            if !keep {
+                dropped.extend(pages.iter().map(|page| page.id));
+            }
+            keep
+        });
         self.entries
             .retain(|key, _| key.scale == current || Some(key.scale) == previous);
         let after = self.total_page_count();

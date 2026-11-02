@@ -206,7 +206,6 @@ impl Renderer {
         if sheet.owner() != self.owner.id() {
             return Ok(());
         }
-        self.resources_changed();
         if self
             .owner
             .with_store_mut(|stores| stores.remove_sprite_sheet(sheet))
@@ -224,28 +223,16 @@ impl Renderer {
         if region.owner() != self.owner.id() {
             return Ok(());
         }
-        self.resources_changed();
         if self
             .owner
             .with_store_mut(|stores| stores.remove_sprite_region(region))
             .is_some()
         {
-            let before = self.sprites.len();
-            self.sprites.retain(|_, sprite| match sprite.source {
-                SpriteSource::SpriteRegion(source) => source != region,
-                SpriteSource::Image(_) | SpriteSource::PaletteVariant(_) => true,
-            });
-            if self.sprites.len() != before {
-                self.render_order_dirty = true;
-            }
-            let before = self.meshes.len();
-            self.meshes.retain(|_, mesh| match mesh.source {
-                MeshSource::SpriteRegion(source) => source != region,
-                MeshSource::Image(_) | MeshSource::PaletteVariant(_) => true,
-            });
-            if self.meshes.len() != before {
-                self.render_order_dirty = true;
-            }
+            self.remove_items_where(
+                |sprite| sprite.source == SpriteSource::SpriteRegion(region),
+                |mesh| mesh.source == MeshSource::SpriteRegion(region),
+                |_| false,
+            );
         }
         Ok(())
     }

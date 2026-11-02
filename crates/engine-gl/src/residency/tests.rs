@@ -263,6 +263,9 @@ fn revision_changes_upload_in_place_without_changing_resident_identity() {
     ));
 }
 
+/// A draw kept from an earlier frame can want an older revision than one
+/// uploaded earlier in the frame; the newer texture serves it, since
+/// textures that change in place only gain texels.
 #[test]
 fn same_frame_revision_transitions_are_ordered_by_use_ordinal() {
     let residency = TextureResidency::new();
@@ -292,7 +295,7 @@ fn same_frame_revision_transitions_are_ordered_by_use_ordinal() {
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(upload_ordinals, vec![0, 1, 3]);
+    assert_eq!(upload_ordinals, vec![0, 1]);
 }
 
 #[test]

@@ -182,7 +182,7 @@ fn a_run_waiting_for_its_image_is_extracted_again_every_frame() -> Result<()> {
 }
 
 #[test]
-fn resource_changes_restamp_every_run() -> Result<()> {
+fn resource_changes_elsewhere_keep_the_stamp() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = white(&mut renderer)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
@@ -192,6 +192,6 @@ fn resource_changes_restamp_every_run() -> Result<()> {
     let atlas = renderer.create_atlas()?;
     renderer.create_image_in(atlas, ImageData::rgba8(1, 1, vec![0; 4])?)?;
 
-    assert_ne!(stamps(&mut renderer)[0].stamp, first[0].stamp);
+    assert_eq!(stamps(&mut renderer)[0].stamp, first[0].stamp);
     Ok(())
 }

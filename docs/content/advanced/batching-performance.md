@@ -85,18 +85,22 @@ A layer is rebuilt in the next frame when:
   game may resend every field each frame;
 - **an item on it is still waiting for its file**: the layer is rebuilt every
   frame until the picture or font has loaded;
-- **something every layer may use changed**, which rebuilds every layer
-  once: a picture or font finished loading or was unloaded, a picture was
-  added to an atlas or an atlas was destroyed, a palette variant was
-  created, changed or destroyed, or text showed a letter for the first time;
+- **something it shows changed under it**: a palette variant it shows was
+  updated, a picture it shows was unloaded (its sprites go with it), the
+  atlas page it draws from had to grow taller to fit a new picture, or it
+  shows text and a font was unloaded (the engine then prepares its letters
+  again);
 - the window size or scale changed.
 
-The third case is cheap when it happens now and then, such as a level
-loading or a score reaching a new digit. It is costly when it happens every
-frame: changing a palette every frame (a shimmer) or adding pictures to an
-atlas every frame rebuilds the whole scene every frame. For a constant
-effect, prepare a few palette variants once and switch the sprite's
-`source` between them; that only rebuilds the sprite's own layer.
+Changes to pictures, palettes and fonts reach only the layers that show
+them. Updating a palette every frame for a shimmer rebuilds the layers
+showing that variant and nothing else. Adding a picture to an atlas,
+creating a palette variant, showing a new letter, or a file finishing
+loading for some other layer rebuilds no layer at all. So change a palette
+as often as the effect needs; what still matters is which layer the
+changing sprites are on. A shimmering enemy on the same layer as the whole
+level rebuilds the level every frame, and on a layer of its own it rebuilds
+only itself.
 
 **Moving a layer does not rebuild it.** `set_layer_transform` hands the new
 transform to the GPU, which moves everything on the layer. So **move the
@@ -191,7 +195,9 @@ How to read them:
   moving things to a layer of their own.
 - **`texture_uploads` above 0 on every frame** means pictures keep being
   copied to the GPU: the [resident budget](#texture-budgets) is too small
-  for the scene, or a palette or atlas changes every frame.
+  for the scene, or a palette or atlas changes every frame. A palette
+  changing every frame is fine (it sends one small row, see below); pictures
+  that keep coming back are the budget.
 
 ## First Appearance Stutters
 

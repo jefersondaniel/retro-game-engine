@@ -57,16 +57,6 @@ these come next.
   - Streamed music on the web is not fetched at load time, so a missing streamed file cannot report `AssetNotFound`.
   - Android's `ApkSource` has no `read_range` of its own, so ranged reads of APK assets read the whole file.
 
-### Narrower Layer Invalidation
-
-- Status: Open
-- Source: [ADR 0044](adr/0044-cached-layer-runs.md), `crates/engine-core/src/renderer/layer_runs.rs` (`resources_changed`)
-- Deferred because: Any resource change (an image or font loading or unloading, an atlas gaining an image, a palette variant created, updated or destroyed, a glyph page gaining letters) bumps one epoch that rebuilds every layer once. That is simple and correct, and cheap when it happens now and then.
-- Revisit when: Games change a palette or add atlas images every frame, or show new letters continuously, and `layers_rebuilt` stays high; the docs currently tell them to switch between prepared variants instead.
-- Notes:
-  - Track which layers use which images, variants and glyph pages, and rebuild only those.
-  - Palette row updates and region texture uploads already keep the GPU side cheap (ADR 0045); only the CPU rebuild is broad.
-
 ### Culling Refinements
 
 - Status: Open

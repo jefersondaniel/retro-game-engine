@@ -110,6 +110,7 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     renderer.pending.begin_extraction();
     renderer.rebuild_render_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
+    renderer.apply_dropped_glyph_pages();
     let cull = Cull::screen(renderer.viewport.size);
     let mut culled = 0;
     for index in 0..renderer.render_order.len() {
