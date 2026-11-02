@@ -8,7 +8,7 @@ A sprite sheet may be created before its image is ready. Regions wait for dimens
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
+The example makes a sprite sheet over an image and names one rectangle of it as a sprite region, ready to use as a sprite's source. Keep the handles your scene owns, so it can free them when it ends.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the

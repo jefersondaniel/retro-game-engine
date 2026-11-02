@@ -135,7 +135,7 @@ let dialogue = ctx.renderer.create_text(
 |---|---|---|
 | `max_width(w)` | No limit | Wraps lines at spaces so none is wider than `w` pixels. `\n` in the text always starts a new line. |
 | `align(...)` | `Left` | `Left`: lines start at the position. `Center`: lines are centered on the position. `Right`: lines end at it. |
-| `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in. |
+| `snap(...)` | `Auto` | `Always` and `Auto` keep still text crisp by placing letters on whole screen pixels. Use `Never` for text that slides smoothly, such as a title gliding in, and for text on a layer that a camera moves: snapped text makes its whole layer rebuild whenever the layer moves ([What a layer costs](/concepts/layers-transforms/#what-a-layer-costs)). |
 | `filter(...)` | `Nearest` | `Nearest` keeps hard pixel edges; `Linear` smooths text that is scaled up. |
 
 Font sizes and positions are in game pixels. On a large or high-resolution

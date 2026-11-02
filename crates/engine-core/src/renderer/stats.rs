@@ -34,11 +34,12 @@ pub struct RenderStats {
     pub batches: u32,
     /// Number of backend draw calls submitted for the render attempt.
     pub draw_calls: u32,
-    /// Number of backend texture uploads applied during the render attempt.
+    /// Pictures copied to the GPU in this frame: pictures drawn for the
+    /// first time, and pictures that changed. 0 on most frames.
     pub texture_uploads: u32,
-    /// Bytes of texel data those uploads sent. A texture that changed in
-    /// place (an image added to an atlas page, a palette row written, a new
-    /// glyph) sends only the rectangles that changed (ADR 0045).
+    /// Bytes those copies sent. A picture that changed in place sends only
+    /// what changed: a picture added to an atlas page, a palette's row, a
+    /// letter of text shown for the first time (ADR 0045).
     pub uploaded_texture_bytes: u64,
     /// Number of textures whose upload was deferred to a later frame by the
     /// host's per-frame upload budget, prewarm requests included. Draws
@@ -52,15 +53,17 @@ pub struct RenderStats {
     pub resident_texture_bytes: u64,
     /// Number of backend buffer upload actions applied during the render attempt.
     pub buffer_uploads: u32,
-    /// Bytes of vertex data uploaded. Layers that did not change upload
-    /// nothing, so this is 0 when nothing changed or only layer transforms
-    /// moved (ADR 0044).
+    /// Bytes of shape data (the corners of sprites, letters and meshes)
+    /// sent to the GPU. Layers that did not change send nothing, so this is
+    /// 0 when nothing changed or only layers moved (ADR 0044).
     pub uploaded_vertex_bytes: u32,
-    /// Parts of layers (runs of the draw order on one layer) whose geometry
-    /// was kept from an earlier frame because nothing in them changed.
+    /// Layers drawn from what an earlier frame built, because nothing on
+    /// them changed; they cost almost nothing. Layers that share a priority
+    /// with another layer can count as several parts.
     pub layers_reused: u32,
-    /// Parts of layers extracted and uploaded again because something in
-    /// them, or a resource they draw, changed.
+    /// Layers built again this frame because an item on them, or a picture
+    /// they show, changed. Changing one item rebuilds its whole layer;
+    /// moving the layer itself with `set_layer_transform` does not.
     pub layers_rebuilt: u32,
     /// Items not drawn because nothing of them can show: they lie outside
     /// the screen or their clip, or their clips leave nothing (ADR 0046).

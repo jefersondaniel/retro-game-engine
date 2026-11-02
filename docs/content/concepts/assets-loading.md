@@ -21,6 +21,7 @@ let level = ctx.assets.load_binary("game/levels/1.dat");      // BinaryAsset: ra
 | Call | Loads | Handle |
 |---|---|---|
 | `load_image` | PNG or JPEG pictures | `Image` |
+| `load_image_in` | A picture packed into an atlas with the other pictures drawn alongside it ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)) | `Image` |
 | `load_audio` | WAV, OGG, or MP3 sounds | `Sound` |
 | `load_ttf` | TrueType fonts (`.ttf`, `.ttc`) | `Font` |
 | `load_binary` | Any file, as raw bytes | `BinaryAsset` |
@@ -48,9 +49,13 @@ loading sound: it starts when the sound is ready. Most games never check
 whether a picture or sound has loaded.
 
 Asking twice for the same file returns the same handle and loads it once.
+(One exception: `load_image` and `load_image_in` of the same file make two
+separate pictures, one with its own texture and one in the atlas.)
 
 If a file is missing or broken, its sprite or sound never appears and the
 engine logs a warning that names the file ([Logging](/concepts/frame-context/#logging)).
+To react to a missing file in code, for example to look in another folder,
+see [When a file is missing](#when-a-file-is-missing).
 
 Files load on background threads on desktop and phones. In a browser,
 pictures decode in the background too; sounds, fonts, and your own formats
@@ -61,17 +66,26 @@ the bytes with `load_binary` and work on them in a
 
 ## Loading Screens
 
-Submit and forget has one visible cost: a sprite shows up a few frames late
-when its image is still loading, or when its texture is still waiting to be
-uploaded to the GPU (hosts upload a limited amount per frame, set by the
-[texture budget](/advanced/batching-performance/#texture-budgets)). Most scenery
-can fade in like that. Content that must be on screen the very frame it is
-first used, like a character's attack frames at the start of a round, goes
-behind a loading screen:
+Submit and forget has one visible cost: a sprite can show up a few frames
+late. Two things can hold it back:
+
+- its file is still loading;
+- its picture is waiting to be copied to the graphics chip (GPU). A picture
+  is copied the first time it is drawn, and the engine copies only a limited
+  amount per frame (the
+  [texture budget](/advanced/batching-performance/#texture-budgets)) so that
+  no single frame stalls. A level that shows many new pictures at once has
+  some of them appear a frame or two later.
+
+Most scenery can fade in like that. Content that must be on screen the very
+frame it is first used, like a character's attack frames at the start of a
+round, goes behind a loading screen:
 
 1. Every frame of the loading screen, call `ctx.renderer.prewarm(&source)`
-   for each sprite source the next scene needs. That uploads its texture
-   without drawing anything.
+   for each sprite source the next scene needs. That copies its picture to
+   the GPU without drawing anything. For pictures in an atlas, one source
+   per atlas page is enough: prewarming one picture copies the whole page
+   it is on.
 2. When `ctx.renderer.has_pending_work()` is false, everything is on the
    GPU: start the scene.
 

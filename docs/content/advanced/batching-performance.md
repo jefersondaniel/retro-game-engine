@@ -16,6 +16,24 @@ without any of this. Read on when:
 Measure before changing anything: the [numbers below](#measure-with-render-stats)
 show where the time goes.
 
+## The Short Version
+
+Five habits cover most of what follows. The
+[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial uses each one and
+shows its effect on screen.
+
+| Habit | Why it helps | Details |
+|---|---|---|
+| Group many small pictures in a sprite sheet or an atlas | Sprites that share a picture are drawn together, in one draw call | [What splits a batch](#what-splits-a-batch-and-what-to-do) |
+| Move a layer for a camera, not every item on it | A layer's offset is applied by the GPU; moving items rebuilds their layer | [Unchanged layers](#unchanged-layers-cost-nothing) |
+| Put what changes every frame on its own layer | Layers where nothing changed are reused as they are | [Unchanged layers](#unchanged-layers-cost-nothing) |
+| Hide items you will show again, instead of destroying them | Hidden items cost nothing, and showing them again is one call | [Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item) |
+| Prewarm what must appear without a delay | Pictures are copied to the GPU the first time they are drawn | [First appearance stutters](#first-appearance-stutters) |
+
+Things you do **not** need to do: skip off-screen items yourself (the
+engine [culls them](#off-screen-items-cost-nothing)), or avoid resending
+values that did not change (resending is free).
+
 ## How Drawing Works
 
 The graphics chip (GPU) draws from its own copies of your images, called
@@ -61,12 +79,24 @@ nothing per frame, however many sprites it has.
 
 A layer is rebuilt in the next frame when:
 
-- an item on it is created or destroyed, or changed to a **different** value.
+- **an item on it changed**: created, destroyed, hidden, shown, or changed to
+  a **different** value. Changing one item rebuilds its whole layer.
   Sending the same position, color or picture again changes nothing, so a
   game may resend every field each frame;
-- an image or font finished loading or was unloaded, or an atlas or palette
-  changed (every layer is rebuilt once);
+- **an item on it is still waiting for its file**: the layer is rebuilt every
+  frame until the picture or font has loaded;
+- **something every layer may use changed**, which rebuilds every layer
+  once: a picture or font finished loading or was unloaded, a picture was
+  added to an atlas or an atlas was destroyed, a palette variant was
+  created, changed or destroyed, or text showed a letter for the first time;
 - the window size or scale changed.
+
+The third case is cheap when it happens now and then, such as a level
+loading or a score reaching a new digit. It is costly when it happens every
+frame: changing a palette every frame (a shimmer) or adding pictures to an
+atlas every frame rebuilds the whole scene every frame. For a constant
+effect, prepare a few palette variants once and switch the sprite's
+`source` between them; that only rebuilds the sprite's own layer.
 
 **Moving a layer does not rebuild it.** `set_layer_transform` hands the new
 transform to the GPU, which moves everything on the layer. So **move the
@@ -135,8 +165,8 @@ Two things follow:
 | `deferred_texture_uploads` | Images that did not fit this frame's upload allowance and wait for a later frame |
 | `resident_texture_bytes` | GPU memory used by textures |
 | `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU; 0 when no layer was rebuilt |
-| `layers_reused`, `layers_rebuilt` | Parts of layers drawn from last frame's copy, and rebuilt this frame ([above](#unchanged-layers-cost-nothing)) |
-| `culled_items` | Items not drawn because they are off screen or clipped away ([below](#off-screen-items-cost-nothing)) |
+| `layers_reused`, `layers_rebuilt` | Layers drawn from an earlier frame's copy, and layers built again this frame ([above](#unchanged-layers-cost-nothing)). Layers that share a priority with another layer count once per stretch of drawing order. |
+| `culled_items` | Items not drawn because they are off screen or clipped away ([above](#off-screen-items-cost-nothing)). On a layer moved with `set_layer_transform`, items up to half a screen past the edge are drawn and not counted. |
 
 Log them while playing to see a scene's cost:
 
@@ -150,9 +180,18 @@ if ctx.input.keyboard().key(KeyboardKey::F3).pressed() {
 }
 ```
 
-Many quads with few draw calls is a well-batched scene. A draw call count
-close to the quad count means neighbors keep switching texture or settings;
-the table above shows what to group.
+How to read them:
+
+- **Many quads with few draw calls** is a well-batched scene. A draw call
+  count close to the quad count means neighbors keep switching texture or
+  settings; [the table above](#what-splits-a-batch-and-what-to-do) shows
+  what to group.
+- **`layers_rebuilt` above 0 on every frame** while the game shows nothing
+  new means something is changed every frame. Find which layer: move the
+  moving things to a layer of their own.
+- **`texture_uploads` above 0 on every frame** means pictures keep being
+  copied to the GPU: the [resident budget](#texture-budgets) is too small
+  for the scene, or a palette or atlas changes every frame.
 
 ## First Appearance Stutters
 
@@ -178,25 +217,25 @@ while. `ctx.render_stats.uploaded_texture_bytes` shows what each frame sent.
 
 ## Texture Size And Memory
 
-Two queries help a game that builds or splits its own images, such as a
-sprite packer:
+Most games never need the GPU's size limits: an atlas sizes its pages for
+you, and a picture larger than the limit still draws as a sprite, cut into
+tiles. Two queries help when you do:
 
-- `ctx.renderer.max_texture_size()` is the largest image side, in pixels, the
-  device's GPU accepts; older phones accept less than desktops.
-  Larger images still draw as sprites, cut into tiles, but not on meshes
+- `ctx.renderer.max_texture_size()` is the largest picture side, in pixels,
+  the device's GPU accepts; older phones accept less than desktops. Check it
+  when your game builds a big sheet of its own in code, or when a picture is
+  meant for a mesh, which cannot be cut into tiles
   ([Large pictures on a mesh](/concepts/meshes/#large-pictures-on-a-mesh)).
-  Sprite sheets you pack yourself avoid the tiling when they are no larger
-  than this; an atlas sizes its pages for you.
 - `ctx.render_stats.resident_texture_bytes` is how much GPU memory textures
   use after the last frame. Hosts keep it under the
   [resident budget](#texture-budgets) (64 MiB by default) by dropping the
   textures drawn least recently, which upload again when next drawn.
 
 ```rust
-let sheet_side = ctx.renderer.max_texture_size().min(4096);
 engine::log::debug!(
-    "textures: {} KiB on the GPU",
-    ctx.render_stats.resident_texture_bytes / 1024
+    "textures: {} KiB on the GPU, largest side {} px",
+    ctx.render_stats.resident_texture_bytes / 1024,
+    ctx.renderer.max_texture_size()
 );
 ```
 

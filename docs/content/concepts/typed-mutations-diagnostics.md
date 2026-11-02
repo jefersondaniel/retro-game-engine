@@ -33,10 +33,16 @@ so what you learn for creating an item also works for changing it. Passing a
 text's ID to `update_sprite` is an error, which catches mix-ups early.
 
 Sending a change is cheap: it updates the engine's copy of the item, and the
-engine draws it at the end of the frame. There is no need to batch changes
-yourself, but sending the same unchanged value every frame is wasted work
-for text in particular, which lays out its letters again when its text,
-font, size, or layout options change.
+engine draws it at the end of the frame. You can send changes one by one,
+as they happen in your code; there is no need to collect them first.
+
+Sending a value the item already has does nothing at all, so a game can
+resend every setting every frame without cost. A value that **does** change
+makes the engine rebuild the item's layer for the next frame, and changing
+a text's words, font, size or layout options also lays out its letters
+again. That is why things that change every frame, such as a moving
+character, are best kept on a layer of their own
+([What a layer costs](/concepts/layers-transforms/#what-a-layer-costs)).
 
 ## What Each Kind Of Item Can Do
 
@@ -110,10 +116,21 @@ pub fn show_pause_menu(
 ```
 <!-- END COMPILED: reference-visibility -->
 
-A hidden item does not keep its picture on the graphics chip: a picture not
-drawn for a while may be dropped and uploaded again when the item shows.
-To show something large without a frame's delay, prewarm it while it is
-hidden ([Loading screens](/concepts/assets-loading/#loading-screens)).
+A hidden item does not keep its picture on the graphics chip (GPU): a
+picture not drawn for a while may be dropped and copied to the GPU again
+when the item shows, which can take a frame. To show something large
+without that delay, prewarm its picture while the item is hidden. Prewarm
+takes the sprite's source, and asks again every frame:
+
+```rust
+// Every frame while the boss waits, hidden, behind the door.
+ctx.renderer.prewarm(&SpriteSource::Image(self.boss_image));
+```
+
+Hidden text prepares no letters either, so a long text shows over a few
+frames when it first appears; see
+[Many new characters at once](/advanced/advanced-text/#many-new-characters-at-once).
+
 Fading an item out with `color_mod` alpha `0.0` is different: the item
 still draws, invisibly, and still costs a draw.
 

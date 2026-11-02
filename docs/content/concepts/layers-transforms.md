@@ -20,6 +20,11 @@ A layer with a higher `priority` is drawn later, on top. The numbers only
 matter relative to each other; leaving gaps (0, 10, 100) makes room to add a
 layer in between later.
 
+Give every layer a priority of its own. Two layers with the same priority,
+for example two made with `LayerConfig::default()` (priority 0), still work:
+their items are mixed by `z`. But the engine then cannot keep them apart,
+which costs speed ([What a layer costs](#what-a-layer-costs)).
+
 Within one layer, each item's `z` decides the order: higher `z` is drawn on
 top. Items with the same `z` draw in the order you created them. So the full
 rule is: layer priority first, then `z`, then creation order.
@@ -61,6 +66,15 @@ Sprites on the world layer keep their level coordinates: a coin at
 x = 3000 stays at x = 3000, and appears on screen when the camera gets
 there. The HUD layer has no transform, so the score stays in the corner.
 
+You can build a whole level this way, far wider than the screen, and leave
+everything in it: items off screen are skipped automatically and cost
+almost nothing. A picture that only appears off screen is copied to the
+GPU when it first scrolls into view, so a large one can show up a frame
+late; if it must not, prewarm it
+([Loading screens](/concepts/assets-loading/#loading-screens)). The
+[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial builds a level
+like this step by step.
+
 To keep the camera inside the level, clamp it before using it:
 
 ```rust
@@ -79,10 +93,40 @@ ctx.renderer.set_layer_transform(self.clouds, Transform2D::translation(-camera *
 ctx.renderer.set_layer_transform(self.world, Transform2D::translation(-camera))?;
 ```
 
-Moving a layer is cheap: the graphics chip applies the layer transform, so the
-items on the layer are not processed again. Move layers rather than moving
-every item, and keep moving characters on their own layer
-([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)).
+## What A Layer Costs
+
+The engine keeps what it built for each layer, and draws it again next
+frame as it is while nothing on the layer changed. That makes layers the
+main tool for keeping a scene cheap:
+
+- **A layer where nothing changed costs almost nothing**, however many
+  items it holds.
+- **Changing one item rebuilds its whole layer.** Moving the character on a
+  layer with a thousand tiles makes the engine go over the thousand tiles
+  again.
+- **Moving a layer does not rebuild it.** `set_layer_transform` hands the
+  offset to the graphics chip, which moves every item on the layer at once.
+
+So:
+
+| Instead of | Do |
+|---|---|
+| Moving every item of the level to scroll it | Move the level's layer with `set_layer_transform` |
+| Putting the character on the level's layer | Give the character, enemies and other things that move every frame a layer of their own |
+| Putting particles or bullets on the world layer | Give them their own layer |
+| Making several layers with `LayerConfig::default()` | Give each layer its own `priority` |
+
+One exception: a layer is rebuilt when it moves if it holds text that snaps
+to whole pixels (the default for text), or uses a clip in layer or item
+coordinates (`LayerClip::layer`, `ItemClip::local`). Those need the final
+positions. Keep the score and menus on a layer that does not move, and use
+`TextSnap::Never` for text that travels with the world, such as name tags
+([Text options](/concepts/text-fonts/)).
+
+`ctx.render_stats.layers_reused` and `layers_rebuilt` show how many layers
+were kept or rebuilt in the last frame
+([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)
+has the full list of what rebuilds a layer).
 
 ## Screen Shake And Zoom
 
@@ -115,7 +159,8 @@ explains clips.
 `ctx.renderer.set_layer_visible(layer, false)` hides every item on a layer,
 and `true` shows them again: a pause menu, an inventory screen, or a debug
 overlay that toggles with a key. The items keep their own `visible`
-setting, so an item you hid stays hidden when its layer is shown again.
+setting ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)),
+so an item you hid stays hidden when its layer is shown again.
 Hidden layers cost nothing to draw. To get rid of a layer's items for good,
 remove the layer instead.
 
@@ -127,5 +172,6 @@ the [Change screens](/tutorials/release-a-scene/) tutorial does.
 
 **Next:** [Changing items](/concepts/typed-mutations-diagnostics/) lists
 everything you can change on sprites, text, and meshes. The
-[Platform Scene example](/examples/platform-scene/) shows a scrolling world
+[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial and the
+[Platform Scene example](/examples/platform-scene/) show a scrolling world
 layer under a fixed HUD.

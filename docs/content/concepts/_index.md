@@ -20,9 +20,9 @@ pages as your game grows. New words are collected in the
 ## Drawing
 
 5. [Sprites and sprite sheets](/concepts/atlases-sprites/): put pictures on screen, flip and rotate them, and animate frames from one sheet.
-6. [Images and palettes](/concepts/images-palettes/): recolor sprites with palettes, for player 2 colors or enemy variants.
-7. [Sprite sheets and atlases](/concepts/sprite-sheets-atlases/): why pictures that share a texture draw faster, and when to group them in a sheet or an atlas.
-8. [Layers and camera](/concepts/layers-transforms/): order the background, world, and HUD, and scroll the world with a camera.
+6. [Sprite sheets and atlases](/concepts/sprite-sheets-atlases/): why pictures that share a texture draw faster, and when to group them in a sheet or an atlas.
+7. [Images and palettes](/concepts/images-palettes/): recolor sprites with palettes, for player 2 colors or enemy variants.
+8. [Layers and camera](/concepts/layers-transforms/): order the background, world, and HUD, scroll the world with a camera, and what a layer costs.
 9. [Changing items](/concepts/typed-mutations-diagnostics/): move, hide, recolor, or replace what is on screen, and what each kind of item can do.
 10. [Text and fonts](/concepts/text-fonts/): scores, menus, and dialogue with TrueType or pixel fonts.
 

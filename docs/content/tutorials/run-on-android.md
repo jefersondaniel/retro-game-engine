@@ -1,6 +1,6 @@
 +++
 title = "Run on Android"
-weight = 5
+weight = 6
 template = "page.html"
 +++
 

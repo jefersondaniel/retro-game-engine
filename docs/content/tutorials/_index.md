@@ -6,7 +6,8 @@ sort_by = "weight"
 
 The tutorials build one small game step by step: a character that walks and
 animates, then coins to collect with a score and a sound, then a title screen
-and a level you can switch between. Each tutorial shows the code in small
+and a level you can switch between, and finally a level wider than the
+screen with a camera. Each tutorial shows the code in small
 pieces, explains every piece, ends with the complete game, and gives you the
 command to run it.
 
@@ -22,6 +23,7 @@ sounds that come with the repository.
 | [Animate it](/tutorials/animate-a-spritesheet/) | The character plays a walk animation and faces the way it moves | Sprite sheets, animation timing, flipping a sprite |
 | [Score and sound](/tutorials/add-text-and-sound/) | A score that goes up with a coin sound when you press a key | Drawing and changing text, playing sounds |
 | [Change screens](/tutorials/release-a-scene/) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
+| [Scroll a bigger level](/tutorials/scroll-a-level/) | A level six screens wide with a camera that follows the character | Cameras, grouping pictures in an atlas, keeping big scenes cheap, reading what a frame costs |
 
 ## Ship It To A Platform
 

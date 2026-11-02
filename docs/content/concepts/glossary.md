@@ -51,7 +51,7 @@ you do not redraw everything each frame.
 [Sprites and sprite sheets](/concepts/atlases-sprites/).
 
 **Image.** A picture loaded from a PNG or JPEG file, or built in memory. An
-image is not on screen by itself; a sprite shows it.
+image is not on screen by itself; a sprite or a mesh shows it.
 
 **Sprite sheet, sprite region.** A sprite sheet is one image that already
 holds many pictures, such as every frame of a walk animation, packed by an
@@ -78,6 +78,20 @@ camera works. See [Layers and camera](/concepts/layers-transforms/).
 `TextMutation`, `MeshMutation`. Only the fields you set change. See
 [Changing items](/concepts/typed-mutations-diagnostics/).
 
+**Visible, hidden.** Every item and layer can be hidden with
+`visible(false)` (`set_layer_visible` for a layer) and shown again. A hidden
+item keeps its place in the drawing order and costs nothing to draw. See
+[Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item).
+
+**Layer reuse, rebuild.** The engine keeps what it built for each layer and
+draws it again as it is while nothing on the layer changed (reused).
+Changing an item rebuilds its layer; moving the layer does not. See
+[What a layer costs](/concepts/layers-transforms/#what-a-layer-costs).
+
+**Culling.** Skipping items that cannot show because they are off screen or
+clipped away. The engine does it for you; `render_stats.culled_items`
+counts them.
+
 **Transform.** A move, scale, rotation, or slant applied to points
 (`Transform2D`). Layers use one for the camera; sprites and meshes can have an
 extra one.
@@ -94,8 +108,18 @@ outside is cut off.
 See [Meshes](/concepts/meshes/).
 
 **Texture, GPU.** The graphics chip (GPU) draws from copies of your images in
-its own memory, called textures. The engine copies (uploads) an image to the
-GPU the first time it is drawn.
+its own memory, called textures. Each image has a texture of its own, except
+images in an atlas, which share its pages.
+
+**Upload.** Copying a picture to the GPU. It happens the first time the
+picture is drawn or prewarmed, and again when it changes; a picture that
+changes in place (an atlas page gaining a picture, a palette row, a new
+letter of text) sends only the part that changed.
+
+**Prewarm.** Asking the engine to upload a picture before anything draws it
+(`ctx.renderer.prewarm(&source)`), so it appears without a frame's delay
+when it is first shown. See
+[Loading screens](/concepts/assets-loading/#loading-screens).
 
 **Texture budget.** How many bytes of pictures the engine uploads to the GPU
 per frame and keeps there; a game setting
@@ -105,6 +129,14 @@ per frame and keeps there; a game setting
 groups neighboring items that use the same texture and settings into one
 batch, drawn with one call. Fewer calls run faster. See
 [Performance](/advanced/batching-performance/).
+
+**Quad.** The four-cornered shape a sprite, a sprite tile or a single
+letter of text is drawn as. `render_stats` counts them.
+
+**Render stats.** Numbers about the last frame drawn, in
+`ctx.render_stats`: draw calls, quads, uploads, layers reused and rebuilt,
+culled items. See
+[Measure with render stats](/advanced/batching-performance/#measure-with-render-stats).
 
 ## Files And Loading
 
@@ -117,7 +149,10 @@ can use a handle immediately; a sprite made from a still-loading image appears
 once the image is ready.
 
 **Loading, ready, failed.** The three states of a loading file. Files load in
-the background, so the game never waits on them.
+the background, so the game never waits on them. A load fails with
+`AssetNotFound` when the file does not exist, and with another error when it
+exists but cannot be read or decoded; see
+[When a file is missing](/concepts/assets-loading/#when-a-file-is-missing).
 
 **Loader.** Code that turns a file's bytes into data. The engine has loaders
 for images, sounds, and fonts; you can write your own for your file formats.

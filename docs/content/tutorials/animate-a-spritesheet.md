@@ -184,6 +184,9 @@ Things to try:
   timer.
 - `flip_h` makes one set of pictures serve both directions; a centered
   origin makes the sprite flip in place.
+- All the pictures of a sheet share one texture on the graphics chip, so
+  sprites showing them can be drawn together. That is why game art comes in
+  sheets ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
 
 Next, [Score and sound](/tutorials/add-text-and-sound/) adds coins to
 collect. For more, see

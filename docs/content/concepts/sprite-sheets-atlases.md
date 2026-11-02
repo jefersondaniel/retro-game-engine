@@ -1,6 +1,6 @@
 +++
 title = "Sprite Sheets And Atlases"
-weight = 65
+weight = 55
 +++
 
 ## Why Pictures Are Grouped
@@ -13,10 +13,31 @@ another and use the same texture into one draw call, a **batch**. It never
 reorders sprites to group them, because that would change what covers what.
 
 So, sprites from one texture are cheap to draw together, and sprites that
-keep switching textures cost one draw call each. Most games never need to
-think about this. A game that draws hundreds of small pictures at once, such
-as tiles, bullets, icons, or a character's animation frames, gets faster when
-those pictures share a texture. The engine offers two ways to do that.
+keep switching textures cost one draw call each. Every file you load with
+`load_image` gets a texture of its own, so a scene drawn from 200 separate
+PNG files can cost up to 200 draw calls, while the same scene drawn from one
+shared texture can cost one. A screen with a few dozen pictures never
+notices. A game that draws hundreds of small pictures at once, such as
+tiles, bullets, icons, or a character's animation frames, gets faster when
+those pictures share a texture, especially on phones.
+
+Three words keep coming back on this page:
+
+- a **picture** is what the player sees: a coin, a frame of a walk cycle;
+- an **image** is the engine's handle for one loaded or created picture
+  (`Image`);
+- a **texture** is a picture's copy in the GPU's memory. Several pictures
+  can share one texture.
+
+The engine offers two ways to make pictures share a texture:
+
+| Your pictures come as | Use | In short |
+|---|---|---|
+| One image that already holds many pictures (an animation strip, a tileset, an exported sheet) | A **sprite sheet** | You name rectangles of the image |
+| Many separate files, or pictures your game makes | An **atlas** | The engine packs them together for you |
+
+The rest of this page explains each, and [Which one to use](#which-one-to-use)
+covers the less common cases.
 
 ## A Picture Gets Its Own Texture
 
@@ -135,5 +156,7 @@ batch per texture change. Grouping has costs too:
 `ctx.render_stats.draw_calls` shows whether grouping helped
 ([Performance](/advanced/batching-performance/#measure-with-render-stats)).
 
-**Next:** [Layers and camera](/concepts/layers-transforms/) orders what is
-drawn in front.
+**Next:** [Images and palettes](/concepts/images-palettes/) shows how to
+recolor sprites with palettes. The
+[Scroll a bigger level](/tutorials/scroll-a-level/) tutorial puts a level's
+pictures in an atlas and shows the draw calls it saves.

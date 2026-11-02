@@ -113,7 +113,7 @@ impl Game for TextHud {
 
         let prompt_text = ctx.renderer.create_text(
             TextInit::new(font, hud_layer)
-                .text("TTF glyphs are cached into reusable atlas pages.")
+                .text("TTF letters are prepared once and reused.")
                 .font_size_px(20)
                 .position(vec2(WIDTH as f32 * 0.5, 92.0))
                 .color(Color::rgb(0.72, 0.86, 1.0))
