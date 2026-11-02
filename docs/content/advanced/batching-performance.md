@@ -96,6 +96,31 @@ How to lay out a scene so most layers stay unchanged:
 layers rebuilt and kept in the last frame, and `uploaded_vertex_bytes` is 0
 when nothing was rebuilt.
 
+## Off-Screen Items Cost Nothing
+
+The engine skips items that cannot show: a sprite, text or mesh wholly
+outside the screen, or outside its clip, is not drawn, and its picture is
+not sent to the GPU. A long level can keep every tile, enemy and pickup as
+items and let the camera scroll over them; there is no need to hide or
+destroy what is off screen yourself. Rotated and skewed items are kept
+while any corner reaches the screen, and a big picture drawn as tiles, or a
+long text, drops just the tiles and letters outside.
+
+A layer moved with `set_layer_transform` (a camera) keeps items up to half
+a screen past each edge, so small camera moves reuse the layer as it is
+([above](#unchanged-layers-cost-nothing)). Once the camera has moved about
+half a screen, the engine rebuilds the layer once for the new view.
+
+Two things follow:
+
+- A picture used only off screen uploads when it first comes into view, and
+  a large one can appear a frame late under the
+  [upload budget](#texture-budgets). Prewarm pictures that must show the
+  moment they scroll in
+  ([Loading screens](/concepts/assets-loading/#loading-screens)).
+- Hiding an item (`visible(false)`) is still how to take an item out of
+  view on purpose; `culled_items` counts only what the camera cannot see.
+
 ## Measure With Render Stats
 
 `ctx.render_stats` describes the last frame that was drawn:
@@ -111,6 +136,7 @@ when nothing was rebuilt.
 | `resident_texture_bytes` | GPU memory used by textures |
 | `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU; 0 when no layer was rebuilt |
 | `layers_reused`, `layers_rebuilt` | Parts of layers drawn from last frame's copy, and rebuilt this frame ([above](#unchanged-layers-cost-nothing)) |
+| `culled_items` | Items not drawn because they are off screen or clipped away ([below](#off-screen-items-cost-nothing)) |
 
 Log them while playing to see a scene's cost:
 

@@ -1183,12 +1183,14 @@ pub struct RenderStats {
     pub batches: u32,
     pub draw_calls: u32,
     pub texture_uploads: u32,
+    pub uploaded_texture_bytes: u64, // only changed rectangles for in-place changes (ADR 0045)
     pub deferred_texture_uploads: u32,
     pub resident_texture_bytes: u64,
     pub buffer_uploads: u32,
     pub uploaded_vertex_bytes: u32,
     pub layers_reused: u32,
     pub layers_rebuilt: u32,
+    pub culled_items: u32, // off screen or clipped away (ADR 0046)
 }
 
 let mesh_primitives = ctx.render_stats.primitive_counts.meshes;
@@ -1260,6 +1262,7 @@ renderer.clear_layer_clip(layer_id)?;
 
 **Key points:**
 - Each item type has its own `update_*` method + mutation struct.
+- Items that cannot show are culled at extraction (ADR 0046): what an item emits is dropped when its bounds miss the area that can show (sprite corners, each tile, each glyph, a mesh's vertex bounds under its transform; the box of transformed corners, so rotation and skew never drop visible items). Baked runs cull against the item's clip or the viewport; runs extracted in layer space cull against the layer's view grown by half a viewport per side, and `begin_render_frame` re-extracts a layer that culled something once its view leaves that area. `RenderStats::culled_items` counts culled items (not hidden or loading ones). Culled items upload nothing; loading ones still keep `has_pending_work` true.
 - `visible(false)` on an init or mutation hides an item; `set_layer_visible` hides a layer. An item draws only while it and its layer are visible. Hidden items keep their `(priority, z, insertion_order)` slot, so hiding or showing never re-sorts the draw order (like Godot's `CanvasItem.visible`, `servers/rendering/renderer_canvas_cull.cpp` at 95c0fa5). Extraction skips them before any work: no primitives, no glyph rasterization, no warnings, not counted by `has_pending_work`, and their textures are not kept resident (prewarm what must show at once). Hiding changes the layer's run stamp (ADR 0044); resending the current value does not.
 - `update_mesh_vertices(item, |vertices| ...)` edits a mesh's vertices in place, keeping their count and the triangles. The edit is written into a second vertex buffer the mesh keeps, checked like new geometry (finite values; region sources keep UVs in 0..=1), and swapped in only when valid, so an invalid edit leaves the mesh unchanged. Hosts drop extracted geometry after each render, so steady edits allocate nothing (LÖVE's `Mesh:setVertices` and Godot's `ArrayMesh::surface_update_vertex_region` are the precedent for editing vertices in place).
 - Palette-backed sprites share the same transform/blend/clip logic as RGBA sprites.

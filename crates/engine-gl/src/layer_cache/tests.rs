@@ -261,6 +261,25 @@ fn runs_whose_textures_left_the_gpu_are_extracted_again() {
 }
 
 #[test]
+fn culled_items_are_counted_on_reused_frames_too() {
+    let mut host = Host::new();
+    let (_, items) = host.layer_with_sprites(0, 3);
+    host.renderer
+        .update_sprite(items[2], SpriteMutation::new().position(vec2(5_000.0, 0.0)))
+        .expect("move");
+    let first = host.frame();
+    assert_eq!(first.stats.culled_items, 1);
+    assert_eq!(first.stats.extracted_primitives.quads, 2);
+
+    let second = host.frame();
+    assert_eq!(second.stats.layers_reused, 1);
+    assert_eq!(
+        second.stats.culled_items, 1,
+        "the reused run still culls it"
+    );
+}
+
+#[test]
 fn a_frame_the_host_did_not_upload_is_uploaded_whole_next_time() {
     let mut host = Host::new();
     host.layer_with_sprites(0, 2);

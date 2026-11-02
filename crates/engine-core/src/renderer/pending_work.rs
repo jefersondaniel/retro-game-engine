@@ -84,7 +84,10 @@ impl Renderer {
     /// off a texture upload to a later frame (so a draw was skipped), or a
     /// source prewarmed this frame has not been uploaded yet. Call it after
     /// this frame's [`prewarm`](Self::prewarm) requests; once it is false,
-    /// everything those requests and the retained scene use is on the GPU.
+    /// everything those requests and the visible part of the retained scene
+    /// use is on the GPU. Items outside the screen are culled and not
+    /// uploaded (ADR 0046), though their loading files still count: prewarm
+    /// what must show the moment it scrolls in.
     ///
     /// Sources that failed to load count as done: check asset errors
     /// separately.

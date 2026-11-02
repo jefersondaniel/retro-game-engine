@@ -37,6 +37,8 @@ pub struct MeshGeometry {
     /// Whether every UV is within 0..=1, kept so extraction need not scan
     /// the vertices each frame.
     uvs_in_unit_range: bool,
+    /// The smallest and largest vertex position, for culling.
+    bounds: (Vec2, Vec2),
 }
 
 impl MeshGeometry {
@@ -71,6 +73,7 @@ impl MeshGeometry {
         }
         Ok(Self {
             uvs_in_unit_range: uvs_in_unit_range(&vertices),
+            bounds: position_bounds(&vertices),
             vertices: Arc::from(vertices.into_boxed_slice()),
             indices: Arc::from(indices.into_boxed_slice()),
         })
@@ -94,6 +97,19 @@ impl MeshGeometry {
     pub(crate) fn uvs_in_unit_range(&self) -> bool {
         self.uvs_in_unit_range
     }
+
+    /// The smallest and largest local vertex position. Vertices no triangle
+    /// uses count too, so the box may be larger than what draws.
+    pub(crate) fn bounds(&self) -> (Vec2, Vec2) {
+        self.bounds
+    }
+}
+
+fn position_bounds(vertices: &[MeshVertex]) -> (Vec2, Vec2) {
+    vertices.iter().fold(
+        (Vec2::splat(f32::INFINITY), Vec2::splat(f32::NEG_INFINITY)),
+        |(min, max), vertex| (min.min(vertex.position), max.max(vertex.position)),
+    )
 }
 
 fn check_vertices(vertices: &[MeshVertex]) -> crate::Result<()> {
@@ -438,6 +454,7 @@ impl Mesh {
             return Err(error);
         }
         self.geometry.uvs_in_unit_range = in_unit_range;
+        self.geometry.bounds = position_bounds(vertices);
         self.spare_vertices = Some(std::mem::replace(&mut self.geometry.vertices, spare));
         Ok(true)
     }

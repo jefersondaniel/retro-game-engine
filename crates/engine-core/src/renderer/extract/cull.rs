@@ -1,0 +1,251 @@
+//! Culling: dropping primitives that cannot show on screen (ADR 0046).
+//!
+//! Extraction emits an item's primitives, then `retain_visible` drops those
+//! whose bounds miss the area that can show. Testing what was emitted keeps
+//! the bounds exact for every kind, with no estimate of text ink or mesh
+//! extents to get wrong: a sprite's four corners, each tile of a tiled
+//! sprite, each glyph of a text, and a mesh's vertex bounds under its
+//! transform. Rotated and skewed items are tested by the axis-aligned box of
+//! their corners, which contains them, so nothing visible is ever dropped. A
+//! bound with a NaN coordinate fails every comparison and is kept.
+//!
+//! What can show depends on where positions are:
+//! - in screen space (`Cull::Screen`, the baked path), it is the item's clip
+//!   when it has one, already limited to the viewport, else the viewport.
+//!   Baked runs are extracted again whenever their layer moves, so this is
+//!   exact.
+//! - in layer space (`Cull::Layer`, runs whose layer transform hosts apply
+//!   on the GPU), it is the viewport mapped into the layer, grown by half a
+//!   viewport on every side (`layer_cull_area`). Hosts reuse such a run while
+//!   its layer moves, so the margin lets a camera scroll that far before
+//!   `layer_runs.rs` extracts the layer again for its new view.
+//!
+//! An item counts as culled when it emitted primitives and none were kept,
+//! or when its clips leave nothing of the screen. Prewarm primitives are
+//! appended outside extraction and are never culled.
+
+use glam::{vec2, Vec2};
+
+use crate::Transform2D;
+
+use super::super::{
+    Layer, OrderedItemKind, RenderClipRect, RenderPrimitive, RenderPrimitiveState, Renderer,
+};
+use super::state;
+
+/// An axis-aligned area in extraction space; edges are half-open like clips.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::renderer) struct CullArea {
+    min: Vec2,
+    max: Vec2,
+}
+
+impl CullArea {
+    fn of_points(points: impl IntoIterator<Item = Vec2>) -> Self {
+        let mut area = Self {
+            min: Vec2::splat(f32::INFINITY),
+            max: Vec2::splat(f32::NEG_INFINITY),
+        };
+        for point in points {
+            // `min`/`max` skip NaN, so a NaN corner is caught below instead.
+            if point.is_nan() {
+                return Self {
+                    min: Vec2::splat(f32::NAN),
+                    max: Vec2::splat(f32::NAN),
+                };
+            }
+            area.min = area.min.min(point);
+            area.max = area.max.max(point);
+        }
+        area
+    }
+
+    fn of_clip(clip: RenderClipRect) -> Self {
+        Self {
+            min: vec2(clip.x as f32, clip.y as f32),
+            max: vec2(clip.right() as f32, clip.bottom() as f32),
+        }
+    }
+
+    fn corners(self) -> [Vec2; 4] {
+        [
+            self.min,
+            vec2(self.max.x, self.min.y),
+            vec2(self.min.x, self.max.y),
+            self.max,
+        ]
+    }
+
+    /// Whether `self` lies wholly outside `area`. Comparisons with NaN are
+    /// false, so NaN bounds never miss.
+    fn misses(self, area: CullArea) -> bool {
+        self.max.x <= area.min.x
+            || self.min.x >= area.max.x
+            || self.max.y <= area.min.y
+            || self.min.y >= area.max.y
+    }
+
+    /// Whether `self` contains all of `other`.
+    pub(in crate::renderer) fn contains(self, other: CullArea) -> bool {
+        self.min.x <= other.min.x
+            && self.min.y <= other.min.y
+            && self.max.x >= other.max.x
+            && self.max.y >= other.max.y
+    }
+}
+
+/// What extraction culls against.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(in crate::renderer) enum Cull {
+    /// Screen-space positions: each primitive's clip, else the viewport.
+    Screen(CullArea),
+    /// Layer-space positions, against an area in layer space.
+    Layer(CullArea),
+    /// Keep everything (a layer transform with no inverse).
+    Off,
+}
+
+impl Cull {
+    pub(in crate::renderer) fn screen(viewport: glam::UVec2) -> Self {
+        Self::Screen(viewport_area(viewport))
+    }
+}
+
+fn viewport_area(viewport: glam::UVec2) -> CullArea {
+    CullArea {
+        min: Vec2::ZERO,
+        max: viewport.as_vec2(),
+    }
+}
+
+/// The viewport seen in a layer's space: the box around the viewport's
+/// corners mapped through the inverse layer transform, or `None` when the
+/// transform has no inverse.
+pub(in crate::renderer) fn layer_view(
+    viewport: glam::UVec2,
+    layer_transform: Transform2D,
+) -> Option<CullArea> {
+    let inverse = layer_transform.inverse()?;
+    let corners = viewport_area(viewport).corners();
+    let view = CullArea::of_points(corners.map(|corner| inverse.transform_point(corner)));
+    (view.min.is_finite() && view.max.is_finite()).then_some(view)
+}
+
+/// The area a layer-space run keeps items in: its view grown by half a view
+/// on every side.
+pub(in crate::renderer) fn layer_cull_area(view: CullArea) -> CullArea {
+    let margin = (view.max - view.min) * 0.5;
+    CullArea {
+        min: view.min - margin,
+        max: view.max + margin,
+    }
+}
+
+/// Drop the primitives from `start` on that cannot show; returns whether
+/// any were emitted and none were kept (the item was culled).
+pub(in crate::renderer) fn retain_visible(
+    primitives: &mut Vec<RenderPrimitive>,
+    start: usize,
+    cull: Cull,
+) -> bool {
+    if start == primitives.len() || cull == Cull::Off {
+        return false;
+    }
+    let mut kept = start;
+    for index in start..primitives.len() {
+        if !primitive_misses(&primitives[index], cull) {
+            primitives.swap(kept, index);
+            kept += 1;
+        }
+    }
+    primitives.truncate(kept);
+    kept == start
+}
+
+fn primitive_misses(primitive: &RenderPrimitive, cull: Cull) -> bool {
+    let (bounds, state) = match primitive {
+        RenderPrimitive::Quad(quad) => (CullArea::of_points(quad.positions), quad.state),
+        RenderPrimitive::Mesh(mesh) => {
+            let (min, max) = mesh.geometry.bounds();
+            let local = CullArea { min, max };
+            let corners = local.corners().map(|p| mesh.transform.transform_point(p));
+            (CullArea::of_points(corners), mesh.state)
+        }
+    };
+    bounds.misses(cull_area(cull, state))
+}
+
+fn cull_area(cull: Cull, state: RenderPrimitiveState) -> CullArea {
+    match cull {
+        Cull::Screen(viewport) => state.clip.map_or(viewport, CullArea::of_clip),
+        Cull::Layer(area) => area,
+        Cull::Off => CullArea {
+            min: Vec2::splat(f32::NEG_INFINITY),
+            max: Vec2::splat(f32::INFINITY),
+        },
+    }
+}
+
+/// Whether an item's own or its layer's clip leaves nothing of the screen,
+/// which makes extraction skip it before emitting anything.
+pub(in crate::renderer) fn clipped_away(
+    renderer: &Renderer,
+    kind: OrderedItemKind,
+    layer: &Layer,
+) -> bool {
+    match kind {
+        OrderedItemKind::Sprite(item) => renderer
+            .sprites
+            .get(&item)
+            .is_some_and(|sprite| state::sprite_state(renderer, sprite, layer).is_none()),
+        OrderedItemKind::Mesh(item) => renderer
+            .meshes
+            .get(&item)
+            .is_some_and(|mesh| state::mesh_state(renderer, mesh, layer).is_none()),
+        OrderedItemKind::Text(item) => renderer
+            .texts
+            .get(&item)
+            .is_some_and(|text| state::text_state(renderer, text, layer).is_none()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area(x: f32, y: f32, w: f32, h: f32) -> CullArea {
+        CullArea {
+            min: vec2(x, y),
+            max: vec2(x + w, y + h),
+        }
+    }
+
+    #[test]
+    fn touching_an_edge_misses_and_overlapping_by_any_amount_does_not() {
+        let view = area(0.0, 0.0, 100.0, 50.0);
+        assert!(area(-10.0, 0.0, 10.0, 10.0).misses(view));
+        assert!(area(100.0, 0.0, 10.0, 10.0).misses(view));
+        assert!(area(0.0, 50.0, 10.0, 10.0).misses(view));
+        assert!(!area(-10.0, 0.0, 10.5, 10.0).misses(view));
+        assert!(!area(99.5, 49.5, 10.0, 10.0).misses(view));
+        assert!(!area(-50.0, -50.0, 500.0, 500.0).misses(view));
+    }
+
+    #[test]
+    fn nan_bounds_are_kept() {
+        let nan = CullArea::of_points([vec2(f32::NAN, 0.0), vec2(1.0, 1.0)]);
+        assert!(!nan.misses(area(0.0, 0.0, 10.0, 10.0)));
+    }
+
+    #[test]
+    fn a_layer_view_inverts_the_layer_transform() {
+        let camera = Transform2D::translation(vec2(-300.0, -20.0));
+        let view = layer_view(glam::uvec2(640, 360), camera).unwrap();
+        assert_eq!(view, area(300.0, 20.0, 640.0, 360.0));
+        let zoomed = Transform2D::scale_uniform(2.0);
+        let view = layer_view(glam::uvec2(640, 360), zoomed).unwrap();
+        assert_eq!(view, area(0.0, 0.0, 320.0, 180.0));
+        assert_eq!(layer_cull_area(view), area(-160.0, -90.0, 640.0, 360.0));
+        assert!(layer_view(glam::uvec2(640, 360), Transform2D::scale_uniform(0.0)).is_none());
+    }
+}

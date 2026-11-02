@@ -45,7 +45,7 @@ pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
-pub use layer_runs::{RenderRun, RunKey, RunStamp};
+pub use layer_runs::{RenderRun, RunExtraction, RunKey, RunStamp};
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 pub use output_scale::RendererOutputContext;
 pub use primitives::{
@@ -442,12 +442,13 @@ impl Renderer {
         );
     }
 
+    /// Returns how many items were culled.
     pub(crate) fn render_primitives_into_for_context(
         &mut self,
         primitives: &mut Vec<RenderPrimitive>,
         output_context: RendererOutputContext,
-    ) {
-        extract::render_primitives_into_for_context(self, primitives, output_context);
+    ) -> u32 {
+        extract::render_primitives_into_for_context(self, primitives, output_context)
     }
 
     fn rebuild_render_order_if_dirty(&mut self) {

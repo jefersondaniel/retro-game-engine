@@ -198,7 +198,7 @@ fn resending_depths_each_frame_allocates_zero() -> Result<()> {
         for (index, item) in items.iter().enumerate() {
             let mutation = SpriteMutation::new()
                 .z(index as i32 % 7)
-                .position(vec2(index as f32, 0.0));
+                .position(vec2((index % 512) as f32, 0.0));
             renderer.update_sprite(*item, mutation).unwrap();
         }
         extract_render_primitives_into(&mut renderer, context, &mut scratch);
@@ -273,5 +273,31 @@ fn toggling_visibility_each_frame_allocates_zero() -> Result<()> {
     });
     assert_eq!(allocations, 0);
     assert_eq!(scratch.len(), 300);
+    Ok(())
+}
+
+#[test]
+fn warmed_extraction_that_culls_allocates_zero() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    for index in 0..512 {
+        // Every other sprite lies beyond the right edge of the 640-wide view.
+        let x = if index % 2 == 0 { 10.0 } else { 2_000.0 };
+        renderer.create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer).position(vec2(x, index as f32)),
+        )?;
+    }
+    let mut scratch = RenderPrimitiveScratch::new();
+    let context = output_context(&renderer);
+    extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    scratch.clear();
+
+    let allocations = count_allocations(|| {
+        extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!((scratch.len(), scratch.culled_items()), (240, 272));
     Ok(())
 }

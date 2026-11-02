@@ -667,6 +667,7 @@ fn map_render_stats(
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
         layers_reused: batch_stats.layers_reused,
         layers_rebuilt: batch_stats.layers_rebuilt,
+        culled_items: batch_stats.culled_items,
     }
 }
 

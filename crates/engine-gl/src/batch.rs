@@ -77,6 +77,8 @@ pub struct BatchStats {
     pub layers_reused: u32,
     /// Layer runs extracted and batched again this frame.
     pub layers_rebuilt: u32,
+    /// Items engine-core culled in this frame's runs (ADR 0046).
+    pub culled_items: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -136,6 +138,7 @@ impl BatchFrame {
             path,
             layers_reused: layers.reused,
             layers_rebuilt: layers.rebuilt,
+            culled_items: layers.culled_items,
             ..BatchStats::default()
         };
         self.stats.textures.retained_payloads = self.batches.len() as u32;

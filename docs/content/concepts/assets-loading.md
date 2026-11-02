@@ -75,6 +75,11 @@ behind a loading screen:
 2. When `ctx.renderer.has_pending_work()` is false, everything is on the
    GPU: start the scene.
 
+Items outside the screen are not drawn, so their pictures upload only when
+they scroll into view ([Performance](/advanced/batching-performance/#off-screen-items-cost-nothing)).
+Prewarm a picture that must show the moment it scrolls in, such as a boss
+waiting just past the edge of the screen.
+
 ```rust
 // Every frame while the loading screen shows:
 for source in &self.round_sprites {
