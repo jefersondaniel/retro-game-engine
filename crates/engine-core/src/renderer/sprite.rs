@@ -11,7 +11,7 @@ use crate::{Image, PaletteVariant, Transform2D};
 
 use super::{BlendMode, Color, ColorTransform, ItemClip, LayerId, SpriteRegion, SpriteRegionRect};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SpriteSource {
     Image(Image),
     SpriteRegion(SpriteRegion),

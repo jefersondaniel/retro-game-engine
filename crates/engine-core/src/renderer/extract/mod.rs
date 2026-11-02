@@ -9,8 +9,8 @@ mod prewarm;
 mod primitives;
 mod state;
 
-pub(super) use prewarm::prewarm_key;
+pub(super) use prewarm::{append_prewarm_primitives, prewarm_key};
 pub(super) use primitives::{
-    render_primitives_for_context, render_primitives_into_for_context, render_quads_into,
-    render_sprites,
+    extract_item, prepare_text_for_rendering, render_primitives_for_context,
+    render_primitives_into_for_context, render_quads_into, render_sprites, LayerSpace,
 };

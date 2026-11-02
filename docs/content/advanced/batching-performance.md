@@ -41,6 +41,7 @@ look alike to the GPU.
 | Different clips | Group clipped items, or clip a whole layer once |
 | Text between sprites | Put text on its own layer (a HUD layer above the world) |
 | A mesh between sprites | Meshes and sprites never share a batch; keep meshes next to each other in drawing order |
+| Items on different layers | Layers never share a batch, so each can be kept and moved on its own ([below](#unchanged-layers-cost-nothing)); expect at least one batch per layer |
 
 These do **not** split a batch: different positions, sizes, rotations, flips,
 colors, or different pictures of the same sprite sheet or atlas. A whole
@@ -50,6 +51,50 @@ Every image has a texture of its own unless you create it in an atlas, so a
 scene of many separate pictures costs a draw call per picture until you
 group them. Indexed (palette) sprites of one atlas batch together whatever
 their palettes.
+
+## Unchanged Layers Cost Nothing
+
+The engine keeps, for every layer, what it sent to the GPU last frame. A
+layer where nothing changed is drawn again from that copy: its items are not
+read, batched, or uploaded again. A scene that stands still costs almost
+nothing per frame, however many sprites it has.
+
+A layer is rebuilt in the next frame when:
+
+- an item on it is created or destroyed, or changed to a **different** value.
+  Sending the same position, color or picture again changes nothing, so a
+  game may resend every field each frame;
+- an image or font finished loading or was unloaded, or an atlas or palette
+  changed (every layer is rebuilt once);
+- the window size or scale changed.
+
+**Moving a layer does not rebuild it.** `set_layer_transform` hands the new
+transform to the GPU, which moves everything on the layer. So **move the
+layer, not the items**: a camera, parallax backgrounds and screen shake cost
+one tiny update per layer, while moving every item yourself rebuilds the
+layer each frame.
+
+Three things need the final positions on the CPU, so a layer that has them
+is rebuilt when it moves:
+
+- a layer clip in layer coordinates (`LayerClip::layer`);
+- an item clip in item coordinates (`ItemClip::local`);
+- text that snaps to whole pixels, which is the default (`TextSnap::Auto`).
+  Keep score and menu text on a layer that does not move, or use
+  `TextSnap::Never` for text that scrolls with the world.
+
+How to lay out a scene so most layers stay unchanged:
+
+| To | Do |
+|---|---|
+| Scroll a level | Move the world layer with `set_layer_transform` |
+| Animate a few characters over a big static level | Put the characters on a layer of their own, so the level layer is kept |
+| Run many short-lived effects (bullets, particles) | Give them their own layer; it is rebuilt each frame, the rest are kept |
+| Keep layers independent | Give each layer its own `priority`. Layers that share one interleave by `z`, and are rebuilt together whenever items are added or removed |
+
+`ctx.render_stats.layers_rebuilt` and `layers_reused` count the parts of
+layers rebuilt and kept in the last frame, and `uploaded_vertex_bytes` is 0
+when nothing was rebuilt.
 
 ## Measure With Render Stats
 
@@ -63,7 +108,8 @@ their palettes.
 | `texture_uploads` | Images copied to the GPU in that frame |
 | `deferred_texture_uploads` | Images that did not fit this frame's upload allowance and wait for a later frame |
 | `resident_texture_bytes` | GPU memory used by textures |
-| `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU |
+| `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU; 0 when no layer was rebuilt |
+| `layers_reused`, `layers_rebuilt` | Parts of layers drawn from last frame's copy, and rebuilt this frame ([above](#unchanged-layers-cost-nothing)) |
 
 Log them while playing to see a scene's cost:
 

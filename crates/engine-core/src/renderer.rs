@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use glam::UVec2;
 
 use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner};
-use crate::text::{TextInit, TextItem, TextMutation, TtfGlyphCache};
+use crate::text::{TextItem, TtfGlyphCache};
 use crate::{Image, Result, Transform2D};
 use mesh::{uv_in_unit_range, Mesh};
 
@@ -21,6 +21,8 @@ mod draw_state;
 mod extract;
 pub mod indexed;
 mod install;
+mod items;
+mod layer_runs;
 mod mesh;
 pub(crate) mod output_scale;
 mod palette_rows;
@@ -42,6 +44,7 @@ pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
+pub use layer_runs::{RenderRun, RunKey, RunStamp};
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 pub use output_scale::RendererOutputContext;
 pub use primitives::{
@@ -52,7 +55,7 @@ pub use primitives::{
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use sprite_sheet::{SpriteRegion, SpriteRegionRect, SpriteSheet};
-pub use stats::{ImageInstallStats, RenderPath, RenderPrimitiveStats, RenderStats};
+pub use stats::{ImageInstallStats, RenderPrimitiveStats, RenderStats};
 pub use texture_budget::TextureBudget;
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
@@ -200,6 +203,9 @@ pub struct Renderer {
     /// Prewarm requests and what the last render left undone
     /// (`pending_work.rs`).
     pending: pending_work::PendingWork,
+    /// Runs of the draw order and the revisions that say when hosts must
+    /// extract them again (`layer_runs.rs`).
+    runs: layer_runs::RunState,
 }
 
 impl Renderer {
@@ -230,6 +236,7 @@ impl Renderer {
             render_order: Vec::new(),
             render_order_dirty: true,
             pending: pending_work::PendingWork::default(),
+            runs: layer_runs::RunState::default(),
         })
     }
 
@@ -311,6 +318,7 @@ impl Renderer {
                 config,
                 transform: Transform2D::identity(),
                 clip: None,
+                changes: layer_runs::LayerChanges::default(),
             },
         );
         self.render_order_dirty = true;
@@ -323,7 +331,10 @@ impl Renderer {
             kind: HandleKind::Layer,
             id: layer.raw(),
         })?;
-        layer_state.transform = transform;
+        if layer_state.transform != transform {
+            layer_state.transform = transform;
+            layer_state.changes.transform_moved();
+        }
         Ok(())
     }
 
@@ -333,7 +344,10 @@ impl Renderer {
             kind: HandleKind::Layer,
             id: layer.raw(),
         })?;
-        layer_state.clip = Some(clip);
+        if layer_state.clip != Some(clip) {
+            layer_state.clip = Some(clip);
+            layer_state.changes.content_changed();
+        }
         Ok(())
     }
 
@@ -343,7 +357,10 @@ impl Renderer {
             kind: HandleKind::Layer,
             id: layer.raw(),
         })?;
-        layer_state.clip = None;
+        if layer_state.clip.is_some() {
+            layer_state.clip = None;
+            layer_state.changes.content_changed();
+        }
         Ok(())
     }
 
@@ -355,289 +372,6 @@ impl Renderer {
             self.sprites.retain(|_, sprite| sprite.layer != layer);
             self.texts.retain(|_, text| text.layer != layer);
             self.meshes.retain(|_, mesh| mesh.layer != layer);
-            self.render_order_dirty = true;
-        }
-        Ok(())
-    }
-
-    pub fn create_sprite(&mut self, source: SpriteSource, init: SpriteInit) -> Result<ItemId> {
-        self.ensure_layer_owner(init.layer)?;
-        if !self.layers.contains_key(&init.layer) {
-            return Err(StaleHandle {
-                kind: HandleKind::Layer,
-                id: init.layer.raw(),
-            }
-            .into());
-        }
-        validate_sprite_source(self, &source)?;
-
-        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
-        self.next_item_id += 1;
-        let insertion_order = self.next_insertion_order;
-        self.next_insertion_order += 1;
-        self.sprites
-            .insert(id, Sprite::from_init(source, init, insertion_order));
-        self.render_order_dirty = true;
-        Ok(id)
-    }
-
-    pub fn update_sprite(&mut self, item: ItemId, mutation: SpriteMutation) -> Result<()> {
-        self.ensure_item_owner(item)?;
-        if !self.sprites.contains_key(&item) {
-            return Err(StaleHandle {
-                kind: HandleKind::Item,
-                id: item.raw(),
-            }
-            .into());
-        }
-        if let Some(source) = mutation.source.as_ref() {
-            validate_sprite_source(self, source)?;
-        }
-        let sprite = self.sprites.get_mut(&item).ok_or(StaleHandle {
-            kind: HandleKind::Item,
-            id: item.raw(),
-        })?;
-
-        if let Some(source) = mutation.source {
-            sprite.source = source;
-        }
-        // Games often send every field each frame; only a new depth changes
-        // the draw order, so an unchanged one must not trigger a re-sort.
-        if let Some(z) = mutation.z.filter(|z| *z != sprite.z) {
-            sprite.z = z;
-            self.render_order_dirty = true;
-        }
-        if let Some(position) = mutation.position {
-            sprite.position = position;
-        }
-        if let Some(scale) = mutation.scale {
-            sprite.scale = scale;
-        }
-        if let Some(rotation) = mutation.rotation {
-            sprite.rotation = rotation;
-        }
-        if let Some(origin) = mutation.origin {
-            sprite.origin = origin;
-        }
-        if let Some(local_transform) = mutation.local_transform {
-            sprite.local_transform = local_transform;
-        }
-        if let Some(flip_h) = mutation.flip_h {
-            sprite.flip_h = flip_h;
-        }
-        if let Some(flip_v) = mutation.flip_v {
-            sprite.flip_v = flip_v;
-        }
-        if let Some(color_mod) = mutation.color_mod {
-            sprite.color_mod = color_mod;
-        }
-        if let Some(color_transform) = mutation.color_transform {
-            sprite.color_transform = color_transform;
-        }
-        if let Some(blend) = mutation.blend {
-            sprite.blend = blend;
-        }
-        if let Some(clip) = mutation.clip {
-            sprite.clip = clip;
-        }
-        Ok(())
-    }
-
-    pub fn create_mesh(&mut self, init: MeshInit) -> Result<ItemId> {
-        self.ensure_layer_owner(init.layer)?;
-        if !self.layers.contains_key(&init.layer) {
-            return Err(StaleHandle {
-                kind: HandleKind::Layer,
-                id: init.layer.raw(),
-            }
-            .into());
-        }
-        validate_mesh_source(self, init.source, &init.geometry, init.wrap)?;
-
-        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
-        self.next_item_id += 1;
-        let insertion_order = self.next_insertion_order;
-        self.next_insertion_order += 1;
-        self.meshes
-            .insert(id, Mesh::from_init(init, insertion_order));
-        self.render_order_dirty = true;
-        Ok(id)
-    }
-
-    pub fn update_mesh(&mut self, item: ItemId, mutation: MeshMutation) -> Result<()> {
-        self.ensure_item_owner(item)?;
-        let existing = self.meshes.get(&item).ok_or(StaleHandle {
-            kind: HandleKind::Item,
-            id: item.raw(),
-        })?;
-        let next_source = mutation.source.unwrap_or(existing.source);
-        let next_wrap = mutation.wrap.unwrap_or(existing.wrap);
-        let next_geometry = mutation.geometry.as_ref().unwrap_or(&existing.geometry);
-        validate_mesh_source(self, next_source, next_geometry, next_wrap)?;
-
-        let mesh = self.meshes.get_mut(&item).ok_or(StaleHandle {
-            kind: HandleKind::Item,
-            id: item.raw(),
-        })?;
-
-        if let Some(source) = mutation.source {
-            mesh.source = source;
-            mesh.warned_oversized = false;
-        }
-        if let Some(geometry) = mutation.geometry {
-            mesh.geometry = geometry;
-        }
-        if let Some(wrap) = mutation.wrap {
-            mesh.wrap = wrap;
-        }
-        // Games often send every field each frame; only a new depth changes
-        // the draw order, so an unchanged one must not trigger a re-sort.
-        if let Some(z) = mutation.z.filter(|z| *z != mesh.z) {
-            mesh.z = z;
-            self.render_order_dirty = true;
-        }
-        if let Some(position) = mutation.position {
-            mesh.position = position;
-        }
-        if let Some(scale) = mutation.scale {
-            mesh.scale = scale;
-        }
-        if let Some(rotation) = mutation.rotation {
-            mesh.rotation = rotation;
-        }
-        if let Some(origin) = mutation.origin {
-            mesh.origin = origin;
-        }
-        if let Some(local_transform) = mutation.local_transform {
-            mesh.local_transform = local_transform;
-        }
-        if let Some(color_mod) = mutation.color_mod {
-            mesh.color_mod = color_mod;
-        }
-        if let Some(color_transform) = mutation.color_transform {
-            mesh.color_transform = color_transform;
-        }
-        if let Some(blend) = mutation.blend {
-            mesh.blend = blend;
-        }
-        if let Some(clip) = mutation.clip {
-            mesh.clip = clip;
-        }
-        Ok(())
-    }
-
-    pub fn create_text(&mut self, init: TextInit) -> Result<ItemId> {
-        if init.font_size == 0 {
-            anyhow::bail!("text font size must be non-zero");
-        }
-        self.ensure_layer_owner(init.layer)?;
-        if !self.layers.contains_key(&init.layer) {
-            return Err(StaleHandle {
-                kind: HandleKind::Layer,
-                id: init.layer.raw(),
-            }
-            .into());
-        }
-        self.ensure_font_owner(init.font)?;
-        if self
-            .owner
-            .with_store(|stores| stores.font(init.font).is_none())
-        {
-            return Err(StaleHandle {
-                kind: HandleKind::Font,
-                id: init.font.debug_id(),
-            }
-            .into());
-        }
-
-        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
-        self.next_item_id += 1;
-        let insertion_order = self.next_insertion_order;
-        self.next_insertion_order += 1;
-        self.texts
-            .insert(id, TextItem::from_init(init, insertion_order));
-        self.render_order_dirty = true;
-        Ok(id)
-    }
-
-    pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> Result<()> {
-        self.ensure_item_owner(item)?;
-        if !self.texts.contains_key(&item) {
-            return Err(StaleHandle {
-                kind: HandleKind::Item,
-                id: item.raw(),
-            }
-            .into());
-        }
-        if let Some(font) = mutation.font {
-            self.ensure_font_owner(font)?;
-            if self.owner.with_store(|stores| stores.font(font).is_none()) {
-                return Err(StaleHandle {
-                    kind: HandleKind::Font,
-                    id: font.debug_id(),
-                }
-                .into());
-            }
-        }
-        if mutation.font_size == Some(0) {
-            anyhow::bail!("text font size must be non-zero");
-        }
-        let text = self.texts.get_mut(&item).ok_or(StaleHandle {
-            kind: HandleKind::Item,
-            id: item.raw(),
-        })?;
-
-        if let Some(value) = mutation.text {
-            text.text = value;
-            text.mark_layout_dirty();
-        }
-        if let Some(font) = mutation.font {
-            text.font = font;
-            text.mark_layout_dirty();
-        }
-        if let Some(font_size) = mutation.font_size {
-            text.font_size = font_size;
-            text.mark_layout_dirty();
-        }
-        // Games often send every field each frame; only a new depth changes
-        // the draw order, so an unchanged one must not trigger a re-sort.
-        if let Some(z) = mutation.z.filter(|z| *z != text.z) {
-            text.z = z;
-            self.render_order_dirty = true;
-        }
-        if let Some(position) = mutation.position {
-            text.position = position;
-        }
-        if let Some(scale) = mutation.scale {
-            text.scale = scale;
-        }
-        if let Some(color) = mutation.color {
-            text.color = color;
-        }
-        if let Some(color_transform) = mutation.color_transform {
-            text.color_transform = color_transform;
-        }
-        if let Some(options) = mutation.options {
-            text.options = options;
-            text.mark_layout_dirty();
-        }
-        if let Some(blend) = mutation.blend {
-            text.blend = blend;
-        }
-        if let Some(clip) = mutation.clip {
-            text.clip = clip;
-        }
-        Ok(())
-    }
-
-    pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
-        if item.owner() != self.owner.id() {
-            return Ok(());
-        }
-        let removed = self.sprites.remove(&item).is_some()
-            || self.texts.remove(&item).is_some()
-            || self.meshes.remove(&item).is_some();
-        if removed {
             self.render_order_dirty = true;
         }
         Ok(())
@@ -714,6 +448,7 @@ impl Renderer {
                     priority: layer.config.priority,
                     z: sprite.z,
                     insertion_order: sprite.insertion_order,
+                    layer: sprite.layer,
                     kind: OrderedItemKind::Sprite(*item),
                 })
             }));
@@ -724,6 +459,7 @@ impl Renderer {
                     priority: layer.config.priority,
                     z: text.z,
                     insertion_order: text.insertion_order,
+                    layer: text.layer,
                     kind: OrderedItemKind::Text(*item),
                 })
             }));
@@ -734,6 +470,7 @@ impl Renderer {
                     priority: layer.config.priority,
                     z: mesh.z,
                     insertion_order: mesh.insertion_order,
+                    layer: mesh.layer,
                     kind: OrderedItemKind::Mesh(*item),
                 })
             }));
@@ -742,6 +479,7 @@ impl Renderer {
         self.render_order
             .sort_unstable_by_key(|item| (item.priority, item.z, item.insertion_order));
         self.render_order_dirty = false;
+        self.rebuild_runs();
     }
 
     fn remove_items_using_image(&mut self, image: Image) {
@@ -815,6 +553,7 @@ struct OrderedItem {
     priority: i32,
     z: i32,
     insertion_order: u64,
+    layer: LayerId,
     kind: OrderedItemKind,
 }
 
@@ -830,6 +569,8 @@ struct Layer {
     config: LayerConfig,
     transform: Transform2D,
     clip: Option<LayerClip>,
+    /// What changed since hosts last extracted the layer (`layer_runs.rs`).
+    changes: layer_runs::LayerChanges,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

@@ -29,6 +29,10 @@ pub(crate) struct TtfGlyphCache {
     atlas_supported: bool,
     budget: GlyphBuildBudget,
     diagnostics: TtfGlyphCacheDiagnostics,
+    /// Changes whenever a page's pixels, the pages, or the raster scale
+    /// change, so extracted text that hosts reuse is extracted again
+    /// (`layer_runs.rs`).
+    generation: u64,
 }
 
 impl fmt::Debug for TtfGlyphCache {
@@ -54,7 +58,18 @@ impl TtfGlyphCache {
             atlas_supported: true,
             budget: GlyphBuildBudget::default(),
             diagnostics: TtfGlyphCacheDiagnostics::default(),
+            generation: 0,
         }
+    }
+
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Texts drawn at a fallback scale or skipped this frame because their
+    /// glyphs were not ready.
+    pub(crate) fn incomplete_items(&self) -> u32 {
+        self.diagnostics.fallback_items + self.diagnostics.skipped_items
     }
 
     /// Drops all rasterized TTF storage after a cached font is removed.
@@ -71,6 +86,7 @@ impl TtfGlyphCache {
         self.pages = HashMap::new();
         self.previous_scale = None;
         self.budget.dirty_pages = HashSet::new();
+        self.generation += 1;
     }
 }
 
@@ -114,6 +130,9 @@ impl TtfGlyphCache {
             self.current_scale = scale;
             self.atlas_supported = false;
             self.diagnostics.pruned_pages = pruned as u32;
+            if pruned > 0 {
+                self.generation += 1;
+            }
             return;
         }
         self.atlas_supported = true;
@@ -122,6 +141,7 @@ impl TtfGlyphCache {
             self.previous_scale = Some(self.current_scale);
             self.current_scale = scale;
             self.prune_inactive_scales();
+            self.generation += 1;
         }
     }
 
@@ -205,10 +225,14 @@ impl TtfGlyphCache {
     }
 
     pub(crate) fn finish_frame(&mut self) {
+        let mut changed = false;
         for pages in self.pages.values_mut() {
             for page in pages {
-                page.finish_snapshot();
+                changed |= page.finish_snapshot();
             }
+        }
+        if changed {
+            self.generation += 1;
         }
     }
 
@@ -488,13 +512,15 @@ impl GlyphAtlasPage {
         self.dirty = true;
     }
 
-    fn finish_snapshot(&mut self) {
+    /// Publish the page's new pixels; returns whether there were any.
+    fn finish_snapshot(&mut self) -> bool {
         if !self.dirty {
-            return;
+            return false;
         }
         self.version += 1;
         self.snapshot = Arc::from(self.pixels.clone().into_boxed_slice());
         self.dirty = false;
+        true
     }
 
     fn texture(&self) -> GlyphAtlasTexture {

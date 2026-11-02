@@ -79,6 +79,11 @@ ctx.renderer.set_layer_transform(self.clouds, Transform2D::translation(-camera *
 ctx.renderer.set_layer_transform(self.world, Transform2D::translation(-camera))?;
 ```
 
+Moving a layer is cheap: the graphics chip applies the layer transform, so the
+items on the layer are not processed again. Move layers rather than moving
+every item, and keep moving characters on their own layer
+([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)).
+
 ## Screen Shake And Zoom
 
 A layer transform can combine several moves. `Transform2D` has

@@ -11,8 +11,8 @@
 
 use engine_core::UVec2;
 use engine_gl::{
-    shader_source, ShaderDialect, ShaderVariant, SourceScale, VertexAttribute, VertexBase,
-    VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
+    shader_source, LayerTransform, ShaderDialect, ShaderVariant, SourceScale, VertexAttribute,
+    VertexBase, VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
 };
 use web_sys::{WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlUniformLocation};
 
@@ -21,6 +21,7 @@ pub(super) struct ShaderPrograms {
     current: Option<ShaderVariant>,
     resolution: UVec2,
     source_scale: SourceScale,
+    layer_transform: LayerTransform,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
@@ -29,8 +30,11 @@ struct VariantProgram {
     program: WebGlProgram,
     resolution: WebGlUniformLocation,
     source_scale: WebGlUniformLocation,
+    layer_x: WebGlUniformLocation,
+    layer_y: WebGlUniformLocation,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
+    applied_layer_transform: Option<LayerTransform>,
 }
 
 impl ShaderPrograms {
@@ -40,6 +44,7 @@ impl ShaderPrograms {
             current: None,
             resolution: UVec2::ONE,
             source_scale: SourceScale::ONE,
+            layer_transform: LayerTransform::IDENTITY,
             last_vertex_base: None,
             frame_attribute_applications: 0,
         };
@@ -102,8 +107,22 @@ impl ShaderPrograms {
             program.applied_resolution = Some(self.resolution);
         }
         program.apply_source_scale(gl, self.source_scale);
+        program.apply_layer_transform(gl, self.layer_transform);
         self.current = Some(variant);
         true
+    }
+
+    /// Returns whether the current program's uniform changed.
+    pub(super) fn set_layer_transform(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        transform: LayerTransform,
+    ) -> bool {
+        self.layer_transform = transform;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_layer_transform(gl, transform),
+            None => false,
+        }
     }
 
     /// Returns whether the current program's uniform changed.
@@ -185,14 +204,33 @@ impl VariantProgram {
                 program: program.clone(),
                 resolution: uniform_location(gl, &program, "u_resolution")?,
                 source_scale: uniform_location(gl, &program, "u_source_scale")?,
+                layer_x: uniform_location(gl, &program, "u_layer_x")?,
+                layer_y: uniform_location(gl, &program, "u_layer_y")?,
                 applied_resolution: None,
                 applied_source_scale: None,
+                applied_layer_transform: None,
             })
         })();
         if result.is_err() {
             gl.delete_program(Some(&program));
         }
         result
+    }
+
+    fn apply_layer_transform(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        transform: LayerTransform,
+    ) -> bool {
+        if self.applied_layer_transform == Some(transform) {
+            return false;
+        }
+        let [x0, x1, x2] = transform.x;
+        let [y0, y1, y2] = transform.y;
+        gl.uniform3f(Some(&self.layer_x), x0, x1, x2);
+        gl.uniform3f(Some(&self.layer_y), y0, y1, y2);
+        self.applied_layer_transform = Some(transform);
+        true
     }
 
     fn apply_source_scale(&mut self, gl: &WebGlRenderingContext, scale: SourceScale) -> bool {

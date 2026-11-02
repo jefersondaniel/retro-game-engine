@@ -86,23 +86,31 @@ impl GlBuffers {
                     );
                     self.diagnostics.buffer_data_calls += 1;
                 },
-                BufferAction::UploadSubData { kind, bytes } => unsafe {
-                    match kind {
-                        BufferKind::Vertex => {
-                            let data = std::slice::from_raw_parts(
-                                vertices.as_ptr().cast::<u8>(),
-                                std::mem::size_of_val(vertices),
-                            );
-                            gl.buffer_sub_data_u8_slice(glow::ARRAY_BUFFER, 0, data);
-                        }
-                        BufferKind::Index => {
-                            let data = std::slice::from_raw_parts(
-                                indices.as_ptr().cast::<u8>(),
-                                std::mem::size_of_val(indices),
-                            );
-                            gl.buffer_sub_data_u8_slice(glow::ELEMENT_ARRAY_BUFFER, 0, data);
-                        }
-                    }
+                BufferAction::UploadSubData {
+                    kind,
+                    offset,
+                    bytes,
+                } => unsafe {
+                    // Only the part from `offset` on changed; the buffer
+                    // still holds the rest from earlier frames.
+                    let data = match kind {
+                        BufferKind::Vertex => std::slice::from_raw_parts(
+                            vertices.as_ptr().cast::<u8>(),
+                            std::mem::size_of_val(vertices),
+                        ),
+                        BufferKind::Index => std::slice::from_raw_parts(
+                            indices.as_ptr().cast::<u8>(),
+                            std::mem::size_of_val(indices),
+                        ),
+                    };
+                    let start = usize::try_from(offset.get())?;
+                    let end = start + usize::try_from(bytes.get())?;
+                    let data = data.get(start..end).ok_or_else(|| {
+                        anyhow::anyhow!("buffer upload range exceeds the frame's data")
+                    })?;
+                    let offset = i32::try_from(offset.get())
+                        .map_err(|_| anyhow::anyhow!("buffer offset exceeds GL limits"))?;
+                    gl.buffer_sub_data_u8_slice(target(kind), offset, data);
                     self.diagnostics.buffer_sub_data_calls += 1;
                     self.diagnostics.buffer_sub_data_bytes += bytes.get();
                 },

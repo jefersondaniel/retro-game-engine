@@ -124,8 +124,11 @@ pub enum BufferAction {
         previous_capacity: GpuBufferByteCapacity,
         new_capacity: GpuBufferByteCapacity,
     },
+    /// Upload `bytes` of the frame's data starting at byte `offset`; the
+    /// buffer already holds the data before it from an earlier frame.
     UploadSubData {
         kind: BufferKind,
+        offset: GpuBufferByteCount,
         bytes: GpuBufferByteCount,
     },
 }
@@ -183,16 +186,30 @@ impl<'a> BufferUploadPlan<'a> {
     }
 }
 
+/// Plan grow and upload actions for a frame whose data before `upload_from`
+/// (vertex floats, indices) is already in the buffers. Growing a buffer
+/// discards its contents, so a grown buffer uploads everything.
 pub(crate) fn plan_buffer_uploads_into(
     usage: BufferUsageBytes,
+    upload_from: (usize, usize),
     capacities: &BufferCapacityState,
     actions: &mut Vec<BufferAction>,
 ) -> anyhow::Result<BufferUsageStats> {
     let start_len = actions.len();
-    plan_grow(BufferKind::Vertex, usage.vertex, capacities.vertex, actions)?;
-    plan_grow(BufferKind::Index, usage.index, capacities.index, actions)?;
-    plan_upload(BufferKind::Vertex, usage.vertex, actions)?;
-    plan_upload(BufferKind::Index, usage.index, actions)?;
+    let vertex_grows = plan_grow(BufferKind::Vertex, usage.vertex, capacities.vertex, actions)?;
+    let index_grows = plan_grow(BufferKind::Index, usage.index, capacities.index, actions)?;
+    let vertex_from = if vertex_grows {
+        0
+    } else {
+        byte_len::<f32>(upload_from.0)
+    };
+    let index_from = if index_grows {
+        0
+    } else {
+        byte_len::<u16>(upload_from.1)
+    };
+    plan_upload(BufferKind::Vertex, vertex_from, usage.vertex, actions)?;
+    plan_upload(BufferKind::Index, index_from, usage.index, actions)?;
     let planned = &actions[start_len..];
     Ok(BufferUsageStats {
         used: usage,
@@ -208,38 +225,45 @@ pub(crate) fn plan_buffer_uploads_into(
     })
 }
 
+/// Returns whether the buffer grows.
 fn plan_grow(
     kind: BufferKind,
     used: GpuBufferByteCount,
     previous: GpuBufferByteCapacity,
     actions: &mut Vec<BufferAction>,
-) -> anyhow::Result<()> {
-    if used.is_empty() {
-        return Ok(());
+) -> anyhow::Result<bool> {
+    if used.is_empty() || used.get() <= previous.get() {
+        return Ok(false);
     }
-    if used.get() > previous.get() {
-        push_action(
-            actions,
-            BufferAction::Grow {
-                kind,
-                used,
-                previous_capacity: previous,
-                new_capacity: grow_capacity(previous, used),
-            },
-        )?;
-    }
-    Ok(())
+    push_action(
+        actions,
+        BufferAction::Grow {
+            kind,
+            used,
+            previous_capacity: previous,
+            new_capacity: grow_capacity(previous, used),
+        },
+    )?;
+    Ok(true)
 }
 
 fn plan_upload(
     kind: BufferKind,
+    from: u64,
     used: GpuBufferByteCount,
     actions: &mut Vec<BufferAction>,
 ) -> anyhow::Result<()> {
-    if used.is_empty() {
+    if used.get() <= from {
         return Ok(());
     }
-    push_action(actions, BufferAction::UploadSubData { kind, bytes: used })
+    push_action(
+        actions,
+        BufferAction::UploadSubData {
+            kind,
+            offset: GpuBufferByteCount::new(from),
+            bytes: GpuBufferByteCount::new(used.get() - from),
+        },
+    )
 }
 
 fn grow_capacity(

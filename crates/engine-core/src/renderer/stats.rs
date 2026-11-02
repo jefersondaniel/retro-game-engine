@@ -1,17 +1,17 @@
 //! Render diagnostics types shared by game code and host runners.
 //!
 //! These types describe the most recently completed host render as read-only
-//! observations. They are intentionally counts and coarse path labels, not
-//! controls for batching, upload policy, backend capability selection, or GPU
-//! profiling.
+//! observations. They are intentionally counts, not controls for batching,
+//! upload policy, backend capability selection, or GPU profiling.
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderPrimitiveStats {
-    /// Extracted quad primitives observed for the render attempt.
+    /// Quads (sprites, sprite tiles, text glyphs) drawn in the render
+    /// attempt, whether extracted this frame or kept from an earlier one.
     pub quads: u32,
-    /// Extracted mesh primitives observed for the render attempt.
+    /// Meshes drawn in the render attempt.
     pub meshes: u32,
-    /// Total extracted primitives observed for the render attempt.
+    /// Total primitives drawn in the render attempt.
     ///
     /// Engine-produced values currently equal `quads + meshes`. If future
     /// primitive kinds are added, `total` remains the all-primitives count while
@@ -26,7 +26,7 @@ pub struct RenderPrimitiveStats {
 /// skipped unavailable or zero-sized drawable frames.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderStats {
-    /// Primitive counts extracted from retained renderer state.
+    /// What the render attempt drew.
     pub primitive_counts: RenderPrimitiveStats,
     /// Number of compatible contiguous batches planned by the host renderer.
     pub batches: u32,
@@ -44,12 +44,18 @@ pub struct RenderStats {
     /// format (an index texel is one byte). Hosts keep it under a resident
     /// budget by evicting the least recently drawn textures (ADR 0030).
     pub resident_texture_bytes: u64,
-    /// Number of backend dynamic-buffer upload actions applied during the render attempt.
+    /// Number of backend buffer upload actions applied during the render attempt.
     pub buffer_uploads: u32,
-    /// Bytes of vertex data uploaded by the dynamic vertex path.
+    /// Bytes of vertex data uploaded. Layers that did not change upload
+    /// nothing, so this is 0 when nothing changed or only layer transforms
+    /// moved (ADR 0044).
     pub uploaded_vertex_bytes: u32,
-    /// Coarse renderer path used by the host renderer.
-    pub path: RenderPath,
+    /// Parts of layers (runs of the draw order on one layer) whose geometry
+    /// was kept from an earlier frame because nothing in them changed.
+    pub layers_reused: u32,
+    /// Parts of layers extracted and uploaded again because something in
+    /// them, or a resource they draw, changed.
+    pub layers_rebuilt: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -57,13 +63,4 @@ pub struct RenderStats {
 pub struct ImageInstallStats {
     pub installed_images: u32,
     pub installed_bytes: u64,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum RenderPath {
-    /// Dynamic vertex/index buffers updated by the host renderer each frame.
-    #[default]
-    DynamicVertex,
-    /// Reserved for a future advanced path selected by a host renderer.
-    Advanced,
 }

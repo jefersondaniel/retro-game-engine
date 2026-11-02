@@ -22,13 +22,10 @@ parameters identify setup supplied by the caller.
 pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
     let stats = ctx.render_stats;
     let primitives: engine::RenderPrimitiveStats = stats.primitive_counts;
-    match stats.path {
-        engine::RenderPath::DynamicVertex => println!(
-            "{} primitives, {} draws",
-            primitives.total, stats.draw_calls
-        ),
-        engine::RenderPath::Advanced => println!("host selected another render path"),
-    }
+    println!(
+        "{} primitives, {} draws, {} layers rebuilt, {} vertex bytes uploaded",
+        primitives.total, stats.draw_calls, stats.layers_rebuilt, stats.uploaded_vertex_bytes
+    );
     stats
 }
 ```
@@ -42,7 +39,7 @@ pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
 struct RenderPrimitiveStats
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L9)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L8)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -50,9 +47,9 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::RenderPrimitiveStats::field::meshes](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3ameshes) | <code>meshes: u32</code> | Extracted mesh primitives observed for the render attempt. |
-| [engine::RenderPrimitiveStats::field::quads](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3aquads) | <code>quads: u32</code> | Extracted quad primitives observed for the render attempt. |
-| [engine::RenderPrimitiveStats::field::total](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3atotal) | <code>total: u32</code> | Total extracted primitives observed for the render attempt. |
+| [engine::RenderPrimitiveStats::field::meshes](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3ameshes) | <code>meshes: u32</code> | Meshes drawn in the render attempt. |
+| [engine::RenderPrimitiveStats::field::quads](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3aquads) | <code>quads: u32</code> | Quads (sprites, sprite tiles, text glyphs) drawn in the render attempt, whether extracted this frame or kept from an earlier one. |
+| [engine::RenderPrimitiveStats::field::total](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3atotal) | <code>total: u32</code> | Total primitives drawn in the render attempt. |
 
 <a id="api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3ameshes"></a>
 
@@ -62,7 +59,7 @@ Available in the checked configurations: libretro, native, wasm.
 meshes: u32
 ```
 
-Extracted mesh primitives observed for the render attempt.
+Meshes drawn in the render attempt.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L13)
 
@@ -74,7 +71,8 @@ Extracted mesh primitives observed for the render attempt.
 quads: u32
 ```
 
-Extracted quad primitives observed for the render attempt.
+Quads (sprites, sprite tiles, text glyphs) drawn in the render
+attempt, whether extracted this frame or kept from an earlier one.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L11)
 
@@ -86,7 +84,7 @@ Extracted quad primitives observed for the render attempt.
 total: u32
 ```
 
-Total extracted primitives observed for the render attempt.
+Total primitives drawn in the render attempt.
 
 Engine-produced values currently equal `quads + meshes`. If future
 primitive kinds are added, `total` remains the all-primitives count while

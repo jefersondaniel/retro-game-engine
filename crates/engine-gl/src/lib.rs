@@ -11,6 +11,7 @@ mod batch;
 mod buffer;
 mod capabilities;
 mod frame_target;
+mod layer_cache;
 mod layout;
 mod present;
 mod residency;
@@ -50,6 +51,7 @@ pub use frame_target::{
     FramebufferIntent, GlContentRect, GlFrameTarget, GlLogicalResolution, PhysicalTargetSize,
     ScissorOrigin,
 };
+pub use layer_cache::{LayerRunCache, LayerRunStats, RendererRunSource, RunSource};
 pub use layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
 pub use present::{
     present_quad, present_shader_source, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
@@ -69,7 +71,7 @@ pub use shader::{
 };
 pub use state::{
     lower_blend, BlendCommand, BlendEquation, BlendFactor, ClearCommand, GlClearColor,
-    GlScissorRect, GlViewport, ScissorCommand, SourceScale, StateCommand,
+    GlScissorRect, GlViewport, LayerTransform, ScissorCommand, SourceScale, StateCommand,
 };
 pub use submission::{
     BatchIndex, DrawCommand, DrawOrdinal, DrawableBatch, IndexBufferByteOffset, IndexCount,

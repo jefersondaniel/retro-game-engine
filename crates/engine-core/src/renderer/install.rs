@@ -41,6 +41,7 @@ impl Renderer {
     ) -> Result<()> {
         super::viewport::validate_logical_viewport(self.viewport, caps.max_logical_viewport_size)?;
         self.backend_caps = caps;
+        self.resources_changed();
         // Oversized images stay drawable: their tiles are rebuilt at the new
         // size when next drawn.
         self.tiles.set_tile_size(caps.max_texture_size);

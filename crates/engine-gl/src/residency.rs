@@ -422,6 +422,20 @@ impl TextureResidency {
         self.residents.contains_key(&key)
     }
 
+    /// Whether every texture `texture` samples is resident at its revision,
+    /// so drawing it uploads nothing.
+    pub fn holds_current(&self, texture: &crate::BatchTexture) -> bool {
+        let current = |identity, revision| {
+            self.residents
+                .get(&ResidentTextureKey::new(identity))
+                .is_some_and(|resident| resident.revision == revision)
+        };
+        current(texture.identity(), texture.revision())
+            && texture
+                .palette_upload_source()
+                .is_none_or(|palette| current(palette.identity(), palette.revision()))
+    }
+
     /// Delete the GPU textures of freed sources in the next planned frame,
     /// rather than waiting for the resident budget to evict them. `ids` are
     /// engine texture ids (`engine_core::host::take_released_textures`): an

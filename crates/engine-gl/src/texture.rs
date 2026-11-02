@@ -176,7 +176,29 @@ pub enum BatchTexture {
     BitmapFontPage(BitmapFontPageTexture),
 }
 
+/// Shared empty pixels for textures whose snapshot was dropped.
+fn no_pixels() -> Arc<[u8]> {
+    static EMPTY: std::sync::OnceLock<Arc<[u8]>> = std::sync::OnceLock::new();
+    EMPTY.get_or_init(|| Arc::from(Vec::new())).clone()
+}
+
 impl BatchTexture {
+    /// Drop the CPU pixel snapshot, keeping identity, revision and size.
+    /// Cached batches (`layer_cache.rs`) do this between frames so atlas and
+    /// palette pages are not kept shared, which would make writes copy them;
+    /// such a batch is drawn only while its texture is resident.
+    pub fn drop_pixels(&mut self) {
+        match self {
+            Self::Image(snapshot) => snapshot.pixels = no_pixels(),
+            Self::Indexed { indices, palette } => {
+                indices.indices = no_pixels();
+                palette.pixels = no_pixels();
+            }
+            Self::GlyphAtlas(page) => page.pixels = no_pixels(),
+            Self::BitmapFontPage(page) => page.pixels = no_pixels(),
+        }
+    }
+
     pub fn key(&self) -> BatchTextureKey {
         match self {
             Self::Image(snapshot) => BatchTextureKey::Image {

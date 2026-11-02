@@ -2,7 +2,7 @@
 title = "RenderStats"
 +++
 
-`RenderStats` reports what the host observed in its most recently completed render attempt: extracted primitives, batches, draw calls and upload work. It helps diagnose changes in a scene without exposing GPU objects to game code.
+`RenderStats` reports what the host observed in its most recently completed render attempt: drawn primitives, batches, draw calls, upload work, and how many parts of layers were kept from the previous frame or rebuilt. It helps diagnose changes in a scene without exposing GPU objects to game code.
 
 The current callback has not yet been extracted, so these values describe the previous attempt. Skipped or unavailable output may report zeros. Counts are observations, not performance guarantees or controls that a game should use to choose a backend.
 
@@ -20,13 +20,10 @@ parameters identify setup supplied by the caller.
 pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
     let stats = ctx.render_stats;
     let primitives: engine::RenderPrimitiveStats = stats.primitive_counts;
-    match stats.path {
-        engine::RenderPath::DynamicVertex => println!(
-            "{} primitives, {} draws",
-            primitives.total, stats.draw_calls
-        ),
-        engine::RenderPath::Advanced => println!("host selected another render path"),
-    }
+    println!(
+        "{} primitives, {} draws, {} layers rebuilt, {} vertex bytes uploaded",
+        primitives.total, stats.draw_calls, stats.layers_rebuilt, stats.uploaded_vertex_bytes
+    );
     stats
 }
 ```

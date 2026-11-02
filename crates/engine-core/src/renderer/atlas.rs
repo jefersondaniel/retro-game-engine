@@ -84,6 +84,8 @@ impl Renderer {
         self.ensure_atlas_live(atlas)?;
         self.validate_image_data(&data)?;
         let payload = self.packed_image_payload(atlas, data)?;
+        // Adding to a page changes its pixels and may grow it.
+        self.resources_changed();
         Ok(self.owner.with_store_mut(|stores| {
             let image = stores.insert_ready_image(payload);
             stores.set_image_atlas(image, atlas);
@@ -126,6 +128,7 @@ impl Renderer {
             storage,
             atlas: Some(atlas),
         };
+        self.resources_changed();
         Ok(self
             .owner
             .with_store_mut(|stores| stores.insert_indexed_image(state)))
@@ -145,6 +148,7 @@ impl Renderer {
         else {
             return Ok(());
         };
+        self.resources_changed();
         let images: HashSet<Image> = images.into_iter().collect();
         let indexed: HashSet<IndexedImage> = indexed.into_iter().collect();
 

@@ -16,7 +16,14 @@ fn shader_contract_names_match_baseline_layout() {
     assert_eq!(layout_names, STANDARD_SHADER_CONTRACT.attributes);
     assert_eq!(
         STANDARD_SHADER_CONTRACT.uniforms,
-        ["u_texture", "u_resolution", "u_source_scale", "u_palette"]
+        [
+            "u_texture",
+            "u_resolution",
+            "u_source_scale",
+            "u_palette",
+            "u_layer_x",
+            "u_layer_y"
+        ]
     );
     assert_eq!(
         STANDARD_SHADER_CONTRACT.attribute_location("a_color_fx"),

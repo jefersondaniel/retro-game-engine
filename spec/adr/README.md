@@ -83,3 +83,4 @@ that hold the full history.
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
 | [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |
 | [0043](0043-explicit-atlases.md) | Images get their own texture; atlases are explicit | Accepted |
+| [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Accepted |

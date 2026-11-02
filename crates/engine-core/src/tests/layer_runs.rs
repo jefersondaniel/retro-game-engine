@@ -1,0 +1,197 @@
+//! Layer runs and their stamps (ADR 0044).
+//!
+//! Hosts reuse a run's extracted geometry while its stamp holds, so these
+//! tests pin down what changes a stamp and what does not, and that runs
+//! extracted in layer space draw where baked extraction does once the layer
+//! transform is applied.
+
+use super::*;
+use crate::host::{begin_render_frame, extract_run_into, RenderRun, RendererOutputContext};
+
+fn context(renderer: &Renderer) -> RendererOutputContext {
+    RendererOutputContext::from_projection_fit(
+        renderer
+            .viewport()
+            .fit_to_physical_output(renderer.viewport().size),
+    )
+}
+
+/// Start a frame and extract every run, as a host with an empty cache does.
+fn frame(renderer: &mut Renderer) -> (Vec<RenderRun>, Vec<Vec<RenderPrimitive>>) {
+    let context = context(renderer);
+    let mut runs = Vec::new();
+    begin_render_frame(renderer, context, &mut runs);
+    let mut runs = runs;
+    let mut extracted = Vec::new();
+    for index in 0..runs.len() {
+        let mut primitives = Vec::new();
+        let transform = extract_run_into(renderer, index, context, &mut primitives);
+        runs[index].transform = transform;
+        extracted.push(primitives);
+    }
+    (runs, extracted)
+}
+
+fn stamps(renderer: &mut Renderer) -> Vec<RenderRun> {
+    let mut runs = Vec::new();
+    let context = context(renderer);
+    begin_render_frame(renderer, context, &mut runs);
+    runs
+}
+
+fn white(renderer: &mut Renderer) -> Result<Image> {
+    renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)
+}
+
+fn quad(primitive: &RenderPrimitive) -> &RenderQuad {
+    let RenderPrimitive::Quad(quad) = primitive else {
+        panic!("expected a quad");
+    };
+    quad
+}
+
+#[test]
+fn resending_current_values_keeps_the_stamp_and_new_values_change_it() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let sprite = renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer).position(vec2(4.0, 5.0)),
+    )?;
+    let (first, _) = frame(&mut renderer);
+
+    renderer.update_sprite(
+        sprite,
+        SpriteMutation::new()
+            .position(vec2(4.0, 5.0))
+            .source(SpriteSource::Image(image))
+            .z(0),
+    )?;
+    assert_eq!(stamps(&mut renderer)[0].stamp, first[0].stamp);
+
+    renderer.update_sprite(sprite, SpriteMutation::new().position(vec2(6.0, 5.0)))?;
+    assert_ne!(stamps(&mut renderer)[0].stamp, first[0].stamp);
+    Ok(())
+}
+
+#[test]
+fn moving_a_plain_layer_changes_only_its_gpu_transform() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    let (first, _) = frame(&mut renderer);
+    assert_eq!(first[0].transform, Transform2D::identity());
+
+    let camera = Transform2D::translation(vec2(-30.0, 12.0));
+    renderer.set_layer_transform(layer, camera)?;
+    let moved = stamps(&mut renderer);
+
+    assert_eq!(moved[0].stamp, first[0].stamp);
+    assert_eq!(moved[0].transform, camera);
+    Ok(())
+}
+
+#[test]
+fn layer_space_clips_and_snapped_text_bake_the_layer_transform() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.set_layer_clip(layer, LayerClip::layer_xywh(0.0, 0.0, 50.0, 50.0)?)?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    renderer.set_layer_transform(layer, Transform2D::translation(vec2(3.0, 0.0)))?;
+    let (first, extracted) = frame(&mut renderer);
+    assert_eq!(first[0].transform, Transform2D::identity());
+    assert_eq!(quad(&extracted[0][0]).positions[0], vec2(3.0, 0.0));
+
+    renderer.set_layer_transform(layer, Transform2D::translation(vec2(4.0, 0.0)))?;
+    assert_ne!(stamps(&mut renderer)[0].stamp, first[0].stamp);
+    Ok(())
+}
+
+#[test]
+fn layer_space_extraction_draws_where_baked_extraction_does() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .position(vec2(10.0, 20.0))
+            .rotation(0.5),
+    )?;
+    let camera = Transform2D::translation(vec2(-4.0, 7.0)) * Transform2D::scale_uniform(2.0);
+    renderer.set_layer_transform(layer, camera)?;
+    let baked = renderer.render_primitives();
+
+    let (runs, extracted) = frame(&mut renderer);
+
+    let local = quad(&extracted[0][0]);
+    for (corner, expected) in local.positions.iter().zip(quad(&baked[0]).positions) {
+        let moved = runs[0].transform.transform_point(*corner);
+        assert!((moved - expected).length() < 1e-3, "{moved} vs {expected}");
+    }
+    Ok(())
+}
+
+#[test]
+fn layers_sharing_a_priority_split_into_runs_by_draw_order() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let a = renderer.create_layer(LayerConfig::default())?;
+    let b = renderer.create_layer(LayerConfig::default())?;
+    let hud = renderer.create_layer(LayerConfig { priority: 10 })?;
+    for (layer, z) in [(a, 0), (b, 1), (a, 2), (hud, 0)] {
+        renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer).z(z))?;
+    }
+    let (runs, extracted) = frame(&mut renderer);
+    assert_eq!(runs.len(), 4);
+    assert_eq!(
+        extracted.iter().map(Vec::len).collect::<Vec<_>>(),
+        [1, 1, 1, 1]
+    );
+
+    // A new item on `b` reorders the shared priority; the HUD keeps its stamp.
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(b).z(3))?;
+    let after = stamps(&mut renderer);
+    assert_eq!(after.len(), 5);
+    assert_ne!(
+        after[0].stamp, runs[0].stamp,
+        "shared priority depends on order"
+    );
+    assert_eq!(after[4].stamp, runs[3].stamp, "the HUD did not change");
+    Ok(())
+}
+
+#[test]
+fn a_run_waiting_for_its_image_is_extracted_again_every_frame() -> Result<()> {
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let _channels = assets.load_channels().expect("channels");
+    let loading = assets.load_image("still-loading.png");
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(loading), SpriteInit::new(layer))?;
+
+    let (first, extracted) = frame(&mut renderer);
+    assert!(extracted[0].is_empty());
+    assert!(renderer.has_pending_work());
+    assert_ne!(stamps(&mut renderer)[0].stamp, first[0].stamp);
+    Ok(())
+}
+
+#[test]
+fn resource_changes_restamp_every_run() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    let (first, _) = frame(&mut renderer);
+
+    let atlas = renderer.create_atlas()?;
+    renderer.create_image_in(atlas, ImageData::rgba8(1, 1, vec![0; 4])?)?;
+
+    assert_ne!(stamps(&mut renderer)[0].stamp, first[0].stamp);
+    Ok(())
+}

@@ -100,6 +100,7 @@ impl Renderer {
             check_palette_indices(indexed, key.palette(), key.policy())
         })?;
         let row = self.palette_rows.acquire(key.palette(), key.policy())?;
+        self.resources_changed();
         let variant = self.owner.with_store_mut(|stores| {
             let state = PaletteVariantState {
                 source,
@@ -138,6 +139,7 @@ impl Renderer {
         })?;
         let row = self.palette_rows.acquire(&palette, policy)?;
         self.palette_rows.release(old_row);
+        self.resources_changed();
         self.owner.with_store_mut(|stores| {
             let old_key = stores
                 .palette_variant(variant)
@@ -265,6 +267,7 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
+        self.resources_changed();
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_image(image))
@@ -292,6 +295,7 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
+        self.resources_changed();
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_indexed_image(image))
@@ -321,6 +325,7 @@ impl Renderer {
         if variant.owner() != self.owner.id() {
             return Ok(());
         }
+        self.resources_changed();
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_palette_variant(variant))
@@ -347,6 +352,7 @@ impl Renderer {
         if font.owner() != self.owner.id() {
             return Ok(());
         }
+        self.resources_changed();
         if self
             .owner
             .with_store_mut(|stores| stores.remove_font(font))
@@ -437,6 +443,7 @@ impl Renderer {
     /// Make a loaded image drawable: packed into its atlas when it was
     /// loaded into one (`Assets::load_image_in`), otherwise on its own.
     pub(crate) fn set_image_ready(&mut self, image: Image, data: ImageData) -> Result<()> {
+        self.resources_changed();
         let payload = match self.owner.with_store(|stores| stores.image_atlas(image)) {
             Some(atlas) => self.packed_image_payload(atlas, data)?,
             None => ImagePayload::own(allocate_texture_id()?, data),
@@ -449,7 +456,8 @@ impl Renderer {
         Ok(())
     }
 
-    pub(crate) fn set_font_ready(&self, font: Font, payload: FontPayload) {
+    pub(crate) fn set_font_ready(&mut self, font: Font, payload: FontPayload) {
+        self.resources_changed();
         self.owner.with_store_mut(|stores| {
             if let Some(state) = stores.font_mut(font) {
                 *state = FontState::Ready(payload);

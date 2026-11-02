@@ -11,7 +11,7 @@ use engine_core::{project_logical_clip_to_physical_scissor, ScissorProjectionInp
 use crate::buffer::{plan_buffer_uploads_into, BufferAction, BufferUsageBytes, BufferUsageStats};
 use crate::state::{
     gl_scissor_from_y_down, lower_blend, BlendCommand, ClearCommand, GlClearColor, GlScissorRect,
-    GlViewport, ScissorCommand, SourceScale, StateCommand,
+    GlViewport, LayerTransform, ScissorCommand, SourceScale, StateCommand,
 };
 use crate::{
     Batch, BatchFrame, BufferCapacityState, BufferUploadPlan, GlFrameTarget, GlPlanError,
@@ -352,8 +352,13 @@ fn plan_frame_inner(
     ))?;
     begin_frame(frame_target, clear_color, scratch)?;
     let usage = BufferUsageBytes::from_batch_frame(batch_frame);
-    scratch.stats.buffer_usage =
-        plan_buffer_uploads_into(usage, buffer_state, &mut scratch.buffer_actions)?;
+    let upload_from = batch_frame.upload_from();
+    scratch.stats.buffer_usage = plan_buffer_uploads_into(
+        usage,
+        upload_from,
+        buffer_state,
+        &mut scratch.buffer_actions,
+    )?;
     if frame_target.has_content() {
         plan_draws(frame_target, batch_frame.batches(), scratch)?;
     } else {
@@ -393,6 +398,7 @@ fn plan_draws(
 ) -> anyhow::Result<()> {
     let mut current_blend: Option<BlendCommand> = None;
     let mut current_source_scale: Option<SourceScale> = None;
+    let mut current_transform: Option<LayerTransform> = None;
     let mut current_scissor: Option<GlScissorRect> = None;
     let mut current_shader: Option<crate::ShaderVariant> = None;
 
@@ -427,6 +433,10 @@ fn plan_draws(
         if current_shader != Some(batch.key.shader) {
             push_state(scratch, StateCommand::Program(batch.key.shader))?;
             current_shader = Some(batch.key.shader);
+        }
+        if current_transform != Some(batch.transform) {
+            push_state(scratch, StateCommand::LayerTransform(batch.transform))?;
+            current_transform = Some(batch.transform);
         }
 
         let draw = DrawCommand {

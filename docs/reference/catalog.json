@@ -799,11 +799,6 @@
       "page": "render-primitive-stats",
       "family": "Diagnostics"
     },
-    "engine::RenderPath": {
-      "audience": "game",
-      "page": "render-path",
-      "family": "Diagnostics"
-    },
     "engine::host": {
       "audience": "host",
       "reason": "Host startup/ownership seam; see /advanced/host-integration/."

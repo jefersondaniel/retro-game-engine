@@ -20,13 +20,10 @@ parameters identify setup supplied by the caller.
 pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
     let stats = ctx.render_stats;
     let primitives: engine::RenderPrimitiveStats = stats.primitive_counts;
-    match stats.path {
-        engine::RenderPath::DynamicVertex => println!(
-            "{} primitives, {} draws",
-            primitives.total, stats.draw_calls
-        ),
-        engine::RenderPath::Advanced => println!("host selected another render path"),
-    }
+    println!(
+        "{} primitives, {} draws, {} layers rebuilt, {} vertex bytes uploaded",
+        primitives.total, stats.draw_calls, stats.layers_rebuilt, stats.uploaded_vertex_bytes
+    );
     stats
 }
 ```

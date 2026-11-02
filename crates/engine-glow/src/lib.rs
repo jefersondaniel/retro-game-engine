@@ -9,13 +9,13 @@
 #![cfg(not(target_arch = "wasm32"))]
 
 use engine_core::{
-    host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
+    host::{begin_render_frame, RenderRun, RendererOutputContext},
     RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
-    BatchScratch, BufferCapacityState, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
-    GlFrameTarget, GlLimits, GlLogicalResolution, LibretroGlContext, ScissorOrigin,
-    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    BufferCapacityState, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlFrameTarget,
+    GlLimits, GlLogicalResolution, LayerRunCache, LibretroGlContext, RendererRunSource,
+    ScissorOrigin, SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
     TextureResidencyScratch,
 };
 
@@ -45,9 +45,11 @@ pub struct GlowRenderer {
     buffers: GlBuffers,
     state: GlState,
     textures: GlTextures,
-    primitive_scratch: RenderPrimitiveScratch,
     batch_planner: engine_gl::BatchPlanner,
-    batch_scratch: BatchScratch,
+    /// This frame's layer runs, and the batches kept from earlier frames
+    /// (ADR 0044).
+    runs: Vec<RenderRun>,
+    layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
     buffer_capacity: BufferCapacityState,
@@ -123,9 +125,9 @@ impl GlowRenderer {
             buffers,
             state: GlState::default(),
             textures: GlTextures::new(driver.is_core_profile()),
-            primitive_scratch: RenderPrimitiveScratch::new(),
             batch_planner,
-            batch_scratch: BatchScratch::new(),
+            runs: Vec::new(),
+            layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
             buffer_capacity: BufferCapacityState::new(),
@@ -268,14 +270,14 @@ impl GlowRenderer {
         self.texture_residency
             .queue_released_textures(&self.released_textures);
         self.released_textures.clear();
-        extract_render_primitives_into(
-            renderer,
-            RendererOutputContext::from_projection_fit(fit),
-            &mut self.primitive_scratch,
-        );
-        let batch_frame = self
-            .batch_planner
-            .build_frame_into(self.primitive_scratch.as_slice(), &mut self.batch_scratch)?;
+        let context = RendererOutputContext::from_projection_fit(fit);
+        begin_render_frame(renderer, context, &mut self.runs);
+        let batch_frame = self.layer_cache.build_frame(
+            &self.runs,
+            &mut RendererRunSource::new(renderer, context),
+            &self.batch_planner,
+            &self.texture_residency,
+        )?;
         let batch_stats = batch_frame.stats();
         self.diagnostics.render_batches = batch_stats.batches;
 
@@ -308,7 +310,13 @@ impl GlowRenderer {
         );
         self.buffer_capacity
             .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
-        buffer_result?;
+        // The cache uploads only changed geometry next frame if the buffers
+        // now hold all of this frame's.
+        let buffers_current = applied_buffer_actions.get() == buffer_plan.actions().len();
+        if let Err(error) = buffer_result {
+            self.layer_cache.forget_gpu();
+            return Err(error);
+        }
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
         self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
         self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
@@ -328,6 +336,11 @@ impl GlowRenderer {
             &texture_plan,
             batch_frame,
         );
+        if buffers_current {
+            self.layer_cache.commit_uploaded();
+        } else {
+            self.layer_cache.forget_gpu();
+        }
 
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
         drop(texture_plan);
@@ -386,6 +399,7 @@ impl GlowRenderer {
         self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
+        self.layer_cache.forget();
         self.clear_frame_scratch();
     }
 
@@ -396,8 +410,7 @@ impl GlowRenderer {
     fn clear_frame_scratch(&mut self) {
         self.texture_scratch.clear();
         self.submission_scratch.clear();
-        self.batch_scratch.clear();
-        self.primitive_scratch.clear();
+        self.layer_cache.release_snapshots();
     }
 
     fn reset_frame_diagnostics(&mut self) {

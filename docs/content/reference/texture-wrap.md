@@ -62,7 +62,7 @@ pub fn triangle(
 enum TextureWrap
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L87)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -83,7 +83,7 @@ ClampToEdge
 
 Clamps sampling to texture edges; this is the default and the only supported sprite-region wrap behavior.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L88)
 
 <a id="api-engine-3a-3aTextureWrap-3a-3aRepeat"></a>
 
@@ -95,7 +95,7 @@ Repeat
 
 Repeats the whole source image across UV intervals. Sprite-region meshes reject this mode to prevent sampling adjacent sheet content.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L89)
 
 ### Trait implementation inventory
 
