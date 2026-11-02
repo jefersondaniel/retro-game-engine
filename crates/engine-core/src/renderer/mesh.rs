@@ -75,6 +75,12 @@ impl MeshGeometry {
     pub fn indices(&self) -> &[u32] {
         &self.indices
     }
+
+    /// Whether both share the same vertex and index storage, which cloning
+    /// keeps; cheap, unlike comparing every vertex.
+    pub(crate) fn same_as(&self, other: &MeshGeometry) -> bool {
+        Arc::ptr_eq(&self.vertices, &other.vertices) && Arc::ptr_eq(&self.indices, &other.indices)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

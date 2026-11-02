@@ -72,6 +72,12 @@ impl GlState {
                 }
                 Ok(())
             }
+            StateCommand::LayerTransform(transform) => {
+                if programs.set_layer_transform(gl, transform) {
+                    self.effective_changes += 1;
+                }
+                Ok(())
+            }
             StateCommand::Program(variant) => {
                 if programs.use_variant(gl, variant) {
                     self.effective_changes += 1;

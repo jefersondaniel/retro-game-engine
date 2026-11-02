@@ -50,6 +50,7 @@ fn batch(texture: BatchTexture) -> Batch {
         vertex_count: 4,
         start_index: 0,
         index_count: 6,
+        transform: crate::LayerTransform::IDENTITY,
         quad_count: 1,
     }
 }

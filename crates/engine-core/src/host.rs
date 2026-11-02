@@ -16,7 +16,7 @@ pub use crate::loading::{
     complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob, USER_SOURCE,
 };
 #[doc(hidden)]
-pub use crate::renderer::RendererOutputContext;
+pub use crate::renderer::{RenderRun, RendererOutputContext, RunKey, RunStamp};
 #[doc(hidden)]
 pub use crate::storage::StorageDriver;
 #[cfg(not(target_arch = "wasm32"))]
@@ -240,12 +240,6 @@ impl RenderPrimitiveScratch {
     }
 }
 
-/// Extracts ordered render primitives into host-owned scratch storage.
-///
-/// This clears previous scratch elements before filling and retains allocation
-/// capacity for reuse. Extraction may perform bounded TTF glyph preparation
-/// before primitive emission, so host renderers should treat this as
-/// render-phase work and clear scratch contents after consuming the slice.
 /// Move into `into` the ids of textures the game freed since the last call:
 /// unloaded images, destroyed atlases' pages, and their tiles. Hosts delete
 /// those GPU textures in their next frame instead of waiting for the resident
@@ -255,6 +249,47 @@ pub fn take_released_textures(renderer: &mut Renderer, into: &mut Vec<u64>) {
     renderer.take_released_textures(into);
 }
 
+/// Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order
+/// if needed, prepare text glyphs, and list the frame's runs in draw order.
+/// Hosts compare each run's key and stamp with what they cached, call
+/// `extract_run_into` for runs that changed, then `extract_prewarm_into`.
+#[doc(hidden)]
+pub fn begin_render_frame(
+    renderer: &mut Renderer,
+    context: RendererOutputContext,
+    runs: &mut Vec<RenderRun>,
+) {
+    renderer.begin_render_frame(context, runs);
+}
+
+/// Append run `index` of the last `begin_render_frame` list to `primitives`
+/// (which this does not clear) and return the transform hosts apply to its
+/// positions on the GPU.
+#[doc(hidden)]
+pub fn extract_run_into(
+    renderer: &mut Renderer,
+    index: usize,
+    context: RendererOutputContext,
+    primitives: &mut Vec<RenderPrimitive>,
+) -> crate::Transform2D {
+    renderer.extract_run_into(index, context, primitives)
+}
+
+/// Append this frame's prewarm requests as upload-only primitives
+/// (ADR 0033); call after every run, so real draws get the upload budget
+/// first.
+#[doc(hidden)]
+pub fn extract_prewarm_into(renderer: &mut Renderer, primitives: &mut Vec<RenderPrimitive>) {
+    renderer.extract_prewarm_into(primitives);
+}
+
+/// Extracts ordered render primitives into host-owned scratch storage, with
+/// every layer transform baked into positions.
+///
+/// This clears previous scratch elements before filling and retains allocation
+/// capacity for reuse. Extraction may perform bounded TTF glyph preparation
+/// before primitive emission, so host renderers should treat this as
+/// render-phase work and clear scratch contents after consuming the slice.
 #[doc(hidden)]
 pub fn extract_render_primitives_into(
     renderer: &mut Renderer,

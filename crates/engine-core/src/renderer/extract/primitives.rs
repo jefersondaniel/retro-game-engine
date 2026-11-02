@@ -18,14 +18,14 @@ use glam::vec2;
 
 use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
-use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot};
+use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, Transform2D};
 
 use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
-    ItemId, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite, RenderTexture,
-    Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter, UvRect,
+    ItemId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite,
+    RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter, UvRect,
 };
 use super::state;
 
@@ -98,77 +98,126 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     renderer.pending.begin_extraction();
     renderer.rebuild_render_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
-    let owner = renderer.owner.clone();
-
     for index in 0..renderer.render_order.len() {
         let ordered = renderer.render_order[index];
-        match ordered.kind {
-            OrderedItemKind::Sprite(item) => extract_sprite_quads(renderer, item, primitives),
-            OrderedItemKind::Text(item) => {
-                let Some((transform, state)) = renderer.texts.get(&item).and_then(|text| {
-                    let layer = renderer.layers.get(&text.layer)?;
-                    let state = state::text_state(renderer, text, layer)?;
-                    Some((layer.transform, state))
-                }) else {
-                    continue;
-                };
-                let Some(font) = renderer.texts.get(&item).map(|text| text.font) else {
-                    continue;
-                };
-                let Renderer {
-                    texts,
-                    ttf_glyph_cache,
-                    pending,
-                    ..
-                } = renderer;
-                let Some(text) = texts.get(&item) else {
-                    continue;
-                };
-                owner.with_store(|stores| {
-                    let payload = match stores.font(font) {
-                        Some(FontState::Ready(payload)) => payload,
-                        Some(FontState::Loading | FontState::Installing(_)) => {
-                            pending.waiting_on_loads = true;
-                            return;
-                        }
-                        _ => return,
-                    };
-                    render_text_primitives(
-                        text,
-                        payload,
-                        ttf_glyph_cache,
-                        primitives,
-                        TextRenderContext {
-                            item,
-                            output: output_context,
-                            transform,
-                            state,
-                            bitmap_font_id: stores.bitmap_font_texture_id(font),
-                        },
-                    );
-                });
-            }
-            OrderedItemKind::Mesh(item) => {
-                prepare_standalone_mesh_source(renderer, item);
-                if let Some(mesh) = extract_mesh(renderer, item) {
-                    primitives.push(RenderPrimitive::Mesh(mesh));
-                } else if let Some(size) = oversized_mesh_source(renderer, item) {
-                    warn_oversized_mesh(renderer, item, size);
-                } else if renderer
-                    .meshes
-                    .get(&item)
-                    .is_some_and(|mesh| renderer.source_loading(&mesh_sprite_source(mesh.source)))
-                {
-                    renderer.pending.waiting_on_loads = true;
-                }
-            }
-        }
+        extract_item(
+            renderer,
+            ordered,
+            LayerSpace::Baked,
+            output_context,
+            primitives,
+        );
     }
     // After every real draw, so draws get the upload budget first.
     super::prewarm::append_prewarm_primitives(renderer, primitives);
 }
 
-fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererOutputContext) {
+/// Where extracted positions are: with the layer transform baked in, or in
+/// layer space for hosts that apply the transform on the GPU
+/// (`layer_runs.rs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::renderer) enum LayerSpace {
+    Baked,
+    Local,
+}
+
+/// Append one ordered item's primitives. Clips and snapped text always use
+/// the layer's real transform; callers pass `LayerSpace::Local` only for
+/// runs without them (`layer_runs::run_needs_baking`).
+pub(in crate::renderer) fn extract_item(
+    renderer: &mut Renderer,
+    ordered: OrderedItem,
+    space: LayerSpace,
+    output_context: RendererOutputContext,
+    primitives: &mut Vec<RenderPrimitive>,
+) {
+    let Some(layer_transform) = renderer
+        .layers
+        .get(&ordered.layer)
+        .map(|layer| match space {
+            LayerSpace::Baked => layer.transform,
+            LayerSpace::Local => Transform2D::identity(),
+        })
+    else {
+        return;
+    };
+    match ordered.kind {
+        OrderedItemKind::Sprite(item) => {
+            extract_sprite_quads(renderer, item, layer_transform, primitives)
+        }
+        OrderedItemKind::Text(item) => {
+            extract_text(renderer, item, layer_transform, output_context, primitives)
+        }
+        OrderedItemKind::Mesh(item) => {
+            prepare_standalone_mesh_source(renderer, item);
+            if let Some(mesh) = extract_mesh(renderer, item, layer_transform) {
+                primitives.push(RenderPrimitive::Mesh(mesh));
+            } else if let Some(size) = oversized_mesh_source(renderer, item) {
+                warn_oversized_mesh(renderer, item, size);
+            } else if renderer
+                .meshes
+                .get(&item)
+                .is_some_and(|mesh| renderer.source_loading(&mesh_sprite_source(mesh.source)))
+            {
+                renderer.pending.waiting_on_loads = true;
+            }
+        }
+    }
+}
+
+fn extract_text(
+    renderer: &mut Renderer,
+    item: ItemId,
+    transform: Transform2D,
+    output_context: RendererOutputContext,
+    primitives: &mut Vec<RenderPrimitive>,
+) {
+    let Some(state) = renderer.texts.get(&item).and_then(|text| {
+        let layer = renderer.layers.get(&text.layer)?;
+        state::text_state(renderer, text, layer)
+    }) else {
+        return;
+    };
+    let owner = renderer.owner.clone();
+    let Renderer {
+        texts,
+        ttf_glyph_cache,
+        pending,
+        ..
+    } = renderer;
+    let Some(text) = texts.get(&item) else {
+        return;
+    };
+    let font = text.font;
+    owner.with_store(|stores| {
+        let payload = match stores.font(font) {
+            Some(FontState::Ready(payload)) => payload,
+            Some(FontState::Loading | FontState::Installing(_)) => {
+                pending.waiting_on_loads = true;
+                return;
+            }
+            _ => return,
+        };
+        render_text_primitives(
+            text,
+            payload,
+            ttf_glyph_cache,
+            primitives,
+            TextRenderContext {
+                item,
+                output: output_context,
+                transform,
+                state,
+                bitmap_font_id: stores.bitmap_font_texture_id(font),
+            },
+        );
+    });
+}
+
+pub(in crate::renderer) fn prepare_text_for_rendering(
+    renderer: &mut Renderer,
+    output_context: RendererOutputContext,
+) {
     let scale = output_context.ttf_raster_scale(renderer.ttf_glyph_cache.current_scale());
     renderer.ttf_glyph_cache.begin_frame(
         scale,
@@ -207,9 +256,10 @@ fn prepare_text_for_rendering(renderer: &mut Renderer, output_context: RendererO
 fn extract_sprite_quads(
     renderer: &mut Renderer,
     item: ItemId,
+    layer_transform: Transform2D,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
-    let Some(quad) = extract_sprite_quad(renderer, item) else {
+    let Some(quad) = extract_sprite_quad(renderer, item, layer_transform) else {
         if renderer
             .sprites
             .get(&item)
@@ -304,11 +354,14 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
     }
 }
 
-fn extract_sprite_quad(renderer: &Renderer, item: ItemId) -> Option<RenderQuad> {
+fn extract_sprite_quad(
+    renderer: &Renderer,
+    item: ItemId,
+    layer_transform: Transform2D,
+) -> Option<RenderQuad> {
     let sprite = renderer.sprites.get(&item)?;
     let layer = renderer.layers.get(&sprite.layer)?;
     let (texture, source_rect) = render_source_texture(renderer, &sprite.source)?;
-    let layer_transform = layer.transform;
     let state = state::sprite_state(renderer, sprite, layer)?;
     Some(RenderQuad {
         item,
@@ -396,10 +449,13 @@ fn mesh_sprite_source(source: MeshSource) -> SpriteSource {
     }
 }
 
-fn extract_mesh(renderer: &Renderer, item: ItemId) -> Option<RenderMesh> {
+fn extract_mesh(
+    renderer: &Renderer,
+    item: ItemId,
+    layer_transform: Transform2D,
+) -> Option<RenderMesh> {
     let mesh = renderer.meshes.get(&item)?;
     let layer = renderer.layers.get(&mesh.layer)?;
-    let layer_transform = layer.transform;
     let state = state::mesh_state(renderer, mesh, layer)?;
     let (texture, uv_rect) = mesh_source_texture(renderer, mesh)?;
     // Mesh UVs may cross tile edges, so meshes cannot draw tiled sources.

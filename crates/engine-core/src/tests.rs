@@ -13,6 +13,7 @@ use crate::host::{GameAdapter, HostAdapter};
 
 mod atlas;
 mod bitmap_font_rendering;
+mod layer_runs;
 mod output_scale_text;
 mod oversized_textures;
 mod prewarm;

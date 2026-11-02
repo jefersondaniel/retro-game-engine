@@ -4,7 +4,7 @@ title = "RenderStats"
 generated_by = "docs-generator"
 +++
 
-`RenderStats` reports what the host observed in its most recently completed render attempt: extracted primitives, batches, draw calls and upload work. It helps diagnose changes in a scene without exposing GPU objects to game code.
+`RenderStats` reports what the host observed in its most recently completed render attempt: drawn primitives, batches, draw calls, upload work, and how many parts of layers were kept from the previous frame or rebuilt. It helps diagnose changes in a scene without exposing GPU objects to game code.
 
 The current callback has not yet been extracted, so these values describe the previous attempt. Skipped or unavailable output may report zeros. Counts are observations, not performance guarantees or controls that a game should use to choose a backend.
 
@@ -22,13 +22,10 @@ parameters identify setup supplied by the caller.
 pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
     let stats = ctx.render_stats;
     let primitives: engine::RenderPrimitiveStats = stats.primitive_counts;
-    match stats.path {
-        engine::RenderPath::DynamicVertex => println!(
-            "{} primitives, {} draws",
-            primitives.total, stats.draw_calls
-        ),
-        engine::RenderPath::Advanced => println!("host selected another render path"),
-    }
+    println!(
+        "{} primitives, {} draws, {} layers rebuilt, {} vertex bytes uploaded",
+        primitives.total, stats.draw_calls, stats.layers_rebuilt, stats.uploaded_vertex_bytes
+    );
     stats
 }
 ```
@@ -57,14 +54,15 @@ skipped unavailable or zero-sized drawable frames.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::RenderStats::field::batches](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abatches) | <code>batches: u32</code> | Number of compatible contiguous batches planned by the host renderer. |
-| [engine::RenderStats::field::buffer_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abuffer-5fuploads) | <code>buffer_uploads: u32</code> | Number of backend dynamic-buffer upload actions applied during the render attempt. |
+| [engine::RenderStats::field::buffer_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abuffer-5fuploads) | <code>buffer_uploads: u32</code> | Number of backend buffer upload actions applied during the render attempt. |
 | [engine::RenderStats::field::deferred_texture_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads) | <code>deferred_texture_uploads: u32</code> | Number of textures whose upload was deferred to a later frame by the host's per-frame upload budget, prewarm requests included. Draws using them were skipped. Loading screens should ask `Renderer::has_pending_work` instead, which also covers sources still loading and requests made this frame. |
 | [engine::RenderStats::field::draw_calls](#api-engine-3a-3aRenderStats-3a-3afield-3a-3adraw-5fcalls) | <code>draw_calls: u32</code> | Number of backend draw calls submitted for the render attempt. |
-| [engine::RenderStats::field::path](#api-engine-3a-3aRenderStats-3a-3afield-3a-3apath) | <code>path: engine::RenderPath</code> | Coarse renderer path used by the host renderer. |
-| [engine::RenderStats::field::primitive_counts](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts) | <code>primitive_counts: engine::RenderPrimitiveStats</code> | Primitive counts extracted from retained renderer state. |
+| [engine::RenderStats::field::layers_rebuilt](#api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5frebuilt) | <code>layers_rebuilt: u32</code> | Parts of layers extracted and uploaded again because something in them, or a resource they draw, changed. |
+| [engine::RenderStats::field::layers_reused](#api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5freused) | <code>layers_reused: u32</code> | Parts of layers (runs of the draw order on one layer) whose geometry was kept from an earlier frame because nothing in them changed. |
+| [engine::RenderStats::field::primitive_counts](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts) | <code>primitive_counts: engine::RenderPrimitiveStats</code> | What the render attempt drew. |
 | [engine::RenderStats::field::resident_texture_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aresident-5ftexture-5fbytes) | <code>resident_texture_bytes: u64</code> | Bytes of GPU texture memory resident after the render, counted per format (an index texel is one byte). Hosts keep it under a resident budget by evicting the least recently drawn textures (ADR 0030). |
 | [engine::RenderStats::field::texture_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3atexture-5fuploads) | <code>texture_uploads: u32</code> | Number of backend texture uploads applied during the render attempt. |
-| [engine::RenderStats::field::uploaded_vertex_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes) | <code>uploaded_vertex_bytes: u32</code> | Bytes of vertex data uploaded by the dynamic vertex path. |
+| [engine::RenderStats::field::uploaded_vertex_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes) | <code>uploaded_vertex_bytes: u32</code> | Bytes of vertex data uploaded. Layers that did not change upload nothing, so this is 0 when nothing changed or only layer transforms moved (ADR 0044). |
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3abatches"></a>
 
@@ -86,7 +84,7 @@ Number of compatible contiguous batches planned by the host renderer.
 buffer_uploads: u32
 ```
 
-Number of backend dynamic-buffer upload actions applied during the render attempt.
+Number of backend buffer upload actions applied during the render attempt.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L48)
 
@@ -118,17 +116,31 @@ Number of backend draw calls submitted for the render attempt.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L34)
 
-<a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3apath"></a>
+<a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5frebuilt"></a>
 
-#### `engine::RenderStats::field::path`
+#### `engine::RenderStats::field::layers_rebuilt`
 
 ```rust
-path: engine::RenderPath
+layers_rebuilt: u32
 ```
 
-Coarse renderer path used by the host renderer.
+Parts of layers extracted and uploaded again because something in
+them, or a resource they draw, changed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L58)
+
+<a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5freused"></a>
+
+#### `engine::RenderStats::field::layers_reused`
+
+```rust
+layers_reused: u32
+```
+
+Parts of layers (runs of the draw order on one layer) whose geometry
+was kept from an earlier frame because nothing in them changed.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L55)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts"></a>
 
@@ -138,7 +150,7 @@ Coarse renderer path used by the host renderer.
 primitive_counts: engine::RenderPrimitiveStats
 ```
 
-Primitive counts extracted from retained renderer state.
+What the render attempt drew.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L30)
 
@@ -176,9 +188,11 @@ Number of backend texture uploads applied during the render attempt.
 uploaded_vertex_bytes: u32
 ```
 
-Bytes of vertex data uploaded by the dynamic vertex path.
+Bytes of vertex data uploaded. Layers that did not change upload
+nothing, so this is 0 when nothing changed or only layer transforms
+moved (ADR 0044).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L52)
 
 ### Trait implementation inventory
 

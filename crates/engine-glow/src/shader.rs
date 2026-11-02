@@ -5,12 +5,13 @@
 //! locations are bound to the contract order before linking, so the vertex
 //! pointers set once per vertex base serve every program. Uniform values are
 //! program state: each program remembers what it was last given and receives
-//! the frame's resolution and current source scale when it is selected.
+//! the frame's resolution, current source scale, and current layer transform
+//! when it is selected.
 
 use engine_core::UVec2;
 use engine_gl::{
-    shader_source, ShaderDialect, ShaderVariant, SourceScale, VertexBase, VertexComponentType,
-    STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
+    shader_source, LayerTransform, ShaderDialect, ShaderVariant, SourceScale, VertexBase,
+    VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
 };
 use glow::HasContext;
 
@@ -19,6 +20,7 @@ pub(super) struct ShaderPrograms {
     current: Option<ShaderVariant>,
     resolution: UVec2,
     source_scale: SourceScale,
+    layer_transform: LayerTransform,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
@@ -27,8 +29,11 @@ struct VariantProgram {
     program: glow::NativeProgram,
     resolution: glow::NativeUniformLocation,
     source_scale: glow::NativeUniformLocation,
+    layer_x: glow::NativeUniformLocation,
+    layer_y: glow::NativeUniformLocation,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
+    applied_layer_transform: Option<LayerTransform>,
 }
 
 impl ShaderPrograms {
@@ -38,6 +43,7 @@ impl ShaderPrograms {
             current: None,
             resolution: UVec2::ONE,
             source_scale: SourceScale::ONE,
+            layer_transform: LayerTransform::IDENTITY,
             last_vertex_base: None,
             frame_attribute_applications: 0,
         };
@@ -50,6 +56,9 @@ impl ShaderPrograms {
                 }
             }
         }
+        // Setting sampler units bound each program; a shared (libretro)
+        // context must get the frontend's state back when setup returns.
+        unsafe { gl.use_program(None) };
         Ok(programs)
     }
 
@@ -83,8 +92,22 @@ impl ShaderPrograms {
             }
         }
         program.apply_source_scale(gl, self.source_scale);
+        program.apply_layer_transform(gl, self.layer_transform);
         self.current = Some(variant);
         true
+    }
+
+    /// Returns whether the current program's uniform changed.
+    pub(super) fn set_layer_transform(
+        &mut self,
+        gl: &glow::Context,
+        transform: LayerTransform,
+    ) -> bool {
+        self.layer_transform = transform;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_layer_transform(gl, transform),
+            None => false,
+        }
     }
 
     /// Returns whether the current program's uniform changed.
@@ -193,21 +216,40 @@ impl VariantProgram {
             Ok((
                 uniform_location(gl, program, "u_resolution")?,
                 uniform_location(gl, program, "u_source_scale")?,
+                uniform_location(gl, program, "u_layer_x")?,
+                uniform_location(gl, program, "u_layer_y")?,
             ))
         })();
         match uniforms {
-            Ok((resolution, source_scale)) => Ok(Self {
+            Ok((resolution, source_scale, layer_x, layer_y)) => Ok(Self {
                 program,
                 resolution,
                 source_scale,
+                layer_x,
+                layer_y,
                 applied_resolution: None,
                 applied_source_scale: None,
+                applied_layer_transform: None,
             }),
             Err(error) => {
                 unsafe { gl.delete_program(program) };
                 Err(error)
             }
         }
+    }
+
+    fn apply_layer_transform(&mut self, gl: &glow::Context, transform: LayerTransform) -> bool {
+        if self.applied_layer_transform == Some(transform) {
+            return false;
+        }
+        let [x0, x1, x2] = transform.x;
+        let [y0, y1, y2] = transform.y;
+        unsafe {
+            gl.uniform_3_f32(Some(&self.layer_x), x0, x1, x2);
+            gl.uniform_3_f32(Some(&self.layer_y), y0, y1, y2);
+        }
+        self.applied_layer_transform = Some(transform);
+        true
     }
 
     fn apply_source_scale(&mut self, gl: &glow::Context, scale: SourceScale) -> bool {

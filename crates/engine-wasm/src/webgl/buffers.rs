@@ -68,20 +68,32 @@ impl WebGlBuffers {
                     );
                     self.diagnostics.buffer_data_calls += 1;
                 }
-                BufferAction::UploadSubData { kind, bytes } => match kind {
-                    BufferKind::Vertex => {
-                        debug_assert_eq!(bytes.get(), std::mem::size_of_val(vertices) as u64);
-                        upload_vertices(gl, vertices);
-                        self.diagnostics.buffer_sub_data_calls += 1;
-                        self.diagnostics.buffer_sub_data_bytes += bytes.get();
+                // Only the part from `offset` on changed; the buffer still
+                // holds the rest from earlier frames.
+                BufferAction::UploadSubData {
+                    kind,
+                    offset,
+                    bytes,
+                } => {
+                    match kind {
+                        BufferKind::Vertex => {
+                            let from = offset.get() as usize / std::mem::size_of::<f32>();
+                            let data = vertices.get(from..).ok_or_else(|| {
+                                anyhow::anyhow!("vertex upload starts past the frame's data")
+                            })?;
+                            upload_vertices(gl, offset.get() as i32, data);
+                        }
+                        BufferKind::Index => {
+                            let from = offset.get() as usize / std::mem::size_of::<u16>();
+                            let data = indices.get(from..).ok_or_else(|| {
+                                anyhow::anyhow!("index upload starts past the frame's data")
+                            })?;
+                            upload_indices(gl, offset.get() as i32, data);
+                        }
                     }
-                    BufferKind::Index => {
-                        debug_assert_eq!(bytes.get(), std::mem::size_of_val(indices) as u64);
-                        upload_indices(gl, indices);
-                        self.diagnostics.buffer_sub_data_calls += 1;
-                        self.diagnostics.buffer_sub_data_bytes += bytes.get();
-                    }
-                },
+                    self.diagnostics.buffer_sub_data_calls += 1;
+                    self.diagnostics.buffer_sub_data_bytes += bytes.get();
+                }
             }
             super::upload::check_error(gl.get_error(), "buffer allocation/upload")
         });
@@ -114,20 +126,20 @@ fn target(kind: BufferKind) -> u32 {
     }
 }
 
-fn upload_vertices(gl: &WebGlRenderingContext, vertices: &[f32]) {
+fn upload_vertices(gl: &WebGlRenderingContext, offset: i32, vertices: &[f32]) {
     let vertex_array = unsafe { Float32Array::view(vertices) };
     gl.buffer_sub_data_with_i32_and_array_buffer_view(
         WebGlRenderingContext::ARRAY_BUFFER,
-        0,
+        offset,
         &vertex_array,
     );
 }
 
-fn upload_indices(gl: &WebGlRenderingContext, indices: &[u16]) {
+fn upload_indices(gl: &WebGlRenderingContext, offset: i32, indices: &[u16]) {
     let index_array = unsafe { Uint16Array::view(indices) };
     gl.buffer_sub_data_with_i32_and_array_buffer_view(
         WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
-        0,
+        offset,
         &index_array,
     );
 }

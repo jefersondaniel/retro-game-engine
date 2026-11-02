@@ -1,0 +1,256 @@
+//! Creating, changing, and destroying retained items: sprites, meshes, text.
+//!
+//! Every item lives on a layer. Changes are tracked per layer so hosts can
+//! reuse what they extracted and uploaded for a layer that did not change
+//! (`layer_runs.rs`, ADR 0044): creating or destroying an item, and any
+//! mutation that sets a value different from the current one, marks its
+//! layer changed. Mutations that resend the current values change nothing,
+//! so games that send every field each frame still keep their layers cached.
+//! A new depth (`z`) also re-sorts the draw order.
+
+use crate::resources::OwnedId;
+use crate::text::{TextInit, TextItem, TextMutation};
+use crate::{HandleKind, Result, StaleHandle};
+
+use super::mesh::Mesh;
+use super::sprite::Sprite;
+use super::{
+    validate_mesh_source, validate_sprite_source, ItemId, LayerId, MeshInit, MeshMutation,
+    Renderer, SpriteInit, SpriteMutation, SpriteSource,
+};
+
+/// Assign `$value` to `$target` when it is set and differs, noting that
+/// something changed.
+macro_rules! assign_changed {
+    ($changed:ident, $target:expr, $value:expr) => {
+        if let Some(value) = $value {
+            if $target != value {
+                $target = value;
+                $changed = true;
+            }
+        }
+    };
+}
+
+impl Renderer {
+    pub fn create_sprite(&mut self, source: SpriteSource, init: SpriteInit) -> Result<ItemId> {
+        self.ensure_live_layer(init.layer)?;
+        validate_sprite_source(self, &source)?;
+        let (id, insertion_order) = self.next_item();
+        let layer = init.layer;
+        self.sprites
+            .insert(id, Sprite::from_init(source, init, insertion_order));
+        self.layer_items_changed(layer);
+        Ok(id)
+    }
+
+    pub fn update_sprite(&mut self, item: ItemId, mutation: SpriteMutation) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        if !self.sprites.contains_key(&item) {
+            return Err(stale_item(item));
+        }
+        if let Some(source) = mutation.source.as_ref() {
+            validate_sprite_source(self, source)?;
+        }
+        let sprite = self
+            .sprites
+            .get_mut(&item)
+            .ok_or_else(|| stale_item(item))?;
+        let mut changed = false;
+        assign_changed!(changed, sprite.source, mutation.source);
+        assign_changed!(changed, sprite.position, mutation.position);
+        assign_changed!(changed, sprite.scale, mutation.scale);
+        assign_changed!(changed, sprite.rotation, mutation.rotation);
+        assign_changed!(changed, sprite.origin, mutation.origin);
+        assign_changed!(changed, sprite.local_transform, mutation.local_transform);
+        assign_changed!(changed, sprite.flip_h, mutation.flip_h);
+        assign_changed!(changed, sprite.flip_v, mutation.flip_v);
+        assign_changed!(changed, sprite.color_mod, mutation.color_mod);
+        assign_changed!(changed, sprite.color_transform, mutation.color_transform);
+        assign_changed!(changed, sprite.blend, mutation.blend);
+        assign_changed!(changed, sprite.clip, mutation.clip);
+        let mut reordered = false;
+        assign_changed!(reordered, sprite.z, mutation.z);
+        let layer = sprite.layer;
+        self.item_changed(layer, changed, reordered);
+        Ok(())
+    }
+
+    pub fn create_mesh(&mut self, init: MeshInit) -> Result<ItemId> {
+        self.ensure_live_layer(init.layer)?;
+        validate_mesh_source(self, init.source, &init.geometry, init.wrap)?;
+        let (id, insertion_order) = self.next_item();
+        let layer = init.layer;
+        self.meshes
+            .insert(id, Mesh::from_init(init, insertion_order));
+        self.layer_items_changed(layer);
+        Ok(id)
+    }
+
+    pub fn update_mesh(&mut self, item: ItemId, mutation: MeshMutation) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        let existing = self.meshes.get(&item).ok_or_else(|| stale_item(item))?;
+        let next_source = mutation.source.unwrap_or(existing.source);
+        let next_wrap = mutation.wrap.unwrap_or(existing.wrap);
+        let next_geometry = mutation.geometry.as_ref().unwrap_or(&existing.geometry);
+        super::validate_mesh_source(self, next_source, next_geometry, next_wrap)?;
+
+        let mesh = self.meshes.get_mut(&item).ok_or_else(|| stale_item(item))?;
+        let mut changed = false;
+        if let Some(source) = mutation.source.filter(|source| *source != mesh.source) {
+            mesh.source = source;
+            mesh.warned_oversized = false;
+            changed = true;
+        }
+        // Geometry is compared by identity: comparing every vertex would cost
+        // as much as extracting the mesh again.
+        if let Some(geometry) = mutation
+            .geometry
+            .filter(|geometry| !geometry.same_as(&mesh.geometry))
+        {
+            mesh.geometry = geometry;
+            changed = true;
+        }
+        assign_changed!(changed, mesh.wrap, mutation.wrap);
+        assign_changed!(changed, mesh.position, mutation.position);
+        assign_changed!(changed, mesh.scale, mutation.scale);
+        assign_changed!(changed, mesh.rotation, mutation.rotation);
+        assign_changed!(changed, mesh.origin, mutation.origin);
+        assign_changed!(changed, mesh.local_transform, mutation.local_transform);
+        assign_changed!(changed, mesh.color_mod, mutation.color_mod);
+        assign_changed!(changed, mesh.color_transform, mutation.color_transform);
+        assign_changed!(changed, mesh.blend, mutation.blend);
+        assign_changed!(changed, mesh.clip, mutation.clip);
+        let mut reordered = false;
+        assign_changed!(reordered, mesh.z, mutation.z);
+        let layer = mesh.layer;
+        self.item_changed(layer, changed, reordered);
+        Ok(())
+    }
+
+    pub fn create_text(&mut self, init: TextInit) -> Result<ItemId> {
+        if init.font_size == 0 {
+            anyhow::bail!("text font size must be non-zero");
+        }
+        self.ensure_live_layer(init.layer)?;
+        self.ensure_font_owner(init.font)?;
+        if self
+            .owner
+            .with_store(|stores| stores.font(init.font).is_none())
+        {
+            return Err(StaleHandle {
+                kind: HandleKind::Font,
+                id: init.font.debug_id(),
+            }
+            .into());
+        }
+        let (id, insertion_order) = self.next_item();
+        let layer = init.layer;
+        self.texts
+            .insert(id, TextItem::from_init(init, insertion_order));
+        self.layer_items_changed(layer);
+        Ok(id)
+    }
+
+    pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        if !self.texts.contains_key(&item) {
+            return Err(stale_item(item));
+        }
+        if let Some(font) = mutation.font {
+            self.ensure_font_owner(font)?;
+            if self.owner.with_store(|stores| stores.font(font).is_none()) {
+                return Err(StaleHandle {
+                    kind: HandleKind::Font,
+                    id: font.debug_id(),
+                }
+                .into());
+            }
+        }
+        if mutation.font_size == Some(0) {
+            anyhow::bail!("text font size must be non-zero");
+        }
+        let text = self.texts.get_mut(&item).ok_or_else(|| stale_item(item))?;
+        let mut relayout = false;
+        assign_changed!(relayout, text.text, mutation.text);
+        assign_changed!(relayout, text.font, mutation.font);
+        assign_changed!(relayout, text.font_size, mutation.font_size);
+        assign_changed!(relayout, text.options, mutation.options);
+        if relayout {
+            text.mark_layout_dirty();
+        }
+        let mut changed = relayout;
+        assign_changed!(changed, text.position, mutation.position);
+        assign_changed!(changed, text.scale, mutation.scale);
+        assign_changed!(changed, text.color, mutation.color);
+        assign_changed!(changed, text.color_transform, mutation.color_transform);
+        assign_changed!(changed, text.blend, mutation.blend);
+        assign_changed!(changed, text.clip, mutation.clip);
+        let mut reordered = false;
+        assign_changed!(reordered, text.z, mutation.z);
+        let layer = text.layer;
+        self.item_changed(layer, changed, reordered);
+        Ok(())
+    }
+
+    pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
+        if item.owner() != self.owner.id() {
+            return Ok(());
+        }
+        let layer = if let Some(sprite) = self.sprites.remove(&item) {
+            Some(sprite.layer)
+        } else if let Some(text) = self.texts.remove(&item) {
+            Some(text.layer)
+        } else {
+            self.meshes.remove(&item).map(|mesh| mesh.layer)
+        };
+        if let Some(layer) = layer {
+            self.layer_items_changed(layer);
+        }
+        Ok(())
+    }
+
+    fn next_item(&mut self) -> (ItemId, u64) {
+        let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
+        self.next_item_id += 1;
+        let insertion_order = self.next_insertion_order;
+        self.next_insertion_order += 1;
+        (id, insertion_order)
+    }
+
+    fn ensure_live_layer(&self, layer: LayerId) -> Result<()> {
+        self.ensure_layer_owner(layer)?;
+        if !self.layers.contains_key(&layer) {
+            return Err(StaleHandle {
+                kind: HandleKind::Layer,
+                id: layer.raw(),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    /// An item was created on, or removed from, `layer`: its contents and
+    /// the draw order changed.
+    fn layer_items_changed(&mut self, layer: LayerId) {
+        self.mark_layer_changed(layer);
+        self.render_order_dirty = true;
+    }
+
+    fn item_changed(&mut self, layer: LayerId, changed: bool, reordered: bool) {
+        if changed || reordered {
+            self.mark_layer_changed(layer);
+        }
+        if reordered {
+            self.render_order_dirty = true;
+        }
+    }
+}
+
+fn stale_item(item: ItemId) -> anyhow::Error {
+    StaleHandle {
+        kind: HandleKind::Item,
+        id: item.raw(),
+    }
+    .into()
+}

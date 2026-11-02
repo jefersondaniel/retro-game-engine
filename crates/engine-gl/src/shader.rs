@@ -115,7 +115,14 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_palette",
     ],
     // `u_palette` exists only in palette variants.
-    uniforms: &["u_texture", "u_resolution", "u_source_scale", "u_palette"],
+    uniforms: &[
+        "u_texture",
+        "u_resolution",
+        "u_source_scale",
+        "u_palette",
+        "u_layer_x",
+        "u_layer_y",
+    ],
 };
 
 const ES100_VERTEX_PRELUDE: &str = "#define ATTRIBUTE attribute
@@ -173,6 +180,10 @@ ATTRIBUTE vec3 a_color_add;
 ATTRIBUTE vec4 a_color_fx;
 ATTRIBUTE float a_palette;
 uniform vec2 u_resolution;
+// The layer transform (`LayerTransform`), so moving a layer changes these
+// two uniforms instead of every vertex.
+uniform vec3 u_layer_x;
+uniform vec3 u_layer_y;
 VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
 #ifdef COLOR_EFFECTS
@@ -184,7 +195,9 @@ VARYING float v_palette;
 #endif
 
 void main() {
-    vec2 zero_to_one = a_position / u_resolution;
+    vec3 local = vec3(a_position, 1.0);
+    vec2 position = vec2(dot(u_layer_x, local), dot(u_layer_y, local));
+    vec2 zero_to_one = position / u_resolution;
     vec2 clip = zero_to_one * 2.0 - 1.0;
     gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
     v_tex_coord = a_tex_coord;

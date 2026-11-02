@@ -18,9 +18,42 @@ pub enum StateCommand {
     Viewport(GlViewport),
     Blend(BlendCommand),
     SourceScale(SourceScale),
+    /// The layer transform for the following draws (`u_layer_x`,
+    /// `u_layer_y`); hosts reapply it when the program changes.
+    LayerTransform(LayerTransform),
     /// Use the program compiled for this variant. Uniform values are per
-    /// program, so hosts reapply the current source scale and resolution.
+    /// program, so hosts reapply the current source scale, layer transform,
+    /// and resolution.
     Program(crate::ShaderVariant),
+}
+
+/// The affine layer transform the vertex shader applies to positions, as the
+/// rows of its matrix: `x' = dot(x, (px, py, 1))`, `y' = dot(y, (px, py, 1))`
+/// (`u_layer_x`, `u_layer_y`). Batches of baked runs use the identity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayerTransform {
+    pub x: [f32; 3],
+    pub y: [f32; 3],
+}
+
+impl LayerTransform {
+    pub const IDENTITY: Self = Self {
+        x: [1.0, 0.0, 0.0],
+        y: [0.0, 1.0, 0.0],
+    };
+
+    pub fn from_transform(transform: engine_core::Transform2D) -> Self {
+        Self {
+            x: [transform.m11, transform.m21, transform.tx],
+            y: [transform.m12, transform.m22, transform.ty],
+        }
+    }
+}
+
+impl Default for LayerTransform {
+    fn default() -> Self {
+        Self::IDENTITY
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

@@ -3,8 +3,8 @@
 //! skipped; every other draw is submitted in order. GPU resource allocation
 //! and state translation stay in their sibling modules.
 use crate::{shader::ShaderPrograms, state::GlState, textures::GlTextures};
-use engine_core::{RenderPath, RenderPrimitiveStats, RenderStats};
-use engine_gl::{RenderPathStats, SubmissionCommand, TextureActionPlan};
+use engine_core::{RenderPrimitiveStats, RenderStats};
+use engine_gl::{SubmissionCommand, TextureActionPlan};
 use glow::HasContext;
 
 #[derive(Default)]
@@ -154,8 +154,7 @@ pub(super) fn map_render_stats(
         resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
-        path: match batch_stats.path {
-            RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
-        },
+        layers_reused: batch_stats.layers_reused,
+        layers_rebuilt: batch_stats.layers_rebuilt,
     }
 }

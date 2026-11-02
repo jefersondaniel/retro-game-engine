@@ -206,6 +206,7 @@ impl Renderer {
         if sheet.owner() != self.owner.id() {
             return Ok(());
         }
+        self.resources_changed();
         if self
             .owner
             .with_store_mut(|stores| stores.remove_sprite_sheet(sheet))
@@ -223,6 +224,7 @@ impl Renderer {
         if region.owner() != self.owner.id() {
             return Ok(());
         }
+        self.resources_changed();
         if self
             .owner
             .with_store_mut(|stores| stores.remove_sprite_region(region))

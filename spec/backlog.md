@@ -78,9 +78,11 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plan [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md)
-- Deferred because: ADR 0020 paces texture uploads, but every frame still uploads the full `BatchFrame` geometry span.
-- Revisit when: Geometry-heavy scenes show upload cost.
-- Notes: Candidates are uploading only the drawable part of the geometry, chunked, ring, or fenced buffer policies, and map-buffer or orphaning choices. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
+- Deferred because: Unchanged layer runs upload nothing and a changed run uploads the frame from its offset on ([ADR 0044](adr/0044-cached-layer-runs.md)), which covers static and camera-moving scenes. Scenes where an early layer changes every frame still upload most of the frame.
+- Revisit when: A scene with one busy early layer and large static layers after it shows upload cost, or text preparation shows in frame times.
+- Notes:
+  - Candidates: a buffer per run (so a changed run uploads only itself), patching one item's vertex range inside a run, chunked, ring, or fenced buffer policies, and map-buffer or orphaning choices.
+  - `begin_render_frame` still prepares glyphs for every text item each frame; preparing only texts on rebuilt runs would need glyph pages finalized per run. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
 ## Text
 

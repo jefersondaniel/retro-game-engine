@@ -11,12 +11,11 @@
 //! recreated here and textures re-upload through the shared residency plan.
 
 use engine_core::{
-    host::{extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext},
-    RenderPath, RenderPrimitiveStats, RenderResolution, RenderStats, Renderer, RendererBackendCaps,
-    UVec2,
+    host::{begin_render_frame, RenderRun, RendererOutputContext},
+    RenderPrimitiveStats, RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
-    BatchScratch, BufferCapacityState, DrawableFrameIndex, RenderPathStats, SubmissionCommand,
+    BufferCapacityState, DrawableFrameIndex, LayerRunCache, RendererRunSource, SubmissionCommand,
     SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
     TextureResidencyScratch,
 };
@@ -52,9 +51,11 @@ pub(crate) struct BrowserGl {
     buffers: WebGlBuffers,
     state: WebGlState,
     textures: WebGlTextures,
-    primitive_scratch: RenderPrimitiveScratch,
     batch_planner: engine_gl::BatchPlanner,
-    batch_scratch: BatchScratch,
+    /// This frame's layer runs, and the batches kept from earlier frames
+    /// (ADR 0044).
+    runs: Vec<RenderRun>,
+    layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
     buffer_capacity: BufferCapacityState,
@@ -116,9 +117,10 @@ impl BrowserGl {
             buffers,
             state: WebGlState::default(),
             textures: WebGlTextures::default(),
-            primitive_scratch: RenderPrimitiveScratch::new(),
+
             batch_planner,
-            batch_scratch: BatchScratch::new(),
+            runs: Vec::new(),
+            layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
             buffer_capacity: BufferCapacityState::new(),
@@ -277,14 +279,14 @@ impl BrowserGl {
         self.texture_residency
             .queue_released_textures(&self.released_textures);
         self.released_textures.clear();
-        extract_render_primitives_into(
-            renderer,
-            RendererOutputContext::from_projection_fit(fit),
-            &mut self.primitive_scratch,
-        );
-        let batch_frame = self
-            .batch_planner
-            .build_frame_into(self.primitive_scratch.as_slice(), &mut self.batch_scratch)?;
+        let context = RendererOutputContext::from_projection_fit(fit);
+        begin_render_frame(renderer, context, &mut self.runs);
+        let batch_frame = self.layer_cache.build_frame(
+            &self.runs,
+            &mut RendererRunSource::new(renderer, context),
+            &self.batch_planner,
+            &self.texture_residency,
+        )?;
         let batch_stats = batch_frame.stats();
         self.diagnostics.render_batches = batch_stats.batches;
 
@@ -316,7 +318,13 @@ impl BrowserGl {
         );
         self.buffer_capacity
             .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
-        buffer_result?;
+        // The cache uploads only changed geometry next frame if the buffers
+        // now hold all of this frame's.
+        let buffers_current = applied_buffer_actions.get() == buffer_plan.actions().len();
+        if let Err(error) = buffer_result {
+            self.layer_cache.forget_gpu();
+            return Err(error);
+        }
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
         self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
         self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
@@ -336,6 +344,11 @@ impl BrowserGl {
             &texture_plan,
             batch_frame,
         );
+        if buffers_current {
+            self.layer_cache.commit_uploaded();
+        } else {
+            self.layer_cache.forget_gpu();
+        }
 
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
         drop(texture_plan);
@@ -398,6 +411,7 @@ impl BrowserGl {
         self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
+        self.layer_cache.forget();
         self.clear_frame_scratch();
         self.context.refresh_limits();
         self.diagnostics.webgl_limit_queries += 1;
@@ -419,6 +433,7 @@ impl BrowserGl {
             .discard_unapplied_texture_actions(&mut self.texture_scratch);
         self.buffer_capacity.clear_after_valid_context_destroy();
         self.buffers.forget_after_context_loss();
+        self.layer_cache.forget();
         Ok(())
     }
 
@@ -435,6 +450,7 @@ impl BrowserGl {
         self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
+        self.layer_cache.forget();
         self.clear_frame_scratch();
     }
 
@@ -452,8 +468,7 @@ impl BrowserGl {
     fn clear_frame_scratch(&mut self) {
         self.texture_scratch.clear();
         self.submission_scratch.clear();
-        self.batch_scratch.clear();
-        self.primitive_scratch.clear();
+        self.layer_cache.release_snapshots();
     }
 
     fn reset_frame_diagnostics(&mut self) {
@@ -649,9 +664,8 @@ fn map_render_stats(
         resident_texture_bytes,
         buffer_uploads,
         uploaded_vertex_bytes: batch_stats.uploaded_vertex_bytes,
-        path: match batch_stats.path {
-            RenderPathStats::DynamicVertex => RenderPath::DynamicVertex,
-        },
+        layers_reused: batch_stats.layers_reused,
+        layers_rebuilt: batch_stats.layers_rebuilt,
     }
 }
 

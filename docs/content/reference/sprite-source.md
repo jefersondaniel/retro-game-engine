@@ -148,6 +148,12 @@ Concrete trait arguments are preserved below. Standard and blanket trait semanti
 impl core::clone::Clone for engine::SpriteSource
 ```
 
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::SpriteSource
+```
+
 [Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
 ```rust

@@ -70,7 +70,7 @@ fn push_prewarm_quad(
     }));
 }
 
-pub(super) fn append_prewarm_primitives(
+pub(in crate::renderer) fn append_prewarm_primitives(
     renderer: &mut Renderer,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
