@@ -6,7 +6,8 @@
 //! mutation that sets a value different from the current one, marks its
 //! layer changed. Mutations that resend the current values change nothing,
 //! so games that send every field each frame still keep their layers cached.
-//! A new depth (`z`) also re-sorts the draw order.
+//! A new depth (`z`) also re-sorts the draw order; hiding or showing an item
+//! does not, so a hidden item keeps its place.
 
 use crate::resources::OwnedId;
 use crate::text::{TextInit, TextItem, TextMutation};
@@ -16,7 +17,7 @@ use super::mesh::Mesh;
 use super::sprite::Sprite;
 use super::{
     validate_mesh_source, validate_sprite_source, ItemId, LayerId, MeshInit, MeshMutation,
-    Renderer, SpriteInit, SpriteMutation, SpriteSource,
+    MeshVertex, Renderer, SpriteInit, SpriteMutation, SpriteSource,
 };
 
 /// Assign `$value` to `$target` when it is set and differs, noting that
@@ -69,6 +70,7 @@ impl Renderer {
         assign_changed!(changed, sprite.color_transform, mutation.color_transform);
         assign_changed!(changed, sprite.blend, mutation.blend);
         assign_changed!(changed, sprite.clip, mutation.clip);
+        assign_changed!(changed, sprite.visible, mutation.visible);
         let mut reordered = false;
         assign_changed!(reordered, sprite.z, mutation.z);
         let layer = sprite.layer;
@@ -109,6 +111,7 @@ impl Renderer {
             .filter(|geometry| !geometry.same_as(&mesh.geometry))
         {
             mesh.geometry = geometry;
+            mesh.spare_vertices = None;
             changed = true;
         }
         assign_changed!(changed, mesh.wrap, mutation.wrap);
@@ -121,10 +124,29 @@ impl Renderer {
         assign_changed!(changed, mesh.color_transform, mutation.color_transform);
         assign_changed!(changed, mesh.blend, mutation.blend);
         assign_changed!(changed, mesh.clip, mutation.clip);
+        assign_changed!(changed, mesh.visible, mutation.visible);
         let mut reordered = false;
         assign_changed!(reordered, mesh.z, mutation.z);
         let layer = mesh.layer;
         self.item_changed(layer, changed, reordered);
+        Ok(())
+    }
+
+    /// Rewrite a mesh's vertices in place, keeping its triangles: `edit`
+    /// receives the current vertices to change. The result is checked like
+    /// new geometry, and an invalid one leaves the mesh unchanged. After the
+    /// first call this allocates nothing; send new geometry through
+    /// `MeshMutation::geometry` to change the vertex count or the triangles.
+    pub fn update_mesh_vertices(
+        &mut self,
+        item: ItemId,
+        edit: impl FnOnce(&mut [MeshVertex]),
+    ) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        let mesh = self.meshes.get_mut(&item).ok_or_else(|| stale_item(item))?;
+        let changed = mesh.edit_vertices(edit)?;
+        let layer = mesh.layer;
+        self.item_changed(layer, changed, false);
         Ok(())
     }
 
@@ -186,6 +208,7 @@ impl Renderer {
         assign_changed!(changed, text.color_transform, mutation.color_transform);
         assign_changed!(changed, text.blend, mutation.blend);
         assign_changed!(changed, text.clip, mutation.clip);
+        assign_changed!(changed, text.visible, mutation.visible);
         let mut reordered = false;
         assign_changed!(reordered, text.z, mutation.z);
         let layer = text.layer;

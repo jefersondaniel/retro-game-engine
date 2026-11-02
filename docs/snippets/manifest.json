@@ -970,5 +970,17 @@
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-texture-budget-loading",
     "block": "reference-texture-budget-loading"
+  },
+  {
+    "page": "docs/content/concepts/meshes.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-mesh-vertices",
+    "block": "reference-mesh-vertices"
+  },
+  {
+    "page": "docs/content/concepts/typed-mutations-diagnostics.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-visibility",
+    "block": "reference-visibility"
   }
 ]

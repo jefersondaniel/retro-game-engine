@@ -62,7 +62,7 @@ pub fn triangle(
 struct MeshVertex
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L19)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L27)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -84,7 +84,7 @@ color: engine::Color
 
 Per-vertex straight-alpha color modulation, combined with the mesh's item-wide modulation. White preserves the sampled texture color.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L22)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L30)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3aposition"></a>
 
@@ -96,7 +96,7 @@ position: engine::Vec2
 
 Vertex position in mesh-local logical units, transformed by the mesh and then its layer. Values must be finite.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L20)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L28)
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3auv"></a>
 
@@ -108,7 +108,7 @@ uv: engine::Vec2
 
 Normalized texture coordinate. Sprite-region sources require coordinates in zero through one; whole images can use repeated sampling where configured.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L21)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L29)
 
 ### Trait implementation inventory
 

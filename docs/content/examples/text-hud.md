@@ -12,13 +12,13 @@ Renders and updates HUD text from a Kenney TTF font.
 
 ## What To Expect
 
-HUD labels render from one TTF font; the score updates periodically and one label moves with fractional positioning.
+HUD labels render from one TTF font; the score updates periodically, and one label moves with fractional positioning and starts blinking after three seconds.
 
 ## What This Teaches
 
 - Pending TTF font use in retained text
 - Alignment, wrapping, filtering, and text snapping
-- Updating text content and position without recreating the item
+- Updating text content, position, and visibility without recreating the item
 
 ## Portable Source
 
@@ -162,6 +162,14 @@ impl Game for TextHud {
                 TextMutation::new().text(format!("Score: {:04}", self.score % 10_000)),
             )?;
         }
+
+        // A blinking label: hidden items keep their place and cost nothing to
+        // draw, so toggling `visible` beats destroying and recreating text.
+        let blink_on = (self.total_time * 2.0).fract() < 0.5;
+        ctx.renderer.update_text(
+            self.smooth_text,
+            TextMutation::new().visible(blink_on || self.total_time < 3.0),
+        )?;
 
         if ctx.frame == 180 {
             ctx.renderer.update_text(

@@ -112,6 +112,9 @@ pub struct TextInit {
     pub options: TextOptions,
     pub blend: BlendMode,
     pub clip: Option<ItemClip>,
+    /// Whether the item draws. A hidden item keeps its place in the draw
+    /// order and costs nothing to draw; showing it draws it there again.
+    pub visible: bool,
 }
 
 impl TextInit {
@@ -129,6 +132,7 @@ impl TextInit {
             options: TextOptions::default(),
             blend: BlendMode::Alpha,
             clip: None,
+            visible: true,
         }
     }
 
@@ -197,6 +201,11 @@ impl TextInit {
         self
     }
 
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
     pub fn clear_clip(mut self) -> Self {
         self.clip = None;
         self
@@ -216,6 +225,7 @@ pub struct TextMutation {
     pub(crate) options: Option<TextOptions>,
     pub(crate) blend: Option<BlendMode>,
     pub(crate) clip: Option<Option<ItemClip>>,
+    pub(crate) visible: Option<bool>,
 }
 
 impl TextMutation {
@@ -290,6 +300,11 @@ impl TextMutation {
         self
     }
 
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = Some(visible);
+        self
+    }
+
     pub fn clear_clip(mut self) -> Self {
         self.clip = Some(None);
         self
@@ -310,6 +325,7 @@ pub(crate) struct TextItem {
     pub(crate) options: TextOptions,
     pub(crate) blend: BlendMode,
     pub(crate) clip: Option<ItemClip>,
+    pub(crate) visible: bool,
     pub(crate) insertion_order: u64,
     pub(crate) layout_revision: u64,
     pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
@@ -334,6 +350,7 @@ impl TextItem {
             options: init.options,
             blend: init.blend,
             clip: init.clip,
+            visible: init.visible,
             insertion_order,
             layout_revision: 0,
             layout_cache: RefCell::new(None),

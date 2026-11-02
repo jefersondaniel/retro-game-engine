@@ -12,13 +12,14 @@ Draws textured meshes from image, atlas-region, and palette-variant sources.
 
 ## What To Expect
 
-Three skewed textured meshes compare image, sprite-region, and palette-variant sources.
+Three skewed textured meshes compare image, sprite-region, and palette-variant sources; a repeating strip below them waves.
 
 ## What This Teaches
 
 - Validated indexed triangle geometry
 - Mesh UV and wrap rules
 - Shared draw state across mesh source kinds
+- Editing mesh vertices in place each frame
 
 ## Portable Source
 
@@ -73,7 +74,17 @@ Start with the expanded shared `Game` implementation. The page turns each render
 
 use engine::prelude::*;
 
-pub struct MeshBasics;
+/// Columns in the waving strip; it has a top and a bottom vertex per column.
+const WAVE_COLUMNS: u32 = 32;
+const WAVE_LEFT: f32 = 72.0;
+const WAVE_TOP: f32 = 270.0;
+
+pub struct MeshBasics {
+    /// A strip whose top edge waves. Its vertices are edited in place each
+    /// frame; its triangles never change.
+    wave: ItemId,
+    time: f32,
+}
 
 impl Game for MeshBasics {
     fn config() -> GameConfig {
@@ -131,13 +142,56 @@ impl Game for MeshBasics {
             .origin(vec2(430.0, 82.0))
             .scale_uniform(1.5),
         )?;
+        let wave = ctx.renderer.create_mesh(
+            MeshInit::new(layer, MeshSource::Image(image), wave_strip()?).wrap(TextureWrap::Repeat),
+        )?;
 
-        Ok(Self)
+        Ok(Self { wave, time: 0.0 })
     }
 
-    fn frame(&mut self, _ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+    fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        self.time += ctx.dt.as_secs_f32().min(0.1);
+        let time = self.time;
+        // Move only the top vertex of each column; the edit reuses the
+        // mesh's vertex buffers, so it allocates nothing.
+        ctx.renderer.update_mesh_vertices(self.wave, |vertices| {
+            for (column, pair) in vertices.chunks_exact_mut(2).enumerate() {
+                let phase = column as f32 * 0.5 + time * 3.0;
+                pair[0].position.y = WAVE_TOP + phase.sin() * 8.0;
+            }
+        })?;
         Ok(())
     }
+}
+
+/// A 496 x 40 pixel strip: one top and one bottom vertex per column, two
+/// triangles between neighboring columns.
+fn wave_strip() -> anyhow::Result<MeshGeometry> {
+    let mut vertices = Vec::new();
+    let mut indices = Vec::new();
+    for column in 0..=WAVE_COLUMNS {
+        let x = WAVE_LEFT + column as f32 * 15.5;
+        let u = column as f32 / 4.0;
+        for (y, v) in [(WAVE_TOP, 0.0), (WAVE_TOP + 40.0, 1.0)] {
+            vertices.push(MeshVertex {
+                position: vec2(x, y),
+                uv: vec2(u, v),
+                color: Color::rgb(0.55, 0.75, 1.0),
+            });
+        }
+        if column < WAVE_COLUMNS {
+            let top_left = column * 2;
+            indices.extend([
+                top_left,
+                top_left + 2,
+                top_left + 1,
+                top_left + 1,
+                top_left + 2,
+                top_left + 3,
+            ]);
+        }
+    }
+    MeshGeometry::indexed_triangles(vertices, indices)
 }
 
 fn skewed_quad(origin: Vec2) -> anyhow::Result<MeshGeometry> {

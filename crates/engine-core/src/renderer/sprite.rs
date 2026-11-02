@@ -33,6 +33,9 @@ pub struct SpriteInit {
     pub color_transform: ColorTransform,
     pub blend: BlendMode,
     pub clip: Option<ItemClip>,
+    /// Whether the item draws. A hidden item keeps its place in the draw
+    /// order and costs nothing to draw; showing it draws it there again.
+    pub visible: bool,
 }
 
 impl SpriteInit {
@@ -51,6 +54,7 @@ impl SpriteInit {
             color_transform: ColorTransform::identity(),
             blend: BlendMode::Alpha,
             clip: None,
+            visible: true,
         }
     }
 
@@ -128,6 +132,11 @@ impl SpriteInit {
         self
     }
 
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
     pub fn clear_clip(mut self) -> Self {
         self.clip = None;
         self
@@ -149,6 +158,7 @@ pub struct SpriteMutation {
     pub(super) color_transform: Option<ColorTransform>,
     pub(super) blend: Option<BlendMode>,
     pub(super) clip: Option<Option<ItemClip>>,
+    pub(super) visible: Option<bool>,
 }
 
 impl SpriteMutation {
@@ -235,6 +245,11 @@ impl SpriteMutation {
         self
     }
 
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = Some(visible);
+        self
+    }
+
     pub fn clear_clip(mut self) -> Self {
         self.clip = Some(None);
         self
@@ -257,6 +272,7 @@ pub(super) struct Sprite {
     pub(super) color_transform: ColorTransform,
     pub(super) blend: BlendMode,
     pub(super) clip: Option<ItemClip>,
+    pub(super) visible: bool,
     pub(super) insertion_order: u64,
 }
 
@@ -277,6 +293,7 @@ impl Sprite {
             color_transform: init.color_transform,
             blend: init.blend,
             clip: init.clip,
+            visible: init.visible,
             insertion_order,
         }
     }

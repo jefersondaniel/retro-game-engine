@@ -317,6 +317,44 @@ pub fn triangle(
 }
 // ANCHOR_END: reference-mesh
 
+// ANCHOR: reference-mesh-vertices
+/// Wave a water strip built with a top and a bottom vertex per column.
+/// `time` counts seconds since the scene started.
+pub fn wave_water(ctx: &mut FrameContext<'_>, water: ItemId, time: f32) -> anyhow::Result<()> {
+    ctx.renderer.update_mesh_vertices(water, |vertices| {
+        for pair in vertices.chunks_exact_mut(2) {
+            let x = pair[0].position.x;
+            pair[0].position.y = (x * 0.05 + time * 3.0).sin() * 2.0;
+        }
+    })
+}
+// ANCHOR_END: reference-mesh-vertices
+
+// ANCHOR: reference-visibility
+/// Show the first `in_use` bullets of a pool created once, and hide the
+/// rest; hidden bullets keep their place and cost nothing to draw.
+pub fn show_bullets(
+    ctx: &mut FrameContext<'_>,
+    bullets: &[ItemId],
+    in_use: usize,
+) -> anyhow::Result<()> {
+    for (index, bullet) in bullets.iter().enumerate() {
+        ctx.renderer
+            .update_sprite(*bullet, SpriteMutation::new().visible(index < in_use))?;
+    }
+    Ok(())
+}
+
+/// Hide the whole pause menu layer while playing.
+pub fn show_pause_menu(
+    ctx: &mut FrameContext<'_>,
+    menu: LayerId,
+    paused: bool,
+) -> anyhow::Result<()> {
+    ctx.renderer.set_layer_visible(menu, paused)
+}
+// ANCHOR_END: reference-visibility
+
 // ANCHOR: reference-draw-state
 pub fn highlight(ctx: &mut FrameContext<'_>, item: ItemId) -> anyhow::Result<()> {
     ctx.renderer.update_sprite(

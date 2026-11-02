@@ -94,6 +94,14 @@ impl Game for TextHud {
             )?;
         }
 
+        // A blinking label: hidden items keep their place and cost nothing to
+        // draw, so toggling `visible` beats destroying and recreating text.
+        let blink_on = (self.total_time * 2.0).fract() < 0.5;
+        ctx.renderer.update_text(
+            self.smooth_text,
+            TextMutation::new().visible(blink_on || self.total_time < 3.0),
+        )?;
+
         if ctx.frame == 180 {
             ctx.renderer.update_text(
                 self.prompt_text,

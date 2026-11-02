@@ -110,6 +110,15 @@ window or a split-screen half; `clear_layer_clip` removes the limit.
 [Blending, clipping, color effects](/concepts/blending-clipping/#clipping)
 explains clips.
 
+## Hiding A Layer
+
+`ctx.renderer.set_layer_visible(layer, false)` hides every item on a layer,
+and `true` shows them again: a pause menu, an inventory screen, or a debug
+overlay that toggles with a key. The items keep their own `visible`
+setting, so an item you hid stays hidden when its layer is shown again.
+Hidden layers cost nothing to draw. To get rid of a layer's items for good,
+remove the layer instead.
+
 ## Removing A Layer
 
 `ctx.renderer.destroy_layer(layer)` removes the layer and every item on it.

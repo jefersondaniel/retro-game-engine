@@ -12,7 +12,7 @@ use glam::UVec2;
 use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner};
 use crate::text::{TextItem, TtfGlyphCache};
 use crate::{Image, Result, Transform2D};
-use mesh::{uv_in_unit_range, Mesh};
+use mesh::Mesh;
 
 mod atlas;
 pub(crate) mod atlas_pages;
@@ -85,11 +85,7 @@ fn validate_mesh_source(
             if wrap == TextureWrap::Repeat {
                 anyhow::bail!("sprite-region mesh sources do not support repeat wrap");
             }
-            if geometry
-                .vertices()
-                .iter()
-                .any(|vertex| !uv_in_unit_range(vertex.uv))
-            {
+            if !geometry.uvs_in_unit_range() {
                 anyhow::bail!("sprite-region mesh UVs must be within 0.0..=1.0");
             }
             Ok(())
@@ -320,6 +316,7 @@ impl Renderer {
                 config,
                 transform: Transform2D::identity(),
                 clip: None,
+                visible: true,
                 changes: layer_runs::LayerChanges::default(),
             },
         );
@@ -348,6 +345,21 @@ impl Renderer {
         })?;
         if layer_state.clip != Some(clip) {
             layer_state.clip = Some(clip);
+            layer_state.changes.content_changed();
+        }
+        Ok(())
+    }
+
+    /// Show or hide every item on a layer without changing the items' own
+    /// `visible`: an item draws when both it and its layer are visible.
+    pub fn set_layer_visible(&mut self, layer: LayerId, visible: bool) -> Result<()> {
+        self.ensure_layer_owner(layer)?;
+        let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
+            kind: HandleKind::Layer,
+            id: layer.raw(),
+        })?;
+        if layer_state.visible != visible {
+            layer_state.visible = visible;
             layer_state.changes.content_changed();
         }
         Ok(())
@@ -571,6 +583,8 @@ struct Layer {
     config: LayerConfig,
     transform: Transform2D,
     clip: Option<LayerClip>,
+    /// Hidden layers draw none of their items (`set_layer_visible`).
+    visible: bool,
     /// What changed since hosts last extracted the layer (`layer_runs.rs`).
     changes: layer_runs::LayerChanges,
 }

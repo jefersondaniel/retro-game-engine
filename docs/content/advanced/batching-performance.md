@@ -269,11 +269,15 @@ loading screen returns to whatever your `GameConfig` chose.
 
 - Load files when a screen starts, not in the middle of play.
 - Create sprites once and change them; do not destroy and recreate them each
-  frame.
+  frame. For a pool whose size changes, such as bullets or particles, hide
+  the items not in use with `visible(false)`
+  ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)).
 - Change text only when the shown value changes: changing text lays out its
   letters again.
 - Avoid rebuilding large meshes, palette variants, or bitmap fonts every
-  frame; change positions and transforms instead.
+  frame; change positions and transforms instead. To animate a mesh's
+  shape, edit its vertices with `update_mesh_vertices`
+  ([Moving shapes](/concepts/meshes/#moving-shapes)).
 - Move heavy calculations to a [background worker](/concepts/background-work/).
 
 The [Mesh Basics](/examples/mesh-basics/) and [Text HUD](/examples/text-hud/)
