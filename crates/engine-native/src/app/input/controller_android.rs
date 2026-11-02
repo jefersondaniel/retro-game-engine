@@ -25,6 +25,8 @@ use winit::keyboard::{KeyCode, NativeKeyCode, PhysicalKey};
 use super::NativeClock;
 
 // android.view.KeyEvent key codes that winit reports as unidentified keys.
+/// The main button of a TV remote, which has no other button to accept with.
+const KEYCODE_DPAD_CENTER: u32 = 23;
 const KEYCODE_BUTTON_A: u32 = 96;
 const KEYCODE_BUTTON_B: u32 = 97;
 const KEYCODE_BUTTON_X: u32 = 99;
@@ -107,7 +109,7 @@ fn controller_button(key: PhysicalKey) -> Option<ControllerButton> {
         PhysicalKey::Code(KeyCode::ArrowLeft) => Some(ControllerButton::DpadLeft),
         PhysicalKey::Code(KeyCode::ArrowRight) => Some(ControllerButton::DpadRight),
         PhysicalKey::Unidentified(NativeKeyCode::Android(code)) => match code {
-            KEYCODE_BUTTON_A => Some(ControllerButton::South),
+            KEYCODE_BUTTON_A | KEYCODE_DPAD_CENTER => Some(ControllerButton::South),
             KEYCODE_BUTTON_B => Some(ControllerButton::East),
             KEYCODE_BUTTON_X => Some(ControllerButton::West),
             KEYCODE_BUTTON_Y => Some(ControllerButton::North),
