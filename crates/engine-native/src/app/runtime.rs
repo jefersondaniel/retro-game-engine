@@ -42,6 +42,10 @@ mod capture_policy;
 
 /// How long exit waits for workers to finish their current message.
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
+/// How often to ask again for a redraw the platform has not delivered. Window
+/// events still wake the loop at once; this only keeps a request from being
+/// lost for good.
+const UNDELIVERED_REDRAW_RECHECK: Duration = Duration::from_millis(100);
 const MAX_NATIVE_AUDIO_SAMPLE_RATE: u32 = 384_000;
 const MAX_NATIVE_AUDIO_CHANNELS: u16 = 32;
 const NATIVE_AUDIO_PRIME_HZ: u32 = 60;
@@ -210,6 +214,9 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         if matches!(event, WindowEvent::Focused(true)) {
             request_full_screen();
         }
+        if matches!(event, WindowEvent::RedrawRequested) {
+            state.redraw_pending = false;
+        }
         match event {
             WindowEvent::CloseRequested => {
                 state.stopped = true;
@@ -239,6 +246,17 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
             if state.windowed.has_surface()
                 && should_request_redraw(self.error.is_some(), state.stopped)
             {
+                // An Android app covered by another window (a screensaver,
+                // say) is paused but keeps its surface: winit delivers no
+                // redraws and `suspended` never comes. Asking again at once
+                // would spin a core until the app is uncovered.
+                if state.redraw_pending {
+                    state.windowed.request_redraw();
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(
+                        Instant::now() + UNDELIVERED_REDRAW_RECHECK,
+                    ));
+                    return;
+                }
                 // Without vsync, wait for the next display interval instead
                 // of spinning.
                 let interval = state.windowed.frame_limit();
@@ -246,6 +264,7 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
                     Some(deadline) => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
                     None => {
                         event_loop.set_control_flow(ControlFlow::Poll);
+                        state.redraw_pending = true;
                         state.windowed.request_redraw();
                     }
                 }
@@ -295,6 +314,8 @@ struct NativeRuntime<G: Game> {
     frame_limiter: NativeFrameLimiter,
     /// Window focus; false while an Android app is suspended.
     focused: bool,
+    /// A redraw was requested and has not been delivered yet.
+    redraw_pending: bool,
     pending_graphics_reset: bool,
     stopped: bool,
 }
@@ -420,6 +441,7 @@ impl<G: Game> NativeRuntime<G> {
             frame_driver,
             frame_limiter: NativeFrameLimiter::default(),
             focused: true,
+            redraw_pending: false,
             pending_graphics_reset: false,
             stopped: false,
         })
