@@ -3035,8 +3035,9 @@ Per host:
 - **Native desktop:** winit physical keys and gilrs pads. gilrs events are
   drained in order with their timestamps; a new pad takes the first free slot
   and a disconnect frees it.
-- **Android:** winit keys; every pad folds into slot 0 (no sticks); Back and
-  Menu keys are system buttons.
+- **Android:** winit keys; every pad folds into slot 0 (no sticks), and a TV
+  remote's center button acts as `South`; Back and Menu keys are system
+  buttons.
 - **iOS:** hardware keyboards and touch; no controllers yet.
 - **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; W3C
   `mapping == "standard"` gamepads polled once per frame, slot N =

@@ -12,7 +12,8 @@ What each host reports:
 
 - Desktop: every pad gilrs sees, with its driver name.
 - Browser: pads with the W3C standard mapping; other pads read as disconnected.
-- Android: every pad folds into slot 0, without sticks or a name.
+- Android: every pad folds into slot 0, without sticks or a name. A TV
+  remote's center button acts as `South`.
 - Libretro: one RetroPad per enabled player port.
 - iOS: no controllers yet.
 
