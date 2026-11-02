@@ -78,7 +78,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::destroy_sprite_sheet](#api-engine-3a-3aRenderer-3a-3adestroy-5fsprite-5fsheet) | <code>fn destroy_sprite_sheet(&amp;mut self, sheet: engine::SpriteSheet) -&gt; engine::Result&lt;()&gt;</code> | Removes the sprite sheet, its regions and dependent retained items. The separately owned source image stays loaded. |
 | [engine::Renderer::font_error](#api-engine-3a-3aRenderer-3a-3afont-5ferror) | <code>fn font_error(&amp;self, font: engine::Font) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns the retained font's failure message, including decode/install errors. Invalid handles fail the query rather than returning an unrelated font's message. |
 | [engine::Renderer::font_status](#api-engine-3a-3aRenderer-3a-3afont-5fstatus) | <code>fn font_status(&amp;self, font: engine::Font) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports this font's loading/installing/ready/failed state. Text can already retain a pending font; a failed font does not produce glyphs. |
-| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a texture upload to a later frame (so a draw was skipped), or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the retained scene use is on the GPU. |
+| [engine::Renderer::has_pending_work](#api-engine-3a-3aRenderer-3a-3ahas-5fpending-5fwork) | <code>fn has_pending_work(&amp;self) -&gt; bool</code> | Whether the renderer is still catching up: an image or font that a retained item or a prewarm request uses is still loading, the last render put off a texture upload to a later frame (so a draw was skipped), or a source prewarmed this frame has not been uploaded yet. Call it after this frame's [`prewarm`](Self::prewarm) requests; once it is false, everything those requests and the visible part of the retained scene use is on the GPU. Items outside the screen are culled and not uploaded (ADR 0046), though their loading files still count: prewarm what must show the moment it scrolls in. |
 | [engine::Renderer::image_dimensions](#api-engine-3a-3aRenderer-3a-3aimage-5fdimensions) | <code>fn image_dimensions(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;(u32, u32)&gt;&gt;</code> | Returns dimensions when CPU image data is available, including installation. Loading or failed resources have no dimensions; stale handles return an error. |
 | [engine::Renderer::image_error](#api-engine-3a-3aRenderer-3a-3aimage-5ferror) | <code>fn image_error(&amp;self, image: engine::Image) -&gt; engine::Result&lt;core::option::Option&lt;alloc::string::String&gt;&gt;</code> | Returns a stored image failure message if present. Use with status for diagnostics rather than polling before ordinary pending-sprite construction. |
 | [engine::Renderer::image_status](#api-engine-3a-3aRenderer-3a-3aimage-5fstatus) | <code>fn image_status(&amp;self, image: engine::Image) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports loading, installation, readiness or stored failure for an image owned by this renderer. Stale or foreign handles fail the query. |
@@ -551,12 +551,15 @@ retained item or a prewarm request uses is still loading, the last render put
 off a texture upload to a later frame (so a draw was skipped), or a
 source prewarmed this frame has not been uploaded yet. Call it after
 this frame's [`prewarm`](Self::prewarm) requests; once it is false,
-everything those requests and the retained scene use is on the GPU.
+everything those requests and the visible part of the retained scene
+use is on the GPU. Items outside the screen are culled and not
+uploaded (ADR 0046), though their loading files still count: prewarm
+what must show the moment it scrolls in.
 
 Sources that failed to load count as done: check asset errors
 separately.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/pending_work.rs#L94)
 
 <a id="api-engine-3a-3aRenderer-3a-3aimage-5fdimensions"></a>
 

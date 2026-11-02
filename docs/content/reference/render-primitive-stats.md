@@ -48,7 +48,7 @@ Available in the checked configurations: libretro, native, wasm.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::RenderPrimitiveStats::field::meshes](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3ameshes) | <code>meshes: u32</code> | Meshes drawn in the render attempt. |
-| [engine::RenderPrimitiveStats::field::quads](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3aquads) | <code>quads: u32</code> | Quads (sprites, sprite tiles, text glyphs) drawn in the render attempt, whether extracted this frame or kept from an earlier one. |
+| [engine::RenderPrimitiveStats::field::quads](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3aquads) | <code>quads: u32</code> | Quads (sprites, sprite tiles, text glyphs) drawn in the render attempt, whether extracted this frame or kept from an earlier one. Culled items and the culled tiles and glyphs of partly visible ones are not counted. |
 | [engine::RenderPrimitiveStats::field::total](#api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3atotal) | <code>total: u32</code> | Total primitives drawn in the render attempt. |
 
 <a id="api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3ameshes"></a>
@@ -61,7 +61,7 @@ meshes: u32
 
 Meshes drawn in the render attempt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L13)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L15)
 
 <a id="api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3aquads"></a>
 
@@ -73,8 +73,10 @@ quads: u32
 
 Quads (sprites, sprite tiles, text glyphs) drawn in the render
 attempt, whether extracted this frame or kept from an earlier one.
+Culled items and the culled tiles and glyphs of partly visible ones
+are not counted.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L11)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L13)
 
 <a id="api-engine-3a-3aRenderPrimitiveStats-3a-3afield-3a-3atotal"></a>
 
@@ -90,7 +92,7 @@ Engine-produced values currently equal `quads + meshes`. If future
 primitive kinds are added, `total` remains the all-primitives count while
 named fields continue to report their individual categories.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L19)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L21)
 
 ### Trait implementation inventory
 

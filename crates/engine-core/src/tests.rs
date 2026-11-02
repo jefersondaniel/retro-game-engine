@@ -13,6 +13,7 @@ use crate::host::{GameAdapter, HostAdapter};
 
 mod atlas;
 mod bitmap_font_rendering;
+mod culling;
 mod item_visibility;
 mod layer_runs;
 mod mesh_vertices;

@@ -5,9 +5,12 @@
 //! extraction paths that use it. Resource mutation, item lifecycle, install, and
 //! viewport APIs stay in their focused renderer modules.
 
+mod cull;
 mod prewarm;
 mod primitives;
 mod state;
+
+pub(super) use cull::{layer_cull_area, layer_view, Cull, CullArea};
 
 pub(super) use prewarm::{append_prewarm_primitives, prewarm_key};
 pub(super) use primitives::{

@@ -25,7 +25,7 @@ fn frame(renderer: &mut Renderer) -> (Vec<RenderRun>, Vec<Vec<RenderPrimitive>>)
     let mut extracted = Vec::new();
     for index in 0..runs.len() {
         let mut primitives = Vec::new();
-        let transform = extract_run_into(renderer, index, context, &mut primitives);
+        let transform = extract_run_into(renderer, index, context, &mut primitives).transform;
         runs[index].transform = transform;
         extracted.push(primitives);
     }

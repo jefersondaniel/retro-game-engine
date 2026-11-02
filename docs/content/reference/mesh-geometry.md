@@ -90,7 +90,7 @@ impl engine::MeshGeometry
 
 Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Sprite-region UV restrictions are checked with the source during item creation/update.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L43)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L45)
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3aindices"></a>
 
@@ -108,7 +108,7 @@ impl engine::MeshGeometry
 
 Borrows triangle indices in drawing order. Every consecutive group of three forms a triangle referencing the validated vertex array.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L86)
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3avertices"></a>
 
@@ -126,7 +126,7 @@ impl engine::MeshGeometry
 
 Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L82)
 
 ### Trait implementation inventory
 

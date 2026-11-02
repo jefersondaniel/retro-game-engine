@@ -16,7 +16,7 @@ pub use crate::loading::{
     complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob, USER_SOURCE,
 };
 #[doc(hidden)]
-pub use crate::renderer::{RenderRun, RendererOutputContext, RunKey, RunStamp};
+pub use crate::renderer::{RenderRun, RendererOutputContext, RunExtraction, RunKey, RunStamp};
 #[doc(hidden)]
 pub use crate::storage::StorageDriver;
 #[cfg(not(target_arch = "wasm32"))]
@@ -209,6 +209,7 @@ pub fn refresh_renderer_backend_caps_for_reset(
 #[derive(Debug, Default)]
 pub struct RenderPrimitiveScratch {
     primitives: Vec<RenderPrimitive>,
+    culled_items: u32,
 }
 
 impl RenderPrimitiveScratch {
@@ -223,6 +224,11 @@ impl RenderPrimitiveScratch {
     /// snapshots are not retained longer than needed.
     pub fn clear(&mut self) {
         self.primitives.clear();
+    }
+
+    /// Items the last extraction culled (ADR 0046).
+    pub fn culled_items(&self) -> u32 {
+        self.culled_items
     }
 
     pub fn as_slice(&self) -> &[RenderPrimitive] {
@@ -265,15 +271,15 @@ pub fn begin_render_frame(
 }
 
 /// Append run `index` of the last `begin_render_frame` list to `primitives`
-/// (which this does not clear) and return the transform hosts apply to its
-/// positions on the GPU.
+/// (which this does not clear), culled (ADR 0046), and return the transform
+/// hosts apply to its positions on the GPU and how many items it culled.
 #[doc(hidden)]
 pub fn extract_run_into(
     renderer: &mut Renderer,
     index: usize,
     context: RendererOutputContext,
     primitives: &mut Vec<RenderPrimitive>,
-) -> crate::Transform2D {
+) -> RunExtraction {
     renderer.extract_run_into(index, context, primitives)
 }
 
@@ -300,7 +306,8 @@ pub fn extract_render_primitives_into(
 ) {
     // Extraction may perform bounded TTF glyph preparation before emitting
     // primitives, so host renderers should treat this as render-phase work.
-    renderer.render_primitives_into_for_context(&mut scratch.primitives, context);
+    scratch.culled_items =
+        renderer.render_primitives_into_for_context(&mut scratch.primitives, context);
 }
 
 #[doc(hidden)]

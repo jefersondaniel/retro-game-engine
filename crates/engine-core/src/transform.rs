@@ -80,6 +80,27 @@ impl Transform2D {
             point.x * self.m12 + point.y * self.m22 + self.ty,
         )
     }
+
+    /// The transform that undoes this one, or `None` when it squashes the
+    /// plane flat (a zero scale) or is not finite.
+    pub(crate) fn inverse(self) -> Option<Self> {
+        let determinant = self.m11 * self.m22 - self.m21 * self.m12;
+        if determinant == 0.0 || !determinant.is_finite() {
+            return None;
+        }
+        let m11 = self.m22 / determinant;
+        let m12 = -self.m12 / determinant;
+        let m21 = -self.m21 / determinant;
+        let m22 = self.m11 / determinant;
+        Some(Self {
+            m11,
+            m12,
+            m21,
+            m22,
+            tx: -(m11 * self.tx + m21 * self.ty),
+            ty: -(m12 * self.tx + m22 * self.ty),
+        })
+    }
 }
 
 impl Default for Transform2D {
@@ -106,6 +127,21 @@ impl Mul for Transform2D {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inverse_undoes_the_transform() {
+        let transform = Transform2D::translation(vec2(30.0, -4.0))
+            * Transform2D::rotation(0.7)
+            * Transform2D::scale(vec2(2.0, 0.5))
+            * Transform2D::skew(vec2(0.3, 0.0));
+        let inverse = transform.inverse().unwrap();
+        let point = vec2(12.0, -7.5);
+        assert_point_close(
+            inverse.transform_point(transform.transform_point(point)),
+            point,
+        );
+        assert!(Transform2D::scale(vec2(0.0, 1.0)).inverse().is_none());
+    }
 
     fn assert_point_close(actual: Vec2, expected: Vec2) {
         assert!(

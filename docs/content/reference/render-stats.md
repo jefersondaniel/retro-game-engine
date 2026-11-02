@@ -39,7 +39,7 @@ pub fn previous_render(ctx: &FrameContext<'_>) -> engine::RenderStats {
 struct RenderStats
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L28)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L30)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -55,6 +55,7 @@ skipped unavailable or zero-sized drawable frames.
 | --- | --- | --- |
 | [engine::RenderStats::field::batches](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abatches) | <code>batches: u32</code> | Number of compatible contiguous batches planned by the host renderer. |
 | [engine::RenderStats::field::buffer_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3abuffer-5fuploads) | <code>buffer_uploads: u32</code> | Number of backend buffer upload actions applied during the render attempt. |
+| [engine::RenderStats::field::culled_items](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aculled-5fitems) | <code>culled_items: u32</code> | Items not drawn because nothing of them can show: they lie outside the screen or their clip, or their clips leave nothing (ADR 0046). On layers whose transform the GPU applies, items up to half a screen beyond the edges are still drawn and not counted, so the layer can move without being extracted again. Hidden items are not counted. |
 | [engine::RenderStats::field::deferred_texture_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads) | <code>deferred_texture_uploads: u32</code> | Number of textures whose upload was deferred to a later frame by the host's per-frame upload budget, prewarm requests included. Draws using them were skipped. Loading screens should ask `Renderer::has_pending_work` instead, which also covers sources still loading and requests made this frame. |
 | [engine::RenderStats::field::draw_calls](#api-engine-3a-3aRenderStats-3a-3afield-3a-3adraw-5fcalls) | <code>draw_calls: u32</code> | Number of backend draw calls submitted for the render attempt. |
 | [engine::RenderStats::field::layers_rebuilt](#api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5frebuilt) | <code>layers_rebuilt: u32</code> | Parts of layers extracted and uploaded again because something in them, or a resource they draw, changed. |
@@ -75,7 +76,7 @@ batches: u32
 
 Number of compatible contiguous batches planned by the host renderer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L34)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3abuffer-5fuploads"></a>
 
@@ -87,7 +88,23 @@ buffer_uploads: u32
 
 Number of backend buffer upload actions applied during the render attempt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L54)
+
+<a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aculled-5fitems"></a>
+
+#### `engine::RenderStats::field::culled_items`
+
+```rust
+culled_items: u32
+```
+
+Items not drawn because nothing of them can show: they lie outside
+the screen or their clip, or their clips leave nothing (ADR 0046).
+On layers whose transform the GPU applies, items up to half a screen
+beyond the edges are still drawn and not counted, so the layer can
+move without being extracted again. Hidden items are not counted.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L70)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads"></a>
 
@@ -103,7 +120,7 @@ using them were skipped. Loading screens should ask
 `Renderer::has_pending_work` instead, which also covers sources still
 loading and requests made this frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L46)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L48)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adraw-5fcalls"></a>
 
@@ -115,7 +132,7 @@ draw_calls: u32
 
 Number of backend draw calls submitted for the render attempt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L36)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5frebuilt"></a>
 
@@ -128,7 +145,7 @@ layers_rebuilt: u32
 Parts of layers extracted and uploaded again because something in
 them, or a resource they draw, changed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L64)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5freused"></a>
 
@@ -141,7 +158,7 @@ layers_reused: u32
 Parts of layers (runs of the draw order on one layer) whose geometry
 was kept from an earlier frame because nothing in them changed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L61)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts"></a>
 
@@ -153,7 +170,7 @@ primitive_counts: engine::RenderPrimitiveStats
 
 What the render attempt drew.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L32)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aresident-5ftexture-5fbytes"></a>
 
@@ -167,7 +184,7 @@ Bytes of GPU texture memory resident after the render, counted per
 format (an index texel is one byte). Hosts keep it under a resident
 budget by evicting the least recently drawn textures (ADR 0030).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L52)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3atexture-5fuploads"></a>
 
@@ -179,7 +196,7 @@ texture_uploads: u32
 
 Number of backend texture uploads applied during the render attempt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L38)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5ftexture-5fbytes"></a>
 
@@ -193,7 +210,7 @@ Bytes of texel data those uploads sent. A texture that changed in
 place (an image added to an atlas page, a palette row written, a new
 glyph) sends only the rectangles that changed (ADR 0045).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L42)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes"></a>
 
@@ -207,7 +224,7 @@ Bytes of vertex data uploaded. Layers that did not change upload
 nothing, so this is 0 when nothing changed or only layer transforms
 moved (ADR 0044).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L58)
 
 ### Trait implementation inventory
 

@@ -46,6 +46,19 @@ these come next.
   - A page whose new revision does not fit a frame's upload budget is deferred (rare since region uploads are small), and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
+### Culling Refinements
+
+- Status: Open
+- Source: [ADR 0046](adr/0046-culling-at-extraction.md), `crates/engine-core/src/renderer/extract/cull.rs`
+- Deferred because: Culling tests every item of a rebuilt layer run, after it is emitted. That keeps bounds exact with little code, and layer runs are rebuilt only when they change or the camera moves half a screen.
+- Revisit when: A game with many thousands of items per layer sees rebuild spikes, or off-screen text spends its glyph budget.
+- Notes:
+  - Spatial partitioning per layer, keeping draw order (items of different cells interleave by `z`).
+  - Rebuild only the index list of a moved layer from cached per-item bounds, instead of extracting it again.
+  - Skip glyph rasterization for text wholly off screen (`prepare_text_for_rendering` prepares every text).
+  - Test bounds before building quads, to skip texture resolution and tiling for culled items.
+  - Let culled items keep their textures resident, if scroll-in pop shows up in games that do not prewarm.
+
 ### Advanced 2D Renderer Features
 
 - Status: Open

@@ -10,7 +10,8 @@
 //! the image's rectangle in the page, and a mesh maps its UVs onto it, or
 //! samples a standalone copy when its UVs repeat or leave the image.
 //! Items skipped because their image or font is still loading are noted for
-//! `Renderer::has_pending_work`. A mesh whose image is larger than the
+//! `Renderer::has_pending_work`. What an item emits is then culled against
+//! the area that can show (`cull.rs`, ADR 0046). A mesh whose image is larger than the
 //! maximum texture size is skipped too (it cannot be tiled like a sprite) and
 //! logs one warning, so the missing mesh is not a silent mystery.
 //!
@@ -32,6 +33,7 @@ use super::super::{
     ItemId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite,
     RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter, UvRect,
 };
+use super::cull::{self, Cull};
 use super::state;
 
 pub(in crate::renderer) fn render_sprites(renderer: &Renderer) -> Vec<RenderSprite> {
@@ -97,27 +99,29 @@ pub(in crate::renderer) fn render_primitives_for_context(
     primitives
 }
 
+/// Extract every item with layer transforms baked in, culled against the
+/// screen; returns how many items were culled.
 pub(in crate::renderer) fn render_primitives_into_for_context(
     renderer: &mut Renderer,
     primitives: &mut Vec<RenderPrimitive>,
     output_context: RendererOutputContext,
-) {
+) -> u32 {
     primitives.clear();
     renderer.pending.begin_extraction();
     renderer.rebuild_render_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
+    let cull = Cull::screen(renderer.viewport.size);
+    let mut culled = 0;
     for index in 0..renderer.render_order.len() {
         let ordered = renderer.render_order[index];
-        extract_item(
-            renderer,
-            ordered,
-            LayerSpace::Baked,
-            output_context,
-            primitives,
-        );
+        let space = LayerSpace::Baked;
+        if extract_item(renderer, ordered, space, cull, output_context, primitives) {
+            culled += 1;
+        }
     }
     // After every real draw, so draws get the upload budget first.
     super::prewarm::append_prewarm_primitives(renderer, primitives);
+    culled
 }
 
 /// Where extracted positions are: with the layer transform baked in, or in
@@ -129,18 +133,21 @@ pub(in crate::renderer) enum LayerSpace {
     Local,
 }
 
-/// Append one ordered item's primitives. Clips and snapped text always use
-/// the layer's real transform; callers pass `LayerSpace::Local` only for
-/// runs without them (`layer_runs::run_needs_baking`).
+/// Append one ordered item's primitives, dropping those `cull` says cannot
+/// show (`cull.rs`); returns whether the item was culled. Clips and snapped
+/// text always use the layer's real transform; callers pass
+/// `LayerSpace::Local` only for runs without them
+/// (`layer_runs::layer_needs_baking`).
 pub(in crate::renderer) fn extract_item(
     renderer: &mut Renderer,
     ordered: OrderedItem,
     space: LayerSpace,
+    cull: Cull,
     output_context: RendererOutputContext,
     primitives: &mut Vec<RenderPrimitive>,
-) {
+) -> bool {
     if !item_visible(renderer, ordered.kind) {
-        return;
+        return false;
     }
     let Some(layer_transform) = renderer
         .layers
@@ -151,8 +158,33 @@ pub(in crate::renderer) fn extract_item(
             LayerSpace::Local => Transform2D::identity(),
         })
     else {
-        return;
+        return false;
     };
+    let start = primitives.len();
+    emit_item(
+        renderer,
+        ordered,
+        layer_transform,
+        output_context,
+        primitives,
+    );
+    if primitives.len() == start {
+        // Nothing to draw: waiting for a file, or clipped off the screen.
+        return renderer
+            .layers
+            .get(&ordered.layer)
+            .is_some_and(|layer| cull::clipped_away(renderer, ordered.kind, layer));
+    }
+    cull::retain_visible(primitives, start, cull)
+}
+
+fn emit_item(
+    renderer: &mut Renderer,
+    ordered: OrderedItem,
+    layer_transform: Transform2D,
+    output_context: RendererOutputContext,
+    primitives: &mut Vec<RenderPrimitive>,
+) {
     match ordered.kind {
         OrderedItemKind::Sprite(item) => {
             extract_sprite_quads(renderer, item, layer_transform, primitives)

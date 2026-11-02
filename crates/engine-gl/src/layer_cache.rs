@@ -20,7 +20,7 @@
 
 use std::ops::Range;
 
-use engine_core::host::{RenderRun, RunKey, RunStamp};
+use engine_core::host::{RenderRun, RunExtraction, RunKey, RunStamp};
 use engine_core::RenderPrimitive;
 
 use crate::batch::{BatchFrame, BatchPlanner, BatchScratch, PrimitiveStats};
@@ -32,12 +32,9 @@ use crate::Batch;
 /// What a host's frame extraction produced, for `LayerRunCache::build_frame`.
 pub trait RunSource {
     /// Append run `index` of the frame's run list to `primitives` and return
-    /// the transform to apply to it on the GPU.
-    fn extract_run(
-        &mut self,
-        index: usize,
-        primitives: &mut Vec<RenderPrimitive>,
-    ) -> engine_core::Transform2D;
+    /// the transform to apply to it on the GPU and how many items it culled.
+    fn extract_run(&mut self, index: usize, primitives: &mut Vec<RenderPrimitive>)
+        -> RunExtraction;
 
     /// Append this frame's upload-only prewarm primitives.
     fn extract_prewarm(&mut self, primitives: &mut Vec<RenderPrimitive>);
@@ -64,7 +61,7 @@ impl RunSource for RendererRunSource<'_> {
         &mut self,
         index: usize,
         primitives: &mut Vec<RenderPrimitive>,
-    ) -> engine_core::Transform2D {
+    ) -> RunExtraction {
         engine_core::host::extract_run_into(self.renderer, index, self.context, primitives)
     }
 
@@ -81,6 +78,7 @@ struct CachedRun {
     indices: Range<usize>,
     batches: Range<usize>,
     primitives: PrimitiveStats,
+    culled_items: u32,
 }
 
 /// Run counts of the last `build_frame`.
@@ -90,6 +88,8 @@ pub struct LayerRunStats {
     pub reused: u32,
     /// Runs extracted and batched again this frame.
     pub rebuilt: u32,
+    /// Items culled in this frame's runs, reused or rebuilt (ADR 0046).
+    pub culled_items: u32,
 }
 
 #[derive(Debug, Default)]
@@ -203,6 +203,7 @@ impl LayerRunCache {
             primitives.quads += run.primitives.quads;
             primitives.meshes += run.primitives.meshes;
             primitives.total += run.primitives.total;
+            self.stats.culled_items += run.culled_items;
         }
         self.frame.finish(primitives, upload_from, self.stats);
         Ok(())
@@ -266,27 +267,27 @@ impl LayerRunCache {
             let vertices_before = self.frame.vertices.len();
             let indices_before = self.frame.indices.len();
             let batches_before = self.frame.batches.len();
-            let primitives = match reuse {
+            let (primitives, culled_items) = match reuse {
                 Some(found) => {
                     cursor = found + 1;
                     let cached = self.previous_runs[found].clone();
                     self.copy_previous_run(&cached, (vertex_start, index_start, batch_start));
                     self.stats.reused += 1;
-                    cached.primitives
+                    (cached.primitives, cached.culled_items)
                 }
                 None => {
                     self.primitives.clear();
-                    let transform = source.extract_run(index, &mut self.primitives);
+                    let extraction = source.extract_run(index, &mut self.primitives);
                     let scratch =
                         planner.build_frame_into(&self.primitives, &mut self.run_scratch)?;
                     let stats = scratch.stats().extracted_primitives;
                     append_frame(
                         &mut self.frame,
                         scratch,
-                        LayerTransform::from_transform(transform),
+                        LayerTransform::from_transform(extraction.transform),
                     );
                     self.stats.rebuilt += 1;
-                    stats
+                    (stats, extraction.culled_items)
                 }
             };
             self.runs.push(CachedRun {
@@ -296,6 +297,7 @@ impl LayerRunCache {
                 indices: indices_before..self.frame.indices.len(),
                 batches: batches_before..self.frame.batches.len(),
                 primitives,
+                culled_items,
             });
             if reuse.is_some() {
                 self.set_transform(self.runs.len() - 1, run.transform);

@@ -18,7 +18,11 @@
 //!
 //! Runs that do not bake are extracted in layer space, and hosts apply the
 //! layer transform on the GPU, so moving such a layer (a camera, parallax,
-//! screen shake) changes one uniform and nothing else. This module keeps no
+//! screen shake) changes one uniform and nothing else. Such runs are culled
+//! against the view plus half a view on every side (`extract/cull.rs`, ADR
+//! 0046); when a layer that culled something moves far enough that its view
+//! leaves that area, `begin_render_frame` marks it changed so it is
+//! extracted again for the new view. This module keeps no
 //! geometry and no texture snapshots: hosts own what they cache, keyed by
 //! `RunKey`, and an empty host cache just extracts every run again.
 
@@ -26,7 +30,8 @@ use crate::text::TextSnap;
 use crate::Transform2D;
 
 use super::extract::{
-    append_prewarm_primitives, extract_item, prepare_text_for_rendering, LayerSpace,
+    append_prewarm_primitives, extract_item, layer_cull_area, layer_view,
+    prepare_text_for_rendering, Cull, CullArea, LayerSpace,
 };
 use super::{
     ItemClip, LayerClip, LayerId, OrderedItemKind, RenderPrimitive, Renderer, RendererOutputContext,
@@ -53,6 +58,16 @@ pub struct RunStamp {
     volatile: u64,
 }
 
+/// What extracting a run produced besides its primitives.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RunExtraction {
+    /// The transform hosts apply on the GPU to the run's positions.
+    pub transform: Transform2D,
+    /// Items of the run culled because they cannot show (ADR 0046).
+    pub culled_items: u32,
+}
+
 /// One run of this frame's draw order, in order.
 #[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,6 +89,10 @@ pub(super) struct LayerChanges {
     baked: bool,
     /// The last extraction was incomplete.
     volatile: bool,
+    /// The layer-space area the last extraction culled against, if it
+    /// culled anything; the layer is extracted again once its view leaves
+    /// it.
+    cull_area: Option<CullArea>,
 }
 
 impl LayerChanges {
@@ -165,6 +184,7 @@ impl Renderer {
             self.runs.output_epoch += 1;
         }
         prepare_text_for_rendering(self, output_context);
+        self.refresh_moved_cull_areas();
         let glyph_generation = self.ttf_glyph_cache.generation();
         if glyph_generation != self.runs.glyph_generation {
             self.runs.glyph_generation = glyph_generation;
@@ -205,33 +225,60 @@ impl Renderer {
         }));
     }
 
-    /// Append run `index` of the last `begin_render_frame`'s list and return
-    /// the transform hosts apply to it on the GPU.
+    /// Layers extracted in layer space that culled items and whose view
+    /// has since left the area they culled against are extracted again.
+    fn refresh_moved_cull_areas(&mut self) {
+        let viewport = self.viewport.size;
+        for layer in self.layers.values_mut() {
+            let changes = &mut layer.changes;
+            let Some(area) = changes.cull_area else {
+                continue;
+            };
+            let covered =
+                layer_view(viewport, layer.transform).is_some_and(|view| area.contains(view));
+            if changes.baked || !covered {
+                changes.cull_area = None;
+                changes.content_changed();
+            }
+        }
+    }
+
+    /// Append run `index` of the last `begin_render_frame`'s list, culled,
+    /// and return the transform hosts apply to it on the GPU.
     pub(crate) fn extract_run_into(
         &mut self,
         index: usize,
         output_context: RendererOutputContext,
         primitives: &mut Vec<RenderPrimitive>,
-    ) -> Transform2D {
+    ) -> RunExtraction {
+        let nothing = RunExtraction {
+            transform: Transform2D::identity(),
+            culled_items: 0,
+        };
         let Some(span) = self.runs.spans.get(index).copied() else {
-            return Transform2D::identity();
+            return nothing;
         };
         let Some(layer_transform) = self.layers.get(&span.layer).map(|layer| layer.transform)
         else {
-            return Transform2D::identity();
+            return nothing;
         };
         let baked = self.layer_needs_baking(span.layer);
-        let space = if baked {
-            LayerSpace::Baked
+        let viewport = self.viewport.size;
+        let (space, cull) = if baked {
+            (LayerSpace::Baked, Cull::screen(viewport))
         } else {
-            LayerSpace::Local
+            let area = layer_view(viewport, layer_transform).map(layer_cull_area);
+            (LayerSpace::Local, area.map_or(Cull::Off, Cull::Layer))
         };
         // Note what this run alone leaves incomplete.
         let waiting_before = std::mem::replace(&mut self.pending.waiting_on_loads, false);
         let glyph_gaps_before = self.ttf_glyph_cache.incomplete_items();
+        let mut culled_items = 0;
         for entry in span.start..span.end {
             let ordered = self.render_order[entry];
-            extract_item(self, ordered, space, output_context, primitives);
+            if extract_item(self, ordered, space, cull, output_context, primitives) {
+                culled_items += 1;
+            }
         }
         let incomplete = self.pending.waiting_on_loads
             || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
@@ -241,14 +288,21 @@ impl Renderer {
             // together; the first one resets what the layer reports.
             if span.ordinal == 0 {
                 layer.changes.volatile = false;
+                layer.changes.cull_area = None;
             }
             layer.changes.baked = baked;
             layer.changes.volatile |= incomplete;
+            if let (Cull::Layer(area), true) = (cull, culled_items > 0) {
+                layer.changes.cull_area = Some(area);
+            }
         }
-        if baked {
-            Transform2D::identity()
-        } else {
-            layer_transform
+        RunExtraction {
+            transform: if baked {
+                Transform2D::identity()
+            } else {
+                layer_transform
+            },
+            culled_items,
         }
     }
 

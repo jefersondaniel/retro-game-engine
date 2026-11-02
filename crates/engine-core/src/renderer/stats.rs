@@ -8,6 +8,8 @@
 pub struct RenderPrimitiveStats {
     /// Quads (sprites, sprite tiles, text glyphs) drawn in the render
     /// attempt, whether extracted this frame or kept from an earlier one.
+    /// Culled items and the culled tiles and glyphs of partly visible ones
+    /// are not counted.
     pub quads: u32,
     /// Meshes drawn in the render attempt.
     pub meshes: u32,
@@ -60,6 +62,12 @@ pub struct RenderStats {
     /// Parts of layers extracted and uploaded again because something in
     /// them, or a resource they draw, changed.
     pub layers_rebuilt: u32,
+    /// Items not drawn because nothing of them can show: they lie outside
+    /// the screen or their clip, or their clips leave nothing (ADR 0046).
+    /// On layers whose transform the GPU applies, items up to half a screen
+    /// beyond the edges are still drawn and not counted, so the layer can
+    /// move without being extracted again. Hidden items are not counted.
+    pub culled_items: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
