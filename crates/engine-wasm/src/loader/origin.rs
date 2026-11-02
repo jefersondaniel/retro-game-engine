@@ -12,7 +12,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use engine_core::host::sources::{AssetIndex, ASSET_INDEX_FILE};
-use engine_core::{slice_range, AssetEntry, AssetPathCase};
+use engine_core::{slice_range, AssetEntry, AssetNotFound, AssetPathCase};
 use js_sys::{Promise, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{future_to_promise, JsFuture};
@@ -107,7 +107,7 @@ pub(super) async fn probe(path: &str, case: AssetPathCase) -> anyhow::Result<Opt
             let name = path.rsplit('/').next().unwrap_or(path);
             Ok(Some(AssetEntry::file(name, size)))
         }
-        404 | 410 => Ok(None),
+        status if is_missing_status(status) => Ok(None),
         status => anyhow::bail!("probing {path:?} failed with HTTP {status}"),
     }
 }
@@ -123,6 +123,12 @@ pub(super) async fn list(path: &str, case: AssetPathCase) -> anyhow::Result<Vec<
 
 /// Bytes `range` of `path`. Servers that ignore `Range` reply `200` with
 /// the whole file, which is sliced here.
+/// Whether an HTTP status means nothing is at the URL. Other statuses (a
+/// server error, a denied request) are failures (ADR 0047).
+pub(super) fn is_missing_status(status: u16) -> bool {
+    matches!(status, 404 | 410)
+}
+
 pub(super) async fn read_range(path: &str, range: Range<u64>) -> anyhow::Result<Vec<u8>> {
     let last = range.end.max(range.start + 1) - 1;
     let header = format!("bytes={}-{last}", range.start);
@@ -134,6 +140,11 @@ pub(super) async fn read_range(path: &str, range: Range<u64>) -> anyhow::Result<
         range.start,
         range.end
     );
+    if is_missing_status(status) {
+        return Err(AssetNotFound::new(path)
+            .hint(format_args!("HTTP {status}"))
+            .into());
+    }
     anyhow::ensure!(response.ok(), "reading {path:?} failed with HTTP {status}");
     let bytes = body(&response).await?;
     if status == 206 {

@@ -46,7 +46,7 @@ pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
 enum AssetReadiness<'a, T: engine::Asset>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L90)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -79,7 +79,7 @@ The shared error preserves the original loader failure identity, so
 repeated polls can clone the `Arc` cheaply and downcast the same
 `anyhow::Error` value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L105)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L104)
 
 <a id="api-engine-3a-3aAssetReadiness-3a-3aFailed-3a-3afield-3a-3a0"></a>
 
@@ -91,7 +91,7 @@ repeated polls can clone the `Arc` cheaply and downcast the same
 
 The shared original anyhow failure. Repeated polls preserve the same error allocation and concrete downcast information.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L105)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L104)
 
 <a id="api-engine-3a-3aAssetReadiness-3a-3aLoading"></a>
 
@@ -104,7 +104,7 @@ Loading
 The load has not completed or has not been installed into the generic
 asset store yet.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L94)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L93)
 
 <a id="api-engine-3a-3aAssetReadiness-3a-3aReady"></a>
 
@@ -119,7 +119,7 @@ The custom asset is ready to read.
 The contained read handle keeps the asset value alive without holding the
 generic asset-store lock.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L99)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L98)
 
 <a id="api-engine-3a-3aAssetReadiness-3a-3aReady-3a-3afield-3a-3a0"></a>
 
@@ -131,7 +131,7 @@ generic asset-store lock.
 
 A retained read view of the loaded payload. It dereferences to T without keeping the generic store mutex locked.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L99)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L98)
 
 ### Engine trait implementations
 
@@ -157,7 +157,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L109)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L108)
 
 ### Trait implementation inventory
 

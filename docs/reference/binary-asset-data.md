@@ -18,10 +18,8 @@ parameters identify setup supplied by the caller.
 
 ```rust
 pub fn read_binary(ctx: &mut FrameContext<'_>, binary: BinaryAsset) -> anyhow::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut stream = ctx.assets.take_binary(binary)?;
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes)?;
+    // The loaded bytes themselves, not a copy.
+    let bytes = ctx.assets.take_binary(binary)?;
     ctx.assets.unload_binary(binary)?;
     Ok(bytes)
 }

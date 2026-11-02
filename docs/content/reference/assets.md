@@ -54,9 +54,9 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::Assets::binary_error](#api-engine-3a-3aAssets-3a-3abinary-5ferror) | <code>fn binary_error(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result. |
+| [engine::Assets::binary_error](#api-engine-3a-3aAssets-3a-3abinary-5ferror) | <code>fn binary_error(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns a stored binary load failure without taking the bytes: AssetNotFound for a missing file, AssetLoadFailed otherwise. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result. |
 | [engine::Assets::binary_status](#api-engine-3a-3aAssets-3a-3abinary-5fstatus) | <code>fn binary_status(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation. |
-| [engine::Assets::error](#api-engine-3a-3aAssets-3a-3aerror) | <code>fn error&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself. |
+| [engine::Assets::error](#api-engine-3a-3aAssets-3a-3aerror) | <code>fn error&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;alloc::sync::Arc&lt;anyhow::Error&gt;&gt;&gt;</code> | Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting: a missing file is AssetNotFound, other load failures AssetLoadFailed. Stale handles fail the query itself. |
 | [engine::Assets::get](#api-engine-3a-3aAssets-3a-3aget) | <code>fn get&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;core::option::Option&lt;engine::AssetRead&lt;'_, T&gt;&gt;&gt;</code> | Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished. |
 | [engine::Assets::list](#api-engine-3a-3aAssets-3a-3alist) | <code>fn list(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;engine::AssetListing&gt;</code> | List the entries directly inside directory `path` (`&quot;&quot;` or `&quot;user://&quot;` for a source's root), sorted by name. Each call is a fresh query; a missing directory fails the handle. |
 | [engine::Assets::load](#api-engine-3a-3aAssets-3a-3aload) | <code>fn load&lt;T: engine::Asset&gt;(&amp;mut self, path: &amp;str) -&gt; engine::Handle&lt;T&gt;</code> | Reserves a generic pure-data handle using normalized path and output type. Repeated requests share its entry, including cached failures; unload before an intentional retry. |
@@ -73,7 +73,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Assets::register_boxed](#api-engine-3a-3aAssets-3a-3aregister-5fboxed) | <code>fn register_boxed(&amp;mut self, loader: engine::BoxedLoader) -&gt; engine::Result&lt;()&gt;</code> | Registers a type-erased loader while preserving its output identity. Use when combining different loader implementations in a collection. |
 | [engine::Assets::register_loader](#api-engine-3a-3aAssets-3a-3aregister-5floader) | <code>fn register_loader&lt;L: engine::Loader&gt;(&amp;mut self, loader: L) -&gt; engine::Result&lt;()&gt;</code> | Registers a concrete typed loader. Prefer Game::loaders for normal startup ordering; duplicate normalized extension/output keys are rejected atomically. |
 | [engine::Assets::status](#api-engine-3a-3aAssets-3a-3astatus) | <code>fn status&lt;T: engine::Asset&gt;(&amp;self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Reports the generic entry's coarse loading/ready/failed state. Foreign or unloaded handles return a query error instead of becoming valid through a repeated poll. |
-| [engine::Assets::take_binary](#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::StreamPayload&gt;</code> | Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry. |
+| [engine::Assets::take_binary](#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | The loaded bytes, moved out of the asset without a copy; a second take fails with `BinaryAssetTaken`. Wrap them in `std::io::Cursor::new(bytes)` to read them as a stream. |
 | [engine::Assets::unload](#api-engine-3a-3aAssets-3a-3aunload) | <code>fn unload&lt;T: engine::Asset&gt;(&amp;mut self, handle: engine::Handle&lt;T&gt;) -&gt; engine::Result&lt;()&gt;</code> | Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry. |
 | [engine::Assets::unload_binary](#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
 | [engine::Assets::unmount](#api-engine-3a-3aAssets-3a-3aunmount) | <code>fn unmount(&amp;mut self, name: &amp;str) -&gt; bool</code> | Stop serving `name://`. Later loads from it fail; handles already loaded stay. Returns whether a source was mounted under that name. |
@@ -93,7 +93,7 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.
+Returns a stored binary load failure without taking the bytes: AssetNotFound for a missing file, AssetLoadFailed otherwise. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L195)
 
@@ -129,7 +129,7 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself.
+Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting: a missing file is AssetNotFound, other load failures AssetLoadFailed. Stale handles fail the query itself.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L174)
 
@@ -447,7 +447,7 @@ Reports the generic entry's coarse loading/ready/failed state. Foreign or unload
 #### `engine::Assets::take_binary`
 
 ```rust
-fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<engine::StreamPayload>
+fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<alloc::vec::Vec<u8>>
 ```
 
 Implementation bounds:
@@ -456,9 +456,13 @@ Implementation bounds:
 impl engine::Assets
 ```
 
-Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry.
+The loaded bytes, moved out of the asset without a copy; a second
+take fails with `BinaryAssetTaken`. Wrap them in
+`std::io::Cursor::new(bytes)` to read them as a stream.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L202)
+Moves the loaded bytes out as a Vec<u8>, the buffer the loader filled rather than a copy. A later take through any alias reports BinaryAssetTaken; the bytes stay yours after the entry is unloaded. Wrap them in std::io::Cursor to read them as a stream.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L205)
 
 <a id="api-engine-3a-3aAssets-3a-3aunload"></a>
 
@@ -476,7 +480,7 @@ impl engine::Assets
 
 Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L206)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L209)
 
 <a id="api-engine-3a-3aAssets-3a-3aunload-5fbinary"></a>
 
@@ -495,7 +499,7 @@ impl engine::Assets
 Release a binary asset, including pending, failed, or already taken data.
 Copied handles become stale; unloading stale or foreign handles is a no-op.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L214)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L217)
 
 <a id="api-engine-3a-3aAssets-3a-3aunmount"></a>
 
@@ -583,7 +587,7 @@ Closes this facade’s dependency reservation coordinator as its owner is releas
 
 [Trait documentation: `core::ops::Drop`](https://doc.rust-lang.org/stable/core/ops/trait.Drop.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L467)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/assets.rs#L470)
 
 ### Trait implementation inventory
 

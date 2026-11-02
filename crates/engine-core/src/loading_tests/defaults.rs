@@ -73,13 +73,7 @@ fn binary_fallback_yields_to_a_registered_typed_loader() {
         .send(decode_load_request(&request, vec![1]))
         .unwrap();
     assets.prepare().unwrap();
-    let mut result = Vec::new();
-    assets
-        .take_binary(binary)
-        .unwrap()
-        .read_to_end(&mut result)
-        .unwrap();
-    assert_eq!(result, [9]);
+    assert_eq!(assets.take_binary(binary).unwrap(), [9]);
 }
 
 #[test]
@@ -231,10 +225,7 @@ fn binary_dependency_and_both_root_facades_share_one_takeable_value() {
         .send(decode_load_request(&request, bytes))
         .unwrap();
     assets.prepare().unwrap();
-    let mut stream = assets.take_binary(binary).unwrap();
-    let mut read = Vec::new();
-    stream.read_to_end(&mut read).unwrap();
-    assert_eq!(read, [1, 2, 3]);
+    assert_eq!(assets.take_binary(binary).unwrap(), [1, 2, 3]);
     assert!(assets.get(generic).unwrap().is_some());
     assert!(assets.take_binary(binary).is_err());
 }

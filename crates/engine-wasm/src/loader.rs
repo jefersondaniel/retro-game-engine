@@ -11,9 +11,9 @@
 
 use engine_core::host::{complete_query, serve_request};
 use engine_core::{
-    decode_load_request_with_deps, AssetEntry, AssetListing, AssetPathCase, AssetProbe,
-    AssetSource, CompletedLoad, CompletedLoadTx, LoadDependencyRequester, LoadDeps, LoadOperation,
-    LoadRequest, LoadedAsset, LoaderRoute, RequestSource, SoundData,
+    decode_load_request_with_deps, AssetEntry, AssetListing, AssetNotFound, AssetPathCase,
+    AssetProbe, AssetSource, CompletedLoad, CompletedLoadTx, LoadDependencyRequester, LoadDeps,
+    LoadOperation, LoadRequest, LoadedAsset, LoaderRoute, RequestSource, SoundData,
 };
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
@@ -161,7 +161,7 @@ pub(crate) fn spawn_load(
                 diagnostics.asset_fetch_failed(format_fetch_failure(&context, &error));
                 deliver(
                     &completions,
-                    CompletedLoad::failed_error(&request, error.into()),
+                    CompletedLoad::failed_error(&request, fetch_failure_error(&request, error)),
                     &diagnostics,
                 );
             }
@@ -472,6 +472,20 @@ impl std::fmt::Display for FetchFailure {
 
 impl std::error::Error for FetchFailure {}
 
+/// What a failed fetch fails its load with: `AssetNotFound` when the server
+/// says nothing is there (HTTP 404 or 410), the fetch failure otherwise.
+fn fetch_failure_error(request: &LoadRequest, failure: FetchFailure) -> anyhow::Error {
+    match failure.status {
+        Some(status) if origin::is_missing_status(status) => {
+            let url = failure.url.as_deref().unwrap_or("its URL");
+            AssetNotFound::new(request.source_path.as_str())
+                .hint(format_args!("HTTP {status} from {url}"))
+                .into()
+        }
+        _ => failure.into(),
+    }
+}
+
 fn diagnose_decode_failure(
     diagnostics: &Diagnostics,
     context: &LoadDiagnosticContext,
@@ -586,6 +600,16 @@ mod tests {
             kind: engine_core::AssetKind::Image,
             asset_type_name: "engine_core::ImageData",
             route: LoaderRoute::BuiltIn,
+        }
+    }
+
+    #[test]
+    fn only_404_and_410_mean_a_file_is_missing() {
+        for status in [404, 410] {
+            assert!(origin::is_missing_status(status), "{status}");
+        }
+        for status in [0, 200, 403, 500, 503] {
+            assert!(!origin::is_missing_status(status), "{status}");
         }
     }
 

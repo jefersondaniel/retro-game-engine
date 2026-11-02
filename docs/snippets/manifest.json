@@ -982,5 +982,17 @@
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-visibility",
     "block": "reference-visibility"
+  },
+  {
+    "page": "docs/reference/asset-not-found.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-not-found",
+    "block": "reference-asset-not-found"
+  },
+  {
+    "page": "docs/content/concepts/assets-loading.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-asset-not-found",
+    "block": "reference-asset-not-found"
   }
 ]

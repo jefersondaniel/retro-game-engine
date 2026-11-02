@@ -2,13 +2,13 @@
 title = "BinaryAssetTaken"
 +++
 
-`BinaryAssetTaken` identifies a second attempt to consume an already-taken binary payload. It distinguishes ownership transfer from an I/O failure: the first stream may still be perfectly usable even though the central entry no longer has bytes.
+`BinaryAssetTaken` identifies a second attempt to consume an already-taken binary payload. It distinguishes ownership transfer from an I/O failure: the bytes the first take returned are still perfectly usable even though the central entry no longer has them.
 
-Do not retry take through another copied BinaryAsset alias. Retain or move the first returned stream, or explicitly unload and request the asset again when a new read is required. The error can be recognized through anyhow downcasting.
+Do not retry take through another copied BinaryAsset alias. Keep or move the bytes the first take returned, or explicitly unload and request the asset again when a new read is required. The error can be recognized through anyhow downcasting.
 
 ## Use it
 
-Supply a ready binary handle. The example takes its bytes, checks that a second take before unload reports `BinaryAssetTaken`, then releases the entry. Taking through that handle after unload instead reports `StaleHandle`; the first returned stream remains usable.
+Supply a ready binary handle. The example takes its bytes, checks that a second take before unload reports `BinaryAssetTaken`, then releases the entry. Taking through that handle after unload instead reports `StaleHandle`; the bytes the first take returned remain usable.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
@@ -21,9 +21,9 @@ parameters identify setup supplied by the caller.
 pub fn demonstrate_taken(
     ctx: &mut FrameContext<'_>,
     binary: BinaryAsset,
-) -> anyhow::Result<StreamPayload> {
-    let first_stream = ctx.assets.take_binary(binary)?;
-    // The entry still exists, but its bytes have moved into first_stream.
+) -> anyhow::Result<Vec<u8>> {
+    let bytes = ctx.assets.take_binary(binary)?;
+    // The entry still exists, but its bytes have moved into `bytes`.
     match ctx.assets.take_binary(binary) {
         Err(error) if error.is::<engine::BinaryAssetTaken>() => {}
         Err(error) => return Err(error),
@@ -31,7 +31,7 @@ pub fn demonstrate_taken(
     }
     ctx.assets.unload_binary(binary)?;
     // After unload, another take would instead report StaleHandle.
-    Ok(first_stream)
+    Ok(bytes)
 }
 ```
 <!-- END COMPILED: reference-binary-taken -->
@@ -40,6 +40,6 @@ pub fn demonstrate_taken(
 
 ## Continue
 
-Related types: [BinaryAsset](/reference/binary-asset/), [StaleHandle](/reference/stale-handle/), [StreamPayload](/reference/stream-payload/).
+Related types: [BinaryAsset](/reference/binary-asset/), [StaleHandle](/reference/stale-handle/).
 
 [Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.

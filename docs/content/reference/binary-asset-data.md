@@ -20,10 +20,8 @@ parameters identify setup supplied by the caller.
 
 ```rust
 pub fn read_binary(ctx: &mut FrameContext<'_>, binary: BinaryAsset) -> anyhow::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut stream = ctx.assets.take_binary(binary)?;
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes)?;
+    // The loaded bytes themselves, not a copy.
+    let bytes = ctx.assets.take_binary(binary)?;
     ctx.assets.unload_binary(binary)?;
     Ok(bytes)
 }
@@ -41,7 +39,7 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 struct BinaryAssetData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L130)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L129)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -67,7 +65,7 @@ impl engine::BinaryAssetData
 
 Takes ownership of a byte vector for later one-shot consumption through Assets::take_binary. This constructs data only; it does not reserve a loading handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L134)
 
 ### Trait implementation inventory
 

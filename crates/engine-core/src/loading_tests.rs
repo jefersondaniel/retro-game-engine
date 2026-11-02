@@ -420,9 +420,7 @@ fn binary_asset_take_is_one_shot() {
     );
     assert!(assets.binary_error(binary).expect("binary error").is_none());
 
-    let mut stream = assets.take_binary(binary).expect("first take");
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes).expect("read");
+    let bytes = assets.take_binary(binary).expect("first take");
     assert_eq!(bytes, b"bytes");
 
     let error = match assets.take_binary(binary) {

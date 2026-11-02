@@ -65,7 +65,7 @@ impl LevelMenuScan {
 struct AssetProbe
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L116)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -98,7 +98,7 @@ impl engine::AssetProbe
 
 What is at the path, with the name as stored.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L127)
 
 <a id="api-engine-3a-3aAssetProbe-3a-3aexists"></a>
 
@@ -116,7 +116,7 @@ impl engine::AssetProbe
 
 Whether anything is at the path.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L88)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L132)
 
 <a id="api-engine-3a-3aAssetProbe-3a-3ais-5fdirectory"></a>
 
@@ -134,7 +134,7 @@ impl engine::AssetProbe
 
 Whether a directory is at the path.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L142)
 
 <a id="api-engine-3a-3aAssetProbe-3a-3ais-5ffile"></a>
 
@@ -152,7 +152,7 @@ impl engine::AssetProbe
 
 Whether a file is at the path.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L137)
 
 <a id="api-engine-3a-3aAssetProbe-3a-3anew"></a>
 
@@ -170,7 +170,7 @@ impl engine::AssetProbe
 
 Hosts build answers; games read them through `Assets::get`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L122)
 
 <a id="api-engine-3a-3aAssetProbe-3a-3asize"></a>
 
@@ -188,7 +188,7 @@ impl engine::AssetProbe
 
 The file size in bytes, or `None` when nothing is there.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L147)
 
 ### Trait implementation inventory
 
@@ -321,7 +321,7 @@ impl<T> core::convert::From<T> for T
 struct AssetListing
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L112)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L156)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -352,7 +352,7 @@ impl engine::AssetListing
 
 The subdirectories, sorted by name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L178)
 
 <a id="api-engine-3a-3aAssetListing-3a-3aentries"></a>
 
@@ -370,7 +370,7 @@ impl engine::AssetListing
 
 Every entry, sorted by name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L168)
 
 <a id="api-engine-3a-3aAssetListing-3a-3afiles"></a>
 
@@ -388,7 +388,7 @@ impl engine::AssetListing
 
 The files, sorted by name.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L173)
 
 <a id="api-engine-3a-3aAssetListing-3a-3anew"></a>
 
@@ -406,7 +406,7 @@ impl engine::AssetListing
 
 Hosts build answers; the entries are sorted here.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L162)
 
 ### Trait implementation inventory
 
@@ -545,7 +545,7 @@ impl<T> core::convert::From<T> for T
 struct AssetEntry
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L30)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L74)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -579,7 +579,7 @@ impl engine::AssetEntry
 
 A directory entry; its size is 0.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L95)
 
 <a id="api-engine-3a-3aAssetEntry-3a-3afield-3a-3akind"></a>
 
@@ -591,7 +591,7 @@ kind: engine::AssetEntryKind
 
 File or directory.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L79)
 
 <a id="api-engine-3a-3aAssetEntry-3a-3afield-3a-3aname"></a>
 
@@ -604,7 +604,7 @@ name: alloc::string::String
 The last path component with the case the source stores, which may
 differ from the request under `AssetPathCase::Insensitive`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L33)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L77)
 
 <a id="api-engine-3a-3aAssetEntry-3a-3afield-3a-3asize"></a>
 
@@ -616,7 +616,7 @@ size: u64
 
 Size in bytes; 0 for directories.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L37)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L81)
 
 <a id="api-engine-3a-3aAssetEntry-3a-3afile"></a>
 
@@ -634,7 +634,7 @@ impl engine::AssetEntry
 
 A file entry, as sources return from `probe` and `list`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L86)
 
 <a id="api-engine-3a-3aAssetEntry-3a-3ais-5fdirectory"></a>
 
@@ -652,7 +652,7 @@ impl engine::AssetEntry
 
 Whether this is a directory.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L109)
 
 <a id="api-engine-3a-3aAssetEntry-3a-3ais-5ffile"></a>
 
@@ -670,7 +670,7 @@ impl engine::AssetEntry
 
 Whether this is a file.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L60)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L104)
 
 ### Trait implementation inventory
 
@@ -797,7 +797,7 @@ impl<T> core::convert::From<T> for T
 enum AssetEntryKind
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L21)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L65)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -820,7 +820,7 @@ Directory
 
 A directory that `Assets::list` can open.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L69)
 
 <a id="api-engine-3a-3aAssetEntryKind-3a-3aFile"></a>
 
@@ -832,7 +832,7 @@ File
 
 A readable file.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L23)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L67)
 
 ### Trait implementation inventory
 

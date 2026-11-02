@@ -46,6 +46,17 @@ these come next.
   - A page whose new revision does not fit a frame's upload budget is deferred (rare since region uploads are small), and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
+### Typed Errors For Pictures, Sounds And Fonts
+
+- Status: Open
+- Source: [ADR 0047](adr/0047-missing-assets-fail-with-asset-not-found.md)
+- Deferred because: `Renderer::image_error`, `font_error` and `Audio::sound_error` return `Option<String>`, so a missing picture, sound or font cannot be told apart from a broken one with `AssetNotFound`. Binary assets and `load::<T>` keep the typed error, which covers searching for files.
+- Revisit when: A game needs to search folders for pictures, sounds or fonts, or to react to a specific failure of one.
+- Notes:
+  - Return `Arc<anyhow::Error>` from those calls, as `Assets::error` does.
+  - Streamed music on the web is not fetched at load time, so a missing streamed file cannot report `AssetNotFound`.
+  - Android's `ApkSource` has no `read_range` of its own, so ranged reads of APK assets read the whole file.
+
 ### Culling Refinements
 
 - Status: Open

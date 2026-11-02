@@ -1,0 +1,62 @@
++++
+title = "AssetNotFound"
++++
+
+`AssetNotFound` is the error of a load whose file does not exist: no file at the path, or a folder on the way to it is missing. It tells "not there" apart from "there but broken", so a game that looks for a file in several places can move on to the next place only when the file is missing.
+
+A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game wrote it, including a `user://` or `name://` prefix. Recognize it by downcasting: `error.is::<AssetNotFound>()`. Network errors, server errors, permission errors and files that fail to decode stay ordinary failures, and so does an asset whose loader asked for a file that is missing, since the asset itself exists. On the web, a missing file is a 404 or 410 answer. A game's own `AssetSource` returns `AssetNotFound` from `read`, `read_range` and `list` for a path it does not have.
+
+## Use it
+
+The example looks for one file in a list of folders, in order. Call it every frame with the current attempt; it starts the next folder's load when the file is missing, and gives up on any other failure.
+
+The checked example uses `use engine::prelude::*;`. Functions receiving
+`FrameContext`, layers or handles run inside an initialized game callback; the
+parameters identify setup supplied by the caller.
+
+<!-- BEGIN COMPILED: reference-asset-not-found -->
+
+```rust
+/// Looks for a file in several folders, in order: the player's mods first,
+/// then the game's own files. Call it each frame with the handle of the
+/// current attempt; a missing file moves on to the next folder, and any
+/// other failure stops the search.
+pub fn find_in_folders(
+    ctx: &mut FrameContext<'_>,
+    folders: &[&str],
+    name: &str,
+    attempt: &mut (usize, BinaryAsset),
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let (folder, file) = *attempt;
+    match ctx.assets.binary_status(file)? {
+        ResourceStatus::Ready => Ok(Some(ctx.assets.take_binary(file)?)),
+        ResourceStatus::Failed => {
+            let error = ctx
+                .assets
+                .binary_error(file)?
+                .expect("failed loads keep their error");
+            if !error.is::<AssetNotFound>() {
+                anyhow::bail!("{error:#}");
+            }
+            let Some(next) = folders.get(folder + 1) else {
+                anyhow::bail!("{name} is in none of {folders:?}");
+            };
+            *attempt = (
+                folder + 1,
+                ctx.assets.load_binary(&format!("{next}/{name}")),
+            );
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}
+```
+<!-- END COMPILED: reference-asset-not-found -->
+
+<!-- API: engine::AssetNotFound -->
+
+## Continue
+
+Related types: [AssetLoadFailed](/reference/asset-load-failed/), [AssetSource](/reference/asset-source/), [BinaryAsset](/reference/binary-asset/).
+
+[Assets and loading](/concepts/assets-loading/) explains failed loads and searching for files.

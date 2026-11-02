@@ -16,6 +16,50 @@ use crate::{
     decode_load_request_with_deps, Asset, CompletedLoad, LoadDeps, LoadRequest, LoadedAsset, Result,
 };
 
+/// Nothing is at an asset path: the file, or a directory on the way to it,
+/// does not exist (ADR 0047).
+///
+/// A failed load of a missing file holds this error instead of
+/// `AssetLoadFailed`, with `path` as the game wrote it (including any
+/// `user://` or `name://` prefix), so a game can tell "not there" from "there
+/// but broken": `error.is::<AssetNotFound>()`. Network errors, server errors
+/// and permission errors are ordinary failures. A missing file that a loader
+/// asked for as a dependency fails the asset that needed it with
+/// `AssetLoadFailed`, since that asset itself exists.
+///
+/// `AssetSource`s return it for a missing path from `read`, `read_range` and
+/// `list`; anything else they return is a failure.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("asset {path:?} not found{detail}")]
+pub struct AssetNotFound {
+    /// The missing path.
+    pub path: String,
+    detail: String,
+}
+
+impl AssetNotFound {
+    pub fn new(path: impl Into<String>) -> Self {
+        Self {
+            path: path.into(),
+            detail: String::new(),
+        }
+    }
+
+    /// Add where the source looked, or a hint for fixing it, to the message.
+    pub fn hint(mut self, detail: impl std::fmt::Display) -> Self {
+        self.detail = format!(" ({detail})");
+        self
+    }
+
+    /// The same error for the path as the game wrote it.
+    pub(crate) fn for_path(&self, path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            detail: self.detail.clone(),
+        }
+    }
+}
+
 /// Whether a directory entry is a file or a directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetEntryKind {
@@ -147,7 +191,7 @@ impl Asset for AssetListing {}
 /// Sources run on load threads (and on the browser main thread), so keep
 /// each call short: decompress or index up front, not per read.
 pub trait AssetSource: Send + Sync + 'static {
-    /// The whole file.
+    /// The whole file. A missing file is an `AssetNotFound` error.
     fn read(&self, path: &str) -> Result<Vec<u8>>;
 
     /// Bytes `range` of the file, shortened at its end; answers
@@ -163,7 +207,7 @@ pub trait AssetSource: Send + Sync + 'static {
     fn probe(&self, path: &str) -> Result<Option<AssetEntry>>;
 
     /// The entries directly inside directory `path`. A missing directory is
-    /// an error.
+    /// an `AssetNotFound` error.
     fn list(&self, path: &str) -> Result<Vec<AssetEntry>>;
 }
 
@@ -230,7 +274,9 @@ pub fn serve_request(
             None => {
                 return CompletedLoad::failed_error(
                     request,
-                    anyhow::anyhow!("this host has no user:// content"),
+                    AssetNotFound::new(request.source_path.as_str())
+                        .hint("this host has no user:// content")
+                        .into(),
                 )
             }
         },

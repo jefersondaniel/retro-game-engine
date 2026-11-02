@@ -131,9 +131,7 @@ mod conformance_tests {
         assets.prepare_renderer(&mut renderer)?;
         renderer.prepare()?;
         assert_eq!(renderer.image_status(image)?, ResourceStatus::Ready);
-        let mut contents = String::new();
-        assets.take_binary(binary)?.read_to_string(&mut contents)?;
-        assert_eq!(contents, "dependency");
+        assert_eq!(assets.take_binary(binary)?, b"dependency");
         Ok(())
     }
 
