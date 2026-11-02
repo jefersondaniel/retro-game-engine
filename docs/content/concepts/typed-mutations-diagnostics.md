@@ -50,6 +50,7 @@ font, size, or layout options change.
 | Extra transform | `local_transform` | No | `local_transform` |
 | Tint and fade | `color_mod` | `color` | `color_mod` |
 | Blend mode, clip, color effects | Yes | Yes | Yes |
+| Show or hide | `visible` | `visible` | `visible` |
 | Layout | | `align`, `max_width` (wrapping) through `options` | |
 
 `clear_clip()` and `clear_color_transform()` remove a clip or a color effect.
@@ -59,11 +60,62 @@ explain each setting.
 
 ## Hiding An Item
 
-There is no "hidden" flag. To hide an item for a moment, fade it out:
-`SpriteMutation::new().color_mod(Color::rgba(1.0, 1.0, 1.0, 0.0))`, and
-bring it back with an alpha of `1.0`. To hide many items together, put them
-on one layer and clip the layer away, or destroy the layer and create it
-again when needed.
+`visible(false)` hides an item without destroying it, and `visible(true)`
+shows it again:
+
+```rust
+// A blinking "press start" prompt.
+let blink_on = (self.time * 2.0).fract() < 0.5;
+ctx.renderer.update_text(self.prompt, TextMutation::new().visible(blink_on))?;
+```
+
+A hidden item keeps its place in the draw order, so it reappears exactly
+where it was, in front of and behind the same items. While hidden it costs
+nothing to draw. Items can also start hidden:
+`SpriteInit::new(layer).visible(false)`.
+
+Hiding is the right tool when an item comes back: a blinking prompt, a
+menu cursor, or a pool of bullets or particles where some are in use each
+frame. Create the pool once, then show the items in use and hide the rest;
+that is cheaper than destroying and creating items every frame. To hide
+every item on a layer at once, such as a pause menu, use
+`set_layer_visible` ([Layers](/concepts/layers-transforms/#hiding-a-layer)).
+An item draws only while both it and its layer are visible.
+
+<!-- BEGIN COMPILED: reference-visibility -->
+
+```rust
+/// Show the first `in_use` bullets of a pool created once, and hide the
+/// rest; hidden bullets keep their place and cost nothing to draw.
+pub fn show_bullets(
+    ctx: &mut FrameContext<'_>,
+    bullets: &[ItemId],
+    in_use: usize,
+) -> anyhow::Result<()> {
+    for (index, bullet) in bullets.iter().enumerate() {
+        ctx.renderer
+            .update_sprite(*bullet, SpriteMutation::new().visible(index < in_use))?;
+    }
+    Ok(())
+}
+
+/// Hide the whole pause menu layer while playing.
+pub fn show_pause_menu(
+    ctx: &mut FrameContext<'_>,
+    menu: LayerId,
+    paused: bool,
+) -> anyhow::Result<()> {
+    ctx.renderer.set_layer_visible(menu, paused)
+}
+```
+<!-- END COMPILED: reference-visibility -->
+
+A hidden item does not keep its picture on the graphics chip: a picture not
+drawn for a while may be dropped and uploaded again when the item shows.
+To show something large without a frame's delay, prewarm it while it is
+hidden ([Loading screens](/concepts/assets-loading/#loading-screens)).
+Fading an item out with `color_mod` alpha `0.0` is different: the item
+still draws, invisibly, and still costs a draw.
 
 ## Removing An Item
 

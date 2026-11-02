@@ -86,31 +86,45 @@ so the vertex colors alone decide the look.
 ## Moving Shapes
 
 Changing a mesh's position, rotation, or scale is as cheap as for a sprite.
-To change its shape, send new geometry: a wavy water strip rebuilds its
-vertices each frame from a sine wave.
+There are two ways to change its shape:
+
+- **`update_mesh_vertices`** edits the vertices the mesh already has: move
+  them, change their UVs or colors. The triangles and the number of
+  vertices stay the same. Use it for shapes that move every frame, such as
+  water, a flag, or a scrolling floor.
+- **`MeshMutation::new().geometry(...)`** replaces the whole shape. Use it
+  when the number of vertices or the triangles change.
+
+A wavy water strip keeps its columns and moves their top vertices each
+frame. Build the strip once when the scene starts, then edit it:
+
+<!-- BEGIN COMPILED: reference-mesh-vertices -->
 
 ```rust
-// `self.time` counts seconds; the strip is 320 x 16 pixels in 33 columns.
-let mut vertices = Vec::with_capacity(66);
-let mut indices = Vec::with_capacity(32 * 6);
-for column in 0..=32u32 {
-    let x = column as f32 * 10.0;
-    let wave = (x * 0.05 + self.time * 3.0).sin() * 2.0;
-    let u = column as f32 / 32.0;
-    vertices.push(MeshVertex { position: vec2(x, wave), uv: vec2(u, 0.0), color: Color::WHITE });
-    vertices.push(MeshVertex { position: vec2(x, 16.0), uv: vec2(u, 1.0), color: Color::WHITE });
-    if column < 32 {
-        let top_left = column * 2;
-        indices.extend([top_left, top_left + 2, top_left + 1, top_left + 1, top_left + 2, top_left + 3]);
-    }
+/// Wave a water strip built with a top and a bottom vertex per column.
+/// `time` counts seconds since the scene started.
+pub fn wave_water(ctx: &mut FrameContext<'_>, water: ItemId, time: f32) -> anyhow::Result<()> {
+    ctx.renderer.update_mesh_vertices(water, |vertices| {
+        for pair in vertices.chunks_exact_mut(2) {
+            let x = pair[0].position.x;
+            pair[0].position.y = (x * 0.05 + time * 3.0).sin() * 2.0;
+        }
+    })
 }
-let geometry = MeshGeometry::indexed_triangles(vertices, indices)?;
-ctx.renderer.update_mesh(self.water, MeshMutation::new().geometry(geometry))?;
 ```
+<!-- END COMPILED: reference-mesh-vertices -->
 
-Rebuilding a small mesh like this every frame is fine. Rebuilding meshes
-with thousands of vertices every frame costs real time; change their
-position or transform instead when you can.
+The closure receives the current vertices, so it changes only what it
+needs to. The edit is checked like new geometry (positions and UVs must be
+finite; a sprite sheet region's UVs must stay between 0 and 1); if it is
+invalid, the call returns an error and the mesh keeps its previous shape.
+After the first call, editing vertices allocates no memory, while sending
+new geometry builds new vertex and index lists every time. The
+[Mesh Basics example](/examples/mesh-basics/) waves a strip this way.
+
+A mesh whose vertices change every frame makes its layer rebuild every
+frame ([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)),
+so keep animated meshes on their own layer, away from many still items.
 
 ## Pictures On A Mesh
 

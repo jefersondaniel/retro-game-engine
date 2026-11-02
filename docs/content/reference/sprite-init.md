@@ -74,6 +74,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SpriteInit::field::position](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3aposition) | <code>position: engine::Vec2</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. |
 | [engine::SpriteInit::field::rotation](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3arotation) | <code>rotation: f32</code> | Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. |
 | [engine::SpriteInit::field::scale](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3ascale) | <code>scale: engine::Vec2</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. |
+| [engine::SpriteInit::field::visible](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3avisible) | <code>visible: bool</code> | Whether the item draws. A hidden item keeps its place in the draw order and costs nothing to draw; showing it draws it there again. |
 | [engine::SpriteInit::field::z](#api-engine-3a-3aSpriteInit-3a-3afield-3a-3az) | <code>z: i32</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. |
 | [engine::SpriteInit::flip_h](#api-engine-3a-3aSpriteInit-3a-3aflip-5fh) | <code>fn flip_h(self, flip_h: bool) -&gt; Self</code> | Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. The builder returns the updated initialization value for chaining. |
 | [engine::SpriteInit::flip_v](#api-engine-3a-3aSpriteInit-3a-3aflip-5fv) | <code>fn flip_v(self, flip_v: bool) -&gt; Self</code> | Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. The builder returns the updated initialization value for chaining. |
@@ -84,6 +85,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::SpriteInit::rotation](#api-engine-3a-3aSpriteInit-3a-3arotation) | <code>fn rotation(self, radians: f32) -&gt; Self</code> | Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining. |
 | [engine::SpriteInit::scale](#api-engine-3a-3aSpriteInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining. |
 | [engine::SpriteInit::scale_uniform](#api-engine-3a-3aSpriteInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining. |
+| [engine::SpriteInit::visible](#api-engine-3a-3aSpriteInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining. |
 | [engine::SpriteInit::z](#api-engine-3a-3aSpriteInit-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining. |
 
 <a id="api-engine-3a-3aSpriteInit-3a-3ablend"></a>
@@ -102,7 +104,7 @@ impl engine::SpriteInit
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L121)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L125)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3aclear-5fclip"></a>
 
@@ -120,7 +122,7 @@ impl engine::SpriteInit
 
 Removes this item’s clip. A layer-level clip still applies if configured. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L131)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L140)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3aclear-5fcolor-5ftransform"></a>
 
@@ -138,7 +140,7 @@ impl engine::SpriteInit
 
 Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L116)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L120)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3aclip"></a>
 
@@ -156,7 +158,7 @@ impl engine::SpriteInit
 
 Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L126)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L130)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3acolor-5fmod"></a>
 
@@ -174,7 +176,7 @@ impl engine::SpriteInit
 
 Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L110)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3acolor-5ftransform"></a>
 
@@ -192,7 +194,7 @@ impl engine::SpriteInit
 
 Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L111)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L115)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3afield-3a-3ablend"></a>
 
@@ -338,6 +340,19 @@ Sets independent local x/y scale factors. The origin is subtracted before scalin
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L26)
 
+<a id="api-engine-3a-3aSpriteInit-3a-3afield-3a-3avisible"></a>
+
+#### `engine::SpriteInit::field::visible`
+
+```rust
+visible: bool
+```
+
+Whether the item draws. A hidden item keeps its place in the draw
+order and costs nothing to draw; showing it draws it there again.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L38)
+
 <a id="api-engine-3a-3aSpriteInit-3a-3afield-3a-3az"></a>
 
 #### `engine::SpriteInit::field::z`
@@ -366,7 +381,7 @@ impl engine::SpriteInit
 
 Mirrors sprite geometry horizontally in local space. Use this direct facing flag instead of coupling facing state to scale signs. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L100)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3aflip-5fv"></a>
 
@@ -384,7 +399,7 @@ impl engine::SpriteInit
 
 Mirrors sprite geometry vertically in local space. Other transform and source settings remain independent. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L105)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3alocal-5ftransform"></a>
 
@@ -405,7 +420,7 @@ origin offset and before scale, flips, rotation, and position: for
 example `Transform2D::skew` for a leaning shadow, or a first scale and
 flip stage under the item's own. Identity by default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L95)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3anew"></a>
 
@@ -423,7 +438,7 @@ impl engine::SpriteInit
 
 Starts complete sprite initialization with its owning layer and standard transform/draw defaults. The texture source is supplied separately to create_sprite.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L39)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L42)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3aorigin"></a>
 
@@ -441,7 +456,7 @@ impl engine::SpriteInit
 
 Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L86)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3aposition"></a>
 
@@ -459,7 +474,7 @@ impl engine::SpriteInit
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L62)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L66)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3arotation"></a>
 
@@ -477,7 +492,7 @@ impl engine::SpriteInit
 
 Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L81)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3ascale"></a>
 
@@ -495,7 +510,7 @@ impl engine::SpriteInit
 
 Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L67)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L71)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3ascale-5funiform"></a>
 
@@ -513,7 +528,25 @@ impl engine::SpriteInit
 
 Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L76)
+
+<a id="api-engine-3a-3aSpriteInit-3a-3avisible"></a>
+
+#### `engine::SpriteInit::visible`
+
+```rust
+fn visible(self, visible: bool) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::SpriteInit
+```
+
+Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L135)
 
 <a id="api-engine-3a-3aSpriteInit-3a-3az"></a>
 
@@ -531,7 +564,7 @@ impl engine::SpriteInit
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/sprite.rs#L61)
 
 ### Trait implementation inventory
 

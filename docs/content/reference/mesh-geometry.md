@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `MeshGeometry` stores validated indexed triangles with local positions, UVs and vertex colors. Use it when a rectangular sprite cannot express the geometry you need, while keeping the same retained layering and resource model.
 
-Construction checks finite positions/UVs, complete triangles, vertex references and portable size/index bounds. Geometry is immutable shared data; replace it through MeshMutation to change shape. Atlas-region meshes additionally constrain UVs to the region and reject repeating wrap.
+Construction checks finite positions/UVs, complete triangles, vertex references and portable size/index bounds. Geometry is immutable shared data: replace it through MeshMutation to change the vertex count or the triangles, or edit a mesh's vertices in place with `Renderer::update_mesh_vertices`. Atlas-region meshes additionally constrain UVs to the region and reject repeating wrap.
 
 ## Use it
 
@@ -62,7 +62,7 @@ pub fn triangle(
 struct MeshGeometry
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L26)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L34)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -90,7 +90,7 @@ impl engine::MeshGeometry
 
 Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Sprite-region UV restrictions are checked with the source during item creation/update.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L43)
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3aindices"></a>
 
@@ -108,7 +108,7 @@ impl engine::MeshGeometry
 
 Borrows triangle indices in drawing order. Every consecutive group of three forms a triangle referencing the validated vertex array.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L75)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L83)
 
 <a id="api-engine-3a-3aMeshGeometry-3a-3avertices"></a>
 
@@ -126,7 +126,7 @@ impl engine::MeshGeometry
 
 Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L71)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L79)
 
 ### Trait implementation inventory
 

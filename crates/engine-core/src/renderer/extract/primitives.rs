@@ -13,6 +13,11 @@
 //! `Renderer::has_pending_work`. A mesh whose image is larger than the
 //! maximum texture size is skipped too (it cannot be tiled like a sprite) and
 //! logs one warning, so the missing mesh is not a silent mystery.
+//!
+//! Hidden items, and every item on a hidden layer, are skipped before any of
+//! that: they emit nothing, rasterize no glyphs, log no warnings, and do not
+//! count as waiting for loads. Their textures are not kept resident; games
+//! that must show them without a frame's delay prewarm their sources.
 
 use glam::vec2;
 
@@ -35,6 +40,9 @@ pub(in crate::renderer) fn render_sprites(renderer: &Renderer) -> Vec<RenderSpri
         .iter()
         .filter_map(|(item, sprite)| {
             let layer = renderer.layers.get(&sprite.layer)?;
+            if !(sprite.visible && layer.visible) {
+                return None;
+            }
             let (image, image_data, source_rect) = render_source(renderer, &sprite.source)?;
             Some((
                 layer.config.priority,
@@ -131,9 +139,13 @@ pub(in crate::renderer) fn extract_item(
     output_context: RendererOutputContext,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
+    if !item_visible(renderer, ordered.kind) {
+        return;
+    }
     let Some(layer_transform) = renderer
         .layers
         .get(&ordered.layer)
+        .filter(|layer| layer.visible)
         .map(|layer| match space {
             LayerSpace::Baked => layer.transform,
             LayerSpace::Local => Transform2D::identity(),
@@ -162,6 +174,14 @@ pub(in crate::renderer) fn extract_item(
                 renderer.pending.waiting_on_loads = true;
             }
         }
+    }
+}
+
+fn item_visible(renderer: &Renderer, kind: OrderedItemKind) -> bool {
+    match kind {
+        OrderedItemKind::Sprite(item) => renderer.sprites.get(&item).is_some_and(|s| s.visible),
+        OrderedItemKind::Mesh(item) => renderer.meshes.get(&item).is_some_and(|m| m.visible),
+        OrderedItemKind::Text(item) => renderer.texts.get(&item).is_some_and(|t| t.visible),
     }
 }
 
@@ -238,7 +258,7 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
         let Some(layer) = renderer.layers.get(&text.layer) else {
             continue;
         };
-        if state::text_state(renderer, text, layer).is_none() {
+        if !(text.visible && layer.visible) || state::text_state(renderer, text, layer).is_none() {
             continue;
         }
         owner.with_store(|stores| {
@@ -380,10 +400,7 @@ fn extract_sprite_quad(
 /// atlas page holds other images around it, which repeating or clamping
 /// outside the image's UV range would show.
 fn mesh_needs_standalone_source(mesh: &Mesh) -> bool {
-    mesh.wrap == TextureWrap::Repeat
-        || mesh.geometry.vertices().iter().any(|vertex| {
-            !(0.0..=1.0).contains(&vertex.uv.x) || !(0.0..=1.0).contains(&vertex.uv.y)
-        })
+    mesh.wrap == TextureWrap::Repeat || !mesh.geometry.uvs_in_unit_range()
 }
 
 /// Make the standalone copy of a packed image that a mesh needs
@@ -496,6 +513,11 @@ impl Renderer {
         self.meshes
             .get(&item)
             .is_some_and(|mesh| mesh.warned_oversized)
+    }
+
+    /// TTF glyphs rasterized by the last extraction.
+    pub(crate) fn glyphs_rasterized(&self) -> u32 {
+        self.ttf_glyph_cache.diagnostics().glyph_rasterizations
     }
 }
 

@@ -51,7 +51,7 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 struct TextMutation
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L207)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L216)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,6 +73,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextMutation::scale](#api-engine-3a-3aTextMutation-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | See `TextInit::scale`. |
 | [engine::TextMutation::scale_uniform](#api-engine-3a-3aTextMutation-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | The same stretch on both axes. |
 | [engine::TextMutation::text](#api-engine-3a-3aTextMutation-3a-3atext) | <code>fn text(self, text: impl core::convert::Into&lt;alloc::string::String&gt;) -&gt; Self</code> | Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame. |
+| [engine::TextMutation::visible](#api-engine-3a-3aTextMutation-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the item without destroying it, so pooled items can be reused; the item keeps its place in the draw order. An item draws only while it and its layer are visible. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::TextMutation::z](#api-engine-3a-3aTextMutation-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved. |
 
 <a id="api-engine-3a-3aTextMutation-3a-3ablend"></a>
@@ -91,7 +92,7 @@ impl engine::TextMutation
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L283)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L293)
 
 <a id="api-engine-3a-3aTextMutation-3a-3aclear-5fclip"></a>
 
@@ -109,7 +110,7 @@ impl engine::TextMutation
 
 Removes this item’s clip. A layer-level clip still applies if configured. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L293)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L308)
 
 <a id="api-engine-3a-3aTextMutation-3a-3aclear-5fcolor-5ftransform"></a>
 
@@ -127,7 +128,7 @@ impl engine::TextMutation
 
 Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L273)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L283)
 
 <a id="api-engine-3a-3aTextMutation-3a-3aclip"></a>
 
@@ -145,7 +146,7 @@ impl engine::TextMutation
 
 Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L288)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L298)
 
 <a id="api-engine-3a-3aTextMutation-3a-3acolor"></a>
 
@@ -163,7 +164,7 @@ impl engine::TextMutation
 
 Applies the text item’s straight-alpha tint. Preserved bitmap palette colors are multiplied by this color. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L263)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L273)
 
 <a id="api-engine-3a-3aTextMutation-3a-3acolor-5ftransform"></a>
 
@@ -181,7 +182,7 @@ impl engine::TextMutation
 
 Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L268)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L278)
 
 <a id="api-engine-3a-3aTextMutation-3a-3afont"></a>
 
@@ -199,7 +200,7 @@ impl engine::TextMutation
 
 Changes the Font used for this label. Pending fonts are retained without drawing until usable, and the change invalidates text layout. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L231)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L241)
 
 <a id="api-engine-3a-3aTextMutation-3a-3afont-5fsize-5fpx"></a>
 
@@ -217,7 +218,7 @@ impl engine::TextMutation
 
 Sets the requested nonzero text size in logical pixels. Bitmap metrics are scaled from native glyph height; zero size is rejected. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L236)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L246)
 
 <a id="api-engine-3a-3aTextMutation-3a-3anew"></a>
 
@@ -235,7 +236,7 @@ impl engine::TextMutation
 
 Creates an empty partial update; applying it leaves the retained item unchanged.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L222)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L232)
 
 <a id="api-engine-3a-3aTextMutation-3a-3aoptions"></a>
 
@@ -253,7 +254,7 @@ impl engine::TextMutation
 
 Replaces text alignment, width, snap and filter choices together. Layout-affecting changes invalidate retained text layout. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L278)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L288)
 
 <a id="api-engine-3a-3aTextMutation-3a-3aposition"></a>
 
@@ -271,7 +272,7 @@ impl engine::TextMutation
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L246)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L256)
 
 <a id="api-engine-3a-3aTextMutation-3a-3ascale"></a>
 
@@ -289,7 +290,7 @@ impl engine::TextMutation
 
 See `TextInit::scale`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L252)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L262)
 
 <a id="api-engine-3a-3aTextMutation-3a-3ascale-5funiform"></a>
 
@@ -307,7 +308,7 @@ impl engine::TextMutation
 
 The same stretch on both axes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L258)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L268)
 
 <a id="api-engine-3a-3aTextMutation-3a-3atext"></a>
 
@@ -325,7 +326,25 @@ impl engine::TextMutation
 
 Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L226)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L236)
+
+<a id="api-engine-3a-3aTextMutation-3a-3avisible"></a>
+
+#### `engine::TextMutation::visible`
+
+```rust
+fn visible(self, visible: bool) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::TextMutation
+```
+
+Shows or hides the item without destroying it, so pooled items can be reused; the item keeps its place in the draw order. An item draws only while it and its layer are visible. Only this selected patch property changes; unmentioned fields are preserved.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L303)
 
 <a id="api-engine-3a-3aTextMutation-3a-3az"></a>
 
@@ -343,7 +362,7 @@ impl engine::TextMutation
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L241)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L251)
 
 ### Trait implementation inventory
 

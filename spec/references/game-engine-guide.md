@@ -1233,6 +1233,12 @@ renderer.update_mesh(
         .color_transform(ColorTransform::grayscale(0.5))
         .clip(ItemClip::screen_xywh(32.0, 32.0, 256.0, 128.0)?),
 )?;
+// Mesh vertices edited in place: same count and triangles, no allocation once warm
+renderer.update_mesh_vertices(item_id, |vertices| vertices[0].position.y += 1.0)?;
+
+// Hide and show without destroying; the item keeps its draw-order slot
+renderer.update_sprite(item_id, SpriteMutation::new().visible(false))?;
+renderer.set_layer_visible(layer_id, false)?;
 
 // Text
 renderer.update_text(
@@ -1254,6 +1260,8 @@ renderer.clear_layer_clip(layer_id)?;
 
 **Key points:**
 - Each item type has its own `update_*` method + mutation struct.
+- `visible(false)` on an init or mutation hides an item; `set_layer_visible` hides a layer. An item draws only while it and its layer are visible. Hidden items keep their `(priority, z, insertion_order)` slot, so hiding or showing never re-sorts the draw order (like Godot's `CanvasItem.visible`, `servers/rendering/renderer_canvas_cull.cpp` at 95c0fa5). Extraction skips them before any work: no primitives, no glyph rasterization, no warnings, not counted by `has_pending_work`, and their textures are not kept resident (prewarm what must show at once). Hiding changes the layer's run stamp (ADR 0044); resending the current value does not.
+- `update_mesh_vertices(item, |vertices| ...)` edits a mesh's vertices in place, keeping their count and the triangles. The edit is written into a second vertex buffer the mesh keeps, checked like new geometry (finite values; region sources keep UVs in 0..=1), and swapped in only when valid, so an invalid edit leaves the mesh unchanged. Hosts drop extracted geometry after each render, so steady edits allocate nothing (LÖVE's `Mesh:setVertices` and Godot's `ArrayMesh::surface_update_vertex_region` are the precedent for editing vertices in place).
 - Palette-backed sprites share the same transform/blend/clip logic as RGBA sprites.
 - Palette operations stay on `PaletteVariant` handles; sprite items just point at a drawable source.
 - The renderer can batch/optimize internally if desired.
@@ -1509,24 +1517,29 @@ For skew, perspective, or any non-affine deformation, use a mesh:
 
 ```rust
 // Assume bg_image is an Image handle and world_layer is the target LayerId.
-let vertices = vec![
-    Vertex { pos: [-100.0, -50.0], uv: [0.0, 0.0], color: Color::WHITE },
-    Vertex { pos: [ 100.0, -50.0], uv: [1.0, 0.0], color: Color::WHITE },
-    Vertex { pos: [ 120.0,  50.0], uv: [1.0, 1.0], color: Color::WHITE },
-    Vertex { pos: [ -80.0,  50.0], uv: [0.0, 1.0], color: Color::WHITE },
-];
-let indices = vec![0, 1, 2, 2, 3, 0];
+let vertex = |x: f32, y: f32, u: f32, v: f32| MeshVertex {
+    position: vec2(x, y),
+    uv: vec2(u, v),
+    color: Color::WHITE,
+};
+let geometry = MeshGeometry::indexed_triangles(
+    vec![
+        vertex(-100.0, -50.0, 0.0, 0.0),
+        vertex(100.0, -50.0, 1.0, 0.0),
+        vertex(120.0, 50.0, 1.0, 1.0),
+        vertex(-80.0, 50.0, 0.0, 1.0),
+    ],
+    vec![0, 1, 2, 2, 3, 0],
+)?;
 
-let skewed_bg = renderer.create_mesh(MeshInit {
-    vertices,
-    indices,
-    texture: Some(MeshTexture::Image(bg_image.clone())),
-    layer:   world_layer,
-    z:       -10,                   // behind characters
-})?;
+let skewed_bg = renderer.create_mesh(
+    MeshInit::new(world_layer, MeshSource::Image(bg_image), geometry).z(-10), // behind characters
+)?;
 ```
 
-Meshes give you full control for skew, perspective, etc.
+Meshes give you full control for skew, perspective, etc. Animate their
+shape with `update_mesh_vertices`, which keeps the triangles; send new
+geometry through `MeshMutation::geometry` when the triangles change.
 
 ### 3.10 Text (TTF + Bitmap Fonts)
 
@@ -3193,6 +3206,7 @@ impl Renderer {
     pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> anyhow::Result<()>;
     pub fn set_layer_clip(&mut self, layer: LayerId, clip: LayerClip) -> anyhow::Result<()>;
     pub fn clear_layer_clip(&mut self, layer: LayerId) -> anyhow::Result<()>;
+    pub fn set_layer_visible(&mut self, layer: LayerId, visible: bool) -> anyhow::Result<()>;
     pub fn destroy_layer(&mut self, layer: LayerId) -> anyhow::Result<()>; // idempotent; cascades to items
 
     // --- Items: typed create + typed update + destroy ---
@@ -3201,6 +3215,8 @@ impl Renderer {
 
     pub fn create_mesh(&mut self, init: MeshInit) -> anyhow::Result<ItemId>;
     pub fn update_mesh(&mut self, item: ItemId, mutation: MeshMutation) -> anyhow::Result<()>;
+    // Edit vertices in place; same count and triangles; invalid edits leave the mesh unchanged.
+    pub fn update_mesh_vertices(&mut self, item: ItemId, edit: impl FnOnce(&mut [MeshVertex])) -> anyhow::Result<()>;
 
     pub fn create_text(&mut self, init: TextInit) -> anyhow::Result<ItemId>;
     pub fn update_text(&mut self, item: ItemId, mutation: TextMutation) -> anyhow::Result<()>;

@@ -245,3 +245,33 @@ fn a_changed_depth_still_reorders_without_allocating() -> Result<()> {
     assert!(last.contains("5.0"), "{last}");
     Ok(())
 }
+
+#[test]
+fn toggling_visibility_each_frame_allocates_zero() -> Result<()> {
+    // A pool whose visible count changes every frame hides and shows items
+    // instead of destroying and creating them.
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mut items = Vec::new();
+    for _ in 0..1_024 {
+        items.push(renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?);
+    }
+
+    let mut scratch = RenderPrimitiveScratch::new();
+    let context = output_context(&renderer);
+    extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    scratch.clear();
+
+    let allocations = count_allocations(|| {
+        for (index, item) in items.iter().enumerate() {
+            renderer
+                .update_sprite(*item, SpriteMutation::new().visible(index < 300))
+                .unwrap();
+        }
+        extract_render_primitives_into(&mut renderer, context, &mut scratch);
+    });
+    assert_eq!(allocations, 0);
+    assert_eq!(scratch.len(), 300);
+    Ok(())
+}

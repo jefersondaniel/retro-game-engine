@@ -113,6 +113,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextInit::field::position](#api-engine-3a-3aTextInit-3a-3afield-3a-3aposition) | <code>position: engine::Vec2</code> | Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. |
 | [engine::TextInit::field::scale](#api-engine-3a-3aTextInit-3a-3afield-3a-3ascale) | <code>scale: engine::Vec2</code> | Stretch applied after layout, around `position`. |
 | [engine::TextInit::field::text](#api-engine-3a-3aTextInit-3a-3afield-3a-3atext) | <code>text: alloc::string::String</code> | Owned UTF-8 label content. Empty text is valid and contributes no glyphs. |
+| [engine::TextInit::field::visible](#api-engine-3a-3aTextInit-3a-3afield-3a-3avisible) | <code>visible: bool</code> | Whether the item draws. A hidden item keeps its place in the draw order and costs nothing to draw; showing it draws it there again. |
 | [engine::TextInit::field::z](#api-engine-3a-3aTextInit-3a-3afield-3a-3az) | <code>z: i32</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. |
 | [engine::TextInit::font_size_px](#api-engine-3a-3aTextInit-3a-3afont-5fsize-5fpx) | <code>fn font_size_px(self, font_size: u32) -&gt; Self</code> | Sets the requested nonzero text size in logical pixels. Bitmap metrics are scaled from native glyph height; zero size is rejected. The builder returns the updated initialization value for chaining. |
 | [engine::TextInit::new](#api-engine-3a-3aTextInit-3a-3anew) | <code>fn new(font: engine::Font, layer: engine::LayerId) -&gt; Self</code> | Starts complete text initialization from a Font followed by its layer. Defaults include empty text, 16px size, white color and alpha blending. |
@@ -121,6 +122,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::TextInit::scale](#api-engine-3a-3aTextInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Stretch the laid-out text around `position`, independently on x and y; negative values mirror it. Wrapping (`max_width`) and alignment apply before the stretch. Glyphs are stretched, not re-rasterized, so for large crisp TrueType text raise `font_size_px` instead. |
 | [engine::TextInit::scale_uniform](#api-engine-3a-3aTextInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | The same stretch on both axes. |
 | [engine::TextInit::text](#api-engine-3a-3aTextInit-3a-3atext) | <code>fn text(self, text: impl core::convert::Into&lt;alloc::string::String&gt;) -&gt; Self</code> | Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame. |
+| [engine::TextInit::visible](#api-engine-3a-3aTextInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining. |
 | [engine::TextInit::z](#api-engine-3a-3aTextInit-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining. |
 
 <a id="api-engine-3a-3aTextInit-3a-3ablend"></a>
@@ -139,7 +141,7 @@ impl engine::TextInit
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L190)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L194)
 
 <a id="api-engine-3a-3aTextInit-3a-3aclear-5fclip"></a>
 
@@ -157,7 +159,7 @@ impl engine::TextInit
 
 Removes this item’s clip. A layer-level clip still applies if configured. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L200)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L209)
 
 <a id="api-engine-3a-3aTextInit-3a-3aclear-5fcolor-5ftransform"></a>
 
@@ -175,7 +177,7 @@ impl engine::TextInit
 
 Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L180)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L184)
 
 <a id="api-engine-3a-3aTextInit-3a-3aclip"></a>
 
@@ -193,7 +195,7 @@ impl engine::TextInit
 
 Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L195)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L199)
 
 <a id="api-engine-3a-3aTextInit-3a-3acolor"></a>
 
@@ -211,7 +213,7 @@ impl engine::TextInit
 
 Applies the text item’s straight-alpha tint. Preserved bitmap palette colors are multiplied by this color. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L170)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L174)
 
 <a id="api-engine-3a-3aTextInit-3a-3acolor-5ftransform"></a>
 
@@ -229,7 +231,7 @@ impl engine::TextInit
 
 Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L175)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L179)
 
 <a id="api-engine-3a-3aTextInit-3a-3afield-3a-3ablend"></a>
 
@@ -363,6 +365,19 @@ Owned UTF-8 label content. Empty text is valid and contributes no glyphs.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L102)
 
+<a id="api-engine-3a-3aTextInit-3a-3afield-3a-3avisible"></a>
+
+#### `engine::TextInit::field::visible`
+
+```rust
+visible: bool
+```
+
+Whether the item draws. A hidden item keeps its place in the draw
+order and costs nothing to draw; showing it draws it there again.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L117)
+
 <a id="api-engine-3a-3aTextInit-3a-3afield-3a-3az"></a>
 
 #### `engine::TextInit::field::z`
@@ -391,7 +406,7 @@ impl engine::TextInit
 
 Sets the requested nonzero text size in logical pixels. Bitmap metrics are scaled from native glyph height; zero size is rejected. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L140)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L144)
 
 <a id="api-engine-3a-3aTextInit-3a-3anew"></a>
 
@@ -409,7 +424,7 @@ impl engine::TextInit
 
 Starts complete text initialization from a Font followed by its layer. Defaults include empty text, 16px size, white color and alpha blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L121)
 
 <a id="api-engine-3a-3aTextInit-3a-3aoptions"></a>
 
@@ -427,7 +442,7 @@ impl engine::TextInit
 
 Replaces text alignment, width, snap and filter choices together. Layout-affecting changes invalidate retained text layout. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L185)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L189)
 
 <a id="api-engine-3a-3aTextInit-3a-3aposition"></a>
 
@@ -445,7 +460,7 @@ impl engine::TextInit
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L154)
 
 <a id="api-engine-3a-3aTextInit-3a-3ascale"></a>
 
@@ -466,7 +481,7 @@ y; negative values mirror it. Wrapping (`max_width`) and alignment
 apply before the stretch. Glyphs are stretched, not re-rasterized, so
 for large crisp TrueType text raise `font_size_px` instead.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L159)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L163)
 
 <a id="api-engine-3a-3aTextInit-3a-3ascale-5funiform"></a>
 
@@ -484,7 +499,7 @@ impl engine::TextInit
 
 The same stretch on both axes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L165)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L169)
 
 <a id="api-engine-3a-3aTextInit-3a-3atext"></a>
 
@@ -502,7 +517,25 @@ impl engine::TextInit
 
 Replaces the retained string and invalidates layout when applied. Use it when content changes rather than recreating the label each frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L139)
+
+<a id="api-engine-3a-3aTextInit-3a-3avisible"></a>
+
+#### `engine::TextInit::visible`
+
+```rust
+fn visible(self, visible: bool) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::TextInit
+```
+
+Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L204)
 
 <a id="api-engine-3a-3aTextInit-3a-3az"></a>
 
@@ -520,7 +553,7 @@ impl engine::TextInit
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L149)
 
 ### Trait implementation inventory
 

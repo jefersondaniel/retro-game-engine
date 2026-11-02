@@ -44,9 +44,9 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             uses_audio: true,
         },
         "text-hud" => ExampleTeaching {
-            expected: "HUD labels render from one TTF font; the score updates periodically and one label moves with fractional positioning.",
+            expected: "HUD labels render from one TTF font; the score updates periodically, and one label moves with fractional positioning and starts blinking after three seconds.",
             controls: &[],
-            concepts: &["Pending TTF font use in retained text", "Alignment, wrapping, filtering, and text snapping", "Updating text content and position without recreating the item"],
+            concepts: &["Pending TTF font use in retained text", "Alignment, wrapping, filtering, and text snapping", "Updating text content, position, and visibility without recreating the item"],
             uses_audio: false,
         },
         "logical-viewport" => ExampleTeaching {
@@ -62,9 +62,9 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             uses_audio: false,
         },
         "mesh-basics" => ExampleTeaching {
-            expected: "Three skewed textured meshes compare image, sprite-region, and palette-variant sources.",
+            expected: "Three skewed textured meshes compare image, sprite-region, and palette-variant sources; a repeating strip below them waves.",
             controls: &[],
-            concepts: &["Validated indexed triangle geometry", "Mesh UV and wrap rules", "Shared draw state across mesh source kinds"],
+            concepts: &["Validated indexed triangle geometry", "Mesh UV and wrap rules", "Shared draw state across mesh source kinds", "Editing mesh vertices in place each frame"],
             uses_audio: false,
         },
         "platform-scene" => ExampleTeaching {

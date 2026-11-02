@@ -3,6 +3,14 @@
 //! Meshes are retained 2D triangle items for custom positions and UVs. They use
 //! the same layer ordering and transform vocabulary as sprites, while keeping
 //! geometry explicit through validated indexed triangles.
+//!
+//! `Renderer::update_mesh_vertices` rewrites a mesh's vertices in place
+//! (`Mesh::edit_vertices`). The edit goes into a second vertex buffer the mesh
+//! keeps, which is validated and then swapped with the current one, so an
+//! invalid edit leaves the mesh unchanged. Hosts drop the geometry they
+//! extracted after each render, so by the next update the old buffer is
+//! unshared again and steady-state edits allocate nothing; while something
+//! still holds it (a game's clone of the geometry), a new buffer is made.
 
 use std::sync::Arc;
 
@@ -26,6 +34,9 @@ pub struct MeshVertex {
 pub struct MeshGeometry {
     vertices: Arc<[MeshVertex]>,
     indices: Arc<[u32]>,
+    /// Whether every UV is within 0..=1, kept so extraction need not scan
+    /// the vertices each frame.
+    uvs_in_unit_range: bool,
 }
 
 impl MeshGeometry {
@@ -48,11 +59,7 @@ impl MeshGeometry {
                 indices.len()
             );
         }
-        for vertex in &vertices {
-            if !vertex.position.is_finite() || !vertex.uv.is_finite() {
-                anyhow::bail!("mesh vertex positions and UVs must be finite");
-            }
-        }
+        check_vertices(&vertices)?;
         for &index in &indices {
             let index_usize = index as usize;
             if index_usize >= vertices.len() {
@@ -63,6 +70,7 @@ impl MeshGeometry {
             }
         }
         Ok(Self {
+            uvs_in_unit_range: uvs_in_unit_range(&vertices),
             vertices: Arc::from(vertices.into_boxed_slice()),
             indices: Arc::from(indices.into_boxed_slice()),
         })
@@ -81,6 +89,24 @@ impl MeshGeometry {
     pub(crate) fn same_as(&self, other: &MeshGeometry) -> bool {
         Arc::ptr_eq(&self.vertices, &other.vertices) && Arc::ptr_eq(&self.indices, &other.indices)
     }
+
+    /// Whether every vertex's UV is within 0..=1.
+    pub(crate) fn uvs_in_unit_range(&self) -> bool {
+        self.uvs_in_unit_range
+    }
+}
+
+fn check_vertices(vertices: &[MeshVertex]) -> crate::Result<()> {
+    for vertex in vertices {
+        if !vertex.position.is_finite() || !vertex.uv.is_finite() {
+            anyhow::bail!("mesh vertex positions and UVs must be finite");
+        }
+    }
+    Ok(())
+}
+
+fn uvs_in_unit_range(vertices: &[MeshVertex]) -> bool {
+    vertices.iter().all(|vertex| uv_in_unit_range(vertex.uv))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -112,6 +138,9 @@ pub struct MeshInit {
     pub color_transform: ColorTransform,
     pub blend: BlendMode,
     pub clip: Option<ItemClip>,
+    /// Whether the item draws. A hidden item keeps its place in the draw
+    /// order and costs nothing to draw; showing it draws it there again.
+    pub visible: bool,
 }
 
 impl MeshInit {
@@ -131,6 +160,7 @@ impl MeshInit {
             color_transform: ColorTransform::identity(),
             blend: BlendMode::Alpha,
             clip: None,
+            visible: true,
         }
     }
 
@@ -203,6 +233,11 @@ impl MeshInit {
         self
     }
 
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = visible;
+        self
+    }
+
     pub fn clear_clip(mut self) -> Self {
         self.clip = None;
         self
@@ -224,6 +259,7 @@ pub struct MeshMutation {
     pub(super) color_transform: Option<ColorTransform>,
     pub(super) blend: Option<BlendMode>,
     pub(super) clip: Option<Option<ItemClip>>,
+    pub(super) visible: Option<bool>,
 }
 
 impl MeshMutation {
@@ -310,6 +346,11 @@ impl MeshMutation {
         self
     }
 
+    pub fn visible(mut self, visible: bool) -> Self {
+        self.visible = Some(visible);
+        self
+    }
+
     pub fn clear_clip(mut self) -> Self {
         self.clip = Some(None);
         self
@@ -332,10 +373,14 @@ pub(super) struct Mesh {
     pub(super) color_transform: ColorTransform,
     pub(super) blend: BlendMode,
     pub(super) clip: Option<ItemClip>,
+    pub(super) visible: bool,
     pub(super) insertion_order: u64,
     /// Set once the "source too large" warning was logged, so a skipped mesh
     /// warns once instead of every frame. A new source clears it.
     pub(super) warned_oversized: bool,
+    /// The vertex buffer `edit_vertices` writes into next: the previous
+    /// vertices after an edit, or `None` before the first.
+    pub(super) spare_vertices: Option<Arc<[MeshVertex]>>,
 }
 
 impl Mesh {
@@ -355,9 +400,46 @@ impl Mesh {
             color_transform: init.color_transform,
             blend: init.blend,
             clip: init.clip,
+            visible: init.visible,
             insertion_order,
             warned_oversized: false,
+            spare_vertices: None,
         }
+    }
+
+    /// Let `edit` rewrite a copy of the vertices, and keep it if it is valid
+    /// for this mesh's source. Returns whether the vertices changed.
+    pub(super) fn edit_vertices(
+        &mut self,
+        edit: impl FnOnce(&mut [MeshVertex]),
+    ) -> crate::Result<bool> {
+        let current = &self.geometry.vertices;
+        let mut spare = match self.spare_vertices.take() {
+            // Unshared (`strong_count` 1 and no weak references exist).
+            Some(spare) if spare.len() == current.len() && Arc::strong_count(&spare) == 1 => spare,
+            _ => Arc::from(&current[..]),
+        };
+        let vertices = Arc::get_mut(&mut spare).expect("the spare vertex buffer is unshared");
+        vertices.copy_from_slice(current);
+        edit(vertices);
+        if vertices[..] == current[..] {
+            self.spare_vertices = Some(spare);
+            return Ok(false);
+        }
+        let in_unit_range = uvs_in_unit_range(vertices);
+        let checked = check_vertices(vertices).and_then(|()| {
+            if matches!(self.source, MeshSource::SpriteRegion(_)) && !in_unit_range {
+                anyhow::bail!("sprite-region mesh UVs must be within 0.0..=1.0");
+            }
+            Ok(())
+        });
+        if let Err(error) = checked {
+            self.spare_vertices = Some(spare);
+            return Err(error);
+        }
+        self.geometry.uvs_in_unit_range = in_unit_range;
+        self.spare_vertices = Some(std::mem::replace(&mut self.geometry.vertices, spare));
+        Ok(true)
     }
 }
 

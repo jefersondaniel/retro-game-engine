@@ -4,7 +4,7 @@ title = "MeshGeometry"
 
 `MeshGeometry` stores validated indexed triangles with local positions, UVs and vertex colors. Use it when a rectangular sprite cannot express the geometry you need, while keeping the same retained layering and resource model.
 
-Construction checks finite positions/UVs, complete triangles, vertex references and portable size/index bounds. Geometry is immutable shared data; replace it through MeshMutation to change shape. Atlas-region meshes additionally constrain UVs to the region and reject repeating wrap.
+Construction checks finite positions/UVs, complete triangles, vertex references and portable size/index bounds. Geometry is immutable shared data: replace it through MeshMutation to change the vertex count or the triangles, or edit a mesh's vertices in place with `Renderer::update_mesh_vertices`. Atlas-region meshes additionally constrain UVs to the region and reject repeating wrap.
 
 ## Use it
 
