@@ -17,6 +17,7 @@ const SMALL: u64 = 1024;
 
 fn image(id: u64, side: u32) -> Batch {
     batch(BatchTexture::Image(ImageSnapshot {
+        changes: Default::default(),
         id,
         revision: 0,
         width: side,
@@ -28,6 +29,7 @@ fn image(id: u64, side: u32) -> Batch {
 /// A 16x16 texture whose pixels change with `revision` (a glyph atlas page).
 fn palette(id: u64, revision: u64) -> Batch {
     batch(BatchTexture::GlyphAtlas(engine_core::GlyphAtlasTexture {
+        changes: Default::default(),
         id,
         version: revision,
         width: 16,

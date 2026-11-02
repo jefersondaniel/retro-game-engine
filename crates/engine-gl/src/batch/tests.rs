@@ -47,6 +47,7 @@ fn image_quad_with(
         item: ItemId::from_raw_for_tests(id_offset),
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
+                changes: Default::default(),
                 id: 10 + id_offset,
                 revision: 0,
                 width: 2,
@@ -336,6 +337,7 @@ fn primitive_stats_distinguish_quads_meshes_and_total() {
 fn indexed_texture(id: u64, page: u64, page_revision: u64, row: u32) -> RenderTexture {
     RenderTexture::Indexed {
         indices: engine_core::IndexTextureSnapshot {
+            changes: Default::default(),
             id,
             revision: 0,
             width: 2,
@@ -343,6 +345,7 @@ fn indexed_texture(id: u64, page: u64, page_revision: u64, row: u32) -> RenderTe
             indices: Arc::from(vec![1u8; 4].into_boxed_slice()),
         },
         palette: engine_core::PalettePageTexture {
+            changes: Default::default(),
             id: page,
             revision: page_revision,
             pixels: Arc::from(vec![0u8; 256 * 256 * 4].into_boxed_slice()),
@@ -409,6 +412,7 @@ fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
     .expect("test mesh geometry");
     let texture = RenderTexture::Image {
         snapshot: ImageSnapshot {
+            changes: Default::default(),
             id: 99,
             revision: 0,
             width: 2,
@@ -584,6 +588,7 @@ fn scratch_reuses_and_releases_capacity_and_snapshots() {
         item: ItemId::from_raw_for_tests(1),
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
+                changes: Default::default(),
                 id: 10,
                 revision: 0,
                 width: 2,
@@ -630,6 +635,7 @@ fn same_texture_primitives_retain_one_batch_snapshot() {
             item: ItemId::from_raw_for_tests(x as u64 + 1),
             texture: RenderTexture::Image {
                 snapshot: ImageSnapshot {
+                    changes: Default::default(),
                     id: 500,
                     revision: 0,
                     width: 2,

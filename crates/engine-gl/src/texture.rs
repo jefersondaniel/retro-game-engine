@@ -7,12 +7,17 @@
 //! A batch samples one texture, except an indexed batch (ADR 0030), which
 //! samples an 8-bit index texture on unit 0 and a palette page on unit 1. Both
 //! are residency uses of the same draw.
+//!
+//! Upload sources carry the texture's `TextureChanges`, from which
+//! `region_upload_bytes` decides whether a resident can catch up by uploading
+//! only changed rectangles, and `region_texels` packs a rectangle's rows for
+//! hosts (ADR 0045).
 
 use std::sync::Arc;
 
 use engine_core::{
     BitmapFontPageTexture, GlyphAtlasTexture, ImageSnapshot, IndexTextureSnapshot,
-    PalettePageTexture, RenderTexture, PALETTE_PAGE_SIZE,
+    PalettePageTexture, RenderTexture, SpriteRegionRect, TextureChanges, PALETTE_PAGE_SIZE,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -85,6 +90,7 @@ pub struct TextureUploadSource {
     size: TextureSize,
     format: TextureFormat,
     pixels: Arc<[u8]>,
+    changes: TextureChanges,
 }
 
 impl TextureUploadSource {
@@ -99,6 +105,7 @@ impl TextureUploadSource {
             size: view.size,
             format: view.format,
             pixels: view.pixels.clone(),
+            changes: view.changes.clone(),
         }
     }
 
@@ -130,6 +137,75 @@ impl TextureUploadSource {
     pub fn pixels_arc(&self) -> &Arc<[u8]> {
         &self.pixels
     }
+
+    /// Bytes to upload to bring a resident copy at `since` up to date by
+    /// uploading only the rectangles written after it, or `None` when a
+    /// whole upload is needed or cheaper: the texture keeps no log, the log
+    /// no longer reaches back to `since`, or the rectangles are many or
+    /// cover much of the texture (ADR 0045).
+    pub fn region_upload_bytes(&self, since: TextureRevision) -> Option<u64> {
+        let TextureRevision::Version(since) = since else {
+            return None;
+        };
+        let texel = self.format.bytes_per_texel();
+        let (width, height) = (self.size.width_px(), self.size.height_px());
+        let mut count = 0;
+        let mut bytes = 0u64;
+        for rect in self.changes.since(since)? {
+            if rect.x + rect.width > width || rect.y + rect.height > height {
+                return None;
+            }
+            count += 1;
+            bytes += u64::from(rect.width) * u64::from(rect.height) * texel;
+        }
+        (count > 0 && count <= MAX_REGIONS_PER_UPLOAD && bytes <= self.bytes() / 2).then_some(bytes)
+    }
+
+    /// The rectangles to upload for `UploadRegions` from `since`; check
+    /// `region_upload_bytes` first.
+    pub fn regions_since(
+        &self,
+        since: TextureRevision,
+    ) -> impl Iterator<Item = SpriteRegionRect> + '_ {
+        let since = match since {
+            TextureRevision::Version(since) => Some(since),
+            TextureRevision::Static => None,
+        };
+        since
+            .and_then(|since| self.changes.since(since))
+            .into_iter()
+            .flatten()
+    }
+}
+
+/// A region upload with more rectangles than this uploads the whole texture
+/// instead: one large call beats many small ones.
+const MAX_REGIONS_PER_UPLOAD: usize = 16;
+
+/// The rows of `rect` of a `width`-texel-wide texture, packed tightly for
+/// `glTexSubImage2D` (GLES2 and WebGL1 have no `UNPACK_ROW_LENGTH`). A rect
+/// spanning whole rows is borrowed from `pixels`; otherwise its rows are
+/// copied into `scratch`, which callers reuse across uploads.
+pub fn region_texels<'a>(
+    pixels: &'a [u8],
+    width: u32,
+    format: TextureFormat,
+    rect: SpriteRegionRect,
+    scratch: &'a mut Vec<u8>,
+) -> &'a [u8] {
+    let texel = format.bytes_per_texel() as usize;
+    let stride = width as usize * texel;
+    let row = rect.width as usize * texel;
+    let first = rect.y as usize * stride + rect.x as usize * texel;
+    if rect.x == 0 && rect.width == width {
+        return &pixels[first..first + row * rect.height as usize];
+    }
+    scratch.clear();
+    for line in 0..rect.height as usize {
+        let start = first + line * stride;
+        scratch.extend_from_slice(&pixels[start..start + row]);
+    }
+    scratch
 }
 
 struct TextureView<'a> {
@@ -138,6 +214,7 @@ struct TextureView<'a> {
     size: TextureSize,
     format: TextureFormat,
     pixels: &'a Arc<[u8]>,
+    changes: &'a TextureChanges,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -189,12 +266,20 @@ impl BatchTexture {
     /// such a batch is drawn only while its texture is resident.
     pub fn drop_pixels(&mut self) {
         match self {
-            Self::Image(snapshot) => snapshot.pixels = no_pixels(),
+            Self::Image(snapshot) => {
+                snapshot.pixels = no_pixels();
+                snapshot.changes = TextureChanges::none();
+            }
             Self::Indexed { indices, palette } => {
                 indices.indices = no_pixels();
+                indices.changes = TextureChanges::none();
                 palette.pixels = no_pixels();
+                palette.changes = TextureChanges::none();
             }
-            Self::GlyphAtlas(page) => page.pixels = no_pixels(),
+            Self::GlyphAtlas(page) => {
+                page.pixels = no_pixels();
+                page.changes = TextureChanges::none();
+            }
             Self::BitmapFontPage(page) => page.pixels = no_pixels(),
         }
     }
@@ -264,6 +349,7 @@ impl BatchTexture {
             size: TextureSize::new(PALETTE_PAGE_SIZE, PALETTE_PAGE_SIZE),
             format: TextureFormat::Rgba8,
             pixels: &palette.pixels,
+            changes: &palette.changes,
         })
     }
 
@@ -275,6 +361,7 @@ impl BatchTexture {
                 size: TextureSize::new(snapshot.width, snapshot.height),
                 format: TextureFormat::Rgba8,
                 pixels: &snapshot.pixels,
+                changes: &snapshot.changes,
             },
             Self::Indexed { indices, .. } => TextureView {
                 identity: TextureIdentity::IndexedImage { id: indices.id },
@@ -282,6 +369,7 @@ impl BatchTexture {
                 size: TextureSize::new(indices.width, indices.height),
                 format: TextureFormat::Index8,
                 pixels: &indices.indices,
+                changes: &indices.changes,
             },
             Self::GlyphAtlas(page) => TextureView {
                 identity: TextureIdentity::GlyphAtlas { id: page.id },
@@ -289,6 +377,7 @@ impl BatchTexture {
                 size: TextureSize::new(page.width, page.height),
                 format: TextureFormat::Rgba8,
                 pixels: &page.pixels,
+                changes: &page.changes,
             },
             Self::BitmapFontPage(page) => TextureView {
                 identity: TextureIdentity::BitmapFontPage {
@@ -299,9 +388,16 @@ impl BatchTexture {
                 size: TextureSize::new(page.width, page.height),
                 format: TextureFormat::Rgba8,
                 pixels: &page.pixels,
+                changes: no_changes(),
             },
         }
     }
+}
+
+/// The empty log of textures that never change.
+fn no_changes() -> &'static TextureChanges {
+    static NONE: TextureChanges = TextureChanges::none();
+    &NONE
 }
 
 pub(crate) fn batch_texture(texture: &RenderTexture) -> BatchTexture {

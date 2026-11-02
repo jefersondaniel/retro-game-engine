@@ -210,6 +210,38 @@ fn unload_font_churn_does_not_exhaust_scale_page_limit() -> crate::Result<()> {
 }
 
 #[test]
+fn new_glyphs_are_logged_and_written_into_the_unshared_page() {
+    let mut page = GlyphAtlasPage::new(1, 64, 64);
+    let first = page.allocate(2, 3).unwrap();
+    page.write_alpha_rect(first, &[9; 6]);
+    assert!(page.finish_snapshot());
+    let published = page.texture();
+    let pixels = Arc::as_ptr(&published.pixels);
+    drop(published);
+
+    let second = page.allocate(4, 1).unwrap();
+    page.write_alpha_rect(second, &[7; 4]);
+    assert!(page.finish_snapshot());
+    let texture = page.texture();
+    assert_eq!(Arc::as_ptr(&texture.pixels), pixels, "no page copy");
+    let regions: Vec<_> = texture.changes.since(1).unwrap().collect();
+    assert_eq!(regions, [second]);
+    assert_eq!(texture.changes.since(0).unwrap().count(), 2);
+}
+
+#[test]
+fn a_held_glyph_page_snapshot_keeps_its_pixels() {
+    let mut page = GlyphAtlasPage::new(1, 64, 64);
+    let held = page.texture();
+    let rect = page.allocate(1, 1).unwrap();
+    page.write_alpha_rect(rect, &[200]);
+    page.finish_snapshot();
+    let at = ((rect.y * 64 + rect.x) * 4 + 3) as usize;
+    assert_eq!(held.pixels[at], 0);
+    assert_eq!(page.texture().pixels[at], 200);
+}
+
+#[test]
 fn empty_page_placement_agrees_with_boundary_preflight() {
     let page = GlyphAtlasPage::new(1, GLYPH_ATLAS_SIZE, GLYPH_ATLAS_SIZE);
     for width in 500..=513 {

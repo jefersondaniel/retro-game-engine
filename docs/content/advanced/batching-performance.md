@@ -106,6 +106,7 @@ when nothing was rebuilt.
 | `batches` | Groups the engine formed; close to `draw_calls` |
 | `primitive_counts.quads`, `.meshes`, `.total` | How many sprites and text letters (quads) and meshes were drawn |
 | `texture_uploads` | Images copied to the GPU in that frame |
+| `uploaded_texture_bytes` | Bytes those copies sent ([below](#textures-that-change-during-play)) |
 | `deferred_texture_uploads` | Images that did not fit this frame's upload allowance and wait for a later frame |
 | `resident_texture_bytes` | GPU memory used by textures |
 | `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU; 0 when no layer was rebuilt |
@@ -135,6 +136,19 @@ smooth, the engine copies at most 8 MiB per frame by default (the
 once has some of them appear a frame or two late. For content that must be
 visible the moment it appears, use a loading screen that **prewarms** it:
 [Loading screens](/concepts/assets-loading/#loading-screens) shows how.
+
+## Textures That Change During Play
+
+Some textures change after they are on the GPU: an atlas page when you add
+an image to it, a palette page when you create or update a palette variant,
+and the engine's letter pages when text shows a letter for the first time.
+The engine sends only the part that changed: the new image's area, the
+palette's row, the new letter. Adding a 64 x 64 image to an atlas page
+already on the GPU sends about 4 KiB, not the whole page.
+
+Two cases still send the whole texture: the first image of a new atlas page,
+and a texture that missed many changes, for example one not drawn for a
+while. `ctx.render_stats.uploaded_texture_bytes` shows what each frame sent.
 
 ## Texture Size And Memory
 

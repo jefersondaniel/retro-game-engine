@@ -118,9 +118,11 @@ let hero = ctx.renderer.create_sprite_sheet(hero_image)?;
 Not grouping pictures is never wrong, only slower when there are many: one
 batch per texture change. Grouping has costs too:
 
-- **Adding a picture to an atlas uploads its whole page again** in the next
-  frame. Fill atlases while a loading screen shows, and prefer a new atlas
-  for pictures that arrive during play.
+- **A new page uploads whole.** The first picture of a page sends the whole
+  page to the GPU (up to 16 MiB for a full-color page). Pictures added to a
+  page already on the GPU send only their own area, so an atlas can grow
+  during play; filling atlases while a loading screen shows still keeps the
+  big uploads off gameplay frames.
 - **Pages take memory in whole rows.** A page is as wide as the page size
   (2048 pixels on most GPUs) and grows taller as pictures arrive, so a
   full-color page starts at 512 KiB and can reach 16 MiB (an indexed page,

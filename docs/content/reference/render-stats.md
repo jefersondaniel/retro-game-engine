@@ -62,6 +62,7 @@ skipped unavailable or zero-sized drawable frames.
 | [engine::RenderStats::field::primitive_counts](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts) | <code>primitive_counts: engine::RenderPrimitiveStats</code> | What the render attempt drew. |
 | [engine::RenderStats::field::resident_texture_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aresident-5ftexture-5fbytes) | <code>resident_texture_bytes: u64</code> | Bytes of GPU texture memory resident after the render, counted per format (an index texel is one byte). Hosts keep it under a resident budget by evicting the least recently drawn textures (ADR 0030). |
 | [engine::RenderStats::field::texture_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3atexture-5fuploads) | <code>texture_uploads: u32</code> | Number of backend texture uploads applied during the render attempt. |
+| [engine::RenderStats::field::uploaded_texture_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5ftexture-5fbytes) | <code>uploaded_texture_bytes: u64</code> | Bytes of texel data those uploads sent. A texture that changed in place (an image added to an atlas page, a palette row written, a new glyph) sends only the rectangles that changed (ADR 0045). |
 | [engine::RenderStats::field::uploaded_vertex_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes) | <code>uploaded_vertex_bytes: u32</code> | Bytes of vertex data uploaded. Layers that did not change upload nothing, so this is 0 when nothing changed or only layer transforms moved (ADR 0044). |
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3abatches"></a>
@@ -86,7 +87,7 @@ buffer_uploads: u32
 
 Number of backend buffer upload actions applied during the render attempt.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L48)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L52)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads"></a>
 
@@ -102,7 +103,7 @@ using them were skipped. Loading screens should ask
 `Renderer::has_pending_work` instead, which also covers sources still
 loading and requests made this frame.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L42)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L46)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adraw-5fcalls"></a>
 
@@ -127,7 +128,7 @@ layers_rebuilt: u32
 Parts of layers extracted and uploaded again because something in
 them, or a resource they draw, changed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L58)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L62)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5freused"></a>
 
@@ -140,7 +141,7 @@ layers_reused: u32
 Parts of layers (runs of the draw order on one layer) whose geometry
 was kept from an earlier frame because nothing in them changed.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L55)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L59)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts"></a>
 
@@ -166,7 +167,7 @@ Bytes of GPU texture memory resident after the render, counted per
 format (an index texel is one byte). Hosts keep it under a resident
 budget by evicting the least recently drawn textures (ADR 0030).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L46)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L50)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3atexture-5fuploads"></a>
 
@@ -180,6 +181,20 @@ Number of backend texture uploads applied during the render attempt.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L36)
 
+<a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5ftexture-5fbytes"></a>
+
+#### `engine::RenderStats::field::uploaded_texture_bytes`
+
+```rust
+uploaded_texture_bytes: u64
+```
+
+Bytes of texel data those uploads sent. A texture that changed in
+place (an image added to an atlas page, a palette row written, a new
+glyph) sends only the rectangles that changed (ADR 0045).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L40)
+
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes"></a>
 
 #### `engine::RenderStats::field::uploaded_vertex_bytes`
@@ -192,7 +207,7 @@ Bytes of vertex data uploaded. Layers that did not change upload
 nothing, so this is 0 when nothing changed or only layer transforms
 moved (ADR 0044).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L56)
 
 ### Trait implementation inventory
 

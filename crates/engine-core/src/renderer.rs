@@ -34,6 +34,7 @@ mod sprite_sheet;
 mod stats;
 mod text_metrics;
 mod texture_budget;
+mod texture_changes;
 pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
@@ -57,6 +58,7 @@ pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use sprite_sheet::{SpriteRegion, SpriteRegionRect, SpriteSheet};
 pub use stats::{ImageInstallStats, RenderPrimitiveStats, RenderStats};
 pub use texture_budget::TextureBudget;
+pub use texture_changes::TextureChanges;
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
     PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,

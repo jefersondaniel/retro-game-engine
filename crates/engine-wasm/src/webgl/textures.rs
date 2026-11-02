@@ -10,12 +10,16 @@
 //! (ADR 0030) also sample a palette page on unit 1; binding it switches the
 //! active unit and back. Index textures upload as one-byte `LUMINANCE`, the
 //! WebGL1 single-channel format; the shader reads `.r`.
+//!
+//! `UploadRegions` updates rectangles of an existing texture with
+//! `texSubImage2D`, packing rows into a reused scratch buffer (ADR 0045).
 
 use std::collections::HashMap;
 
 use engine_core::TextureFilter;
 use engine_gl::{
-    DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat, TextureUploadSource,
+    region_texels, DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat,
+    TextureRevision, TextureUploadSource,
 };
 use web_sys::{WebGlRenderingContext, WebGlTexture};
 
@@ -26,6 +30,8 @@ pub(super) struct WebGlTextures {
     handles: HashMap<ResidentTextureKey, WebGlTexture>,
     bound: Option<ResidentTextureKey>,
     bound_palette: Option<ResidentTextureKey>,
+    /// Rows of a changed rectangle, packed for `texSubImage2D`.
+    region_scratch: Vec<u8>,
     diagnostics: TextureDiagnostics,
 }
 
@@ -214,6 +220,22 @@ impl WebGlTextures {
                     sampler_changes: 0,
                 })
             }
+            TextureAction::UploadRegions {
+                key, upload, since, ..
+            } => {
+                let texture = self.handles.get(key).ok_or_else(|| {
+                    anyhow::anyhow!("shared plan updated an unknown WebGL resident texture")
+                })?;
+                let bytes = upload_regions(gl, texture, upload, *since, &mut self.region_scratch)?;
+                self.bound = Some(*key);
+                self.diagnostics.texture_uploads += 1;
+                self.diagnostics.texture_upload_bytes += bytes;
+                Ok(TextureDiagnostics {
+                    texture_uploads: 1,
+                    texture_upload_bytes: bytes,
+                    sampler_changes: 0,
+                })
+            }
             TextureAction::SetSampler { key, sampler, .. } => {
                 let texture = self.handles.get(key).ok_or_else(|| {
                     anyhow::anyhow!("shared plan sampled an unknown WebGL resident texture")
@@ -294,6 +316,42 @@ fn upload_texture(
     super::upload::check_error(gl.get_error(), "texture upload")
 }
 
+/// Upload the rectangles written since `since` into an existing texture of
+/// the same size; returns the bytes sent.
+fn upload_regions(
+    gl: &WebGlRenderingContext,
+    texture: &WebGlTexture,
+    upload: &TextureUploadSource,
+    since: TextureRevision,
+    scratch: &mut Vec<u8>,
+) -> anyhow::Result<u64> {
+    let format = match upload.format() {
+        TextureFormat::Rgba8 => WebGlRenderingContext::RGBA,
+        TextureFormat::Index8 => WebGlRenderingContext::LUMINANCE,
+    };
+    let width = upload.size().width_px();
+    let mut bytes = 0;
+    gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
+    for rect in upload.regions_since(since) {
+        let texels = region_texels(upload.pixels(), width, upload.format(), rect, scratch);
+        bytes += texels.len() as u64;
+        gl.tex_sub_image_2d_with_i32_and_i32_and_u32_and_type_and_opt_u8_array(
+            WebGlRenderingContext::TEXTURE_2D,
+            0,
+            rect.x as i32,
+            rect.y as i32,
+            rect.width as i32,
+            rect.height as i32,
+            format,
+            WebGlRenderingContext::UNSIGNED_BYTE,
+            Some(texels),
+        )
+        .map_err(|error| js_error("failed to upload texture region", error))?;
+    }
+    super::upload::check_error(gl.get_error(), "texture region upload")?;
+    Ok(bytes)
+}
+
 fn apply_sampler(gl: &WebGlRenderingContext, texture: &WebGlTexture, sampler: SamplerKey) {
     gl.bind_texture(WebGlRenderingContext::TEXTURE_2D, Some(texture));
     apply_sampler_to_bound(gl, sampler);
@@ -328,6 +386,7 @@ mod tests {
         match identity {
             TextureIdentity::GlyphAtlas { id } => {
                 engine_gl::BatchTexture::GlyphAtlas(engine_core::GlyphAtlasTexture {
+                    changes: Default::default(),
                     id,
                     version: 1,
                     width: 1,
@@ -349,6 +408,7 @@ mod tests {
             }
             TextureIdentity::Image { id } => {
                 engine_gl::BatchTexture::Image(engine_core::ImageSnapshot {
+                    changes: Default::default(),
                     id,
                     revision: 0,
                     width: 1,
@@ -367,6 +427,7 @@ mod tests {
     fn indexed(id: u64, page: u64) -> engine_gl::BatchTexture {
         engine_gl::BatchTexture::Indexed {
             indices: engine_core::IndexTextureSnapshot {
+                changes: Default::default(),
                 id,
                 revision: 0,
                 width: 1,
@@ -374,6 +435,7 @@ mod tests {
                 indices: Arc::from(vec![1].into_boxed_slice()),
             },
             palette: engine_core::PalettePageTexture {
+                changes: Default::default(),
                 id: page,
                 revision: 1,
                 pixels: Arc::from(vec![0; 256 * 256 * 4].into_boxed_slice()),

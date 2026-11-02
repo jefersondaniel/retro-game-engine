@@ -41,9 +41,9 @@ these come next.
 - Revisit when: A game unloads single images from a long-lived atlas during play and its pages keep growing.
 - Notes:
   - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
-  - Adding an image re-uploads its whole page in the next frame. Images added during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet (issue #25 item 1).
+  - The first image of a new page uploads the whole page, including rows not used yet. Creating the texture empty and uploading only the used rows would make that smaller ([ADR 0045](adr/0045-region-texture-uploads.md) uploads only the cells added to pages already resident).
   - All pages of a large atlas upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late unless the game prewarms them (ADR 0033).
-  - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
+  - A page whose new revision does not fit a frame's upload budget is deferred (rare since region uploads are small), and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
 ### Advanced 2D Renderer Features
@@ -53,7 +53,6 @@ these come next.
 - Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, and color transforms; other primitives were not needed yet.
 - Revisit when: A game or helper needs any of these:
   - binding several atlas pages per draw (OpenGL ES 2 and WebGL 1 guarantee 8 fragment texture units), so sprites of different atlases interleaved in depth can share a batch;
-  - dirty-rect glyph uploads;
   - reordering non-contiguous state;
   - texture arrays, materials, or custom shaders;
   - general render targets and post-processing (the logical-resolution presentation target is done, [ADR 0040](adr/0040-logical-render-resolution.md); a smooth upscale filter for it is open);

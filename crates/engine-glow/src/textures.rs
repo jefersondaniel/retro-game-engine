@@ -7,12 +7,17 @@
 //! `LUMINANCE` on GLES2, WebGL1-equivalent, and compatibility GL, and `R8`
 //! on core profiles, which removed `LUMINANCE`. The shader reads `.r`, which
 //! both formats fill with the index.
+//!
+//! `UploadRegions` updates rectangles of an existing texture with
+//! `tex_sub_image_2d` in the format it was created with, packing rows into a
+//! reused scratch buffer (ADR 0045).
 
 use std::collections::HashMap;
 
 use engine_core::TextureFilter;
 use engine_gl::{
-    DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat, TextureUploadSource,
+    region_texels, DrawOrdinal, ResidentTextureKey, SamplerKey, TextureAction, TextureFormat,
+    TextureRevision, TextureUploadSource,
 };
 use glow::HasContext;
 
@@ -21,6 +26,8 @@ pub(super) struct GlTextures {
     bound: Option<ResidentTextureKey>,
     bound_palette: Option<ResidentTextureKey>,
     index_format: IndexUploadFormat,
+    /// Rows of a changed rectangle, packed for `tex_sub_image_2d`.
+    region_scratch: Vec<u8>,
     diagnostics: TextureDiagnostics,
 }
 
@@ -65,6 +72,7 @@ impl GlTextures {
             bound: None,
             bound_palette: None,
             index_format,
+            region_scratch: Vec::new(),
             diagnostics: TextureDiagnostics::default(),
         }
     }
@@ -211,6 +219,27 @@ impl GlTextures {
                     sampler_changes: 0,
                 })
             }
+            TextureAction::UploadRegions {
+                key, upload, since, ..
+            } => {
+                let texture = *self.handles.get(key).ok_or_else(|| {
+                    anyhow::anyhow!("shared plan updated an unknown resident texture")
+                })?;
+                let bytes = upload_regions(
+                    gl,
+                    texture,
+                    upload,
+                    *since,
+                    self.index_format,
+                    &mut self.region_scratch,
+                )?;
+                self.bound = Some(*key);
+                Ok(TextureDiagnostics {
+                    texture_uploads: 1,
+                    texture_upload_bytes: bytes,
+                    sampler_changes: 0,
+                })
+            }
             TextureAction::SetSampler { key, sampler, .. } => {
                 let texture = *self.handles.get(key).ok_or_else(|| {
                     anyhow::anyhow!("shared plan sampled an unknown resident texture")
@@ -303,6 +332,44 @@ fn upload_texture(
         );
     }
     super::upload::check_error(unsafe { gl.get_error() }, "texture upload")
+}
+
+/// Upload the rectangles written since `since` into an existing texture of
+/// the same size; returns the bytes sent.
+fn upload_regions(
+    gl: &glow::Context,
+    texture: glow::NativeTexture,
+    upload: &TextureUploadSource,
+    since: TextureRevision,
+    index_format: IndexUploadFormat,
+    scratch: &mut Vec<u8>,
+) -> anyhow::Result<u64> {
+    let format = match upload.format() {
+        TextureFormat::Rgba8 => glow::RGBA,
+        TextureFormat::Index8 => index_format.format,
+    };
+    let width = upload.size().width_px();
+    let mut bytes = 0;
+    unsafe { gl.bind_texture(glow::TEXTURE_2D, Some(texture)) };
+    for rect in upload.regions_since(since) {
+        let texels = region_texels(upload.pixels(), width, upload.format(), rect, scratch);
+        bytes += texels.len() as u64;
+        unsafe {
+            gl.tex_sub_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                rect.x as i32,
+                rect.y as i32,
+                rect.width as i32,
+                rect.height as i32,
+                format,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(texels)),
+            );
+        }
+    }
+    super::upload::check_error(unsafe { gl.get_error() }, "texture region upload")?;
+    Ok(bytes)
 }
 
 fn apply_sampler(gl: &glow::Context, texture: glow::NativeTexture, sampler: SamplerKey) {

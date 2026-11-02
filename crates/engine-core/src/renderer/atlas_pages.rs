@@ -19,10 +19,11 @@
 //! would. Unloading one image frees its space only when its whole page
 //! empties; reusing holes is deferred (backlog: Atlas Compaction).
 //!
-//! Adding an image changes the page, and the page's revision makes hosts
-//! upload it again once in the next frame. Writes are copy-on-write, so a
-//! snapshot a host still holds never changes (hosts drop their snapshots after
-//! every render, so in practice the page is not copied).
+//! Adding an image bumps the page's revision and logs the image's cell in the
+//! page's `TextureChanges`, so hosts holding the page upload only that cell
+//! (ADR 0045). Writes are copy-on-write, so a snapshot a host still holds
+//! never changes (hosts drop their snapshots after every render, so in
+//! practice the page is not copied).
 
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ use glam::UVec2;
 use crate::Result;
 
 use super::texture_id::allocate_texture_id;
-use super::SpriteRegionRect;
+use super::{SpriteRegionRect, TextureChanges};
 
 /// Side of an atlas page, unless the maximum texture size is smaller.
 pub(crate) const ATLAS_PAGE_SIZE: u32 = 2048;
@@ -63,6 +64,7 @@ pub(crate) struct PageTexture {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) pixels: Arc<[u8]>,
+    pub(crate) changes: TextureChanges,
 }
 
 #[derive(Debug)]
@@ -74,6 +76,9 @@ struct AtlasPage {
     /// Rows the page has now (`MIN_PAGE_HEIGHT` up to `size`).
     height: u32,
     pixels: Arc<[u8]>,
+    /// The cells written by revision, so hosts upload only new images
+    /// (ADR 0045).
+    changes: TextureChanges,
     shelves: Vec<Shelf>,
     /// Top of the space below the last shelf.
     next_shelf_y: u32,
@@ -174,6 +179,7 @@ impl AtlasPages {
             width: page.size,
             height: page.height,
             pixels: page.pixels.clone(),
+            changes: page.changes.clone(),
         })
     }
 
@@ -262,6 +268,7 @@ impl AtlasPages {
             size: self.page_size,
             height,
             pixels: Arc::from(pixels.into_boxed_slice()),
+            changes: TextureChanges::none(),
             shelves: Vec::new(),
             next_shelf_y: 0,
             images: 0,
@@ -343,6 +350,15 @@ impl AtlasPage {
             (y + height + 1) * stride + left,
         );
         self.revision += 1;
+        self.changes.record(
+            self.revision,
+            SpriteRegionRect {
+                x: x as u32,
+                y: y as u32,
+                width: width as u32 + 2,
+                height: height as u32 + 2,
+            },
+        );
     }
 }
 
@@ -434,6 +450,32 @@ mod tests {
         assert_eq!(after.id, before.id);
         assert!(!before.pixels.contains(&6));
         assert!(after.pixels.contains(&6));
+    }
+
+    #[test]
+    fn each_insert_logs_its_cell_with_the_gutter() {
+        let mut pages = pages(64);
+        pages.insert(4, 4, &[0; 16]).unwrap();
+        let first = pages.page_texture(0).unwrap();
+        let slot = pages.insert(3, 2, &[0; 6]).unwrap();
+        let page = pages.page_texture(0).unwrap();
+        let regions: Vec<_> = page.changes.since(first.revision).unwrap().collect();
+        let cell = SpriteRegionRect {
+            x: slot.rect.x - 1,
+            y: slot.rect.y - 1,
+            width: 5,
+            height: 4,
+        };
+        assert_eq!(regions, [cell]);
+    }
+
+    #[test]
+    fn writes_after_snapshots_are_dropped_do_not_copy_the_page() {
+        let mut pages = pages(64);
+        pages.insert(4, 4, &[0; 16]).unwrap();
+        let before = Arc::as_ptr(&pages.page_texture(0).unwrap().pixels);
+        pages.insert(4, 4, &[1; 16]).unwrap();
+        assert_eq!(Arc::as_ptr(&pages.page_texture(0).unwrap().pixels), before);
     }
 
     #[test]

@@ -34,6 +34,10 @@ pub struct RenderStats {
     pub draw_calls: u32,
     /// Number of backend texture uploads applied during the render attempt.
     pub texture_uploads: u32,
+    /// Bytes of texel data those uploads sent. A texture that changed in
+    /// place (an image added to an atlas page, a palette row written, a new
+    /// glyph) sends only the rectangles that changed (ADR 0045).
+    pub uploaded_texture_bytes: u64,
     /// Number of textures whose upload was deferred to a later frame by the
     /// host's per-frame upload budget, prewarm requests included. Draws
     /// using them were skipped. Loading screens should ask

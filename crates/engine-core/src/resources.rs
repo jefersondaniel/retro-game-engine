@@ -126,6 +126,7 @@ impl ResourceStores {
         match &payload.storage {
             ImageStorage::Own(data) => Some((
                 ImageSnapshot {
+                    changes: Default::default(),
                     id: payload.texture_id,
                     revision: 0,
                     width: payload.width,
@@ -143,6 +144,7 @@ impl ResourceStores {
                 let page = self.atlas(*atlas)?.color.page_texture(slot.page)?;
                 Some((
                     ImageSnapshot {
+                        changes: page.changes,
                         id: page.id,
                         revision: page.revision,
                         width: page.width,
@@ -452,6 +454,7 @@ impl ResourceStores {
         match &state.storage {
             IndexStorage::Own(indices) => Some((
                 crate::IndexTextureSnapshot {
+                    changes: Default::default(),
                     id: state.texture_id,
                     revision: 0,
                     width: state.width,
@@ -470,6 +473,7 @@ impl ResourceStores {
                 let page = self.atlas(atlas)?.index.page_texture(slot.page)?;
                 Some((
                     crate::IndexTextureSnapshot {
+                        changes: page.changes,
                         id: page.id,
                         revision: page.revision,
                         width: page.width,

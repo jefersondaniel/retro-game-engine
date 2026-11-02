@@ -12,6 +12,8 @@
 use std::fmt;
 use std::sync::Arc;
 
+use crate::TextureChanges;
+
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
 
@@ -66,6 +68,9 @@ pub struct ImageSnapshot {
     pub width: u32,
     pub height: u32,
     pub pixels: Arc<[u8]>,
+    /// The rectangles written since earlier revisions, so hosts can upload
+    /// only those (ADR 0045); empty for textures that never change.
+    pub changes: TextureChanges,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

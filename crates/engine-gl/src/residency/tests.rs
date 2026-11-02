@@ -23,6 +23,7 @@ fn image_batch(id: u64, filter: TextureFilter) -> Batch {
 fn image_batch_with_identity(id: u64, filter: TextureFilter) -> Batch {
     batch(
         BatchTexture::Image(ImageSnapshot {
+            changes: Default::default(),
             id,
             revision: 0,
             width: 2,
@@ -79,6 +80,7 @@ fn palette_batch(id: u64, revision: u64, filter: TextureFilter) -> Batch {
 fn glyph_batch(id: u64, version: u64, filter: TextureFilter) -> Batch {
     batch(
         BatchTexture::GlyphAtlas(GlyphAtlasTexture {
+            changes: Default::default(),
             id,
             version,
             width: 2,
@@ -462,6 +464,7 @@ fn resident_bytes_count_index_textures_at_one_byte_per_texel() {
     let indexed = batch(
         BatchTexture::Indexed {
             indices: engine_core::IndexTextureSnapshot {
+                changes: Default::default(),
                 id: 9,
                 revision: 0,
                 width: 4,
@@ -469,6 +472,7 @@ fn resident_bytes_count_index_textures_at_one_byte_per_texel() {
                 indices: Arc::from(vec![0u8; 16].into_boxed_slice()),
             },
             palette: engine_core::PalettePageTexture {
+                changes: Default::default(),
                 id: 10,
                 revision: 0,
                 pixels: Arc::from(vec![0u8; 256 * 256 * 4].into_boxed_slice()),
@@ -723,6 +727,7 @@ fn scratch_clear_releases_upload_payloads() {
     let mut scratch = TextureResidencyScratch::default();
     let pixels: Arc<[u8]> = Arc::from(vec![255; 16].into_boxed_slice());
     let texture = BatchTexture::Image(ImageSnapshot {
+        changes: Default::default(),
         id: 11,
         revision: 0,
         width: 2,

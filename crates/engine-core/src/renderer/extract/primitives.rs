@@ -327,6 +327,7 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
     match texture {
         RenderTexture::Image { filter, .. } => RenderTexture::Image {
             snapshot: ImageSnapshot {
+                changes: Default::default(),
                 id: tile.texture_id,
                 revision: 0,
                 width: tile.rect.width,
@@ -341,6 +342,7 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
             ..
         } => RenderTexture::Indexed {
             indices: IndexTextureSnapshot {
+                changes: Default::default(),
                 id: tile.texture_id,
                 revision: 0,
                 width: tile.rect.width,
@@ -612,6 +614,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     return None;
                 };
                 let copy = ImageSnapshot {
+                    changes: Default::default(),
                     id: tile.texture_id,
                     revision: 0,
                     width: tile.rect.width,
@@ -659,6 +662,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     return None;
                 };
                 let indices = IndexTextureSnapshot {
+                    changes: Default::default(),
                     id: tile.texture_id,
                     revision: 0,
                     width: tile.rect.width,
