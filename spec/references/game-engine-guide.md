@@ -378,7 +378,7 @@ The game typically does not check the state — it just uses the handle:
 - `ctx.audio.play(punch, params)?` on a pending (`Loading` / `Installing`) sound queues a voice that starts the moment the audio backend installs the payload, assuming the active backend's start gate is open. On wasm before WebAudio unlock, a looping voice stays queued and starts on unlock, while a one-shot is dropped; `ctx.audio.is_unlocked()` reports the state. On a `Failed` sound it is a silent no-op.
 - `ctx.renderer.create_sprite(SpriteSource::Image(bg), …)` on a pending image creates the sprite immediately; the renderer skips drawing it until the image is ready, then draws normally.
 
-For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, one-shot `ctx.assets.take_binary(binary)?`, and idempotent `ctx.assets.unload_binary(binary)?`. Unload also releases pending, failed, or taken binary entries and lets a later load request the same path again. Missing custom-loader failures remain deduplicated until explicit unload, even if a matching loader is registered later.
+For cases where readiness needs to be observed explicitly (binary archives that must be parsed, screen-flow gates, progress bars), owner subsystems expose status/query methods such as `renderer.image_status(image)`, `renderer.font_status(font)`, and `audio.sound_status(sound)`. Custom handles should usually branch on `ctx.assets.readiness(handle)?`; `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, and `ctx.assets.error(handle)?` remain lower-level direct queries, and `ctx.assets.unload(handle)?` releases the handle. Binary handles use `ctx.assets.binary_status(binary)?`, `ctx.assets.binary_error(binary)?`, one-shot `ctx.assets.take_binary(binary)?` (the loaded `Vec<u8>` itself, no copy), and idempotent `ctx.assets.unload_binary(binary)?`. Unload also releases pending, failed, or taken binary entries and lets a later load request the same path again. Missing custom-loader failures remain deduplicated until explicit unload, even if a matching loader is registered later.
 
 #### Non-blocking guarantee
 
@@ -1016,6 +1016,7 @@ games still serialize their own gameplay state into the bytes they store.
 
 - `StaleHandle { kind: HandleKind, id: u64 }` — using a destroyed/unknown ID, an explicitly unloaded asset handle, or a handle from another runtime owner in a non-idempotent operation. Store-backed handles and renderer/audio runtime IDs carry private owner identity in addition to local generation/ID checks. Foreign-use errors retain a downcastable `StaleHandle` source and add context directing custom hosts to construct all facades from one `RuntimeBuilder`. Idempotent unload/destroy calls are safe and never mutate a foreign owner.
 - Load failures — the host runner could not fulfill a load, no loader was registered for the requested `(extension, asset type)` pair, the loader errored, or the active audio backend rejected the produced `SoundPayload`. Built-in asset failures are queried through their exact owner, such as `ctx.renderer.image_error(image)?`, `ctx.renderer.font_error(font)?`, `ctx.audio.sound_error(sound)?`, and `ctx.assets.binary_error(binary)?`. Custom asset handles expose failures through owner-side `Assets::error(handle)`. The built-in raw-byte `BinaryAssetData` loader is the terminal fallback for `BinaryAsset` loads.
+- `AssetNotFound { path }` — the file does not exist (ADR 0047). A failed load of a missing file holds it in place of `AssetLoadFailed`, with the path as the game wrote it, so a search across folders tests `error.is::<AssetNotFound>()` and moves on; permission, network, other HTTP statuses (404 and 410 are missing) and decode errors stay failures, and a loader's missing dependency fails its asset with `AssetLoadFailed`. `AssetSource::read`, `read_range` and `list` return it for paths a source does not have. Picture, sound and font errors are strings and cannot carry it yet.
 - `BinaryAssetTaken` — `Assets::take_binary(binary)` was called after the underlying byte buffer had already been drained by this copy or a sibling copy.
 
 All other errors propagate as `anyhow::Error`.
@@ -2271,8 +2272,8 @@ pub enum   ImageData { /* Rgba8, A8 — see §3.1 for variants */ }
                                  impl Asset for ImageData       {}
 pub struct TtfFontData;          impl Asset for TtfFontData     {}
 pub struct BitmapFontData;       /* renderer-created payload, not a default loader output */
-/// Raw bytes are stored in a Sync container; `Assets::take_binary` creates a
-/// seekable `Cursor<Vec<u8>>` from the drained bytes.
+/// Raw bytes are stored in a Sync container; `Assets::take_binary` moves the
+/// `Vec<u8>` out without copying it.
 pub struct BinaryAssetData {
     bytes: std::sync::Mutex<Option<Vec<u8>>>,
 }
@@ -2406,11 +2407,11 @@ impl Assets {
 
     pub fn binary_status(&self, binary: BinaryAsset) -> anyhow::Result<ResourceStatus>;
     pub fn binary_error(&self, binary: BinaryAsset) -> anyhow::Result<Option<std::sync::Arc<anyhow::Error>>>;
-    /// Consume the seekable bytes once `Ready`. The first successful call drains
-    /// the inner byte buffer and returns it as a seekable stream; the asset
-    /// remains `Ready`, but subsequent calls on any copy return
-    /// `Err(BinaryAssetTaken)`.
-    pub fn take_binary(&self, binary: BinaryAsset) -> anyhow::Result<StreamPayload>;
+    /// Take the bytes once `Ready`. The first successful call moves the
+    /// loaded buffer out without a copy; the asset remains `Ready`, but
+    /// subsequent calls on any copy return `Err(BinaryAssetTaken)`. Wrap the
+    /// bytes in `std::io::Cursor` to stream them.
+    pub fn take_binary(&self, binary: BinaryAsset) -> anyhow::Result<Vec<u8>>;
 
     // --- Completion settle (host-runner-facing) ---
     //
@@ -3450,7 +3451,7 @@ This appendix shows how M.U.G.E.N-specific concepts map onto the generic primiti
 
 ### A.1 SFF asset loading
 
-SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `Assets::take_binary(binary)` is one-shot — calling it consumes the stream cell, so subsequent callers (and copies) see `Err`.
+SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `Assets::take_binary(binary)` is one-shot — calling it moves the bytes out, so subsequent callers (and copies) see `Err`.
 
 **Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by creating one `Atlas` per archive and calling `ctx.renderer.create_indexed_image_in(atlas, ...)` per sprite (and `palette_variant` for each team palette), so the archive's sprites batch and `destroy_atlas` frees them together. This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
 
@@ -3466,8 +3467,8 @@ self.sff = ctx.assets.load_binary("chars/kfm/kfm.sff");
 if self.kfm_indexed.is_empty()
     && matches!(ctx.assets.binary_status(self.sff)?, ResourceStatus::Ready)
 {
-    let stream = ctx.assets.take_binary(self.sff)?;               // consume the seekable bytes
-    let parser = SffParser::new(stream)?;
+    let bytes = ctx.assets.take_binary(self.sff)?;                // the loaded bytes, no copy
+    let parser = SffParser::new(std::io::Cursor::new(bytes))?;
     let frame  = parser.read_frame(/* group */ 5000, /* image */ 0)?;
     let img: IndexedImage = ctx.renderer.create_indexed_image(IndexedImageData::new(
         frame.width, frame.height, frame.indices,
@@ -3658,8 +3659,8 @@ self.snd = ctx.assets.load_binary("chars/kfm/kfm.snd");
 // `take_binary()` is one-shot, so parse only while the helper bank is still empty
 // or transition out of this state after the first successful parse.
 if self.bank.is_empty() && matches!(ctx.assets.binary_status(self.snd)?, ResourceStatus::Ready) {
-    let stream = ctx.assets.take_binary(self.snd)?;                      // consume seekable bytes
-    let parser = SndParser::new(stream)?;
+    let bytes = ctx.assets.take_binary(self.snd)?;                       // the loaded bytes, no copy
+    let parser = SndParser::new(std::io::Cursor::new(bytes))?;
     for entry in parser.entries() {
         let wav_bytes  = parser.read_entry(entry)?;                      // a complete WAV file
         let pcm        = decode_wav(&wav_bytes)?;                        // helper-bundled (e.g. `hound`)

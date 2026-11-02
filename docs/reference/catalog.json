@@ -429,6 +429,11 @@
       "page": "asset-load-failed",
       "family": "Loading"
     },
+    "engine::AssetNotFound": {
+      "audience": "game",
+      "page": "asset-not-found",
+      "family": "Loading"
+    },
     "engine::MissingLoader": {
       "audience": "game",
       "page": "missing-loader",
@@ -1749,10 +1754,11 @@
     "engine::Assets::load_ttf": "Reserves a Font using the selected TtfFontData loader. Retained text can refer to it before the renderer finishes installation.",
     "engine::Assets::status": "Reports the generic entry's coarse loading/ready/failed state. Foreign or unloaded handles return a query error instead of becoming valid through a repeated poll.",
     "engine::Assets::get": "Returns an optional ready read view without holding the store mutex. None means no ready value; use readiness or error when a stored failure must be distinguished.",
-    "engine::Assets::error": "Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting; stale handles fail the query itself.",
+    "engine::Assets::error": "Returns the shared original failure for a generic asset, if any. The error can retain concrete loader/path types for downcasting: a missing file is AssetNotFound, other load failures AssetLoadFailed. Stale handles fail the query itself.",
     "engine::Assets::binary_status": "Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation.",
-    "engine::Assets::binary_error": "Returns a stored binary load failure without taking the bytes. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.",
-    "engine::Assets::take_binary": "Moves ready bytes into an owned seekable stream. A later take through any alias reports BinaryAssetTaken; the stream remains usable independently of unloading the entry.",
+    "engine::Assets::binary_error": "Returns a stored binary load failure without taking the bytes: AssetNotFound for a missing file, AssetLoadFailed otherwise. A second take reports BinaryAssetTaken through take_binary rather than rewriting the load result.",
+    "engine::Assets::take_binary": "Moves the loaded bytes out as a Vec<u8>, the buffer the loader filled rather than a copy. A later take through any alias reports BinaryAssetTaken; the bytes stay yours after the entry is unloaded. Wrap them in std::io::Cursor to read them as a stream.",
+    "engine::AssetNotFound::new": "Creates the error for a missing path. Game-written AssetSource implementations return it from read, read_range and list for a path they do not have, so loads can report the file as missing rather than broken.",
     "engine::Assets::unload": "Releases this owner's generic entry and invalidates its copied handles. Repeated or foreign cleanup is idempotent; a later load of the path reserves a fresh entry.",
     "engine::Handle::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",
     "engine::BinaryAsset::debug_id": "Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.",

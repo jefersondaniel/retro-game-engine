@@ -15,7 +15,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use engine_core::{AssetEntry, AssetPathCase, UserContentImport};
+use engine_core::{AssetEntry, AssetNotFound, AssetPathCase, UserContentImport};
 use js_sys::{Array, Reflect, Uint8Array};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -144,7 +144,7 @@ async fn file_at(game: &str, path: &str, case: AssetPathCase) -> anyhow::Result<
     let handle = locate(game_root(game).await?, path, case)
         .await?
         .filter(|handle| handle.kind() == FileSystemHandleKind::File)
-        .ok_or_else(|| anyhow::anyhow!("user://{path} not found"))?;
+        .ok_or_else(|| AssetNotFound::new(path).hint("not in the browser's user:// storage"))?;
     let file: &FileSystemFileHandle = handle.unchecked_ref();
     Ok(JsFuture::from(file.get_file())
         .await
@@ -214,7 +214,9 @@ pub(crate) async fn list(
     let handle = locate(game_root(game).await?, path, case)
         .await?
         .filter(|handle| handle.kind() == FileSystemHandleKind::Directory)
-        .ok_or_else(|| anyhow::anyhow!("no user:// directory {path:?}"))?;
+        .ok_or_else(|| {
+            AssetNotFound::new(path).hint("no such directory in the browser's user:// storage")
+        })?;
     let mut listed = Vec::new();
     for (name, handle) in entries(handle.unchecked_ref()).await? {
         listed.push(entry(name, &handle).await?);

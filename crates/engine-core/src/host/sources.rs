@@ -7,7 +7,7 @@
 //! filesystem calls for the hosts that have one (desktop, iOS, libretro, and
 //! user directories). Both take paths already normalized by `Assets`.
 
-use crate::{AssetEntry, AssetPathCase, Result};
+use crate::{AssetEntry, AssetNotFound, AssetPathCase, Result};
 
 /// The index file's name at a source root.
 pub const ASSET_INDEX_FILE: &str = "asset-index.txt";
@@ -115,7 +115,11 @@ impl AssetIndex {
                 entries.push(entry);
             }
         }
-        anyhow::ensure!(found, "no directory {directory:?} in {ASSET_INDEX_FILE}");
+        if !found {
+            return Err(AssetNotFound::new(directory)
+                .hint(format_args!("no such directory in {ASSET_INDEX_FILE}"))
+                .into());
+        }
         Ok(entries)
     }
 
@@ -170,7 +174,7 @@ mod directory {
     use std::ops::Range;
     use std::path::{Path, PathBuf};
 
-    use crate::{AssetEntry, AssetPathCase, AssetSource, Result};
+    use crate::{AssetEntry, AssetNotFound, AssetPathCase, AssetSource, Result};
 
     /// A directory tree served with blocking filesystem calls.
     #[derive(Debug, Clone)]
@@ -244,15 +248,20 @@ mod directory {
         }
 
         fn not_found(&self, path: &str, resolved: &Path) -> anyhow::Error {
-            anyhow::anyhow!(
-                "asset {path:?} not found at {resolved:?} (root {:?}){}",
-                self.root,
-                self.hint
-            )
+            AssetNotFound::new(path)
+                .hint(format_args!(
+                    "looked at {resolved:?}, root {:?}{}",
+                    self.root, self.hint
+                ))
+                .into()
         }
 
         fn io_error(&self, path: &str, resolved: &Path, error: std::io::Error) -> anyhow::Error {
-            if error.kind() == std::io::ErrorKind::NotFound {
+            // `NotADirectory`: a directory on the way is a file.
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) {
                 return self.not_found(path, resolved);
             }
             anyhow::anyhow!("failed to read asset {path:?} at {resolved:?}: {error}")
@@ -323,5 +332,7 @@ mod directory {
     }
 }
 
+#[cfg(test)]
+mod not_found_tests;
 #[cfg(test)]
 mod tests;

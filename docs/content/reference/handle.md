@@ -46,7 +46,7 @@ pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
 struct Handle<T: engine::Asset>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L20)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L19)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -81,7 +81,7 @@ impl<T: engine::Asset> engine::Handle<T>
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L37)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L36)
 
 ### Engine trait implementations
 
@@ -110,7 +110,7 @@ Copies the typed owner-tagged key without incrementing resource ownership. Expli
 
 [Trait documentation: `core::clone::Clone`](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L43)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L42)
 
 <a id="api-engine-3a-3aHandle-3a-3aimpl-3a-3acore-3a-3acmp-3a-3aPartialEq-3a-3aeq"></a>
 
@@ -130,7 +130,7 @@ Compares complete typed handle identity, including owner and generation, rather 
 
 [Trait documentation: `core::cmp::PartialEq`](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L50)
 
 <a id="api-engine-3a-3aHandle-3a-3aimpl-3a-3acore-3a-3afmt-3a-3aDebug-3a-3afmt"></a>
 
@@ -150,7 +150,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L65)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L64)
 
 <a id="api-engine-3a-3aHandle-3a-3aimpl-3a-3acore-3a-3ahash-3a-3aHash-3a-3ahash"></a>
 
@@ -170,7 +170,7 @@ Hashes the typed key including its owner identity for use in game-side lookup co
 
 [Trait documentation: `core::hash::Hash`](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L58)
 
 ### Trait implementation inventory
 

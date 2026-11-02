@@ -7,13 +7,12 @@
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::fmt;
-use std::io::Cursor;
 use std::marker::PhantomData;
 use std::ops::Deref;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{HandleKind, ResourceStatus, Result, StaleHandle, StreamPayload};
+use crate::{HandleKind, ResourceStatus, Result, StaleHandle};
 
 pub trait Asset: Send + Sync + 'static {}
 
@@ -421,23 +420,20 @@ pub(crate) fn with_store_mut<R>(
 pub(crate) fn take_binary(
     store: &Mutex<GenericAssetStore>,
     binary: BinaryAsset,
-) -> Result<StreamPayload> {
-    let bytes = {
-        let guard = store.lock().expect("generic asset store poisoned");
-        let data = guard
-            .ready_arc::<BinaryAssetData>(binary.handle().key())
-            .ok_or_else(|| {
-                if guard.contains(binary.handle().key()) {
-                    anyhow::anyhow!("binary asset #{} is not ready", binary.debug_id())
-                } else {
-                    StaleHandle {
-                        kind: HandleKind::BinaryAsset,
-                        id: binary.debug_id(),
-                    }
-                    .into()
+) -> Result<Vec<u8>> {
+    let guard = store.lock().expect("generic asset store poisoned");
+    let data = guard
+        .ready_arc::<BinaryAssetData>(binary.handle().key())
+        .ok_or_else(|| {
+            if guard.contains(binary.handle().key()) {
+                anyhow::anyhow!("binary asset #{} is not ready", binary.debug_id())
+            } else {
+                StaleHandle {
+                    kind: HandleKind::BinaryAsset,
+                    id: binary.debug_id(),
                 }
-            })?;
-        data.take()?
-    };
-    Ok(Box::new(Cursor::new(bytes)))
+                .into()
+            }
+        })?;
+    data.take()
 }

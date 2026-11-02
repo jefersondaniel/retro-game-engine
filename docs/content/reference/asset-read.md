@@ -46,7 +46,7 @@ pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
 struct AssetRead<'a, T: engine::Asset>
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L81)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -75,7 +75,7 @@ The loaded asset type T viewed through this read guard. Dereferencing does not a
 
 [Trait documentation: `core::ops::Deref`](https://doc.rust-lang.org/stable/core/ops/trait.Deref.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L122)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L121)
 
 <a id="api-engine-3a-3aAssetRead-3a-3aimpl-3a-3acore-3a-3aops-3a-3aDeref-3a-3aderef"></a>
 
@@ -95,7 +95,7 @@ Borrows the retained ready payload. End the facade borrow or copy needed metadat
 
 [Trait documentation: `core::ops::Deref`](https://doc.rust-lang.org/stable/core/ops/trait.Deref.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L123)
 
 ### Trait implementation inventory
 

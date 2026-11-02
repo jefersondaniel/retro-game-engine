@@ -86,3 +86,4 @@ that hold the full history.
 | [0044](0044-cached-layer-runs.md) | Unchanged layers are reused, and layer transforms move on the GPU | Accepted |
 | [0045](0045-region-texture-uploads.md) | Textures that change in place upload only what changed | Accepted |
 | [0046](0046-culling-at-extraction.md) | Items that cannot show are culled at extraction | Accepted |
+| [0047](0047-missing-assets-fail-with-asset-not-found.md) | Missing assets fail with `AssetNotFound`; `take_binary` returns the bytes | Accepted |

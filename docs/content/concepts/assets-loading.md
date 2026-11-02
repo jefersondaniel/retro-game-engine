@@ -118,8 +118,7 @@ check the handle each frame until it is ready.
 if let Some(file) = self.level_file {
     match ctx.assets.binary_status(file)? {
         ResourceStatus::Ready => {
-            let mut bytes = Vec::new();
-            ctx.assets.take_binary(file)?.read_to_end(&mut bytes)?; // std::io::Read
+            let bytes = ctx.assets.take_binary(file)?; // a Vec<u8>
             self.level_file = None;
             self.start_level(ctx, &bytes)?;
         }
@@ -132,7 +131,10 @@ if let Some(file) = self.level_file {
 }
 ```
 
-`take_binary` hands the bytes over once; the handle is empty afterwards.
+`take_binary` hands over the loaded bytes themselves, not a copy, so a big
+file is never in memory twice. It works once; the handle is empty
+afterwards. To read the bytes as a stream, wrap them:
+`std::io::Cursor::new(bytes)`.
 
 **Your own formats** (`load::<T>`): `ctx.assets.readiness(handle)?` returns
 `Loading`, `Ready(data)`, or `Failed(error)`:
@@ -336,6 +338,58 @@ web origin and Android's APK cannot list their own files: they answer from an
 `asset-index.txt` that `scripts/asset_index.sh <dir>` writes (Android
 packaging runs it for you).
 
+### When A File Is Missing
+
+You do not need to probe before loading: a load of a file that does not
+exist fails with an `AssetNotFound` error, and every other failure (a file
+that does not decode, a network or server error on the web, a file the game
+may not read) fails with something else. That lets a game look for a file
+in several places, such as the player's mods first and its own files
+second, and move on only when the file is not there:
+
+<!-- BEGIN COMPILED: reference-asset-not-found -->
+
+```rust
+/// Looks for a file in several folders, in order: the player's mods first,
+/// then the game's own files. Call it each frame with the handle of the
+/// current attempt; a missing file moves on to the next folder, and any
+/// other failure stops the search.
+pub fn find_in_folders(
+    ctx: &mut FrameContext<'_>,
+    folders: &[&str],
+    name: &str,
+    attempt: &mut (usize, BinaryAsset),
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let (folder, file) = *attempt;
+    match ctx.assets.binary_status(file)? {
+        ResourceStatus::Ready => Ok(Some(ctx.assets.take_binary(file)?)),
+        ResourceStatus::Failed => {
+            let error = ctx
+                .assets
+                .binary_error(file)?
+                .expect("failed loads keep their error");
+            if !error.is::<AssetNotFound>() {
+                anyhow::bail!("{error:#}");
+            }
+            let Some(next) = folders.get(folder + 1) else {
+                anyhow::bail!("{name} is in none of {folders:?}");
+            };
+            *attempt = (
+                folder + 1,
+                ctx.assets.load_binary(&format!("{next}/{name}")),
+            );
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}
+```
+<!-- END COMPILED: reference-asset-not-found -->
+
+Missing files still log a warning, which is how a mistyped path shows up.
+An asset whose loader asked for another file that is missing fails with
+`AssetLoadFailed`, not `AssetNotFound`: the asset itself exists.
+
 ## Your Own Archives: Mounting A Source
 
 The engine reads no archive or compression format. If your game keeps
@@ -359,8 +413,7 @@ self.zip = Some(ctx.assets.load_binary("user://castle.zip"));
 // 2. On a later frame, once it has loaded, take its bytes, open it, and mount it.
 if let Some(zip) = self.zip {
     if ctx.assets.binary_status(zip)? == ResourceStatus::Ready {
-        let mut bytes = Vec::new();
-        ctx.assets.take_binary(zip)?.read_to_end(&mut bytes)?;
+        let bytes = ctx.assets.take_binary(zip)?;
         ctx.assets.mount("castle", ZipPack::open(bytes)?)?;
         self.zip = None;
 
@@ -372,7 +425,8 @@ if let Some(zip) = self.zip {
 
 `ZipPack` is your type. It implements `AssetSource`, which has three required
 methods: `read(path)` returns a whole file, `probe(path)` describes one
-entry, and `list(dir)` lists a folder. Paths arrive without the `castle://`
+entry, and `list(dir)` lists a folder. `read` and `list` return
+`AssetNotFound` for a path the source does not have. Paths arrive without the `castle://`
 prefix. This one uses the [`zip`](https://crates.io/crates/zip) crate as a
 dependency of your game; this feature set reads ordinary zip files and also
 builds for the web:
@@ -416,7 +470,12 @@ fn file_name(path: &str) -> &str {
 impl AssetSource for ZipPack {
     fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
         let mut archive = self.archive.lock().unwrap();
-        let mut file = archive.by_name(path)?; // decompresses this entry only
+        // Decompresses this entry only. A missing entry is `AssetNotFound`,
+        // so loads from the pack can tell missing from broken.
+        let mut file = match archive.by_name(path) {
+            Err(zip::result::ZipError::FileNotFound) => return Err(AssetNotFound::new(path).into()),
+            entry => entry?,
+        };
         let mut bytes = Vec::with_capacity(file.size() as usize);
         file.read_to_end(&mut bytes)?;
         Ok(bytes)

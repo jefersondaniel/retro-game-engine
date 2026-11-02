@@ -27,6 +27,8 @@ pub fn report_resource_error(error: &anyhow::Error) {
         );
     } else if let Some(path) = error.downcast_ref::<engine::InvalidAssetPath>() {
         eprintln!("fix asset path {}: {}", path.path, path.reason);
+    } else if let Some(missing) = error.downcast_ref::<AssetNotFound>() {
+        eprintln!("{} does not exist", missing.path);
     } else if let Some(load) = error.downcast_ref::<engine::AssetLoadFailed>() {
         eprintln!("{} failed: {}", load.path, load.source);
     } else if let Some(missing) = error.downcast_ref::<engine::MissingLoader>() {

@@ -199,7 +199,10 @@ impl Assets {
         self.shared.error(binary.handle())
     }
 
-    pub fn take_binary(&self, binary: BinaryAsset) -> Result<crate::StreamPayload> {
+    /// The loaded bytes, moved out of the asset without a copy; a second
+    /// take fails with `BinaryAssetTaken`. Wrap them in
+    /// `std::io::Cursor::new(bytes)` to read them as a stream.
+    pub fn take_binary(&self, binary: BinaryAsset) -> Result<Vec<u8>> {
         self.shared.take_binary(binary)
     }
 

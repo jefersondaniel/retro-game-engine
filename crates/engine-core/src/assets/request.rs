@@ -715,7 +715,7 @@ impl AssetLoadShared {
         generic_assets::unload(&self.generic_store, handle);
     }
 
-    pub(super) fn take_binary(&self, binary: BinaryAsset) -> Result<crate::StreamPayload> {
+    pub(super) fn take_binary(&self, binary: BinaryAsset) -> Result<Vec<u8>> {
         generic_assets::take_binary(&self.generic_store, binary)
     }
 

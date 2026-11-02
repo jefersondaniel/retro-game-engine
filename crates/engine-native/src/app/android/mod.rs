@@ -23,7 +23,7 @@ use std::io::Read as _;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use engine_core::Game;
+use engine_core::{AssetNotFound, Game};
 use winit::platform::android::activity::AndroidApp;
 
 mod immersive;
@@ -66,10 +66,12 @@ pub(super) fn android_app() -> &'static AndroidApp {
 pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
     let name = CString::new(path)
         .map_err(|_| anyhow::anyhow!("asset path {path:?} contains a NUL byte"))?;
+    // The NDK gives no reason for a failed open; APK assets are read-only
+    // and have no permissions, so it means the file was not packaged.
     let mut asset = android_app().asset_manager().open(&name).ok_or_else(|| {
-        anyhow::anyhow!(
-            "failed to read Android asset {path:?}: not found in the APK assets/ directory. \
-                 Package the game's asset directories with scripts/android/build_apk.sh --assets."
+        AssetNotFound::new(path).hint(
+            "not in the APK assets/ directory; package the game's asset directories \
+             with scripts/android/build_apk.sh --assets",
         )
     })?;
     let mut bytes = Vec::with_capacity(asset.length());

@@ -222,10 +222,8 @@ pub fn request_pixels(ctx: &mut FrameContext<'_>) -> Handle<ImageData> {
 
 // ANCHOR: reference-binary
 pub fn read_binary(ctx: &mut FrameContext<'_>, binary: BinaryAsset) -> anyhow::Result<Vec<u8>> {
-    use std::io::Read;
-    let mut stream = ctx.assets.take_binary(binary)?;
-    let mut bytes = Vec::new();
-    stream.read_to_end(&mut bytes)?;
+    // The loaded bytes themselves, not a copy.
+    let bytes = ctx.assets.take_binary(binary)?;
     ctx.assets.unload_binary(binary)?;
     Ok(bytes)
 }
@@ -239,9 +237,9 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 pub fn demonstrate_taken(
     ctx: &mut FrameContext<'_>,
     binary: BinaryAsset,
-) -> anyhow::Result<StreamPayload> {
-    let first_stream = ctx.assets.take_binary(binary)?;
-    // The entry still exists, but its bytes have moved into first_stream.
+) -> anyhow::Result<Vec<u8>> {
+    let bytes = ctx.assets.take_binary(binary)?;
+    // The entry still exists, but its bytes have moved into `bytes`.
     match ctx.assets.take_binary(binary) {
         Err(error) if error.is::<engine::BinaryAssetTaken>() => {}
         Err(error) => return Err(error),
@@ -249,9 +247,45 @@ pub fn demonstrate_taken(
     }
     ctx.assets.unload_binary(binary)?;
     // After unload, another take would instead report StaleHandle.
-    Ok(first_stream)
+    Ok(bytes)
 }
 // ANCHOR_END: reference-binary-taken
+
+// ANCHOR: reference-asset-not-found
+/// Looks for a file in several folders, in order: the player's mods first,
+/// then the game's own files. Call it each frame with the handle of the
+/// current attempt; a missing file moves on to the next folder, and any
+/// other failure stops the search.
+pub fn find_in_folders(
+    ctx: &mut FrameContext<'_>,
+    folders: &[&str],
+    name: &str,
+    attempt: &mut (usize, BinaryAsset),
+) -> anyhow::Result<Option<Vec<u8>>> {
+    let (folder, file) = *attempt;
+    match ctx.assets.binary_status(file)? {
+        ResourceStatus::Ready => Ok(Some(ctx.assets.take_binary(file)?)),
+        ResourceStatus::Failed => {
+            let error = ctx
+                .assets
+                .binary_error(file)?
+                .expect("failed loads keep their error");
+            if !error.is::<AssetNotFound>() {
+                anyhow::bail!("{error:#}");
+            }
+            let Some(next) = folders.get(folder + 1) else {
+                anyhow::bail!("{name} is in none of {folders:?}");
+            };
+            *attempt = (
+                folder + 1,
+                ctx.assets.load_binary(&format!("{next}/{name}")),
+            );
+            Ok(None)
+        }
+        _ => Ok(None),
+    }
+}
+// ANCHOR_END: reference-asset-not-found
 
 // ANCHOR: reference-loader
 pub struct Caption(pub String);
@@ -590,6 +624,8 @@ pub fn report_resource_error(error: &anyhow::Error) {
         );
     } else if let Some(path) = error.downcast_ref::<engine::InvalidAssetPath>() {
         eprintln!("fix asset path {}: {}", path.path, path.reason);
+    } else if let Some(missing) = error.downcast_ref::<AssetNotFound>() {
+        eprintln!("{} does not exist", missing.path);
     } else if let Some(load) = error.downcast_ref::<engine::AssetLoadFailed>() {
         eprintln!("{} failed: {}", load.path, load.source);
     } else if let Some(missing) = error.downcast_ref::<engine::MissingLoader>() {

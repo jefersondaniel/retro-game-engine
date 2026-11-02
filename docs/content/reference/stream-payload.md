@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `StreamPayload` is an owned, seekable byte reader supplied to a Loader. The alias lets parsers use ordinary Read and Seek operations without depending on a native file, browser response or archive implementation.
 
-Consume it inside loading code and return pure parsed data. A loader should not store the stream as a proxy for platform I/O on later frames. Binary take also returns this stream abstraction after transferring ownership of loaded bytes.
+Consume it inside loading code and return pure parsed data. A loader should not store the stream as a proxy for platform I/O on later frames. `Assets::take_binary` returns the loaded bytes themselves, not a stream.
 
 ## Use it
 

@@ -3,7 +3,6 @@
 //! mounted sources.
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::ops::Range;
 
 use super::*;
@@ -211,12 +210,8 @@ fn assets_route_queries_ranges_and_mounts() -> Result<()> {
     assert_eq!(read(&assets, probe), Some(Some(6)));
     assert_eq!(read(&assets, missing), Some(None));
     assert_eq!(assets.get(listing)?.map(|l| l.entries().len()), Some(2));
-    let mut bytes = String::new();
-    assets.take_binary(range)?.read_to_string(&mut bytes)?;
-    assert_eq!(bytes, "0123");
-    bytes.clear();
-    assets.take_binary(packed)?.read_to_string(&mut bytes)?;
-    assert_eq!(bytes, "hello");
+    assert_eq!(assets.take_binary(range)?, b"0123");
+    assert_eq!(assets.take_binary(packed)?, b"hello");
     assert_eq!(assets.binary_status(unmounted)?, ResourceStatus::Failed);
     Ok(())
 }
@@ -231,9 +226,7 @@ fn reads_past_the_end_shorten_and_late_starts_fail() -> Result<()> {
     let tail = assets.load_binary_range("Mods/CASTLE/castle.pak", 7..100);
     let late: crate::BinaryAsset = assets.load_binary_range("Mods/CASTLE/castle.pak", 50..60);
     pump(&mut assets, &channels, &content);
-    let mut bytes = Vec::new();
-    assets.take_binary(tail)?.read_to_end(&mut bytes)?;
-    assert_eq!(bytes, b"789");
+    assert_eq!(assets.take_binary(tail)?, b"789");
     assert_eq!(assets.binary_status(late)?, ResourceStatus::Failed);
     let _: Range<u64> = 0..1;
     Ok(())

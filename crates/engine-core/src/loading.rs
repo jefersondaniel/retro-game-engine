@@ -36,7 +36,7 @@ pub use registry::{
 };
 pub use source::{
     complete_query, serve_request, slice_range, AssetEntry, AssetEntryKind, AssetListing,
-    AssetProbe, AssetSource, LoadOperation, RequestSource,
+    AssetNotFound, AssetProbe, AssetSource, LoadOperation, RequestSource,
 };
 
 pub trait ReadSeek: Read + Seek {}
@@ -149,8 +149,18 @@ impl CompletedLoad {
         Self::failed_error(request, anyhow::anyhow!(error.to_string()))
     }
 
+    /// Fail `request` with `error`, wrapped in `AssetLoadFailed` unless it
+    /// already is one. A source's `AssetNotFound` for the requested path
+    /// itself is kept unwrapped, renamed to the path as the game wrote it
+    /// (ADR 0047); one for another path (a loader's missing dependency) is
+    /// wrapped like any failure.
     pub fn failed_error(request: &LoadRequest, error: anyhow::Error) -> Self {
-        let error = if error.downcast_ref::<AssetLoadFailed>().is_some() {
+        let missing = error
+            .downcast_ref::<AssetNotFound>()
+            .filter(|missing| missing.path == request.source_path || missing.path == request.path);
+        let error = if let Some(missing) = missing {
+            missing.for_path(&request.path).into()
+        } else if error.downcast_ref::<AssetLoadFailed>().is_some() {
             error
         } else {
             AssetLoadFailed::for_request(request, error).into()

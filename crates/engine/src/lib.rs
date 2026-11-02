@@ -79,12 +79,12 @@ macro_rules! run {
 pub mod prelude {
     pub use crate::{
         run, uvec2, vec2, ActionBinding, Asset, AssetEntry, AssetEntryKind, AssetListing,
-        AssetLoadFailed, AssetPath, AssetPathCase, AssetProbe, AssetReadiness, AssetSource, Assets,
-        Atlas, Audio, AudioConfig, AudioGroupId, BinaryAsset, BinaryAssetData, BitmapFontColorMode,
-        BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics, BitmapFontPageData,
-        BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, BlendMode, BoxedLoader, ButtonState,
-        ClipRect, Color, ColorTransform, ControlEvent, ControlEventKind, ControllerAxis,
-        ControllerButton, ControllerSlot, DecodedPcm, DeviceEvent, DeviceEventKind,
+        AssetLoadFailed, AssetNotFound, AssetPath, AssetPathCase, AssetProbe, AssetReadiness,
+        AssetSource, Assets, Atlas, Audio, AudioConfig, AudioGroupId, BinaryAsset, BinaryAssetData,
+        BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
+        BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, BlendMode, BoxedLoader,
+        ButtonState, ClipRect, Color, ColorTransform, ControlEvent, ControlEventKind,
+        ControllerAxis, ControllerButton, ControllerSlot, DecodedPcm, DeviceEvent, DeviceEventKind,
         DuplicateGlyphPolicy, Font, FrameContext, FramePacing, FrameTime, Game, GameConfig,
         GrayscaleWeights, Handle, Image, ImageData, IndexedImage, IndexedImageData, InputBindings,
         InputCapabilities, InputConfig, InvalidLogicalViewport, ItemClip, ItemId, Job, JobId,
