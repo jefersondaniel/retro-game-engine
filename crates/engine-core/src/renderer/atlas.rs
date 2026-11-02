@@ -1,18 +1,36 @@
-//! Atlas handles, region rectangles, and region readiness helpers.
+//! Game-created atlases: images the engine packs into shared textures and
+//! frees as a unit (ADR 0043).
 //!
-//! This module contains renderer-created atlas resource handles and the small
-//! validation hooks that let regions start pending while their source image is
-//! still loading. It does not parse atlas file formats or own named sheet data;
-//! examples and helper crates translate format-specific metadata into
-//! `AtlasRegionRect` values before calling `Renderer`.
+//! By default every image gets a texture of its own. A game that draws many
+//! small images together creates an `Atlas`, adds images to it with
+//! `create_image_in`, `create_indexed_image_in` or `Assets::load_image_in`,
+//! and destroys it when the images are no longer needed. Sprites of images in
+//! one atlas sample a few shared pages, so they batch into few draws. The
+//! engine sizes and packs the pages (`atlas_pages.rs`), so games never deal
+//! with texture size limits: an image too large for a page gets a texture of
+//! its own that still belongs to the atlas.
+//!
+//! Destroying an atlas unloads every image in it, their palette variants,
+//! sprite sheets, and the sprites and meshes showing them, in one pass over
+//! the items. Their GPU textures are released to hosts at once
+//! (`Renderer::released_textures`). Pre-packed sprite sheets are a different
+//! thing (`sprite_sheet.rs`): regions of one image an artist or tool packed.
 
+use std::collections::HashSet;
 use std::fmt;
 
-use crate::resources::{AtlasRegionReadiness, OwnedIndex, ResourceOwnerId, StoreHandle};
-use crate::{HandleKind, Image, Result, StaleHandle};
+use crate::resources::{
+    AtlasState, ImagePayload, ImageState, ImageStorage, OwnedIndex, ResourceOwnerId, StoreHandle,
+};
+use crate::{HandleKind, Image, ImageData, Result, StaleHandle};
 
-use super::{install, MeshSource, Renderer, SpriteSource};
+use super::atlas_pages::AtlasPages;
+use super::indexed::{IndexStorage, IndexedImageState};
+use super::texture_id::allocate_texture_id;
+use super::{IndexedImage, IndexedImageData, MeshSource, PaletteVariant, Renderer, SpriteSource};
 
+/// A group of images the engine packs into shared textures and frees
+/// together, such as one level's, one screen's or one character's pictures.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Atlas {
     owned: OwnedIndex,
@@ -47,227 +65,202 @@ impl StoreHandle for Atlas {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct AtlasRegionRect {
-    pub x: u32,
-    pub y: u32,
-    pub width: u32,
-    pub height: u32,
-}
+impl Renderer {
+    /// An empty atlas. Its texture pages are made as images are added.
+    pub fn create_atlas(&mut self) -> Result<Atlas> {
+        let max = self.backend_caps.max_texture_size;
+        Ok(self.owner.with_store_mut(|stores| {
+            stores.insert_atlas(AtlasState {
+                color: AtlasPages::new(4, max),
+                index: AtlasPages::new(1, max),
+            })
+        }))
+    }
 
-impl AtlasRegionRect {
-    pub fn new(x: u32, y: u32, width: u32, height: u32) -> Result<Self> {
-        if width == 0 || height == 0 {
-            anyhow::bail!("atlas region width and height must be non-zero");
-        }
-        Ok(Self {
-            x,
-            y,
+    /// A full-color image packed into `atlas`'s pages, so its sprites batch
+    /// with the atlas's other images. It is freed with the atlas, or alone
+    /// with `unload_image`.
+    pub fn create_image_in(&mut self, atlas: Atlas, data: ImageData) -> Result<Image> {
+        self.ensure_atlas_live(atlas)?;
+        self.validate_image_data(&data)?;
+        let payload = self.packed_image_payload(atlas, data)?;
+        Ok(self.owner.with_store_mut(|stores| {
+            let image = stores.insert_ready_image(payload);
+            stores.set_image_atlas(image, atlas);
+            image
+        }))
+    }
+
+    /// An indexed image packed into `atlas`'s index pages. Sprites of its
+    /// palette variants batch with the atlas's other indexed images, whatever
+    /// their palettes.
+    pub fn create_indexed_image_in(
+        &mut self,
+        atlas: Atlas,
+        data: IndexedImageData,
+    ) -> Result<IndexedImage> {
+        self.ensure_atlas_live(atlas)?;
+        let texture_id = allocate_texture_id()?;
+        let (width, height, indices) = data.into_parts();
+        let max_index = indices.iter().copied().max().unwrap_or(0);
+        let storage = self.owner.with_store_mut(|stores| {
+            let pages = &mut stores
+                .atlas_mut(atlas)
+                .expect("the atlas was checked above")
+                .index;
+            if pages.accepts(width, height) {
+                pages
+                    .insert(width, height, &indices)
+                    .map(IndexStorage::Packed)
+            } else {
+                Ok(IndexStorage::Own(std::sync::Arc::from(
+                    indices.into_boxed_slice(),
+                )))
+            }
+        })?;
+        let state = IndexedImageState {
+            texture_id,
             width,
             height,
-        })
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AtlasRegion {
-    owned: OwnedIndex,
-}
-
-impl AtlasRegion {
-    pub fn debug_id(self) -> u64 {
-        self.owned.index().to_bits()
-    }
-
-    pub(crate) fn owner(self) -> ResourceOwnerId {
-        self.owned.owner()
-    }
-}
-
-impl Renderer {
-    pub fn create_atlas(&mut self, image: Image) -> Result<Atlas> {
-        self.ensure_image_owner(image)?;
-        if self
-            .owner
-            .with_store(|stores| stores.image(image).is_none())
-        {
-            return Err(StaleHandle {
-                kind: HandleKind::Image,
-                id: image.debug_id(),
-            }
-            .into());
-        }
+            max_index,
+            storage,
+            atlas: Some(atlas),
+        };
         Ok(self
             .owner
-            .with_store_mut(|stores| stores.insert_atlas(image)))
+            .with_store_mut(|stores| stores.insert_indexed_image(state)))
     }
 
-    pub fn atlas_region(&mut self, atlas: &Atlas, rect: AtlasRegionRect) -> Result<AtlasRegion> {
-        self.ensure_atlas_owner(*atlas)?;
-        if self
-            .owner
-            .with_store(|stores| stores.atlas(*atlas).is_none())
-        {
-            return Err(StaleHandle {
-                kind: HandleKind::Atlas,
-                id: atlas.debug_id(),
-            }
-            .into());
-        }
-        if rect.width == 0 || rect.height == 0 {
-            anyhow::bail!("atlas region width and height must be non-zero");
-        }
-        let image = self.atlas_image(*atlas)?;
-        if matches!(self.image_status(image)?, crate::ResourceStatus::Ready) {
-            install::validate_atlas_rect(rect, self.image_dimensions(image)?)?;
-        }
-
-        let readiness = install::atlas_region_initial_readiness(self, *atlas, rect);
-        let region = self
-            .owner
-            .with_store_mut(|stores| stores.insert_atlas_region(*atlas, rect, readiness));
-        Ok(region)
-    }
-
-    /// Create multiple atlas regions during loading/setup.
-    ///
-    /// This is a convenience wrapper for sprite-sheet metadata that already has
-    /// a list of rectangles. It keeps the same pending-image semantics as
-    /// [`Renderer::atlas_region`]: regions backed by a loading image become
-    /// drawable after the host-owned prepare path installs and validates the
-    /// image.
-    pub fn atlas_regions(
-        &mut self,
-        atlas: &Atlas,
-        rects: impl IntoIterator<Item = AtlasRegionRect>,
-    ) -> Result<Vec<AtlasRegion>> {
-        self.ensure_atlas_owner(*atlas)?;
-        let source_image = self
-            .owner
-            .with_store(|stores| stores.atlas(*atlas).map(|atlas| atlas.image))
-            .ok_or(StaleHandle {
-                kind: HandleKind::Atlas,
-                id: atlas.debug_id(),
-            })?;
-
-        let readiness = if let Some(error) = self.image_error(source_image)? {
-            BatchAtlasReadiness::Failed(format!("atlas source image failed: {error}"))
-        } else if matches!(
-            self.image_status(source_image)?,
-            crate::ResourceStatus::Ready
-        ) {
-            BatchAtlasReadiness::Ready(self.image_dimensions(source_image)?)
-        } else {
-            BatchAtlasReadiness::Pending
-        };
-
-        let rects = rects.into_iter();
-        let (lower, _) = rects.size_hint();
-        let mut validated = Vec::with_capacity(lower);
-        for rect in rects {
-            if rect.width == 0 || rect.height == 0 {
-                anyhow::bail!("atlas region width and height must be non-zero");
-            }
-            if let BatchAtlasReadiness::Ready(dimensions) = &readiness {
-                install::validate_atlas_rect(rect, *dimensions)?;
-            }
-            validated.push(rect);
-        }
-
-        let mut regions = Vec::with_capacity(validated.len());
-        self.owner.with_store_mut(|stores| {
-            for rect in validated {
-                let region_readiness = match &readiness {
-                    BatchAtlasReadiness::Ready(_) => AtlasRegionReadiness::Ready,
-                    BatchAtlasReadiness::Pending => AtlasRegionReadiness::Pending,
-                    BatchAtlasReadiness::Failed(error) => {
-                        AtlasRegionReadiness::Failed(error.clone())
-                    }
-                };
-                regions.push(stores.insert_atlas_region_with_source(
-                    *atlas,
-                    Some(source_image),
-                    rect,
-                    region_readiness,
-                ));
-            }
-        });
-        Ok(regions)
-    }
-
+    /// Unload every image in `atlas` (and images still loading into it),
+    /// their palette variants and sprite sheets, and the sprites and meshes
+    /// showing them, then free its pages. Destroying a destroyed or foreign
+    /// atlas does nothing.
     pub fn destroy_atlas(&mut self, atlas: Atlas) -> Result<()> {
         if atlas.owner() != self.owner.id() {
             return Ok(());
         }
-        if self
+        let Some((images, indexed)) = self
+            .owner
+            .with_store(|stores| stores.atlas(atlas).map(|_| stores.atlas_members(atlas)))
+        else {
+            return Ok(());
+        };
+        let images: HashSet<Image> = images.into_iter().collect();
+        let indexed: HashSet<IndexedImage> = indexed.into_iter().collect();
+
+        // Store entries first: packed images need no slot release, since the
+        // atlas's pages all go below.
+        let mut released = Vec::new();
+        let variants = self.owner.with_store_mut(|stores| {
+            for image in &images {
+                if let Some(ImageState::Ready(payload)) = stores.remove_image(*image) {
+                    released.push(payload.texture_id);
+                }
+            }
+            for image in &indexed {
+                if let Some(state) = stores.remove_indexed_image(*image) {
+                    released.push(state.texture_id);
+                }
+            }
+            stores.palette_variants_for_indexed_images(&indexed)
+        });
+        let variants: HashSet<PaletteVariant> = variants.into_iter().collect();
+        for variant in &variants {
+            if let Some(state) = self
+                .owner
+                .with_store_mut(|stores| stores.remove_palette_variant(*variant))
+            {
+                self.palette_rows.release(state.row);
+            }
+        }
+        self.remove_items_using(&images, &variants);
+        for image in &images {
+            self.remove_sprite_sheets_using_image(*image);
+        }
+        if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_atlas(atlas))
-            .is_some()
         {
-            let regions = self.regions_for_atlas(atlas);
-            for region in regions {
-                self.destroy_atlas_region(region)?;
-            }
+            released.extend(state.color.page_texture_ids());
+            released.extend(state.index.page_texture_ids());
+        }
+        for id in released {
+            self.release_texture(id);
         }
         Ok(())
     }
 
-    pub fn destroy_atlas_region(&mut self, region: AtlasRegion) -> Result<()> {
-        if region.owner() != self.owner.id() {
-            return Ok(());
-        }
+    /// The payload of a full-color image added to `atlas`: packed when it
+    /// fits a page, otherwise a texture of its own that belongs to the atlas.
+    pub(crate) fn packed_image_payload(
+        &mut self,
+        atlas: Atlas,
+        data: ImageData,
+    ) -> Result<ImagePayload> {
+        let texture_id = allocate_texture_id()?;
+        let (width, height) = data.dimensions();
+        self.owner.with_store_mut(|stores| {
+            let Some(state) = stores.atlas_mut(atlas) else {
+                // The atlas was destroyed while the image loaded; an image
+                // never outlives its atlas, so this only guards the race.
+                return Ok(ImagePayload::own(texture_id, data));
+            };
+            if !state.color.accepts(width, height) {
+                return Ok(ImagePayload::own(texture_id, data));
+            }
+            let slot = state.color.insert(width, height, data.pixels())?;
+            Ok(ImagePayload {
+                texture_id,
+                width,
+                height,
+                storage: ImageStorage::Packed { atlas, slot },
+            })
+        })
+    }
+
+    pub(crate) fn ensure_atlas_live(&self, atlas: Atlas) -> Result<()> {
+        self.ensure_resource_owner(atlas, HandleKind::Atlas, "Atlas")?;
         if self
             .owner
-            .with_store_mut(|stores| stores.remove_atlas_region(region))
-            .is_some()
+            .with_store(|stores| stores.atlas(atlas).is_none())
         {
-            let before = self.sprites.len();
-            self.sprites.retain(|_, sprite| match sprite.source {
-                SpriteSource::AtlasRegion(source) => source != region,
-                SpriteSource::Image(_) | SpriteSource::PaletteVariant(_) => true,
-            });
-            if self.sprites.len() != before {
-                self.render_order_dirty = true;
+            return Err(StaleHandle {
+                kind: HandleKind::Atlas,
+                id: atlas.debug_id(),
             }
-            let before = self.meshes.len();
-            self.meshes.retain(|_, mesh| match mesh.source {
-                MeshSource::AtlasRegion(source) => source != region,
-                MeshSource::Image(_) | MeshSource::PaletteVariant(_) => true,
-            });
-            if self.meshes.len() != before {
-                self.render_order_dirty = true;
-            }
+            .into());
         }
         Ok(())
     }
 
-    fn regions_for_atlas(&self, atlas: Atlas) -> Vec<AtlasRegion> {
-        self.owner
-            .with_store(|stores| stores.atlas_regions_for_atlas(atlas))
-    }
-}
-
-enum BatchAtlasReadiness {
-    Ready(Option<(u32, u32)>),
-    Pending,
-    Failed(String),
-}
-
-impl fmt::Debug for AtlasRegion {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("AtlasRegion")
-            .field("owner", &self.owner().debug_fingerprint())
-            .field("debug_id", &self.debug_id())
-            .finish_non_exhaustive()
-    }
-}
-
-impl StoreHandle for AtlasRegion {
-    fn from_owned_index(owned: OwnedIndex) -> Self {
-        Self { owned }
-    }
-
-    fn owned_index(self) -> OwnedIndex {
-        self.owned
+    /// Drop every sprite and mesh drawing one of `images` (directly or
+    /// through a sprite region) or one of `variants`, in one pass.
+    fn remove_items_using(&mut self, images: &HashSet<Image>, variants: &HashSet<PaletteVariant>) {
+        let owner = self.owner.clone();
+        let region_image = |region| {
+            owner.with_store(|stores| {
+                stores
+                    .sprite_region(region)
+                    .and_then(|state| state.source_image)
+            })
+        };
+        let before = self.sprites.len() + self.meshes.len();
+        self.sprites.retain(|_, sprite| match sprite.source {
+            SpriteSource::Image(image) => !images.contains(&image),
+            SpriteSource::SpriteRegion(region) => {
+                region_image(region).is_none_or(|image| !images.contains(&image))
+            }
+            SpriteSource::PaletteVariant(variant) => !variants.contains(&variant),
+        });
+        self.meshes.retain(|_, mesh| match mesh.source {
+            MeshSource::Image(image) => !images.contains(&image),
+            MeshSource::SpriteRegion(region) => {
+                region_image(region).is_none_or(|image| !images.contains(&image))
+            }
+            MeshSource::PaletteVariant(variant) => !variants.contains(&variant),
+        });
+        if self.sprites.len() + self.meshes.len() != before {
+            self.render_order_dirty = true;
+        }
     }
 }

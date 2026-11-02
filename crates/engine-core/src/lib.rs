@@ -70,18 +70,18 @@ pub use loading::{
 /// where its platform keeps logs.
 pub use log;
 pub use renderer::{
-    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas, AtlasRegion,
-    AtlasRegionRect, BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform,
-    GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot,
-    IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip,
-    LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex,
-    Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas,
+    BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform, GlyphAtlasTexture,
+    GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot, IndexedImage,
+    IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerConfig, LayerId,
+    MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
+    PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
     PresentationRect, Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPath,
     RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderResolution,
     RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps,
     RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation,
-    SpriteSource, StaleHandle, TextureBudget, TextureFilter, TextureWrap, UvRect, ViewportConfig,
-    PALETTE_PAGE_SIZE,
+    SpriteRegion, SpriteRegionRect, SpriteSheet, SpriteSource, StaleHandle, TextureBudget,
+    TextureFilter, TextureWrap, UvRect, ViewportConfig, PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;

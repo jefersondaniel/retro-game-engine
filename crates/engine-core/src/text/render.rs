@@ -8,8 +8,8 @@
 use glam::{vec2, Vec2};
 
 use crate::renderer::{
-    AtlasRegionRect, BitmapFontPageTexture, ItemId, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, RendererOutputContext,
+    BitmapFontPageTexture, ItemId, RenderPrimitive, RenderPrimitiveState, RenderQuad,
+    RenderTexture, RendererOutputContext, SpriteRegionRect,
 };
 use crate::text::{line_metrics, LineMetrics, TextAlign, TextItem, TextSnap, TtfGlyphCache};
 use crate::{BitmapGlyphRect, FontPayload, Transform2D};
@@ -168,8 +168,8 @@ pub(crate) fn render_text_primitives(
     });
 }
 
-fn bitmap_rect_to_atlas(rect: BitmapGlyphRect) -> AtlasRegionRect {
-    AtlasRegionRect {
+fn bitmap_rect_to_atlas(rect: BitmapGlyphRect) -> SpriteRegionRect {
+    SpriteRegionRect {
         x: rect.x,
         y: rect.y,
         width: rect.width,

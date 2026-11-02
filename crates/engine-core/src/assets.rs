@@ -94,19 +94,41 @@ impl Assets {
     }
 
     pub fn load_image(&mut self, path: &str) -> Image {
-        match normalize_root_path(path).inspect_err(warn_invalid_path) {
-            Ok(path) => self.shared.load_image_root(&self.owner, &path),
-            Err(error) => {
-                let image = self
-                    .owner
-                    .with_store_mut(|stores| stores.insert_loading_image());
-                self.owner.with_store_mut(|stores| {
-                    *stores.image_mut(image).expect("new image") =
-                        ImageState::Failed(error.to_string());
-                });
-                image
-            }
+        self.load_image_into(path, None)
+    }
+
+    /// Load an image file into `atlas`. When it finishes loading, the
+    /// engine packs it into the atlas's shared textures, so its sprites batch
+    /// with the atlas's other images; it is freed with the atlas
+    /// (`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`).
+    /// Loading the same path into the same atlas again returns the same
+    /// image; loading it with `load_image` gives a separate image.
+    pub fn load_image_in(&mut self, atlas: crate::Atlas, path: &str) -> Image {
+        if atlas.owner() != self.owner.id() {
+            let error = foreign_facade_error(
+                crate::HandleKind::Atlas,
+                atlas.debug_id(),
+                "Atlas",
+                "Assets",
+            );
+            return self.failed_image(error.to_string());
         }
+        self.load_image_into(path, Some(atlas))
+    }
+
+    fn load_image_into(&mut self, path: &str, atlas: Option<crate::Atlas>) -> Image {
+        match normalize_root_path(path).inspect_err(warn_invalid_path) {
+            Ok(path) => self.shared.load_image_root(&self.owner, &path, atlas),
+            Err(error) => self.failed_image(error.to_string()),
+        }
+    }
+
+    fn failed_image(&mut self, error: String) -> Image {
+        self.owner.with_store_mut(|stores| {
+            let image = stores.insert_loading_image();
+            *stores.image_mut(image).expect("new image") = ImageState::Failed(error);
+            image
+        })
     }
 
     pub fn load_audio(&mut self, path: &str) -> Sound {
@@ -405,10 +427,10 @@ impl Assets {
                             });
                         }
                     }
-                    renderer.validate_atlas_regions_for_image(image);
+                    renderer.validate_sprite_regions_for_image(image);
                 }
                 PendingImageReadiness::Failed(image) => {
-                    renderer.validate_atlas_regions_for_image(image);
+                    renderer.validate_sprite_regions_for_image(image);
                 }
             }
         }

@@ -119,14 +119,16 @@ fn run_inner(
             .iter()
             .map(|colors| palette(colors))
             .collect::<anyhow::Result<Vec<_>>>()?;
+        // One atlas per set, as a game makes one per character, stage or
+        // HUD, so its sprites batch (ADR 0043).
+        let atlas = renderer.create_atlas()?;
         set.sprites
             .iter()
             .map(|sprite| {
-                let image = renderer.create_indexed_image(IndexedImageData::new(
-                    sprite.width,
-                    sprite.height,
-                    sprite.indices.clone(),
-                )?)?;
+                let image = renderer.create_indexed_image_in(
+                    atlas,
+                    IndexedImageData::new(sprite.width, sprite.height, sprite.indices.clone())?,
+                )?;
                 palettes
                     .iter()
                     .map(|&slot| {

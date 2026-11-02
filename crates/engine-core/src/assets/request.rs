@@ -218,21 +218,50 @@ impl AssetLoadShared {
         })
     }
 
-    pub(super) fn load_image_root(&self, owner: &ResourceOwner, path: &str) -> Image {
-        owner.with_store_mut(|stores| self.load_image_root_in(stores, path))
+    /// Load a root image file, packed into `atlas` when one is given. Each
+    /// atlas gets its own image for a path, and loads of the same path into
+    /// the same place share one image.
+    pub(super) fn load_image_root(
+        &self,
+        owner: &ResourceOwner,
+        path: &str,
+        atlas: Option<crate::Atlas>,
+    ) -> Image {
+        owner.with_store_mut(|stores| self.load_image_root_in(stores, path, atlas))
     }
 
-    fn load_image_root_in(&self, stores: &mut ResourceStores, path: &str) -> Image {
+    fn load_image_root_in(
+        &self,
+        stores: &mut ResourceStores,
+        path: &str,
+        atlas: Option<crate::Atlas>,
+    ) -> Image {
         let mut state = self.state.lock().expect("asset load state poisoned");
-        let key = dedup_key(path, state.path_case);
+        let mut key = dedup_key(path, state.path_case);
+        if let Some(atlas) = atlas {
+            // A NUL never appears in an asset path, so atlas keys can't
+            // collide with plain ones.
+            key.push('\0');
+            key.push_str(&atlas.debug_id().to_string());
+        }
         if let Some(image) = state.images_by_path.get(&key) {
             if stores.image(*image).is_some() {
                 return *image;
             }
             state.images_by_path.remove(&key);
         }
-        let id = Self::next_id(&mut state);
         let image = stores.insert_loading_image();
+        if let Some(atlas) = atlas {
+            if stores.atlas(atlas).is_none() {
+                *stores.image_mut(image).expect("new loading handle") =
+                    crate::resources::ImageState::Failed(format!(
+                        "cannot load {path:?} into a destroyed atlas"
+                    ));
+                return image;
+            }
+            stores.set_image_atlas(image, atlas);
+        }
+        let id = Self::next_id(&mut state);
         state.images_by_path.insert(key, image);
         let loaded = self
             .registry
@@ -397,7 +426,7 @@ impl AssetLoadShared {
         let path = resolve_asset_path(parent_path, path)?;
         Ok(match kind {
             BuiltInDependencyKind::Image => {
-                BuiltInDependencyHandle::Image(self.load_image_root_in(stores, &path))
+                BuiltInDependencyHandle::Image(self.load_image_root_in(stores, &path, None))
             }
             BuiltInDependencyKind::Sound => {
                 BuiltInDependencyHandle::Sound(self.load_audio_root_in(stores, &path))

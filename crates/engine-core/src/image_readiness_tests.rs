@@ -111,8 +111,8 @@ fn pending_region_validates_when_source_image_installs_without_sprite_scan() -> 
     let image = assets.load_image("sheet.png");
     let request = channels.requests.recv().expect("request");
     let mut renderer = runtime.take_renderer(RendererConfig::default())?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(16, 0, 16, 16)?)?;
 
     channels.completions.send(CompletedLoad {
         id: request.id,
@@ -125,7 +125,10 @@ fn pending_region_validates_when_source_image_installs_without_sprite_scan() -> 
     assets.prepare()?;
     assets.prepare_renderer(&mut renderer)?;
 
-    assert_eq!(renderer.atlas_region_status(region)?, ResourceStatus::Ready);
+    assert_eq!(
+        renderer.sprite_region_status(region)?,
+        ResourceStatus::Ready
+    );
     Ok(())
 }
 
@@ -137,8 +140,8 @@ fn failed_source_image_fails_dependent_region_without_sprite_scan() -> Result<()
     let image = assets.load_image("missing.png");
     let request = channels.requests.recv().expect("request");
     let mut renderer = runtime.take_renderer(RendererConfig::default())?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 16, 16)?)?;
 
     channels
         .completions
@@ -147,13 +150,13 @@ fn failed_source_image_fails_dependent_region_without_sprite_scan() -> Result<()
     assets.prepare_renderer(&mut renderer)?;
 
     assert_eq!(
-        renderer.atlas_region_status(region)?,
+        renderer.sprite_region_status(region)?,
         ResourceStatus::Failed
     );
     let error = renderer
-        .atlas_region_error(region)?
+        .sprite_region_error(region)?
         .expect("region should fail");
-    assert!(error.contains("atlas source image failed"));
+    assert!(error.contains("sprite sheet source image failed"));
     assert!(error.contains("missing"));
     Ok(())
 }

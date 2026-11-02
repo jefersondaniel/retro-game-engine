@@ -4,7 +4,7 @@ title = "MeshMutation"
 
 `MeshMutation` replaces only the selected parts of a retained mesh: geometry, source, wrap, transform or draw state. This keeps deformation or movement updates separate from creation and preserves the item's identity.
 
-Validation considers the resulting combination, including atlas-region UV and wrap restrictions, before committing. An empty mutation does nothing; explicit clear methods remove clips and color transforms.
+Validation considers the resulting combination, including sprite-region UV and wrap restrictions, before committing. An empty mutation does nothing; explicit clear methods remove clips and color transforms.
 
 ## Use it
 

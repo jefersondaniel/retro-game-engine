@@ -1,5 +1,5 @@
 [package]
-name = "custom-loader-atlas"
+name = "custom-loader-sprite-sheet"
 edition.workspace = true
 license.workspace = true
 version.workspace = true
@@ -18,7 +18,7 @@ engine = { path = "../../crates/engine" }
 quick-xml.workspace = true
 
 [package.metadata.example]
-name = "Custom Loader Atlas"
+name = "Custom Loader Sprite Sheet"
 description = "Loads Kenney TextureAtlas XML through an example-owned custom loader."
 category = "Basics"
 wasm = true

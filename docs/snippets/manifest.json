@@ -342,19 +342,25 @@
     "block": "reference-sprite"
   },
   {
+    "page": "docs/reference/sprite-sheet.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite-sheet",
+    "block": "reference-sprite-sheet"
+  },
+  {
+    "page": "docs/reference/sprite-region.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite-sheet",
+    "block": "reference-sprite-sheet"
+  },
+  {
+    "page": "docs/reference/sprite-region-rect.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-sprite-sheet",
+    "block": "reference-sprite-sheet"
+  },
+  {
     "page": "docs/reference/atlas.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-atlas",
-    "block": "reference-atlas"
-  },
-  {
-    "page": "docs/reference/atlas-region.md",
-    "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-atlas",
-    "block": "reference-atlas"
-  },
-  {
-    "page": "docs/reference/atlas-region-rect.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-atlas",
     "block": "reference-atlas"
@@ -590,8 +596,8 @@
   {
     "page": "docs/reference/resource-status.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
-    "anchor": "reference-atlas",
-    "block": "reference-atlas"
+    "anchor": "reference-sprite-sheet",
+    "block": "reference-sprite-sheet"
   },
   {
     "page": "docs/reference/stale-handle.md",

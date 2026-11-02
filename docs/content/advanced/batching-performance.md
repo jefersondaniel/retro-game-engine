@@ -35,19 +35,21 @@ look alike to the GPU.
 
 | Splits a batch | What to do |
 |---|---|
-| Sprites from different image files, interleaved | Pack pictures that are drawn together into one spritesheet |
+| Sprites from different image files, interleaved | Group pictures drawn together: a sprite sheet when they come packed, an atlas when they are separate files ([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)) |
+| Sprites from different atlases, interleaved | Draw one atlas's sprites together, on their own layer or `z` range |
 | Alternating blend modes (normal, add, normal, add) | Put glows and other additive sprites on their own layer or `z`, so they draw together |
 | Different clips | Group clipped items, or clip a whole layer once |
 | Text between sprites | Put text on its own layer (a HUD layer above the world) |
 | A mesh between sprites | Meshes and sprites never share a batch; keep meshes next to each other in drawing order |
 
 These do **not** split a batch: different positions, sizes, rotations, flips,
-colors, or different pictures of the same spritesheet. A whole level drawn
-from one tileset is one batch.
+colors, or different pictures of the same sprite sheet or atlas. A whole
+level drawn from one tileset is one batch.
 
-Indexed (palette) sprites up to 512 pixels on a side share large shared
-textures, so they batch together whatever their palettes; bigger ones, and
-full-color images, each use their own texture.
+Every image has a texture of its own unless you create it in an atlas, so a
+scene of many separate pictures costs a draw call per picture until you
+group them. Indexed (palette) sprites of one atlas batch together whatever
+their palettes.
 
 ## Measure With Render Stats
 
@@ -97,14 +99,15 @@ sprite packer:
   device's GPU accepts; older phones accept less than desktops.
   Larger images still draw as sprites, cut into tiles, but not on meshes
   ([Large pictures on a mesh](/concepts/meshes/#large-pictures-on-a-mesh)).
-  Packing your own atlases no larger than this avoids the tiling.
+  Sprite sheets you pack yourself avoid the tiling when they are no larger
+  than this; an atlas sizes its pages for you.
 - `ctx.render_stats.resident_texture_bytes` is how much GPU memory textures
   use after the last frame. Hosts keep it under the
   [resident budget](#texture-budgets) (64 MiB by default) by dropping the
   textures drawn least recently, which upload again when next drawn.
 
 ```rust
-let atlas_side = ctx.renderer.max_texture_size().min(4096);
+let sheet_side = ctx.renderer.max_texture_size().min(4096);
 engine::log::debug!(
     "textures: {} KiB on the GPU",
     ctx.render_stats.resident_texture_bytes / 1024

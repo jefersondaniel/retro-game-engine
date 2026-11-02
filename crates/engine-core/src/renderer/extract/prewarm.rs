@@ -1,8 +1,8 @@
 //! Texture prewarm requests turned into upload-only primitives (ADR 0033).
 //!
 //! `Renderer::prewarm` queues sprite sources for the next render. Extraction
-//! resolves each one to the textures a draw of it would sample (its image,
-//! index atlas page and palette page, or every tile of an image larger than
+//! resolves each one to the textures a draw of it would sample (its image or
+//! its atlas page, its palette page, or every tile of an image larger than
 //! the maximum texture size) and appends one zero-area quad per distinct
 //! texture after every real primitive. Hosts treat them like any draw: the
 //! upload goes through the per-frame budget after the frame's real draws, a
@@ -18,8 +18,8 @@
 use glam::Vec2;
 
 use super::super::{
-    AtlasRegionRect, Color, ColorTransform, ItemId, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, Renderer, SpriteSource,
+    Color, ColorTransform, ItemId, RenderPrimitive, RenderPrimitiveState, RenderQuad,
+    RenderTexture, Renderer, SpriteRegionRect, SpriteSource,
 };
 use super::primitives::{render_source_texture, tile_source, tile_texture};
 
@@ -50,7 +50,7 @@ fn push_prewarm_quad(
     renderer: &mut Renderer,
     item: ItemId,
     texture: RenderTexture,
-    source_rect: AtlasRegionRect,
+    source_rect: SpriteRegionRect,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
     let Some(key) = upload_key(&texture) else {
@@ -104,7 +104,7 @@ pub(super) fn append_prewarm_primitives(
             .tiles
             .iter()
             .map(|tile| {
-                let rect = AtlasRegionRect {
+                let rect = SpriteRegionRect {
                     x: 0,
                     y: 0,
                     ..tile.rect

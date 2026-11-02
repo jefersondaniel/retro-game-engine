@@ -15,10 +15,10 @@ use crate::{Image, Result, Transform2D};
 use mesh::{uv_in_unit_range, Mesh};
 
 mod atlas;
+pub(crate) mod atlas_pages;
 mod color;
 mod draw_state;
 mod extract;
-mod index_atlas;
 pub mod indexed;
 mod install;
 mod mesh;
@@ -28,6 +28,7 @@ mod pending_work;
 mod primitives;
 mod resources;
 mod sprite;
+mod sprite_sheet;
 mod stats;
 mod text_metrics;
 mod texture_budget;
@@ -35,7 +36,7 @@ pub(crate) mod texture_id;
 mod tiles;
 mod viewport;
 
-pub use atlas::{Atlas, AtlasRegion, AtlasRegionRect};
+pub use atlas::Atlas;
 pub use color::{Color, ColorTransform, GrayscaleWeights};
 pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
@@ -50,6 +51,7 @@ pub use primitives::{
 };
 use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
+pub use sprite_sheet::{SpriteRegion, SpriteRegionRect, SpriteSheet};
 pub use stats::{ImageInstallStats, RenderPath, RenderPrimitiveStats, RenderStats};
 pub use texture_budget::TextureBudget;
 pub use viewport::{
@@ -61,7 +63,7 @@ pub use viewport::{
 fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
     match source {
         SpriteSource::Image(image) => renderer.ensure_image_live(*image),
-        SpriteSource::AtlasRegion(region) => renderer.ensure_region_live(*region),
+        SpriteSource::SpriteRegion(region) => renderer.ensure_region_live(*region),
         SpriteSource::PaletteVariant(variant) => renderer.ensure_variant_live(*variant),
     }
 }
@@ -73,17 +75,17 @@ fn validate_mesh_source(
     wrap: TextureWrap,
 ) -> Result<()> {
     match source {
-        MeshSource::AtlasRegion(region) => {
+        MeshSource::SpriteRegion(region) => {
             renderer.ensure_region_live(region)?;
             if wrap == TextureWrap::Repeat {
-                anyhow::bail!("atlas-region mesh sources do not support repeat wrap");
+                anyhow::bail!("sprite-region mesh sources do not support repeat wrap");
             }
             if geometry
                 .vertices()
                 .iter()
                 .any(|vertex| !uv_in_unit_range(vertex.uv))
             {
-                anyhow::bail!("atlas-region mesh UVs must be within 0.0..=1.0");
+                anyhow::bail!("sprite-region mesh UVs must be within 0.0..=1.0");
             }
             Ok(())
         }
@@ -160,8 +162,9 @@ pub enum HandleKind {
     Font,
     GenericAsset,
     BinaryAsset,
+    SpriteSheet,
+    SpriteRegion,
     Atlas,
-    AtlasRegion,
     IndexedImage,
     PaletteVariant,
     Layer,
@@ -186,8 +189,11 @@ pub struct Renderer {
     meshes: HashMap<ItemId, Mesh>,
     ttf_glyph_cache: TtfGlyphCache,
     palette_rows: palette_rows::PaletteRows,
-    index_atlas: index_atlas::IndexAtlas,
     tiles: tiles::TileCache,
+    /// Texture ids freed since hosts last took them: unloaded images, freed
+    /// atlas pages, and their tiles. Hosts delete those GPU textures at once
+    /// instead of waiting for the resident budget to evict them.
+    released_textures: Vec<u64>,
     image_install_stats: ImageInstallStats,
     render_order: Vec<OrderedItem>,
     render_order_dirty: bool,
@@ -218,8 +224,8 @@ impl Renderer {
             meshes: HashMap::new(),
             ttf_glyph_cache: TtfGlyphCache::new(),
             palette_rows: palette_rows::PaletteRows::default(),
-            index_atlas: index_atlas::IndexAtlas::new(config.backend_caps.max_texture_size),
             tiles: tiles::TileCache::new(config.backend_caps.max_texture_size),
+            released_textures: Vec::new(),
             image_install_stats: ImageInstallStats::default(),
             render_order: Vec::new(),
             render_order_dirty: true,
@@ -742,9 +748,9 @@ impl Renderer {
         let before = self.sprites.len();
         self.sprites.retain(|_, sprite| match sprite.source {
             SpriteSource::Image(source) => source != image,
-            SpriteSource::AtlasRegion(region) => self.owner.with_store(|stores| {
+            SpriteSource::SpriteRegion(region) => self.owner.with_store(|stores| {
                 stores
-                    .atlas_region(region)
+                    .sprite_region(region)
                     .and_then(|state| state.source_image)
                     != Some(image)
             }),
@@ -753,9 +759,9 @@ impl Renderer {
         let before_meshes = self.meshes.len();
         self.meshes.retain(|_, mesh| match mesh.source {
             MeshSource::Image(source) => source != image,
-            MeshSource::AtlasRegion(region) => self.owner.with_store(|stores| {
+            MeshSource::SpriteRegion(region) => self.owner.with_store(|stores| {
                 stores
-                    .atlas_region(region)
+                    .sprite_region(region)
                     .and_then(|state| state.source_image)
                     != Some(image)
             }),
@@ -766,16 +772,16 @@ impl Renderer {
         }
     }
 
-    fn remove_atlases_using_image(&mut self, image: Image) {
-        let atlases = self.owner.with_store(|stores| {
+    fn remove_sprite_sheets_using_image(&mut self, image: Image) {
+        let sheets = self.owner.with_store(|stores| {
             stores
-                .atlas_handles()
+                .sprite_sheet_handles()
                 .into_iter()
-                .filter(|atlas| stores.atlas(*atlas).map(|state| state.image) == Some(image))
+                .filter(|sheet| stores.sprite_sheet(*sheet).map(|state| state.image) == Some(image))
                 .collect::<Vec<_>>()
         });
-        for atlas in atlases {
-            let _ = self.destroy_atlas(atlas);
+        for sheet in sheets {
+            let _ = self.destroy_sprite_sheet(sheet);
         }
     }
 

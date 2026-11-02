@@ -4,13 +4,15 @@ title = "Atlas"
 generated_by = "docs-generator"
 +++
 
-`Atlas` associates region resources with one image. It gives parsed spritesheet rectangles a common owner relationship without prescribing a named XML/JSON atlas format or an animation system.
+`Atlas` is a group of separate images that the engine packs into shared textures, its pages, so their sprites draw in few draw calls. The game creates it, adds images with `Renderer::create_image_in`, `Renderer::create_indexed_image_in` or `Assets::load_image_in`, and destroys it when the images are no longer needed.
 
-An atlas may be created before its image is ready. Regions wait for dimensions to become available and then validate their bounds. Destroying the atlas removes its regions and dependent items; the source image has its own unload operation.
+Every image gets a texture of its own unless it is created in an atlas. Full-color and indexed images keep separate pages inside one atlas; indexed sprites of one atlas batch together whatever their palettes. The engine sizes the pages from the GPU limit (at most 2048 pixels a side, growing in height as images arrive), and an image too large for a page gets a texture of its own that still belongs to the atlas. Images of different atlases never share a page.
+
+`Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`; its space returns when its page empties.
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
+Group images that are used and freed together: one atlas per level, screen or character. A few large images, such as backgrounds, are better on their own textures. Adding an image to an atlas uploads its page again, so fill atlases while a loading screen shows.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
@@ -19,20 +21,33 @@ parameters identify setup supplied by the caller.
 <!-- BEGIN COMPILED: reference-atlas -->
 
 ```rust
-pub struct AtlasFrame {
+/// One level's pictures, packed together and freed together.
+pub struct LevelPictures {
     pub atlas: Atlas,
-    pub region: AtlasRegion,
+    pub coin: Image,
+    pub key: Image,
+    pub enemy: IndexedImage,
 }
-pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<AtlasFrame> {
-    let atlas = ctx.renderer.create_atlas(sheet)?;
-    let region = ctx
-        .renderer
-        .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
-    match ctx.renderer.atlas_region_status(region)? {
-        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.atlas_region_error(region)?),
-        _ => {} // Pending regions can already be assigned to retained sprites.
-    }
-    Ok(AtlasFrame { atlas, region })
+pub fn load_level_pictures(
+    ctx: &mut FrameContext<'_>,
+    enemy: IndexedImageData,
+) -> anyhow::Result<LevelPictures> {
+    let atlas = ctx.renderer.create_atlas()?;
+    // Files are packed when they finish loading; use the handles at once.
+    let coin = ctx.assets.load_image_in(atlas, "items/coin.png");
+    let key = ctx.assets.load_image_in(atlas, "items/key.png");
+    // Indexed pictures get pages of their own inside the same atlas.
+    let enemy = ctx.renderer.create_indexed_image_in(atlas, enemy)?;
+    Ok(LevelPictures {
+        atlas,
+        coin,
+        key,
+        enemy,
+    })
+}
+pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyhow::Result<()> {
+    // Every image in the atlas, and every sprite showing one, goes at once.
+    ctx.renderer.destroy_atlas(pictures.atlas)
 }
 ```
 <!-- END COMPILED: reference-atlas -->
@@ -45,18 +60,21 @@ pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<A
 struct Atlas
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L17)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L35)
 
 Available in the checked configurations: libretro, native, wasm.
+
+A group of images the engine packs into shared textures and frees
+together, such as one level's, one screen's or one character's pictures.
 
 ### Owner operations
 
 | Operation | Signature | Description |
 | --- | --- | --- |
-| [`engine::Renderer::atlas_image`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aatlas-5fimage) | <code>fn atlas_image(&amp;self, atlas: engine::Atlas) -&gt; engine::Result&lt;engine::Image&gt;</code> | Returns the image associated with the atlas after owner/liveness validation. It is the same shared image handle, not newly loaded pixels. |
-| [`engine::Renderer::atlas_region`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aatlas-5fregion) | <code>fn atlas_region(&amp;mut self, atlas: &amp;engine::Atlas, rect: engine::AtlasRegionRect) -&gt; engine::Result&lt;engine::AtlasRegion&gt;</code> | Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing. |
-| [`engine::Renderer::atlas_regions`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3aatlas-5fregions) | <code>fn atlas_regions(&amp;mut self, atlas: &amp;engine::Atlas, rects: impl core::iter::IntoIterator&lt;Item = engine::AtlasRegionRect&gt;) -&gt; engine::Result&lt;alloc::vec::Vec&lt;engine::AtlasRegion&gt;&gt;</code> | Create multiple atlas regions during loading/setup. |
-| [`engine::Renderer::destroy_atlas`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas) | <code>fn destroy_atlas(&amp;mut self, atlas: engine::Atlas) -&gt; engine::Result&lt;()&gt;</code> | Removes the atlas, its regions and dependent retained items. The separately owned source image is not an implicit copy inside the atlas. |
+| [`engine::Renderer::create_image_in`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3acreate-5fimage-5fin) | <code>fn create_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::ImageData) -&gt; engine::Result&lt;engine::Image&gt;</code> | A full-color image packed into `atlas`'s pages, so its sprites batch with the atlas's other images. It is freed with the atlas, or alone with `unload_image`. |
+| [`engine::Renderer::create_indexed_image_in`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3acreate-5findexed-5fimage-5fin) | <code>fn create_indexed_image_in(&amp;mut self, atlas: engine::Atlas, data: engine::IndexedImageData) -&gt; engine::Result&lt;engine::IndexedImage&gt;</code> | An indexed image packed into `atlas`'s index pages. Sprites of its palette variants batch with the atlas's other indexed images, whatever their palettes. |
+| [`engine::Assets::load_image_in`](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fimage-5fin) | <code>fn load_image_in(&amp;mut self, atlas: engine::Atlas, path: &amp;str) -&gt; engine::Image</code> | Load an image file into `atlas`. When it finishes loading, the engine packs it into the atlas's shared textures, so its sprites batch with the atlas's other images; it is freed with the atlas (`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`). Loading the same path into the same atlas again returns the same image; loading it with `load_image` gives a separate image. |
+| [`engine::Renderer::destroy_atlas`](/reference/renderer/#api-engine-3a-3aRenderer-3a-3adestroy-5fatlas) | <code>fn destroy_atlas(&amp;mut self, atlas: engine::Atlas) -&gt; engine::Result&lt;()&gt;</code> | Unload every image in `atlas` (and images still loading into it), their palette variants and sprite sheets, and the sprites and meshes showing them, then free its pages. Destroying a destroyed or foreign atlas does nothing. |
 
 ### Members
 
@@ -80,7 +98,7 @@ impl engine::Atlas
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L22)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L40)
 
 ### Engine trait implementations
 
@@ -106,7 +124,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/atlas.rs#L50)
 
 ### Trait implementation inventory
 
@@ -239,6 +257,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [AtlasRegion](/reference/atlas-region/), [AtlasRegionRect](/reference/atlas-region-rect/), [Image](/reference/image/), [SpriteSource](/reference/sprite-source/).
+Related types: [Image](/reference/image/), [IndexedImage](/reference/indexed-image/), [SpriteSheet](/reference/sprite-sheet/), [Assets](/reference/assets/).
 
-[Animate a spritesheet](/tutorials/animate-a-spritesheet/) creates and switches regions. [Atlases and sprites](/concepts/atlases-sprites/) explains pending validation and ownership.
+[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains when to use an atlas, a sprite sheet, or neither. [Freeing resources](/concepts/resource-lifetime/) lists what each cleanup call removes.

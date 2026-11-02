@@ -29,15 +29,16 @@ There are two kinds of things to free: what is **on screen**, and what was
 |---|---|---|
 | One sprite, text, or mesh | `ctx.renderer.destroy_item(id)` | |
 | A whole layer | `ctx.renderer.destroy_layer(layer)` | Every item on it |
-| An image | `ctx.renderer.unload_image(image)` | Sprites, meshes, and atlas regions that show it |
+| An image | `ctx.renderer.unload_image(image)` | Sprites, meshes, and sprite regions that show it |
 | An indexed image | `ctx.renderer.unload_indexed_image(image)` | Its palette variants and what shows them |
-| A spritesheet atlas | `ctx.renderer.destroy_atlas(atlas)` | Its regions and what shows them |
+| A sprite sheet | `ctx.renderer.destroy_sprite_sheet(sheet)` | Its regions and what shows them |
+| An atlas | `ctx.renderer.destroy_atlas(atlas)` | Every image in it, their palette variants and sprite sheets, and what shows them |
 | A font | `ctx.renderer.unload_font(font)` | Text using it |
 | A sound | `ctx.audio.unload_sound(sound)` | Every playback of it (they stop) |
 | A volume group | `ctx.audio.destroy_group(group)` | Stops its playbacks |
 | Raw bytes or your own format | `ctx.assets.unload_binary(file)`, `ctx.assets.unload(handle)` | |
 
-A level that loaded a spritesheet, a music track, and an effect, and put a
+A level that loaded a sprite sheet, a music track, and an effect, and put a
 world layer and a HUD layer on screen, frees itself like this:
 
 ```rust
@@ -46,8 +47,8 @@ fn leave_level(&self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     ctx.renderer.destroy_layer(self.world)?;
     ctx.renderer.destroy_layer(self.hud)?;
     // What was loaded.
-    ctx.renderer.destroy_atlas(self.atlas)?;
-    ctx.renderer.unload_image(self.sheet)?;
+    ctx.renderer.destroy_sprite_sheet(self.sheet)?;
+    ctx.renderer.unload_image(self.sheet_image)?;
     ctx.audio.unload_sound(self.music)?; // also stops the music
     ctx.audio.unload_sound(self.hit_sound)?;
     Ok(())

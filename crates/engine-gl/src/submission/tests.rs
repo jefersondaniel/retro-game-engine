@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use engine_core::{
-    uvec2, vec2, AtlasRegionRect, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId,
-    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, TextureFilter, TextureWrap, ViewportConfig,
+    uvec2, vec2, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId, MeshGeometry, MeshVertex,
+    RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
+    SpriteRegionRect, TextureFilter, TextureWrap, ViewportConfig,
 };
 
 use super::*;
@@ -45,13 +45,14 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
                 id,
+                revision: 0,
                 width: 2,
                 height: 2,
                 pixels: Arc::from(vec![255; 16].into_boxed_slice()),
             },
             filter: TextureFilter::Nearest,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
             vec2(x, 0.0),
             vec2(x + 2.0, 0.0),
@@ -83,6 +84,7 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
     let texture = RenderTexture::Image {
         snapshot: ImageSnapshot {
             id,
+            revision: 0,
             width: 2,
             height: 2,
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),

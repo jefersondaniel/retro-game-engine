@@ -42,7 +42,7 @@ font, size, or layout options change.
 
 | Setting | Sprite | Text | Mesh |
 |---|---|---|---|
-| What it shows | `source`: an image, a spritesheet region, or a palette variant | `text`, `font`, `font_size_px` | `source` and `geometry` (its triangles) |
+| What it shows | `source`: an image, a sprite sheet region, or a palette variant | `text`, `font`, `font_size_px` | `source` and `geometry` (its triangles) |
 | Position, `z` | Yes | Yes | Yes |
 | Size | `scale`, `scale_uniform` | `scale`, `scale_uniform` (stretches the letters) | `scale`, `scale_uniform` |
 | Rotation, `origin` | Yes | No | Yes |
@@ -53,7 +53,7 @@ font, size, or layout options change.
 | Layout | | `align`, `max_width` (wrapping) through `options` | |
 
 `clear_clip()` and `clear_color_transform()` remove a clip or a color effect.
-[Sprites and spritesheets](/concepts/atlases-sprites/),
+[Sprites and sprite sheets](/concepts/atlases-sprites/),
 [Text and fonts](/concepts/text-fonts/), and [Meshes](/concepts/meshes/)
 explain each setting.
 

@@ -122,9 +122,16 @@ team change; avoid changing palettes every frame for many sprites.
 ## Freeing Images
 
 When a level ends and its pictures are no longer needed,
-`ctx.renderer.unload_image(image)` frees an image; sprites and atlas regions
-using it disappear with it. `unload_indexed_image` frees an indexed image and
-all its variants. See [Freeing resources](/concepts/resource-lifetime/).
+`ctx.renderer.unload_image(image)` frees an image; sprites and sprite
+regions using it disappear with it. `unload_indexed_image` frees an indexed
+image and all its variants. Images created in an atlas also go all at once
+with `destroy_atlas`. See [Freeing resources](/concepts/resource-lifetime/).
+
+Every indexed image gets a texture of its own unless you create it in an
+atlas with `create_indexed_image_in`. Indexed sprites of one atlas share its
+pages, so they batch together whatever their palettes; create a character's
+or a level's indexed pictures in one atlas when there are many
+([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/)).
 
 **Next:** [Layers and camera](/concepts/layers-transforms/) orders what is
 on screen and scrolls the world. The [Palette Sprite example](/examples/palette-sprite/)

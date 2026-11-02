@@ -65,10 +65,10 @@ struct Animation {
 }
 ```
 
-At load time, turn each animation's rectangles into atlas regions once
-(`ctx.renderer.atlas_regions(&atlas, rects)`) and keep them with the
+At load time, turn each animation's rectangles into sprite regions once
+(`ctx.renderer.sprite_regions(&sheet, rects)`) and keep them with the
 animation. Playing an animation is then the timer from
-[Sprites and spritesheets](/concepts/atlases-sprites/#animation), reading
+[Sprites and sprite sheets](/concepts/atlases-sprites/#animation), reading
 `seconds_per_frame` and `looping` from the data. Collision boxes and attack
 timings can be added to each frame the same way.
 
@@ -151,14 +151,14 @@ so two enemies of the same kind and color share one; see
 
 ## One Owner Per Screen
 
-A data-driven level creates many things: layers, sprites, atlases, palette
+A data-driven level creates many things: layers, sprites, sprite sheets, atlases, palette
 variants, sounds. Keep everything a level created in one struct, and free it
 all together when the player leaves, as the
 [Change screens](/tutorials/release-a-scene/) tutorial does. Keep the rules'
 state (positions, health, timers) apart from those engine IDs, so a level
 can be saved and restored ([Quick-save and rewind](/advanced/state-snapshots/)).
 
-The [Custom Loader Atlas example](/examples/custom-loader-atlas/) reads
-spritesheet data, the [Palette Sprite example](/examples/palette-sprite/)
+The [Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) reads
+sprite sheet data, the [Palette Sprite example](/examples/palette-sprite/)
 builds palette variants, and the [Platform Scene example](/examples/platform-scene/)
 combines layers, a HUD, input, and sound.

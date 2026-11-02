@@ -20,24 +20,24 @@ const FRAME_NAMES: &[&str] = &[
     "character_yellow_walk_b",
 ];
 
-pub struct CustomLoaderAtlas {
-    atlas_data: Handle<KenneyAtlasData>,
-    atlas_animation: Option<AtlasAnimationResources>,
+pub struct CustomLoaderSpriteSheet {
+    sheet_data: Handle<KenneyAtlasData>,
+    sheet_animation: Option<SheetAnimationResources>,
 }
 
-struct AtlasAnimationResources {
-    _atlas: Atlas,
-    frames: Vec<AtlasRegion>,
+struct SheetAnimationResources {
+    _sprite_sheet: SpriteSheet,
+    frames: Vec<SpriteRegion>,
     sprite: ItemId,
     frame_index: usize,
     frame_time: Duration,
     regions_ready: bool,
 }
 
-impl Game for CustomLoaderAtlas {
+impl Game for CustomLoaderSpriteSheet {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Custom Loader Atlas",
+            title: "Custom Loader Sprite Sheet",
             internal_resolution: uvec2(WIDTH, HEIGHT),
             ..GameConfig::default()
         }
@@ -50,17 +50,17 @@ impl Game for CustomLoaderAtlas {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.05, 0.07, 0.10));
         Ok(Self {
-            atlas_data: ctx.assets.load::<KenneyAtlasData>(ATLAS_XML),
-            atlas_animation: None,
+            sheet_data: ctx.assets.load::<KenneyAtlasData>(ATLAS_XML),
+            sheet_animation: None,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if self.atlas_animation.is_none() {
-            self.try_create_atlas_animation(ctx)?;
+        if self.sheet_animation.is_none() {
+            self.try_create_sheet_animation(ctx)?;
         }
 
-        if let Some(animation) = &mut self.atlas_animation {
+        if let Some(animation) = &mut self.sheet_animation {
             animation.check_regions(ctx.renderer)?;
             animation.frame_time += ctx.dt.min(Duration::from_millis(100));
             if animation.frame_time >= Duration::from_millis(160) {
@@ -68,7 +68,7 @@ impl Game for CustomLoaderAtlas {
                 animation.frame_index = (animation.frame_index + 1) % animation.frames.len();
                 ctx.renderer.update_sprite(
                     animation.sprite,
-                    SpriteMutation::new().source(SpriteSource::AtlasRegion(
+                    SpriteMutation::new().source(SpriteSource::SpriteRegion(
                         animation.frames[animation.frame_index],
                     )),
                 )?;
@@ -79,13 +79,13 @@ impl Game for CustomLoaderAtlas {
     }
 }
 
-impl CustomLoaderAtlas {
-    fn try_create_atlas_animation(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+impl CustomLoaderSpriteSheet {
+    fn try_create_sheet_animation(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         let Some((image, rects)) = ({
-            match ctx.assets.readiness(self.atlas_data)? {
+            match ctx.assets.readiness(self.sheet_data)? {
                 AssetReadiness::Loading => None,
                 AssetReadiness::Failed(error) => {
-                    anyhow::bail!("failed to load Kenney atlas XML: {error}");
+                    anyhow::bail!("failed to load Kenney sheet XML: {error}");
                 }
                 AssetReadiness::Ready(data) => Some((
                     data.image,
@@ -99,32 +99,32 @@ impl CustomLoaderAtlas {
             return Ok(());
         };
         if let Some(error) = ctx.renderer.image_error(image)? {
-            anyhow::bail!("failed to load Kenney atlas image: {error}");
+            anyhow::bail!("failed to load Kenney sheet image: {error}");
         }
 
         // The XML/custom asset is ready. Do not wait for the sheet image to be
         // ready: renderer resources accept pending image handles and become
         // drawable after the host-owned prepare path installs the image.
-        self.atlas_animation = Some(create_atlas_animation(ctx, image, rects)?);
+        self.sheet_animation = Some(create_sheet_animation(ctx, image, rects)?);
         Ok(())
     }
 }
 
-fn create_atlas_animation(
+fn create_sheet_animation(
     ctx: &mut FrameContext<'_>,
     image: Image,
-    rects: Vec<AtlasRegionRect>,
-) -> anyhow::Result<AtlasAnimationResources> {
-    let atlas = ctx.renderer.create_atlas(image)?;
-    let frames = ctx.renderer.atlas_regions(&atlas, rects)?;
+    rects: Vec<SpriteRegionRect>,
+) -> anyhow::Result<SheetAnimationResources> {
+    let sprite_sheet = ctx.renderer.create_sprite_sheet(image)?;
+    let frames = ctx.renderer.sprite_regions(&sprite_sheet, rects)?;
     let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
     let sprite = ctx.renderer.create_sprite(
-        SpriteSource::AtlasRegion(frames[0]),
+        SpriteSource::SpriteRegion(frames[0]),
         SpriteInit::new(layer).position(vec2(256.0, 116.0)),
     )?;
 
-    Ok(AtlasAnimationResources {
-        _atlas: atlas,
+    Ok(SheetAnimationResources {
+        _sprite_sheet: sprite_sheet,
         frames,
         sprite,
         frame_index: 0,
@@ -133,7 +133,7 @@ fn create_atlas_animation(
     })
 }
 
-impl AtlasAnimationResources {
+impl SheetAnimationResources {
     fn check_regions(&mut self, renderer: &engine::Renderer) -> anyhow::Result<()> {
         if self.regions_ready {
             return Ok(());
@@ -141,14 +141,14 @@ impl AtlasAnimationResources {
 
         let mut all_ready = true;
         for region in &self.frames {
-            if let Some(error) = renderer.atlas_region_error(*region)? {
-                anyhow::bail!("failed to create Kenney atlas region: {error}");
+            if let Some(error) = renderer.sprite_region_error(*region)? {
+                anyhow::bail!("failed to create Kenney sprite region: {error}");
             }
-            all_ready &= renderer.atlas_region_status(*region)? == ResourceStatus::Ready;
+            all_ready &= renderer.sprite_region_status(*region)? == ResourceStatus::Ready;
         }
         self.regions_ready = all_ready;
         Ok(())
     }
 }
 
-engine::run!(CustomLoaderAtlas);
+engine::run!(CustomLoaderSpriteSheet);

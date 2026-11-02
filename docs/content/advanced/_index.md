@@ -12,7 +12,7 @@ you know the [Concepts](/concepts/).
 
 1. [Fixed-step simulation](/advanced/time-and-simulation/): your jump height or physics changes with the frame rate, or you want replays.
 2. [Data-driven games](/advanced/content-driven-games/): levels, characters, or items are described in data files rather than code.
-3. [Your own file formats](/advanced/custom-asset-pipelines/): load your level files or spritesheet metadata the same way the engine loads images.
+3. [Your own file formats](/advanced/custom-asset-pipelines/): load your level files or sprite sheet metadata the same way the engine loads images.
 4. [Quick-save and rewind](/advanced/state-snapshots/): save the exact game state and restore it later.
 
 ## Speed And Quality

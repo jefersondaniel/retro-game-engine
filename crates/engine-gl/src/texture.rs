@@ -144,6 +144,7 @@ struct TextureView<'a> {
 pub enum BatchTextureKey {
     Image {
         id: u64,
+        revision: u64,
     },
     /// Index texture plus palette page; the palette row is per vertex, so
     /// draws with different rows of one page share a batch.
@@ -178,7 +179,10 @@ pub enum BatchTexture {
 impl BatchTexture {
     pub fn key(&self) -> BatchTextureKey {
         match self {
-            Self::Image(snapshot) => BatchTextureKey::Image { id: snapshot.id },
+            Self::Image(snapshot) => BatchTextureKey::Image {
+                id: snapshot.id,
+                revision: snapshot.revision,
+            },
             Self::Indexed { indices, palette } => BatchTextureKey::Indexed {
                 id: indices.id,
                 revision: indices.revision,
@@ -245,7 +249,7 @@ impl BatchTexture {
         match self {
             Self::Image(snapshot) => TextureView {
                 identity: TextureIdentity::Image { id: snapshot.id },
-                revision: TextureRevision::Static,
+                revision: TextureRevision::Version(snapshot.revision),
                 size: TextureSize::new(snapshot.width, snapshot.height),
                 format: TextureFormat::Rgba8,
                 pixels: &snapshot.pixels,
@@ -294,7 +298,10 @@ pub(crate) fn batch_texture(texture: &RenderTexture) -> BatchTexture {
 
 pub(crate) fn batch_texture_key(texture: &RenderTexture) -> BatchTextureKey {
     match texture {
-        RenderTexture::Image { snapshot, .. } => BatchTextureKey::Image { id: snapshot.id },
+        RenderTexture::Image { snapshot, .. } => BatchTextureKey::Image {
+            id: snapshot.id,
+            revision: snapshot.revision,
+        },
         RenderTexture::Indexed {
             indices, palette, ..
         } => BatchTextureKey::Indexed {

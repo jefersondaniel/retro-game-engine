@@ -72,7 +72,7 @@ Available in the checked configurations: libretro, native, wasm.
 | --- | --- | --- |
 | [engine::MeshVertex::field::color](#api-engine-3a-3aMeshVertex-3a-3afield-3a-3acolor) | <code>color: engine::Color</code> | Per-vertex straight-alpha color modulation, combined with the mesh's item-wide modulation. White preserves the sampled texture color. |
 | [engine::MeshVertex::field::position](#api-engine-3a-3aMeshVertex-3a-3afield-3a-3aposition) | <code>position: engine::Vec2</code> | Vertex position in mesh-local logical units, transformed by the mesh and then its layer. Values must be finite. |
-| [engine::MeshVertex::field::uv](#api-engine-3a-3aMeshVertex-3a-3afield-3a-3auv) | <code>uv: engine::Vec2</code> | Normalized texture coordinate. Atlas sources require coordinates in zero through one; complete textures can use repeated sampling where configured. |
+| [engine::MeshVertex::field::uv](#api-engine-3a-3aMeshVertex-3a-3afield-3a-3auv) | <code>uv: engine::Vec2</code> | Normalized texture coordinate. Sprite-region sources require coordinates in zero through one; whole images can use repeated sampling where configured. |
 
 <a id="api-engine-3a-3aMeshVertex-3a-3afield-3a-3acolor"></a>
 
@@ -106,7 +106,7 @@ Vertex position in mesh-local logical units, transformed by the mesh and then it
 uv: engine::Vec2
 ```
 
-Normalized texture coordinate. Atlas sources require coordinates in zero through one; complete textures can use repeated sampling where configured.
+Normalized texture coordinate. Sprite-region sources require coordinates in zero through one; whole images can use repeated sampling where configured.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L21)
 

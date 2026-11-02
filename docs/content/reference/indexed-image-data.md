@@ -44,7 +44,7 @@ pub fn palette_image(ctx: &mut FrameContext<'_>) -> anyhow::Result<PaletteResour
 struct IndexedImageData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L54)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L55)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -74,7 +74,7 @@ impl engine::IndexedImageData
 
 Returns the source height in pixels, before any variant or retained-item transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L83)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L84)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3aindices"></a>
 
@@ -92,7 +92,7 @@ impl engine::IndexedImageData
 
 Borrows the row-major index bytes. Editing a copied buffer does not mutate an existing renderer-owned indexed source.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L87)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L88)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3anew"></a>
 
@@ -110,7 +110,7 @@ impl engine::IndexedImageData
 
 Checks nonzero dimensions and one byte per pixel. Each byte is a palette index; its palette bounds are validated during conversion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L62)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3ashrunk-5fto-5ffit"></a>
 
@@ -133,7 +133,7 @@ original pixel at its center (like `ShrinkFilter::Nearest`). An image
 that already fits is returned unchanged. The engine never shrinks
 images by itself.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L98)
 
 <a id="api-engine-3a-3aIndexedImageData-3a-3awidth"></a>
 
@@ -151,7 +151,7 @@ impl engine::IndexedImageData
 
 Returns the source width in pixels, before any variant or retained-item transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/indexed.rs#L80)
 
 ### Trait implementation inventory
 

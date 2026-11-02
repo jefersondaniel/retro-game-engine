@@ -18,7 +18,7 @@ pub struct KenneyAtlasData {
 impl Asset for KenneyAtlasData {}
 
 impl KenneyAtlasData {
-    pub fn rect(&self, name: &str) -> anyhow::Result<AtlasRegionRect> {
+    pub fn rect(&self, name: &str) -> anyhow::Result<SpriteRegionRect> {
         self.frames
             .iter()
             .find(|frame| frame.name == name)
@@ -30,7 +30,7 @@ impl KenneyAtlasData {
 #[derive(Debug, Clone)]
 pub struct KenneyFrame {
     pub name: String,
-    pub rect: AtlasRegionRect,
+    pub rect: SpriteRegionRect,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -125,7 +125,7 @@ fn parse_frame(
     }
 
     let name = name.ok_or_else(|| anyhow::anyhow!("SubTexture is missing name"))?;
-    let rect = AtlasRegionRect::new(
+    let rect = SpriteRegionRect::new(
         x.ok_or_else(|| anyhow::anyhow!("SubTexture {name:?} is missing x"))?,
         y.ok_or_else(|| anyhow::anyhow!("SubTexture {name:?} is missing y"))?,
         width.ok_or_else(|| anyhow::anyhow!("SubTexture {name:?} is missing width"))?,
@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(parsed.frames[0].name, "idle");
         assert_eq!(
             parsed.frames[0].rect,
-            AtlasRegionRect::new(1, 2, 3, 4).unwrap()
+            SpriteRegionRect::new(1, 2, 3, 4).unwrap()
         );
     }
 }

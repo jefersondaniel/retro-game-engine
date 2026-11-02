@@ -26,9 +26,9 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             uses_audio: true,
         },
         "sprite-animation" => ExampleTeaching {
-            expected: "A character sprite cycles through three frames from one spritesheet without recreating the retained item.",
+            expected: "A character sprite cycles through three frames from one sprite sheet without recreating the retained item.",
             controls: &[],
-            concepts: &["Creating an atlas and validated regions", "Time-based animation with bounded `dt`", "Changing a sprite through source mutation"],
+            concepts: &["Creating a sprite sheet and validated regions", "Time-based animation with bounded `dt`", "Changing a sprite through source mutation"],
             uses_audio: false,
         },
         "palette-sprite" => ExampleTeaching {
@@ -62,7 +62,7 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             uses_audio: false,
         },
         "mesh-basics" => ExampleTeaching {
-            expected: "Three skewed textured meshes compare image, atlas-region, and palette-variant sources.",
+            expected: "Three skewed textured meshes compare image, sprite-region, and palette-variant sources.",
             controls: &[],
             concepts: &["Validated indexed triangle geometry", "Mesh UV and wrap rules", "Shared draw state across mesh source kinds"],
             uses_audio: false,
@@ -73,10 +73,10 @@ pub fn for_example(package: &str) -> Result<ExampleTeaching, String> {
             concepts: &["Named actions across portable player controls", "World-layer camera transform and fixed HUD layer", "Sprite source/flip mutation plus resident and streamed audio"],
             uses_audio: true,
         },
-        "custom-loader-atlas" => ExampleTeaching {
-            expected: "A character animates from atlas rectangles parsed by an example-owned XML loader.",
+        "custom-loader-sprite-sheet" => ExampleTeaching {
+            expected: "A character animates from sprite sheet rectangles parsed by an example-owned XML loader.",
             controls: &[],
-            concepts: &["Registering a typed custom loader", "Relative dependent image loading", "Building pending atlas resources after pure metadata is ready"],
+            concepts: &["Registering a typed custom loader", "Relative dependent image loading", "Building pending sprite sheet resources after pure metadata is ready"],
             uses_audio: false,
         },
         "background-worker" => ExampleTeaching {

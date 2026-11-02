@@ -70,8 +70,8 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::TextureWrap::ClampToEdge](#api-engine-3a-3aTextureWrap-3a-3aClampToEdge) | <code>ClampToEdge</code> | Clamps sampling to texture edges; this is the default and the only supported atlas-region wrap behavior. |
-| [engine::TextureWrap::Repeat](#api-engine-3a-3aTextureWrap-3a-3aRepeat) | <code>Repeat</code> | Repeats the complete source texture across UV intervals. Atlas-region meshes reject this mode to prevent sampling adjacent sheet content. |
+| [engine::TextureWrap::ClampToEdge](#api-engine-3a-3aTextureWrap-3a-3aClampToEdge) | <code>ClampToEdge</code> | Clamps sampling to texture edges; this is the default and the only supported sprite-region wrap behavior. |
+| [engine::TextureWrap::Repeat](#api-engine-3a-3aTextureWrap-3a-3aRepeat) | <code>Repeat</code> | Repeats the whole source image across UV intervals. Sprite-region meshes reject this mode to prevent sampling adjacent sheet content. |
 
 <a id="api-engine-3a-3aTextureWrap-3a-3aClampToEdge"></a>
 
@@ -81,7 +81,7 @@ Available in the checked configurations: libretro, native, wasm.
 ClampToEdge
 ```
 
-Clamps sampling to texture edges; this is the default and the only supported atlas-region wrap behavior.
+Clamps sampling to texture edges; this is the default and the only supported sprite-region wrap behavior.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L82)
 
@@ -93,7 +93,7 @@ Clamps sampling to texture edges; this is the default and the only supported atl
 Repeat
 ```
 
-Repeats the complete source texture across UV intervals. Atlas-region meshes reject this mode to prevent sampling adjacent sheet content.
+Repeats the whole source image across UV intervals. Sprite-region meshes reject this mode to prevent sampling adjacent sheet content.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L83)
 
@@ -228,6 +228,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [MeshSource](/reference/mesh-source/), [MeshGeometry](/reference/mesh-geometry/), [AtlasRegion](/reference/atlas-region/).
+Related types: [MeshSource](/reference/mesh-source/), [MeshGeometry](/reference/mesh-geometry/), [SpriteRegion](/reference/sprite-region/).
 
 [Meshes](/concepts/meshes/) connects geometry, UVs and retained sources. [Layers and transforms](/concepts/layers-transforms/) explains coordinate composition.

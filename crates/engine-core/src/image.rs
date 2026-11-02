@@ -56,9 +56,13 @@ impl StoreHandle for Image {
     }
 }
 
+/// The RGBA8 texels of one texture, for hosts to upload: an image's own
+/// texture or a page of an `Atlas`. `revision` changes when an atlas page
+/// gains an image; a texture of one image keeps revision 0.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageSnapshot {
     pub id: u64,
+    pub revision: u64,
     pub width: u32,
     pub height: u32,
     pub pixels: Arc<[u8]>,

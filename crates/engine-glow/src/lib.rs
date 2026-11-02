@@ -52,6 +52,8 @@ pub struct GlowRenderer {
     submission_scratch: SubmissionScratch,
     buffer_capacity: BufferCapacityState,
     texture_residency: TextureResidency,
+    /// Ids of textures the game freed, moved from the renderer each frame.
+    released_textures: Vec<u64>,
     texture_policy: TextureResidencyPolicy,
     texture_scratch: TextureResidencyScratch,
     next_drawable_frame: u64,
@@ -128,6 +130,7 @@ impl GlowRenderer {
             submission_scratch: SubmissionScratch::new(),
             buffer_capacity: BufferCapacityState::new(),
             texture_residency: TextureResidency::new(),
+            released_textures: Vec::new(),
             texture_policy: TextureResidencyPolicy::default(),
             texture_scratch: TextureResidencyScratch::new(),
             next_drawable_frame: 0,
@@ -259,6 +262,12 @@ impl GlowRenderer {
             return Ok(RenderStats::default());
         };
 
+        // Textures of unloaded images and destroyed atlases are deleted in
+        // this frame's texture actions (ADR 0043).
+        engine_core::host::take_released_textures(renderer, &mut self.released_textures);
+        self.texture_residency
+            .queue_released_textures(&self.released_textures);
+        self.released_textures.clear();
         extract_render_primitives_into(
             renderer,
             RendererOutputContext::from_projection_fit(fit),

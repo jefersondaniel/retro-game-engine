@@ -11,9 +11,9 @@
 use std::sync::Arc;
 
 use engine_core::{
-    uvec2, vec2, AtlasRegionRect, BitmapFontPageTexture, BlendMode, Color, ColorTransform,
-    GlyphAtlasTexture, ImageSnapshot, ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh,
-    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter, TextureWrap,
+    uvec2, vec2, BitmapFontPageTexture, BlendMode, Color, ColorTransform, GlyphAtlasTexture,
+    ImageSnapshot, ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive,
+    RenderPrimitiveState, RenderQuad, RenderTexture, SpriteRegionRect, TextureFilter, TextureWrap,
     ViewportConfig,
 };
 
@@ -88,13 +88,14 @@ pub(crate) fn image_quad_with(
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
                 id,
+                revision: 0,
                 width: 2,
                 height: 2,
                 pixels: Arc::from(vec![id as u8; 16].into_boxed_slice()),
             },
             filter,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("source rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
         color_mod: Color::WHITE,
         color_transform: ColorTransform::identity(),
@@ -108,13 +109,14 @@ pub(crate) fn image_quad_with_pixels(id: u64, x: f32, pixels: Arc<[u8]>) -> Rend
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
                 id,
+                revision: 0,
                 width: 2,
                 height: 2,
                 pixels,
             },
             filter: TextureFilter::Nearest,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("source rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
         color_mod: Color::WHITE,
         color_transform: ColorTransform::identity(),
@@ -141,7 +143,7 @@ pub(crate) fn revisioned_quad(
             },
             filter,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("source rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
         color_mod: Color::WHITE,
         color_transform: ColorTransform::identity(),
@@ -162,7 +164,7 @@ pub(crate) fn glyph_quad(id: u64, version: u64, x: f32) -> RenderPrimitive {
             },
             filter: TextureFilter::Nearest,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("source rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
         color_mod: Color::WHITE,
         color_transform: ColorTransform::identity(),
@@ -184,7 +186,7 @@ pub(crate) fn bitmap_quad(font_id: u64, page_id: u32, revision: u64, x: f32) -> 
             },
             filter: TextureFilter::Nearest,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("source rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
         color_mod: Color::WHITE,
         color_transform: ColorTransform::identity(),
@@ -208,6 +210,7 @@ pub(crate) fn mesh(id: u64, x: f32, vertices: usize, wrap: TextureWrap) -> Rende
     let texture = RenderTexture::Image {
         snapshot: ImageSnapshot {
             id,
+            revision: 0,
             width: 2,
             height: 2,
             pixels: Arc::from(vec![id as u8; 16].into_boxed_slice()),

@@ -12,9 +12,9 @@ use super::*;
 use std::sync::Arc;
 
 use engine_core::{
-    vec2, AtlasRegionRect, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot,
-    ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState,
-    RenderTexture,
+    vec2, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId,
+    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState, RenderTexture,
+    SpriteRegionRect,
 };
 
 use crate::{
@@ -48,13 +48,14 @@ fn image_quad_with(
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
                 id: 10 + id_offset,
+                revision: 0,
                 width: 2,
                 height: 2,
                 pixels: Arc::from(vec![255; 16].into_boxed_slice()),
             },
             filter,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
             vec2(x, 0.0),
             vec2(x + 2.0, 0.0),
@@ -88,7 +89,7 @@ fn bitmap_font_quad(
             },
             filter: TextureFilter::Nearest,
         },
-        source_rect: AtlasRegionRect::new(source_x, 0, 2, 2).expect("rect"),
+        source_rect: SpriteRegionRect::new(source_x, 0, 2, 2).expect("rect"),
         positions: [
             vec2(x, 0.0),
             vec2(x + 2.0, 0.0),
@@ -409,6 +410,7 @@ fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
     let texture = RenderTexture::Image {
         snapshot: ImageSnapshot {
             id: 99,
+            revision: 0,
             width: 2,
             height: 2,
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),
@@ -583,13 +585,14 @@ fn scratch_reuses_and_releases_capacity_and_snapshots() {
         texture: RenderTexture::Image {
             snapshot: ImageSnapshot {
                 id: 10,
+                revision: 0,
                 width: 2,
                 height: 2,
                 pixels: pixels.clone(),
             },
             filter: TextureFilter::Nearest,
         },
-        source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+        source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
             vec2(0.0, 0.0),
             vec2(2.0, 0.0),
@@ -628,13 +631,14 @@ fn same_texture_primitives_retain_one_batch_snapshot() {
             texture: RenderTexture::Image {
                 snapshot: ImageSnapshot {
                     id: 500,
+                    revision: 0,
                     width: 2,
                     height: 2,
                     pixels: pixels.clone(),
                 },
                 filter: TextureFilter::Nearest,
             },
-            source_rect: AtlasRegionRect::new(0, 0, 2, 2).expect("rect"),
+            source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
             positions: [
                 vec2(x as f32, 0.0),
                 vec2(x as f32 + 2.0, 0.0),

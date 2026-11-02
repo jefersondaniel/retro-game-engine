@@ -6,7 +6,7 @@ weight = 30
 ## Why Write A Loader
 
 Games soon have files of their own: level layouts, dialogue scripts, enemy
-stats, spritesheet descriptions from TexturePacker or Aseprite. You can read
+stats, sprite sheet descriptions from TexturePacker or Aseprite. You can read
 them yourself, by loading the bytes with `load_binary` and parsing them in
 `frame`. A **loader** does it better:
 
@@ -164,6 +164,6 @@ huge file of your format can still cause a hiccup. For very heavy parsing,
 load the bytes with `load_binary` and parse them in a
 [background job](/concepts/background-work/) instead.
 
-The [Custom Loader Atlas example](/examples/custom-loader-atlas/) is a
-complete loader for spritesheet XML. [Data-driven games](/advanced/content-driven-games/)
+The [Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) is a
+complete loader for sprite sheet XML. [Data-driven games](/advanced/content-driven-games/)
 builds a whole game around loaders like this one.

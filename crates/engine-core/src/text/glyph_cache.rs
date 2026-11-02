@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use crate::renderer::output_scale::QuantizedOutputScale;
 use crate::renderer::texture_id::allocate_texture_id;
-use crate::renderer::{AtlasRegionRect, GlyphAtlasTexture};
+use crate::renderer::{GlyphAtlasTexture, SpriteRegionRect};
 use crate::TtfFontData;
 
 use super::{GlyphLine, GLYPH_ATLAS_SIZE, GLYPH_PADDING};
@@ -288,7 +288,7 @@ impl TtfGlyphCache {
         scale: QuantizedOutputScale,
         width: u32,
         height: u32,
-    ) -> Option<(usize, AtlasRegionRect)> {
+    ) -> Option<(usize, SpriteRegionRect)> {
         let mut selected = None;
         if let Some(pages) = self.pages.get(&scale) {
             for (index, page) in pages.iter().enumerate() {
@@ -393,7 +393,7 @@ pub(crate) struct CachedGlyph {
     pub(crate) width_logical: f32,
     pub(crate) height_logical: f32,
     pub(crate) page_index: usize,
-    pub(crate) rect: Option<AtlasRegionRect>,
+    pub(crate) rect: Option<SpriteRegionRect>,
 }
 
 #[derive(Debug, Clone)]
@@ -433,7 +433,7 @@ impl GlyphAtlasPage {
         }
     }
 
-    fn next_allocation(&self, width: u32, height: u32) -> Option<AtlasRegionRect> {
+    fn next_allocation(&self, width: u32, height: u32) -> Option<SpriteRegionRect> {
         let padded_width = width.checked_add(GLYPH_PADDING * 2)?;
         let padded_height = height.checked_add(GLYPH_PADDING * 2)?;
         if !glyph_fits_page(width, height, self.width, self.height) {
@@ -450,7 +450,7 @@ impl GlyphAtlasPage {
             return None;
         }
 
-        Some(AtlasRegionRect {
+        Some(SpriteRegionRect {
             x: cursor_x,
             y: cursor_y,
             width,
@@ -458,7 +458,7 @@ impl GlyphAtlasPage {
         })
     }
 
-    fn allocate(&mut self, width: u32, height: u32) -> Option<AtlasRegionRect> {
+    fn allocate(&mut self, width: u32, height: u32) -> Option<SpriteRegionRect> {
         let padded_width = width.checked_add(GLYPH_PADDING * 2)?;
         let padded_height = height.checked_add(GLYPH_PADDING * 2)?;
         let rect = self.next_allocation(width, height)?;
@@ -472,7 +472,7 @@ impl GlyphAtlasPage {
         Some(rect)
     }
 
-    fn write_alpha_rect(&mut self, rect: AtlasRegionRect, alpha: &[u8]) {
+    fn write_alpha_rect(&mut self, rect: SpriteRegionRect, alpha: &[u8]) {
         for row in 0..rect.height as usize {
             for col in 0..rect.width as usize {
                 let src = row * rect.width as usize + col;

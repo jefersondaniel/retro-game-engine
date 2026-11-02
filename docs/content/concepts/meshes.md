@@ -115,10 +115,10 @@ position or transform instead when you can.
 ## Pictures On A Mesh
 
 `MeshSource` takes the same three kinds of picture as a sprite: an image,
-a spritesheet region, or a palette variant. With an image or palette
+a sprite sheet region, or a palette variant. With an image or palette
 variant, `uv` values outside 0 to 1 repeat the picture when the mesh uses
 `.wrap(TextureWrap::Repeat)`, handy for a long floor from a small tile. With
-a spritesheet region, keep `uv` between 0 and 1, so the mesh never shows the
+a sprite sheet region, keep `uv` between 0 and 1, so the mesh never shows the
 neighboring pictures of the sheet.
 
 ## Large Pictures On A Mesh

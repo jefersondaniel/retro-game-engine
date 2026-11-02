@@ -4,7 +4,7 @@ title = "MeshSource"
 generated_by = "docs-generator"
 +++
 
-`MeshSource` selects an image, atlas region or palette variant for retained triangles. It parallels SpriteSource so resource lifetime and palette sharing stay consistent across quad and mesh drawing.
+`MeshSource` selects an image, sprite region or palette variant for retained triangles. It parallels SpriteSource so resource lifetime and palette sharing stay consistent across quad and mesh drawing.
 
 Atlas-region meshes use region-relative UVs within zero to one and cannot repeat-wrap. Complete image and palette sources can use the supported wrap modes. Source changes are validated with the retained geometry and wrap state before mutation commits.
 
@@ -70,36 +70,12 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::MeshSource::AtlasRegion](#api-engine-3a-3aMeshSource-3a-3aAtlasRegion) | <code>AtlasRegion(engine::AtlasRegion)</code> | Uses a region of a shared atlas image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat. |
-| [engine::MeshSource::AtlasRegion::field::0](#api-engine-3a-3aMeshSource-3a-3aAtlasRegion-3a-3afield-3a-3a0) | <code>0: engine::AtlasRegion</code> | The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks. |
 | [engine::MeshSource::Image](#api-engine-3a-3aMeshSource-3a-3aImage) | <code>Image(engine::Image)</code> | Uses the complete renderer-owned image. Pending images, and images larger than the GPU texture limit, contribute no visible primitive. |
 | [engine::MeshSource::Image::field::0](#api-engine-3a-3aMeshSource-3a-3aImage-3a-3afield-3a-3a0) | <code>0: engine::Image</code> | The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable. |
 | [engine::MeshSource::PaletteVariant](#api-engine-3a-3aMeshSource-3a-3aPaletteVariant) | <code>PaletteVariant(engine::PaletteVariant)</code> | Draws indexed content through a selected palette/mask, looked up on the GPU. Aliases share the variant's updates and owner lifetime. |
 | [engine::MeshSource::PaletteVariant::field::0](#api-engine-3a-3aMeshSource-3a-3aPaletteVariant-3a-3afield-3a-3a0) | <code>0: engine::PaletteVariant</code> | The palette variant shared by this item. Explicit variant updates affect every item holding an alias. |
-
-<a id="api-engine-3a-3aMeshSource-3a-3aAtlasRegion"></a>
-
-#### `engine::MeshSource::AtlasRegion`
-
-```rust
-AtlasRegion(engine::AtlasRegion)
-```
-
-Uses a region of a shared atlas image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L89)
-
-<a id="api-engine-3a-3aMeshSource-3a-3aAtlasRegion-3a-3afield-3a-3a0"></a>
-
-#### `engine::MeshSource::AtlasRegion::field::0`
-
-```rust
-0: engine::AtlasRegion
-```
-
-The owner-scoped atlas region selecting source pixels. It shares the atlas image and must pass region readiness/bounds checks.
-
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L89)
+| [engine::MeshSource::SpriteRegion](#api-engine-3a-3aMeshSource-3a-3aSpriteRegion) | <code>SpriteRegion(engine::SpriteRegion)</code> | Uses a region of a sprite sheet's image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat. |
+| [engine::MeshSource::SpriteRegion::field::0](#api-engine-3a-3aMeshSource-3a-3aSpriteRegion-3a-3afield-3a-3a0) | <code>0: engine::SpriteRegion</code> | The owner-scoped sprite region selecting source pixels. It shares the sheet's image and must pass region readiness/bounds checks. |
 
 <a id="api-engine-3a-3aMeshSource-3a-3aImage"></a>
 
@@ -148,6 +124,30 @@ Draws indexed content through a selected palette/mask, looked up on the GPU. Ali
 The palette variant shared by this item. Explicit variant updates affect every item holding an alias.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L90)
+
+<a id="api-engine-3a-3aMeshSource-3a-3aSpriteRegion"></a>
+
+#### `engine::MeshSource::SpriteRegion`
+
+```rust
+SpriteRegion(engine::SpriteRegion)
+```
+
+Uses a region of a sprite sheet's image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L89)
+
+<a id="api-engine-3a-3aMeshSource-3a-3aSpriteRegion-3a-3afield-3a-3a0"></a>
+
+#### `engine::MeshSource::SpriteRegion::field::0`
+
+```rust
+0: engine::SpriteRegion
+```
+
+The owner-scoped sprite region selecting source pixels. It shares the sheet's image and must pass region readiness/bounds checks.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L89)
 
 ### Trait implementation inventory
 

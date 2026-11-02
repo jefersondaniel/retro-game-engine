@@ -1,5 +1,5 @@
 +++
-title = "Sprites And Spritesheets"
+title = "Sprites And Sprite Sheets"
 weight = 50
 +++
 
@@ -34,7 +34,7 @@ A sprite shows one of three kinds of picture, its **source**:
 | Source | Use it for | Example |
 |---|---|---|
 | `SpriteSource::Image(image)` | One picture in its own file | A background, a single prop |
-| `SpriteSource::AtlasRegion(region)` | One picture out of a spritesheet | Each frame of a walk animation |
+| `SpriteSource::SpriteRegion(region)` | One picture out of a sprite sheet | Each frame of a walk animation |
 | `SpriteSource::PaletteVariant(variant)` | An indexed picture with a chosen palette | The same fighter in player 1 and player 2 colors ([Images and palettes](/concepts/images-palettes/)) |
 
 All three work the same way afterwards: the same position, scale, flips,
@@ -73,32 +73,34 @@ ctx.renderer.update_sprite(propeller, SpriteMutation::new().rotation(self.angle)
 To make a character face left, flip it: `flip_h(true)`. Drawing the art
 facing one way and flipping it saves half the pictures.
 
-## Spritesheets
+## Sprite Sheets
 
-Game art usually comes as **spritesheets**: one image holding many pictures,
+Game art usually comes as **sprite sheets**: one image holding many pictures,
 such as every pose of a character. Using one image for many sprites keeps
 the files tidy, and lets the engine draw them faster, since sprites that
-share an image can be drawn together ([Performance](/advanced/batching-performance/)).
+share an image can be drawn together
+([Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains why,
+and what to do when your pictures come as separate files).
 
-To show one picture of a sheet, make an **atlas** for the sheet, then a
-**region** for each rectangle you need:
+To show one picture of a sheet, make a **sprite sheet** over the image, then
+a **sprite region** for each rectangle you need:
 
 ```rust
-let sheet = ctx.assets.load_image("game/sprites/hero-sheet.png");
-let atlas = ctx.renderer.create_atlas(sheet)?;
-let idle = ctx.renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 64, 64)?)?;
-let walk_1 = ctx.renderer.atlas_region(&atlas, AtlasRegionRect::new(64, 0, 64, 64)?)?;
-let walk_2 = ctx.renderer.atlas_region(&atlas, AtlasRegionRect::new(128, 0, 64, 64)?)?;
+let image = ctx.assets.load_image("game/sprites/hero-sheet.png");
+let sheet = ctx.renderer.create_sprite_sheet(image)?;
+let idle = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 64, 64)?)?;
+let walk_1 = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(64, 0, 64, 64)?)?;
+let walk_2 = ctx.renderer.sprite_region(&sheet, SpriteRegionRect::new(128, 0, 64, 64)?)?;
 
 let hero = ctx.renderer.create_sprite(
-    SpriteSource::AtlasRegion(idle),
+    SpriteSource::SpriteRegion(idle),
     SpriteInit::new(world).position(vec2(100.0, 120.0)),
 )?;
 ```
 
-`AtlasRegionRect::new(x, y, width, height)` is in the sheet's own pixels.
+`SpriteRegionRect::new(x, y, width, height)` is in the sheet's own pixels.
 You can create regions while the sheet is still loading. A rectangle that
-falls outside the image shows nothing; `ctx.renderer.atlas_region_error(region)?`
+falls outside the image shows nothing; `ctx.renderer.sprite_region_error(region)?`
 says why.
 
 **Where the rectangles come from.** Art packs and tools ship a file listing
@@ -106,8 +108,8 @@ every picture's rectangle: an XML file in many free packs, JSON from
 TexturePacker or Aseprite. For a few pictures you can copy the numbers by
 hand, as the [Animate it](/tutorials/animate-a-spritesheet/) tutorial does.
 For many, read that file with your own loader and create all regions at once
-with `ctx.renderer.atlas_regions(&atlas, rects)`; the
-[Custom Loader Atlas example](/examples/custom-loader-atlas/) reads the XML
+with `ctx.renderer.sprite_regions(&sheet, rects)`; the
+[Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) reads the XML
 file that comes with the bundled Kenney art.
 
 ## Animation
@@ -117,7 +119,7 @@ the timing to you, so your game decides the speed, the order, and when to
 loop or stop:
 
 ```rust
-// In the game struct: `walk: Vec<AtlasRegion>`, `frame: usize`, `timer: f32`.
+// In the game struct: `walk: Vec<SpriteRegion>`, `frame: usize`, `timer: f32`.
 const FRAME_TIME: f32 = 0.1; // ten pictures per second
 
 self.timer += ctx.dt.as_secs_f32();
@@ -126,7 +128,7 @@ if self.timer >= FRAME_TIME {
     self.frame = (self.frame + 1) % self.walk.len();
     ctx.renderer.update_sprite(
         self.hero,
-        SpriteMutation::new().source(SpriteSource::AtlasRegion(self.walk[self.frame])),
+        SpriteMutation::new().source(SpriteSource::SpriteRegion(self.walk[self.frame])),
     )?;
 }
 ```
@@ -172,8 +174,8 @@ layer's transform ([Layers and camera](/concepts/layers-transforms/)).
 ## Removing Sprites
 
 `ctx.renderer.destroy_item(id)` removes one sprite (or any other item). Destroying its layer
-removes every sprite on it, and destroying an atlas removes the sprites that
-show its regions. [Freeing resources](/concepts/resource-lifetime/) explains
+removes every sprite on it, and destroying a sprite sheet removes the sprites
+that show its regions. [Freeing resources](/concepts/resource-lifetime/) explains
 when to free the images themselves.
 
 **Next:** [Images and palettes](/concepts/images-palettes/) shows how to

@@ -13,11 +13,11 @@ use crate::host::{GameAdapter, HostAdapter};
 
 mod atlas;
 mod bitmap_font_rendering;
-mod index_atlas;
 mod output_scale_text;
 mod oversized_textures;
 mod prewarm;
 mod render_extraction_scratch;
+mod sprite_sheet;
 mod text_metrics;
 mod viewport_mutation;
 
@@ -189,15 +189,15 @@ fn asset_handles_are_copy_send_sync_keys() -> Result<()> {
     assert_handle::<Image>();
     assert_handle::<Sound>();
     assert_handle::<Font>();
-    assert_handle::<Atlas>();
-    assert_handle::<AtlasRegion>();
+    assert_handle::<SpriteSheet>();
+    assert_handle::<SpriteRegion>();
     assert_handle::<IndexedImage>();
     assert_handle::<PaletteVariant>();
 
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(1, 1, vec![255; 4])?)?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 1, 1)?)?;
     let copied = region;
     assert_eq!(region.debug_id(), copied.debug_id());
     Ok(())
@@ -625,7 +625,7 @@ fn palette_variant_draws_indices_through_a_palette_row() -> Result<()> {
     else {
         panic!("sprite should render from an index texture");
     };
-    // Small images live in an index atlas page; the quad samples their rect.
+    // The image has a texture of its own; the quad samples all of it.
     let rect = quads[0].source_rect;
     assert_eq!((rect.width, rect.height), (2, 1));
     let start = (rect.y * indices.width + rect.x) as usize;
@@ -860,15 +860,15 @@ fn mesh_extracts_textured_triangles_with_transform() -> Result<()> {
 fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 1, 1)?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
 
     assert!(renderer
         .create_mesh(
             MeshInit::new(
                 layer,
-                MeshSource::AtlasRegion(region),
+                MeshSource::SpriteRegion(region),
                 unit_quad_geometry()?
             )
             .wrap(TextureWrap::Repeat),
@@ -898,7 +898,7 @@ fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
     assert!(renderer
         .create_mesh(MeshInit::new(
             layer,
-            MeshSource::AtlasRegion(region),
+            MeshSource::SpriteRegion(region),
             bad_uv
         ))
         .is_err());
@@ -909,8 +909,8 @@ fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
 fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(4, 4, vec![255; 64])?)?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(1, 2, 2, 1)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(1, 2, 2, 1)?)?;
     let variant = test_palette_variant(&mut renderer)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let repeated = quad_geometry_with_uvs([
@@ -930,7 +930,7 @@ fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<(
     ))?;
     renderer.create_mesh(MeshInit::new(
         layer,
-        MeshSource::AtlasRegion(region),
+        MeshSource::SpriteRegion(region),
         unit_quad_geometry()?,
     ))?;
 
@@ -949,7 +949,7 @@ fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<(
         panic!("expected indexed mesh texture");
     };
     let RenderPrimitive::Mesh(atlas_mesh) = &primitives[2] else {
-        panic!("expected atlas mesh");
+        panic!("expected sprite-region mesh");
     };
     assert_eq!(atlas_mesh.vertex(0).uv, vec2(0.25, 0.5));
     assert_eq!(atlas_mesh.vertex(3).uv, vec2(0.75, 0.75));
@@ -1171,8 +1171,8 @@ fn meshes_render_in_layer_z_insertion_order_with_sprites_and_text() -> Result<()
 fn mesh_cleanup_tracks_image_atlas_palette_and_indexed_lifetimes() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 1, 1)?)?;
     let indexed = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
     let variant = renderer.palette_variant(
         indexed,
@@ -1187,7 +1187,7 @@ fn mesh_cleanup_tracks_image_atlas_palette_and_indexed_lifetimes() -> Result<()>
     ))?;
     renderer.create_mesh(MeshInit::new(
         layer,
-        MeshSource::AtlasRegion(region),
+        MeshSource::SpriteRegion(region),
         unit_quad_geometry()?,
     ))?;
     renderer.create_mesh(MeshInit::new(
@@ -1259,23 +1259,26 @@ fn glyph_atlas_ids_do_not_alias_across_renderers() -> Result<()> {
 }
 
 #[test]
-fn sprite_source_mutates_between_atlas_regions() -> Result<()> {
+fn sprite_source_mutates_between_sprite_regions() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     let image = renderer.create_image(ImageData::rgba8(32, 16, vec![255; 32 * 16 * 4])?)?;
-    let atlas = renderer.create_atlas(image)?;
-    let first = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
-    let second = renderer.atlas_region(&atlas, AtlasRegionRect::new(16, 0, 16, 16)?)?;
-    let item = renderer.create_sprite(SpriteSource::AtlasRegion(first), SpriteInit::new(layer))?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let first = renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 16, 16)?)?;
+    let second = renderer.sprite_region(&sheet, SpriteRegionRect::new(16, 0, 16, 16)?)?;
+    let item = renderer.create_sprite(SpriteSource::SpriteRegion(first), SpriteInit::new(layer))?;
 
     renderer.update_sprite(
         item,
-        SpriteMutation::new().source(SpriteSource::AtlasRegion(second)),
+        SpriteMutation::new().source(SpriteSource::SpriteRegion(second)),
     )?;
 
     let sprites = renderer.render_sprites();
     assert_eq!(sprites.len(), 1);
-    assert_eq!(sprites[0].source_rect, AtlasRegionRect::new(16, 0, 16, 16)?);
+    assert_eq!(
+        sprites[0].source_rect,
+        SpriteRegionRect::new(16, 0, 16, 16)?
+    );
     Ok(())
 }
 

@@ -24,6 +24,7 @@ fn image_batch_with_identity(id: u64, filter: TextureFilter) -> Batch {
     batch(
         BatchTexture::Image(ImageSnapshot {
             id,
+            revision: 0,
             width: 2,
             height: 2,
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),
@@ -722,6 +723,7 @@ fn scratch_clear_releases_upload_payloads() {
     let pixels: Arc<[u8]> = Arc::from(vec![255; 16].into_boxed_slice());
     let texture = BatchTexture::Image(ImageSnapshot {
         id: 11,
+        revision: 0,
         width: 2,
         height: 2,
         pixels: pixels.clone(),
@@ -888,4 +890,51 @@ fn many_texture_eviction_frame_uses_retained_scratch() {
         assert_eq!(plan.stats().delete_actions, 1_000);
     });
     assert_eq!(allocations, 0);
+}
+
+#[test]
+fn released_textures_are_deleted_in_the_next_frame_until_applied() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let key = ResidentTextureKey::new(TextureIdentity::Image { id: 7 });
+    let plan = residency
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &[image_batch(7, TextureFilter::Nearest)],
+            &policy(),
+            &mut scratch,
+        )
+        .expect("upload plan");
+    let applied = plan.all_actions_applied();
+    drop(plan);
+    residency.commit_applied_texture_actions(&scratch, applied);
+    residency.commit_planned_frame(&scratch);
+
+    // An id that was never resident is ignored.
+    residency.queue_released_textures(&[7, 99]);
+    for frame in [2, 3] {
+        let plan = residency
+            .plan_drawable_batch_frame_into(
+                DrawableFrameIndex::new(frame),
+                &[],
+                &policy(),
+                &mut scratch,
+            )
+            .expect("release plan");
+        assert!(matches!(
+            plan.actions(),
+            [TextureAction::DeleteResident { key: deleted }] if *deleted == key
+        ));
+        // Frame 2 applies nothing, so frame 3 plans the delete again.
+        if frame == 3 {
+            let applied = plan.all_actions_applied();
+            drop(plan);
+            residency.commit_applied_texture_actions(&scratch, applied);
+        }
+    }
+    assert!(!residency.contains(key));
+    let plan = residency
+        .plan_drawable_batch_frame_into(DrawableFrameIndex::new(4), &[], &policy(), &mut scratch)
+        .expect("empty plan");
+    assert!(plan.actions().is_empty());
 }

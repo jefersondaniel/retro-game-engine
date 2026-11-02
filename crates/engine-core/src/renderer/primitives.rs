@@ -12,7 +12,7 @@ use glam::Vec2;
 use crate::{Image, ImageData, ImageSnapshot};
 
 use super::mesh::{MeshGeometry, MeshVertex, TextureWrap};
-use super::{AtlasRegionRect, Color, ColorTransform, ItemId, RenderPrimitiveState};
+use super::{Color, ColorTransform, ItemId, RenderPrimitiveState, SpriteRegionRect};
 use crate::Transform2D;
 
 #[derive(Debug, Clone)]
@@ -20,7 +20,7 @@ pub struct RenderSprite {
     pub item: ItemId,
     pub image: Image,
     pub image_data: ImageData,
-    pub source_rect: AtlasRegionRect,
+    pub source_rect: SpriteRegionRect,
     pub position: Vec2,
     pub size: Vec2,
     pub color_mod: Color,
@@ -31,7 +31,7 @@ pub struct RenderSprite {
 pub struct RenderQuad {
     pub item: ItemId,
     pub texture: RenderTexture,
-    pub source_rect: AtlasRegionRect,
+    pub source_rect: SpriteRegionRect,
     pub positions: [Vec2; 4],
     pub color_mod: Color,
     pub color_transform: ColorTransform,
@@ -171,7 +171,7 @@ pub enum RenderTexture {
 /// colors.
 pub const PALETTE_PAGE_SIZE: u32 = 256;
 
-/// Pixels of an indexed image or index atlas page, one byte per texel, for
+/// Pixels of an indexed image or an atlas's index page, one byte per texel, for
 /// upload as an index texture. `revision` changes when an atlas page gains
 /// an image; a texture of one image keeps revision 0.
 #[derive(Debug, Clone)]

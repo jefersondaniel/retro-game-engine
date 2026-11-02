@@ -1,5 +1,5 @@
 //! Tutorial 2, "Animate it": the walking character from tutorial 1, now
-//! animated from a spritesheet and facing the way it walks.
+//! animated from a sprite sheet and facing the way it walks.
 
 // ANCHOR: animation-game
 use engine::prelude::*;
@@ -20,9 +20,9 @@ pub struct SpriteAnimationGame {
     character: ItemId,
     position: Vec2,
     /// The standing picture, shown when the character is not walking.
-    idle: AtlasRegion,
+    idle: SpriteRegion,
     /// The two walking pictures, shown one after the other.
-    walk: [AtlasRegion; 2],
+    walk: [SpriteRegion; 2],
     /// Which walk picture is showing, and for how long it has been.
     walk_frame: usize,
     frame_timer: f32,
@@ -42,16 +42,16 @@ impl Game for SpriteAnimationGame {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
-        // One image holds every character picture; an atlas lets us cut it up.
+        // One image holds every character picture; a sprite sheet lets us cut it up.
         let sheet = ctx.assets.load_image(
             "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
         );
-        let atlas = ctx.renderer.create_atlas(sheet)?;
+        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         // Each picture is a 128 x 128 rectangle of the sheet. The positions
         // come from the XML file that ships next to it.
-        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
-                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
         };
         let idle = picture(645, 0)?; // character_beige_idle
         let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
@@ -61,7 +61,7 @@ impl Game for SpriteAnimationGame {
         // origin below), so the middle of the screen is simply SCREEN.x / 2.
         let position = vec2(SCREEN.x / 2.0, GROUND_Y);
         let character = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(idle),
+            SpriteSource::SpriteRegion(idle),
             SpriteInit::new(world)
                 .position(position)
                 // Flipping mirrors a sprite around its origin, which starts at
@@ -113,7 +113,7 @@ impl Game for SpriteAnimationGame {
 
         let mut change = SpriteMutation::new()
             .position(self.position)
-            .source(SpriteSource::AtlasRegion(picture));
+            .source(SpriteSource::SpriteRegion(picture));
         // The art faces right; mirror it while walking left. When standing
         // still, keep facing the way the character last walked.
         if direction != 0.0 {

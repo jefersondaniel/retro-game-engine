@@ -12,12 +12,12 @@ way it walks.
 ## The Plan
 
 An animation is a few pictures shown one after the other. Game art usually
-keeps them in one image called a **spritesheet**: every pose of a character,
+keeps them in one image called a **sprite sheet**: every pose of a character,
 side by side. Showing one pose means showing one rectangle of that image.
 
 So the game:
 
-1. loads the spritesheet once and cuts it into the rectangles it needs: one
+1. loads the sprite sheet once and cuts it into the rectangles it needs: one
    standing pose and two walking poses;
 2. every frame, picks which rectangle the sprite shows: the standing pose
    when still, the walking poses in turn when moving;
@@ -27,7 +27,7 @@ The engine does not run animations for you; your game decides which picture
 to show and when. That keeps animation rules, such as "only animate while
 walking", in plain Rust you control.
 
-## Cut The Spritesheet Into Pictures
+## Cut The Sprite sheet Into Pictures
 
 <!-- BEGIN COMPILED: animation-create -->
 
@@ -35,16 +35,16 @@ walking", in plain Rust you control.
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
-        // One image holds every character picture; an atlas lets us cut it up.
+        // One image holds every character picture; a sprite sheet lets us cut it up.
         let sheet = ctx.assets.load_image(
             "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
         );
-        let atlas = ctx.renderer.create_atlas(sheet)?;
+        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         // Each picture is a 128 x 128 rectangle of the sheet. The positions
         // come from the XML file that ships next to it.
-        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
-                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
         };
         let idle = picture(645, 0)?; // character_beige_idle
         let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
@@ -54,7 +54,7 @@ walking", in plain Rust you control.
         // origin below), so the middle of the screen is simply SCREEN.x / 2.
         let position = vec2(SCREEN.x / 2.0, GROUND_Y);
         let character = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(idle),
+            SpriteSource::SpriteRegion(idle),
             SpriteInit::new(world)
                 .position(position)
                 // Flipping mirrors a sprite around its origin, which starts at
@@ -74,12 +74,12 @@ walking", in plain Rust you control.
 ```
 <!-- END COMPILED: animation-create -->
 
-- **The spritesheet** is one PNG holding every pose of four characters. Open
+- **The sprite sheet** is one PNG holding every pose of four characters. Open
   `examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png`
   to see it.
-- **`create_atlas`** marks that image as a sheet to cut up. An atlas can be
+- **`create_sprite_sheet`** marks that image as a sheet to cut up. A sheet can be
   made while the image is still loading.
-- **`atlas_region`** names one rectangle of it: x, y, width, and height in
+- **`sprite_region`** names one rectangle of it: x, y, width, and height in
   the image's pixels. The numbers come from the `.xml` file next to the PNG,
   which the art's author ships with it:
   `<SubTexture name="character_beige_walk_a" x="0" y="129" width="128" height="128"/>`.
@@ -87,7 +87,7 @@ walking", in plain Rust you control.
   with many animations reads that file instead of typing numbers;
   [Your own file formats](/advanced/custom-asset-pipelines/) shows how.
 - **The sprite starts on the standing pose**:
-  `SpriteSource::AtlasRegion(idle)` instead of a whole image.
+  `SpriteSource::SpriteRegion(idle)` instead of a whole image.
 - **The origin moves to the middle.** A sprite's origin is the point of the
   picture that sits at its position, and the point it flips and rotates
   around. It starts at the top-left corner, so a flipped sprite would mirror
@@ -137,7 +137,7 @@ choosing the picture:
 
         let mut change = SpriteMutation::new()
             .position(self.position)
-            .source(SpriteSource::AtlasRegion(picture));
+            .source(SpriteSource::SpriteRegion(picture));
         // The art faces right; mirror it while walking left. When standing
         // still, keep facing the way the character last walked.
         if direction != 0.0 {
@@ -179,7 +179,7 @@ Things to try:
 
 ## What You Learned
 
-- A spritesheet is one image; an atlas region is one picture in it.
+- A sprite sheet is one image; a sprite region is one picture in it.
 - Animating means switching the sprite's picture over time, with your own
   timer.
 - `flip_h` makes one set of pictures serve both directions; a centered
@@ -187,7 +187,7 @@ Things to try:
 
 Next, [Score and sound](/tutorials/add-text-and-sound/) adds coins to
 collect. For more, see
-[Sprites and spritesheets](/concepts/atlases-sprites/).
+[Sprites and sprite sheets](/concepts/atlases-sprites/).
 
 ## The Complete Game
 
@@ -212,9 +212,9 @@ pub struct SpriteAnimationGame {
     character: ItemId,
     position: Vec2,
     /// The standing picture, shown when the character is not walking.
-    idle: AtlasRegion,
+    idle: SpriteRegion,
     /// The two walking pictures, shown one after the other.
-    walk: [AtlasRegion; 2],
+    walk: [SpriteRegion; 2],
     /// Which walk picture is showing, and for how long it has been.
     walk_frame: usize,
     frame_timer: f32,
@@ -233,16 +233,16 @@ impl Game for SpriteAnimationGame {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.55, 0.78, 0.95));
 
-        // One image holds every character picture; an atlas lets us cut it up.
+        // One image holds every character picture; a sprite sheet lets us cut it up.
         let sheet = ctx.assets.load_image(
             "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
         );
-        let atlas = ctx.renderer.create_atlas(sheet)?;
+        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         // Each picture is a 128 x 128 rectangle of the sheet. The positions
         // come from the XML file that ships next to it.
-        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
-                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
         };
         let idle = picture(645, 0)?; // character_beige_idle
         let walk = [picture(0, 129)?, picture(129, 129)?]; // character_beige_walk_a, _b
@@ -252,7 +252,7 @@ impl Game for SpriteAnimationGame {
         // origin below), so the middle of the screen is simply SCREEN.x / 2.
         let position = vec2(SCREEN.x / 2.0, GROUND_Y);
         let character = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(idle),
+            SpriteSource::SpriteRegion(idle),
             SpriteInit::new(world)
                 .position(position)
                 // Flipping mirrors a sprite around its origin, which starts at
@@ -302,7 +302,7 @@ impl Game for SpriteAnimationGame {
 
         let mut change = SpriteMutation::new()
             .position(self.position)
-            .source(SpriteSource::AtlasRegion(picture));
+            .source(SpriteSource::SpriteRegion(picture));
         // The art faces right; mirror it while walking left. When standing
         // still, keep facing the way the character last walked.
         if direction != 0.0 {

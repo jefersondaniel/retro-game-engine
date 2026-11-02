@@ -14,12 +14,12 @@ mod reservations;
 use crate::host::{self, RuntimeBuilder, RuntimePart, RuntimePartAlreadyTaken};
 use crate::resources::{registered_owner_count, reset_weak_lookup_count, weak_lookup_count};
 use crate::{
-    uvec2, AssetKind, AssetPath, Atlas, AtlasRegion, AtlasRegionRect, AudioBackend, AudioConfig,
-    AudioGroupId, BackendInstall, BackendPlay, BackendPlaybackId, BackendResume, BackendSoundId,
-    BackendStartGate, Color, Font, HandleKind, Image, ImageData, IndexedImage, IndexedImageData,
-    ItemId, LayerConfig, LayerId, MaskPolicy, Palette, PaletteVariant, PlayParams, PlaybackHandle,
-    RendererConfig, ResourceStatus, Sound, SoundPayload, SpriteInit, SpriteMutation, SpriteSource,
-    StaleHandle, Transform2D, ViewportConfig,
+    uvec2, AssetKind, AssetPath, AudioBackend, AudioConfig, AudioGroupId, BackendInstall,
+    BackendPlay, BackendPlaybackId, BackendResume, BackendSoundId, BackendStartGate, Color, Font,
+    HandleKind, Image, ImageData, IndexedImage, IndexedImageData, ItemId, LayerConfig, LayerId,
+    MaskPolicy, Palette, PaletteVariant, PlayParams, PlaybackHandle, RendererConfig,
+    ResourceStatus, Sound, SoundPayload, SpriteInit, SpriteMutation, SpriteRegion,
+    SpriteRegionRect, SpriteSheet, SpriteSource, StaleHandle, Transform2D, ViewportConfig,
 };
 
 #[derive(Default)]
@@ -94,8 +94,8 @@ fn resource_ownership_handle_representations_remain_copy_send_sync() {
     assert_handle_traits::<Image>();
     assert_handle_traits::<Sound>();
     assert_handle_traits::<Font>();
-    assert_handle_traits::<Atlas>();
-    assert_handle_traits::<AtlasRegion>();
+    assert_handle_traits::<SpriteSheet>();
+    assert_handle_traits::<SpriteRegion>();
     assert_handle_traits::<IndexedImage>();
     assert_handle_traits::<PaletteVariant>();
     assert_handle_traits::<LayerId>();
@@ -107,8 +107,8 @@ fn resource_ownership_handle_representations_remain_copy_send_sync() {
     assert!(std::mem::size_of::<Image>() <= TWO_U64_WORDS);
     assert!(std::mem::size_of::<Sound>() <= TWO_U64_WORDS);
     assert!(std::mem::size_of::<Font>() <= TWO_U64_WORDS);
-    assert!(std::mem::size_of::<Atlas>() <= TWO_U64_WORDS);
-    assert!(std::mem::size_of::<AtlasRegion>() <= TWO_U64_WORDS);
+    assert!(std::mem::size_of::<SpriteSheet>() <= TWO_U64_WORDS);
+    assert!(std::mem::size_of::<SpriteRegion>() <= TWO_U64_WORDS);
     assert!(std::mem::size_of::<IndexedImage>() <= TWO_U64_WORDS);
     assert!(std::mem::size_of::<PaletteVariant>() <= TWO_U64_WORDS);
     assert!(std::mem::size_of::<LayerId>() <= TWO_U64_WORDS);
@@ -318,8 +318,8 @@ fn resource_ownership_foreign_resources_fail_before_side_effects_and_cleanup_is_
     let mut second_audio = second_runtime.take_audio(AudioConfig::default())?;
 
     let image = first_renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
-    let atlas = first_renderer.create_atlas(image)?;
-    let region = first_renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let sheet = first_renderer.create_sprite_sheet(image)?;
+    let region = first_renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 1, 1)?)?;
     let indexed = first_renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
     let variant = first_renderer.palette_variant(
         indexed,
@@ -340,15 +340,15 @@ fn resource_ownership_foreign_resources_fail_before_side_effects_and_cleanup_is_
     );
     assert_foreign(
         &second_renderer
-            .atlas_image(atlas)
-            .expect_err("foreign atlas"),
-        HandleKind::Atlas,
+            .sprite_sheet_image(sheet)
+            .expect_err("foreign sprite sheet"),
+        HandleKind::SpriteSheet,
     );
     assert_foreign(
         &second_renderer
-            .atlas_region_status(region)
+            .sprite_region_status(region)
             .expect_err("foreign region"),
-        HandleKind::AtlasRegion,
+        HandleKind::SpriteRegion,
     );
     assert_foreign(
         &second_renderer.font_status(font).expect_err("foreign font"),
@@ -368,11 +368,11 @@ fn resource_ownership_foreign_resources_fail_before_side_effects_and_cleanup_is_
     assert_foreign(
         &second_renderer
             .create_sprite(
-                SpriteSource::AtlasRegion(region),
+                SpriteSource::SpriteRegion(region),
                 SpriteInit::new(second_layer),
             )
-            .expect_err("foreign atlas region"),
-        HandleKind::AtlasRegion,
+            .expect_err("foreign sprite region"),
+        HandleKind::SpriteRegion,
     );
     assert_foreign(
         &second_renderer
@@ -398,14 +398,14 @@ fn resource_ownership_foreign_resources_fail_before_side_effects_and_cleanup_is_
     second_renderer.unload_indexed_image(indexed)?;
     second_renderer.destroy_palette_variant(variant)?;
     second_renderer.unload_font(font)?;
-    second_renderer.destroy_atlas_region(region)?;
-    second_renderer.destroy_atlas(atlas)?;
+    second_renderer.destroy_sprite_region(region)?;
+    second_renderer.destroy_sprite_sheet(sheet)?;
     second_audio.unload_sound(sound)?;
 
     assert_eq!(first_renderer.image_status(image)?, ResourceStatus::Ready);
-    assert_eq!(first_renderer.atlas_image(atlas)?, image);
+    assert_eq!(first_renderer.sprite_sheet_image(sheet)?, image);
     assert_eq!(
-        first_renderer.atlas_region_status(region)?,
+        first_renderer.sprite_region_status(region)?,
         ResourceStatus::Ready
     );
     assert_eq!(first_renderer.font_status(font)?, ResourceStatus::Loading);

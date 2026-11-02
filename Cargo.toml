@@ -14,7 +14,7 @@ members = [
     "examples/bitmap-font-mugen",
     "examples/clear-color",
     "examples/host-conformance",
-    "examples/custom-loader-atlas",
+    "examples/custom-loader-sprite-sheet",
     "examples/mesh-basics",
     "examples/logical-viewport",
     "examples/palette-sprite",
