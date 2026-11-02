@@ -902,6 +902,42 @@ fn many_texture_eviction_frame_uses_retained_scratch() {
 }
 
 #[test]
+fn a_frame_that_frees_a_texture_uploads_another_before_its_draw() {
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    let plan = residency
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(1),
+            &[image_batch(7, TextureFilter::Nearest)],
+            &policy(),
+            &mut scratch,
+        )
+        .expect("upload plan");
+    let applied = plan.all_actions_applied();
+    drop(plan);
+    residency.commit_applied_texture_actions(&scratch, applied);
+    residency.commit_planned_frame(&scratch);
+
+    residency.queue_released_textures(&[7]);
+    let plan = residency
+        .plan_drawable_batch_frame_into(
+            DrawableFrameIndex::new(2),
+            &[image_batch(8, TextureFilter::Nearest)],
+            &policy(),
+            &mut scratch,
+        )
+        .expect("plan");
+    // Hosts apply actions in order up to a draw, stopping at one with no use
+    // ordinal: the delete must not stand before the upload the draw needs.
+    let actions = plan.actions();
+    assert!(matches!(actions[0], TextureAction::CreateAndUpload { .. }));
+    assert!(matches!(
+        actions.last(),
+        Some(TextureAction::DeleteResident { key }) if *key == image_key(7)
+    ));
+}
+
+#[test]
 fn released_textures_are_deleted_in_the_next_frame_until_applied() {
     let mut residency = TextureResidency::new();
     let mut scratch = TextureResidencyScratch::default();
