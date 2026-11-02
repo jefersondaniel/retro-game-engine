@@ -8,11 +8,12 @@ use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::fmt;
 use std::marker::PhantomData;
-use std::ops::Deref;
+use std::ops::{Deref, Range};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{HandleKind, ResourceStatus, Result, StaleHandle};
+use crate::loading::check_range_start;
+use crate::{BinaryRange, HandleKind, ResourceStatus, Result, StaleHandle};
 
 pub trait Asset: Send + Sync + 'static {}
 
@@ -125,26 +126,126 @@ impl<T: Asset> Deref for AssetRead<'_, T> {
     }
 }
 
-#[derive(Debug)]
+/// A whole file a host keeps outside the game's memory until the game asks
+/// for it (ADR 0048). The browser holds a response this way, because wasm
+/// memory never shrinks.
+#[doc(hidden)]
+pub trait HeldFile: Send + Sync + 'static {
+    /// Copy the file into the game's memory.
+    fn copy_out(&self) -> Result<Vec<u8>>;
+}
+
 pub struct BinaryAssetData {
-    bytes: Mutex<Option<Vec<u8>>>,
+    content: Mutex<Option<BinaryContent>>,
+}
+
+struct BinaryContent {
+    read: BinaryRange,
+    /// The part of `read.bytes` that `take_binary` returns.
+    exact: Range<usize>,
+    /// The whole file, when `read` holds only the requested part of it.
+    held: Option<Box<dyn HeldFile>>,
+}
+
+impl fmt::Debug for BinaryAssetData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BinaryAssetData").finish_non_exhaustive()
+    }
 }
 
 impl BinaryAssetData {
     pub fn new(bytes: Vec<u8>) -> Self {
+        let exact = 0..bytes.len();
+        Self::with_content(BinaryContent {
+            read: BinaryRange::whole_file(bytes),
+            exact,
+            held: None,
+        })
+    }
+
+    /// The answer to a ranged read of `path`. Fails when `read` does not
+    /// cover `requested`, so a source or server that answered with the wrong
+    /// bytes, or too few, fails the load instead of misleading the game.
+    /// Afterwards `read.get(requested)` always answers. Hosts and
+    /// `serve_request` call this; a game's source only returns a `BinaryRange`.
+    #[doc(hidden)]
+    pub fn from_range(path: &str, requested: Range<u64>, mut read: BinaryRange) -> Result<Self> {
+        if let Some(length) = read.file_length {
+            check_range_start(path, &requested, length)?;
+        }
+        let held_end = read.start + read.bytes.len() as u64;
+        // Of unknown size, a short read that starts where it was asked to
+        // reached the end of the file.
+        if read.file_length.is_none()
+            && held_end < requested.end
+            && (read.start..=held_end).contains(&requested.start)
+        {
+            read.file_length = Some(held_end);
+        }
+        let Some(part_len) = read.get(requested.clone()).map(<[u8]>::len) else {
+            anyhow::bail!(
+                "reading {requested:?} of {path:?} answered {}..{held_end}",
+                read.start
+            );
+        };
+        let from = (requested.start - read.start) as usize;
+        let exact = from..from + part_len;
+        Ok(Self::with_content(BinaryContent {
+            read,
+            exact,
+            held: None,
+        }))
+    }
+
+    /// Keep `held`, the whole file, for `Assets::take_binary_range`. Taking
+    /// the asset either way, or unloading it, releases it.
+    #[doc(hidden)]
+    pub fn holding_file(self, held: Box<dyn HeldFile>) -> Self {
+        if let Some(content) = self.content.lock().expect(POISONED).as_mut() {
+            content.held = Some(held);
+        }
+        self
+    }
+
+    fn with_content(content: BinaryContent) -> Self {
         Self {
-            bytes: Mutex::new(Some(bytes)),
+            content: Mutex::new(Some(content)),
         }
     }
 
-    fn take(&self) -> Result<Vec<u8>> {
-        self.bytes
+    fn take_content(&self) -> Result<BinaryContent> {
+        self.content
             .lock()
-            .expect("binary asset mutex poisoned")
+            .expect(POISONED)
             .take()
             .ok_or_else(|| BinaryAssetTaken.into())
     }
+
+    fn take(&self) -> Result<Vec<u8>> {
+        let BinaryContent {
+            read: BinaryRange { bytes, .. },
+            exact,
+            ..
+        } = self.take_content()?;
+        // Moved when nothing else was fetched: a whole file, or a range the
+        // source could read by itself.
+        Ok(if exact == (0..bytes.len()) {
+            bytes
+        } else {
+            bytes[exact].to_vec()
+        })
+    }
+
+    fn take_range(&self) -> Result<BinaryRange> {
+        let BinaryContent { read, held, .. } = self.take_content()?;
+        match held {
+            Some(held) => Ok(BinaryRange::whole_file(held.copy_out()?)),
+            None => Ok(read),
+        }
+    }
 }
+
+const POISONED: &str = "binary asset mutex poisoned";
 
 impl Asset for BinaryAssetData {}
 
@@ -421,8 +522,22 @@ pub(crate) fn take_binary(
     store: &Mutex<GenericAssetStore>,
     binary: BinaryAsset,
 ) -> Result<Vec<u8>> {
+    binary_data(store, binary)?.take()
+}
+
+pub(crate) fn take_binary_range(
+    store: &Mutex<GenericAssetStore>,
+    binary: BinaryAsset,
+) -> Result<BinaryRange> {
+    binary_data(store, binary)?.take_range()
+}
+
+fn binary_data(
+    store: &Mutex<GenericAssetStore>,
+    binary: BinaryAsset,
+) -> Result<Arc<BinaryAssetData>> {
     let guard = store.lock().expect("generic asset store poisoned");
-    let data = guard
+    guard
         .ready_arc::<BinaryAssetData>(binary.handle().key())
         .ok_or_else(|| {
             if guard.contains(binary.handle().key()) {
@@ -434,6 +549,5 @@ pub(crate) fn take_binary(
                 }
                 .into()
             }
-        })?;
-    data.take()
+        })
 }

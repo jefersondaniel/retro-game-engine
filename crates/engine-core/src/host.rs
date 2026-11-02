@@ -13,7 +13,8 @@ use crate::{
 
 #[doc(hidden)]
 pub use crate::loading::{
-    complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob, USER_SOURCE,
+    check_range_start, complete_query, serve_request, split_source, DecodedImage, ImageDecodeJob,
+    USER_SOURCE,
 };
 #[doc(hidden)]
 pub use crate::renderer::{RenderRun, RendererOutputContext, RunExtraction, RunKey, RunStamp};

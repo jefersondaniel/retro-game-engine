@@ -35,8 +35,9 @@ pub use registry::{
     BoxedLoader, DecoderRegistry, DuplicateLoaderRegistration, Loader, MissingLoader,
 };
 pub use source::{
-    complete_query, serve_request, slice_range, AssetEntry, AssetEntryKind, AssetListing,
-    AssetNotFound, AssetProbe, AssetSource, LoadOperation, RequestSource,
+    check_range_start, complete_query, serve_request, AssetEntry, AssetEntryKind, AssetListing,
+    AssetNotFound, AssetProbe, AssetRangePastEnd, AssetSource, BinaryRange, LoadOperation,
+    RequestSource,
 };
 
 pub trait ReadSeek: Read + Seek {}
@@ -150,16 +151,26 @@ impl CompletedLoad {
     }
 
     /// Fail `request` with `error`, wrapped in `AssetLoadFailed` unless it
-    /// already is one. A source's `AssetNotFound` for the requested path
-    /// itself is kept unwrapped, renamed to the path as the game wrote it
-    /// (ADR 0047); one for another path (a loader's missing dependency) is
-    /// wrapped like any failure.
+    /// already is one. A source's `AssetNotFound` (ADR 0047) or
+    /// `AssetRangePastEnd` (ADR 0048) for the requested path itself is kept
+    /// unwrapped, renamed to the path as the game wrote it; one for another
+    /// path (a loader's missing dependency) is wrapped like any failure.
     pub fn failed_error(request: &LoadRequest, error: anyhow::Error) -> Self {
+        let requested = |path: &str| path == request.source_path || path == request.path;
         let missing = error
             .downcast_ref::<AssetNotFound>()
-            .filter(|missing| missing.path == request.source_path || missing.path == request.path);
+            .filter(|missing| requested(&missing.path));
+        let past_end = error
+            .downcast_ref::<AssetRangePastEnd>()
+            .filter(|past_end| requested(&past_end.path));
         let error = if let Some(missing) = missing {
             missing.for_path(&request.path).into()
+        } else if let Some(past_end) = past_end {
+            AssetRangePastEnd {
+                path: request.path.clone(),
+                ..past_end.clone()
+            }
+            .into()
         } else if error.downcast_ref::<AssetLoadFailed>().is_some() {
             error
         } else {

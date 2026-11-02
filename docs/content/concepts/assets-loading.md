@@ -327,7 +327,7 @@ look at files before (or instead of) loading them:
 |---|---|---|
 | `ctx.assets.list("user://levels")` | Which files and folders are here? | Build a menu with one entry per level pack |
 | `ctx.assets.probe("user://levels/castle/level.pak")` | Does it exist? Is it a file or a folder? How big is it? | Skip a pack that is missing its main file |
-| `ctx.assets.load_binary_range(path, 0..64)` | What are these bytes of the file? | Read a header or table of contents without loading the whole file |
+| `ctx.assets.load_binary_range(path, 0..64)` | What are these bytes of the file? | Read a header or table of contents without loading the whole file ([more below](#reading-part-of-a-big-file)) |
 
 They work like loads: each returns a handle that becomes ready on a later
 frame. Probes and listings are fresh questions every time, so `unload` each
@@ -403,6 +403,125 @@ pub fn find_in_folders(
 Missing files still log a warning, which is how a mistyped path shows up.
 An asset whose loader asked for another file that is missing fails with
 `AssetLoadFailed`, not `AssetNotFound`: the asset itself exists.
+
+## Reading Part Of A Big File
+
+Some file formats begin with a table of contents that says where everything
+is. For those, `load_binary_range` reads just the bytes you name, so a menu can
+show the title of every level pack without loading any pack:
+
+```rust
+// Frame 1: ask for the first 64 bytes.
+self.header = ctx.assets.load_binary_range("levels/castle.pak", 0..64);
+
+// Later frames: exactly those bytes, once they arrive.
+if ctx.assets.binary_status(self.header)? == ResourceStatus::Ready {
+    let bytes = ctx.assets.take_binary(self.header)?;
+    ctx.assets.unload_binary(self.header)?;
+}
+```
+
+### What it really costs
+
+The call looks the same everywhere, but what it does depends on where the file
+lives. Most of the time it reads only those bytes. Three cases cost more, and
+you can do something about each of them:
+
+| The file is | What a ranged read does | What to do |
+|---|---|---|
+| On disk (desktop, iOS, RetroArch), or in `user://` | Reads only those bytes | Nothing |
+| On a web server that supports `Range` (most production servers) | Downloads only those bytes | Nothing |
+| On a web server that ignores `Range` | **Downloads the whole file, possibly once per read** | Keep what `take_binary_range` returns, below |
+| In an APK, stored uncompressed | Reads only those bytes | Nothing |
+| In an APK, compressed (the default) | Keeps memory low, but **decompresses everything before those bytes, on every read** | Store the file uncompressed, below |
+| In a source you mounted, with no `read_range` of its own | **Reads the whole file, once per read** | Write `read_range`, or keep what `take_binary_range` returns |
+
+`python3 -m http.server`, a common choice for testing a browser build, is a
+server that ignores `Range`. So a game that feels slow to load during
+development may be fine in production, and the reverse is also possible if your
+real server does not support it.
+
+### Reading several parts of one file
+
+`take_binary` always gives you exactly what you asked for. When a server ignored
+`Range`, the rest of the file has already arrived, and `take_binary` lets it go.
+If you are about to read other parts of the same file, ask for everything with
+`take_binary_range` instead:
+
+```rust
+let read = ctx.assets.take_binary_range(self.header)?; // a BinaryRange
+if let Some(entry) = read.get(1_000..1_064) {
+    // Already here: this source fetched more than the header.
+}
+```
+
+`read.get(part)` returns the bytes if they are there and `None` if you still need
+to load them. With a server that supports `Range`, you get the bytes you asked
+for and nothing else, so nothing is lost by writing your code this way. The
+[BinaryRange](/reference/binary-range/) reference has a complete reader. Measured
+on a server that ignores `Range`, reading three parts this way made one transfer
+of the whole file in both Chrome and Firefox; reading them one by one makes three
+in Firefox.
+
+The whole file costs memory only if you ask for it. In a browser, `take_binary`
+adds just the bytes you asked for to your game's memory, however much the server
+sent, while `take_binary_range` adds the whole file. Until you take or unload the
+handle, the file waits in memory, so do that soon after it is ready.
+
+### Android: store these files uncompressed
+
+Android's packaging compresses most files in the APK. To reach a late part of a
+compressed file, a read has to decompress everything before it, every time. So
+it stays light on memory, but it can take almost as long as loading the whole
+file. Reading 64 KiB near the end of a 32 MiB file, on low-end devices:
+
+| The file in the APK | moto e5 play | An Android 5.1 device |
+|---|---|---|
+| Compressed to 57% of its size | 650 ms | 900 ms |
+| Stored uncompressed | 1 frame | 1 frame |
+| Loading the whole compressed file, for comparison | 800 ms | 1000 ms |
+
+If your game reads parts of a file on Android, store that kind of file
+uncompressed when you build the APK:
+
+```bash
+scripts/android/build_apk.sh -p my-game --assets assets --no-compress pak
+```
+
+The price is a bigger APK, so do this only for the files you read in parts.
+Files you always load whole are better left compressed.
+
+### At the end of a file
+
+Reading ahead near the end of a file is normal, so it is not an error. These
+rules are the same on every platform:
+
+| The range | Result |
+|---|---|
+| Runs past the end (`90..200` of a 100-byte file) | Shortened: 10 bytes |
+| Starts exactly at the end (`100..200`) | Empty: 0 bytes |
+| Starts past the end (`150..200`) | Fails with [AssetRangePastEnd](/reference/asset-range-past-end/) |
+
+Offsets that come from a damaged file are the usual cause of the last one. Test
+for it with `error.is::<AssetRangePastEnd>()` to handle it apart from a network
+error.
+
+### Hosting on another domain
+
+When the game's files come from another domain (a CDN, say), the browser hides
+most reply headers from your game unless the server lets it read them. The
+engine uses two to check ranged reads: `Content-Range`, to confirm the reply
+starts where it asked and to learn the file's size, and `Content-Encoding`, to
+notice a reply it cannot use. To allow both, have the server send:
+
+```text
+Access-Control-Expose-Headers: Content-Range, Content-Encoding
+```
+
+Without this, reads still work on a well-behaved server, but `file_length` is
+`None` when the engine cannot find the size another way, and a reply from the
+wrong offset goes unnoticed. The engine does notice a wrong offset when it can
+read the header, and fails the load rather than hand your game the wrong bytes.
 
 ## Your Own Archives: Mounting A Source
 
@@ -530,10 +649,12 @@ Some details:
   frees it. This suits packs of tens of megabytes. Very large archives are
   better split, or shipped unpacked.
 - **Ranged reads.** A fourth method, `read_range(path, range)`, answers
-  `load_binary_range` and is optional: by default it calls `read` and copies
-  the range out, which is correct but reads the whole file. Override it when
-  your format can fetch just those bytes, such as an uncompressed entry you
-  can seek into.
+  `load_binary_range` and is optional: by default it calls `read` and answers
+  with the whole file, which is correct, and a game can
+  [use all of it](#reading-several-parts-of-one-file), but it reads the whole
+  file each time. Override it when your format can fetch just those bytes, such
+  as an uncompressed entry you can seek into, and answer with
+  `BinaryRange::new(range.start, bytes)`.
 - **Speed.** Sources run on load threads (and on the browser's main thread),
   so keep each call quick: build indexes in `open`, as above, not on every
   call.

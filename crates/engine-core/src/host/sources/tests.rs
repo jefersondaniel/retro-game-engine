@@ -100,11 +100,15 @@ fn directory_source_folds_case_when_asked() -> Result<()> {
         assert!(exact.probe("mods")?.is_none());
     }
     assert_eq!(
-        insensitive.read_range("MODS/castle/CASTLE.PAK", 2..5)?,
+        insensitive
+            .read_range("MODS/castle/CASTLE.PAK", 2..5)?
+            .bytes,
         b"234"
     );
     assert_eq!(
-        insensitive.read_range("Mods/CASTLE/castle.pak", 8..99)?,
+        insensitive
+            .read_range("Mods/CASTLE/castle.pak", 8..99)?
+            .bytes,
         b"89"
     );
     assert!(insensitive

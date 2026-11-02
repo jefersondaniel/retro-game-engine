@@ -22,7 +22,8 @@ impl AssetLoadShared {
     }
 
     /// Reads and ranged reads share a handle per (path, range, type);
-    /// probes and listings are fresh queries every time and take no loader.
+    /// probes and listings are fresh queries every time. Only whole reads
+    /// take a loader.
     pub(in crate::assets) fn reserve_generic(
         &self,
         path: &str,
@@ -57,9 +58,10 @@ impl AssetLoadShared {
         if let Some(path_key) = path_key {
             state.generic_by_path.insert(path_key, key);
         }
+        // Part of a file is raw bytes: no loader can decode it.
         let loader = match operation {
-            LoadOperation::Probe | LoadOperation::List => Ok(None),
-            LoadOperation::Read | LoadOperation::ReadRange(_) => self
+            LoadOperation::ReadRange(_) | LoadOperation::Probe | LoadOperation::List => Ok(None),
+            LoadOperation::Read => self
                 .registry
                 .loader_for_type(path, type_id, type_name)
                 .map(Some),

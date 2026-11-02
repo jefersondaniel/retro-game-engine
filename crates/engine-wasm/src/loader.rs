@@ -12,8 +12,9 @@
 use engine_core::host::{complete_query, serve_request};
 use engine_core::{
     decode_load_request_with_deps, AssetEntry, AssetListing, AssetNotFound, AssetPathCase,
-    AssetProbe, AssetSource, CompletedLoad, CompletedLoadTx, LoadDependencyRequester, LoadDeps,
-    LoadOperation, LoadRequest, LoadedAsset, LoaderRoute, RequestSource, SoundData,
+    AssetProbe, AssetSource, BinaryAssetData, CompletedLoad, CompletedLoadTx,
+    LoadDependencyRequester, LoadDeps, LoadOperation, LoadRequest, LoadedAsset, LoaderRoute,
+    RequestSource, SoundData,
 };
 use js_sys::Uint8Array;
 use wasm_bindgen::JsCast;
@@ -86,18 +87,11 @@ pub(crate) fn spawn_load(
                 origin::list(&path, case).await.map(AssetListing::new),
             )),
             LoadOperation::ReadRange(range) => {
-                let bytes = match origin::resolve(&path, case).await {
-                    Ok(path) => origin::read_range(&path, range).await,
+                let data = match origin::resolve(&path, case).await {
+                    Ok(stored) => origin::read_range(&stored, &path, range).await,
                     Err(error) => Err(error),
                 };
-                match bytes {
-                    Ok(bytes) => Some(decode_load_request_with_deps(
-                        &request,
-                        bytes,
-                        LoadDeps::new(request.path.clone(), dependency_requester.clone()),
-                    )),
-                    Err(error) => Some(CompletedLoad::failed_error(&request, error)),
-                }
+                Some(complete_query(&request, data))
             }
         };
         if let Some(completed) = completed {
@@ -191,7 +185,7 @@ async fn serve_user_content(
     let game = &settings.user_game;
     let path = request.source_path.as_str();
     let case = settings.case;
-    let range = match &request.operation {
+    match &request.operation {
         LoadOperation::Probe => {
             let answer = crate::user_content::probe(game, path, case).await;
             return Some(complete_query(request, answer.map(AssetProbe::new)));
@@ -200,10 +194,15 @@ async fn serve_user_content(
             let answer = crate::user_content::list(game, path, case).await;
             return Some(complete_query(request, answer.map(AssetListing::new)));
         }
-        LoadOperation::Read => None,
-        LoadOperation::ReadRange(range) => Some(range.clone()),
-    };
-    match crate::user_content::read(game, path, range, case).await {
+        LoadOperation::ReadRange(range) => {
+            let answer = crate::user_content::read_range(game, path, range.clone(), case).await;
+            let data =
+                answer.and_then(|read| BinaryAssetData::from_range(path, range.clone(), read));
+            return Some(complete_query(request, data));
+        }
+        LoadOperation::Read => {}
+    }
+    match crate::user_content::read(game, path, case).await {
         Ok(bytes) => {
             let request = request.clone();
             let completions = completions.clone();

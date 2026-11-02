@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `BinaryAsset` is the raw-byte convenience handle for one-shot consumption. Its underlying entry is the same one used by `Handle<BinaryAssetData>` for the same normalized path, unlike the separate generic and dedicated image routes.
 
-Call `take_binary` only when ready; it moves the loaded bytes out as a `Vec<u8>`, without copying them. Every copied alias observes that the payload has been taken. Unload the entry when its bookkeeping is no longer needed; the returned bytes are yours independently. A load of a missing file fails with [AssetNotFound](/reference/asset-not-found/).
+Call `take_binary` only when ready; it moves the loaded bytes out as a `Vec<u8>`, without copying them. Every copied alias observes that the payload has been taken. Unload the entry when its bookkeeping is no longer needed; the returned bytes are yours independently. A load of a missing file fails with [AssetNotFound](/reference/asset-not-found/). After `load_binary_range`, `take_binary_range` is the other way to take the bytes: it returns a [BinaryRange](/reference/binary-range/) with everything that was fetched. Taking either way counts as the one take.
 
 ## Use it
 
@@ -39,7 +39,7 @@ pub fn was_already_taken(error: &anyhow::Error) -> bool {
 struct BinaryAsset
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L152)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L253)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -50,6 +50,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [`engine::Assets::load_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3aload-5fbinary) | <code>fn load_binary(&amp;mut self, path: &amp;str) -&gt; engine::BinaryAsset</code> | Reserves a one-shot byte payload. This wrapper shares the generic BinaryAssetData entry, and a matching registered binary loader takes precedence over raw fallback. |
 | [`engine::Assets::binary_status`](/reference/assets/#api-engine-3a-3aAssets-3a-3abinary-5fstatus) | <code>fn binary_status(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::ResourceStatus&gt;</code> | Queries the generic entry behind a binary handle. Taking the bytes is a separate one-shot state inside the ready payload, not a second load operation. |
 | [`engine::Assets::take_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary) | <code>fn take_binary(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;alloc::vec::Vec&lt;u8&gt;&gt;</code> | The loaded bytes, moved out of the asset without a copy; a second take fails with `BinaryAssetTaken`. Wrap them in `std::io::Cursor::new(bytes)` to read them as a stream. |
+| [`engine::Assets::take_binary_range`](/reference/assets/#api-engine-3a-3aAssets-3a-3atake-5fbinary-5frange) | <code>fn take_binary_range(&amp;self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;engine::BinaryRange&gt;</code> | The loaded bytes with where they sit in the file, moved out like `take_binary`. After `load_binary_range` they cover at least the range and may be the whole file, when the source could not read just part of it. Keep them to serve later ranges without fetching the file again (ADR 0048). |
 | [`engine::Assets::unload_binary`](/reference/assets/#api-engine-3a-3aAssets-3a-3aunload-5fbinary) | <code>fn unload_binary(&amp;mut self, binary: engine::BinaryAsset) -&gt; engine::Result&lt;()&gt;</code> | Release a binary asset, including pending, failed, or already taken data. Copied handles become stale; unloading stale or foreign handles is a no-op. |
 
 ### Members
@@ -74,7 +75,7 @@ impl engine::BinaryAsset
 
 Returns a diagnostic identifier for the current generational handle. It is not globally unique across owners and must not be persisted as an asset key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L159)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L260)
 
 ### Engine trait implementations
 
@@ -100,7 +101,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L169)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/generic_assets.rs#L270)
 
 ### Trait implementation inventory
 
@@ -233,6 +234,6 @@ impl<T> core::convert::From<T> for T
 
 ## Continue
 
-Related types: [Assets](/reference/assets/), [BinaryAssetData](/reference/binary-asset-data/), [BinaryAssetTaken](/reference/binary-asset-taken/), [AssetNotFound](/reference/asset-not-found/).
+Related types: [Assets](/reference/assets/), [BinaryAssetData](/reference/binary-asset-data/), [BinaryAssetTaken](/reference/binary-asset-taken/), [BinaryRange](/reference/binary-range/), [AssetNotFound](/reference/asset-not-found/).
 
 [Assets and loading](/concepts/assets-loading/) connects requests to readiness. [Custom asset pipelines](/advanced/custom-asset-pipelines/) covers application formats and dependencies.

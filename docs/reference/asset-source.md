@@ -6,7 +6,7 @@ title = "AssetSource"
 
 The engine reads no archive or compression format. A game that keeps content in zip files, packs, or a format of its own reads the container once (for example with `load_binary`, or from `user://` content the player supplied) and mounts an `AssetSource` over it. Sources run on load threads, and on the browser main thread, so they are `Send + Sync` and each call should be quick: decompress or index up front.
 
-Paths arrive without the `name://` prefix, normalized (`/` separators, no `.` or `..`), with `""` for the source root in `list`. Under `AssetPathCase::Insensitive`, match names case-insensitively. `read_range` defaults to reading the whole file and copying the range out with `slice_range`.
+Paths arrive without the `name://` prefix, normalized (`/` separators, no `.` or `..`), with `""` for the source root in `list`. Under `AssetPathCase::Insensitive`, match names case-insensitively. `read_range` defaults to reading the whole file and answering with all of it, in a [BinaryRange](/reference/binary-range/), so a game can use the rest without another read. Override it when your format can reach those bytes directly: answer with `BinaryRange::new(start, bytes)`, and fail with [AssetRangePastEnd](/reference/asset-range-past-end/) for a range starting past the end (`BinaryRange::from_slice` does this for a file in memory).
 
 ## Use it
 
@@ -56,8 +56,6 @@ pub fn load_from_pack(ctx: &mut FrameContext<'_>, pack: MemoryPack) -> anyhow::R
 <!-- END COMPILED: reference-asset-source -->
 
 <!-- API: engine::AssetSource -->
-
-<!-- API: engine::slice_range -->
 
 ## Continue
 

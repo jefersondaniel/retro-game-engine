@@ -63,7 +63,7 @@ pub fn find_in_folders(
 struct AssetNotFound
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L34)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L35)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -99,7 +99,7 @@ path: alloc::string::String
 
 The missing path.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L37)
 
 <a id="api-engine-3a-3aAssetNotFound-3a-3ahint"></a>
 
@@ -117,7 +117,7 @@ impl engine::AssetNotFound
 
 Add where the source looked, or a hint for fixing it, to the message.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L49)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L50)
 
 <a id="api-engine-3a-3aAssetNotFound-3a-3anew"></a>
 
@@ -135,7 +135,7 @@ impl engine::AssetNotFound
 
 Creates the error for a missing path. Game-written AssetSource implementations return it from read, read_range and list for a path they do not have, so loads can report the file as missing rather than broken.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L41)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/loading/source.rs#L42)
 
 ### Trait implementation inventory
 

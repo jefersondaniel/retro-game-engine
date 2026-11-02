@@ -19,11 +19,13 @@
 //! from API 22 (`audio/device_opensles.rs`, ADR 0031).
 
 use std::ffi::CString;
-use std::io::Read as _;
+use std::io::{Read as _, Seek as _, SeekFrom};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use engine_core::{AssetNotFound, Game};
+use engine_core::host::check_range_start;
+use engine_core::{AssetNotFound, BinaryRange, Game};
 use winit::platform::android::activity::AndroidApp;
 
 mod immersive;
@@ -61,24 +63,53 @@ pub(super) fn android_app() -> &'static AndroidApp {
         .expect("android_main stores the AndroidApp before the runtime starts")
 }
 
-/// Read one asset from the APK. `path` has already passed the shared asset
+/// Open one asset from the APK. `path` has already passed the shared asset
 /// path rules (relative, forward slashes, no `..`).
-pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
+fn open_apk_asset(path: &str) -> anyhow::Result<ndk::asset::Asset> {
     let name = CString::new(path)
         .map_err(|_| anyhow::anyhow!("asset path {path:?} contains a NUL byte"))?;
     // The NDK gives no reason for a failed open; APK assets are read-only
     // and have no permissions, so it means the file was not packaged.
-    let mut asset = android_app().asset_manager().open(&name).ok_or_else(|| {
+    Ok(android_app().asset_manager().open(&name).ok_or_else(|| {
         AssetNotFound::new(path).hint(
             "not in the APK assets/ directory; package the game's asset directories \
              with scripts/android/build_apk.sh --assets",
         )
-    })?;
+    })?)
+}
+
+/// Read one asset from the APK.
+pub(super) fn read_apk_asset(path: &str) -> anyhow::Result<Vec<u8>> {
+    let mut asset = open_apk_asset(path)?;
     let mut bytes = Vec::with_capacity(asset.length());
     asset
         .read_to_end(&mut bytes)
         .map_err(|error| anyhow::anyhow!("failed to read Android asset {path:?}: {error}"))?;
     Ok(bytes)
+}
+
+/// Read bytes `range` of the asset stored at `stored`, without holding the
+/// rest in memory; errors name `path`, as the game wrote it. A stored asset
+/// seeks directly. A compressed one inflates up to the offset, so its time
+/// grows with the offset (ADR 0048).
+pub(super) fn read_apk_asset_range(
+    stored: &str,
+    path: &str,
+    range: Range<u64>,
+) -> anyhow::Result<BinaryRange> {
+    let mut asset = open_apk_asset(stored)?;
+    let length = asset.length() as u64;
+    check_range_start(path, &range, length)?;
+    let failed = |error| anyhow::anyhow!("failed to read Android asset {path:?}: {error}");
+    asset.seek(SeekFrom::Start(range.start)).map_err(failed)?;
+    let wanted = range.end.min(length).saturating_sub(range.start);
+    let mut bytes = Vec::with_capacity(wanted as usize);
+    asset
+        .by_ref()
+        .take(wanted)
+        .read_to_end(&mut bytes)
+        .map_err(failed)?;
+    Ok(BinaryRange::new(range.start, bytes).with_file_length(length))
 }
 
 /// The length of APK asset `path`, or `None` when it is not a file.

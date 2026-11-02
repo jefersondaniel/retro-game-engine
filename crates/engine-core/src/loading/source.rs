@@ -13,7 +13,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::{
-    decode_load_request_with_deps, Asset, CompletedLoad, LoadDeps, LoadRequest, LoadedAsset, Result,
+    decode_load_request_with_deps, Asset, BinaryAssetData, CompletedLoad, LoadDeps, LoadRequest,
+    LoadedAsset, Result,
 };
 
 /// Nothing is at an asset path: the file, or a directory on the way to it,
@@ -58,6 +59,129 @@ impl AssetNotFound {
             detail: self.detail.clone(),
         }
     }
+}
+
+/// A ranged read started past the end of its file (ADR 0048).
+///
+/// A failed `load_binary_range` holds this error instead of
+/// `AssetLoadFailed`, with `path` as the game wrote it, so a game can tell a
+/// bad offset from a network error: `error.is::<AssetRangePastEnd>()`. A range
+/// starting exactly at the end is not an error; it reads as empty.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "range {range:?} starts past the end of asset {path:?} ({})",
+    describe_length(*.file_length)
+)]
+pub struct AssetRangePastEnd {
+    /// The file that was read.
+    pub path: String,
+    /// The range that was asked for.
+    pub range: Range<u64>,
+    /// The file's size in bytes, when the source could tell. A cross-origin
+    /// web server may hide it.
+    pub file_length: Option<u64>,
+}
+
+fn describe_length(file_length: Option<u64>) -> String {
+    file_length.map_or_else(
+        || "its length is unknown".to_string(),
+        |length| format!("{length} bytes"),
+    )
+}
+
+/// Bytes of a file as a ranged read fetched them (ADR 0048): at least what
+/// was asked for, up to the whole file. `Assets::take_binary_range` returns
+/// one, and `AssetSource::read_range` builds one.
+///
+/// A source that cannot read part of a file, or a web server that ignores
+/// `Range`, has already fetched all of it. Keeping those bytes lets a game
+/// finish in one pass instead of fetching the file again for its next range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BinaryRange {
+    /// Where `bytes` starts in the file.
+    pub start: u64,
+    /// The bytes, which can begin before and end after the requested range.
+    pub bytes: Vec<u8>,
+    /// The file's size in bytes, when the source could tell. A cross-origin
+    /// web server may hide it.
+    pub file_length: Option<u64>,
+}
+
+impl BinaryRange {
+    /// `bytes` starting at offset `start` of a file of unknown size. Sources
+    /// that know the size add it with [`Self::with_file_length`].
+    pub fn new(start: u64, bytes: Vec<u8>) -> Self {
+        Self {
+            start,
+            bytes,
+            file_length: None,
+        }
+    }
+
+    /// A whole file.
+    pub fn whole_file(bytes: Vec<u8>) -> Self {
+        Self {
+            start: 0,
+            file_length: Some(bytes.len() as u64),
+            bytes,
+        }
+    }
+
+    /// Bytes `range` of `file`, copied out and shortened at its end, for a
+    /// source that keeps the file in memory. A range starting past the end
+    /// is an `AssetRangePastEnd` error naming `path`; one starting exactly at
+    /// the end is empty.
+    pub fn from_slice(path: &str, file: &[u8], range: Range<u64>) -> Result<Self> {
+        let length = file.len() as u64;
+        check_range_start(path, &range, length)?;
+        let end = range.end.min(length).max(range.start);
+        let bytes = file[range.start as usize..end as usize].to_vec();
+        Ok(Self::new(range.start, bytes).with_file_length(length))
+    }
+
+    /// Record the file's size in bytes.
+    pub fn with_file_length(mut self, file_length: u64) -> Self {
+        self.file_length = Some(file_length);
+        self
+    }
+
+    /// Whether `bytes` is the whole file. `false` when the file's size is
+    /// unknown.
+    pub fn is_whole_file(&self) -> bool {
+        self.start == 0 && self.file_length == Some(self.bytes.len() as u64)
+    }
+
+    /// The part of the file in `range`, or `None` when these bytes do not
+    /// reach it. A range past the end of the file is shortened, when the
+    /// file's size is known.
+    pub fn get(&self, range: Range<u64>) -> Option<&[u8]> {
+        let held_end = self.start + self.bytes.len() as u64;
+        let end = match self.file_length {
+            Some(length) => range.end.min(length),
+            None => range.end,
+        }
+        .max(range.start);
+        if range.start < self.start || end > held_end {
+            return None;
+        }
+        let from = (range.start - self.start) as usize;
+        let to = (end - self.start) as usize;
+        Some(&self.bytes[from..to])
+    }
+}
+
+/// Fail with `AssetRangePastEnd` unless `range` starts inside a file of
+/// `file_length` bytes, or exactly at its end.
+pub fn check_range_start(path: &str, range: &Range<u64>, file_length: u64) -> Result<()> {
+    if range.start > file_length {
+        return Err(AssetRangePastEnd {
+            path: path.to_owned(),
+            range: range.clone(),
+            file_length: Some(file_length),
+        }
+        .into());
+    }
+    Ok(())
 }
 
 /// Whether a directory entry is a file or a directory.
@@ -194,13 +318,18 @@ pub trait AssetSource: Send + Sync + 'static {
     /// The whole file. A missing file is an `AssetNotFound` error.
     fn read(&self, path: &str) -> Result<Vec<u8>>;
 
-    /// Bytes `range` of the file, shortened at its end; answers
-    /// `Assets::load_binary_range`. The default reads the whole file and
-    /// copies the range out. Override it when the source can read part of a
-    /// file directly, such as by seeking.
-    fn read_range(&self, path: &str, range: Range<u64>) -> Result<Vec<u8>> {
-        let bytes = self.read(path)?;
-        Ok(slice_range(&bytes, range)?.to_vec())
+    /// Bytes covering `range` of the file, shortened at its end; answers
+    /// `Assets::load_binary_range`. The answer may cover more than the range.
+    /// A range starting past the end is an `AssetRangePastEnd` error, and one
+    /// starting exactly at the end is empty.
+    ///
+    /// The default reads the whole file and answers with all of it, so a
+    /// game can use the rest instead of paying for another whole read.
+    /// Override it when the source can read part of a file directly, such as
+    /// by seeking.
+    fn read_range(&self, path: &str, range: Range<u64>) -> Result<BinaryRange> {
+        let _ = range;
+        Ok(BinaryRange::whole_file(self.read(path)?))
     }
 
     /// The entry at `path`, or `None` when there is nothing there.
@@ -209,20 +338,6 @@ pub trait AssetSource: Send + Sync + 'static {
     /// The entries directly inside directory `path`. A missing directory is
     /// an `AssetNotFound` error.
     fn list(&self, path: &str) -> Result<Vec<AssetEntry>>;
-}
-
-/// The part of `bytes` in `range`, shortened at the end. A range starting
-/// past the end is an error; one starting exactly at the end is empty.
-pub fn slice_range(bytes: &[u8], range: Range<u64>) -> Result<&[u8]> {
-    let len = bytes.len() as u64;
-    anyhow::ensure!(
-        range.start <= len,
-        "range {}..{} starts past the end of a {len}-byte file",
-        range.start,
-        range.end
-    );
-    let end = range.end.min(len).max(range.start);
-    Ok(&bytes[range.start as usize..end as usize])
 }
 
 /// What a request asks of its source.
@@ -288,16 +403,19 @@ pub fn serve_request(
             Ok(bytes) => decode_load_request_with_deps(request, bytes, deps),
             Err(error) => CompletedLoad::failed_error(request, error),
         },
-        LoadOperation::ReadRange(range) => match source.read_range(path, range.clone()) {
-            Ok(bytes) => decode_load_request_with_deps(request, bytes, deps),
-            Err(error) => CompletedLoad::failed_error(request, error),
-        },
+        LoadOperation::ReadRange(range) => complete_query(
+            request,
+            source
+                .read_range(path, range.clone())
+                .and_then(|read| BinaryAssetData::from_range(path, range.clone(), read)),
+        ),
         LoadOperation::Probe => complete_query(request, source.probe(path).map(AssetProbe::new)),
         LoadOperation::List => complete_query(request, source.list(path).map(AssetListing::new)),
     }
 }
 
-/// Deliver a probe or listing answer (or its failure) for `request`.
+/// Deliver a probe, listing or ranged read answer (or its failure) for
+/// `request`.
 pub fn complete_query<T: Asset>(request: &LoadRequest, answer: Result<T>) -> CompletedLoad {
     match answer {
         Ok(value) => CompletedLoad {
@@ -316,13 +434,41 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ranges_shorten_at_the_end() {
+    fn ranges_of_a_file_in_memory_shorten_at_the_end() {
         let bytes = [1, 2, 3, 4];
-        assert_eq!(slice_range(&bytes, 1..3).unwrap(), &[2, 3]);
-        assert_eq!(slice_range(&bytes, 2..99).unwrap(), &[3, 4]);
-        assert_eq!(slice_range(&bytes, 4..8).unwrap(), &[] as &[u8]);
-        assert_eq!(slice_range(&bytes, 3..1).unwrap(), &[] as &[u8]);
-        assert!(slice_range(&bytes, 5..8).is_err());
+        let slice = |range| BinaryRange::from_slice("a.pak", &bytes, range);
+        assert_eq!(slice(1..3).unwrap().bytes, [2, 3]);
+        assert_eq!(slice(2..99).unwrap().bytes, [3, 4]);
+        assert_eq!(slice(4..8).unwrap().bytes, [] as [u8; 0]);
+        assert_eq!(slice(3..1).unwrap().bytes, [] as [u8; 0]);
+        let error = slice(5..8).unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<AssetRangePastEnd>(),
+            Some(&AssetRangePastEnd {
+                path: "a.pak".to_string(),
+                range: 5..8,
+                file_length: Some(4),
+            })
+        );
+    }
+
+    #[test]
+    fn a_binary_range_answers_for_the_part_of_the_file_it_holds() {
+        let known = BinaryRange::new(10, vec![0, 1, 2, 3]).with_file_length(14);
+        assert_eq!(known.get(11..13), Some(&[1, 2][..]));
+        assert_eq!(known.get(12..99), Some(&[2, 3][..]), "shortened at the end");
+        assert_eq!(known.get(14..20), Some(&[][..]), "starts at the end");
+        assert_eq!(known.get(9..12), None, "starts before these bytes");
+        assert!(!known.is_whole_file());
+
+        let unknown = BinaryRange::new(10, vec![0, 1, 2, 3]);
+        assert_eq!(unknown.get(11..14), Some(&[1, 2, 3][..]));
+        assert_eq!(unknown.get(12..99), None, "the end of the file is unknown");
+
+        let whole = BinaryRange::whole_file(vec![7, 8]);
+        assert!(whole.is_whole_file());
+        assert_eq!(whole.get(1..9), Some(&[8][..]));
+        assert_eq!(whole.get(3..9), None, "past the end");
     }
 
     #[test]

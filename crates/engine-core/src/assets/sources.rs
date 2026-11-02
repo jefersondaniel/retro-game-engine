@@ -60,8 +60,16 @@ impl Assets {
 
     /// Read bytes `range` of the file at `path`, for formats that keep an
     /// index of their contents (read the header, then the parts needed). A
-    /// range past the end of the file is shortened; one starting past it
-    /// fails. Requests for the same path and range share a handle.
+    /// range past the end of the file is shortened, and one starting exactly
+    /// at the end is empty; one starting past it fails with
+    /// `AssetRangePastEnd`. Requests for the same path and range share a
+    /// handle.
+    ///
+    /// `take_binary` returns exactly the range. Some sources must fetch the
+    /// whole file to answer (a web server that ignores `Range`, a mounted
+    /// source with no `read_range` of its own); `take_binary_range` hands
+    /// over everything that was fetched, so the next range need not fetch
+    /// the file again.
     pub fn load_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset {
         let handle = match normalize_root_path(path) {
             Ok(path) => Handle::from_key(self.shared.reserve_generic(

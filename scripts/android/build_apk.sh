@@ -19,6 +19,8 @@ Usage: scripts/android/build_apk.sh -p CRATE [options]
 
   -p, --package CRATE     game crate to package (required)
   --assets DIR            workspace-relative asset directory to bundle (repeatable)
+  --no-compress EXT       store assets ending in EXT uncompressed (repeatable), so
+                          ranged reads of them seek directly (ADR 0048)
   --target TRIPLE         Rust target (repeatable; default armv7-linux-androideabi)
                           supported: armv7-linux-androideabi, aarch64-linux-android
   --release               build with the release profile
@@ -33,6 +35,7 @@ USAGE
 
 package=""
 assets=()
+no_compress=()
 targets=()
 profile="debug"
 app_id=""
@@ -46,6 +49,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -p|--package) package="$2"; shift 2 ;;
     --assets) assets+=("$2"); shift 2 ;;
+    --no-compress) no_compress+=(-0 "$2"); shift 2 ;;
     --target) targets+=("$2"); shift 2 ;;
     --release) profile="release"; shift ;;
     --app-id) app_id="$2"; shift 2 ;;
@@ -156,6 +160,7 @@ aligned="$staging/aligned.apk"
 "$build_tools/aapt2" link -o "$unsigned" \
   --manifest "$staging/AndroidManifest.xml" \
   -I "$platform_jar" \
+  ${no_compress[@]+"${no_compress[@]}"} \
   -A "$staging/assets"
 (cd "$staging" && zip -qr "$(basename "$unsigned")" lib)
 "$build_tools/zipalign" -p -f 4 "$unsigned" "$aligned"

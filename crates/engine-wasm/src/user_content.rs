@@ -15,7 +15,8 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use engine_core::{AssetEntry, AssetNotFound, AssetPathCase, UserContentImport};
+use engine_core::host::check_range_start;
+use engine_core::{AssetEntry, AssetNotFound, AssetPathCase, BinaryRange, UserContentImport};
 use js_sys::{Array, Reflect, Uint8Array};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -159,28 +160,26 @@ async fn blob_bytes(blob: &Blob) -> anyhow::Result<Vec<u8>> {
     Ok(Uint8Array::new(&buffer).to_vec())
 }
 
-pub(crate) async fn read(
+pub(crate) async fn read(game: &str, path: &str, case: AssetPathCase) -> anyhow::Result<Vec<u8>> {
+    let file = file_at(game, path, case).await?;
+    blob_bytes(&file).await
+}
+
+pub(crate) async fn read_range(
     game: &str,
     path: &str,
-    range: Option<Range<u64>>,
+    range: Range<u64>,
     case: AssetPathCase,
-) -> anyhow::Result<Vec<u8>> {
+) -> anyhow::Result<BinaryRange> {
     let file = file_at(game, path, case).await?;
-    let Some(range) = range else {
-        return blob_bytes(&file).await;
-    };
     let size = file.size() as u64;
-    anyhow::ensure!(
-        range.start <= size,
-        "range {}..{} starts past the end of user://{path} ({size} bytes)",
-        range.start,
-        range.end
-    );
+    check_range_start(path, &range, size)?;
     let end = range.end.min(size).max(range.start);
     let part = file
         .slice_with_f64_and_f64(range.start as f64, end as f64)
         .map_err(js("slicing a user:// file failed"))?;
-    blob_bytes(&part).await
+    let bytes = blob_bytes(&part).await?;
+    Ok(BinaryRange::new(range.start, bytes).with_file_length(size))
 }
 
 async fn entry(name: String, handle: &FileSystemHandle) -> anyhow::Result<AssetEntry> {

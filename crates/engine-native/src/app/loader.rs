@@ -154,9 +154,9 @@ fn content_source(case: AssetPathCase) -> anyhow::Result<Arc<dyn AssetSource>> {
 #[cfg(target_os = "android")]
 mod apk {
     use engine_core::host::sources::{AssetIndex, ASSET_INDEX_FILE};
-    use engine_core::{AssetEntry, AssetPathCase, AssetSource};
+    use engine_core::{AssetEntry, AssetPathCase, AssetSource, BinaryRange};
 
-    use crate::app::android::{apk_asset_len, apk_dir_files, read_apk_asset};
+    use crate::app::android::{apk_asset_len, apk_dir_files, read_apk_asset, read_apk_asset_range};
 
     /// The APK `assets/` directory. Names are relative to it.
     pub(super) struct ApkSource {
@@ -192,6 +192,14 @@ mod apk {
     impl AssetSource for ApkSource {
         fn read(&self, path: &str) -> anyhow::Result<Vec<u8>> {
             read_apk_asset(&self.stored_path(path)?)
+        }
+
+        fn read_range(
+            &self,
+            path: &str,
+            range: std::ops::Range<u64>,
+        ) -> anyhow::Result<BinaryRange> {
+            read_apk_asset_range(&self.stored_path(path)?, path, range)
         }
 
         fn probe(&self, path: &str) -> anyhow::Result<Option<AssetEntry>> {
