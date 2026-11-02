@@ -50,10 +50,17 @@ Recording decisions:
   backlog item. Check `spec/roadmap.md` before choosing what to work on next.
 - When a lesson shows up a second time, add a short file under `spec/patterns/`.
 
-Existing engines (Godot, macroquad/miniquad, Bevy, libretro) are useful
-precedent, but they inform the design rather than decide it. Check
-`spec/references/` first. If upstream source is needed, clone it under
-`/tmp/retro-game-engine-references/` and cite the commit you read.
+Research precedent before deciding. This is a general-purpose engine, and
+users arrive expecting the patterns of the engines they know. Before you
+choose an API shape, a default, who owns a resource, or an automatic
+behavior, find out how other open-source engines solve the same problem:
+Godot, Bevy and LÖVE (love2d) first, then macroquad/miniquad and libretro
+where they apply. Check `spec/references/` first. When it doesn't cover
+the question, clone the engines under `/tmp/retro-game-engine-references/`,
+read the code rather than relying on memory, and cite the commit you read.
+Follow the common pattern unless there is a reason not to, and record that
+reason in the ADR or commit body. Precedent informs the design; a proposal
+that goes against all of them needs a strong, stated reason.
 
 ## Writing code
 
