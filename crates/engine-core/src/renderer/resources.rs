@@ -17,6 +17,7 @@ use crate::{
 use super::indexed::{
     check_palette_indices, IndexStorage, IndexedImageState, PaletteVariantKey, PaletteVariantState,
 };
+use super::layer_runs::Dependency;
 use super::primitives::{IndexTextureSnapshot, PalettePageTexture};
 use super::texture_id::allocate_texture_id;
 use super::{
@@ -100,7 +101,6 @@ impl Renderer {
             check_palette_indices(indexed, key.palette(), key.policy())
         })?;
         let row = self.palette_rows.acquire(key.palette(), key.policy())?;
-        self.resources_changed();
         let variant = self.owner.with_store_mut(|stores| {
             let state = PaletteVariantState {
                 source,
@@ -138,8 +138,15 @@ impl Renderer {
             check_palette_indices(indexed, &palette, policy)
         })?;
         let row = self.palette_rows.acquire(&palette, policy)?;
+        // Draws of the variant carry its row; rebuild the layers that drew
+        // with the old one. Other rows of the page did not change.
+        if let Some(page) = self.palette_rows.page_texture(old_row) {
+            self.dependency_changed(Dependency::PaletteRow {
+                page: page.id,
+                row: old_row.row,
+            });
+        }
         self.palette_rows.release(old_row);
-        self.resources_changed();
         self.owner.with_store_mut(|stores| {
             let old_key = stores
                 .palette_variant(variant)
@@ -267,7 +274,6 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
-        self.resources_changed();
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_image(image))
@@ -295,7 +301,6 @@ impl Renderer {
         if image.owner() != self.owner.id() {
             return Ok(());
         }
-        self.resources_changed();
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_indexed_image(image))
@@ -325,25 +330,16 @@ impl Renderer {
         if variant.owner() != self.owner.id() {
             return Ok(());
         }
-        self.resources_changed();
         if let Some(state) = self
             .owner
             .with_store_mut(|stores| stores.remove_palette_variant(variant))
         {
             self.palette_rows.release(state.row);
-            let before = self.sprites.len();
-            self.sprites.retain(|_, sprite| match sprite.source {
-                super::SpriteSource::PaletteVariant(source) => source != variant,
-                super::SpriteSource::Image(_) | super::SpriteSource::SpriteRegion(_) => true,
-            });
-            let before_meshes = self.meshes.len();
-            self.meshes.retain(|_, mesh| match mesh.source {
-                super::MeshSource::PaletteVariant(source) => source != variant,
-                super::MeshSource::Image(_) | super::MeshSource::SpriteRegion(_) => true,
-            });
-            if self.sprites.len() != before || self.meshes.len() != before_meshes {
-                self.render_order_dirty = true;
-            }
+            self.remove_items_where(
+                |sprite| sprite.source == super::SpriteSource::PaletteVariant(variant),
+                |mesh| mesh.source == super::MeshSource::PaletteVariant(variant),
+                |_| false,
+            );
         }
         Ok(())
     }
@@ -352,18 +348,15 @@ impl Renderer {
         if font.owner() != self.owner.id() {
             return Ok(());
         }
-        self.resources_changed();
         if self
             .owner
             .with_store_mut(|stores| stores.remove_font(font))
             .is_some()
         {
+            // Drops every glyph page; the layers that drew from them are
+            // rebuilt when the next frame starts (`layer_runs.rs`).
             self.ttf_glyph_cache.invalidate_font(font.debug_id());
-            let before = self.texts.len();
-            self.texts.retain(|_, text| text.font != font);
-            if self.texts.len() != before {
-                self.render_order_dirty = true;
-            }
+            self.remove_items_where(|_| false, |_| false, |text| text.font == font);
         }
         Ok(())
     }
@@ -443,7 +436,6 @@ impl Renderer {
     /// Make a loaded image drawable: packed into its atlas when it was
     /// loaded into one (`Assets::load_image_in`), otherwise on its own.
     pub(crate) fn set_image_ready(&mut self, image: Image, data: ImageData) -> Result<()> {
-        self.resources_changed();
         let payload = match self.owner.with_store(|stores| stores.image_atlas(image)) {
             Some(atlas) => self.packed_image_payload(atlas, data)?,
             None => ImagePayload::own(allocate_texture_id()?, data),
@@ -457,7 +449,6 @@ impl Renderer {
     }
 
     pub(crate) fn set_font_ready(&mut self, font: Font, payload: FontPayload) {
-        self.resources_changed();
         self.owner.with_store_mut(|stores| {
             if let Some(state) = stores.font_mut(font) {
                 *state = FontState::Ready(payload);

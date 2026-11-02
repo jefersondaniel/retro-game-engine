@@ -326,3 +326,26 @@ fn region_texels_borrow_whole_rows_and_pack_partial_ones() {
         [16, 17, 18, 19, 20, 21, 22, 23, 28, 29, 30, 31, 32, 33, 34, 35]
     );
 }
+
+#[test]
+fn a_newer_resident_of_the_same_size_serves_older_draws() {
+    let policy = TextureResidencyPolicy::default();
+    let mut residency = TextureResidency::new();
+    let mut scratch = TextureResidencyScratch::default();
+    run_frame(
+        &mut residency,
+        &mut scratch,
+        1,
+        &[page(1, 64, 3, TextureChanges::none())],
+        &policy,
+    );
+    // A draw kept from before the page gained images.
+    let kept = page(1, 64, 2, TextureChanges::none());
+    assert!(residency.holds_current(&kept.texture));
+    let (actions, _) = run_frame(&mut residency, &mut scratch, 2, &[kept], &policy);
+    assert!(uploads(&actions).is_empty());
+
+    // A draw from a newer revision, or a page of another size, needs more.
+    assert!(!residency.holds_current(&page(1, 64, 4, TextureChanges::none()).texture));
+    assert!(!residency.holds_current(&page(1, 128, 3, TextureChanges::none()).texture));
+}

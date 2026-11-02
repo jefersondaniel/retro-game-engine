@@ -10,11 +10,25 @@
 //! - the layer moved, for runs that bake the layer transform into positions
 //!   (layer-space clips and snapped text need the final position);
 //! - the draw order was rebuilt, for layers that share their priority;
-//! - a resource changed (an image installed or unloaded, an atlas page or
-//!   palette row written, glyph pages rasterized): `resource_epoch`;
-//! - the output size or scale changed: `output_epoch`;
+//! - something the layer drew from changed in a way that moves what it
+//!   extracted (`Dependency`): an atlas page grew, a palette variant moved
+//!   to another row, glyph pages were dropped;
+//! - the output size or scale changed: `output_epoch`; a graphics reset
+//!   (`rebuild_all_layers`);
 //! - the last extraction was incomplete (an item waiting for its file, text
 //!   waiting for glyphs), which keeps the run volatile until it is complete.
+//!
+//! Resource changes rebuild only the layers that depend on them, the way
+//! Godot's canvas items track the resources they use (`DependencyTracker`
+//! in `servers/rendering/renderer_canvas_cull.cpp`). Each extraction records
+//! the textures and palette rows a layer's primitives use. Most changes need
+//! no rebuild at all: textures only gain texels (an atlas page gaining an
+//! image, a palette page a row, a glyph page letters), so what was extracted
+//! from them stays valid, and hosts reuse it while the resident texture is
+//! the same size and at least as new (`engine_gl::TextureResidency`). A
+//! finished load only matters to items waiting for it, whose layers are
+//! volatile already. Freeing a resource removes the items showing it, which
+//! marks their layers (`Renderer::remove_items_where`).
 //!
 //! Runs that do not bake are extracted in layer space, and hosts apply the
 //! layer transform on the GPU, so moving such a layer (a camera, parallax,
@@ -26,6 +40,8 @@
 //! geometry and no texture snapshots: hosts own what they cache, keyed by
 //! `RunKey`, and an empty host cache just extracts every run again.
 
+use std::collections::HashSet;
+
 use crate::text::TextSnap;
 use crate::Transform2D;
 
@@ -34,7 +50,8 @@ use super::extract::{
     prepare_text_for_rendering, Cull, CullArea, LayerSpace,
 };
 use super::{
-    ItemClip, LayerClip, LayerId, OrderedItemKind, RenderPrimitive, Renderer, RendererOutputContext,
+    ItemClip, LayerClip, LayerId, OrderedItemKind, RenderPrimitive, RenderTexture, Renderer,
+    RendererOutputContext,
 };
 
 /// Identifies a run across frames: its layer, and which of the layer's runs
@@ -80,6 +97,16 @@ pub struct RenderRun {
     pub transform: Transform2D,
 }
 
+/// Something extracted primitives refer to, whose change can make them
+/// stale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Dependency {
+    /// A texture by id: an image's own texture, an atlas page, a glyph page.
+    Texture(u64),
+    /// One row of a palette page; draws of a palette variant carry it.
+    PaletteRow { page: u64, row: u32 },
+}
+
 /// Per-layer revisions and what the last extraction found.
 #[derive(Debug, Clone, Default)]
 pub(super) struct LayerChanges {
@@ -93,6 +120,8 @@ pub(super) struct LayerChanges {
     /// culled anything; the layer is extracted again once its view leaves
     /// it.
     cull_area: Option<CullArea>,
+    /// What the last extraction's primitives refer to.
+    uses: HashSet<Dependency>,
 }
 
 impl LayerChanges {
@@ -122,8 +151,9 @@ pub(super) struct RunState {
     resource_epoch: u64,
     output: Option<RendererOutputContext>,
     output_epoch: u64,
-    glyph_generation: u64,
     frame: u64,
+    /// Reused for glyph pages the glyph cache dropped.
+    dropped_glyph_pages: Vec<u64>,
 }
 
 impl Renderer {
@@ -134,10 +164,31 @@ impl Renderer {
         }
     }
 
-    /// A resource that extracted runs may depend on changed: every run is
-    /// extracted again.
-    pub(super) fn resources_changed(&mut self) {
+    /// Everything extracted may be stale (a graphics reset changed the
+    /// texture limits): every run is extracted again.
+    pub(super) fn rebuild_all_layers(&mut self) {
         self.runs.resource_epoch += 1;
+    }
+
+    /// `dependency` changed so that what was extracted from it is stale:
+    /// rebuild the layers whose last extraction used it.
+    pub(super) fn dependency_changed(&mut self, dependency: Dependency) {
+        for layer in self.layers.values_mut() {
+            if layer.changes.uses.contains(&dependency) {
+                layer.changes.content_changed();
+            }
+        }
+    }
+
+    /// Rebuild the layers that drew from glyph pages the glyph cache has
+    /// dropped since the last call (a font unloaded, the scale changed).
+    pub(super) fn apply_dropped_glyph_pages(&mut self) {
+        let mut dropped = std::mem::take(&mut self.runs.dropped_glyph_pages);
+        self.ttf_glyph_cache.take_dropped_pages(&mut dropped);
+        for page in dropped.drain(..) {
+            self.dependency_changed(Dependency::Texture(page));
+        }
+        self.runs.dropped_glyph_pages = dropped;
     }
 
     /// Split the freshly sorted draw order into runs.
@@ -184,12 +235,8 @@ impl Renderer {
             self.runs.output_epoch += 1;
         }
         prepare_text_for_rendering(self, output_context);
+        self.apply_dropped_glyph_pages();
         self.refresh_moved_cull_areas();
-        let glyph_generation = self.ttf_glyph_cache.generation();
-        if glyph_generation != self.runs.glyph_generation {
-            self.runs.glyph_generation = glyph_generation;
-            self.resources_changed();
-        }
         self.runs.frame += 1;
         let state = &self.runs;
         runs.extend(state.spans.iter().filter_map(|span| {
@@ -273,11 +320,20 @@ impl Renderer {
         // Note what this run alone leaves incomplete.
         let waiting_before = std::mem::replace(&mut self.pending.waiting_on_loads, false);
         let glyph_gaps_before = self.ttf_glyph_cache.incomplete_items();
+        if span.ordinal == 0 {
+            if let Some(layer) = self.layers.get_mut(&span.layer) {
+                layer.changes.uses.clear();
+            }
+        }
         let mut culled_items = 0;
         for entry in span.start..span.end {
             let ordered = self.render_order[entry];
+            let start = primitives.len();
             if extract_item(self, ordered, space, cull, output_context, primitives) {
                 culled_items += 1;
+            }
+            if let Some(layer) = self.layers.get_mut(&span.layer) {
+                record_uses(&mut layer.changes.uses, &primitives[start..]);
             }
         }
         let incomplete = self.pending.waiting_on_loads
@@ -341,5 +397,43 @@ impl Renderer {
                             || text.options.snap != TextSnap::Never
                     }),
                 })
+    }
+}
+
+/// Note the textures and palette rows `primitives` draw from. Neighbors
+/// usually share a texture, so repeats are skipped before hashing.
+fn record_uses(uses: &mut HashSet<Dependency>, primitives: &[RenderPrimitive]) {
+    let mut last = None;
+    for primitive in primitives {
+        let texture = match primitive {
+            RenderPrimitive::Quad(quad) => &quad.texture,
+            RenderPrimitive::Mesh(mesh) => &mesh.texture,
+        };
+        let (texture, row) = match texture {
+            RenderTexture::Image { snapshot, .. } => (snapshot.id, None),
+            RenderTexture::Indexed {
+                indices,
+                palette,
+                palette_row,
+                ..
+            } => (
+                indices.id,
+                Some(Dependency::PaletteRow {
+                    page: palette.id,
+                    row: *palette_row,
+                }),
+            ),
+            RenderTexture::GlyphAtlas { page, .. } => (page.id, None),
+            // Bitmap font pages never change.
+            RenderTexture::BitmapFontPage { .. } => continue,
+        };
+        if last == Some((texture, row)) {
+            continue;
+        }
+        last = Some((texture, row));
+        uses.insert(Dependency::Texture(texture));
+        if let Some(row) = row {
+            uses.insert(row);
+        }
     }
 }

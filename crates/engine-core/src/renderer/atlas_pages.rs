@@ -47,6 +47,9 @@ pub(crate) struct AtlasPages {
     /// `None` marks a page whose images were all unloaded; new pages reuse
     /// the slot.
     pages: Vec<Option<AtlasPage>>,
+    /// Texture ids of pages that grew since `take_grown_pages`. Growing
+    /// changes a page's height, so what was extracted from it is stale.
+    grown: Vec<u64>,
 }
 
 /// Where an image lies in an atlas: its page and its texels in the page.
@@ -98,6 +101,7 @@ impl AtlasPages {
             bytes_per_texel,
             page_size: page_size(max_texture_size),
             pages: Vec::new(),
+            grown: Vec::new(),
         }
     }
 
@@ -202,6 +206,12 @@ impl AtlasPages {
         Some(texels)
     }
 
+    /// Move the texture ids of pages that grew since the last call into
+    /// `into`.
+    pub(crate) fn take_grown_pages(&mut self, into: &mut Vec<u64>) {
+        into.append(&mut self.grown);
+    }
+
     #[cfg(test)]
     pub(crate) fn page_count(&self) -> usize {
         self.pages.iter().flatten().count()
@@ -238,7 +248,11 @@ impl AtlasPages {
             let Some(page) = page.as_mut().filter(|page| page.size <= page_size) else {
                 continue;
             };
+            let rows = page.height;
             if let Some((x, y)) = page.open_shelf(bytes_per_texel, width, height)? {
+                if page.height != rows {
+                    self.grown.push(page.texture_id);
+                }
                 return Ok(Some((page_index as u32, x, y)));
             }
         }

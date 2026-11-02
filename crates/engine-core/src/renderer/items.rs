@@ -233,6 +233,45 @@ impl Renderer {
         Ok(())
     }
 
+    /// Remove every sprite, mesh and text the predicates select (a freed
+    /// image, variant, region or font took them along), and mark their
+    /// layers changed. Only those layers are extracted again.
+    pub(super) fn remove_items_where(
+        &mut self,
+        mut sprite: impl FnMut(&Sprite) -> bool,
+        mut mesh: impl FnMut(&Mesh) -> bool,
+        mut text: impl FnMut(&TextItem) -> bool,
+    ) {
+        let mut layers = Vec::new();
+        self.sprites.retain(|_, item| {
+            let remove = sprite(item);
+            if remove {
+                layers.push(item.layer);
+            }
+            !remove
+        });
+        self.meshes.retain(|_, item| {
+            let remove = mesh(item);
+            if remove {
+                layers.push(item.layer);
+            }
+            !remove
+        });
+        self.texts.retain(|_, item| {
+            let remove = text(item);
+            if remove {
+                layers.push(item.layer);
+            }
+            !remove
+        });
+        if !layers.is_empty() {
+            self.render_order_dirty = true;
+        }
+        for layer in layers {
+            self.mark_layer_changed(layer);
+        }
+    }
+
     fn next_item(&mut self) -> (ItemId, u64) {
         let id = ItemId(OwnedId::new(self.owner.id(), self.next_item_id));
         self.next_item_id += 1;

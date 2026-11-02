@@ -35,6 +35,20 @@ pub enum TextureRevision {
     Version(u64),
 }
 
+impl TextureRevision {
+    /// Whether a texture at this revision has everything a draw extracted
+    /// at `wanted` samples. Textures that change in place only gain texels
+    /// (an atlas page gains images, a palette page rows, a glyph page
+    /// letters; engine-core rebuilds draws whose texels move), so a newer
+    /// version of the same size serves an older draw.
+    pub fn covers(self, wanted: TextureRevision) -> bool {
+        match (self, wanted) {
+            (TextureRevision::Version(have), TextureRevision::Version(wanted)) => have >= wanted,
+            (have, wanted) => have == wanted,
+        }
+    }
+}
+
 /// How texels are stored on the GPU.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureFormat {

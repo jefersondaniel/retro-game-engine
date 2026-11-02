@@ -100,11 +100,6 @@ a loading screen first, placed off screen or fully transparent: visible
 text has its letters prepared even where it cannot be seen. Hidden text
 (`visible(false)`) prepares nothing, so it does not help here.
 
-Each frame that shows letters for the first time also makes the engine
-rebuild every layer once. That is no problem for a score gaining a digit;
-for a stream of new characters every frame, prepare them on a loading
-screen as above.
-
 ## What Text Cannot Do Yet
 
 Each character is drawn as one letter shape, with kerning, from one font.

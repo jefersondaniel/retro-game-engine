@@ -15,6 +15,7 @@ mod atlas;
 mod bitmap_font_rendering;
 mod culling;
 mod item_visibility;
+mod layer_dependencies;
 mod layer_runs;
 mod mesh_vertices;
 mod output_scale_text;

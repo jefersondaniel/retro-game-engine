@@ -1,0 +1,195 @@
+//! Resource changes rebuild only the layers that depend on them
+//! (`layer_runs.rs`).
+//!
+//! Each test draws a few layers, makes one change, and checks which run
+//! stamps moved: a moved stamp means hosts extract that layer again.
+
+use super::*;
+use crate::host::{
+    begin_render_frame, extract_run_into, RenderRun, RendererOutputContext, RunStamp,
+};
+
+fn context(renderer: &Renderer) -> RendererOutputContext {
+    RendererOutputContext::from_projection_fit(
+        renderer
+            .viewport()
+            .fit_to_physical_output(renderer.viewport().size),
+    )
+}
+
+/// Start a frame and extract every run, as a host with an empty cache does,
+/// and return the stamps.
+fn extract_all(renderer: &mut Renderer) -> Vec<RunStamp> {
+    let context = context(renderer);
+    let mut runs: Vec<RenderRun> = Vec::new();
+    begin_render_frame(renderer, context, &mut runs);
+    for index in 0..runs.len() {
+        extract_run_into(renderer, index, context, &mut Vec::new());
+    }
+    runs.iter().map(|run| run.stamp).collect()
+}
+
+fn stamps(renderer: &mut Renderer) -> Vec<RunStamp> {
+    let context = context(renderer);
+    let mut runs = Vec::new();
+    begin_render_frame(renderer, context, &mut runs);
+    runs.iter().map(|run| run.stamp).collect()
+}
+
+/// Which of `before`'s runs have a new stamp now.
+fn restamped(before: &[RunStamp], after: &[RunStamp]) -> Vec<bool> {
+    before.iter().zip(after).map(|(a, b)| a != b).collect()
+}
+
+fn layer(renderer: &mut Renderer, priority: i32) -> Result<LayerId> {
+    renderer.create_layer(LayerConfig { priority })
+}
+
+fn white(renderer: &mut Renderer, side: u32) -> Result<Image> {
+    renderer.create_image(ImageData::rgba8(
+        side,
+        side,
+        vec![255; (side * side * 4) as usize],
+    )?)
+}
+
+#[test]
+fn an_atlas_page_rebuilds_its_layers_only_when_it_grows() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let atlas = renderer.create_atlas()?;
+    let coin = renderer.create_image_in(atlas, ImageData::rgba8(4, 4, vec![255; 64])?)?;
+    let tree = white(&mut renderer, 8)?;
+    let level = layer(&mut renderer, 0)?;
+    let scenery = layer(&mut renderer, 1)?;
+    renderer.create_sprite(SpriteSource::Image(coin), SpriteInit::new(level))?;
+    renderer.create_sprite(SpriteSource::Image(tree), SpriteInit::new(scenery))?;
+    let before = extract_all(&mut renderer);
+
+    // Another small image fits the page as it is.
+    renderer.create_image_in(atlas, ImageData::rgba8(4, 4, vec![0; 64])?)?;
+    assert_eq!(restamped(&before, &stamps(&mut renderer)), [false, false]);
+
+    // A tall one grows the page: texture coordinates into it change.
+    renderer.create_image_in(atlas, ImageData::rgba8(4, 200, vec![0; 3200])?)?;
+    assert_eq!(restamped(&before, &stamps(&mut renderer)), [true, false]);
+    Ok(())
+}
+
+#[test]
+fn a_palette_update_rebuilds_only_layers_drawing_its_old_row() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let indexed = renderer.create_indexed_image(IndexedImageData::new(2, 2, vec![0, 1, 1, 0])?)?;
+    let palette = |r| Palette::from_colors(vec![Color::BLACK, Color::rgb(r, 0.0, 0.0)]);
+    let hero = renderer.palette_variant(indexed, palette(1.0)?, MaskPolicy::Opaque)?;
+    let enemy = renderer.palette_variant(indexed, palette(0.5)?, MaskPolicy::Opaque)?;
+    let image = white(&mut renderer, 2)?;
+    let heroes = layer(&mut renderer, 0)?;
+    let enemies = layer(&mut renderer, 1)?;
+    let ground = layer(&mut renderer, 2)?;
+    renderer.create_sprite(SpriteSource::PaletteVariant(hero), SpriteInit::new(heroes))?;
+    renderer.create_sprite(
+        SpriteSource::PaletteVariant(enemy),
+        SpriteInit::new(enemies),
+    )?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(ground))?;
+    let before = extract_all(&mut renderer);
+
+    // A new variant writes a row nothing draws yet.
+    renderer.palette_variant(indexed, palette(0.25)?, MaskPolicy::Opaque)?;
+    assert_eq!(
+        restamped(&before, &stamps(&mut renderer)),
+        [false, false, false]
+    );
+
+    // Flashing the hero moves it to another row.
+    renderer.update_palette_variant(hero, palette(0.9)?)?;
+    assert_eq!(
+        restamped(&before, &stamps(&mut renderer)),
+        [true, false, false]
+    );
+    Ok(())
+}
+
+#[test]
+fn freeing_a_resource_rebuilds_the_layers_that_showed_it() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let coin = white(&mut renderer, 2)?;
+    let tree = white(&mut renderer, 4)?;
+    let pickups = layer(&mut renderer, 0)?;
+    let scenery = layer(&mut renderer, 1)?;
+    let gem = white(&mut renderer, 3)?;
+    renderer.create_sprite(SpriteSource::Image(coin), SpriteInit::new(pickups))?;
+    renderer.create_sprite(SpriteSource::Image(gem), SpriteInit::new(pickups))?;
+    renderer.create_sprite(SpriteSource::Image(tree), SpriteInit::new(scenery))?;
+    let before = extract_all(&mut renderer);
+
+    // The coin's sprite goes with it; the gem keeps the layer drawn.
+    renderer.unload_image(coin)?;
+    assert_eq!(restamped(&before, &stamps(&mut renderer)), [true, false]);
+    Ok(())
+}
+
+#[test]
+fn new_letters_leave_other_text_alone_and_dropped_pages_do_not() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_ttf_font(kenney_ttf())?;
+    let other_font = renderer.create_ttf_font(kenney_ttf())?;
+    let hud = layer(&mut renderer, 0)?;
+    let menu = layer(&mut renderer, 1)?;
+    let scenery = layer(&mut renderer, 2)?;
+    let image = white(&mut renderer, 2)?;
+    renderer.create_text(TextInit::new(font, hud).text("AB"))?;
+    let menu_text = renderer.create_text(TextInit::new(font, menu).text("AB"))?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(scenery))?;
+    let before = extract_all(&mut renderer);
+
+    // The menu shows letters never drawn before: only the menu changed.
+    renderer.update_text(menu_text, TextMutation::new().text("XYZ"))?;
+    let after = extract_all(&mut renderer);
+    assert_eq!(restamped(&before, &after), [false, true, false]);
+
+    // Unloading a font that has glyphs drops every glyph page, so every
+    // layer with text is rebuilt; the scenery is not.
+    renderer.create_text(TextInit::new(other_font, hud).text("Q"))?;
+    let before = extract_all(&mut renderer);
+    renderer.unload_font(other_font)?;
+    assert_eq!(
+        restamped(&before, &stamps(&mut renderer)),
+        [true, true, false]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_finished_load_leaves_layers_that_were_not_waiting_alone() -> Result<()> {
+    let mut runtime = host::RuntimeBuilder::new()?;
+    let mut assets = runtime.take_assets()?;
+    let channels = assets.load_channels().expect("channels");
+    let late = assets.load_image("late.png");
+    let request = channels.requests.recv().expect("request");
+    let mut renderer = runtime.take_renderer(RendererConfig::default())?;
+    let ready = white(&mut renderer, 2)?;
+    let scenery = layer(&mut renderer, 0)?;
+    let arrivals = layer(&mut renderer, 1)?;
+    renderer.create_sprite(SpriteSource::Image(ready), SpriteInit::new(scenery))?;
+    renderer.create_sprite(SpriteSource::Image(late), SpriteInit::new(arrivals))?;
+    let before = extract_all(&mut renderer);
+
+    channels.completions.send(CompletedLoad {
+        id: request.id,
+        result: Ok(LoadedAsset::Image(ImageData::rgba8(1, 1, vec![255; 4])?)),
+    })?;
+    assets.prepare()?;
+    assets.prepare_renderer(&mut renderer)?;
+    renderer.prepare()?;
+    let after = stamps(&mut renderer);
+    assert!(
+        !restamped(&before, &after)[0],
+        "the scenery was not waiting"
+    );
+    assert!(
+        restamped(&before, &after)[1],
+        "the waiting layer is extracted"
+    );
+    Ok(())
+}

@@ -116,13 +116,13 @@ effects its own variant: create them with slightly different palettes, or
 create the flash palette as a separate variant and switch the sprite's source
 to it.
 
-Changing a palette is cheap for the GPU, which receives only that palette's
-row (1 KiB), but the engine then rebuilds every layer once, because any of
-them may show the variant. Now and then, for a flash or a team change, that
-does not matter. For an effect that changes every frame, such as a shimmer
-or a glowing outline, create a few variants once and switch the sprite's
-`source` between them: that only rebuilds the sprite's own layer
+Changing a palette is cheap, even every frame for a shimmer or a glowing
+outline. The GPU receives only that palette's row (1 KiB), and the engine
+rebuilds only the layers that show the variant; other layers are drawn
+again from what was built before
 ([Performance](/advanced/batching-performance/#unchanged-layers-cost-nothing)).
+Keep sprites whose palette changes all the time on a layer of their own, so
+the rebuild stays small.
 
 ## Freeing Images
 

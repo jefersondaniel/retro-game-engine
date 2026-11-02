@@ -26,6 +26,7 @@ use crate::{HandleKind, Image, ImageData, Result, StaleHandle};
 
 use super::atlas_pages::AtlasPages;
 use super::indexed::{IndexStorage, IndexedImageState};
+use super::layer_runs::Dependency;
 use super::texture_id::allocate_texture_id;
 use super::{IndexedImage, IndexedImageData, MeshSource, PaletteVariant, Renderer, SpriteSource};
 
@@ -84,8 +85,6 @@ impl Renderer {
         self.ensure_atlas_live(atlas)?;
         self.validate_image_data(&data)?;
         let payload = self.packed_image_payload(atlas, data)?;
-        // Adding to a page changes its pixels and may grow it.
-        self.resources_changed();
         Ok(self.owner.with_store_mut(|stores| {
             let image = stores.insert_ready_image(payload);
             stores.set_image_atlas(image, atlas);
@@ -120,6 +119,7 @@ impl Renderer {
                 )))
             }
         })?;
+        self.pages_grew_in(atlas);
         let state = IndexedImageState {
             texture_id,
             width,
@@ -128,7 +128,6 @@ impl Renderer {
             storage,
             atlas: Some(atlas),
         };
-        self.resources_changed();
         Ok(self
             .owner
             .with_store_mut(|stores| stores.insert_indexed_image(state)))
@@ -148,7 +147,6 @@ impl Renderer {
         else {
             return Ok(());
         };
-        self.resources_changed();
         let images: HashSet<Image> = images.into_iter().collect();
         let indexed: HashSet<IndexedImage> = indexed.into_iter().collect();
 
@@ -203,23 +201,42 @@ impl Renderer {
     ) -> Result<ImagePayload> {
         let texture_id = allocate_texture_id()?;
         let (width, height) = data.dimensions();
-        self.owner.with_store_mut(|stores| {
-            let Some(state) = stores.atlas_mut(atlas) else {
-                // The atlas was destroyed while the image loaded; an image
-                // never outlives its atlas, so this only guards the race.
-                return Ok(ImagePayload::own(texture_id, data));
-            };
-            if !state.color.accepts(width, height) {
-                return Ok(ImagePayload::own(texture_id, data));
-            }
-            let slot = state.color.insert(width, height, data.pixels())?;
-            Ok(ImagePayload {
-                texture_id,
-                width,
-                height,
-                storage: ImageStorage::Packed { atlas, slot },
+        self.owner
+            .with_store_mut(|stores| {
+                let Some(state) = stores.atlas_mut(atlas) else {
+                    // The atlas was destroyed while the image loaded; an image
+                    // never outlives its atlas, so this only guards the race.
+                    return Ok(ImagePayload::own(texture_id, data));
+                };
+                if !state.color.accepts(width, height) {
+                    return Ok(ImagePayload::own(texture_id, data));
+                }
+                let slot = state.color.insert(width, height, data.pixels())?;
+                Ok(ImagePayload {
+                    texture_id,
+                    width,
+                    height,
+                    storage: ImageStorage::Packed { atlas, slot },
+                })
             })
-        })
+            .inspect(|_| self.pages_grew_in(atlas))
+    }
+
+    /// Adding an image to a page leaves the texels of the images already on
+    /// it in place, so what was extracted from the page stays valid, unless
+    /// the page grew: its height, and so every texture coordinate into it,
+    /// changed. Rebuild the layers that drew from such pages.
+    fn pages_grew_in(&mut self, atlas: Atlas) {
+        let mut grown = Vec::new();
+        self.owner.with_store_mut(|stores| {
+            if let Some(state) = stores.atlas_mut(atlas) {
+                state.color.take_grown_pages(&mut grown);
+                state.index.take_grown_pages(&mut grown);
+            }
+        });
+        for page in grown {
+            self.dependency_changed(Dependency::Texture(page));
+        }
     }
 
     pub(crate) fn ensure_atlas_live(&self, atlas: Atlas) -> Result<()> {
@@ -248,23 +265,22 @@ impl Renderer {
                     .and_then(|state| state.source_image)
             })
         };
-        let before = self.sprites.len() + self.meshes.len();
-        self.sprites.retain(|_, sprite| match sprite.source {
-            SpriteSource::Image(image) => !images.contains(&image),
-            SpriteSource::SpriteRegion(region) => {
-                region_image(region).is_none_or(|image| !images.contains(&image))
-            }
-            SpriteSource::PaletteVariant(variant) => !variants.contains(&variant),
-        });
-        self.meshes.retain(|_, mesh| match mesh.source {
-            MeshSource::Image(image) => !images.contains(&image),
-            MeshSource::SpriteRegion(region) => {
-                region_image(region).is_none_or(|image| !images.contains(&image))
-            }
-            MeshSource::PaletteVariant(variant) => !variants.contains(&variant),
-        });
-        if self.sprites.len() + self.meshes.len() != before {
-            self.render_order_dirty = true;
-        }
+        self.remove_items_where(
+            |sprite| match sprite.source {
+                SpriteSource::Image(image) => images.contains(&image),
+                SpriteSource::SpriteRegion(region) => {
+                    region_image(region).is_some_and(|image| images.contains(&image))
+                }
+                SpriteSource::PaletteVariant(variant) => variants.contains(&variant),
+            },
+            |mesh| match mesh.source {
+                MeshSource::Image(image) => images.contains(&image),
+                MeshSource::SpriteRegion(region) => {
+                    region_image(region).is_some_and(|image| images.contains(&image))
+                }
+                MeshSource::PaletteVariant(variant) => variants.contains(&variant),
+            },
+            |_| false,
+        );
     }
 }

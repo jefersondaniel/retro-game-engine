@@ -437,18 +437,21 @@ impl TextureResidency {
         self.residents.contains_key(&key)
     }
 
-    /// Whether every texture `texture` samples is resident at its revision,
-    /// so drawing it uploads nothing.
+    /// Whether every texture `texture` samples is resident, at the same
+    /// size and at its revision or a newer one, so drawing it uploads
+    /// nothing (`TextureRevision::covers`). Batches kept from an earlier
+    /// frame have dropped their pixels, so they are only drawn while this
+    /// holds.
     pub fn holds_current(&self, texture: &crate::BatchTexture) -> bool {
-        let current = |identity, revision| {
+        let current = |identity, revision, size| {
             self.residents
                 .get(&ResidentTextureKey::new(identity))
-                .is_some_and(|resident| resident.revision == revision)
+                .is_some_and(|resident| resident.size == size && resident.revision.covers(revision))
         };
-        current(texture.identity(), texture.revision())
-            && texture
-                .palette_upload_source()
-                .is_none_or(|palette| current(palette.identity(), palette.revision()))
+        current(texture.identity(), texture.revision(), texture.size())
+            && texture.palette_upload_source().is_none_or(|palette| {
+                current(palette.identity(), palette.revision(), palette.size())
+            })
     }
 
     /// Delete the GPU textures of freed sources in the next planned frame,
@@ -817,8 +820,11 @@ fn plan_usage_actions(
             } else {
                 TextureUploadReason::FirstUse
             }),
+            // A draw kept from an earlier frame may want an older revision
+            // than the resident's; the newer one serves it.
             Some(resident)
-                if resident.revision != use_record.revision || resident.size != use_record.size =>
+                if !resident.revision.covers(use_record.revision)
+                    || resident.size != use_record.size =>
             {
                 Some(TextureUploadReason::RevisionChanged)
             }

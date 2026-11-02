@@ -30,11 +30,26 @@ vertices in a GPU buffer and uploads only the range that changed
   (`engine_core::host::begin_render_frame`). The stamp changes when the run's
   output would: an item on the layer created, destroyed, or set to a
   *different* value (mutations that resend current values change nothing); a
-  layer clip; the draw order, for layers that share a priority; any resource
-  change (image install or unload, atlas or palette writes, glyph pages);
-  the output size or scale; and every frame while the run is incomplete (an
+  layer clip; the draw order, for layers that share a priority; a change to
+  a resource the layer's last extraction drew from that moves what it
+  extracted (below); the output size or scale, or a graphics reset that
+  changes texture limits; and every frame while the run is incomplete (an
   item waiting for its file or glyphs). engine-core keeps no geometry or
   texture snapshots for this.
+- **Resource dependencies.** Each extraction records the textures and
+  palette rows the layer's primitives use, and a resource change restamps
+  only the layers that used it, as Godot's canvas items do
+  (`RendererCanvasCull::_dependency_changed` and `DependencyTracker` in
+  `servers/rendering/renderer_canvas_cull.cpp`, commit 95c0fa5). Textures
+  that change in place only gain texels: atlas pages append images and never
+  reuse holes, palette rows are refcounted, glyph pages append letters. So
+  most changes restamp nothing: an image added without growing its page, a
+  palette variant created, a letter rasterized, a file finished loading
+  (layers waiting for it are already incomplete). What does restamp: an
+  atlas page growing taller (its UVs move), a palette variant updated (its
+  old row may be reused), glyph pages dropped (a font unloaded or the raster
+  scale changed), and freeing an image, variant or font, which removes the
+  items showing it and so changes their layers.
 - **Layer space.** A run is extracted in layer space and its layer transform
   is applied in the vertex shader (`u_layer_x`, `u_layer_y`,
   `engine_gl::LayerTransform`, `StateCommand::LayerTransform`), so moving a
@@ -44,7 +59,9 @@ vertices in a GPU buffer and uploads only the range that changed
   pixels (any `TextSnap` but `Never`).
 - **Host cache.** `engine_gl::LayerRunCache` keeps the frame's vertices,
   indices and batches across frames. A run whose key and stamp match, and
-  whose textures are resident at the same revision, keeps its geometry. From
+  whose textures are resident at the same size and at the revision it was
+  extracted at or a newer one (`TextureRevision::covers`; textures only
+  gain texels), keeps its geometry. From
   the first changed run, the rest of the frame is rebuilt by copying
   unchanged runs and extracting the others; only that tail is uploaded
   (`BufferAction::UploadSubData` now carries an offset), and nothing on a
