@@ -19,7 +19,7 @@ sounds that come with the repository.
 | Tutorial | What you will build | What you will learn |
 | --- | --- | --- |
 | [Move a character](/tutorials/move-a-sprite/) | A character you walk around with the arrow keys | Loading a picture, putting it on screen, reading the keyboard, moving at the same speed on any computer |
-| [Animate it](/tutorials/animate-a-spritesheet/) | The character plays a walk animation and faces the way it moves | Spritesheets, animation timing, flipping a sprite |
+| [Animate it](/tutorials/animate-a-spritesheet/) | The character plays a walk animation and faces the way it moves | Sprite sheets, animation timing, flipping a sprite |
 | [Score and sound](/tutorials/add-text-and-sound/) | A score that goes up with a coin sound when you press a key | Drawing and changing text, playing sounds |
 | [Change screens](/tutorials/release-a-scene/) | A title screen and a level, switching with a key | Organizing a game into screens, freeing a level's files when you leave it |
 

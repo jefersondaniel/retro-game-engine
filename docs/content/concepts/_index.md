@@ -19,29 +19,30 @@ pages as your game grows. New words are collected in the
 
 ## Drawing
 
-5. [Sprites and spritesheets](/concepts/atlases-sprites/): put pictures on screen, flip and rotate them, and animate frames from one sheet.
+5. [Sprites and sprite sheets](/concepts/atlases-sprites/): put pictures on screen, flip and rotate them, and animate frames from one sheet.
 6. [Images and palettes](/concepts/images-palettes/): recolor sprites with palettes, for player 2 colors or enemy variants.
-7. [Layers and camera](/concepts/layers-transforms/): order the background, world, and HUD, and scroll the world with a camera.
-8. [Changing items](/concepts/typed-mutations-diagnostics/): move, hide, recolor, or replace what is on screen, and what each kind of item can do.
-9. [Text and fonts](/concepts/text-fonts/): scores, menus, and dialogue with TrueType or pixel fonts.
+7. [Sprite sheets and atlases](/concepts/sprite-sheets-atlases/): why pictures that share a texture draw faster, and when to group them in a sheet or an atlas.
+8. [Layers and camera](/concepts/layers-transforms/): order the background, world, and HUD, and scroll the world with a camera.
+9. [Changing items](/concepts/typed-mutations-diagnostics/): move, hide, recolor, or replace what is on screen, and what each kind of item can do.
+10. [Text and fonts](/concepts/text-fonts/): scores, menus, and dialogue with TrueType or pixel fonts.
 
 ## Sound, Files, And Saves
 
-10. [Audio](/concepts/audio/): sound effects, music with intro loops, volume settings, and generated sound.
-11. [Assets and loading](/concepts/assets-loading/): load files without freezing the game, loading screens, and files players add.
-12. [Saving data](/concepts/saving-data/): keep settings, high scores, and progress between sessions.
+11. [Audio](/concepts/audio/): sound effects, music with intro loops, volume settings, and generated sound.
+12. [Assets and loading](/concepts/assets-loading/): load files without freezing the game, loading screens, and files players add.
+13. [Saving data](/concepts/saving-data/): keep settings, high scores, and progress between sessions.
 
 ## Polish And Special Effects
 
-13. [Screen size and scaling](/concepts/viewport-projection/): pick a game resolution and decide how it fills any window or phone.
-14. [Blending, clipping, color effects](/concepts/blending-clipping/): glows, shadows, flashes, and drawing inside a window.
-15. [Meshes](/concepts/meshes/): shapes beyond rectangles, such as a light cone or a wavy water strip.
+14. [Screen size and scaling](/concepts/viewport-projection/): pick a game resolution and decide how it fills any window or phone.
+15. [Blending, clipping, color effects](/concepts/blending-clipping/): glows, shadows, flashes, and drawing inside a window.
+16. [Meshes](/concepts/meshes/): shapes beyond rectangles, such as a light cone or a wavy water strip.
 
 ## Bigger Games
 
-16. [Freeing resources](/concepts/resource-lifetime/): unload a level's pictures and sounds when the player moves on.
-17. [Background work](/concepts/background-work/): run heavy calculations without dropping frames.
-18. [Platforms](/concepts/host-targets/): what is the same and what differs on desktop, browser, phone, and RetroArch.
+17. [Freeing resources](/concepts/resource-lifetime/): unload a level's pictures and sounds when the player moves on.
+18. [Background work](/concepts/background-work/): run heavy calculations without dropping frames.
+19. [Platforms](/concepts/host-targets/): what is the same and what differs on desktop, browser, phone, and RetroArch.
 
 When your game needs a fixed simulation step, its own file formats,
 quick-saves, or more speed, continue with [Advanced Topics](/advanced/).

@@ -1,4 +1,4 @@
-//! Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.
+//! Animates a sprite by cycling hard-coded sprite regions from a Kenney sprite sheet.
 
 #![allow(dead_code)]
 
@@ -19,8 +19,8 @@ const FRAME_RECTS: &[(u32, u32, u32, u32)] = &[
 ];
 
 pub struct SpriteAnimation {
-    _atlas: Atlas,
-    frames: Vec<AtlasRegion>,
+    _sprite_sheet: SpriteSheet,
+    frames: Vec<SpriteRegion>,
     sprite: ItemId,
     frame_index: usize,
     frame_time: Duration,
@@ -39,23 +39,23 @@ impl Game for SpriteAnimation {
         ctx.renderer.set_clear_color(Color::rgb(0.06, 0.05, 0.10));
 
         let sheet = ctx.assets.load_image(SHEET_PATH);
-        let atlas = ctx.renderer.create_atlas(sheet)?;
+        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
         let frames = FRAME_RECTS
             .iter()
             .map(|&(x, y, width, height)| {
-                let rect = AtlasRegionRect::new(x, y, width, height)?;
-                ctx.renderer.atlas_region(&atlas, rect)
+                let rect = SpriteRegionRect::new(x, y, width, height)?;
+                ctx.renderer.sprite_region(&sprite_sheet, rect)
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
 
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let sprite = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(frames[0]),
+            SpriteSource::SpriteRegion(frames[0]),
             SpriteInit::new(layer).position(vec2(256.0, 116.0)),
         )?;
 
         Ok(Self {
-            _atlas: atlas,
+            _sprite_sheet: sprite_sheet,
             frames,
             sprite,
             frame_index: 0,
@@ -72,7 +72,7 @@ impl Game for SpriteAnimation {
             ctx.renderer.update_sprite(
                 self.sprite,
                 SpriteMutation::new()
-                    .source(SpriteSource::AtlasRegion(self.frames[self.frame_index])),
+                    .source(SpriteSource::SpriteRegion(self.frames[self.frame_index])),
             )?;
         }
 

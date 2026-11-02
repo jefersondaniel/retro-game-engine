@@ -69,7 +69,7 @@ that hold the full history.
 | [0027](0027-ios-app-host.md) | One `Game` implementation also runs as an iOS app | Accepted |
 | [0028](0028-external-dependencies.md) | External dependency set and policy (iOS host) | Superseded by 0031 |
 | [0029](0029-releases-and-docs-deploys.md) | Releases with release-please, and docs deployed per release | Accepted |
-| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) |
+| [0030](0030-gpu-palettes-atlases-and-large-images.md) | Indexed images draw with a GPU palette lookup, from atlases or tiles | Superseded by 0042 (who sets the resident budget only) and 0043 (image placement) |
 | [0031](0031-android-api-22-and-opensl-es.md) | Android apps run from API 22, with OpenSL ES audio | Superseded by 0038 (dependency set only) |
 | [0032](0032-premultiplied-blending-and-color-transforms.md) | Premultiplied blending and palette-style color transforms | Accepted |
 | [0033](0033-texture-prewarm.md) | Texture prewarm requests within the upload budget | Accepted |
@@ -82,3 +82,4 @@ that hold the full history.
 | [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted |
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
 | [0042](0042-game-set-texture-budgets.md) | Games set the texture upload and resident budgets | Accepted |
+| [0043](0043-explicit-atlases.md) | Images get their own texture; atlases are explicit | Accepted |

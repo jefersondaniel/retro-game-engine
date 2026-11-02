@@ -18,6 +18,7 @@ const SMALL: u64 = 1024;
 fn image(id: u64, side: u32) -> Batch {
     batch(BatchTexture::Image(ImageSnapshot {
         id,
+        revision: 0,
         width: side,
         height: side,
         pixels: Arc::from(vec![255; (side * side * 4) as usize].into_boxed_slice()),

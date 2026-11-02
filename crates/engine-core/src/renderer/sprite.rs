@@ -1,7 +1,7 @@
 //! Sprite-facing renderer API and retained sprite state.
 //!
 //! This module owns `SpriteSource`, sprite initialization and mutation builders,
-//! and the retained sprite transform state used by render extraction. Atlas and
+//! and the retained sprite transform state used by render extraction. Sprite sheet and
 //! image handles stay engine-core data; backend texture objects remain in host
 //! renderer crates.
 
@@ -9,12 +9,12 @@ use glam::{vec2, Vec2};
 
 use crate::{Image, PaletteVariant, Transform2D};
 
-use super::{AtlasRegion, AtlasRegionRect, BlendMode, Color, ColorTransform, ItemClip, LayerId};
+use super::{BlendMode, Color, ColorTransform, ItemClip, LayerId, SpriteRegion, SpriteRegionRect};
 
 #[derive(Debug, Clone)]
 pub enum SpriteSource {
     Image(Image),
-    AtlasRegion(AtlasRegion),
+    SpriteRegion(SpriteRegion),
     PaletteVariant(PaletteVariant),
 }
 
@@ -300,7 +300,7 @@ pub(super) fn sprite_local_transform(sprite: &Sprite) -> Transform2D {
 
 pub(super) fn sprite_quad_positions(
     sprite: &Sprite,
-    source_rect: AtlasRegionRect,
+    source_rect: SpriteRegionRect,
     layer_transform: Transform2D,
 ) -> [Vec2; 4] {
     let local = sprite_local_transform(sprite);

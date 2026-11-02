@@ -350,6 +350,7 @@ mod tests {
             TextureIdentity::Image { id } => {
                 engine_gl::BatchTexture::Image(engine_core::ImageSnapshot {
                     id,
+                    revision: 0,
                     width: 1,
                     height: 1,
                     pixels: Arc::from(vec![255, 255, 255, 255].into_boxed_slice()),

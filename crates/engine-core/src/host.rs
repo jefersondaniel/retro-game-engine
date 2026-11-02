@@ -246,6 +246,15 @@ impl RenderPrimitiveScratch {
 /// capacity for reuse. Extraction may perform bounded TTF glyph preparation
 /// before primitive emission, so host renderers should treat this as
 /// render-phase work and clear scratch contents after consuming the slice.
+/// Move into `into` the ids of textures the game freed since the last call:
+/// unloaded images, destroyed atlases' pages, and their tiles. Hosts delete
+/// those GPU textures in their next frame instead of waiting for the resident
+/// budget to evict them (ADR 0043).
+#[doc(hidden)]
+pub fn take_released_textures(renderer: &mut Renderer, into: &mut Vec<u64>) {
+    renderer.take_released_textures(into);
+}
+
 #[doc(hidden)]
 pub fn extract_render_primitives_into(
     renderer: &mut Renderer,

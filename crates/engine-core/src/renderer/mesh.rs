@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use glam::Vec2;
 
-use crate::{AtlasRegion, Color, ColorTransform, Image, PaletteVariant, Transform2D};
+use crate::{Color, ColorTransform, Image, PaletteVariant, SpriteRegion, Transform2D};
 
 use super::{BlendMode, ItemClip, LayerId};
 
@@ -86,7 +86,7 @@ pub enum TextureWrap {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MeshSource {
     Image(Image),
-    AtlasRegion(AtlasRegion),
+    SpriteRegion(SpriteRegion),
     PaletteVariant(PaletteVariant),
 }
 

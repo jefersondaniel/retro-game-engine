@@ -1,4 +1,4 @@
-//! Draws textured meshes from image, atlas-region, and palette-variant sources.
+//! Draws textured meshes from image, sprite-region, and palette-variant sources.
 
 #![allow(dead_code)]
 
@@ -21,10 +21,10 @@ impl Game for MeshBasics {
         let image = ctx
             .renderer
             .create_image(ImageData::rgba8(32, 32, checker_rgba())?)?;
-        let atlas = ctx.renderer.create_atlas(image)?;
+        let sheet = ctx.renderer.create_sprite_sheet(image)?;
         let region = ctx
             .renderer
-            .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
+            .sprite_region(&sheet, SpriteRegionRect::new(0, 0, 16, 16)?)?;
 
         let indexed =
             ctx.renderer
@@ -50,7 +50,7 @@ impl Game for MeshBasics {
         )?;
         ctx.renderer.create_mesh(MeshInit::new(
             layer,
-            MeshSource::AtlasRegion(region),
+            MeshSource::SpriteRegion(region),
             atlas_quad(vec2(250.0, 90.0))?,
         ))?;
         ctx.renderer.create_mesh(

@@ -39,7 +39,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **`Game` trait is the user-facing contract.** A game implements `Game::config()`, `Game::loaders()`, `Game::new(ctx)`, and `Game::frame(ctx)` (plus an optional `on_graphics_reset`). The single entry macro `engine::run!(MyGame)` selects the platform branch — the same game module/source compiles for native, web (wasm), and libretro, with thin target entry files as needed. The internal frame-driving trait is still called `HostAdapter`; complete host runners wrap a `Game` impl behind it so game authors never touch host-runner plumbing. Native, wasm and libretro implement that runtime.
 - **`Game::frame(ctx)`** is the single per-frame callback; **`on_graphics_reset(ctx)`** for context-loss recovery. No fixed-tick / sync split — frame-call cadence is host-runner owned, save-state support is not a framework concern
 - Retained-mode renderer for items — cache-friendly, safe across graphics reset, cheap per-frame updates
-- **Asset resources are store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`). Built-in handles are slim `Copy` keys into a per-runtime resource owner shared by `Assets`, `Renderer`, and `Audio`; owner subsystems provide explicit unload/destroy calls for built-in resources.
+- **Asset resources are store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, `Atlas`, `Font`, `BinaryAsset`). Built-in handles are slim `Copy` keys into a per-runtime resource owner shared by `Assets`, `Renderer`, and `Audio`; owner subsystems provide explicit unload/destroy calls for built-in resources.
 - **Items (`Sprite`, `Mesh`, `Text`) and `Layer` and `AudioGroup` remain ID-based** with explicit `destroy_*` and cascading + idempotent semantics — they're per-frame retained graphics / runtime state, not reusable assets. Built-in handles and renderer/audio runtime IDs carry private owner identity, so equal local IDs from independent runtimes never alias.
 - **Host runners compose framework facades through one `engine_core::host::RuntimeBuilder`.** The builder allocates one process-unique owner and lets the host take `Assets`, `Renderer`, and `Audio` exactly once. Ordinary game code receives these facades through `FrameContext` and never constructs them.
 - Indexed images draw with a GPU palette lookup: 8-bit index textures plus renderer-owned palette rows, with no RGBA copy on any host ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md))
@@ -53,7 +53,7 @@ If you don't want the `Game` trait, this library is not for you. There are many 
 - **Loaders are extensible.** `Assets::register_loader<L: Loader>(loader)` adds a parser for new file extensions; `Assets::load::<T>(path) -> Handle<T>` is the generic dispatch. **Default loader coverage** ships with the framework: WAV (`hound`) to resident PCM, OGG Vorbis to encoded payloads accepted by native desktop and wasm backends, and MP3 (`puremp3` routing / streamed bytes) to `SoundData` (returned to game code as `Sound`); PNG and JPEG (`image`) → `ImageData` (`Image`); TTF (`fontdue` or `rusttype`) → `TtfFontData` (`Font`); raw bytes → `BinaryAssetData` (`BinaryAsset`). Libretro uses the shared software backend for OGG/MP3. FLAC / WebP / KTX2 / bitmap font formats / etc. are **not** framework defaults — game-side helpers register them via `Game::loaders()` if needed. Game authors register additional loaders by returning them from `Game::loaders()`; third-party crates publish `Loader` impls for game-specific formats (SFF, SND, custom indexed archives) without engine changes
 - Content loading uses **seekable streams** (`Box<dyn ReadSeek + Send + 'static>`) for the host-runner → framework hop. The load pipeline carries unconditional `Send + 'static` bounds, with `Sync` added where the type is shared (`Loader`, `AssetHandle`, `LoadedAsset`, `Asset` — exact bounds in §6). The pipeline only carries pure Rust data; backend-native JS/native handles stay inside `AudioBackend` / GPU resources and never appear in `LoadedAsset` or asset state cells. No `multi_thread_loaders` feature gate
 - **Audio backend is a host-runner seam, not a game concern.** `Audio` defines the game-facing API surface (`create_sound`, `play`, `pause`, `resume`, `stop`, `set_params`, groups, `PlaybackHandle`); a pluggable `AudioBackend` trait owns mixing / playback / decode. The reference host runner picks the backend at startup based on the platform — game code never imports a backend type. The implemented audible backends today are native/libretro's `SoftwareAudioBackend` from `engine-audio` (Rust software mixer, resident WAV/OGG decode and streamed MP3/OGG decode workers; native separately owns the `cpal` stream and output ring) and wasm's `WebAudioBackend` (resident `SoundPayload::Pcm` / `SoundPayload::Encoded` plus streamed browser-media payloads, browser-owned audio graph, `fill` is a no-op). Libretro uses `engine-audio` for PCM, resident OGG and streamed MP3/OGG and pushes `Audio::fill` output to the frontend. `Audio::create_sound` accepts a `SoundPayload` enum, and audio loaders produce `SoundData` from fixed `SoundPayload` choices — raw PCM, resident encoded bytes, or streamed encoded sources. For loaded sounds, active-backend rejection during install makes the handle fail with a load error; for direct `Audio::create_sound(...)`, unsupported payloads return `Err` synchronously. Backend-native handles (e.g. a Web Audio `AudioBuffer` ref or native output stream) live entirely inside the backend implementation and never cross into framework-owned types
-- Unified sprite item API: `SpriteSource` accepts an `Image`, `AtlasRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
+- Unified sprite item API: `SpriteSource` accepts an `Image`, `SpriteRegion`, or `PaletteVariant` handle; indexed/palette behavior stays at the resource level, not as a separate item kind
 - Typed per-item mutations (`update_sprite`, `update_mesh`, `update_text`) — no generic `update_item`
 - Per-item `z: i32` for stable draw order **within a layer** (ties break by insertion order). Full sort key is `(layer.priority, item.z, insertion_order)`
 - **Cascading + idempotent destroy** for ID-based items / layers / groups and explicit built-in asset unload/destroy; non-idempotent operations on stale IDs or stale asset handles return `Err(StaleHandle)` (never panic).
@@ -509,7 +509,7 @@ After the host runner receives a context reset:
 2. `adapter.on_graphics_reset(&mut ctx)?` forwards to `Game::on_graphics_reset(ctx)` — gives the game a chance to reassert presentation if it kept any state that depends on the GL context outside the renderer's mirrors. Most games leave this empty.
 3. Normal `frame(ctx)` resumes.
 
-Game state is not affected by graphics reset — the framework does not touch `Game` state. CPU-side resource mirrors and their private runtime-owner identity survive renderer backend reset, so retained asset handles (`Image`, `Atlas`, `Font`, …) and ID-based items (`ItemId`, `LayerId`, …) stay valid across the reset.
+Game state is not affected by graphics reset — the framework does not touch `Game` state. CPU-side resource mirrors and their private runtime-owner identity survive renderer backend reset, so retained asset handles (`Image`, `SpriteSheet`, `Font`, …) and ID-based items (`ItemId`, `LayerId`, …) stay valid across the reset.
 
 Between a context loss and its restore, hosts keep calling `frame(ctx)` so gameplay, input, and audio continue; drawing is skipped and `ctx.render_stats` reports zeros. The wasm host handles real browser `webglcontextlost` / `webglcontextrestored` events this way: it makes no WebGL calls while lost, recreates its program and buffers on restore, and runs the sequence above, with texture re-uploads paced by the upload budget (ADR 0020).
 
@@ -675,7 +675,7 @@ A host runner implements input sampling, picks an `AudioBackend`, plumbs the pla
 
 The framework **does not** model screen scopes, asset bundles, or "rooms." Lifetime management is split by resource kind:
 
-- **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`) are store-backed. Built-in handles are slim `Copy` keys into one per-runtime store shared by the facades created from a `RuntimeBuilder`. Owner subsystems provide explicit unload/destroy calls such as `Renderer::unload_image`, `Renderer::unload_font`, `Renderer::destroy_atlas`, `Renderer::destroy_atlas_region`, and `Audio::unload_sound`.
+- **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, `Atlas`, `Font`, `BinaryAsset`) are store-backed. Built-in handles are slim `Copy` keys into one per-runtime store shared by the facades created from a `RuntimeBuilder`. Owner subsystems provide explicit unload/destroy calls such as `Renderer::unload_image`, `Renderer::unload_font`, `Renderer::destroy_sprite_sheet`, `Renderer::destroy_sprite_region`, `Renderer::destroy_atlas`, and `Audio::unload_sound`.
 - **Items, layers, and groups** (`ItemId`, `LayerId`, `AudioGroupId`) are owner-tagged IDs with explicit `destroy_*` and cascading + idempotent semantics. They model retained per-frame state (a sprite slot in a layer, a voice grouping for batch-stop) rather than reusable assets.
 - **`PlaybackHandle`** is an owner-tagged event-scope handle for one voice, not a resource. `pause`, `resume`, `stop`, and `set_params` on a finished, stopped, failed, suppressed, unknown, or foreign playback handle are accepted no-ops. `audio.playback_status(handle)` reports `Queued`, `Playing`, `Paused`, or `Stopped` as of the last `Audio::prepare`; every backend turns a non-looping voice that played to its end into `Stopped`, so games can sequence music or keep a priority sound from being interrupted without guessing durations.
 
@@ -1082,12 +1082,12 @@ The reference host runner:
 In order:
 
 1. **Retained mode** — so existing games port with minimal changes.
-2. **Explicit asset handles** — `Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, and `BinaryAsset` give full control, no hidden magic, easy debugging.
+2. **Explicit asset handles** — `Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, `Atlas`, `Font`, and `BinaryAsset` give full control, no hidden magic, easy debugging.
 3. **GPU palette lookup** — one 8-bit texture per indexed image, palettes as shared rows, no RGBA copies; measured on old tiled GPUs, including Mali-450 (Utgard).
 4. **Singleton output `Viewport`** — owned by `Renderer` and mutable only through the logical-viewport API. Per-`Layer` `Transform2D` handles all in-game compositing. Game-specific coordinate systems live in a helper layer.
 5. **Deterministic ordering** — `(layer.priority, item.z, insertion_order)` triples define draw order. No implicit reordering.
 6. **Single-threaded + libretro friendly** — no thread surprises; background work runs in message-passing workers that share no state with the game.
-7. **Readable game-facing APIs** — examples and public constructors prefer named math/domain types (`Vec2`, `UVec2`, `Color`, `AtlasRegionRect`), direct intent methods, clear defaults, and builder-style initialization over anonymous tuples, repeated mutable field assignment, or generic transform calls for common concepts.
+7. **Readable game-facing APIs** — examples and public constructors prefer named math/domain types (`Vec2`, `UVec2`, `Color`, `SpriteRegionRect`), direct intent methods, clear defaults, and builder-style initialization over anonymous tuples, repeated mutable field assignment, or generic transform calls for common concepts.
 8. **Clean extension points** — Game-specific features (parallax DSLs, tiled backgrounds, mesh skew, dynamic palettes, .snd archives) are easy to add on top without polluting the core. New file formats are game/helper-facing startup extensions via `Game::loaders()` (or `Assets::register_loader<L>` for custom host runners). New audio targets are host-runner-facing extensions via custom `AudioBackend` impls, leaving game code untouched.
 
 ---
@@ -1096,7 +1096,7 @@ In order:
 
 > The renderer does **not** handle input, mouse, keyboard, or gamepad. That belongs in your game code via `ctx.input` / `SampledInputs` or in game-side input state. All examples below assume you have your own input system.
 >
-> **Asset operations return store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`); items / layers / groups return / accept IDs (`ItemId`, `LayerId`, `AudioGroupId`). Either way the framework owns all state internally — handles and IDs are opaque.
+> **Asset operations return store-backed handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, `Atlas`, `Font`, `BinaryAsset`); items / layers / groups return / accept IDs (`ItemId`, `LayerId`, `AudioGroupId`). Either way the framework owns all state internally — handles and IDs are opaque.
 
 ### 3.1 Loading and Creating Images
 
@@ -1129,7 +1129,7 @@ pub enum ImageData {
 
 `ImageData::rgba8(width, height, pixels: Vec<u8>)?` is the usual constructor; the stored pixel backing is shared with render snapshots so readiness install does not clone full image buffers.
 
-`create_image` returns a `Ready` handle directly (the data is already decoded and accepted by the renderer resource store). `Image` readiness does not guarantee that a backend texture has already been uploaded this frame; host renderers may still upload lazily on first draw and report backend diagnostics through render/host logs. Same shape applies to `create_indexed_image(IndexedImageData::new(width, height, indices)?) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves.
+`create_image` returns a `Ready` handle directly (the data is already decoded and accepted by the renderer resource store). `Image` readiness does not guarantee that a backend texture has already been uploaded this frame; host renderers may still upload lazily on first draw and report backend diagnostics through render/host logs. Same shape applies to `create_indexed_image(IndexedImageData::new(width, height, indices)?) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves. Both give the image a texture of its own; `create_image_in(atlas, data)`, `create_indexed_image_in(atlas, data)` and `Assets::load_image_in(atlas, path)` pack it into a game-created `Atlas` instead (§3.3).
 
 Images and indexed images may be larger than the GPU's maximum texture size (often 2048 or 4096 on older devices). A sprite drawing one is split into a quad per tile, each tile its own texture no larger than the limit; the renderer copies the tiles the first time the image is drawn and keeps them until it is unloaded or a graphics reset changes the limit. A mesh draws nothing from such an image, because its UVs may cross tile edges ([ADR 0030](../adr/0030-gpu-palettes-atlases-and-large-images.md)), and the renderer logs one warning per mesh (cleared when its source changes) naming the image size and the limit. The engine never shrinks images on its own ([ADR 0041](../adr/0041-explicit-image-shrinking.md)): a game that needs a large picture on a mesh ships it smaller, splits it across meshes, or calls `ImageData::shrunk_to_fit(max_side, ShrinkFilter::Average | Nearest)` (or `IndexedImageData::shrunk_to_fit(max_side)`, always nearest) with `renderer.max_texture_size()` before `create_image`. An image that already fits is returned without copying; mesh UVs need no change because they are relative to the picture.
 
@@ -1151,7 +1151,7 @@ let team_blue: PaletteVariant = ctx.renderer.palette_variant(
 )?;
 ```
 
-`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette. Creating a variant copies no pixels: the source's indices upload once as an 8-bit texture, and every variant with the same palette and mask policy shares one row of a renderer-owned palette page. Indexed images no larger than 512 pixels on a side are packed into shared 2048 x 2048 index atlas pages, so sprites from many images, with any palettes, draw in a few batches; larger images keep a texture of their own. A mesh whose UVs repeat or leave the 0..1 range samples a standalone copy of its image instead of the page.
+`palette_variant` is **deduped by `(source, palette, mask_policy)`** — calling it twice with the same inputs returns the same store-backed handle. `Palette` contains 1..=256 `Color` entries; variant creation rejects any unmasked source index outside the palette. Creating a variant copies no pixels: the source's indices upload once as an 8-bit texture, and every variant with the same palette and mask policy shares one row of a renderer-owned palette page. An indexed image has a texture of its own unless it is created in an `Atlas` (§3.3, ADR 0043); indexed images of one atlas share its index pages, so sprites from many images, with any palettes, draw in a few batches. A mesh whose UVs repeat or leave the 0..1 range samples a standalone copy of a packed image instead of the page.
 
 To re-tint a shared variant later, mutate that handle in place:
 
@@ -1165,7 +1165,7 @@ Copied palette-variant handles alias the same store entry. Updating one alias up
 
 ### 3.2 Updating Items — Typed Mutations
 
-Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is RGBA, atlas-backed, or palette-backed; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer and host runner.
+Each item kind has its own typed mutation struct and `update_*` method. Sprites are one item kind regardless of whether their source is an image, a sprite region, or a palette variant; the source kind is carried by `SpriteSource`. Batching/optimization happens **internally** in the renderer and host runner.
 
 The renderer extracts an ordered stream of textured primitives for simple 2D work. Each primitive carries transformed positions, UV/source data, color, item id, texture identity/filter, and resolved draw state (`BlendMode` plus optional conservative scissor clip). OpenGL-family hosts may coalesce adjacent compatible primitives into one draw submission, but they do not reorder non-contiguous primitives by texture or state. Retained item draw order remains `(layer.priority, item.z, insertion_order)`; text extraction emits glyph quads in internal glyph order within a text item's retained slot. Batching is a submission optimization over that order. Layer and item-local transforms are baked into vertices, so adjacent items can still batch when only their transforms differ.
 
@@ -1264,29 +1264,43 @@ renderer.clear_layer_clip(layer_id)?;
 - Public render stats observe batching after the fact; game code does not control batch keys, chunk sizes, upload policy, or capability paths.
 - Game code stays simple and readable.
 
-### 3.3 Atlases
+### 3.3 Sprite Sheets And Atlases
+
+A **sprite sheet** names rectangles of one image that an artist or tool already packed. An **atlas** is a group of separate images the engine packs into shared pages for the game. Both exist so that many sprites share a texture and batch; neither is required, and every image has a texture of its own by default.
 
 ```rust
 // Assume sheet_image is an Image handle loaded or created earlier,
 // and world_layer is a LayerId created for world-space content.
-let atlas: Atlas = renderer.create_atlas(sheet_image.clone())?;
+let sheet: SpriteSheet = renderer.create_sprite_sheet(sheet_image.clone())?;
 
-let walk_a: AtlasRegion = renderer.atlas_region(
-    &atlas,
-    AtlasRegionRect::new(129, 774, 128, 128)?,
+let walk_a: SpriteRegion = renderer.sprite_region(
+    &sheet,
+    SpriteRegionRect::new(129, 774, 128, 128)?,
 )?;
 
 let bg_sprite = renderer.create_sprite(
-    SpriteSource::AtlasRegion(walk_a),
+    SpriteSource::SpriteRegion(walk_a),
     SpriteInit::new(world_layer),
 )?;
 ```
 
-Both `Atlas` and `AtlasRegion` are store-backed handles. An `Atlas` is a spritesheet view over one `Image`; an `AtlasRegion` records its parent atlas plus a source rectangle in the runtime resource store queried by its `Renderer`. Destroying an atlas or region is explicit and generation-checked.
+Both `SpriteSheet` and `SpriteRegion` are store-backed handles. A `SpriteSheet` is a view over one `Image`; a `SpriteRegion` records its parent sheet plus a source rectangle in the runtime resource store queried by its `Renderer`. Destroying a sheet or region is explicit and generation-checked.
 
-`AtlasRegionRect { x, y, width, height }` uses source-image pixels. `AtlasRegionRect::new(x, y, width, height)` rejects zero-sized rectangles. `Renderer::atlas_region(&atlas, rect)` validates bounds immediately when the source image is already ready. If the image is still loading, the region is pending; `Assets::prepare_renderer(&mut Renderer)` validates dependent regions once the source image becomes ready or failed. Pending or failed regions draw nothing. A late invalid rectangle becomes a stable failed region instead of a repeated host-runner error; games inspect it through its exact owner with `renderer.atlas_region_status(region)?`, `renderer.atlas_region_error(region)?`, and `renderer.atlas_region_rect(region)?`.
+`SpriteRegionRect { x, y, width, height }` uses source-image pixels. `SpriteRegionRect::new(x, y, width, height)` rejects zero-sized rectangles. `Renderer::sprite_region(&sheet, rect)` validates bounds immediately when the source image is already ready. If the image is still loading, the region is pending; `Assets::prepare_renderer(&mut Renderer)` validates dependent regions once the source image becomes ready or failed. Pending or failed regions draw nothing. A late invalid rectangle becomes a stable failed region instead of a repeated host-runner error; games inspect it through its exact owner with `renderer.sprite_region_status(region)?`, `renderer.sprite_region_error(region)?`, and `renderer.sprite_region_rect(region)?`.
 
-For sprite-sheet metadata that already yields several rectangles, `Renderer::atlas_regions(&atlas, rects)?` creates a `Vec<AtlasRegion>` as a loading/setup convenience. It keeps the same pending-image and late-validation behavior as `atlas_region`; games should store the returned handles in animation state rather than recreating regions or looking up region names every frame.
+For sprite-sheet metadata that already yields several rectangles, `Renderer::sprite_regions(&sheet, rects)?` creates a `Vec<SpriteRegion>` as a loading/setup convenience. It keeps the same pending-image and late-validation behavior as `sprite_region`; games should store the returned handles in animation state rather than recreating regions or looking up region names every frame.
+
+An `Atlas` (ADR 0043) packs separate images into pages it owns, one set for full-color and one for indexed images, sized from the GPU limit (at most 2048 pixels a side, growing in height as images arrive). The game groups images by lifetime, such as one atlas per level, screen or character:
+
+```rust
+let level: Atlas = renderer.create_atlas()?;
+let coin: Image = assets.load_image_in(level, "items/coin.png"); // packed when it loads
+let enemy: IndexedImage = renderer.create_indexed_image_in(level, enemy_indices)?;
+// ...
+renderer.destroy_atlas(level)?; // unloads every image in it and what shows them
+```
+
+Images in an atlas are ordinary `Image` / `IndexedImage` handles; sprites, sprite sheets, meshes and palette variants use them as usual, and sprite regions over a packed image offset into its page. An image too large for a page gets a texture of its own that belongs to the atlas. `unload_image` removes one image early; its page's space returns when the page empties. `destroy_atlas` removes the images (including ones still loading into it), their variants, sheets and dependent items in one pass, and releases its textures to hosts, which delete them in the next frame. Images of different atlases never share a page, so their sprites batch only within one atlas.
 
 ### 3.4 Creating Sprites
 
@@ -1297,13 +1311,13 @@ For sprite-sheet metadata that already yields several rectangles, `Renderer::atl
 ```rust
 pub enum SpriteSource {
     Image(Image),
-    AtlasRegion(AtlasRegion),
+    SpriteRegion(SpriteRegion),
     PaletteVariant(PaletteVariant),
 }
 
 pub enum MeshSource {
     Image(Image),
-    AtlasRegion(AtlasRegion),
+    SpriteRegion(SpriteRegion),
     PaletteVariant(PaletteVariant),
 }
 
@@ -1350,7 +1364,7 @@ let item = renderer.create_sprite(
 )?;
 ```
 
-`SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose atlas region is pending or failed, produces nothing for that frame. Once the bytes arrive and any atlas region validates, the sprite draws normally with no further action by the game.
+`SpriteSource` owns a clone of the asset handle. The sprite keeps the source alive as long as the sprite exists; destroying the sprite (or its layer) drops the clone, which may free the asset if nothing else references it. Drawing a sprite whose image source is still `Loading`, or whose sprite region is pending or failed, produces nothing for that frame. Once the bytes arrive and any sprite region validates, the sprite draws normally with no further action by the game.
 
 Sprite-local transforms use source-pixel coordinates: subtract `origin`, apply non-uniform `scale` plus explicit `flip_h` / `flip_v` state around the origin, apply positive screen-space `rotation` radians in y-down coordinates, translate by `position`, then apply the layer transform. Negative scale remains valid transform math, but examples use `flip_h` / `flip_v` for facing because that spelling carries intent. `SpriteMutation` exposes the same vocabulary as `SpriteInit` through builder-style methods such as `position`, `scale`, `scale_uniform`, `rotation`, `origin`, `flip_h`, `flip_v`, `color_mod`, `color_transform`, `clear_color_transform`, `blend`, `clip`, `clear_clip`, `z`, and `source`.
 
@@ -1650,13 +1664,13 @@ Both `assets.load_audio` and `audio.create_sound` produce the same `Sound` type,
 
 Lifetime split:
 
-- **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`): built-in handles are `Copy` keys into stores. Use owner-side unload/destroy for built-ins; stale copied handles are generation-checked and rejected.
+- **Asset handles** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, `Atlas`, `Font`, `BinaryAsset`): built-in handles are `Copy` keys into stores. Use owner-side unload/destroy for built-ins; stale copied handles are generation-checked and rejected.
 - **Items / layers / groups** (`ItemId`, `LayerId`, `AudioGroupId`): explicit `destroy_*` with cascading + idempotent semantics.
 
 ```rust
 // Tear down a whole screen by destroying its parent layer.
 // Items in the layer are destroyed; the asset clones they held drop with them.
-// Any image / sprite atlas no longer referenced anywhere frees automatically.
+// Images, sprite sheets and atlases stay loaded until unloaded or destroyed.
 renderer.destroy_layer(menu_layer)?;       // cascades to items
 audio.destroy_group(menu_voice)?;          // stops all menu voices, drops their Sound clones
 
@@ -1671,10 +1685,10 @@ match renderer.update_sprite(stale_sprite, m) {
 
 // Releasing an asset is just dropping the handle:
 self.menu_logo = None;          // drop the Image clone the game held
-                                // — frees the GPU texture once no sprite/atlas still references it
+                                // — the image stays until unload_image or destroy_atlas
 ```
 
-Sharing an atlas across two screens is free: each screen's items hold their own `AtlasRegion` clones, the parent `Atlas` survives until both screens have torn down.
+Sharing a sprite sheet across two screens is free: each screen's items hold their own `SpriteRegion` clones, the parent `SpriteSheet` survives until both screens have torn down.
 
 ---
 
@@ -1946,10 +1960,10 @@ Custom host runners live outside this section — see *Appendix B*.
 - ✅ **Submit-and-forget loading:** `ctx.assets.load_audio(path) -> Sound`, `ctx.assets.load_image(path) -> Image`, `ctx.assets.load_ttf(path) -> Font`, `ctx.assets.load_binary(path) -> BinaryAsset`, `ctx.assets.load::<T>(path) -> Handle<T>` (generic dispatch via the loader registry). Returns store-backed handles synchronously; bytes / parse / install complete asynchronously. Font size is not a load parameter — it's specified per-text-item at creation/mutation time. Runtime game code never sees `LoadRequest` / `CompletedLoad` / decoder registry / `AudioBackend` directly — those are host-runner-facing seams. Normal game authors register loaders only at startup via `Game::loaders()`; custom host runners wire those loaders through `Assets::register_boxed` / `register_loader` during runtime construction.
 - ✅ **Channels at construction, not method pairs.** The first `Assets::load_channels()` call returns `Some(LoadChannels { requests, completions })`, and later calls return `None`; the host runner wires that pair to its worker/load pump once at startup. The frame loop carries no per-frame `drain` / `deliver` ceremony.
 - ✅ **Single parse-method `Loader` trait plus extension metadata.** `fn load(&self, stream: StreamPayload, deps: &LoadDeps) -> anyhow::Result<Self::Output>` parses bytes; `fn extensions(&self) -> &'static [&'static str]` declares dispatch keys. Loaders parse only; `LoadDeps` lets them enqueue dependent loads and store returned handles in the parent output. `Assets::prepare` settles pure data; engine subsystems own install through `Assets::prepare_renderer`, `Assets::prepare_audio`, `Renderer::prepare`, and `Audio::prepare`. Game authors register loaders by returning them from `Game::loaders()`; built-in loaders for PNG/JPEG/WAV/OGG/MP3/TTF/binary are pre-registered.
-- ✅ **Asset handles are store-backed** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `Atlas`, `AtlasRegion`, `Font`, `BinaryAsset`); built-in handles are cheap `Copy` keys, and owner subsystems expose explicit unload/destroy.
+- ✅ **Asset handles are store-backed** (`Sound`, `Image`, `IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, `Atlas`, `Font`, `BinaryAsset`); built-in handles are cheap `Copy` keys, and owner subsystems expose explicit unload/destroy.
 - ✅ Items / layers / groups (`ItemId`, `LayerId`, `AudioGroupId`) remain ID-based with explicit cascading + idempotent destroy. Stale IDs return `Err(StaleHandle)`.
 - ✅ Retained-mode renderer with typed mutation methods (batching is internal). Resources can be created and used in the same `frame(ctx)` — sprites built on a `Loading` image render nothing until bytes arrive, then draw normally.
-- ✅ Unified sprite item API: RGBA images, atlas regions, and palette variants all draw through `SpriteSource` (which carries an asset-handle clone).
+- ✅ Unified sprite item API: RGBA images, sprite regions, and palette variants all draw through `SpriteSource` (which carries an asset-handle clone).
 - ✅ Safe graphics reset handling (IDs / handles survive; GPU objects rebuilt from CPU mirrors on demand).
 - ✅ Deterministic ordering: `(layer.priority, item.z, insertion_order)`.
 - ✅ Singleton output logical viewport owned by `Renderer`; initialized at construction, mutable only through `Renderer::set_logical_viewport`, and not a runtime resource. Layers/z handle compositing.
@@ -2268,12 +2282,13 @@ pub struct BinaryAsset(Handle<BinaryAssetData>);
 /// produces them); produced by `Renderer::create_*` or by helper crates
 /// that parse archives. They carry the same store-backed `Copy` handle shape
 /// as loadable handles but don't go through the load pipeline, so there's no
-/// host-runner load request for these handles. Atlas regions may be pending
+/// host-runner load request for these handles. Sprite regions may be pending
 /// while their source image loads, then become ready or stable failed.
 #[derive(Clone, Copy)] pub struct IndexedImage;    // owner + store key
 #[derive(Clone, Copy)] pub struct PaletteVariant;  // owner + store key
+#[derive(Clone, Copy)] pub struct SpriteSheet;     // owner + store key
+#[derive(Clone, Copy)] pub struct SpriteRegion;    // owner + store key
 #[derive(Clone, Copy)] pub struct Atlas;           // owner + store key
-#[derive(Clone, Copy)] pub struct AtlasRegion;     // owner + store key
 
 /// ID-based, retained graphics / runtime state (not assets).
 #[derive(Clone, Copy)] pub struct LayerId;       // owner + local ID
@@ -2286,7 +2301,7 @@ pub struct BinaryAsset(Handle<BinaryAssetData>);
 
 **The split mirrors Bevy's vocabulary** (data type is marked as `Asset`; handles are separate typed values) **but skips Bevy's ECS `Assets<T>` resource**. We don't have ECS to make `Res<Assets<T>>` ergonomic, and hot-reload / weak handles aren't in scope, so game code uses owner-side methods such as `ctx.assets.readiness(handle)?`, `ctx.assets.status(handle)?`, `ctx.assets.get(handle)?`, `ctx.assets.error(handle)?`, and `ctx.assets.unload(handle)?`.
 
-`IndexedImage`, `PaletteVariant`, `Atlas`, and `AtlasRegion` are not `Handle<…>` because they're never produced by file-format loaders — `Assets::load::<T>` never returns one. They are renderer-created store-backed handles. `AtlasRegion` is the exception to the direct-ready rule: a region backed by a still-loading image can be pending until `Renderer::prepare()` validates its source rectangle, then becomes ready or stable failed/non-drawable.
+`IndexedImage`, `PaletteVariant`, `SpriteSheet`, `SpriteRegion`, and `Atlas` are not `Handle<…>` because they're never produced by file-format loaders — `Assets::load::<T>` never returns one. They are renderer-created store-backed handles. `SpriteRegion` is the exception to the direct-ready rule: a region backed by a still-loading image can be pending until `Renderer::prepare()` validates its source rectangle, then becomes ready or stable failed/non-drawable.
 
 ### Assets
 
@@ -2345,6 +2360,7 @@ impl Assets {
 
     pub fn load_audio(&mut self, path: &str)                  -> Sound;       // SoundData decoder, audio-owned installed handle
     pub fn load_image(&mut self, path: &str)                  -> Image;       // ImageData decoder, renderer-owned installed handle
+    pub fn load_image_in(&mut self, atlas: Atlas, path: &str) -> Image;       // same, packed into the atlas once loaded (ADR 0043)
     pub fn load_ttf(&mut self,   path: &str)                   -> Font;        // loads font outlines; size is per-text-item
     pub fn load_binary(&mut self, path: &str)                 -> BinaryAsset; // wraps load::<BinaryAssetData> in the BinaryAsset newtype
     pub fn load_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset; // part of a file; deduplicated by (path, range)
@@ -2496,11 +2512,11 @@ let palette = deps.load::<PaletteFileData>(AssetPath::root("examples/assets/shar
 When a custom asset stores a renderer-backed image dependency, do not wait for the image to become ready before creating renderer resources that can accept pending handles. Gate on the pure metadata you need to read, copy out owned values in a short readiness scope, then build renderer resources once:
 
 ```rust
-if self.atlas_scene.is_none() {
+if self.sheet_scene.is_none() {
     let Some((image, idle_rect)) = ({
-        match ctx.assets.readiness(self.kenney_atlas)? {
+        match ctx.assets.readiness(self.kenney_sheet)? {
             AssetReadiness::Loading => None,
-            AssetReadiness::Failed(error) => anyhow::bail!("failed to load atlas XML: {error}"),
+            AssetReadiness::Failed(error) => anyhow::bail!("failed to load sheet XML: {error}"),
             AssetReadiness::Ready(data) => Some((data.image, data.rect("idle")?)),
         }
     }) else {
@@ -2510,19 +2526,19 @@ if self.atlas_scene.is_none() {
     // The XML/custom asset is ready. Do not wait for the sheet image to be ready.
     // Renderer resources accept pending image handles and become drawable later.
     if let Some(error) = ctx.renderer.image_error(image)? {
-        anyhow::bail!("failed to load atlas image: {error}");
+        anyhow::bail!("failed to load sheet image: {error}");
     }
-    let atlas = ctx.renderer.create_atlas(image)?;
-    let idle = ctx.renderer.atlas_region(&atlas, idle_rect)?;
+    let sheet = ctx.renderer.create_sprite_sheet(image)?;
+    let idle = ctx.renderer.sprite_region(&sheet, idle_rect)?;
     let sprite = ctx.renderer.create_sprite(
-        SpriteSource::AtlasRegion(idle),
+        SpriteSource::SpriteRegion(idle),
         SpriteInit::new(self.layer),
     )?;
-    self.atlas_scene = Some(AtlasScene { atlas, idle, sprite });
+    self.sheet_scene = Some(SheetScene { sheet, idle, sprite });
 }
 ```
 
-After building resources, surface late atlas-region errors with `ctx.renderer.atlas_region_error(region)?` so failed image loads or invalid rectangles do not silently leave only the clear color on screen.
+After building resources, surface late sprite-region errors with `ctx.renderer.sprite_region_error(region)?` so failed image loads or invalid rectangles do not silently leave only the clear color on screen.
 
 **Disambiguation when extensions overlap.** Loaders are keyed on the pair `(extension, TypeId of requested asset value)`. The same extension with different output types can coexist — `Assets::load::<T>(path)` then dispatches by `T`. Registering the same `(extension, TypeId)` pair is rejected so accidental loader replacement is a startup error. The built-in raw-byte `BinaryAssetData` loader is the only terminal fallback: `load_binary(path)` / `load::<BinaryAssetData>(path)` can resolve for any extension by returning the fetched bytes unchanged. For every other requested asset type, if no loader is registered for the matching `(extension, T)` pair, the handle resolves to a failed asset state.
 
@@ -3062,7 +3078,7 @@ callbacks (see the backlog).
 ```rust
 pub enum SpriteSource {
     Image(Image),
-    AtlasRegion(AtlasRegion),
+    SpriteRegion(SpriteRegion),
     PaletteVariant(PaletteVariant),
 }
 
@@ -3147,24 +3163,34 @@ impl Renderer {
     pub fn unload_indexed_image(&mut self, indexed: IndexedImage) -> anyhow::Result<()>;
     pub fn destroy_palette_variant(&mut self, variant: PaletteVariant) -> anyhow::Result<()>;
 
-    // --- Atlases ---
-    pub fn create_atlas(&mut self, image: Image) -> anyhow::Result<Atlas>;
-    pub fn atlas_region(
+    // --- Atlases (images the engine packs and frees as a unit, ADR 0043) ---
+    pub fn create_atlas(&mut self) -> anyhow::Result<Atlas>;
+    pub fn create_image_in(&mut self, atlas: Atlas, data: ImageData) -> anyhow::Result<Image>;
+    pub fn create_indexed_image_in(
         &mut self,
-        atlas: &Atlas,
-        rect: AtlasRegionRect,
-    ) -> anyhow::Result<AtlasRegion>;
-    pub fn atlas_regions(
+        atlas: Atlas,
+        data: IndexedImageData,
+    ) -> anyhow::Result<IndexedImage>;
+    pub fn destroy_atlas(&mut self, atlas: Atlas) -> anyhow::Result<()>; // idempotent
+
+    // --- Sprite sheets (regions of one already-packed image) ---
+    pub fn create_sprite_sheet(&mut self, image: Image) -> anyhow::Result<SpriteSheet>;
+    pub fn sprite_region(
         &mut self,
-        atlas: &Atlas,
-        rects: impl IntoIterator<Item = AtlasRegionRect>,
-    ) -> anyhow::Result<Vec<AtlasRegion>>;
-    pub fn destroy_atlas(&mut self, atlas: Atlas) -> anyhow::Result<()>;
-    pub fn destroy_atlas_region(&mut self, region: AtlasRegion) -> anyhow::Result<()>;
-    pub fn atlas_image(&self, atlas: Atlas) -> anyhow::Result<Image>;
-    pub fn atlas_region_status(&self, region: AtlasRegion) -> anyhow::Result<ResourceStatus>;
-    pub fn atlas_region_error(&self, region: AtlasRegion) -> anyhow::Result<Option<String>>;
-    pub fn atlas_region_rect(&self, region: AtlasRegion) -> anyhow::Result<AtlasRegionRect>;
+        sheet: &SpriteSheet,
+        rect: SpriteRegionRect,
+    ) -> anyhow::Result<SpriteRegion>;
+    pub fn sprite_regions(
+        &mut self,
+        sheet: &SpriteSheet,
+        rects: impl IntoIterator<Item = SpriteRegionRect>,
+    ) -> anyhow::Result<Vec<SpriteRegion>>;
+    pub fn destroy_sprite_sheet(&mut self, sheet: SpriteSheet) -> anyhow::Result<()>;
+    pub fn destroy_sprite_region(&mut self, region: SpriteRegion) -> anyhow::Result<()>;
+    pub fn sprite_sheet_image(&self, sheet: SpriteSheet) -> anyhow::Result<Image>;
+    pub fn sprite_region_status(&self, region: SpriteRegion) -> anyhow::Result<ResourceStatus>;
+    pub fn sprite_region_error(&self, region: SpriteRegion) -> anyhow::Result<Option<String>>;
+    pub fn sprite_region_rect(&self, region: SpriteRegion) -> anyhow::Result<SpriteRegionRect>;
 
     // --- Layers (viewport is singleton logical renderer state) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;
@@ -3314,7 +3340,7 @@ primitives.clear();
 draw_result?;
 ```
 
-That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte; hosts build both budgets each frame from the game's `Renderer::texture_budget`, ADR 0042): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform desaturate, invert, add). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
+That context and scratch are host-runner-only. The context lets the framework choose TTF output scale and physical snapping from the actual projected content scale while ordinary game code continues to use logical renderer coordinates and `TextInit::font_size_px` values. `GlFrameTarget` is a drawable descriptor, not a framebuffer handle: zero physical size or missing platform/current framebuffer uses the skip path, while an empty projected content rect on a valid surface still emits framebuffer intent, scissor disable, clear color, full-physical-target clear, and content viewport setup but no draws. The clear covers the full physical drawable before viewport/scissor restrict content drawing to the projected content rect, so letterbox pixels do not retain stale contents. Submission planning exposes drawable batches and draw ordinals so texture residency can be planned only for batches that survive target-projected scissor culling; the first dynamic-buffer baseline still uploads the full `BatchFrame` vertex/index byte span, so drawable-only geometry compaction remains deferred. Buffer upload actions are semantic grow/subdata actions with used/retained byte diagnostics and explicit applied-action commits; they are not upload budgets, chunking, ring buffers, fences, or map-buffer/orphaning policy. Texture residency identity excludes upload revision/version so palette variants, glyph atlases, and bitmap font pages can upload newer pixels in place while batch keys still split revision changes for ordering. The residency policy keeps textures resident under a `TextureResidentBudget` (default 64 MiB, counted per format, so an index texel is one byte; hosts build both budgets each frame from the game's `Renderer::texture_budget`, ADR 0042): when resident bytes exceed it, the least recently drawn textures not drawn this frame are deleted until the rest fit, and textures drawn this frame are never evicted (ADR 0030). Textures whose source the game freed (an unloaded image, a destroyed atlas's pages, their tiles) are deleted in the next frame without waiting for the budget: hosts move their ids from `engine_core::host::take_released_textures` into `TextureResidency::queue_released_textures`, which plans `DeleteResident` until the delete is applied (ADR 0043). Surface-unavailable skipped frames require no GL calls. Context loss/reset forgets pure buffer capacity mirrors and texture residents without delete actions when handles are invalid; valid-context prune/destroy delete actions are committed only for backend side effects the host actually applied. Each batch draws with one of the shared `ShaderVariant` programs, which hosts compile at startup: repeat (`TextureWrap::Repeat` wraps with `fract` in the fragment shader, at `highp` where available; it does not imply sampler repeat or linear-repeat equivalence) and color effects (ColorTransform desaturate, invert, add). Draws without repeat sample the interpolated coordinate directly, because a coordinate computed at GLES `mediump` (fp16 on Mali and Adreno) misses texels in textures wider than about 2048 pixels; draws without color effects skip that math, and a batch that mixes the two uses the effects program. `TextureResidencyPolicy` also carries a per-frame `TextureUploadBudget` (default 8 MiB, first upload always granted). Uses that don't fit are deferred: the plan emits no upload or sampler action for them, `TextureActionPlan::is_draw_deferred` tells the host to skip those draws, and the textures are planned again next frame, which also paces reset rebuilds (ADR 0020). WebGL, desktop GL, and libretro all consume these shared plans.
 
 For libretro, `GlFrameTarget` physical size means the core drawable/current hardware framebuffer size for the current `retro_run`, not the frontend presentation window; hosts should not bake frontend letterbox bars into the submitted core output.
 
@@ -3383,8 +3409,8 @@ pub enum HandleKind {
     Font,
     GenericAsset,
     BinaryAsset,
-    Atlas,
-    AtlasRegion,
+    SpriteSheet,
+    SpriteRegion,
     IndexedImage,
     PaletteVariant,
     Layer,
@@ -3411,7 +3437,7 @@ This appendix shows how M.U.G.E.N-specific concepts map onto the generic primiti
 
 SFF is M.U.G.E.N's sprite container format. It is **not** a renderer or assets concern — the framework only knows about the raw bytes and the final indexed pixel buffer. The helper has two integration patterns; **a typed archive loader is preferred** for any production use because the archive is shared (every fighter's animations pull from one SFF), and `Assets::take_binary(binary)` is one-shot — calling it consumes the stream cell, so subsequent callers (and copies) see `Err`.
 
-**Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by calling `ctx.renderer.create_indexed_image(...)` per sprite (and `palette_variant` for each team palette). This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
+**Pattern 1 — composite asset + helper resource construction (preferred).** Publish an `SffArchiveData` asset value type whose loader output is *parsed indexed-pixel data* — sprite directory + per-frame `(indices, width, height)` buffers, no engine handles. The `SffLoader` registers via `Game::loaders()`; gameplay calls `ctx.assets.load::<SffArchiveData>("chars/kfm/kfm.sff")` and gets a `Handle<SffArchiveData>` (typedef'd as `SffArchive` in the helper). Once the archive is ready, the helper builds drawable resources in the pre-fight phase by creating one `Atlas` per archive and calling `ctx.renderer.create_indexed_image_in(atlas, ...)` per sprite (and `palette_variant` for each team palette), so the archive's sprites batch and `destroy_atlas` frees them together. This mirrors the SND pattern in A.7 — the loader is a pure parser, the helper does the engine-resource construction.
 
 **Pattern 2 — parse from `BinaryAsset` (one-off preload/tooling code).** Use only when the archive truly has a single consumer (a quick test fixture, a one-off dump tool). This path intentionally does helper parsing in caller code; keep it in a loading/pre-fight phase, not in timing-critical gameplay frames:
 

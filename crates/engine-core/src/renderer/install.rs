@@ -2,13 +2,13 @@
 //!
 //! This module keeps host-prepare install semantics out of the renderer
 //! monolith. It owns framework-side image/font readiness transitions and the
-//! atlas-region validation that follows image readiness changes. Backend-native
+//! sprite-region validation that follows image readiness changes. Backend-native
 //! texture objects still belong to host renderers, not engine-core.
 
-use crate::resources::{AtlasRegionReadiness, FontState, ImageState};
+use crate::resources::{FontState, ImageState, SpriteRegionReadiness};
 use crate::{
-    Atlas, AtlasRegion, AtlasRegionRect, BitmapFontData, Font, FontPayload, HandleKind, Image,
-    ImageData, RendererBackendCaps, Result, StaleHandle,
+    BitmapFontData, Font, FontPayload, HandleKind, Image, ImageData, RendererBackendCaps, Result,
+    SpriteRegion, SpriteRegionRect, SpriteSheet, StaleHandle,
 };
 
 use super::{ImageInstallStats, Renderer};
@@ -44,7 +44,12 @@ impl Renderer {
         // Oversized images stay drawable: their tiles are rebuilt at the new
         // size when next drawn.
         self.tiles.set_tile_size(caps.max_texture_size);
-        self.index_atlas.set_max_texture_size(caps.max_texture_size);
+        self.owner.with_store_mut(|stores| {
+            for atlas in stores.atlases_mut() {
+                atlas.color.set_max_texture_size(caps.max_texture_size);
+                atlas.index.set_max_texture_size(caps.max_texture_size);
+            }
+        });
         self.ttf_glyph_cache.begin_frame(
             self.ttf_glyph_cache.current_scale(),
             caps.max_texture_size.x.min(caps.max_texture_size.y),
@@ -141,34 +146,34 @@ impl Renderer {
         Ok(())
     }
 
-    pub(crate) fn validate_atlas_regions_for_image(&mut self, image: Image) {
+    pub(crate) fn validate_sprite_regions_for_image(&mut self, image: Image) {
         for region in self
             .owner
-            .with_store(|stores| stores.atlas_regions_for_image(image))
+            .with_store(|stores| stores.sprite_regions_for_image(image))
         {
-            validate_atlas_region_if_possible(self, region);
+            validate_sprite_region_if_possible(self, region);
         }
     }
 }
 
-pub(super) fn validate_atlas_rect(
-    rect: AtlasRegionRect,
+pub(super) fn validate_region_rect(
+    rect: SpriteRegionRect,
     dimensions: Option<(u32, u32)>,
 ) -> Result<()> {
     let Some((image_width, image_height)) = dimensions else {
-        anyhow::bail!("atlas source image dimensions are unavailable");
+        anyhow::bail!("sprite sheet source image dimensions are unavailable");
     };
     let right = rect
         .x
         .checked_add(rect.width)
-        .ok_or_else(|| anyhow::anyhow!("atlas region x + width overflows"))?;
+        .ok_or_else(|| anyhow::anyhow!("sprite region x + width overflows"))?;
     let bottom = rect
         .y
         .checked_add(rect.height)
-        .ok_or_else(|| anyhow::anyhow!("atlas region y + height overflows"))?;
+        .ok_or_else(|| anyhow::anyhow!("sprite region y + height overflows"))?;
     if right > image_width || bottom > image_height {
         anyhow::bail!(
-            "atlas region ({}, {}, {}, {}) exceeds source image bounds {}x{}",
+            "sprite region ({}, {}, {}, {}) exceeds source image bounds {}x{}",
             rect.x,
             rect.y,
             rect.width,
@@ -180,61 +185,62 @@ pub(super) fn validate_atlas_rect(
     Ok(())
 }
 
-pub(super) fn atlas_region_initial_readiness(
+pub(super) fn sprite_region_initial_readiness(
     renderer: &Renderer,
-    atlas: Atlas,
-    rect: AtlasRegionRect,
-) -> AtlasRegionReadiness {
-    let Ok(image) = renderer.atlas_image(atlas) else {
-        return AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
+    sheet: SpriteSheet,
+    rect: SpriteRegionRect,
+) -> SpriteRegionReadiness {
+    let Ok(image) = renderer.sprite_sheet_image(sheet) else {
+        return SpriteRegionReadiness::Failed("sprite sheet handle is stale".to_string());
     };
     if let Ok(Some(error)) = renderer.image_error(image) {
-        AtlasRegionReadiness::Failed(format!("atlas source image failed: {error}"))
+        SpriteRegionReadiness::Failed(format!("sprite sheet source image failed: {error}"))
     } else if matches!(
         renderer.image_status(image),
         Ok(crate::ResourceStatus::Ready)
     ) {
-        match validate_atlas_rect(rect, renderer.image_dimensions(image).ok().flatten()) {
-            Ok(()) => AtlasRegionReadiness::Ready,
-            Err(error) => AtlasRegionReadiness::Failed(error.to_string()),
+        match validate_region_rect(rect, renderer.image_dimensions(image).ok().flatten()) {
+            Ok(()) => SpriteRegionReadiness::Ready,
+            Err(error) => SpriteRegionReadiness::Failed(error.to_string()),
         }
     } else {
-        AtlasRegionReadiness::Pending
+        SpriteRegionReadiness::Pending
     }
 }
 
-pub(super) fn validate_atlas_region_if_possible(renderer: &Renderer, region: AtlasRegion) {
+pub(super) fn validate_sprite_region_if_possible(renderer: &Renderer, region: SpriteRegion) {
     renderer.owner.with_store_mut(|stores| {
-        let Some(state) = stores.atlas_region(region) else {
+        let Some(state) = stores.sprite_region(region) else {
             return;
         };
-        if !matches!(state.readiness, AtlasRegionReadiness::Pending) {
+        if !matches!(state.readiness, SpriteRegionReadiness::Pending) {
             return;
         }
         let rect = state.rect;
         let Some(image) = state.source_image else {
-            if let Some(state) = stores.atlas_region_mut(region) {
-                state.readiness = AtlasRegionReadiness::Failed("atlas handle is stale".to_string());
+            if let Some(state) = stores.sprite_region_mut(region) {
+                state.readiness =
+                    SpriteRegionReadiness::Failed("sprite sheet handle is stale".to_string());
             }
             return;
         };
 
         let next = match stores.image(image) {
-            Some(ImageState::Failed(error)) => Some(AtlasRegionReadiness::Failed(format!(
-                "atlas source image failed: {error}"
+            Some(ImageState::Failed(error)) => Some(SpriteRegionReadiness::Failed(format!(
+                "sprite sheet source image failed: {error}"
             ))),
             Some(ImageState::Ready(payload)) => Some(
-                validate_atlas_rect(rect, Some(payload.data.dimensions()))
-                    .map(|()| AtlasRegionReadiness::Ready)
-                    .unwrap_or_else(|error| AtlasRegionReadiness::Failed(error.to_string())),
+                validate_region_rect(rect, Some(payload.dimensions()))
+                    .map(|()| SpriteRegionReadiness::Ready)
+                    .unwrap_or_else(|error| SpriteRegionReadiness::Failed(error.to_string())),
             ),
             Some(ImageState::Loading | ImageState::Installing(_)) => None,
-            None => Some(AtlasRegionReadiness::Failed(
-                "atlas source image handle is stale".to_string(),
+            None => Some(SpriteRegionReadiness::Failed(
+                "sprite sheet source image handle is stale".to_string(),
             )),
         };
         if let Some(next) = next {
-            if let Some(state) = stores.atlas_region_mut(region) {
+            if let Some(state) = stores.sprite_region_mut(region) {
                 state.readiness = next;
             }
         }

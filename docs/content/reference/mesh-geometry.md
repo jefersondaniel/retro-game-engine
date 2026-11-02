@@ -70,7 +70,7 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::MeshGeometry::indexed_triangles](#api-engine-3a-3aMeshGeometry-3a-3aindexed-5ftriangles) | <code>fn indexed_triangles(vertices: alloc::vec::Vec&lt;engine::MeshVertex&gt;, indices: alloc::vec::Vec&lt;u32&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Atlas-specific UV restrictions are checked with the source during item creation/update. |
+| [engine::MeshGeometry::indexed_triangles](#api-engine-3a-3aMeshGeometry-3a-3aindexed-5ftriangles) | <code>fn indexed_triangles(vertices: alloc::vec::Vec&lt;engine::MeshVertex&gt;, indices: alloc::vec::Vec&lt;u32&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Sprite-region UV restrictions are checked with the source during item creation/update. |
 | [engine::MeshGeometry::indices](#api-engine-3a-3aMeshGeometry-3a-3aindices) | <code>fn indices(&amp;self) -&gt; &amp;[u32]</code> | Borrows triangle indices in drawing order. Every consecutive group of three forms a triangle referencing the validated vertex array. |
 | [engine::MeshGeometry::vertices](#api-engine-3a-3aMeshGeometry-3a-3avertices) | <code>fn vertices(&amp;self) -&gt; &amp;[engine::MeshVertex]</code> | Borrows the validated vertices without allocating or mutating retained geometry. Build replacement geometry when positions or UVs must change. |
 
@@ -88,7 +88,7 @@ Implementation bounds:
 impl engine::MeshGeometry
 ```
 
-Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Atlas-specific UV restrictions are checked with the source during item creation/update.
+Validates nonempty indexed triangles, finite positions/UVs, in-bounds references and portable vertex/index limits before retaining geometry. Sprite-region UV restrictions are checked with the source during item creation/update.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L32)
 

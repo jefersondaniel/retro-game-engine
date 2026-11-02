@@ -11,7 +11,7 @@ phones, and inside RetroArch.
 
 ## What The Engine Gives You
 
-- **Drawing:** sprites, spritesheet animation, layers with a camera, text with
+- **Drawing:** sprites, sprite sheet animation, layers with a camera, text with
   TrueType or pixel fonts, palette recoloring, glow and shadow blending, and
   color effects such as hit flashes.
 - **Sound:** sound effects, music that loops after an intro, volume settings,

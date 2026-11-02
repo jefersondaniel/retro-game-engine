@@ -14,7 +14,7 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §1 FrameContext, §6 FrameContext | FrameContext and per-frame services | [/concepts/frame-context/](/concepts/frame-context/) | platform-scene / minimal-game::frame | compiled tutorial + published example |
 | guide §3.1, §6 Assets | Assets, loading, loaders, images | [/concepts/assets-loading/](/concepts/assets-loading/) | bouncing-sprite / quick-start existing example | documented API + published example |
 | guide §3.1, §6 Asset handles | Indexed images, palettes, palette variants | [/concepts/images-palettes/](/concepts/images-palettes/) | palette-sprite / example source | documented API + published example |
-| guide §3.3 | Atlases and atlas regions | [/concepts/atlases-sprites/](/concepts/atlases-sprites/) | sprite-animation / example source | documented API + published example |
+| guide §3.3 | Sprite sheets and sprite regions | [/concepts/atlases-sprites/](/concepts/atlases-sprites/) | sprite-animation / example source | documented API + published example |
 | guide §3.4 | Sprites and SpriteSource | [/concepts/atlases-sprites/](/concepts/atlases-sprites/) | bouncing-sprite / example source | documented API + published example |
 | guide §3.2 | Typed mutations and render stats | [/concepts/typed-mutations-diagnostics/](/concepts/typed-mutations-diagnostics/) | blend-clip / example source | documented API + published example |
 | guide §3.8 | Layers, z-order, transforms | [/concepts/layers-transforms/](/concepts/layers-transforms/) | platform-scene / example source | documented API + published example |
@@ -27,8 +27,8 @@ Evidence describes what readers can inspect: a `compiled tutorial` is exercised 
 | guide §3.12, §6 Errors | Resource release and stale handles | [/concepts/resource-lifetime/](/concepts/resource-lifetime/) | concept docs / illustrative | documented API |
 | guide §1, Appendix B | Host targets and packaging boundaries | [/concepts/host-targets/](/concepts/host-targets/) | all examples / minimal-game::game | compiled tutorial + documented API |
 | guide §2, §6 Renderer | Batching and performance model | [/advanced/batching-performance/](/advanced/batching-performance/) | mesh-basics / example source | documented API + published example |
-| guide §6 Loaders | Custom asset pipelines | [/advanced/custom-asset-pipelines/](/advanced/custom-asset-pipelines/) | custom-loader-atlas / example source | documented API + published example |
-| guide §1, §3, §6 | Content-driven game architecture | [/advanced/content-driven-games/](/advanced/content-driven-games/) | custom-loader-atlas, palette-sprite, platform-scene / example source | documented API + published example |
+| guide §6 Loaders | Custom asset pipelines | [/advanced/custom-asset-pipelines/](/advanced/custom-asset-pipelines/) | custom-loader-sprite-sheet / example source | documented API + published example |
+| guide §1, §3, §6 | Content-driven game architecture | [/advanced/content-driven-games/](/advanced/content-driven-games/) | custom-loader-sprite-sheet, palette-sprite, platform-scene / example source | documented API + published example |
 | guide §1 Frame pacing | Game-owned fixed steps and input buffering | [/advanced/time-and-simulation/](/advanced/time-and-simulation/) | platform-scene / illustrative | documented API |
 | guide §1 Resource lifetime, §3.12 | State snapshots and live-resource reconstruction | [/advanced/state-snapshots/](/advanced/state-snapshots/) | concept docs / illustrative | documented API |
 | guide §3.11 | Advanced audio guidance | [/advanced/advanced-audio/](/advanced/advanced-audio/) | platform-scene / example source | documented API + published example |

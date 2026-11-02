@@ -22,7 +22,7 @@ introduces the pieces and words you will meet in the rest of the docs; the
 | `Game` | Your game: its state, its startup, and what happens each frame | [Game lifecycle](/concepts/game-lifecycle/) |
 | `FrameContext` (`ctx`) | Everything available during a frame: input, elapsed time, and the services below | [The frame context](/concepts/frame-context/) |
 | `ctx.assets` | Ask for files (images, sounds, fonts, data) without waiting for them | [Assets and loading](/concepts/assets-loading/) |
-| `ctx.renderer` | Create and change what is on screen: sprites, text, layers | [Sprites and spritesheets](/concepts/atlases-sprites/) |
+| `ctx.renderer` | Create and change what is on screen: sprites, text, layers | [Sprites and sprite sheets](/concepts/atlases-sprites/) |
 | `ctx.audio` | Play sounds and music | [Audio](/concepts/audio/) |
 | `ctx.input` | Read the keyboard, gamepads, mouse, and touch for this frame | [Input](/concepts/input/) |
 
@@ -35,7 +35,7 @@ docs call that layer the **host**; your game code is the same on all of them.
 
 | Word | Meaning | Example |
 |---|---|---|
-| Asset | A file the game uses. | The player's spritesheet. |
+| Asset | A file the game uses. | The player's sprite sheet. |
 | Handle | A small ID standing for a loaded file. Copying it does not copy the file. | `Image`, `Sound`, `Font`. |
 | Item | Something on screen, kept by the engine between frames until you change or destroy it. | A sprite, known by its `ItemId`. |
 | Init | The settings for a new item. | `SpriteInit` gives a sprite its layer and starting position. |

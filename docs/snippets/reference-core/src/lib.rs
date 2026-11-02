@@ -68,21 +68,52 @@ pub fn release_scene(
 }
 // ANCHOR_END: reference-release
 
-// ANCHOR: reference-atlas
-pub struct AtlasFrame {
-    pub atlas: Atlas,
-    pub region: AtlasRegion,
+// ANCHOR: reference-sprite-sheet
+pub struct SheetFrame {
+    pub sheet: SpriteSheet,
+    pub region: SpriteRegion,
 }
-pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<AtlasFrame> {
-    let atlas = ctx.renderer.create_atlas(sheet)?;
+pub fn sheet_frame(ctx: &mut FrameContext<'_>, image: Image) -> anyhow::Result<SheetFrame> {
+    let sheet = ctx.renderer.create_sprite_sheet(image)?;
     let region = ctx
         .renderer
-        .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
-    match ctx.renderer.atlas_region_status(region)? {
-        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.atlas_region_error(region)?),
+        .sprite_region(&sheet, SpriteRegionRect::new(0, 0, 16, 16)?)?;
+    match ctx.renderer.sprite_region_status(region)? {
+        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.sprite_region_error(region)?),
         _ => {} // Pending regions can already be assigned to retained sprites.
     }
-    Ok(AtlasFrame { atlas, region })
+    Ok(SheetFrame { sheet, region })
+}
+// ANCHOR_END: reference-sprite-sheet
+
+// ANCHOR: reference-atlas
+/// One level's pictures, packed together and freed together.
+pub struct LevelPictures {
+    pub atlas: Atlas,
+    pub coin: Image,
+    pub key: Image,
+    pub enemy: IndexedImage,
+}
+pub fn load_level_pictures(
+    ctx: &mut FrameContext<'_>,
+    enemy: IndexedImageData,
+) -> anyhow::Result<LevelPictures> {
+    let atlas = ctx.renderer.create_atlas()?;
+    // Files are packed when they finish loading; use the handles at once.
+    let coin = ctx.assets.load_image_in(atlas, "items/coin.png");
+    let key = ctx.assets.load_image_in(atlas, "items/key.png");
+    // Indexed pictures get pages of their own inside the same atlas.
+    let enemy = ctx.renderer.create_indexed_image_in(atlas, enemy)?;
+    Ok(LevelPictures {
+        atlas,
+        coin,
+        key,
+        enemy,
+    })
+}
+pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyhow::Result<()> {
+    // Every image in the atlas, and every sprite showing one, goes at once.
+    ctx.renderer.destroy_atlas(pictures.atlas)
 }
 // ANCHOR_END: reference-atlas
 

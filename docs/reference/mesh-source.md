@@ -2,7 +2,7 @@
 title = "MeshSource"
 +++
 
-`MeshSource` selects an image, atlas region or palette variant for retained triangles. It parallels SpriteSource so resource lifetime and palette sharing stay consistent across quad and mesh drawing.
+`MeshSource` selects an image, sprite region or palette variant for retained triangles. It parallels SpriteSource so resource lifetime and palette sharing stay consistent across quad and mesh drawing.
 
 Atlas-region meshes use region-relative UVs within zero to one and cannot repeat-wrap. Complete image and palette sources can use the supported wrap modes. Source changes are validated with the retained geometry and wrap state before mutation commits.
 

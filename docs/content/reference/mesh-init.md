@@ -88,7 +88,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshInit::field::rotation](#api-engine-3a-3aMeshInit-3a-3afield-3a-3arotation) | <code>rotation: f32</code> | Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. |
 | [engine::MeshInit::field::scale](#api-engine-3a-3aMeshInit-3a-3afield-3a-3ascale) | <code>scale: engine::Vec2</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. |
 | [engine::MeshInit::field::source](#api-engine-3a-3aMeshInit-3a-3afield-3a-3asource) | <code>source: engine::MeshSource</code> | Texture source retained by the item; pending sources can remain invisible until ready. |
-| [engine::MeshInit::field::wrap](#api-engine-3a-3aMeshInit-3a-3afield-3a-3awrap) | <code>wrap: engine::TextureWrap</code> | Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. |
+| [engine::MeshInit::field::wrap](#api-engine-3a-3aMeshInit-3a-3afield-3a-3awrap) | <code>wrap: engine::TextureWrap</code> | Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. |
 | [engine::MeshInit::field::z](#api-engine-3a-3aMeshInit-3a-3afield-3a-3az) | <code>z: i32</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. |
 | [engine::MeshInit::local_transform](#api-engine-3a-3aMeshInit-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::skew` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::MeshInit::new](#api-engine-3a-3aMeshInit-3a-3anew) | <code>fn new(layer: engine::LayerId, source: engine::MeshSource, geometry: engine::MeshGeometry) -&gt; Self</code> | Starts complete mesh initialization with a layer, source and validated geometry. Defaults include clamped wrap, unit scale and alpha blending. |
@@ -97,7 +97,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshInit::rotation](#api-engine-3a-3aMeshInit-3a-3arotation) | <code>fn rotation(self, radians: f32) -&gt; Self</code> | Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::scale](#api-engine-3a-3aMeshInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::scale_uniform](#api-engine-3a-3aMeshInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining. |
-| [engine::MeshInit::wrap](#api-engine-3a-3aMeshInit-3a-3awrap) | <code>fn wrap(self, wrap: engine::TextureWrap) -&gt; Self</code> | Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining. |
+| [engine::MeshInit::wrap](#api-engine-3a-3aMeshInit-3a-3awrap) | <code>fn wrap(self, wrap: engine::TextureWrap) -&gt; Self</code> | Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::z](#api-engine-3a-3aMeshInit-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining. |
 
 <a id="api-engine-3a-3aMeshInit-3a-3ablend"></a>
@@ -360,7 +360,7 @@ Texture source retained by the item; pending sources can remain invisible until 
 wrap: engine::TextureWrap
 ```
 
-Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation.
+Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L98)
 
@@ -519,7 +519,7 @@ Implementation bounds:
 impl engine::MeshInit
 ```
 
-Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining.
+Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L131)
 

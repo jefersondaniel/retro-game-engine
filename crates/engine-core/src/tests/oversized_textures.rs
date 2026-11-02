@@ -1,6 +1,6 @@
 //! Images larger than the maximum texture size draw as tiles (ADR 0030).
 //!
-//! Exercise extraction without a GPU: sprites over oversized images, atlas
+//! Exercise extraction without a GPU: sprites over oversized images, sprite
 //! regions, and indexed variants split into one quad per covered tile, a reset
 //! to different caps re-tiles instead of failing resources, and meshes skip
 //! sources they cannot draw.
@@ -84,22 +84,22 @@ fn oversized_image_sprite_draws_one_quad_per_tile() -> Result<()> {
 }
 
 #[test]
-fn atlas_region_draws_only_the_tiles_it_covers() -> Result<()> {
+fn sprite_region_draws_only_the_tiles_it_covers() -> Result<()> {
     let mut renderer = capped_renderer(4)?;
     let image = renderer.create_image(numbered_image(10, 6)?)?;
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(3, 1, 2, 2)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(3, 1, 2, 2)?)?;
     let layer = renderer.create_layer(LayerConfig::default())?;
     renderer.create_sprite(
-        SpriteSource::AtlasRegion(region),
+        SpriteSource::SpriteRegion(region),
         SpriteInit::new(layer).position(vec2(100.0, 0.0)),
     )?;
 
     let quads = renderer.render_quads();
 
     assert_eq!(quads.len(), 2);
-    assert_eq!(quads[0].source_rect, AtlasRegionRect::new(3, 1, 1, 2)?);
-    assert_eq!(quads[1].source_rect, AtlasRegionRect::new(0, 1, 1, 2)?);
+    assert_eq!(quads[0].source_rect, SpriteRegionRect::new(3, 1, 1, 2)?);
+    assert_eq!(quads[1].source_rect, SpriteRegionRect::new(0, 1, 1, 2)?);
     assert_eq!(quads[0].positions[0], vec2(100.0, 0.0));
     assert_eq!(quads[0].positions[1], quads[1].positions[0]);
     assert_eq!(quads[1].positions[3], vec2(102.0, 2.0));
@@ -140,7 +140,6 @@ fn oversized_indexed_variants_tile_indices_and_keep_their_palette_row() -> Resul
 fn reset_to_other_caps_retiles_instead_of_failing_resources() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = renderer.create_image(numbered_image(600, 2)?)?;
-    // Wider than ATLAS_MAX_IMAGE, so it has a texture of its own.
     let indexed = renderer.create_indexed_image(IndexedImageData::new(600, 1, vec![0; 600])?)?;
     let variant = renderer.palette_variant(
         indexed,
@@ -175,8 +174,8 @@ fn oversized_loads_install_and_their_regions_become_ready() -> Result<()> {
     let channels = assets.load_channels().unwrap();
     let image = assets.load_image("oversized.png");
     let request = channels.requests.recv().unwrap();
-    let atlas = renderer.create_atlas(image)?;
-    let region = renderer.atlas_region(&atlas, AtlasRegionRect::new(0, 0, 1, 1)?)?;
+    let sheet = renderer.create_sprite_sheet(image)?;
+    let region = renderer.sprite_region(&sheet, SpriteRegionRect::new(0, 0, 1, 1)?)?;
     reset_caps(&mut renderer, 2)?;
     channels.completions.send(CompletedLoad {
         id: request.id,
@@ -187,7 +186,10 @@ fn oversized_loads_install_and_their_regions_become_ready() -> Result<()> {
     renderer.prepare()?;
 
     assert_eq!(renderer.image_status(image)?, ResourceStatus::Ready);
-    assert_eq!(renderer.atlas_region_status(region)?, ResourceStatus::Ready);
+    assert_eq!(
+        renderer.sprite_region_status(region)?,
+        ResourceStatus::Ready
+    );
     assert_eq!(renderer.image_install_stats().installed_images, 1);
     Ok(())
 }

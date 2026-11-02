@@ -26,8 +26,8 @@ pub struct FeedbackGame {
     // The walking character, as in tutorial 2.
     character: ItemId,
     position: Vec2,
-    idle: AtlasRegion,
-    walk: [AtlasRegion; 2],
+    idle: SpriteRegion,
+    walk: [SpriteRegion; 2],
     walk_frame: usize,
     frame_timer: f32,
     // New in this tutorial.
@@ -62,10 +62,10 @@ impl Game for FeedbackGame {
         let sheet = ctx.assets.load_image(
             "examples/assets/kenney-new-platformer-pack/spritesheets/spritesheet-characters-default.png",
         );
-        let atlas = ctx.renderer.create_atlas(sheet)?;
-        let mut picture = |x, y| -> anyhow::Result<AtlasRegion> {
+        let sprite_sheet = ctx.renderer.create_sprite_sheet(sheet)?;
+        let mut picture = |x, y| -> anyhow::Result<SpriteRegion> {
             ctx.renderer
-                .atlas_region(&atlas, AtlasRegionRect::new(x, y, 128, 128)?)
+                .sprite_region(&sprite_sheet, SpriteRegionRect::new(x, y, 128, 128)?)
         };
         let idle = picture(645, 0)?;
         let walk = [picture(0, 129)?, picture(129, 129)?];
@@ -73,7 +73,7 @@ impl Game for FeedbackGame {
         let world = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let position = vec2(SCREEN.x / 2.0, GROUND_Y);
         let character = ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(idle),
+            SpriteSource::SpriteRegion(idle),
             SpriteInit::new(world)
                 .position(position)
                 .origin(vec2(CHARACTER_SIZE / 2.0, 0.0)) // flip in place
@@ -185,7 +185,7 @@ impl FeedbackGame {
         };
         let mut change = SpriteMutation::new()
             .position(self.position)
-            .source(SpriteSource::AtlasRegion(picture));
+            .source(SpriteSource::SpriteRegion(picture));
         if direction != 0.0 {
             change = change.flip_h(direction < 0.0);
         }

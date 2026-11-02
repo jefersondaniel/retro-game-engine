@@ -16,26 +16,26 @@ The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
 parameters identify setup supplied by the caller.
 
-<!-- BEGIN COMPILED: reference-atlas -->
+<!-- BEGIN COMPILED: reference-sprite-sheet -->
 
 ```rust
-pub struct AtlasFrame {
-    pub atlas: Atlas,
-    pub region: AtlasRegion,
+pub struct SheetFrame {
+    pub sheet: SpriteSheet,
+    pub region: SpriteRegion,
 }
-pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<AtlasFrame> {
-    let atlas = ctx.renderer.create_atlas(sheet)?;
+pub fn sheet_frame(ctx: &mut FrameContext<'_>, image: Image) -> anyhow::Result<SheetFrame> {
+    let sheet = ctx.renderer.create_sprite_sheet(image)?;
     let region = ctx
         .renderer
-        .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
-    match ctx.renderer.atlas_region_status(region)? {
-        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.atlas_region_error(region)?),
+        .sprite_region(&sheet, SpriteRegionRect::new(0, 0, 16, 16)?)?;
+    match ctx.renderer.sprite_region_status(region)? {
+        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.sprite_region_error(region)?),
         _ => {} // Pending regions can already be assigned to retained sprites.
     }
-    Ok(AtlasFrame { atlas, region })
+    Ok(SheetFrame { sheet, region })
 }
 ```
-<!-- END COMPILED: reference-atlas -->
+<!-- END COMPILED: reference-sprite-sheet -->
 
 <a id="api-engine-3a-3aResourceStatus"></a>
 
@@ -45,7 +45,7 @@ pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<A
 enum ResourceStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L141)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L143)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -69,7 +69,7 @@ Failed
 
 Loading, validation or installation failed; inspect the owner's error query for details before deciding to unload and retry.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L145)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L147)
 
 <a id="api-engine-3a-3aResourceStatus-3a-3aInstalling"></a>
 
@@ -81,7 +81,7 @@ Installing
 
 Bytes have decoded but the owning renderer/audio subsystem has not completed installation. Decoded data is not yet equivalent to a usable resource.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L143)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L145)
 
 <a id="api-engine-3a-3aResourceStatus-3a-3aLoading"></a>
 
@@ -93,7 +93,7 @@ Loading
 
 The resource has been reserved but its usable payload is not yet available. Pending retained construction may still be supported.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L142)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L144)
 
 <a id="api-engine-3a-3aResourceStatus-3a-3aReady"></a>
 
@@ -105,7 +105,7 @@ Ready
 
 The owner considers the resource usable. A generic parent's Ready state does not imply all child handles are ready.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L144)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L146)
 
 <a id="api-engine-3a-3aResourceStatus-3a-3aStale"></a>
 
@@ -117,7 +117,7 @@ Stale
 
 Vocabulary for invalidated resources. Actual owner queries commonly return StaleHandle as an error rather than returning this variant; handle that error path explicitly.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L146)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L148)
 
 ### Trait implementation inventory
 

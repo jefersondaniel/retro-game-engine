@@ -471,14 +471,14 @@ through `ctx.assets` works the same everywhere.
 
 ## Your Own File Formats
 
-Level files, dialogue scripts, and spritesheet descriptions are formats of
+Level files, dialogue scripts, and sprite sheet descriptions are formats of
 your own. You can read them yourself from `load_binary` bytes, as above, or
 write a **loader**: a function that turns a file's bytes into your own Rust
 type. A registered loader runs in the background like the built-in ones,
 can ask for the files the format refers to (the tileset picture a level
 names), and makes `ctx.assets.load::<Level>("levels/1.json")` work.
 [Your own file formats](/advanced/custom-asset-pipelines/) shows how, and the
-[Custom Loader Atlas example](/examples/custom-loader-atlas/) is a complete
+[Custom Loader Sprite Sheet example](/examples/custom-loader-sprite-sheet/) is a complete
 one.
 
 **Next:** [Saving data](/concepts/saving-data/) keeps settings and progress

@@ -18,7 +18,7 @@ Kenney assets are used here as shared example content for engine asset-loading, 
 ## Layout
 
 - `sprites/` - individual PNG sprites, with directory names normalized to lowercase from the downloaded pack.
-- `spritesheets/` - PNG spritesheets and XML atlas metadata from the downloaded pack.
+- `spritesheets/` - PNG sprite sheets and XML atlas metadata from the downloaded pack.
 - `sounds/` - OGG sound effects from the downloaded pack.
 - `LICENSE.txt` - original Kenney license file.
 

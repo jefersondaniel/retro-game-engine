@@ -2,13 +2,15 @@
 title = "Atlas"
 +++
 
-`Atlas` associates region resources with one image. It gives parsed spritesheet rectangles a common owner relationship without prescribing a named XML/JSON atlas format or an animation system.
+`Atlas` is a group of separate images that the engine packs into shared textures, its pages, so their sprites draw in few draw calls. The game creates it, adds images with `Renderer::create_image_in`, `Renderer::create_indexed_image_in` or `Assets::load_image_in`, and destroys it when the images are no longer needed.
 
-An atlas may be created before its image is ready. Regions wait for dimensions to become available and then validate their bounds. Destroying the atlas removes its regions and dependent items; the source image has its own unload operation.
+Every image gets a texture of its own unless it is created in an atlas. Full-color and indexed images keep separate pages inside one atlas; indexed sprites of one atlas batch together whatever their palettes. The engine sizes the pages from the GPU limit (at most 2048 pixels a side, growing in height as images arrive), and an image too large for a page gets a texture of its own that still belongs to the atlas. Images of different atlases never share a page.
+
+`Renderer::destroy_atlas` unloads every image in the atlas, including images still loading into it, their palette variants and sprite sheets, and the sprites and meshes showing them; hosts free the pages on the GPU in the next frame. One image can still leave early with `unload_image` or `unload_indexed_image`; its space returns when its page empties.
 
 ## Use it
 
-Import engine::prelude::* and call the helper with resources from the current runtime. Keep the handles your scene owns for explicit cleanup.
+Group images that are used and freed together: one atlas per level, screen or character. A few large images, such as backgrounds, are better on their own textures. Adding an image to an atlas uploads its page again, so fill atlases while a loading screen shows.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
@@ -17,20 +19,33 @@ parameters identify setup supplied by the caller.
 <!-- BEGIN COMPILED: reference-atlas -->
 
 ```rust
-pub struct AtlasFrame {
+/// One level's pictures, packed together and freed together.
+pub struct LevelPictures {
     pub atlas: Atlas,
-    pub region: AtlasRegion,
+    pub coin: Image,
+    pub key: Image,
+    pub enemy: IndexedImage,
 }
-pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<AtlasFrame> {
-    let atlas = ctx.renderer.create_atlas(sheet)?;
-    let region = ctx
-        .renderer
-        .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
-    match ctx.renderer.atlas_region_status(region)? {
-        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.atlas_region_error(region)?),
-        _ => {} // Pending regions can already be assigned to retained sprites.
-    }
-    Ok(AtlasFrame { atlas, region })
+pub fn load_level_pictures(
+    ctx: &mut FrameContext<'_>,
+    enemy: IndexedImageData,
+) -> anyhow::Result<LevelPictures> {
+    let atlas = ctx.renderer.create_atlas()?;
+    // Files are packed when they finish loading; use the handles at once.
+    let coin = ctx.assets.load_image_in(atlas, "items/coin.png");
+    let key = ctx.assets.load_image_in(atlas, "items/key.png");
+    // Indexed pictures get pages of their own inside the same atlas.
+    let enemy = ctx.renderer.create_indexed_image_in(atlas, enemy)?;
+    Ok(LevelPictures {
+        atlas,
+        coin,
+        key,
+        enemy,
+    })
+}
+pub fn leave_level(ctx: &mut FrameContext<'_>, pictures: LevelPictures) -> anyhow::Result<()> {
+    // Every image in the atlas, and every sprite showing one, goes at once.
+    ctx.renderer.destroy_atlas(pictures.atlas)
 }
 ```
 <!-- END COMPILED: reference-atlas -->
@@ -39,6 +54,6 @@ pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<A
 
 ## Continue
 
-Related types: [AtlasRegion](/reference/atlas-region/), [AtlasRegionRect](/reference/atlas-region-rect/), [Image](/reference/image/), [SpriteSource](/reference/sprite-source/).
+Related types: [Image](/reference/image/), [IndexedImage](/reference/indexed-image/), [SpriteSheet](/reference/sprite-sheet/), [Assets](/reference/assets/).
 
-[Animate a spritesheet](/tutorials/animate-a-spritesheet/) creates and switches regions. [Atlases and sprites](/concepts/atlases-sprites/) explains pending validation and ownership.
+[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/) explains when to use an atlas, a sprite sheet, or neither. [Freeing resources](/concepts/resource-lifetime/) lists what each cleanup call removes.

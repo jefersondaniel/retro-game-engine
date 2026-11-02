@@ -27,10 +27,11 @@ fn is_prewarm(quad: &RenderQuad) -> bool {
 #[test]
 fn prewarm_appends_one_zero_area_quad_per_distinct_upload_after_real_draws() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
-    let a = renderer.create_indexed_image(IndexedImageData::new(2, 2, vec![1; 4])?)?;
-    let b = renderer.create_indexed_image(IndexedImageData::new(3, 1, vec![2; 3])?)?;
-    // Two palettes of `a` and one of `b`: one index atlas page, one palette
-    // page, so a single upload set.
+    let atlas = renderer.create_atlas()?;
+    let a = renderer.create_indexed_image_in(atlas, IndexedImageData::new(2, 2, vec![1; 4])?)?;
+    let b = renderer.create_indexed_image_in(atlas, IndexedImageData::new(3, 1, vec![2; 3])?)?;
+    // Two palettes of `a` and one of `b`: one atlas page, one palette page,
+    // so a single upload set.
     let a1 = variant_of(&mut renderer, a, Color::WHITE)?;
     let a2 = variant_of(&mut renderer, a, Color::BLACK)?;
     let b1 = variant_of(&mut renderer, b, Color::WHITE)?;

@@ -1,7 +1,7 @@
 //! Per-runtime resource stores for slim public handles.
 //!
 //! Public asset handles are small `Copy` keys. The mutable loading, ready,
-//! failed, atlas, and backend-install state they name lives here so sprites,
+//! failed, sprite sheet, and backend-install state they name lives here so sprites,
 //! text, audio playback, and load request deduplication pass handles by value
 //! instead of cloning per-handle shared state. Backend-native objects still live
 //! in renderer/audio sidecars; this module stores only framework-owned data.
@@ -10,12 +10,14 @@ use std::collections::HashMap;
 
 use thunderdome::{Arena, Index};
 
+use crate::renderer::atlas_pages::{AtlasPages, AtlasSlot};
 use crate::renderer::indexed::{
-    IndexedImage, IndexedImageState, PaletteVariant, PaletteVariantKey, PaletteVariantState,
+    IndexStorage, IndexedImage, IndexedImageState, PaletteVariant, PaletteVariantKey,
+    PaletteVariantState,
 };
 use crate::{
-    Atlas, AtlasRegion, AtlasRegionRect, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound,
-    SoundData,
+    Atlas, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound, SoundData, SpriteRegion,
+    SpriteRegionRect, SpriteSheet,
 };
 
 mod handle;
@@ -53,10 +55,14 @@ pub(crate) struct ResourceStores {
     images: Arena<ImageState>,
     sounds: Arena<SoundState>,
     fonts: Arena<FontState>,
-    atlases: Arena<AtlasState>,
-    atlas_regions: Arena<AtlasRegionState>,
-    atlas_regions_by_image: HashMap<Image, Vec<AtlasRegion>>,
+    sprite_sheets: Arena<SpriteSheetState>,
+    sprite_regions: Arena<SpriteRegionState>,
+    sprite_regions_by_image: HashMap<Image, Vec<SpriteRegion>>,
     indexed_images: Arena<IndexedImageState>,
+    atlases: Arena<AtlasState>,
+    /// The atlas each full-color image belongs to, from the moment it is
+    /// requested (it may still be loading) until it is unloaded.
+    image_atlases: HashMap<Image, Atlas>,
     palette_variants: Arena<PaletteVariantState>,
     palette_variant_cache: HashMap<PaletteVariantKey, PaletteVariant>,
     bitmap_font_texture_ids: HashMap<Font, u64>,
@@ -69,10 +75,12 @@ impl ResourceStores {
             images: Arena::new(),
             sounds: Arena::new(),
             fonts: Arena::new(),
-            atlases: Arena::new(),
-            atlas_regions: Arena::new(),
-            atlas_regions_by_image: HashMap::new(),
+            sprite_sheets: Arena::new(),
+            sprite_regions: Arena::new(),
+            sprite_regions_by_image: HashMap::new(),
             indexed_images: Arena::new(),
+            atlases: Arena::new(),
+            image_atlases: HashMap::new(),
             palette_variants: Arena::new(),
             palette_variant_cache: HashMap::new(),
             bitmap_font_texture_ids: HashMap::new(),
@@ -83,11 +91,8 @@ impl ResourceStores {
         Image::from_index(self.owner, self.images.insert(ImageState::Loading))
     }
 
-    pub(crate) fn insert_ready_image(&mut self, texture_id: u64, data: ImageData) -> Image {
-        let index = self.images.insert(ImageState::Loading);
-        let image = Image::from_index(self.owner, index);
-        self.images[index] = ImageState::Ready(ImagePayload::new(texture_id, data));
-        image
+    pub(crate) fn insert_ready_image(&mut self, payload: ImagePayload) -> Image {
+        Image::from_index(self.owner, self.images.insert(ImageState::Ready(payload)))
     }
 
     pub(crate) fn image(&self, image: Image) -> Option<&ImageState> {
@@ -108,7 +113,116 @@ impl ResourceStores {
         if image.owner() != self.owner {
             return None;
         }
+        self.image_atlases.remove(&image);
         self.images.remove(image.index())
+    }
+
+    /// Where a ready image's texels are drawn from: its own texture or its
+    /// atlas page, and its rectangle there.
+    pub(crate) fn image_texture(&self, image: Image) -> Option<(ImageSnapshot, SpriteRegionRect)> {
+        let Some(ImageState::Ready(payload)) = self.image(image) else {
+            return None;
+        };
+        match &payload.storage {
+            ImageStorage::Own(data) => Some((
+                ImageSnapshot {
+                    id: payload.texture_id,
+                    revision: 0,
+                    width: payload.width,
+                    height: payload.height,
+                    pixels: data.pixels_arc(),
+                },
+                SpriteRegionRect {
+                    x: 0,
+                    y: 0,
+                    width: payload.width,
+                    height: payload.height,
+                },
+            )),
+            ImageStorage::Packed { atlas, slot } => {
+                let page = self.atlas(*atlas)?.color.page_texture(slot.page)?;
+                Some((
+                    ImageSnapshot {
+                        id: page.id,
+                        revision: page.revision,
+                        width: page.width,
+                        height: page.height,
+                        pixels: page.pixels,
+                    },
+                    slot.rect,
+                ))
+            }
+        }
+    }
+
+    /// A ready image's pixels; an image packed in an atlas is copied out of
+    /// its page.
+    pub(crate) fn image_data(&self, image: Image) -> Option<ImageData> {
+        let Some(ImageState::Ready(payload)) = self.image(image) else {
+            return None;
+        };
+        match &payload.storage {
+            ImageStorage::Own(data) => Some(data.clone()),
+            ImageStorage::Packed { atlas, slot } => {
+                let pixels = self.atlas(*atlas)?.color.copy_out(*slot)?;
+                ImageData::rgba8(payload.width, payload.height, pixels).ok()
+            }
+        }
+    }
+
+    pub(crate) fn insert_atlas(&mut self, state: AtlasState) -> Atlas {
+        Atlas::from_index(self.owner, self.atlases.insert(state))
+    }
+
+    pub(crate) fn atlas(&self, atlas: Atlas) -> Option<&AtlasState> {
+        if atlas.owner() != self.owner {
+            return None;
+        }
+        self.atlases.get(atlas.index())
+    }
+
+    pub(crate) fn atlas_mut(&mut self, atlas: Atlas) -> Option<&mut AtlasState> {
+        if atlas.owner() != self.owner {
+            return None;
+        }
+        self.atlases.get_mut(atlas.index())
+    }
+
+    pub(crate) fn remove_atlas(&mut self, atlas: Atlas) -> Option<AtlasState> {
+        if atlas.owner() != self.owner {
+            return None;
+        }
+        self.atlases.remove(atlas.index())
+    }
+
+    pub(crate) fn atlases_mut(&mut self) -> impl Iterator<Item = &mut AtlasState> {
+        self.atlases.iter_mut().map(|(_, state)| state)
+    }
+
+    /// Record that `image` (loading or ready) belongs to `atlas`.
+    pub(crate) fn set_image_atlas(&mut self, image: Image, atlas: Atlas) {
+        self.image_atlases.insert(image, atlas);
+    }
+
+    pub(crate) fn image_atlas(&self, image: Image) -> Option<Atlas> {
+        self.image_atlases.get(&image).copied()
+    }
+
+    /// Every full-color and indexed image that belongs to `atlas`.
+    pub(crate) fn atlas_members(&self, atlas: Atlas) -> (Vec<Image>, Vec<IndexedImage>) {
+        let images = self
+            .image_atlases
+            .iter()
+            .filter_map(|(image, owner)| (*owner == atlas).then_some(*image))
+            .collect();
+        let indexed = self
+            .indexed_images
+            .iter()
+            .filter_map(|(index, state)| {
+                (state.atlas == Some(atlas)).then(|| IndexedImage::from_index(self.owner, index))
+            })
+            .collect();
+        (images, indexed)
     }
 
     pub(crate) fn insert_loading_sound(&mut self) -> Sound {
@@ -195,59 +309,62 @@ impl ResourceStores {
         removed
     }
 
-    pub(crate) fn insert_atlas(&mut self, image: Image) -> Atlas {
-        Atlas::from_index(self.owner, self.atlases.insert(AtlasState { image }))
+    pub(crate) fn insert_sprite_sheet(&mut self, image: Image) -> SpriteSheet {
+        SpriteSheet::from_index(
+            self.owner,
+            self.sprite_sheets.insert(SpriteSheetState { image }),
+        )
     }
 
-    pub(crate) fn atlas(&self, atlas: Atlas) -> Option<&AtlasState> {
-        if atlas.owner() != self.owner {
+    pub(crate) fn sprite_sheet(&self, sheet: SpriteSheet) -> Option<&SpriteSheetState> {
+        if sheet.owner() != self.owner {
             return None;
         }
-        self.atlases.get(atlas.index())
+        self.sprite_sheets.get(sheet.index())
     }
 
-    pub(crate) fn remove_atlas(&mut self, atlas: Atlas) -> Option<AtlasState> {
-        if atlas.owner() != self.owner {
+    pub(crate) fn remove_sprite_sheet(&mut self, sheet: SpriteSheet) -> Option<SpriteSheetState> {
+        if sheet.owner() != self.owner {
             return None;
         }
-        self.atlases.remove(atlas.index())
+        self.sprite_sheets.remove(sheet.index())
     }
 
-    pub(crate) fn atlas_handles(&self) -> Vec<Atlas> {
-        self.atlases
+    pub(crate) fn sprite_sheet_handles(&self) -> Vec<SpriteSheet> {
+        self.sprite_sheets
             .iter()
-            .map(|(index, _)| Atlas::from_index(self.owner, index))
+            .map(|(index, _)| SpriteSheet::from_index(self.owner, index))
             .collect()
     }
 
-    pub(crate) fn insert_atlas_region(
+    pub(crate) fn insert_sprite_region(
         &mut self,
-        atlas: Atlas,
-        rect: AtlasRegionRect,
-        readiness: AtlasRegionReadiness,
-    ) -> AtlasRegion {
-        let source_image = self.atlas(atlas).map(|atlas| atlas.image);
-        self.insert_atlas_region_with_source(atlas, source_image, rect, readiness)
+        sheet: SpriteSheet,
+        rect: SpriteRegionRect,
+        readiness: SpriteRegionReadiness,
+    ) -> SpriteRegion {
+        let source_image = self.sprite_sheet(sheet).map(|state| state.image);
+        self.insert_sprite_region_with_source(sheet, source_image, rect, readiness)
     }
 
-    pub(crate) fn insert_atlas_region_with_source(
+    pub(crate) fn insert_sprite_region_with_source(
         &mut self,
-        atlas: Atlas,
+        sheet: SpriteSheet,
         source_image: Option<Image>,
-        rect: AtlasRegionRect,
-        readiness: AtlasRegionReadiness,
-    ) -> AtlasRegion {
-        let region = AtlasRegion::from_index(
+        rect: SpriteRegionRect,
+        readiness: SpriteRegionReadiness,
+    ) -> SpriteRegion {
+        let region = SpriteRegion::from_index(
             self.owner,
-            self.atlas_regions.insert(AtlasRegionState {
-                atlas,
+            self.sprite_regions.insert(SpriteRegionState {
+                sheet,
                 rect,
                 source_image,
                 readiness,
             }),
         );
         if let Some(image) = source_image {
-            self.atlas_regions_by_image
+            self.sprite_regions_by_image
                 .entry(image)
                 .or_default()
                 .push(region);
@@ -255,34 +372,37 @@ impl ResourceStores {
         region
     }
 
-    pub(crate) fn atlas_region(&self, region: AtlasRegion) -> Option<&AtlasRegionState> {
+    pub(crate) fn sprite_region(&self, region: SpriteRegion) -> Option<&SpriteRegionState> {
         if region.owner() != self.owner {
             return None;
         }
-        self.atlas_regions.get(region.index())
+        self.sprite_regions.get(region.index())
     }
 
-    pub(crate) fn atlas_region_mut(
+    pub(crate) fn sprite_region_mut(
         &mut self,
-        region: AtlasRegion,
-    ) -> Option<&mut AtlasRegionState> {
+        region: SpriteRegion,
+    ) -> Option<&mut SpriteRegionState> {
         if region.owner() != self.owner {
             return None;
         }
-        self.atlas_regions.get_mut(region.index())
+        self.sprite_regions.get_mut(region.index())
     }
 
-    pub(crate) fn remove_atlas_region(&mut self, region: AtlasRegion) -> Option<AtlasRegionState> {
+    pub(crate) fn remove_sprite_region(
+        &mut self,
+        region: SpriteRegion,
+    ) -> Option<SpriteRegionState> {
         if region.owner() != self.owner {
             return None;
         }
-        let removed = self.atlas_regions.remove(region.index());
+        let removed = self.sprite_regions.remove(region.index());
         if let Some(state) = &removed {
             if let Some(image) = state.source_image {
-                if let Some(regions) = self.atlas_regions_by_image.get_mut(&image) {
+                if let Some(regions) = self.sprite_regions_by_image.get_mut(&image) {
                     regions.retain(|existing| *existing != region);
                     if regions.is_empty() {
-                        self.atlas_regions_by_image.remove(&image);
+                        self.sprite_regions_by_image.remove(&image);
                     }
                 }
             }
@@ -291,21 +411,21 @@ impl ResourceStores {
     }
 
     #[cfg(test)]
-    pub(crate) fn atlas_region_count(&self) -> usize {
-        self.atlas_regions.len()
+    pub(crate) fn sprite_region_count(&self) -> usize {
+        self.sprite_regions.len()
     }
 
-    pub(crate) fn atlas_regions_for_atlas(&self, atlas: Atlas) -> Vec<AtlasRegion> {
-        self.atlas_regions
+    pub(crate) fn sprite_regions_for_sheet(&self, sheet: SpriteSheet) -> Vec<SpriteRegion> {
+        self.sprite_regions
             .iter()
             .filter_map(|(index, region)| {
-                (region.atlas == atlas).then(|| AtlasRegion::from_index(self.owner, index))
+                (region.sheet == sheet).then(|| SpriteRegion::from_index(self.owner, index))
             })
             .collect()
     }
 
-    pub(crate) fn atlas_regions_for_image(&self, image: Image) -> Vec<AtlasRegion> {
-        self.atlas_regions_by_image
+    pub(crate) fn sprite_regions_for_image(&self, image: Image) -> Vec<SpriteRegion> {
+        self.sprite_regions_by_image
             .get(&image)
             .cloned()
             .unwrap_or_default()
@@ -320,6 +440,46 @@ impl ResourceStores {
             return None;
         }
         self.indexed_images.get(image.index())
+    }
+
+    /// Where an indexed image's indices are drawn from: the snapshot fields
+    /// of its own texture or of its atlas page, and its rectangle there.
+    pub(crate) fn indexed_texture(
+        &self,
+        image: IndexedImage,
+    ) -> Option<(crate::IndexTextureSnapshot, SpriteRegionRect)> {
+        let state = self.indexed_image(image)?;
+        match &state.storage {
+            IndexStorage::Own(indices) => Some((
+                crate::IndexTextureSnapshot {
+                    id: state.texture_id,
+                    revision: 0,
+                    width: state.width,
+                    height: state.height,
+                    indices: indices.clone(),
+                },
+                SpriteRegionRect {
+                    x: 0,
+                    y: 0,
+                    width: state.width,
+                    height: state.height,
+                },
+            )),
+            IndexStorage::Packed(slot) => {
+                let atlas = state.atlas?;
+                let page = self.atlas(atlas)?.index.page_texture(slot.page)?;
+                Some((
+                    crate::IndexTextureSnapshot {
+                        id: page.id,
+                        revision: page.revision,
+                        width: page.width,
+                        height: page.height,
+                        indices: page.pixels,
+                    },
+                    slot.rect,
+                ))
+            }
+        }
     }
 
     pub(crate) fn remove_indexed_image(
@@ -381,6 +541,21 @@ impl ResourceStores {
             .collect()
     }
 
+    /// Every palette variant of any of `images`, in one pass.
+    pub(crate) fn palette_variants_for_indexed_images(
+        &self,
+        images: &std::collections::HashSet<IndexedImage>,
+    ) -> Vec<PaletteVariant> {
+        self.palette_variants
+            .iter()
+            .filter_map(|(index, variant)| {
+                images
+                    .contains(&variant.source)
+                    .then(|| PaletteVariant::from_index(self.owner, index))
+            })
+            .collect()
+    }
+
     pub(crate) fn cached_palette_variant(&self, key: &PaletteVariantKey) -> Option<PaletteVariant> {
         self.palette_variant_cache.get(key).copied()
     }
@@ -406,26 +581,47 @@ pub(crate) enum ImageState {
     Failed(String),
 }
 
+/// A ready full-color image. `texture_id` names its own texture, or keys
+/// derived copies (tiles, a mesh's standalone copy) of an image packed in an
+/// atlas page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ImagePayload {
-    pub(crate) data: ImageData,
-    pub(crate) snapshot: ImageSnapshot,
+    pub(crate) texture_id: u64,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) storage: ImageStorage,
+}
+
+/// Where a ready full-color image's pixels live.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ImageStorage {
+    /// A texture of its own.
+    Own(ImageData),
+    /// A region of one of its atlas's pages (`atlas_pages.rs`).
+    Packed { atlas: Atlas, slot: AtlasSlot },
 }
 
 impl ImagePayload {
-    pub(crate) fn new(id: u64, data: ImageData) -> Self {
+    pub(crate) fn own(texture_id: u64, data: ImageData) -> Self {
         let (width, height) = data.dimensions();
-        let pixels = data.pixels_arc();
         Self {
-            data,
-            snapshot: ImageSnapshot {
-                id,
-                width,
-                height,
-                pixels,
-            },
+            texture_id,
+            width,
+            height,
+            storage: ImageStorage::Own(data),
         }
     }
+
+    pub(crate) fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+}
+
+/// A game-created atlas: its full-color pages and its indexed pages.
+#[derive(Debug)]
+pub(crate) struct AtlasState {
+    pub(crate) color: AtlasPages,
+    pub(crate) index: AtlasPages,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -445,20 +641,20 @@ pub(crate) enum FontState {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct AtlasState {
+pub(crate) struct SpriteSheetState {
     pub(crate) image: Image,
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct AtlasRegionState {
-    pub(crate) atlas: Atlas,
-    pub(crate) rect: AtlasRegionRect,
+pub(crate) struct SpriteRegionState {
+    pub(crate) sheet: SpriteSheet,
+    pub(crate) rect: SpriteRegionRect,
     pub(crate) source_image: Option<Image>,
-    pub(crate) readiness: AtlasRegionReadiness,
+    pub(crate) readiness: SpriteRegionReadiness,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum AtlasRegionReadiness {
+pub(crate) enum SpriteRegionReadiness {
     Pending,
     Ready,
     Failed(String),

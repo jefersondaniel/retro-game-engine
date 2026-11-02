@@ -56,6 +56,6 @@ pub fn triangle(
 
 ## Continue
 
-Related types: [MeshSource](/reference/mesh-source/), [MeshGeometry](/reference/mesh-geometry/), [AtlasRegion](/reference/atlas-region/).
+Related types: [MeshSource](/reference/mesh-source/), [MeshGeometry](/reference/mesh-geometry/), [SpriteRegion](/reference/sprite-region/).
 
 [Meshes](/concepts/meshes/) connects geometry, UVs and retained sources. [Layers and transforms](/concepts/layers-transforms/) explains coordinate composition.

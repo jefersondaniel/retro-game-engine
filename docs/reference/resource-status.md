@@ -14,26 +14,26 @@ The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
 parameters identify setup supplied by the caller.
 
-<!-- BEGIN COMPILED: reference-atlas -->
+<!-- BEGIN COMPILED: reference-sprite-sheet -->
 
 ```rust
-pub struct AtlasFrame {
-    pub atlas: Atlas,
-    pub region: AtlasRegion,
+pub struct SheetFrame {
+    pub sheet: SpriteSheet,
+    pub region: SpriteRegion,
 }
-pub fn atlas_frame(ctx: &mut FrameContext<'_>, sheet: Image) -> anyhow::Result<AtlasFrame> {
-    let atlas = ctx.renderer.create_atlas(sheet)?;
+pub fn sheet_frame(ctx: &mut FrameContext<'_>, image: Image) -> anyhow::Result<SheetFrame> {
+    let sheet = ctx.renderer.create_sprite_sheet(image)?;
     let region = ctx
         .renderer
-        .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 16, 16)?)?;
-    match ctx.renderer.atlas_region_status(region)? {
-        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.atlas_region_error(region)?),
+        .sprite_region(&sheet, SpriteRegionRect::new(0, 0, 16, 16)?)?;
+    match ctx.renderer.sprite_region_status(region)? {
+        ResourceStatus::Failed => eprintln!("{:?}", ctx.renderer.sprite_region_error(region)?),
         _ => {} // Pending regions can already be assigned to retained sprites.
     }
-    Ok(AtlasFrame { atlas, region })
+    Ok(SheetFrame { sheet, region })
 }
 ```
-<!-- END COMPILED: reference-atlas -->
+<!-- END COMPILED: reference-sprite-sheet -->
 
 <!-- API: engine::ResourceStatus -->
 

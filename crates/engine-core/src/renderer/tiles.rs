@@ -8,9 +8,10 @@
 //! unloaded or the maximum texture size changes, so tile ids stay stable and
 //! hosts upload each tile once.
 //!
-//! The same cache makes a standalone copy of an image that lives in an index
-//! atlas page, for meshes that must sample it on its own (`index_atlas.rs`):
-//! the copy is a single tile of a region of the page.
+//! The same cache makes a standalone copy of an image packed in an atlas
+//! page, for meshes that must sample it on its own (`atlas_pages.rs`): the
+//! copy is a single tile of a region of the page, keyed by the image's own
+//! texture id.
 //!
 //! The extra CPU copy exists only for oversized sources. Tiles meet without
 //! gaps because sprites sample nearest texels and adjacent tile quads compute
@@ -25,7 +26,7 @@ use glam::{UVec2, Vec2};
 use crate::Result;
 
 use super::texture_id::allocate_texture_id;
-use super::AtlasRegionRect;
+use super::SpriteRegionRect;
 
 #[derive(Debug, Default)]
 pub(crate) struct TileCache {
@@ -43,7 +44,7 @@ pub(crate) struct TileSet {
 #[derive(Debug)]
 pub(crate) struct Tile {
     /// Where the tile lies in its source, in source pixels.
-    pub(crate) rect: AtlasRegionRect,
+    pub(crate) rect: SpriteRegionRect,
     pub(crate) texture_id: u64,
     pub(crate) pixels: Arc<[u8]>,
 }
@@ -124,8 +125,10 @@ impl TileCache {
         self.sets.get(&texture_id)
     }
 
-    pub(crate) fn remove(&mut self, texture_id: u64) {
-        self.sets.remove(&texture_id);
+    /// Drop a source's tiles, returning them so the caller can release
+    /// their textures.
+    pub(crate) fn remove(&mut self, texture_id: u64) -> Option<TileSet> {
+        self.sets.remove(&texture_id)
     }
 
     #[cfg(test)]
@@ -153,7 +156,7 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
     let mut tiles = Vec::new();
     for y in (0..source.height).step_by(tile_size.y as usize) {
         for x in (0..source.width).step_by(tile_size.x as usize) {
-            let rect = AtlasRegionRect {
+            let rect = SpriteRegionRect {
                 x,
                 y,
                 width: tile_size.x.min(source.width - x),
@@ -191,8 +194,8 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
 /// fractions, so they meet exactly.
 pub(crate) fn split_quad(
     positions: [Vec2; 4],
-    source: AtlasRegionRect,
-    part: AtlasRegionRect,
+    source: SpriteRegionRect,
+    part: SpriteRegionRect,
 ) -> [Vec2; 4] {
     let [top_left, top_right, bottom_left, bottom_right] = positions;
     let fraction = |x: u32, y: u32| {
@@ -220,12 +223,12 @@ pub(crate) fn split_quad(
 }
 
 /// The overlap of two rectangles, if any.
-pub(crate) fn intersect(a: AtlasRegionRect, b: AtlasRegionRect) -> Option<AtlasRegionRect> {
+pub(crate) fn intersect(a: SpriteRegionRect, b: SpriteRegionRect) -> Option<SpriteRegionRect> {
     let x0 = a.x.max(b.x);
     let y0 = a.y.max(b.y);
     let x1 = (a.x + a.width).min(b.x + b.width);
     let y1 = (a.y + a.height).min(b.y + b.height);
-    (x0 < x1 && y0 < y1).then(|| AtlasRegionRect {
+    (x0 < x1 && y0 < y1).then(|| SpriteRegionRect {
         x: x0,
         y: y0,
         width: x1 - x0,
@@ -238,8 +241,8 @@ mod tests {
     use super::*;
     use glam::{uvec2, vec2};
 
-    fn rect(x: u32, y: u32, width: u32, height: u32) -> AtlasRegionRect {
-        AtlasRegionRect {
+    fn rect(x: u32, y: u32, width: u32, height: u32) -> SpriteRegionRect {
+        SpriteRegionRect {
             x,
             y,
             width,

@@ -1,10 +1,10 @@
 +++
-title = "Custom Loader Atlas"
+title = "Custom Loader Sprite Sheet"
 description = "Loads Kenney TextureAtlas XML through an example-owned custom loader."
 template = "example.html"
 [extra]
 generated_by = "docs-generator"
-package = "custom-loader-atlas"
+package = "custom-loader-sprite-sheet"
 wasm = true
 +++
 
@@ -12,13 +12,13 @@ Loads Kenney TextureAtlas XML through an example-owned custom loader.
 
 ## What To Expect
 
-A character animates from atlas rectangles parsed by an example-owned XML loader.
+A character animates from sprite sheet rectangles parsed by an example-owned XML loader.
 
 ## What This Teaches
 
 - Registering a typed custom loader
 - Relative dependent image loading
-- Building pending atlas resources after pure metadata is ready
+- Building pending sprite sheet resources after pure metadata is ready
 
 ## Portable Source
 
@@ -26,9 +26,9 @@ The shared `Game` implementation uses only `engine::prelude::*`. Host launchers 
 
 ## Run In Browser
 
-<div class="example-runner" data-example="custom-loader-atlas">
-  <canvas id="engine-canvas" tabindex="0" aria-label="Custom Loader Atlas canvas"></canvas>
-  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh custom-loader-atlas</code> or use the shared shell commands below.</p>
+<div class="example-runner" data-example="custom-loader-sprite-sheet">
+  <canvas id="engine-canvas" tabindex="0" aria-label="Custom Loader Sprite Sheet canvas"></canvas>
+  <p class="runner-note">Gallery artifacts are generated for deployment. Locally, build them with <code>./scripts/build_wasm_gallery.sh custom-loader-sprite-sheet</code> or use the shared shell commands below.</p>
 </div>
 
 Runtime diagnostics are reported in the developer console.
@@ -36,18 +36,18 @@ Runtime diagnostics are reported in the developer console.
 ## Local Commands
 
 ```bash
-cargo run -p custom-loader-atlas --features native
-cargo build -p custom-loader-atlas --features libretro --lib
-scripts/android/build_apk.sh -p custom-loader-atlas --assets examples/assets --run
-scripts/ios/build_app.sh -p custom-loader-atlas --assets examples/assets --run
-cargo build --target wasm32-unknown-unknown -p custom-loader-atlas --lib
-wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/custom_loader_atlas.wasm
+cargo run -p custom-loader-sprite-sheet --features native
+cargo build -p custom-loader-sprite-sheet --features libretro --lib
+scripts/android/build_apk.sh -p custom-loader-sprite-sheet --assets examples/assets --run
+scripts/ios/build_app.sh -p custom-loader-sprite-sheet --assets examples/assets --run
+cargo build --target wasm32-unknown-unknown -p custom-loader-sprite-sheet --lib
+wasm-bindgen --target web --out-dir examples/wasm/target --out-name wasm_example target/wasm32-unknown-unknown/debug/custom_loader_sprite_sheet.wasm
 python3 -m http.server 3000 --bind 0.0.0.0 --directory .
 ```
 
 For wasm, open `http://localhost:3000/examples/wasm/` after serving the workspace root. Serving the root keeps paths such as `/examples/assets/...` valid.
 
-For libretro, load `target/debug/libcustom_loader_atlas.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
+For libretro, load `target/debug/libcustom_loader_sprite_sheet.so` in RetroArch on Linux. Use an `.rge` marker at the workspace root so example assets resolve. See [Libretro](/advanced/libretro/) for frontend launch, Flatpak access, other operating systems and controls.
 
 For Android, connect a device with USB debugging enabled; the script installs and starts the APK through `adb`, and `adb logcat -s engine` shows host reports. See [Android app support](/advanced/android/) for requirements and touch and Back key behavior.
 
@@ -64,7 +64,7 @@ Start with the expanded shared `Game` implementation. The page turns each render
 
 ### Source File: Shared game logic (start here)
 
-`examples/custom-loader-atlas/src/lib.rs`
+`examples/custom-loader-sprite-sheet/src/lib.rs`
 
 ```rust
 //! Loads Kenney TextureAtlas XML through an example-owned custom loader.
@@ -89,24 +89,24 @@ const FRAME_NAMES: &[&str] = &[
     "character_yellow_walk_b",
 ];
 
-pub struct CustomLoaderAtlas {
-    atlas_data: Handle<KenneyAtlasData>,
-    atlas_animation: Option<AtlasAnimationResources>,
+pub struct CustomLoaderSpriteSheet {
+    sheet_data: Handle<KenneyAtlasData>,
+    sheet_animation: Option<SheetAnimationResources>,
 }
 
-struct AtlasAnimationResources {
-    _atlas: Atlas,
-    frames: Vec<AtlasRegion>,
+struct SheetAnimationResources {
+    _sprite_sheet: SpriteSheet,
+    frames: Vec<SpriteRegion>,
     sprite: ItemId,
     frame_index: usize,
     frame_time: Duration,
     regions_ready: bool,
 }
 
-impl Game for CustomLoaderAtlas {
+impl Game for CustomLoaderSpriteSheet {
     fn config() -> GameConfig {
         GameConfig {
-            title: "Custom Loader Atlas",
+            title: "Custom Loader Sprite Sheet",
             internal_resolution: uvec2(WIDTH, HEIGHT),
             ..GameConfig::default()
         }
@@ -119,17 +119,17 @@ impl Game for CustomLoaderAtlas {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         ctx.renderer.set_clear_color(Color::rgb(0.05, 0.07, 0.10));
         Ok(Self {
-            atlas_data: ctx.assets.load::<KenneyAtlasData>(ATLAS_XML),
-            atlas_animation: None,
+            sheet_data: ctx.assets.load::<KenneyAtlasData>(ATLAS_XML),
+            sheet_animation: None,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if self.atlas_animation.is_none() {
-            self.try_create_atlas_animation(ctx)?;
+        if self.sheet_animation.is_none() {
+            self.try_create_sheet_animation(ctx)?;
         }
 
-        if let Some(animation) = &mut self.atlas_animation {
+        if let Some(animation) = &mut self.sheet_animation {
             animation.check_regions(ctx.renderer)?;
             animation.frame_time += ctx.dt.min(Duration::from_millis(100));
             if animation.frame_time >= Duration::from_millis(160) {
@@ -137,7 +137,7 @@ impl Game for CustomLoaderAtlas {
                 animation.frame_index = (animation.frame_index + 1) % animation.frames.len();
                 ctx.renderer.update_sprite(
                     animation.sprite,
-                    SpriteMutation::new().source(SpriteSource::AtlasRegion(
+                    SpriteMutation::new().source(SpriteSource::SpriteRegion(
                         animation.frames[animation.frame_index],
                     )),
                 )?;
@@ -148,13 +148,13 @@ impl Game for CustomLoaderAtlas {
     }
 }
 
-impl CustomLoaderAtlas {
-    fn try_create_atlas_animation(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+impl CustomLoaderSpriteSheet {
+    fn try_create_sheet_animation(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
         let Some((image, rects)) = ({
-            match ctx.assets.readiness(self.atlas_data)? {
+            match ctx.assets.readiness(self.sheet_data)? {
                 AssetReadiness::Loading => None,
                 AssetReadiness::Failed(error) => {
-                    anyhow::bail!("failed to load Kenney atlas XML: {error}");
+                    anyhow::bail!("failed to load Kenney sheet XML: {error}");
                 }
                 AssetReadiness::Ready(data) => Some((
                     data.image,
@@ -168,32 +168,32 @@ impl CustomLoaderAtlas {
             return Ok(());
         };
         if let Some(error) = ctx.renderer.image_error(image)? {
-            anyhow::bail!("failed to load Kenney atlas image: {error}");
+            anyhow::bail!("failed to load Kenney sheet image: {error}");
         }
 
         // The XML/custom asset is ready. Do not wait for the sheet image to be
         // ready: renderer resources accept pending image handles and become
         // drawable after the host-owned prepare path installs the image.
-        self.atlas_animation = Some(create_atlas_animation(ctx, image, rects)?);
+        self.sheet_animation = Some(create_sheet_animation(ctx, image, rects)?);
         Ok(())
     }
 }
 
-fn create_atlas_animation(
+fn create_sheet_animation(
     ctx: &mut FrameContext<'_>,
     image: Image,
-    rects: Vec<AtlasRegionRect>,
-) -> anyhow::Result<AtlasAnimationResources> {
-    let atlas = ctx.renderer.create_atlas(image)?;
-    let frames = ctx.renderer.atlas_regions(&atlas, rects)?;
+    rects: Vec<SpriteRegionRect>,
+) -> anyhow::Result<SheetAnimationResources> {
+    let sprite_sheet = ctx.renderer.create_sprite_sheet(image)?;
+    let frames = ctx.renderer.sprite_regions(&sprite_sheet, rects)?;
     let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
     let sprite = ctx.renderer.create_sprite(
-        SpriteSource::AtlasRegion(frames[0]),
+        SpriteSource::SpriteRegion(frames[0]),
         SpriteInit::new(layer).position(vec2(256.0, 116.0)),
     )?;
 
-    Ok(AtlasAnimationResources {
-        _atlas: atlas,
+    Ok(SheetAnimationResources {
+        _sprite_sheet: sprite_sheet,
         frames,
         sprite,
         frame_index: 0,
@@ -202,7 +202,7 @@ fn create_atlas_animation(
     })
 }
 
-impl AtlasAnimationResources {
+impl SheetAnimationResources {
     fn check_regions(&mut self, renderer: &engine::Renderer) -> anyhow::Result<()> {
         if self.regions_ready {
             return Ok(());
@@ -210,34 +210,34 @@ impl AtlasAnimationResources {
 
         let mut all_ready = true;
         for region in &self.frames {
-            if let Some(error) = renderer.atlas_region_error(*region)? {
-                anyhow::bail!("failed to create Kenney atlas region: {error}");
+            if let Some(error) = renderer.sprite_region_error(*region)? {
+                anyhow::bail!("failed to create Kenney sprite region: {error}");
             }
-            all_ready &= renderer.atlas_region_status(*region)? == ResourceStatus::Ready;
+            all_ready &= renderer.sprite_region_status(*region)? == ResourceStatus::Ready;
         }
         self.regions_ready = all_ready;
         Ok(())
     }
 }
 
-engine::run!(CustomLoaderAtlas);
+engine::run!(CustomLoaderSpriteSheet);
 
 ```
 
 ### Source File: Thin native wrapper
 
-`examples/custom-loader-atlas/src/main.rs`
+`examples/custom-loader-sprite-sheet/src/main.rs`
 
 ```rust
-//! Native launcher for the shared custom-loader-atlas example.
+//! Native launcher for the shared custom-loader-sprite-sheet example.
 
-engine::run!(custom_loader_atlas::CustomLoaderAtlas);
+engine::run!(custom_loader_sprite_sheet::CustomLoaderSpriteSheet);
 
 ```
 
 ### Source File: Helper module `kenney.rs`
 
-`examples/custom-loader-atlas/src/kenney.rs`
+`examples/custom-loader-sprite-sheet/src/kenney.rs`
 
 ```rust
 //! Example-owned Kenney TextureAtlas XML loader.
@@ -260,7 +260,7 @@ pub struct KenneyAtlasData {
 impl Asset for KenneyAtlasData {}
 
 impl KenneyAtlasData {
-    pub fn rect(&self, name: &str) -> anyhow::Result<AtlasRegionRect> {
+    pub fn rect(&self, name: &str) -> anyhow::Result<SpriteRegionRect> {
         self.frames
             .iter()
             .find(|frame| frame.name == name)
@@ -272,7 +272,7 @@ impl KenneyAtlasData {
 #[derive(Debug, Clone)]
 pub struct KenneyFrame {
     pub name: String,
-    pub rect: AtlasRegionRect,
+    pub rect: SpriteRegionRect,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -367,7 +367,7 @@ fn parse_frame(
     }
 
     let name = name.ok_or_else(|| anyhow::anyhow!("SubTexture is missing name"))?;
-    let rect = AtlasRegionRect::new(
+    let rect = SpriteRegionRect::new(
         x.ok_or_else(|| anyhow::anyhow!("SubTexture {name:?} is missing x"))?,
         y.ok_or_else(|| anyhow::anyhow!("SubTexture {name:?} is missing y"))?,
         width.ok_or_else(|| anyhow::anyhow!("SubTexture {name:?} is missing width"))?,
@@ -390,7 +390,7 @@ mod tests {
         assert_eq!(parsed.frames[0].name, "idle");
         assert_eq!(
             parsed.frames[0].rect,
-            AtlasRegionRect::new(1, 2, 3, 4).unwrap()
+            SpriteRegionRect::new(1, 2, 3, 4).unwrap()
         );
     }
 }

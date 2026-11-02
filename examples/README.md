@@ -18,13 +18,13 @@ Example | Description
 [`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms.
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo.
 [`clear-color`](./clear-color) | Clears the output to a fixed color.
-[`custom-loader-atlas`](./custom-loader-atlas) | Loads Kenney TextureAtlas XML through an example-owned custom loader.
+[`custom-loader-sprite-sheet`](./custom-loader-sprite-sheet) | Loads Kenney TextureAtlas XML through an example-owned custom loader.
 [`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping.
 [`mesh-basics`](./mesh-basics) | Draws textured meshes from image, atlas-region, and palette-variant sources.
 [`pcm-stream`](./pcm-stream) | Synthesizes a tone in game code and plays it through a PCM stream.
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes.
 [`platform-scene`](./platform-scene) | Shows layers, resident and streamed audio controls, and a fixed HUD.
-[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney spritesheet.
+[`sprite-animation`](./sprite-animation) | Animates a sprite by cycling hard-coded atlas regions from a Kenney sprite sheet.
 [`text-hud`](./text-hud) | Renders and updates HUD text from a Kenney TTF font.
 
 Native examples run through an explicit Cargo feature. Each native launcher is a thin wrapper that calls the same public `engine::run!(ExampleGame)` macro as library-style targets:

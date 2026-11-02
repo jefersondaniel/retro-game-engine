@@ -165,7 +165,7 @@ loaded. Paths are case-sensitive.
 
 Next, [Animate it](/tutorials/animate-a-spritesheet/) makes the character
 move its legs. For more about each part, see
-[Sprites and spritesheets](/concepts/atlases-sprites/),
+[Sprites and sprite sheets](/concepts/atlases-sprites/),
 [Input](/concepts/input/), and [The frame context](/concepts/frame-context/).
 
 ## The Complete Game

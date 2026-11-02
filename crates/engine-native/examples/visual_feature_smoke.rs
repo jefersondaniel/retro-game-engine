@@ -1,16 +1,16 @@
 //! Private native desktop retained-renderer feature smoke executable.
 //!
-//! This fixture draws in-memory sprites, atlas regions, palette variants,
+//! This fixture draws in-memory sprites, sprite regions, palette variants,
 //! bitmap-font text, meshes, blend modes, and clipping through the real native
 //! runtime. It is intentionally private to `engine-native --features smoke` so
 //! public examples stay platform-neutral.
 
 #[cfg(feature = "smoke")]
 use engine_core::{
-    uvec2, vec2, AtlasRegionRect, BitmapFontData, BitmapFontMetrics, BitmapFontPageData,
-    BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, BlendMode, Color, FrameContext, Game,
-    GameConfig, ImageData, IndexedImageData, ItemClip, LayerClip, LayerConfig, MaskPolicy,
-    MeshGeometry, MeshInit, MeshSource, MeshVertex, Palette, SpriteInit, SpriteSource, TextInit,
+    uvec2, vec2, BitmapFontData, BitmapFontMetrics, BitmapFontPageData, BitmapFontPageId,
+    BitmapGlyph, BitmapGlyphRect, BlendMode, Color, FrameContext, Game, GameConfig, ImageData,
+    IndexedImageData, ItemClip, LayerClip, LayerConfig, MaskPolicy, MeshGeometry, MeshInit,
+    MeshSource, MeshVertex, Palette, SpriteInit, SpriteRegionRect, SpriteSource, TextInit,
     TextOptions, TextureFilter, TextureWrap,
 };
 
@@ -36,10 +36,10 @@ impl Game for VisualFeatureSmoke {
         let checker = ctx
             .renderer
             .create_image(ImageData::rgba8(16, 16, checker_rgba())?)?;
-        let atlas = ctx.renderer.create_atlas(checker)?;
-        let atlas_region = ctx
+        let sheet = ctx.renderer.create_sprite_sheet(checker)?;
+        let sprite_region = ctx
             .renderer
-            .atlas_region(&atlas, AtlasRegionRect::new(0, 0, 8, 8)?)?;
+            .sprite_region(&sheet, SpriteRegionRect::new(0, 0, 8, 8)?)?;
         let indexed =
             ctx.renderer
                 .create_indexed_image(IndexedImageData::new(16, 16, indexed_diamond())?)?;
@@ -70,7 +70,7 @@ impl Game for VisualFeatureSmoke {
                 .color_mod(Color::rgb(0.94, 0.12, 0.08)),
         )?;
         ctx.renderer.create_sprite(
-            SpriteSource::AtlasRegion(atlas_region),
+            SpriteSource::SpriteRegion(sprite_region),
             SpriteInit::new(base_layer)
                 .position(vec2(78.0, 18.0))
                 .scale_uniform(5.0),

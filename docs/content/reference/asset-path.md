@@ -10,7 +10,7 @@ Use forward slashes. A path may start with a source: no prefix is the game's con
 
 ## Use it
 
-Relative paths are convenient for metadata and its sibling spritesheet. Use AssetPath::root when the dependency is anchored to the game's content root.
+Relative paths are convenient for metadata and its sibling sprite sheet. Use AssetPath::root when the dependency is anchored to the game's content root.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the

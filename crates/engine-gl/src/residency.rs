@@ -404,6 +404,9 @@ pub struct TextureResidency {
     residents: HashMap<ResidentTextureKey, ResidentTexture>,
     reset_rebuild_pending: bool,
     last_committed_frame: Option<DrawableFrameIndex>,
+    /// Residents whose source the game freed (`queue_released_textures`);
+    /// the next planned frames delete them until a delete is applied.
+    released: Vec<ResidentTextureKey>,
 }
 
 impl TextureResidency {
@@ -417,6 +420,25 @@ impl TextureResidency {
 
     pub fn contains(&self, key: ResidentTextureKey) -> bool {
         self.residents.contains_key(&key)
+    }
+
+    /// Delete the GPU textures of freed sources in the next planned frame,
+    /// rather than waiting for the resident budget to evict them. `ids` are
+    /// engine texture ids (`engine_core::host::take_released_textures`): an
+    /// unloaded image's texture, a destroyed atlas's pages, and their tiles.
+    /// Ids that are not resident are ignored.
+    pub fn queue_released_textures(&mut self, ids: &[u64]) {
+        for &id in ids {
+            for identity in [
+                TextureIdentity::Image { id },
+                TextureIdentity::IndexedImage { id },
+            ] {
+                let key = ResidentTextureKey::new(identity);
+                if self.residents.contains_key(&key) && !self.released.contains(&key) {
+                    self.released.push(key);
+                }
+            }
+        }
     }
 
     pub fn plan_drawable_batch_frame_into<'a>(
@@ -488,6 +510,7 @@ impl TextureResidency {
         scratch.pending_frame = Some(frame);
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
+        plan_releases(&self.released, scratch)?;
         collect_uses(batches, scratch)?;
         plan_usage_actions(
             self.reset_rebuild_pending,
@@ -515,6 +538,7 @@ impl TextureResidency {
         scratch.pending_frame = Some(frame);
 
         clone_residents_into(&self.residents, &mut scratch.planned_residents)?;
+        plan_releases(&self.released, scratch)?;
         collect_submission_uses(batches, drawable_batches, scratch)?;
         plan_usage_actions(
             self.reset_rebuild_pending,
@@ -533,6 +557,7 @@ impl TextureResidency {
 
     pub fn forget_all_after_context_loss(&mut self, scratch: &mut TextureResidencyScratch) {
         self.residents.clear();
+        self.released.clear();
         self.reset_rebuild_pending = true;
         scratch.clear();
     }
@@ -568,6 +593,8 @@ impl TextureResidency {
         for action in &scratch.actions[..count] {
             self.commit_action(action, scratch.pending_frame);
         }
+        let residents = &self.residents;
+        self.released.retain(|key| residents.contains_key(key));
     }
 
     pub fn commit_planned_frame(&mut self, scratch: &TextureResidencyScratch) {
@@ -632,6 +659,7 @@ impl TextureResidency {
             }
             TextureAction::ForgetAllResidents => {
                 self.residents.clear();
+                self.released.clear();
                 self.reset_rebuild_pending = true;
             }
         }
@@ -849,6 +877,24 @@ fn record_deferral(stats: &mut TextureUploadStats, bytes: u64) {
     stats.deferred_uploads += 1;
     stats.deferred_upload_bytes =
         TextureUploadBytes::new(stats.deferred_upload_bytes.get().saturating_add(bytes));
+}
+
+/// Delete the residents whose sources were freed, before this frame's uses
+/// and the budget see them.
+fn plan_releases(
+    released: &[ResidentTextureKey],
+    scratch: &mut TextureResidencyScratch,
+) -> anyhow::Result<()> {
+    for key in released {
+        if scratch.planned_residents.remove(key).is_some() {
+            push_action(
+                &mut scratch.actions,
+                TextureAction::DeleteResident { key: *key },
+            )?;
+            scratch.stats.delete_actions += 1;
+        }
+    }
+    Ok(())
 }
 
 fn push_action(actions: &mut Vec<TextureAction>, action: TextureAction) -> anyhow::Result<()> {

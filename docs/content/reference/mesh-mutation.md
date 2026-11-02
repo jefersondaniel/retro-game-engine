@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `MeshMutation` replaces only the selected parts of a retained mesh: geometry, source, wrap, transform or draw state. This keeps deformation or movement updates separate from creation and preserves the item's identity.
 
-Validation considers the resulting combination, including atlas-region UV and wrap restrictions, before committing. An empty mutation does nothing; explicit clear methods remove clips and color transforms.
+Validation considers the resulting combination, including sprite-region UV and wrap restrictions, before committing. An empty mutation does nothing; explicit clear methods remove clips and color transforms.
 
 ## Use it
 
@@ -85,7 +85,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshMutation::scale](#api-engine-3a-3aMeshMutation-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::scale_uniform](#api-engine-3a-3aMeshMutation-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | Sets the same local scale factor on both axes while preserving the other transform components. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::source](#api-engine-3a-3aMeshMutation-3a-3asource) | <code>fn source(self, source: engine::MeshSource) -&gt; Self</code> | Replaces the texture resource while retaining the item ID and unmentioned state. The owner validates liveness and source-specific restrictions before applying the patch. |
-| [engine::MeshMutation::wrap](#api-engine-3a-3aMeshMutation-3a-3awrap) | <code>fn wrap(self, wrap: engine::TextureWrap) -&gt; Self</code> | Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. Only this selected patch property changes; unmentioned fields are preserved. |
+| [engine::MeshMutation::wrap](#api-engine-3a-3aMeshMutation-3a-3awrap) | <code>fn wrap(self, wrap: engine::TextureWrap) -&gt; Self</code> | Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. Only this selected patch property changes; unmentioned fields are preserved. |
 | [engine::MeshMutation::z](#api-engine-3a-3aMeshMutation-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. Only this selected patch property changes; unmentioned fields are preserved. |
 
 <a id="api-engine-3a-3aMeshMutation-3a-3ablend"></a>
@@ -375,7 +375,7 @@ Implementation bounds:
 impl engine::MeshMutation
 ```
 
-Selects edge clamping or repeat sampling. Atlas-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. Only this selected patch property changes; unmentioned fields are preserved.
+Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. Only this selected patch property changes; unmentioned fields are preserved.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L238)
 

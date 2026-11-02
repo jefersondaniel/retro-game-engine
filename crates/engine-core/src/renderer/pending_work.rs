@@ -66,9 +66,10 @@ impl PendingWork {
 
 impl Renderer {
     /// Ask the next render to upload the textures `source` draws from, and
-    /// keep them recently used, without drawing anything: its image, index
-    /// atlas page and palette page, or every tile of an image larger than the
-    /// maximum texture size. Real draws get the frame's upload budget first
+    /// keep them recently used, without drawing anything: its image or its
+    /// atlas page, its palette page, or every tile of an image larger than
+    /// the maximum texture size. Prewarming one image of an atlas uploads its
+    /// whole page. Real draws get the frame's upload budget first
     /// (ADR 0020), so a large set takes several frames. Requests last one
     /// render: repeat them each frame of a loading screen until
     /// [`has_pending_work`](Self::has_pending_work) is false, after which
@@ -120,7 +121,7 @@ impl Renderer {
     pub(super) fn source_loading(&self, source: &SpriteSource) -> bool {
         let status = match source {
             SpriteSource::Image(image) => self.image_status(*image),
-            SpriteSource::AtlasRegion(region) => self.atlas_region_status(*region),
+            SpriteSource::SpriteRegion(region) => self.sprite_region_status(*region),
             SpriteSource::PaletteVariant(_) => return false,
         };
         matches!(

@@ -33,17 +33,17 @@ these come next.
 
 ## Rendering and GPU
 
-### Index Atlas Compaction
+### Atlas Compaction
 
 - Status: Open
-- Source: [ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md), `crates/engine-core/src/renderer/index_atlas.rs`
-- Deferred because: Pages are shelf-packed, and an unloaded image's space is reclaimed only when its whole page empties; games that load sprite sets up front, as measured, never need more.
-- Revisit when: A game loads and unloads indexed images during play and its atlas pages keep growing, or page uploads show up in frame times.
+- Source: [ADR 0043](adr/0043-explicit-atlases.md), `crates/engine-core/src/renderer/atlas_pages.rs`
+- Deferred because: Pages are shelf-packed, and an image unloaded on its own frees its space only when its whole page empties. Games group images by lifetime and free them with `destroy_atlas`, which frees every page at once, so holes only matter for long-lived atlases.
+- Revisit when: A game unloads single images from a long-lived atlas during play and its pages keep growing.
 - Notes:
   - Reuse holes (a free list per shelf, or repacking a page's live images into a new page between frames).
-  - Adding an image re-uploads its whole page (4 MiB at 2048 x 2048) in the next frame. Images created during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet.
-  - All pages of a large set upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late unless the game prewarms them (ADR 0033).
-  - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (index atlas or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
+  - Adding an image re-uploads its whole page in the next frame. Images added during play would want sub-rectangle uploads (`texSubImage2D`), which `TextureAction` cannot express yet (issue #25 item 1).
+  - All pages of a large atlas upload in the first frames after loading, paced by the upload budget, so some sprites appear a frame or two late unless the game prewarms them (ADR 0033).
+  - A page whose new revision does not fit a frame's upload budget is deferred, and every draw from that page (atlas page or palette page) is skipped for that frame, not only the draws of the image or palette that changed. Glyph atlas pages already behave this way (ADR 0020). Options: draw unchanged regions and rows from the stale resident, or grant revision uploads of pages drawn this frame ahead of first uses.
   - After a graphics reset lowers the maximum texture size below a page's size, the page takes no more images and its sprites draw through tiles until its images are unloaded; meshes on its images draw only if they need a standalone copy.
 
 ### Advanced 2D Renderer Features
@@ -52,7 +52,7 @@ these come next.
 - Source: [ADR 0009](adr/0009-retained-mode-renderer.md), [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, and color transforms; other primitives were not needed yet.
 - Revisit when: A game or helper needs any of these:
-  - runtime atlas packing for RGBA images (indexed images already share index atlas pages);
+  - binding several atlas pages per draw (OpenGL ES 2 and WebGL 1 guarantee 8 fragment texture units), so sprites of different atlases interleaved in depth can share a batch;
   - dirty-rect glyph uploads;
   - reordering non-contiguous state;
   - texture arrays, materials, or custom shaders;
@@ -80,7 +80,7 @@ these come next.
 - Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plan [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md)
 - Deferred because: ADR 0020 paces texture uploads, but every frame still uploads the full `BatchFrame` geometry span.
 - Revisit when: Geometry-heavy scenes show upload cost.
-- Notes: Candidates are uploading only the drawable part of the geometry, chunked, ring, or fenced buffer policies, and map-buffer or orphaning choices. Prompt texture deletion is covered by the resident byte budget ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
+- Notes: Candidates are uploading only the drawable part of the geometry, chunked, ring, or fenced buffer policies, and map-buffer or orphaning choices. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
 ## Text
 

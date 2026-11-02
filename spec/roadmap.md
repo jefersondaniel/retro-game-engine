@@ -30,7 +30,7 @@ All five hosts run the same `Game` implementation:
   background/foreground that keeps the GL context. iOS 15+, so an iPhone 8
   runs it; verified in the Simulator, not yet on a device.
 
-The framework has retained sprites, atlases, palette variants, textured meshes,
+The framework has retained sprites, sprite sheets, atlases, palette variants, textured meshes,
 TTF and bitmap text, blend modes, clipping, color transforms, a logical
 viewport with projection modes, store-backed handles, custom loaders, and
 direct-call audio with loop regions and pause/resume. Shared execution lives in
@@ -56,9 +56,11 @@ and ADR 0027 for iOS.
      in Web Workers ([ADR 0022](adr/0022-threading-and-workers.md)); other
      large single assets stay in the backlog;
    - ~~Palette Variant Memory Footprint spike~~: done; indexed images draw
-     with a GPU palette lookup from index atlas pages, oversized images draw
-     as tiles, and textures stay under a resident byte budget
-     ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md));
+     with a GPU palette lookup, oversized images draw as tiles, and textures
+     stay under a resident byte budget
+     ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)); images
+     get their own texture unless the game packs them into an `Atlas`
+     ([ADR 0043](adr/0043-explicit-atlases.md));
    - ~~Retained Mesh Extraction Allocation~~: done; extracted meshes share
      their item's geometry.
 3. **Strengthen runtime evidence.** Runtime Device Evidence, Browser Audio

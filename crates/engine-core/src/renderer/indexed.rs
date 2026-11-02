@@ -14,7 +14,8 @@ use std::sync::Arc;
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::{Color, Result};
 
-use super::index_atlas::AtlasSlot;
+use super::atlas_pages::AtlasSlot;
+use super::Atlas;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct IndexedImage {
@@ -250,15 +251,18 @@ pub(crate) struct IndexedImageState {
     /// Largest index in the image, so palette checks don't rescan pixels.
     pub(crate) max_index: u8,
     pub(crate) storage: IndexStorage,
+    /// The atlas the image belongs to and is freed with, if any. An image
+    /// too large for an atlas page still belongs to it with storage `Own`.
+    pub(crate) atlas: Option<Atlas>,
 }
 
 /// Where an indexed image's indices live.
 #[derive(Debug, Clone)]
 pub(crate) enum IndexStorage {
-    /// A texture of its own: images larger than `ATLAS_MAX_IMAGE`.
+    /// A texture of its own.
     Own(Arc<[u8]>),
-    /// A region of a shared index atlas page (`index_atlas.rs`).
-    Atlas(AtlasSlot),
+    /// A region of one of its atlas's index pages (`atlas_pages.rs`).
+    Packed(AtlasSlot),
 }
 
 #[derive(Debug, Clone)]

@@ -48,15 +48,22 @@ means in these docs: the engine keeps (retains) your items between frames, so
 you do not redraw everything each frame.
 
 **Sprite.** An item that shows a picture (or part of one) at a position. See
-[Sprites and spritesheets](/concepts/atlases-sprites/).
+[Sprites and sprite sheets](/concepts/atlases-sprites/).
 
 **Image.** A picture loaded from a PNG or JPEG file, or built in memory. An
 image is not on screen by itself; a sprite shows it.
 
-**Spritesheet, atlas, region.** A spritesheet is one image holding many
-pictures, such as every frame of a walk animation. An `Atlas` is the engine's
-handle for such an image, and an `AtlasRegion` is one rectangle of it, used as
-a sprite's picture.
+**Sprite sheet, sprite region.** A sprite sheet is one image that already
+holds many pictures, such as every frame of a walk animation, packed by an
+artist or a tool. A `SpriteSheet` is the engine's handle for such an image,
+and a `SpriteRegion` is one rectangle of it, used as a sprite's picture. See
+[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/).
+
+**Atlas, page.** An `Atlas` is a group of separate images that the engine
+packs into shared textures, its pages, so their sprites draw together; the
+game creates it, fills it, and destroys it with everything in it. Unlike a
+sprite sheet, the game never sees where a picture lands. See
+[Sprite sheets and atlases](/concepts/sprite-sheets-atlases/).
 
 **Indexed image and palette.** An indexed image stores, for each pixel, a
 number (0 to 255) instead of a color. A palette maps those numbers to colors.
