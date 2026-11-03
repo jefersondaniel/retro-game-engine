@@ -26,6 +26,7 @@ shows its effect on screen.
 |---|---|---|
 | Group many small pictures in a sprite sheet or an atlas | Sprites that share a picture are drawn together, in one draw call | [What splits a batch](#what-splits-a-batch-and-what-to-do) |
 | Move a layer for a camera, not every item on it | A layer's offset is applied by the GPU; moving items rebuilds their layer | [Unchanged layers](#unchanged-layers-cost-nothing) |
+| Fade a layer, not every item on it | A layer's color is applied by the GPU; recoloring items rebuilds their layer | [Fading a layer](/concepts/layers-transforms/#fading-a-layer) |
 | Put what changes every frame on its own layer | Layers where nothing changed are reused as they are | [Unchanged layers](#unchanged-layers-cost-nothing) |
 | Hide items you will show again, instead of destroying them | Hidden items cost nothing, and showing them again is one call | [Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item) |
 | Prewarm what must appear without a delay | Pictures are copied to the GPU the first time they are drawn | [First appearance stutters](#first-appearance-stutters) |
@@ -107,6 +108,10 @@ transform to the GPU, which moves everything on the layer. So **move the
 layer, not the items**: a camera, parallax backgrounds and screen shake cost
 one tiny update per layer, while moving every item yourself rebuilds the
 layer each frame.
+
+**Recoloring a layer does not rebuild it either.** `set_layer_color` is the
+same kind of update, so a screen fade uploads no geometry
+([Fading a layer](/concepts/layers-transforms/#fading-a-layer)).
 
 Three things need the final positions on the CPU, so a layer that has them
 is rebuilt when it moves:

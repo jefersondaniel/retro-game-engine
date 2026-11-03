@@ -1258,6 +1258,8 @@ renderer.update_text(
 
 // Layer transform (camera, parallax, etc.)
 renderer.set_layer_transform(layer_id, transform)?;
+// Layer color (screen fades, tints); a uniform, so it never rebuilds the layer
+renderer.set_layer_color(layer_id, LayerColor::fade_to(Color::WHITE, 0.5))?;
 renderer.set_layer_clip(layer_id, LayerClip::screen_xywh(40.0, 24.0, 560.0, 312.0)?)?;
 renderer.clear_layer_clip(layer_id)?;
 ```
@@ -1265,6 +1267,7 @@ renderer.clear_layer_clip(layer_id)?;
 **Key points:**
 - Each item type has its own `update_*` method + mutation struct.
 - Items that cannot show are culled at extraction (ADR 0046): what an item emits is dropped when its bounds miss the area that can show (sprite corners, each tile, each glyph, a mesh's vertex bounds under its transform; the box of transformed corners, so rotation and skew never drop visible items). Baked runs cull against the item's clip or the viewport; runs extracted in layer space cull against the layer's view grown by half a viewport per side, and `begin_render_frame` re-extracts a layer that culled something once its view leaves that area. `RenderStats::culled_items` counts culled items (not hidden or loading ones). Culled items upload nothing; loading ones still keep `has_pending_work` true.
+- `set_layer_color` applies `(item color × multiply) + add` to each item as it is drawn, after the item's own `color_mod` and `ColorTransform` and before the clamp and blend (ADR 0051). `LayerColor` has `identity`, `tint`, `opacity`, `fade_to`, `.multiply`, and `.add`. Hosts send it as uniforms and fold it into the vertex colors, so it changes no stamp, uploads no geometry, and adds no per-pixel work; a color that adds selects the existing color effects program for that layer's batches.
 - `visible(false)` on an init or mutation hides an item; `set_layer_visible` hides a layer. An item draws only while it and its layer are visible. Hidden items keep their `(priority, z, insertion_order)` slot, so hiding or showing never re-sorts the draw order (like Godot's `CanvasItem.visible`, `servers/rendering/renderer_canvas_cull.cpp` at 95c0fa5). Extraction skips them before any work: no primitives, no glyph rasterization, no warnings, not counted by `has_pending_work`, and their textures are not kept resident (prewarm what must show at once). Hiding changes the layer's run stamp (ADR 0044); resending the current value does not.
 - `update_mesh_vertices(item, |vertices| ...)` edits a mesh's vertices in place, keeping their count and the triangles. The edit is written into a second vertex buffer the mesh keeps, checked like new geometry (finite values; region sources keep UVs in 0..=1), and swapped in only when valid, so an invalid edit leaves the mesh unchanged. Hosts drop extracted geometry after each render, so steady edits allocate nothing (LÖVE's `Mesh:setVertices` and Godot's `ArrayMesh::surface_update_vertex_region` are the precedent for editing vertices in place).
 - Palette-backed sprites share the same transform/blend/clip logic as RGBA sprites.
@@ -3214,6 +3217,7 @@ impl Renderer {
     // --- Layers (viewport is singleton logical renderer state) ---
     pub fn create_layer(&mut self, config: LayerConfig) -> anyhow::Result<LayerId>;
     pub fn set_layer_transform(&mut self, layer: LayerId, transform: Transform2D) -> anyhow::Result<()>;
+    pub fn set_layer_color(&mut self, layer: LayerId, color: LayerColor) -> anyhow::Result<()>;
     pub fn set_layer_clip(&mut self, layer: LayerId, clip: LayerClip) -> anyhow::Result<()>;
     pub fn clear_layer_clip(&mut self, layer: LayerId) -> anyhow::Result<()>;
     pub fn set_layer_visible(&mut self, layer: LayerId, visible: bool) -> anyhow::Result<()>;

@@ -91,6 +91,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::render_resolution](#api-engine-3a-3aRenderer-3a-3arender-5fresolution) | <code>fn render_resolution(&amp;self) -&gt; engine::RenderResolution</code> | Where hosts rasterize: at the output's resolution or at the logical size. Starts as `GameConfig::render_resolution`. |
 | [engine::Renderer::set_clear_color](#api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor) | <code>fn set_clear_color(&amp;mut self, color: engine::Color)</code> | Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites. |
 | [engine::Renderer::set_layer_clip](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip) | <code>fn set_layer_clip(&amp;mut self, layer: engine::LayerId, clip: engine::LayerClip) -&gt; engine::Result&lt;()&gt;</code> | Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved. |
+| [engine::Renderer::set_layer_color](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5fcolor) | <code>fn set_layer_color(&amp;mut self, layer: engine::LayerId, color: engine::LayerColor) -&gt; engine::Result&lt;()&gt;</code> | Apply a color effect to everything on a layer: fade it to black or white, tint it, or fade it out. Like `set_layer_transform`, this changes a value the graphics chip reads as it draws, so it never rebuilds the layer (ADR 0051). |
 | [engine::Renderer::set_layer_transform](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform) | <code>fn set_layer_transform(&amp;mut self, layer: engine::LayerId, transform: engine::Transform2D) -&gt; engine::Result&lt;()&gt;</code> | Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item. |
 | [engine::Renderer::set_layer_visible](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible) | <code>fn set_layer_visible(&amp;mut self, layer: engine::LayerId, visible: bool) -&gt; engine::Result&lt;()&gt;</code> | Show or hide every item on a layer without changing the items' own `visible`: an item draws when both it and its layer are visible. |
 | [engine::Renderer::set_logical_viewport](#api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport) | <code>fn set_logical_viewport(&amp;mut self, viewport: engine::ViewportConfig) -&gt; engine::Result&lt;()&gt;</code> | Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping. |
@@ -149,7 +150,7 @@ impl engine::Renderer
 
 Removes the layer's clip without changing its transform or the clips of individual items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L381)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L396)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fatlas"></a>
 
@@ -442,7 +443,7 @@ impl engine::Renderer
 
 Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L394)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L409)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
 
@@ -795,7 +796,30 @@ impl engine::Renderer
 
 Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L353)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L368)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fcolor"></a>
+
+#### `engine::Renderer::set_layer_color`
+
+```rust
+fn set_layer_color(&mut self, layer: engine::LayerId, color: engine::LayerColor) -> engine::Result<()>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Apply a color effect to everything on a layer: fade it to black or
+white, tint it, or fade it out. Like `set_layer_transform`, this
+changes a value the graphics chip reads as it draws, so it never
+rebuilds the layer (ADR 0051).
+
+Replaces the color effect applied to everything on the layer, after each item's own color and before the clamp and blend. It never rebuilds the layer. Fails with StaleHandle for a destroyed layer.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L358)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
 
@@ -813,7 +837,7 @@ impl engine::Renderer
 
 Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L340)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L341)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible"></a>
 
@@ -832,7 +856,7 @@ impl engine::Renderer
 Show or hide every item on a layer without changing the items' own
 `visible`: an item draws when both it and its layer are visible.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L368)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L383)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
 

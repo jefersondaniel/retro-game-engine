@@ -22,7 +22,7 @@ Runnable examples use the same platform-neutral game crates from the workspace. 
 Small examples that introduce one engine concept at a time.
 
 - [`Background Worker`](/examples/background-worker/) - Simulates bouncing balls in a background worker and draws its newest snapshot.
-- [`Blend and Clip`](/examples/blend-clip/) - Demonstrates blend modes, clipping, and per-item color transforms.
+- [`Blend and Clip`](/examples/blend-clip/) - Demonstrates blend modes, clipping, and color effects on items and layers.
 - [`Bouncing Sprite`](/examples/bouncing-sprite/) - Loads shared Kenney sprite and audio assets for an interactive bounce demo.
 - [`Clear Color`](/examples/clear-color/) - Clears the output to a fixed color.
 - [`Custom Loader Sprite Sheet`](/examples/custom-loader-sprite-sheet/) - Loads Kenney TextureAtlas XML through an example-owned custom loader.

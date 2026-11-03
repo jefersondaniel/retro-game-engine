@@ -90,3 +90,4 @@ that hold the full history.
 | [0048](0048-honest-ranged-reads.md) | Ranged reads report what they fetched; the end of a file behaves the same everywhere | Accepted |
 | [0049](0049-capped-offscreen-image-and-present-filter.md) | An offscreen image capped at the output, and a present filter | Accepted |
 | [0050](0050-keep-the-screen-on.md) | Games choose when the screen stays on, and the dependency set | Accepted |
+| [0051](0051-whole-layer-color.md) | A whole-layer color is a uniform folded in the vertex shader | Accepted |

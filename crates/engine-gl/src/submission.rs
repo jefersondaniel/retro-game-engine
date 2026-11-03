@@ -179,8 +179,8 @@ pub struct SubmissionScratchCapacities {
 impl SubmissionScratchCapacities {
     pub const fn for_batches(batches: usize) -> Self {
         Self {
-            commands: 5usize.saturating_add(batches.saturating_mul(5)),
-            state_commands: 5usize.saturating_add(batches.saturating_mul(4)),
+            commands: 5usize.saturating_add(batches.saturating_mul(7)),
+            state_commands: 5usize.saturating_add(batches.saturating_mul(6)),
             draw_commands: batches,
             drawable_batches: batches,
             buffer_actions: 4,
@@ -399,6 +399,7 @@ fn plan_draws(
     let mut current_blend: Option<BlendCommand> = None;
     let mut current_source_scale: Option<SourceScale> = None;
     let mut current_transform: Option<LayerTransform> = None;
+    let mut current_color: Option<engine_core::LayerColor> = None;
     let mut current_scissor: Option<GlScissorRect> = None;
     let mut current_shader: Option<crate::ShaderVariant> = None;
 
@@ -430,13 +431,18 @@ fn plan_draws(
             )?;
             current_scissor = Some(scissor);
         }
-        if current_shader != Some(batch.key.shader) {
-            push_state(scratch, StateCommand::Program(batch.key.shader))?;
-            current_shader = Some(batch.key.shader);
+        let program = batch.program();
+        if current_shader != Some(program) {
+            push_state(scratch, StateCommand::Program(program))?;
+            current_shader = Some(program);
         }
         if current_transform != Some(batch.transform) {
             push_state(scratch, StateCommand::LayerTransform(batch.transform))?;
             current_transform = Some(batch.transform);
+        }
+        if current_color != Some(batch.color) {
+            push_state(scratch, StateCommand::LayerColor(batch.color))?;
+            current_color = Some(batch.color);
         }
 
         let draw = DrawCommand {

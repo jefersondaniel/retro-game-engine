@@ -40,7 +40,7 @@ mod tiles;
 mod viewport;
 
 pub use atlas::Atlas;
-pub use color::{Color, ColorTransform, GrayscaleWeights};
+pub use color::{Color, ColorTransform, GrayscaleWeights, LayerColor};
 pub use draw_state::{
     BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
@@ -328,6 +328,7 @@ impl Renderer {
             Layer {
                 config,
                 transform: Transform2D::identity(),
+                color: LayerColor::identity(),
                 clip: None,
                 visible: true,
                 changes: layer_runs::LayerChanges::default(),
@@ -347,6 +348,20 @@ impl Renderer {
             layer_state.transform = transform;
             layer_state.changes.transform_moved();
         }
+        Ok(())
+    }
+
+    /// Apply a color effect to everything on a layer: fade it to black or
+    /// white, tint it, or fade it out. Like `set_layer_transform`, this
+    /// changes a value the graphics chip reads as it draws, so it never
+    /// rebuilds the layer (ADR 0051).
+    pub fn set_layer_color(&mut self, layer: LayerId, color: LayerColor) -> Result<()> {
+        self.ensure_layer_owner(layer)?;
+        let layer_state = self.layers.get_mut(&layer).ok_or(StaleHandle {
+            kind: HandleKind::Layer,
+            id: layer.raw(),
+        })?;
+        layer_state.color = color;
         Ok(())
     }
 
@@ -593,6 +608,8 @@ enum OrderedItemKind {
 struct Layer {
     config: LayerConfig,
     transform: Transform2D,
+    /// Applied by hosts as each run is drawn, never baked into cached runs.
+    color: LayerColor,
     clip: Option<LayerClip>,
     /// Hidden layers draw none of their items (`set_layer_visible`).
     visible: bool,

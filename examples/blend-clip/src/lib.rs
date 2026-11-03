@@ -1,4 +1,4 @@
-//! Demonstrates blend modes, clipping, and per-item color transforms.
+//! Demonstrates blend modes, clipping, and color effects on items and layers.
 
 #![allow(dead_code)]
 
@@ -180,6 +180,18 @@ impl Game for BlendClip {
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // Fade the group layer to black and back, then to white and back.
+        // Its additive triangle fades with it, and the layer is never rebuilt.
+        let cycle = (ctx.frame % 480) as f32 / 240.0;
+        let (target, phase) = if cycle < 1.0 {
+            (Color::BLACK, cycle)
+        } else {
+            (Color::WHITE, cycle - 1.0)
+        };
+        let amount = 1.0 - (phase * 2.0 - 1.0).abs();
+        ctx.renderer
+            .set_layer_color(self.layer, LayerColor::fade_to(target, amount))?;
+
         if ctx.frame == 180 {
             ctx.renderer
                 .update_sprite(self.clipped_bar, SpriteMutation::new().clear_clip())?;

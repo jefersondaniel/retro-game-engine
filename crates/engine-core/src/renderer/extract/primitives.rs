@@ -30,8 +30,9 @@ use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
-    ItemId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad, RenderSprite,
-    RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter, UvRect,
+    ItemId, LayerColor, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
+    RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter,
+    UvRect,
 };
 use super::cull::{self, Cull};
 use super::state;
@@ -99,8 +100,8 @@ pub(in crate::renderer) fn render_primitives_for_context(
     primitives
 }
 
-/// Extract every item with layer transforms baked in, culled against the
-/// screen; returns how many items were culled.
+/// Extract every item with layer transforms and layer colors baked in, culled
+/// against the screen; returns how many items were culled.
 pub(in crate::renderer) fn render_primitives_into_for_context(
     renderer: &mut Renderer,
     primitives: &mut Vec<RenderPrimitive>,
@@ -116,13 +117,32 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
     for index in 0..renderer.render_order.len() {
         let ordered = renderer.render_order[index];
         let space = LayerSpace::Baked;
+        let start = primitives.len();
         if extract_item(renderer, ordered, space, cull, output_context, primitives) {
             culled += 1;
+        }
+        if let Some(layer) = renderer.layers.get(&ordered.layer) {
+            bake_layer_color(layer.color, &mut primitives[start..]);
         }
     }
     // After every real draw, so draws get the upload budget first.
     super::prewarm::append_prewarm_primitives(renderer, primitives);
     culled
+}
+
+/// Fold a layer color into primitives for this path, which has no per-run
+/// uniform to send it in.
+fn bake_layer_color(color: LayerColor, primitives: &mut [RenderPrimitive]) {
+    if color == LayerColor::identity() {
+        return;
+    }
+    for primitive in primitives {
+        let (color_mod, color_transform) = match primitive {
+            RenderPrimitive::Quad(quad) => (&mut quad.color_mod, &mut quad.color_transform),
+            RenderPrimitive::Mesh(mesh) => (&mut mesh.color_mod, &mut mesh.color_transform),
+        };
+        (*color_mod, *color_transform) = color.bake(*color_mod, *color_transform);
+    }
 }
 
 /// Where extracted positions are: with the layer transform baked in, or in

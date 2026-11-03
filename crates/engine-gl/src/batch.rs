@@ -6,7 +6,8 @@
 //! conveniences for tests.
 
 use engine_core::{
-    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter, TextureWrap,
+    LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter,
+    TextureWrap,
 };
 
 use crate::capabilities::{
@@ -56,6 +57,20 @@ pub struct Batch {
     /// The layer transform the vertex shader applies to this batch's
     /// positions (`layer_cache.rs`); identity for baked positions.
     pub transform: LayerTransform,
+    /// The layer color the vertex shader applies to this batch's colors
+    /// (`layer_cache.rs`).
+    pub color: LayerColor,
+}
+
+impl Batch {
+    /// The program this batch draws with. A layer color that adds needs the
+    /// effects program, whatever its primitives asked for; identity
+    /// transforms give the same result there.
+    pub fn program(&self) -> ShaderVariant {
+        let mut program = self.key.shader;
+        program.color_effects |= self.color.adds_color();
+        program
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -471,6 +486,7 @@ fn ensure_batch_for(
         index_count: 0,
         quad_count: 0,
         transform: LayerTransform::IDENTITY,
+        color: LayerColor::identity(),
     });
     Ok(())
 }

@@ -46,7 +46,7 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 struct ColorTransform
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L104)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -95,7 +95,7 @@ darken. Alpha is ignored.
 
 Replaces additive RGB, applied after color_mod. Values are signed and unclamped, so negative values darken; input alpha is ignored.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L160)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L161)
 
 <a id="api-engine-3a-3aColorTransform-3a-3aadd-5fcolor"></a>
 
@@ -113,7 +113,7 @@ impl engine::ColorTransform
 
 Returns the additive RGB component. Its alpha is not used to modify opacity.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L132)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L133)
 
 <a id="api-engine-3a-3aColorTransform-3a-3adesaturate"></a>
 
@@ -131,7 +131,7 @@ impl engine::ColorTransform
 
 Replaces desaturation with a value clamped to zero through one, preserving the other effect components.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L165)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L166)
 
 <a id="api-engine-3a-3aColorTransform-3a-3adesaturate-5famount"></a>
 
@@ -149,7 +149,7 @@ impl engine::ColorTransform
 
 Returns the clamped desaturation fraction, where zero preserves sampled color and one uses grayscale luminance.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L151)
 
 <a id="api-engine-3a-3aColorTransform-3a-3aflash"></a>
 
@@ -167,7 +167,7 @@ impl engine::ColorTransform
 
 Creates an additive RGB flash while preserving sampled alpha. The supplied color's alpha does not become an opacity adjustment.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L121)
 
 <a id="api-engine-3a-3aColorTransform-3a-3agrayscale"></a>
 
@@ -185,7 +185,7 @@ impl engine::ColorTransform
 
 Creates a desaturation effect with amount clamped to zero through one. Other components start at identity.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L124)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L125)
 
 <a id="api-engine-3a-3aColorTransform-3a-3agrayscale-5fweights"></a>
 
@@ -203,7 +203,7 @@ impl engine::ColorTransform
 
 Returns the weights desaturation uses to compute gray. The default is Rec.601 luma.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L154)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L155)
 
 <a id="api-engine-3a-3aColorTransform-3a-3aidentity"></a>
 
@@ -221,7 +221,7 @@ impl engine::ColorTransform
 
 Creates zero additive RGB, no inversion and zero desaturation. Ordinary item modulation still applies separately.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L111)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L112)
 
 <a id="api-engine-3a-3aColorTransform-3a-3ainverted"></a>
 
@@ -239,7 +239,7 @@ impl engine::ColorTransform
 
 Creates inversion with no additive RGB or desaturation. Inversion applies to the sampled RGB before color_mod and the add, and never to alpha.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L128)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L129)
 
 <a id="api-engine-3a-3aColorTransform-3a-3ais-5fidentity"></a>
 
@@ -258,7 +258,7 @@ impl engine::ColorTransform
 Whether the transform leaves colors unchanged. Renderers draw these
 with a cheaper shader that skips the add, invert, and desaturate math.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L139)
 
 <a id="api-engine-3a-3aColorTransform-3a-3ais-5finverted"></a>
 
@@ -276,7 +276,7 @@ impl engine::ColorTransform
 
 Reports whether the inversion component is active, without evaluating a sampled pixel.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L146)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L147)
 
 <a id="api-engine-3a-3aColorTransform-3a-3awith-5fgrayscale-5fweights"></a>
 
@@ -296,7 +296,7 @@ Weights that `desaturate` uses to compute gray.
 
 Replaces the weights desaturation uses to compute gray, preserving the other effect components.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L171)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L172)
 
 <a id="api-engine-3a-3aColorTransform-3a-3awith-5finvert"></a>
 
@@ -314,7 +314,7 @@ impl engine::ColorTransform
 
 Enables inversion of the desaturated sample, before color_mod and the add, without discarding the other settings.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L176)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L177)
 
 <a id="api-engine-3a-3aColorTransform-3a-3awithout-5finvert"></a>
 
@@ -332,7 +332,7 @@ impl engine::ColorTransform
 
 Disables inversion while preserving additive color and desaturation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L181)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L182)
 
 ### Engine trait implementations
 
@@ -358,7 +358,7 @@ Produces identity color effects with zero desaturation/additive RGB and no inver
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L188)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L189)
 
 ### Trait implementation inventory
 

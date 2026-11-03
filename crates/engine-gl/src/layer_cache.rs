@@ -9,10 +9,10 @@
 //! runs and extracts and batches the others. The geometry before that point
 //! is already in the GPU buffer, so hosts upload only the changed tail
 //! (`BatchFrame::upload_from`), and nothing at all on a frame where no run
-//! changed. Moving a layer only changes its batches' `LayerTransform`, which
-//! hosts send as a uniform.
+//! changed. Moving or recoloring a layer only changes its batches'
+//! `LayerTransform` and `LayerColor`, which hosts send as uniforms.
 //!
-//! Batches never span runs, so each run keeps its own transform. Between
+//! Batches never span runs, so each run keeps its own transform and color. Between
 //! frames, cached batches drop their CPU pixel snapshots
 //! (`release_snapshots`): holding them would make atlas and palette pages
 //! copy themselves when written. A cached run is reused only while its
@@ -21,7 +21,7 @@
 use std::ops::Range;
 
 use engine_core::host::{RenderRun, RunExtraction, RunKey, RunStamp};
-use engine_core::RenderPrimitive;
+use engine_core::{LayerColor, RenderPrimitive};
 
 use crate::batch::{BatchFrame, BatchPlanner, BatchScratch, PrimitiveStats};
 use crate::residency::TextureResidency;
@@ -152,7 +152,7 @@ impl LayerRunCache {
             && kept < self.runs.len()
             && self.reusable(&self.runs[kept], &runs[kept], residency)
         {
-            self.set_transform(kept, runs[kept].transform);
+            self.set_uniforms(kept, &runs[kept]);
             kept += 1;
         }
         self.stats.reused = kept as u32;
@@ -193,7 +193,12 @@ impl LayerRunCache {
         source.extract_prewarm(&mut self.primitives);
         if !self.primitives.is_empty() {
             let scratch = planner.build_frame_into(&self.primitives, &mut self.run_scratch)?;
-            append_frame(&mut self.frame, scratch, LayerTransform::IDENTITY);
+            append_frame(
+                &mut self.frame,
+                scratch,
+                LayerTransform::IDENTITY,
+                LayerColor::identity(),
+            );
         }
         self.primitives.clear();
         self.run_scratch.clear();
@@ -217,11 +222,13 @@ impl LayerRunCache {
                 .all(|batch| residency.holds_current(&batch.texture))
     }
 
-    fn set_transform(&mut self, run: usize, transform: engine_core::Transform2D) {
-        let transform = LayerTransform::from_transform(transform);
-        let range = self.runs[run].batches.clone();
+    /// Give a kept run this frame's transform and color.
+    fn set_uniforms(&mut self, cached: usize, run: &RenderRun) {
+        let transform = LayerTransform::from_transform(run.transform);
+        let range = self.runs[cached].batches.clone();
         for batch in &mut self.frame.batches[range] {
             batch.transform = transform;
+            batch.color = run.color;
         }
     }
 
@@ -285,6 +292,7 @@ impl LayerRunCache {
                         &mut self.frame,
                         scratch,
                         LayerTransform::from_transform(extraction.transform),
+                        run.color,
                     );
                     self.stats.rebuilt += 1;
                     (stats, extraction.culled_items)
@@ -300,7 +308,7 @@ impl LayerRunCache {
                 culled_items,
             });
             if reuse.is_some() {
-                self.set_transform(self.runs.len() - 1, run.transform);
+                self.set_uniforms(self.runs.len() - 1, run);
             }
         }
         self.primitives.clear();
@@ -381,7 +389,12 @@ fn relative(range: &Range<usize>, start: usize) -> Range<usize> {
 }
 
 /// Append a run's freshly planned batches to the frame, rebasing them.
-fn append_frame(frame: &mut BatchFrame, run: &BatchFrame, transform: LayerTransform) {
+fn append_frame(
+    frame: &mut BatchFrame,
+    run: &BatchFrame,
+    transform: LayerTransform,
+    color: LayerColor,
+) {
     let vertex_base = frame.vertices.len() / FLOATS_PER_VERTEX;
     let index_base = frame.indices.len();
     frame.vertices.extend_from_slice(&run.vertices);
@@ -391,6 +404,7 @@ fn append_frame(frame: &mut BatchFrame, run: &BatchFrame, transform: LayerTransf
         batch.start_vertex += vertex_base;
         batch.start_index += index_base;
         batch.transform = transform;
+        batch.color = color;
         frame.batches.push(batch);
     }
 }

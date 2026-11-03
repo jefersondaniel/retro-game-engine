@@ -15,7 +15,7 @@ Small examples that introduce one engine concept at a time.
 Example | Description
 --- | ---
 [`background-worker`](./background-worker) | Simulates bouncing balls in a background worker and draws its newest snapshot.
-[`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and per-item color transforms.
+[`blend-clip`](./blend-clip) | Demonstrates blend modes, clipping, and color effects on items and layers.
 [`bouncing-sprite`](./bouncing-sprite) | Loads shared Kenney sprite and audio assets for an interactive bounce demo.
 [`clear-color`](./clear-color) | Clears the output to a fixed color.
 [`custom-loader-sprite-sheet`](./custom-loader-sprite-sheet) | Loads Kenney TextureAtlas XML through an example-owned custom loader.

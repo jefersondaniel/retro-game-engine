@@ -1425,6 +1425,18 @@ fn sprite_builders_and_flip_state_are_extracted() -> Result<()> {
 }
 
 #[test]
+fn stale_layer_color_returns_stale_handle() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.destroy_layer(layer)?;
+    let error = renderer
+        .set_layer_color(layer, LayerColor::identity())
+        .unwrap_err();
+    assert!(error.is::<StaleHandle>());
+    Ok(())
+}
+
+#[test]
 fn stale_layer_transform_returns_stale_handle() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let layer = renderer.create_layer(LayerConfig::default())?;

@@ -36,7 +36,9 @@
 //! against the view plus half a view on every side (`extract/cull.rs`, ADR
 //! 0046); when a layer that culled something moves far enough that its view
 //! leaves that area, `begin_render_frame` marks it changed so it is
-//! extracted again for the new view. This module keeps no
+//! extracted again for the new view. The layer color (ADR 0051) is never part
+//! of what is extracted, so it needs no stamp: every run carries the current
+//! one. This module keeps no
 //! geometry and no texture snapshots: hosts own what they cache, keyed by
 //! `RunKey`, and an empty host cache just extracts every run again.
 
@@ -50,8 +52,8 @@ use super::extract::{
     prepare_text_for_rendering, Cull, CullArea, LayerSpace,
 };
 use super::{
-    ItemClip, LayerClip, LayerId, OrderedItemKind, RenderPrimitive, RenderTexture, Renderer,
-    RendererOutputContext,
+    ItemClip, LayerClip, LayerColor, LayerId, OrderedItemKind, RenderPrimitive, RenderTexture,
+    Renderer, RendererOutputContext,
 };
 
 /// Identifies a run across frames: its layer, and which of the layer's runs
@@ -95,6 +97,9 @@ pub struct RenderRun {
     /// layer transform for runs extracted in layer space, identity for runs
     /// that bake it.
     pub transform: Transform2D,
+    /// The layer color hosts apply on the GPU to the run's colors. Runs that
+    /// bake their transform still take this one as a uniform.
+    pub color: LayerColor,
 }
 
 /// Something extracted primitives refer to, whose change can make them
@@ -268,6 +273,7 @@ impl Renderer {
                 } else {
                     layer.transform
                 },
+                color: layer.color,
             })
         }));
     }
