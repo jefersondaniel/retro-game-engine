@@ -138,6 +138,7 @@ ctx.host_effects.push(engine::HostEffect::SetWindowTitle(
 | `SetWindowTitle(text)` | The window or tab title |
 | `SetFullscreen(on)` | Enter or leave fullscreen |
 | `SetCursorVisible(visible)` | Show or hide the mouse cursor over the game |
+| `SetKeepScreenOn(on)` | Stop the screen sleeping while the player is not touching anything, or let it sleep again |
 | `ImportUserContent(kind)` | Let a browser player add files to `user://` (see [Player Content](/concepts/assets-loading/#player-content-user)) |
 | `RequestOutputSize { width, height }` | Resize the window; not the same as changing the logical viewport |
 | `ReportError(text)` | Show an error to the player where the host can (libretro puts it on screen) |
@@ -159,6 +160,12 @@ only allows fullscreen during a click or key press, so the page enters on the
 player's next one; the player can also leave with Escape without telling the
 game. Android and iOS are always fullscreen, and libretro leaves the window to
 the frontend. Only desktop and browsers have a cursor to hide.
+
+A device turns its screen off when no key or touch has arrived for a while, and
+a controller often does not count. The screen follows that timeout until you
+send `SetKeepScreenOn(true)`. Send it for what the player watches or plays on a
+controller, such as a cutscene or a match, and send `false` for menus so an idle
+game still saves battery. See [HostEffect](/reference/host-effect/#keeping-the-screen-on).
 
 Emit host requests from `frame` or `on_graphics_reset`. Requests made during
 `new` are not supported. Set initial options through `Game::config()` and return

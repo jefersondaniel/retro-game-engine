@@ -362,6 +362,18 @@ these come next.
   - Related small queries: game launch options (argv, URL query, `.rge` marker contents) and preferred locale. The engine reads only its own content-root and user-content options (ADR 0039).
   - The browser does not tell the game when the player leaves fullscreen with Escape; a fullscreen query would.
 
+### Keep the Screen On in More Sessions
+
+- Status: Open
+- Source: [ADR 0050](adr/0050-keep-the-screen-on.md), `crates/engine-native/src/app/keep_screen_on/freedesktop.rs`
+- Deferred because: `HostEffect::SetKeepScreenOn` reaches `org.freedesktop.ScreenSaver`, which the desktop environments answer. Elsewhere on Linux it logs a warning and the screen follows the idle timeout. A classic Windows screen saver may also still start.
+- Revisit when: A player reports the screen sleeping on such a session, or the engine ships inside a Flatpak or Snap.
+- Notes:
+  - Bare Wayland compositors (sway, Hyprland): the `idle-inhibit` protocol, which needs the wl_surface from winit. Godot and SDL both use it.
+  - Bare X11 window managers: `XScreenSaverSuspend` from libXss, as SDL falls back to.
+  - Sandboxes: `org.freedesktop.portal.Inhibit`, which SDL uses when sandboxed and Godot prefers whenever it is available.
+  - Windows: `SetThreadExecutionState` keeps the display on but is documented not to stop a classic screen saver. Godot and SDL also swallow `WM_SYSCOMMAND`/`SC_SCREENSAVE` in their window procedure, which would need subclassing winit's window.
+
 ### Frame Capture and File Export
 
 - Status: Open

@@ -33,6 +33,7 @@ use super::event_loop::create_event_loop;
 use super::frame_pacing::{NativeFrameDriver, NativeFrameLimiter};
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 use super::input::NativeInput;
+use super::keep_screen_on::KeepScreenOn;
 use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
 use engine_audio::SoftwareAudioBackend;
 use engine_core::host::load_workers::LoadWorkerPool;
@@ -310,6 +311,7 @@ struct NativeRuntime<G: Game> {
     render_stats: RenderStats,
     gl: NativeGl,
     windowed: WindowedContext,
+    keep_screen_on: KeepScreenOn,
     frame_driver: NativeFrameDriver,
     frame_limiter: NativeFrameLimiter,
     /// Window focus; false while an Android app is suspended.
@@ -439,6 +441,7 @@ impl<G: Game> NativeRuntime<G> {
             render_stats: RenderStats::default(),
             gl,
             windowed,
+            keep_screen_on: KeepScreenOn::new(config.title),
             frame_driver,
             frame_limiter: NativeFrameLimiter::default(),
             focused: true,
@@ -654,6 +657,9 @@ impl<G: Game> NativeRuntime<G> {
                 }
                 NativeHostEffectAction::SetCursorVisible(visible) => {
                     self.windowed.set_cursor_visible(visible);
+                }
+                NativeHostEffectAction::SetKeepScreenOn(on) => {
+                    self.keep_screen_on.set(on);
                 }
             }
         }
@@ -944,6 +950,7 @@ enum NativeHostEffectAction {
     RequestGraphicsReset,
     SetFullscreen(bool),
     SetCursorVisible(bool),
+    SetKeepScreenOn(bool),
 }
 
 fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAction> {
@@ -973,6 +980,9 @@ fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAc
             }
             HostEffect::SetCursorVisible(visible) => {
                 actions.push(NativeHostEffectAction::SetCursorVisible(*visible));
+            }
+            HostEffect::SetKeepScreenOn(on) => {
+                actions.push(NativeHostEffectAction::SetKeepScreenOn(*on));
             }
             // Players copy files into the user:// directory themselves.
             HostEffect::ImportUserContent(_) => {}
@@ -1230,6 +1240,7 @@ mod tests {
             HostEffect::SetWindowTitle("second".to_owned()),
             HostEffect::SetFullscreen(true),
             HostEffect::SetCursorVisible(false),
+            HostEffect::SetKeepScreenOn(true),
             HostEffect::RequestQuit,
         ];
 
@@ -1246,6 +1257,7 @@ mod tests {
                 NativeHostEffectAction::SetWindowTitle("second".to_owned()),
                 NativeHostEffectAction::SetFullscreen(true),
                 NativeHostEffectAction::SetCursorVisible(false),
+                NativeHostEffectAction::SetKeepScreenOn(true),
                 NativeHostEffectAction::RequestQuit,
             ]
         );

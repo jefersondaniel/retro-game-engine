@@ -323,11 +323,13 @@ impl<G: Game> Session<G> {
                     rt.set_message(message, 180);
                 }
                 HostEffect::RequestGraphicsReset => reset = true,
-                // The frontend owns the window, fullscreen, and cursor.
+                // The frontend owns the window, fullscreen, cursor, and whether
+                // the screen sleeps (RetroArch's suspend_screensaver_enable).
                 HostEffect::RequestOutputSize { .. }
                 | HostEffect::SetWindowTitle(_)
                 | HostEffect::SetFullscreen(_)
                 | HostEffect::SetCursorVisible(_)
+                | HostEffect::SetKeepScreenOn(_)
                 | HostEffect::ImportUserContent(_) => {}
             }
         }

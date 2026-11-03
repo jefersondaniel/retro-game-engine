@@ -19,7 +19,7 @@ principle are not allowed.
   five hosts. Each host must stay usable on the WebGL1/GLES2 baseline.
   [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
 - No hard dependency on macroquad or miniquad.
-  [ADR 0038](adr/0038-log-facade-and-window-effects.md)
+  [ADR 0050](adr/0050-keep-the-screen-on.md)
 
 ## Threading and frames
 

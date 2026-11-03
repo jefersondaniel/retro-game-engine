@@ -19,7 +19,7 @@ what to check when a core does not start.
 |---|---|
 | Frame rate | Exactly 60 calls per second, constant `dt`; `ctx.time.pacing()` is `Fixed { hz: 60 }`. Fast-forward and slow motion call the game more or less often. |
 | Controls | The RetroPad only; no keyboard (`ctx.input.capabilities().has_keyboard()` is false). The frontend maps the player's real devices onto it, so hide your own controls screen. |
-| Window and scaling | The frontend's. Your game renders at its game resolution and the frontend scales it; fullscreen and cursor requests do nothing. |
+| Window and scaling | The frontend's. Your game renders at its game resolution and the frontend scales it; fullscreen, cursor, and keep-screen-on requests do nothing. |
 | Saves | `ctx.storage` writes to the frontend's save folder. |
 | Save states and rewind | Not supported by the core. |
 

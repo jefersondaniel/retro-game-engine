@@ -24,6 +24,16 @@ pub enum HostEffect {
     /// Show or hide the mouse cursor over the game. Desktop and browsers;
     /// ignored elsewhere.
     SetCursorVisible(bool),
+    /// Keep the screen on with no player input, or return to the device's idle
+    /// timeout. Off until a game asks; repeating the current state does nothing.
+    /// Screens sleep when no key or touch has arrived for a while, and a
+    /// controller often does not count, so turn this on for what a player
+    /// watches or plays on a controller (a cutscene, a match) and off for
+    /// menus, which saves battery. Android, iOS, macOS, Windows, and Linux
+    /// desktops with a screen saver service hold it until told otherwise. A
+    /// browser holds it while the page is visible, on HTTPS pages of browsers
+    /// with a wake lock. Libretro leaves it to the frontend.
+    SetKeepScreenOn(bool),
     /// Ask a browser player to choose files to add to `user://`, the
     /// player's own content. A web page cannot read the player's disk, so
     /// the player picks them: the picker opens on the player's next key

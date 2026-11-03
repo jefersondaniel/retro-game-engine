@@ -78,6 +78,45 @@ pub fn toggle_fullscreen(ctx: &mut FrameContext<'_>, fullscreen: &mut bool) {
 ```
 <!-- END COMPILED: host_effect_fullscreen -->
 
+## Keeping the screen on
+
+A device turns its screen off, or covers it with a screen saver, when no key or
+touch has arrived for a while. Controllers often do not count as activity, so a
+match played on one can go dark, and so can a long cutscene. The screen follows
+that timeout until a game sends `SetKeepScreenOn(true)`, and again after
+`SetKeepScreenOn(false)`.
+
+Hold the screen on only while it matters: it costs the player battery and can
+wear an OLED panel. Most games want it on during play and cutscenes and off in
+menus, so a game left on its title screen still sleeps. Sending the same value
+again does nothing, so sending it every frame from your current state is fine.
+
+<!-- BEGIN COMPILED: host_effect_keep_screen_on -->
+
+```rust
+/// Keeps the screen on during play and cutscenes, and lets it sleep in menus.
+pub fn keep_screen_on_during_play(ctx: &mut FrameContext<'_>, in_menu: bool) {
+    ctx.host_effects
+        .push(engine::HostEffect::SetKeepScreenOn(!in_menu));
+}
+```
+<!-- END COMPILED: host_effect_keep_screen_on -->
+
+| Host | What holds the screen on | When it does not work |
+| --- | --- | --- |
+| Android | The window's keep-screen-on flag, while the game is visible | |
+| iOS | The idle timer is disabled, while the game is in front | |
+| macOS | A system power assertion | |
+| Windows | The display-required execution state | A classic screen saver, if the player set one, may still start |
+| Linux | The desktop's screen saver service, over D-Bus | Without a desktop environment, or in a sandbox |
+| Browser | A screen wake lock, requested again when the page returns | Without HTTPS (localhost counts as secure), in a browser without the API, or in an iframe without `allow="screen-wake-lock"` |
+| Libretro | Nothing: the frontend decides, as with RetroArch's own setting | Always ignored |
+
+The game is not told when a request fails. The host logs one warning and the
+screen follows the idle timeout. A browser that refuses is asked again on the
+player's next key or pointer press. On desktop the request also holds while the
+window is in the background; check `ctx.focused` to release it there.
+
 ## Logging
 
 `ReportError` is for errors the player should see. For diagnostics, use the
@@ -120,6 +159,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::HostEffect::SetCursorVisible::field::0](#api-engine-3a-3aHostEffect-3a-3aSetCursorVisible-3a-3afield-3a-3a0) | <code>0: bool</code> | False hides the cursor while it is over the game; true restores the platform cursor. |
 | [engine::HostEffect::SetFullscreen](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen) | <code>SetFullscreen(bool)</code> | Enter or leave fullscreen. Desktop switches to borderless fullscreen on the current monitor. Browsers only allow entering from a user gesture, so the page enters on the next key press or click. Android and iOS are always fullscreen, and libretro leaves it to the frontend. |
 | [engine::HostEffect::SetFullscreen::field::0](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen-3a-3afield-3a-3a0) | <code>0: bool</code> | True to enter fullscreen, false to return to a window. Repeating the current state does nothing. |
+| [engine::HostEffect::SetKeepScreenOn](#api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn) | <code>SetKeepScreenOn(bool)</code> | Keep the screen on with no player input, or return to the device's idle timeout. Off until a game asks; repeating the current state does nothing. Screens sleep when no key or touch has arrived for a while, and a controller often does not count, so turn this on for what a player watches or plays on a controller (a cutscene, a match) and off for menus, which saves battery. Android, iOS, macOS, Windows, and Linux desktops with a screen saver service hold it until told otherwise. A browser holds it while the page is visible, on HTTPS pages of browsers with a wake lock. Libretro leaves it to the frontend. |
+| [engine::HostEffect::SetKeepScreenOn::field::0](#api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn-3a-3afield-3a-3a0) | <code>0: bool</code> | True to hold the screen on, false to follow the idle timeout again. Repeating the current state does nothing. |
 | [engine::HostEffect::SetWindowTitle](#api-engine-3a-3aHostEffect-3a-3aSetWindowTitle) | <code>SetWindowTitle(alloc::string::String)</code> | Requests a runtime title change with owned text. The host decides how a title is represented in its environment. |
 | [engine::HostEffect::SetWindowTitle::field::0](#api-engine-3a-3aHostEffect-3a-3aSetWindowTitle-3a-3afield-3a-3a0) | <code>0: alloc::string::String</code> | Owned replacement title text for the host. This runtime request differs from GameConfig’s initial static title. |
 
@@ -142,7 +183,7 @@ goes up when the copy finishes. Other hosts ignore it: there
 
 Asks the player for files to copy into user://. Browsers open a file or folder picker on the next key or pointer press; other hosts ignore it because players copy files into the user:// directory.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L45)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aImportUserContent-3a-3afield-3a-3a0"></a>
 
@@ -154,7 +195,7 @@ Asks the player for files to copy into user://. Browsers open a file or folder p
 
 Whether the picker chooses files or a whole folder.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L45)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aReportError"></a>
 
@@ -299,6 +340,40 @@ Enters or leaves fullscreen. Desktop uses borderless fullscreen on the current m
 True to enter fullscreen, false to return to a window. Repeating the current state does nothing.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L23)
+
+<a id="api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn"></a>
+
+#### `engine::HostEffect::SetKeepScreenOn`
+
+```rust
+SetKeepScreenOn(bool)
+```
+
+Keep the screen on with no player input, or return to the device's idle
+timeout. Off until a game asks; repeating the current state does nothing.
+Screens sleep when no key or touch has arrived for a while, and a
+controller often does not count, so turn this on for what a player
+watches or plays on a controller (a cutscene, a match) and off for
+menus, which saves battery. Android, iOS, macOS, Windows, and Linux
+desktops with a screen saver service hold it until told otherwise. A
+browser holds it while the page is visible, on HTTPS pages of browsers
+with a wake lock. Libretro leaves it to the frontend.
+
+Keeps the screen on with no player input, or returns to the device's idle timeout. Off until a game asks. Browsers hold it while the page is visible, on secure pages with a wake lock; libretro ignores it.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L36)
+
+<a id="api-engine-3a-3aHostEffect-3a-3aSetKeepScreenOn-3a-3afield-3a-3a0"></a>
+
+#### `engine::HostEffect::SetKeepScreenOn::field::0`
+
+```rust
+0: bool
+```
+
+True to hold the screen on, false to follow the idle timeout again. Repeating the current state does nothing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L36)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetWindowTitle"></a>
 
@@ -449,7 +524,7 @@ impl<T> core::convert::From<T> for T
 enum UserContentImport
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L41)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L51)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -474,7 +549,7 @@ Files
 One or more files, copied to the top of `user://` under their own
 names (`user://castle.pak`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L54)
 
 <a id="api-engine-3a-3aUserContentImport-3a-3aFolder"></a>
 
@@ -487,7 +562,7 @@ Folder
 A folder, copied with its name and subfolders: a chosen `levels`
 folder arrives as `user://levels/...`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L47)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L57)
 
 ### Trait implementation inventory
 
