@@ -43,6 +43,27 @@ fn image_snapshot(quad: &RenderQuad) -> &ImageSnapshot {
 }
 
 #[test]
+fn tiles_left_after_culling_stay_in_order() -> Result<()> {
+    let mut renderer = capped_renderer(4)?;
+    let image = renderer.create_image(numbered_image(12, 4)?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    // The first of three tiles is wholly off the left edge.
+    renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer).position(vec2(-5.0, 0.0)),
+    )?;
+
+    let lefts: Vec<f32> = renderer
+        .render_quads()
+        .iter()
+        .map(|quad| quad.positions[0].x.round())
+        .collect();
+
+    assert_eq!(lefts, [-1.0, 3.0]);
+    Ok(())
+}
+
+#[test]
 fn oversized_image_sprite_draws_one_quad_per_tile() -> Result<()> {
     let mut renderer = capped_renderer(4)?;
     let image = renderer.create_image(numbered_image(10, 6)?)?;

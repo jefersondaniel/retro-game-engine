@@ -405,7 +405,7 @@ impl TtfGlyphCache {
         self.pages.values().map(Vec::len).sum()
     }
 
-    fn budget_exhausted(&self) -> bool {
+    pub(crate) fn budget_exhausted(&self) -> bool {
         self.budget.remaining_rasters == 0 || self.budget.remaining_dirty_pages == 0
     }
 }

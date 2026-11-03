@@ -120,12 +120,12 @@ these come next.
 - Status: Open
 - Source: [ADR 0020](adr/0020-per-frame-texture-upload-budget.md), plan [`0027.04`](archive/plans/0027.04-gl-frame-target-state-commands.md)
 - Deferred because: Unchanged layer runs send nothing and a changed run replaces only its own buffers ([ADR 0052](adr/0052-a-gpu-buffer-per-layer-run.md)), so a change costs what its own layer holds. A layer with one busy item among many still sends the whole layer.
-- Revisit when: A scene with a large layer where few items change each frame shows upload cost, or text preparation shows in frame times.
+- Revisit when: A scene with a large layer where few items change each frame shows upload cost.
 - Notes:
   - Candidates: splitting a large layer's run across several buffers, so a change replaces one piece. Patching a range inside a buffer is not a candidate on its own: it costs time proportional to the buffer's size on Mali-450 and Adreno 308 ([measurements](references/geometry-upload-measurements.md)).
   - One index buffer shared by all runs of quads would cut the buffer count in half and avoid index uploads, as LÖVE does (`Graphics::createQuadIndexBuffer` in `src/modules/graphics/Graphics.cpp`, commit ef388d4).
-  - One item changing on a layer of 8,000 still costs 49 to 79 ms on our low-end devices, nearly all of it extraction and upload rather than draw order ([measurements](references/draw-order-measurements.md)). This is the largest remaining cost of a small change.
-  - `begin_render_frame` still prepares glyphs for every text item each frame; preparing only texts on rebuilt runs would need glyph pages finalized per run. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
+  - One item changing on a layer of 8,000 still costs 30 to 45 ms on our low-end devices, most of it extraction, not upload ([measurements](references/layer-rebuild-measurements.md)). Issue #43 tracks the next steps: primitives that share their texture, then splitting a large layer's run into pieces.
+  - A per-frame budget on geometry looks unnecessary: uploading was at most 7% of those frames. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
 ## Text
 

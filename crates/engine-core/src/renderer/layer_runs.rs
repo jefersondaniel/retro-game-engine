@@ -50,9 +50,10 @@ use crate::text::TextSnap;
 use crate::Transform2D;
 
 use super::extract::{
-    append_prewarm_primitives, extract_item, layer_cull_area, layer_view,
+    append_prewarm_primitives, extract_item, extraction_transform, layer_cull_area, layer_view,
     prepare_text_for_rendering, Cull, CullArea, LayerSpace,
 };
+use super::output_scale::QuantizedOutputScale;
 use super::{
     ItemClip, LayerClip, LayerColor, LayerId, OrderedItemKind, RenderPrimitive, RenderTexture,
     Renderer, RendererOutputContext,
@@ -131,12 +132,64 @@ pub(super) struct LayerChanges {
     cull_area: Option<CullArea>,
     /// What the last extraction's primitives refer to.
     uses: HashSet<Dependency>,
+    /// What this layer's text glyphs were last completely prepared for. While
+    /// it matches, preparing them again would find them all in the cache.
+    glyphs_prepared: Option<GlyphStamp>,
+    /// This frame's preparation includes this layer.
+    preparing_glyphs: bool,
+}
+
+/// What decides which glyphs a layer's text needs and whether they are cached:
+/// the layer's contents, its transform where that decides what is clipped away,
+/// the output, and the raster scale. Other layers' changes do not matter, and
+/// glyph pages dropped from under it mark the layer changed
+/// (`Renderer::apply_dropped_glyph_pages`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GlyphStamp {
+    content: u64,
+    transform: u64,
+    cache: GlyphCacheKey,
+}
+
+/// The renderer-wide part of a `GlyphStamp`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct GlyphCacheKey {
+    resources: u64,
+    output: u64,
+    scale: QuantizedOutputScale,
 }
 
 impl LayerChanges {
     /// Which items the layer's runs hold changed, though not the items.
     pub(super) fn runs_moved(&mut self) {
         self.order_revision += 1;
+    }
+
+    /// Decide whether this frame prepares this layer's glyphs. A hidden layer
+    /// needs none, and showing it marks it changed.
+    pub(super) fn begin_glyph_preparation(&mut self, visible: bool, cache: GlyphCacheKey) {
+        let stamp = GlyphStamp {
+            content: self.content_revision,
+            transform: if self.baked {
+                self.transform_revision
+            } else {
+                0
+            },
+            cache,
+        };
+        self.preparing_glyphs = visible && self.glyphs_prepared != Some(stamp);
+        if self.preparing_glyphs {
+            self.glyphs_prepared = Some(stamp);
+        }
+    }
+
+    pub(super) fn preparing_glyphs(&self) -> bool {
+        self.preparing_glyphs
+    }
+
+    /// Some text could not be prepared yet, so try again next frame.
+    pub(super) fn glyphs_incomplete(&mut self) {
+        self.glyphs_prepared = None;
     }
 
     pub(super) fn content_changed(&mut self) {
@@ -167,7 +220,23 @@ pub(super) struct RunState {
     dropped_glyph_pages: Vec<u64>,
 }
 
+#[cfg(test)]
 impl Renderer {
+    /// Whether the last frame prepared `layer`'s glyphs.
+    pub(crate) fn prepared_glyphs_for_tests(&self, layer: LayerId) -> bool {
+        self.layers[&layer].changes.preparing_glyphs
+    }
+}
+
+impl Renderer {
+    pub(super) fn glyph_cache_key(&self, scale: QuantizedOutputScale) -> GlyphCacheKey {
+        GlyphCacheKey {
+            resources: self.runs.resource_epoch,
+            output: self.runs.output_epoch,
+            scale,
+        }
+    }
+
     /// An item on `layer` was created, removed, or changed.
     pub(super) fn mark_layer_changed(&mut self, layer: LayerId) {
         if let Some(state) = self.layers.get_mut(&layer) {
@@ -310,17 +379,19 @@ impl Renderer {
             .get_mut(&span.layer)
             .map_or_else(Vec::new, |layer| layer.order.take_items());
         let first_primitive = primitives.len();
-        for ordered in &items[span.start..span.end] {
-            if extract_item(
-                self,
-                span.layer,
-                ordered.kind,
-                space,
-                cull,
-                output_context,
-                primitives,
-            ) {
-                culled_items += 1;
+        if let Some(transform) = extraction_transform(self, span.layer, space) {
+            for ordered in &items[span.start..span.end] {
+                if extract_item(
+                    self,
+                    span.layer,
+                    ordered,
+                    transform,
+                    cull,
+                    output_context,
+                    primitives,
+                ) {
+                    culled_items += 1;
+                }
             }
         }
         if let Some(layer) = self.layers.get_mut(&span.layer) {
@@ -374,16 +445,18 @@ impl Renderer {
                 .any(|ordered| match ordered.kind {
                     OrderedItemKind::Sprite(item) => self
                         .sprites
-                        .get(&item)
+                        .at(ordered.slot, item)
                         .is_some_and(|sprite| matches!(sprite.clip, Some(ItemClip::Local(_)))),
                     OrderedItemKind::Mesh(item) => self
                         .meshes
-                        .get(&item)
+                        .at(ordered.slot, item)
                         .is_some_and(|mesh| matches!(mesh.clip, Some(ItemClip::Local(_)))),
-                    OrderedItemKind::Text(item) => self.texts.get(&item).is_some_and(|text| {
-                        matches!(text.clip, Some(ItemClip::Local(_)))
-                            || text.options.snap != TextSnap::Never
-                    }),
+                    OrderedItemKind::Text(item) => {
+                        self.texts.at(ordered.slot, item).is_some_and(|text| {
+                            matches!(text.clip, Some(ItemClip::Local(_)))
+                                || text.options.snap != TextSnap::Never
+                        })
+                    }
                 })
     }
 }

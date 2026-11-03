@@ -28,8 +28,7 @@
 //! b251066), though its lists hold sibling order and `z_index` is handled apart.
 //! Extraction and the stamps themselves belong in `layer_runs.rs`.
 
-use std::collections::HashMap;
-
+use super::item_store::{IdMap, ItemStore};
 use super::layer_runs::RunSpan;
 use super::mesh::Mesh;
 use super::sprite::Sprite;
@@ -42,6 +41,8 @@ pub(super) struct OrderedItem {
     pub(super) z: i32,
     pub(super) insertion_order: u64,
     pub(super) kind: OrderedItemKind,
+    /// Where the item lives in its `ItemStore`.
+    pub(super) slot: u32,
 }
 
 impl OrderedItem {
@@ -114,10 +115,10 @@ impl LayerOrder {
     /// Cost: nothing if the layer did not change; one lookup per entry if an
     /// item was destroyed or moved; otherwise just the new items, because they
     /// usually sort last. Allocates only when the layer outgrows its capacity.
-    fn settle(&mut self, current_z: impl Fn(OrderedItemKind) -> Option<i32>) {
+    fn settle(&mut self, current_z: impl Fn(&OrderedItem) -> Option<i32>) {
         if self.stale {
             self.stale = false;
-            self.created.retain_mut(|item| match current_z(item.kind) {
+            self.created.retain_mut(|item| match current_z(item) {
                 Some(z) => {
                     item.z = z;
                     true
@@ -126,7 +127,7 @@ impl LayerOrder {
             });
             // What keeps its `z` stays sorted, so only moved items need sorting.
             let moved = &mut self.created;
-            self.items.retain(|item| match current_z(item.kind) {
+            self.items.retain(|item| match current_z(item) {
                 Some(z) if z == item.z => true,
                 Some(z) => {
                     moved.push(OrderedItem { z, ..*item });
@@ -262,7 +263,7 @@ impl Renderer {
                 };
                 layer
                     .order
-                    .settle(|kind| current_z(sprites, texts, meshes, kind));
+                    .settle(|item| current_z(sprites, texts, meshes, item));
                 match layer.order.items.first() {
                     Some(first) => heads.push(MergeHead {
                         layer: *id,
@@ -279,15 +280,15 @@ impl Renderer {
 }
 
 fn current_z(
-    sprites: &HashMap<ItemId, Sprite>,
-    texts: &HashMap<ItemId, TextItem>,
-    meshes: &HashMap<ItemId, Mesh>,
-    kind: OrderedItemKind,
+    sprites: &ItemStore<Sprite>,
+    texts: &ItemStore<TextItem>,
+    meshes: &ItemStore<Mesh>,
+    entry: &OrderedItem,
 ) -> Option<i32> {
-    match kind {
-        OrderedItemKind::Sprite(item) => sprites.get(&item).map(|sprite| sprite.z),
-        OrderedItemKind::Text(item) => texts.get(&item).map(|text| text.z),
-        OrderedItemKind::Mesh(item) => meshes.get(&item).map(|mesh| mesh.z),
+    match entry.kind {
+        OrderedItemKind::Sprite(item) => sprites.at(entry.slot, item).map(|sprite| sprite.z),
+        OrderedItemKind::Text(item) => texts.at(entry.slot, item).map(|text| text.z),
+        OrderedItemKind::Mesh(item) => meshes.at(entry.slot, item).map(|mesh| mesh.z),
     }
 }
 
@@ -299,7 +300,7 @@ fn current_z(
 /// changed. It stays cheaper than drawing that many runs.
 fn merge_group(
     heads: &mut Vec<MergeHead>,
-    layers: &mut HashMap<LayerId, Layer>,
+    layers: &mut IdMap<LayerId, Layer>,
     spans: &mut Vec<RunSpan>,
 ) {
     while !heads.is_empty() {

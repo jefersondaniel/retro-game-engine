@@ -154,7 +154,11 @@ pub(in crate::renderer) fn retain_visible(
     let mut kept = start;
     for index in start..primitives.len() {
         if !primitive_misses(&primitives[index], cull) {
-            primitives.swap(kept, index);
+            // Most primitives stay where they are, and a swap copies one three
+            // times even when it swaps it with itself.
+            if kept != index {
+                primitives.swap(kept, index);
+            }
             kept += 1;
         }
     }

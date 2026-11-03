@@ -24,6 +24,7 @@ a short summary below it.
 | [`arm-cpus.md`](./arm-cpus.md) | ARM CPU cores: caches, memory speed, 32-bit vs 64-bit, scheduling, fair measurement | What CPU-side work and reading GPU-visible memory cost on low-end cores, and how to measure on a device. |
 | [`geometry-upload-measurements.md`](./geometry-upload-measurements.md) | How buffer update strategies behave on Mali-450, Mali-T720 and Adreno 308 | The evidence behind ADR 0052's per-run buffers. |
 | [`draw-order-measurements.md`](./draw-order-measurements.md) | What one order change costs beside a large scene, on Mali-450, Mali-T720 and Adreno 308, before and after per-layer draw order |
+| [`layer-rebuild-measurements.md`](./layer-rebuild-measurements.md) | Where rebuilding a large layer spends its time on Mali-450, Mali-T720 and Adreno 308, how to profile it, and what fixes gained | The evidence behind `renderer/item_store.rs`, glyph preparation per layer, and the open choices in issues #43 and #45 |
 
 ---
 

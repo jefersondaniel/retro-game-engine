@@ -247,7 +247,7 @@ impl engine::Transform2D
 
 Applies the affine matrix and translation to a point. It produces logical transformed coordinates without performing viewport projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L81)
 
 <a id="api-engine-3a-3aTransform2D-3a-3atranslation"></a>
 
@@ -293,7 +293,7 @@ Produces the identity affine transform, preserving point coordinates.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L111)
 
 <a id="api-engine-3a-3aTransform2D-3a-3aimpl-3a-3acore-3a-3aops-3a-3aMul-3a-3aOutput"></a>
 
@@ -313,7 +313,7 @@ A composed Transform2D rather than a transformed point; use transform_point to a
 
 [Trait documentation: `core::ops::Mul`](https://doc.rust-lang.org/stable/core/ops/trait.Mul.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L113)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L117)
 
 <a id="api-engine-3a-3aTransform2D-3a-3aimpl-3a-3acore-3a-3aops-3a-3aMul-3a-3amul"></a>
 
@@ -333,7 +333,7 @@ Composes affine transforms with the right-hand transform applied first. The resu
 
 [Trait documentation: `core::ops::Mul`](https://doc.rust-lang.org/stable/core/ops/trait.Mul.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L115)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/transform.rs#L119)
 
 ### Trait implementation inventory
 

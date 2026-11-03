@@ -20224,7 +20224,7 @@
           "kind": "function",
           "signature": "fn create_mesh(&mut self, init: engine::MeshInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L82",
+          "source": "crates/engine-core/src/renderer/items.rs#L83",
           "links": {}
         },
         {
@@ -20254,7 +20254,7 @@
           "kind": "function",
           "signature": "fn create_text(&mut self, init: engine::TextInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L153",
+          "source": "crates/engine-core/src/renderer/items.rs#L154",
           "links": {}
         },
         {
@@ -20284,7 +20284,7 @@
           "kind": "function",
           "signature": "fn destroy_item(&mut self, item: engine::ItemId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L218",
+          "source": "crates/engine-core/src/renderer/items.rs#L219",
           "links": {}
         },
         {
@@ -20770,7 +20770,7 @@
           "kind": "function",
           "signature": "fn update_mesh(&mut self, item: engine::ItemId, mutation: engine::MeshMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L92",
+          "source": "crates/engine-core/src/renderer/items.rs#L93",
           "links": {}
         },
         {
@@ -20780,7 +20780,7 @@
           "kind": "function",
           "signature": "fn update_mesh_vertices(&mut self, item: engine::ItemId, edit: impl core::ops::FnOnce(&mut [engine::MeshVertex])) -> engine::Result<()>",
           "docs": "Rewrite a mesh's vertices in place, keeping its triangles: `edit`\nreceives the current vertices to change. The result is checked like\nnew geometry, and an invalid one leaves the mesh unchanged. After the\nfirst call this allocates nothing; send new geometry through\n`MeshMutation::geometry` to change the vertex count or the triangles.",
-          "source": "crates/engine-core/src/renderer/items.rs#L140",
+          "source": "crates/engine-core/src/renderer/items.rs#L141",
           "links": {}
         },
         {
@@ -20800,7 +20800,7 @@
           "kind": "function",
           "signature": "fn update_sprite(&mut self, item: engine::ItemId, mutation: engine::SpriteMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L49",
+          "source": "crates/engine-core/src/renderer/items.rs#L50",
           "links": {}
         },
         {
@@ -20810,7 +20810,7 @@
           "kind": "function",
           "signature": "fn update_text(&mut self, item: engine::ItemId, mutation: engine::TextMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L176",
+          "source": "crates/engine-core/src/renderer/items.rs#L177",
           "links": {}
         },
         {
@@ -25966,7 +25966,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/transform.rs#L107",
+          "source": "crates/engine-core/src/transform.rs#L111",
           "links": {}
         },
         {
@@ -25976,7 +25976,7 @@
           "kind": "trait_assoc_type",
           "signature": "type Output = engine::Transform2D",
           "docs": "",
-          "source": "crates/engine-core/src/transform.rs#L113",
+          "source": "crates/engine-core/src/transform.rs#L117",
           "links": {}
         },
         {
@@ -25986,7 +25986,7 @@
           "kind": "trait_function",
           "signature": "fn mul(self, rhs: Self) -> <Self as core::ops::Mul>::Output",
           "docs": "",
-          "source": "crates/engine-core/src/transform.rs#L115",
+          "source": "crates/engine-core/src/transform.rs#L119",
           "links": {}
         },
         {
@@ -26036,7 +26036,7 @@
           "kind": "function",
           "signature": "fn transform_point(self, point: engine::Vec2) -> engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/transform.rs#L77",
+          "source": "crates/engine-core/src/transform.rs#L81",
           "links": {}
         },
         {
@@ -28404,7 +28404,7 @@
       "kind": "struct",
       "signature": "struct RenderRun",
       "docs": "One run of this frame's draw order, in order.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L95",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L96",
       "dependency": false,
       "members": [
         {
@@ -28414,7 +28414,7 @@
           "kind": "field",
           "signature": "color: engine::LayerColor",
           "docs": "The layer color hosts apply on the GPU to the run's colors. Runs that\nbake their transform still take this one as a uniform.",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L104",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L105",
           "links": {}
         },
         {
@@ -28424,7 +28424,7 @@
           "kind": "field",
           "signature": "key: engine::host::RunKey",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L96",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L97",
           "links": {}
         },
         {
@@ -28434,7 +28434,7 @@
           "kind": "field",
           "signature": "stamp: engine::host::RunStamp",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L97",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L98",
           "links": {}
         },
         {
@@ -28444,7 +28444,7 @@
           "kind": "field",
           "signature": "transform: engine::Transform2D",
           "docs": "The transform hosts apply on the GPU to the run's positions: the\nlayer transform for runs extracted in layer space, identity for runs\nthat bake it.",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L101",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L102",
           "links": {}
         }
       ],
@@ -28552,7 +28552,7 @@
       "kind": "struct",
       "signature": "struct RunExtraction",
       "docs": "What extracting a run produced besides its primitives.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L85",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L86",
       "dependency": false,
       "members": [
         {
@@ -28562,7 +28562,7 @@
           "kind": "field",
           "signature": "culled_items: u32",
           "docs": "Items of the run culled because they cannot show (ADR 0046).",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L89",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L90",
           "links": {}
         },
         {
@@ -28572,7 +28572,7 @@
           "kind": "field",
           "signature": "transform: engine::Transform2D",
           "docs": "The transform hosts apply on the GPU to the run's positions.",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L87",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L88",
           "links": {}
         }
       ],
@@ -28605,7 +28605,7 @@
       "kind": "struct",
       "signature": "struct RunKey",
       "docs": "Identifies a run across frames: its layer, and which of the layer's runs\nit is in draw order.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L65",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L66",
       "dependency": false,
       "members": [],
       "trait_impls": [
@@ -28641,7 +28641,7 @@
       "kind": "struct",
       "signature": "struct RunStamp",
       "docs": "Changes whenever a run's extracted primitives would change.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L73",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L74",
       "dependency": false,
       "members": [],
       "trait_impls": [
