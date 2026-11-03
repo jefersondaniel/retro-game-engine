@@ -30,7 +30,7 @@ pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 
 ## Render resolution
 
-`RenderResolution` has two values. `RenderResolution::Output`, the default,
+`RenderResolution` has three values. `RenderResolution::Output`, the default,
 rasterizes at the output's physical resolution, so rotated or scaled sprites
 and TrueType text stay smooth on large screens.
 `RenderResolution::Logical` (in `GameConfig::render_resolution`, or
@@ -39,6 +39,10 @@ logical size instead and scales it up with nearest filtering, the look of
 low-resolution games; every host then shows the same pixels. Libretro always
 renders at the logical size. Pair it with `Projection::IntegerScale` so every
 logical pixel gets the same number of screen pixels.
+`RenderResolution::LogicalCapped` also draws offscreen, but limits the image to
+what the output shows, so a screen smaller than the logical size sets its size.
+`PresentFilter` (`GameConfig::present_filter`,
+`Renderer::set_present_filter`) chooses nearest or linear scaling of the image.
 
 <!-- BEGIN COMPILED: reference-render-resolution -->
 
@@ -56,6 +60,8 @@ pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
 <!-- END COMPILED: reference-render-resolution -->
 
 <!-- API: engine::RenderResolution -->
+
+<!-- API: engine::PresentFilter -->
 
 ## Continue
 

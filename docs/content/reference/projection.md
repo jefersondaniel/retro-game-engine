@@ -221,7 +221,7 @@ impl<T> core::convert::From<T> for T
 
 ## Render resolution
 
-`RenderResolution` has two values. `RenderResolution::Output`, the default,
+`RenderResolution` has three values. `RenderResolution::Output`, the default,
 rasterizes at the output's physical resolution, so rotated or scaled sprites
 and TrueType text stay smooth on large screens.
 `RenderResolution::Logical` (in `GameConfig::render_resolution`, or
@@ -230,6 +230,10 @@ logical size instead and scales it up with nearest filtering, the look of
 low-resolution games; every host then shows the same pixels. Libretro always
 renders at the logical size. Pair it with `Projection::IntegerScale` so every
 logical pixel gets the same number of screen pixels.
+`RenderResolution::LogicalCapped` also draws offscreen, but limits the image to
+what the output shows, so a screen smaller than the logical size sets its size.
+`PresentFilter` (`GameConfig::present_filter`,
+`Renderer::set_present_filter`) chooses nearest or linear scaling of the image.
 
 <!-- BEGIN COMPILED: reference-render-resolution -->
 
@@ -265,6 +269,7 @@ Where hosts rasterize the scene (ADR 0040).
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::RenderResolution::Logical](#api-engine-3a-3aRenderResolution-3a-3aLogical) | <code>Logical</code> | Draw at the logical size into an offscreen image, then scale that image to the output with nearest filtering, as low-resolution games did. Every host then shows the same pixels (libretro always renders at the logical size). Pair with `Projection::IntegerScale` for evenly sized pixels. |
+| [engine::RenderResolution::LogicalCapped](#api-engine-3a-3aRenderResolution-3a-3aLogicalCapped) | <code>LogicalCapped</code> | Draw into an offscreen image, like `Logical`, but never with more pixels than the output shows: a screen smaller than the logical size sets the image's size. Larger screens get `Logical`'s image, scaled up; smaller ones an image copied 1:1 (ADR 0049). |
 | [engine::RenderResolution::Output](#api-engine-3a-3aRenderResolution-3a-3aOutput) | <code>Output</code> | Draw straight to the output at its physical resolution: rotated, scaled, and fractionally placed sprites and TrueType text stay smooth on large displays. |
 
 <a id="api-engine-3a-3aRenderResolution-3a-3aLogical"></a>
@@ -282,6 +287,21 @@ at the logical size). Pair with `Projection::IntegerScale` for evenly
 sized pixels.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L36)
+
+<a id="api-engine-3a-3aRenderResolution-3a-3aLogicalCapped"></a>
+
+#### `engine::RenderResolution::LogicalCapped`
+
+```rust
+LogicalCapped
+```
+
+Draw into an offscreen image, like `Logical`, but never with more
+pixels than the output shows: a screen smaller than the logical size
+sets the image's size. Larger screens get `Logical`'s image, scaled
+up; smaller ones an image copied 1:1 (ADR 0049).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L41)
 
 <a id="api-engine-3a-3aRenderResolution-3a-3aOutput"></a>
 
@@ -374,6 +394,187 @@ impl core::panic::RefUnwindSafe for engine::RenderResolution
 
 ```rust
 impl core::panic::UnwindSafe for engine::RenderResolution
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aPresentFilter"></a>
+
+## API: `engine::PresentFilter`
+
+```rust
+enum PresentFilter
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L47)
+
+Available in the checked configurations: libretro, native, wasm.
+
+How hosts scale the offscreen image onto the output, for the render
+resolutions that have one.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::PresentFilter::Linear](#api-engine-3a-3aPresentFilter-3a-3aLinear) | <code>Linear</code> | Even, soft pixels: each output pixel blends the nearest four. |
+| [engine::PresentFilter::Nearest](#api-engine-3a-3aPresentFilter-3a-3aNearest) | <code>Nearest</code> | Hard pixels. A fractional scale gives uneven pixel sizes. |
+
+<a id="api-engine-3a-3aPresentFilter-3a-3aLinear"></a>
+
+#### `engine::PresentFilter::Linear`
+
+```rust
+Linear
+```
+
+Even, soft pixels: each output pixel blends the nearest four.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L52)
+
+<a id="api-engine-3a-3aPresentFilter-3a-3aNearest"></a>
+
+#### `engine::PresentFilter::Nearest`
+
+```rust
+Nearest
+```
+
+Hard pixels. A fractional scale gives uneven pixel sizes.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L50)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::PresentFilter
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::PresentFilter
 ```
 
 ```rust

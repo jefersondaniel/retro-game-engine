@@ -98,6 +98,7 @@ impl<G: Game> Session<G> {
                 ..Default::default()
             })?;
             renderer.set_render_resolution(config.render_resolution);
+            renderer.set_present_filter(config.present_filter);
             renderer.set_texture_budget(config.texture_budget);
             let mut audio = builder.take_audio_with_backend(
                 config.audio,

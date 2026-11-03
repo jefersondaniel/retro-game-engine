@@ -78,7 +78,7 @@ pub use renderer::{
     GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot, IndexedImage,
     IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerConfig, LayerId,
     MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
-    PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput,
+    PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput, PresentFilter,
     PresentationRect, Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive,
     RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderResolution, RenderSprite,
     RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,

@@ -92,7 +92,7 @@ pub mod prelude {
         LayerConfig, LayerId, LoadDeps, Loader, LoopRegion, MaskPolicy, MeshGeometry, MeshInit,
         MeshMutation, MeshSource, MeshVertex, Outbox, Palette, PaletteTextModulation,
         PaletteVariant, PcmStreamConfig, PlayParams, PlaybackHandle, PlaybackStatus, PlayerButton,
-        PlayerId, PointerButton, PortableControl, Projection, RenderResolution,
+        PlayerId, PointerButton, PortableControl, PresentFilter, Projection, RenderResolution,
         RendererBackendCaps, ResourceStatus, ShrinkFilter, Sound, SoundPayload, SpriteInit,
         SpriteMutation, SpriteRegion, SpriteRegionRect, SpriteSheet, SpriteSource, Storage,
         StorageBackend, StorageError, StorageId, StorageStatus, StreamPayload, SystemButton,

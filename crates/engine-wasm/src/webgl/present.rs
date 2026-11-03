@@ -1,4 +1,4 @@
-//! `RenderResolution::Logical` in the browser (ADR 0040).
+//! The offscreen render resolutions in the browser (ADR 0040, ADR 0049).
 //!
 //! Mirrors `engine-glow`'s presenter on WebGL1: the scene renders into an
 //! RGBA8 framebuffer object of the logical size, then one nearest-filtered
@@ -8,7 +8,7 @@
 //! cached WebGL state and disable the standard vertex attributes first:
 //! WebGL rejects draws with enabled attributes that lack data.
 
-use engine_core::{ProjectionFit, UVec2};
+use engine_core::{PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
     present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
     PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
@@ -30,6 +30,7 @@ struct Target {
     framebuffer: WebGlFramebuffer,
     texture: WebGlTexture,
     size: UVec2,
+    filter: PresentFilter,
 }
 
 impl LogicalPresenter {
@@ -82,7 +83,7 @@ impl LogicalPresenter {
         })
     }
 
-    /// Bind the logical-size target for the scene, creating or resizing it.
+    /// Bind the target for the scene, creating or resizing it.
     pub(super) fn begin(&mut self, gl: &Gl, size: UVec2) -> anyhow::Result<()> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
@@ -94,8 +95,14 @@ impl LogicalPresenter {
     }
 
     /// Draw the target onto the canvas at `fit`.
-    pub(super) fn present(&self, gl: &Gl, fit: ProjectionFit, clear: [f32; 4]) {
-        let Some(target) = &self.target else {
+    pub(super) fn present(
+        &mut self,
+        gl: &Gl,
+        fit: ProjectionFit,
+        clear: [f32; 4],
+        filter: PresentFilter,
+    ) {
+        let Some(target) = &mut self.target else {
             return;
         };
         let output = fit.physical_output_size;
@@ -110,6 +117,15 @@ impl LogicalPresenter {
         gl.use_program(Some(&self.program));
         gl.active_texture(Gl::TEXTURE0);
         gl.bind_texture(Gl::TEXTURE_2D, Some(&target.texture));
+        if target.filter != filter {
+            let value = match filter {
+                PresentFilter::Nearest => Gl::NEAREST,
+                PresentFilter::Linear => Gl::LINEAR,
+            };
+            gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MIN_FILTER, value as i32);
+            gl.tex_parameteri(Gl::TEXTURE_2D, Gl::TEXTURE_MAG_FILTER, value as i32);
+            target.filter = filter;
+        }
         gl.uniform1i(self.texture_uniform.as_ref(), 0);
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.quad));
         // SAFETY: the view lives only for this call, and nothing allocates
@@ -190,7 +206,7 @@ fn create_target(gl: &Gl, size: UVec2) -> anyhow::Result<Target> {
         gl.delete_framebuffer(Some(&framebuffer));
         gl.delete_texture(Some(&texture));
         anyhow::bail!(
-            "logical-resolution target {}x{} is incomplete (status {status:#x})",
+            "offscreen target {}x{} is incomplete (status {status:#x})",
             size.x,
             size.y
         );
@@ -199,5 +215,6 @@ fn create_target(gl: &Gl, size: UVec2) -> anyhow::Result<Target> {
         framebuffer,
         texture,
         size,
+        filter: PresentFilter::Nearest,
     })
 }

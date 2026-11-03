@@ -1,14 +1,14 @@
-//! `RenderResolution::Logical` for glow hosts (ADR 0040).
+//! The offscreen render resolutions for glow hosts (ADR 0040, ADR 0049).
 //!
-//! The scene renders into an RGBA8 framebuffer object of the logical size;
-//! `present` then clears the host's drawable to the bars' color and draws
-//! that texture once over the projection fit's content rect with nearest
-//! filtering. The program, quad buffer, and target are created on first use
-//! and resized with the logical viewport. Callers invalidate their cached
+//! The scene renders into an RGBA8 framebuffer object of the size the render
+//! resolution chose; `present` then clears the host's drawable to the bars'
+//! color and draws that texture once over the projection fit's content rect
+//! with the present filter. The program, quad buffer, and target are created
+//! on first use and resized with the size chosen. Callers invalidate their cached
 //! GL state afterwards: this pass changes the program, texture binding,
 //! viewport, scissor, blend, and vertex attributes 0 and 1.
 
-use engine_core::{ProjectionFit, UVec2};
+use engine_core::{PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
     present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
     PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
@@ -27,6 +27,7 @@ struct Target {
     framebuffer: glow::NativeFramebuffer,
     texture: glow::NativeTexture,
     size: UVec2,
+    filter: PresentFilter,
 }
 
 impl LogicalPresenter {
@@ -78,7 +79,7 @@ impl LogicalPresenter {
         }
     }
 
-    /// Bind the logical-size target for the scene, creating or resizing it.
+    /// Bind the target for the scene, creating or resizing it.
     pub(super) fn begin(&mut self, gl: &glow::Context, size: UVec2) -> anyhow::Result<()> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
@@ -91,13 +92,14 @@ impl LogicalPresenter {
 
     /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`.
     pub(super) fn present(
-        &self,
+        &mut self,
         gl: &glow::Context,
         drawable: Option<glow::NativeFramebuffer>,
         fit: ProjectionFit,
         clear: [f32; 4],
+        filter: PresentFilter,
     ) {
-        let Some(target) = &self.target else {
+        let Some(target) = &mut self.target else {
             return;
         };
         let output = fit.physical_output_size;
@@ -117,6 +119,15 @@ impl LogicalPresenter {
             gl.use_program(Some(self.program));
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(target.texture));
+            if target.filter != filter {
+                let value = match filter {
+                    PresentFilter::Nearest => glow::NEAREST,
+                    PresentFilter::Linear => glow::LINEAR,
+                };
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, value as i32);
+                gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, value as i32);
+                target.filter = filter;
+            }
             gl.uniform_1_i32(self.texture_uniform.as_ref(), 0);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quad));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STREAM_DRAW);
@@ -194,7 +205,7 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             gl.delete_framebuffer(framebuffer);
             gl.delete_texture(texture);
             anyhow::bail!(
-                "logical-resolution target {}x{} is incomplete (status {status:#x})",
+                "offscreen target {}x{} is incomplete (status {status:#x})",
                 size.x,
                 size.y
             );
@@ -203,6 +214,7 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             framebuffer,
             texture,
             size,
+            filter: PresentFilter::Nearest,
         })
     }
 }

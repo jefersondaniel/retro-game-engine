@@ -88,3 +88,4 @@ that hold the full history.
 | [0046](0046-culling-at-extraction.md) | Items that cannot show are culled at extraction | Accepted |
 | [0047](0047-missing-assets-fail-with-asset-not-found.md) | Missing assets fail with `AssetNotFound`; `take_binary` returns the bytes | Accepted |
 | [0048](0048-honest-ranged-reads.md) | Ranged reads report what they fetched; the end of a file behaves the same everywhere | Accepted |
+| [0049](0049-capped-offscreen-image-and-present-filter.md) | An offscreen image capped at the output, and a present filter | Accepted |

@@ -10,7 +10,7 @@
 
 use engine_core::{
     host::{begin_render_frame, RenderRun, RendererOutputContext},
-    RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    ProjectionFit, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
     BufferCapacityState, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlFrameTarget,
@@ -162,7 +162,10 @@ impl GlowRenderer {
         // Unavailable surfaces do not enter the driver, acquire framebuffer
         // handles, or age texture residency. Still release per-frame scratch.
         if physical_output_size.x == 0 || physical_output_size.y == 0 {
-            let result = self.render_inner(renderer, physical_output_size);
+            let fit = renderer
+                .viewport()
+                .fit_to_physical_output(physical_output_size);
+            let result = self.render_inner(renderer, fit);
             self.clear_frame_scratch();
             return result;
         }
@@ -181,12 +184,18 @@ impl GlowRenderer {
         self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
         // Libretro already renders at the logical size for the frontend to
         // scale, so only exclusive hosts take the offscreen path.
-        let result = if renderer.render_resolution() == RenderResolution::Logical
-            && !self.driver.is_shared()
-        {
-            self.render_logical(renderer, physical_output_size)
-        } else {
-            self.render_inner(renderer, physical_output_size)
+        let offscreen = renderer
+            .viewport()
+            .offscreen_fit(renderer.render_resolution(), physical_output_size)
+            .filter(|_| !self.driver.is_shared());
+        let result = match offscreen {
+            Some(image) => self.render_offscreen(renderer, image, physical_output_size),
+            None => {
+                let fit = renderer
+                    .viewport()
+                    .fit_to_physical_output(physical_output_size);
+                self.render_inner(renderer, fit)
+            }
         };
         // Libretro's video callback resumes the frontend renderer in this same
         // context. Release our bindings on success and on fallible upload paths.
@@ -201,11 +210,12 @@ impl GlowRenderer {
         result
     }
 
-    /// Render the scene at the logical size offscreen, then present it over
-    /// the drawable that `begin_frame` bound (ADR 0040).
-    fn render_logical(
+    /// Render the scene into the offscreen image, then present it over the
+    /// drawable that `begin_frame` bound (ADR 0040, ADR 0049).
+    fn render_offscreen(
         &mut self,
         renderer: &mut Renderer,
+        image: ProjectionFit,
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
         if self.presenter.is_none() {
@@ -217,20 +227,22 @@ impl GlowRenderer {
         let viewport = renderer.viewport();
         let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
         let presenter = self.presenter.as_mut().expect("presenter created above");
-        presenter.begin(&self.gl, viewport.size)?;
+        presenter.begin(&self.gl, image.physical_output_size)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
-        let result = self.render_inner(renderer, viewport.size);
+        let result = self.render_inner(renderer, image);
         self.program.unbind_attributes(&self.gl);
         let color = renderer.clear_color();
+        let filter = renderer.present_filter();
         self.presenter
-            .as_ref()
+            .as_mut()
             .expect("presenter created above")
             .present(
                 &self.gl,
                 drawable,
                 viewport.fit_to_physical_output(physical_output_size),
                 [color.r, color.g, color.b, color.a],
+                filter,
             );
         // The present pass changed bindings these caches track.
         self.state.invalidate();
@@ -242,11 +254,10 @@ impl GlowRenderer {
     fn render_inner(
         &mut self,
         renderer: &mut Renderer,
-        physical_output_size: UVec2,
+        fit: ProjectionFit,
     ) -> anyhow::Result<RenderStats> {
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
-        let fit = viewport.fit_to_physical_output(physical_output_size);
         let Some(frame_target) = GlFrameTarget::drawable(
             fit,
             GlLogicalResolution::from_uvec2(viewport.size),

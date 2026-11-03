@@ -12,7 +12,7 @@
 
 use engine_core::{
     host::{begin_render_frame, RenderRun, RendererOutputContext},
-    RenderPrimitiveStats, RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
     BufferCapacityState, DrawableFrameIndex, LayerRunCache, RendererRunSource, SubmissionCommand,
@@ -66,8 +66,8 @@ pub(crate) struct BrowserGl {
     texture_scratch: TextureResidencyScratch,
     next_drawable_frame: u64,
     diagnostics: BrowserGlDiagnostics,
-    /// `RenderResolution::Logical`'s target and present pass, made on
-    /// first use (ADR 0040).
+    /// The offscreen render resolutions' target and present pass, made on
+    /// first use (ADR 0040, ADR 0049).
     presenter: Option<present::LogicalPresenter>,
 }
 
@@ -200,9 +200,14 @@ impl BrowserGl {
         }
         // The game may change its texture budget between frames.
         self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
-        let result = match renderer.render_resolution() {
-            RenderResolution::Output => self.render_inner(renderer, physical_output_size),
-            RenderResolution::Logical => self.render_logical(renderer, physical_output_size),
+        let viewport = renderer.viewport();
+        let offscreen = viewport.offscreen_fit(renderer.render_resolution(), physical_output_size);
+        let result = match offscreen {
+            Some(image) => self.render_offscreen(renderer, image, physical_output_size),
+            None => {
+                let fit = viewport.fit_to_physical_output(physical_output_size);
+                self.render_inner(renderer, fit)
+            }
         };
         self.clear_frame_scratch();
         if let Ok(stats) = &result {
@@ -217,11 +222,12 @@ impl BrowserGl {
         }
     }
 
-    /// Render the scene at the logical size offscreen, then present it on
-    /// the canvas.
-    fn render_logical(
+    /// Render the scene into the offscreen image, then present it on the
+    /// canvas.
+    fn render_offscreen(
         &mut self,
         renderer: &mut Renderer,
+        image: ProjectionFit,
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
         if physical_output_size.x == 0 || physical_output_size.y == 0 {
@@ -232,19 +238,21 @@ impl BrowserGl {
         }
         let viewport = renderer.viewport();
         let presenter = self.presenter.as_mut().expect("presenter created above");
-        presenter.begin(&self.context.gl, viewport.size)?;
+        presenter.begin(&self.context.gl, image.physical_output_size)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
-        let result = self.render_inner(renderer, viewport.size);
+        let result = self.render_inner(renderer, image);
         self.program.unbind_attributes(&self.context.gl);
         let color = renderer.clear_color();
+        let filter = renderer.present_filter();
         self.presenter
-            .as_ref()
+            .as_mut()
             .expect("presenter created above")
             .present(
                 &self.context.gl,
                 viewport.fit_to_physical_output(physical_output_size),
                 [color.r, color.g, color.b, color.a],
+                filter,
             );
         // The present pass changed bindings these caches track.
         self.state.invalidate();
@@ -264,11 +272,10 @@ impl BrowserGl {
     fn render_inner(
         &mut self,
         renderer: &mut Renderer,
-        physical_output_size: UVec2,
+        fit: ProjectionFit,
     ) -> anyhow::Result<RenderStats> {
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
-        let fit = viewport.fit_to_physical_output(physical_output_size);
         let Some(frame_target) = frame_target::drawable_frame_target(viewport, fit) else {
             return Ok(self.skip_unavailable_surface());
         };
