@@ -1,6 +1,6 @@
 # 0038. Game logging through the `log` facade, and window host effects
 
-- Status: Accepted
+- Status: Superseded by [0050](0050-keep-the-screen-on.md) (dependency set only; the logging and window-effect decisions stand)
 - Date: 2026-10-31
 - Supersedes: [0031](0031-android-api-22-and-opensl-es.md)
 

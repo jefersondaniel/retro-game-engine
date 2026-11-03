@@ -76,6 +76,45 @@ pub fn toggle_fullscreen(ctx: &mut FrameContext<'_>, fullscreen: &mut bool) {
 ```
 <!-- END COMPILED: host_effect_fullscreen -->
 
+## Keeping the screen on
+
+A device turns its screen off, or covers it with a screen saver, when no key or
+touch has arrived for a while. Controllers often do not count as activity, so a
+match played on one can go dark, and so can a long cutscene. The screen follows
+that timeout until a game sends `SetKeepScreenOn(true)`, and again after
+`SetKeepScreenOn(false)`.
+
+Hold the screen on only while it matters: it costs the player battery and can
+wear an OLED panel. Most games want it on during play and cutscenes and off in
+menus, so a game left on its title screen still sleeps. Sending the same value
+again does nothing, so sending it every frame from your current state is fine.
+
+<!-- BEGIN COMPILED: host_effect_keep_screen_on -->
+
+```rust
+/// Keeps the screen on during play and cutscenes, and lets it sleep in menus.
+pub fn keep_screen_on_during_play(ctx: &mut FrameContext<'_>, in_menu: bool) {
+    ctx.host_effects
+        .push(engine::HostEffect::SetKeepScreenOn(!in_menu));
+}
+```
+<!-- END COMPILED: host_effect_keep_screen_on -->
+
+| Host | What holds the screen on | When it does not work |
+| --- | --- | --- |
+| Android | The window's keep-screen-on flag, while the game is visible | |
+| iOS | The idle timer is disabled, while the game is in front | |
+| macOS | A system power assertion | |
+| Windows | The display-required execution state | A classic screen saver, if the player set one, may still start |
+| Linux | The desktop's screen saver service, over D-Bus | Without a desktop environment, or in a sandbox |
+| Browser | A screen wake lock, requested again when the page returns | Without HTTPS (localhost counts as secure), in a browser without the API, or in an iframe without `allow="screen-wake-lock"` |
+| Libretro | Nothing: the frontend decides, as with RetroArch's own setting | Always ignored |
+
+The game is not told when a request fails. The host logs one warning and the
+screen follows the idle timeout. A browser that refuses is asked again on the
+player's next key or pointer press. On desktop the request also holds while the
+window is in the background; check `ctx.focused` to release it there.
+
 ## Logging
 
 `ReportError` is for errors the player should see. For diagnostics, use the

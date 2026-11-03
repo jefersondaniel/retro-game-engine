@@ -333,6 +333,14 @@ pub fn toggle_fullscreen(ctx: &mut FrameContext<'_>, fullscreen: &mut bool) {
 }
 // ANCHOR_END: host_effect_fullscreen
 
+// ANCHOR: host_effect_keep_screen_on
+/// Keeps the screen on during play and cutscenes, and lets it sleep in menus.
+pub fn keep_screen_on_during_play(ctx: &mut FrameContext<'_>, in_menu: bool) {
+    ctx.host_effects
+        .push(engine::HostEffect::SetKeepScreenOn(!in_menu));
+}
+// ANCHOR_END: host_effect_keep_screen_on
+
 // ANCHOR: frame_time
 const TICK: std::time::Duration = std::time::Duration::from_micros(16_667);
 

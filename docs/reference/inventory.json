@@ -9212,7 +9212,7 @@
           "kind": "variant",
           "signature": "ImportUserContent(engine::UserContentImport)",
           "docs": "Ask a browser player to choose files to add to `user://`, the\nplayer's own content. A web page cannot read the player's disk, so\nthe player picks them: the picker opens on the player's next key\npress or click (browsers allow it only then; show a prompt), and the\nengine copies the choice into the browser's private storage for this\ngame, where it stays between visits. `Assets::user_content_revision`\ngoes up when the copy finishes. Other hosts ignore it: there\n`user://` is a folder players copy files into.",
-          "source": "crates/engine-core/src/effects.rs#L35",
+          "source": "crates/engine-core/src/effects.rs#L45",
           "links": {}
         },
         {
@@ -9222,7 +9222,7 @@
           "kind": "field",
           "signature": "0: engine::UserContentImport",
           "docs": "",
-          "source": "crates/engine-core/src/effects.rs#L35",
+          "source": "crates/engine-core/src/effects.rs#L45",
           "links": {}
         },
         {
@@ -9333,6 +9333,26 @@
           "signature": "0: bool",
           "docs": "",
           "source": "crates/engine-core/src/effects.rs#L23",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SetKeepScreenOn",
+          "kind": "variant",
+          "signature": "SetKeepScreenOn(bool)",
+          "docs": "Keep the screen on with no player input, or return to the device's idle\ntimeout. Off until a game asks; repeating the current state does nothing.\nScreens sleep when no key or touch has arrived for a while, and a\ncontroller often does not count, so turn this on for what a player\nwatches or plays on a controller (a cutscene, a match) and off for\nmenus, which saves battery. Android, iOS, macOS, Windows, and Linux\ndesktops with a screen saver service hold it until told otherwise. A\nbrowser holds it while the page is visible, on HTTPS pages of browsers\nwith a wake lock. Libretro leaves it to the frontend.",
+          "source": "crates/engine-core/src/effects.rs#L36",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SetKeepScreenOn::field::0",
+          "kind": "field",
+          "signature": "0: bool",
+          "docs": "",
+          "source": "crates/engine-core/src/effects.rs#L36",
           "links": {}
         },
         {
@@ -26031,7 +26051,7 @@
       "kind": "enum",
       "signature": "enum UserContentImport",
       "docs": "What `HostEffect::ImportUserContent` asks the player to choose. A file\nwith the same path as one already imported replaces it.",
-      "source": "crates/engine-core/src/effects.rs#L41",
+      "source": "crates/engine-core/src/effects.rs#L51",
       "dependency": false,
       "members": [
         {
@@ -26041,7 +26061,7 @@
           "kind": "variant",
           "signature": "Files",
           "docs": "One or more files, copied to the top of `user://` under their own\nnames (`user://castle.pak`).",
-          "source": "crates/engine-core/src/effects.rs#L44",
+          "source": "crates/engine-core/src/effects.rs#L54",
           "links": {}
         },
         {
@@ -26051,7 +26071,7 @@
           "kind": "variant",
           "signature": "Folder",
           "docs": "A folder, copied with its name and subfolders: a chosen `levels`\nfolder arrives as `user://levels/...`.",
-          "source": "crates/engine-core/src/effects.rs#L47",
+          "source": "crates/engine-core/src/effects.rs#L57",
           "links": {}
         }
       ],

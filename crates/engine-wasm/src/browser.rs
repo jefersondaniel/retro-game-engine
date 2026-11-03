@@ -13,9 +13,11 @@ mod fullscreen;
 mod gesture;
 mod listener;
 mod output;
+mod wake_lock;
 pub(crate) use fullscreen::CanvasFullscreen;
 pub(crate) use gesture::UserGestures;
 pub(crate) use listener::EventListener;
+pub(crate) use wake_lock::ScreenWakeLock;
 
 pub(crate) use output::{
     install_canvas_output_listeners, CanvasOutputClampReason, CanvasOutputClampTransition,

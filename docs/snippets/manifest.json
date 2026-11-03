@@ -816,6 +816,12 @@
     "block": "host_effect_fullscreen"
   },
   {
+    "page": "docs/reference/host-effect.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "host_effect_keep_screen_on",
+    "block": "host_effect_keep_screen_on"
+  },
+  {
     "page": "docs/reference/frame-time.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "frame_time",

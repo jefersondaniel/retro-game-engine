@@ -32,7 +32,7 @@ use crate::audio::WebAudioBackend;
 use crate::browser::{
     canvas, install_canvas_output_listeners, normalize_size, request_animation_frame,
     set_document_title, CanvasFullscreen, CanvasOutputClampReason, CanvasOutputClampTransition,
-    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState, UserGestures,
+    CanvasOutputListeners, CanvasOutputSnapshot, CanvasOutputState, ScreenWakeLock, UserGestures,
 };
 use crate::diagnostics::Diagnostics;
 use crate::input::BrowserInput;
@@ -86,6 +86,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
     let audio = runtime_builder.take_audio_with_backend(config.audio, Box::new(web_audio))?;
     let gestures = UserGestures::default();
     let fullscreen = CanvasFullscreen::new(&canvas, gestures.clone());
+    let wake_lock = ScreenWakeLock::new(gestures.clone())?;
     let user_content = UserContentImporter::new(
         config.storage_id.as_str().unwrap_or("default"),
         gestures.clone(),
@@ -147,6 +148,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         gl,
         canvas,
         fullscreen,
+        wake_lock,
         user_content,
         seen_user_content_revision: 0,
         _drop_listeners: drop_listeners,
@@ -206,6 +208,7 @@ struct WasmRuntime<G: Game> {
     gl: BrowserGl,
     canvas: web_sys::HtmlCanvasElement,
     fullscreen: CanvasFullscreen,
+    wake_lock: ScreenWakeLock,
     user_content: UserContentImporter,
     seen_user_content_revision: u64,
     _drop_listeners: [crate::browser::EventListener; 2],
@@ -333,6 +336,7 @@ impl<G: Game> WasmRuntime<G> {
     /// current message to wait for in the browser.
     fn stop(&mut self) {
         self.stopped = true;
+        self.wake_lock.set(false);
         self.workers.shutdown(Duration::ZERO);
         self.off_thread_decoder.shutdown();
     }
@@ -460,6 +464,7 @@ impl<G: Game> WasmRuntime<G> {
                 HostEffect::SetCursorVisible(visible) => {
                     self.fullscreen.set_cursor_visible(visible)
                 }
+                HostEffect::SetKeepScreenOn(on) => self.wake_lock.set(on),
                 HostEffect::ImportUserContent(pick) => self.user_content.request(pick),
                 HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
                     unreachable!("coordinator consumes quit and output size")

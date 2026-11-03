@@ -77,7 +77,7 @@ that hold the full history.
 | [0035](0035-audio-formats-streaming-and-pcm-streams.md) | Audio formats, resident budget, streaming, and game-fed PCM streams | Accepted |
 | [0036](0036-input-events-raw-devices-and-runtime-bindings.md) | Input: shared collector, ordered events, raw devices, and runtime bindings | Accepted |
 | [0037](0037-frame-time-pacing-and-focus.md) | Frame time, pacing, and focus on `FrameContext` | Accepted |
-| [0038](0038-log-facade-and-window-effects.md) | Game logging through the `log` facade, window host effects, and the dependency set | Accepted |
+| [0038](0038-log-facade-and-window-effects.md) | Game logging through the `log` facade, window host effects, and the dependency set | Superseded by 0050 (dependency set only) |
 | [0039](0039-asset-sources-and-queries.md) | Asset sources, path policy, metadata queries, and ranged reads | Accepted |
 | [0040](0040-logical-render-resolution.md) | Optional rendering at the logical resolution | Accepted |
 | [0041](0041-explicit-image-shrinking.md) | Oversized mesh images warn, and only the game shrinks images | Accepted |
@@ -89,3 +89,4 @@ that hold the full history.
 | [0047](0047-missing-assets-fail-with-asset-not-found.md) | Missing assets fail with `AssetNotFound`; `take_binary` returns the bytes | Accepted |
 | [0048](0048-honest-ranged-reads.md) | Ranged reads report what they fetched; the end of a file behaves the same everywhere | Accepted |
 | [0049](0049-capped-offscreen-image-and-present-filter.md) | An offscreen image capped at the output, and a present filter | Accepted |
+| [0050](0050-keep-the-screen-on.md) | Games choose when the screen stays on, and the dependency set | Accepted |

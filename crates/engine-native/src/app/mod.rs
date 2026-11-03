@@ -15,6 +15,7 @@ mod event_loop;
 mod frame_pacing;
 mod gl;
 mod input;
+mod keep_screen_on;
 mod loader;
 mod logging;
 mod runtime;
