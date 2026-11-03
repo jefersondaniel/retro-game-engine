@@ -390,7 +390,6 @@ pub(super) struct Mesh {
     pub(super) blend: BlendMode,
     pub(super) clip: Option<ItemClip>,
     pub(super) visible: bool,
-    pub(super) insertion_order: u64,
     /// Set once the "source too large" warning was logged, so a skipped mesh
     /// warns once instead of every frame. A new source clears it.
     pub(super) warned_oversized: bool,
@@ -400,7 +399,7 @@ pub(super) struct Mesh {
 }
 
 impl Mesh {
-    pub(super) fn from_init(init: MeshInit, insertion_order: u64) -> Self {
+    pub(super) fn from_init(init: MeshInit) -> Self {
         Self {
             source: init.source,
             geometry: init.geometry,
@@ -417,7 +416,6 @@ impl Mesh {
             blend: init.blend,
             clip: init.clip,
             visible: init.visible,
-            insertion_order,
             warned_oversized: false,
             spare_vertices: None,
         }

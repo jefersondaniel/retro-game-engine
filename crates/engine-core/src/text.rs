@@ -326,7 +326,6 @@ pub(crate) struct TextItem {
     pub(crate) blend: BlendMode,
     pub(crate) clip: Option<ItemClip>,
     pub(crate) visible: bool,
-    pub(crate) insertion_order: u64,
     pub(crate) layout_revision: u64,
     pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
     /// `(font debug id, character)` pairs already reported as missing from
@@ -336,7 +335,7 @@ pub(crate) struct TextItem {
 }
 
 impl TextItem {
-    pub(crate) fn from_init(init: TextInit, insertion_order: u64) -> Self {
+    pub(crate) fn from_init(init: TextInit) -> Self {
         Self {
             text: init.text,
             font: init.font,
@@ -351,7 +350,6 @@ impl TextItem {
             blend: init.blend,
             clip: init.clip,
             visible: init.visible,
-            insertion_order,
             layout_revision: 0,
             layout_cache: RefCell::new(None),
             warned_missing_glyphs: RefCell::new(Vec::new()),

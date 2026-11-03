@@ -28,7 +28,7 @@ shows its effect on screen.
 | Move a layer for a camera, not every item on it | A layer's offset is applied by the GPU; moving items rebuilds their layer | [Unchanged layers](#unchanged-layers-cost-nothing) |
 | Fade a layer, not every item on it | A layer's color is applied by the GPU; recoloring items rebuilds their layer | [Fading a layer](/concepts/layers-transforms/#fading-a-layer) |
 | Put what changes every frame on its own layer | Layers where nothing changed are reused as they are | [Unchanged layers](#unchanged-layers-cost-nothing) |
-| Hide items you will show again, instead of destroying them | Hidden items cost nothing, and showing them again is one call | [Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item) |
+| Hide items you will show again, instead of destroying them | Hidden items cost nothing to draw, and showing one again is one call that keeps its place in the draw order | [Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item) |
 | Prewarm what must appear without a delay | Pictures are copied to the GPU the first time they are drawn | [First appearance stutters](#first-appearance-stutters) |
 
 Things you do **not** need to do: skip off-screen items yourself (the
@@ -81,9 +81,10 @@ stands still costs almost nothing per frame, however many sprites it has.
 A layer that did change sends only itself, whatever its size and wherever it
 is in the draw order. So a pulsing menu cursor costs the same whether it sits
 under a dozen layers of text or above them, and a layer that gains or loses
-items does not disturb the others. What a change costs depends on how many
-items are on **its own layer**, which is why it pays to keep what changes
-apart from what does not.
+items does not disturb the others. The same goes for working out the drawing
+order: creating or destroying an item, or changing its `z`, re-sorts only that
+item's layer. What a change costs depends on how many items are on **its own
+layer**, which is why it pays to keep what changes apart from what does not.
 
 A layer is rebuilt in the next frame when:
 
@@ -136,7 +137,7 @@ How to lay out a scene so most layers stay unchanged:
 | Scroll a level | Move the world layer with `set_layer_transform` |
 | Animate a few characters over a big static level | Put the characters on a layer of their own, so the level layer is kept |
 | Run many short-lived effects (bullets, particles) | Give them their own layer; it is rebuilt each frame, the rest are kept |
-| Keep layers independent | Give each layer its own `priority`. Layers that share one interleave by `z`, and are rebuilt together whenever items are added or removed |
+| Keep layers independent | Give each layer its own `priority`. Layers that share one interleave by `z`: an item that lands between another layer's items splits that layer into more draw calls and rebuilds it |
 
 `ctx.render_stats.layers_rebuilt` and `layers_reused` count the parts of
 layers rebuilt and kept in the last frame, and `uploaded_vertex_bytes` is 0
@@ -351,10 +352,12 @@ loading screen returns to whatever your `GameConfig` chose.
 ## Work Your Game Controls
 
 - Load files when a screen starts, not in the middle of play.
-- Create sprites once and change them; do not destroy and recreate them each
-  frame. For a pool whose size changes, such as bullets or particles, hide
-  the items not in use with `visible(false)`
-  ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)).
+- Put items that come and go, such as bullets and particles, on a small layer
+  of their own. Creating, destroying, hiding
+  ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)) or
+  changing the `z` of one costs about the same there, however large the rest
+  of the scene is, so use whichever suits your code. On a large layer, any of
+  them rebuilds that layer.
 - Change text only when the shown value changes: changing text lays out its
   letters again.
 - Avoid rebuilding large meshes, palette variants, or bitmap fonts every

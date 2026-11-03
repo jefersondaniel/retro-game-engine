@@ -8973,7 +8973,7 @@
       "kind": "enum",
       "signature": "enum HandleKind",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L160",
+      "source": "crates/engine-core/src/renderer.rs#L162",
       "dependency": false,
       "members": [
         {
@@ -8983,7 +8983,7 @@
           "kind": "variant",
           "signature": "Atlas",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L168",
+          "source": "crates/engine-core/src/renderer.rs#L170",
           "links": {}
         },
         {
@@ -8993,7 +8993,7 @@
           "kind": "variant",
           "signature": "AudioGroup",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L173",
+          "source": "crates/engine-core/src/renderer.rs#L175",
           "links": {}
         },
         {
@@ -9003,7 +9003,7 @@
           "kind": "variant",
           "signature": "BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L165",
+          "source": "crates/engine-core/src/renderer.rs#L167",
           "links": {}
         },
         {
@@ -9013,7 +9013,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L163",
+          "source": "crates/engine-core/src/renderer.rs#L165",
           "links": {}
         },
         {
@@ -9023,7 +9023,7 @@
           "kind": "variant",
           "signature": "GenericAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L164",
+          "source": "crates/engine-core/src/renderer.rs#L166",
           "links": {}
         },
         {
@@ -9033,7 +9033,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L161",
+          "source": "crates/engine-core/src/renderer.rs#L163",
           "links": {}
         },
         {
@@ -9043,7 +9043,7 @@
           "kind": "variant",
           "signature": "IndexedImage",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L169",
+          "source": "crates/engine-core/src/renderer.rs#L171",
           "links": {}
         },
         {
@@ -9053,7 +9053,7 @@
           "kind": "variant",
           "signature": "Item",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L172",
+          "source": "crates/engine-core/src/renderer.rs#L174",
           "links": {}
         },
         {
@@ -9063,7 +9063,7 @@
           "kind": "variant",
           "signature": "Layer",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L171",
+          "source": "crates/engine-core/src/renderer.rs#L173",
           "links": {}
         },
         {
@@ -9073,7 +9073,7 @@
           "kind": "variant",
           "signature": "PaletteVariant",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L170",
+          "source": "crates/engine-core/src/renderer.rs#L172",
           "links": {}
         },
         {
@@ -9083,7 +9083,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L162",
+          "source": "crates/engine-core/src/renderer.rs#L164",
           "links": {}
         },
         {
@@ -9093,7 +9093,7 @@
           "kind": "variant",
           "signature": "SpriteRegion",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L167",
+          "source": "crates/engine-core/src/renderer.rs#L169",
           "links": {}
         },
         {
@@ -9103,7 +9103,7 @@
           "kind": "variant",
           "signature": "SpriteSheet",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L166",
+          "source": "crates/engine-core/src/renderer.rs#L168",
           "links": {}
         }
       ],
@@ -11115,7 +11115,7 @@
       "kind": "struct",
       "signature": "struct ItemId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L112",
+      "source": "crates/engine-core/src/renderer.rs#L114",
       "dependency": false,
       "members": [
         {
@@ -11125,7 +11125,7 @@
           "kind": "function",
           "signature": "fn from_raw_for_tests(id: u64) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L124",
+          "source": "crates/engine-core/src/renderer.rs#L126",
           "links": {}
         },
         {
@@ -11135,7 +11135,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L115",
+          "source": "crates/engine-core/src/renderer.rs#L117",
           "links": {}
         }
       ],
@@ -13208,7 +13208,7 @@
       "kind": "struct",
       "signature": "struct LayerConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L133",
+      "source": "crates/engine-core/src/renderer.rs#L135",
       "dependency": false,
       "members": [
         {
@@ -13218,7 +13218,7 @@
           "kind": "field",
           "signature": "priority: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L134",
+          "source": "crates/engine-core/src/renderer.rs#L136",
           "links": {}
         },
         {
@@ -13228,7 +13228,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L138",
+          "source": "crates/engine-core/src/renderer.rs#L140",
           "links": {}
         }
       ],
@@ -13301,7 +13301,7 @@
       "kind": "struct",
       "signature": "struct LayerId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L99",
+      "source": "crates/engine-core/src/renderer.rs#L101",
       "dependency": false,
       "members": [
         {
@@ -13311,7 +13311,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L102",
+          "source": "crates/engine-core/src/renderer.rs#L104",
           "links": {}
         }
       ],
@@ -20124,7 +20124,7 @@
       "kind": "struct",
       "signature": "struct Renderer",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L177",
+      "source": "crates/engine-core/src/renderer.rs#L179",
       "dependency": false,
       "members": [
         {
@@ -20134,7 +20134,7 @@
           "kind": "function",
           "signature": "fn clear_color(&self) -> engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L247",
+          "source": "crates/engine-core/src/renderer.rs#L249",
           "links": {}
         },
         {
@@ -20144,7 +20144,7 @@
           "kind": "function",
           "signature": "fn clear_layer_clip(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L396",
+          "source": "crates/engine-core/src/renderer.rs#L399",
           "links": {}
         },
         {
@@ -20214,7 +20214,7 @@
           "kind": "function",
           "signature": "fn create_layer(&mut self, config: engine::LayerConfig) -> engine::Result<engine::LayerId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L323",
+          "source": "crates/engine-core/src/renderer.rs#L325",
           "links": {}
         },
         {
@@ -20224,7 +20224,7 @@
           "kind": "function",
           "signature": "fn create_mesh(&mut self, init: engine::MeshInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L81",
+          "source": "crates/engine-core/src/renderer/items.rs#L82",
           "links": {}
         },
         {
@@ -20234,7 +20234,7 @@
           "kind": "function",
           "signature": "fn create_sprite(&mut self, source: engine::SpriteSource, init: engine::SpriteInit) -> engine::Result<engine::ItemId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L37",
+          "source": "crates/engine-core/src/renderer/items.rs#L38",
           "links": {}
         },
         {
@@ -20284,7 +20284,7 @@
           "kind": "function",
           "signature": "fn destroy_item(&mut self, item: engine::ItemId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L219",
+          "source": "crates/engine-core/src/renderer/items.rs#L218",
           "links": {}
         },
         {
@@ -20294,7 +20294,7 @@
           "kind": "function",
           "signature": "fn destroy_layer(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L409",
+          "source": "crates/engine-core/src/renderer.rs#L412",
           "links": {}
         },
         {
@@ -20406,7 +20406,7 @@
           "kind": "function",
           "signature": "fn max_logical_viewport_size(&self) -> engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L255",
+          "source": "crates/engine-core/src/renderer.rs#L257",
           "links": {}
         },
         {
@@ -20416,7 +20416,7 @@
           "kind": "function",
           "signature": "fn max_texture_size(&self) -> u32",
           "docs": "The largest texture side the host's GPU accepts. Images larger than\nthis still draw, as tiles (ADR 0030); games that pack or split their\nown images can size them from it.",
-          "source": "crates/engine-core/src/renderer.rs#L262",
+          "source": "crates/engine-core/src/renderer.rs#L264",
           "links": {}
         },
         {
@@ -20446,7 +20446,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L422",
+          "source": "crates/engine-core/src/renderer.rs#L436",
           "links": {}
         },
         {
@@ -20456,7 +20456,7 @@
           "kind": "function",
           "signature": "fn present_filter(&self) -> engine::PresentFilter",
           "docs": "How hosts scale the offscreen image onto the output. Starts as\n`GameConfig::present_filter`.",
-          "source": "crates/engine-core/src/renderer.rs#L293",
+          "source": "crates/engine-core/src/renderer.rs#L295",
           "links": {}
         },
         {
@@ -20478,7 +20478,7 @@
           "kind": "function",
           "signature": "fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L426",
+          "source": "crates/engine-core/src/renderer.rs#L440",
           "links": {}
         },
         {
@@ -20498,7 +20498,7 @@
           "kind": "function",
           "signature": "fn render(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L430",
+          "source": "crates/engine-core/src/renderer.rs#L444",
           "links": {}
         },
         {
@@ -20508,7 +20508,7 @@
           "kind": "function",
           "signature": "fn render_primitives(&mut self) -> alloc::vec::Vec<engine::RenderPrimitive>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L452",
+          "source": "crates/engine-core/src/renderer.rs#L466",
           "links": {}
         },
         {
@@ -20518,7 +20518,7 @@
           "kind": "function",
           "signature": "fn render_primitives_into(&mut self, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L466",
+          "source": "crates/engine-core/src/renderer.rs#L480",
           "links": {}
         },
         {
@@ -20528,7 +20528,7 @@
           "kind": "function",
           "signature": "fn render_quads(&mut self) -> alloc::vec::Vec<engine::RenderQuad>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L440",
+          "source": "crates/engine-core/src/renderer.rs#L454",
           "links": {}
         },
         {
@@ -20538,7 +20538,7 @@
           "kind": "function",
           "signature": "fn render_quads_into(&mut self, quads: &mut alloc::vec::Vec<engine::RenderQuad>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L447",
+          "source": "crates/engine-core/src/renderer.rs#L461",
           "links": {}
         },
         {
@@ -20548,7 +20548,7 @@
           "kind": "function",
           "signature": "fn render_resolution(&self) -> engine::RenderResolution",
           "docs": "Where hosts rasterize: at the output's resolution or at the logical\nsize. Starts as `GameConfig::render_resolution`.",
-          "source": "crates/engine-core/src/renderer.rs#L281",
+          "source": "crates/engine-core/src/renderer.rs#L283",
           "links": {}
         },
         {
@@ -20558,7 +20558,7 @@
           "kind": "function",
           "signature": "fn render_sprites(&self) -> alloc::vec::Vec<engine::RenderSprite>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L435",
+          "source": "crates/engine-core/src/renderer.rs#L449",
           "links": {}
         },
         {
@@ -20568,7 +20568,7 @@
           "kind": "function",
           "signature": "fn set_clear_color(&mut self, color: engine::Color)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L275",
+          "source": "crates/engine-core/src/renderer.rs#L277",
           "links": {}
         },
         {
@@ -20578,7 +20578,7 @@
           "kind": "function",
           "signature": "fn set_layer_clip(&mut self, layer: engine::LayerId, clip: engine::LayerClip) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L368",
+          "source": "crates/engine-core/src/renderer.rs#L371",
           "links": {}
         },
         {
@@ -20588,7 +20588,7 @@
           "kind": "function",
           "signature": "fn set_layer_color(&mut self, layer: engine::LayerId, color: engine::LayerColor) -> engine::Result<()>",
           "docs": "Apply a color effect to everything on a layer: fade it to black or\nwhite, tint it, or fade it out. Like `set_layer_transform`, this\nchanges a value the graphics chip reads as it draws, so it never\nrebuilds the layer (ADR 0051).",
-          "source": "crates/engine-core/src/renderer.rs#L358",
+          "source": "crates/engine-core/src/renderer.rs#L361",
           "links": {}
         },
         {
@@ -20598,7 +20598,7 @@
           "kind": "function",
           "signature": "fn set_layer_transform(&mut self, layer: engine::LayerId, transform: engine::Transform2D) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L341",
+          "source": "crates/engine-core/src/renderer.rs#L344",
           "links": {}
         },
         {
@@ -20608,7 +20608,7 @@
           "kind": "function",
           "signature": "fn set_layer_visible(&mut self, layer: engine::LayerId, visible: bool) -> engine::Result<()>",
           "docs": "Show or hide every item on a layer without changing the items' own\n`visible`: an item draws when both it and its layer are visible.",
-          "source": "crates/engine-core/src/renderer.rs#L383",
+          "source": "crates/engine-core/src/renderer.rs#L386",
           "links": {}
         },
         {
@@ -20618,7 +20618,7 @@
           "kind": "function",
           "signature": "fn set_logical_viewport(&mut self, viewport: engine::ViewportConfig) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L269",
+          "source": "crates/engine-core/src/renderer.rs#L271",
           "links": {}
         },
         {
@@ -20628,7 +20628,7 @@
           "kind": "function",
           "signature": "fn set_present_filter(&mut self, filter: engine::PresentFilter)",
           "docs": "Switch the filter from the next rendered frame.",
-          "source": "crates/engine-core/src/renderer.rs#L298",
+          "source": "crates/engine-core/src/renderer.rs#L300",
           "links": {}
         },
         {
@@ -20638,7 +20638,7 @@
           "kind": "function",
           "signature": "fn set_render_resolution(&mut self, resolution: engine::RenderResolution)",
           "docs": "Switch rasterization from the next rendered frame. Games can offer\nboth as a display option.",
-          "source": "crates/engine-core/src/renderer.rs#L287",
+          "source": "crates/engine-core/src/renderer.rs#L289",
           "links": {}
         },
         {
@@ -20648,7 +20648,7 @@
           "kind": "function",
           "signature": "fn set_texture_budget(&mut self, budget: engine::TextureBudget)",
           "docs": "Change the texture budget from the next rendered frame, for example\nto upload faster behind a loading screen and return to the usual\nbudget for play.",
-          "source": "crates/engine-core/src/renderer.rs#L319",
+          "source": "crates/engine-core/src/renderer.rs#L321",
           "links": {}
         },
         {
@@ -20730,7 +20730,7 @@
           "kind": "function",
           "signature": "fn texture_budget(&self) -> engine::TextureBudget",
           "docs": "How much texture data the host uploads per frame and keeps on the\nGPU. Starts as `GameConfig::texture_budget`.",
-          "source": "crates/engine-core/src/renderer.rs#L312",
+          "source": "crates/engine-core/src/renderer.rs#L314",
           "links": {}
         },
         {
@@ -20800,7 +20800,7 @@
           "kind": "function",
           "signature": "fn update_sprite(&mut self, item: engine::ItemId, mutation: engine::SpriteMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L48",
+          "source": "crates/engine-core/src/renderer/items.rs#L49",
           "links": {}
         },
         {
@@ -20810,7 +20810,7 @@
           "kind": "function",
           "signature": "fn update_text(&mut self, item: engine::ItemId, mutation: engine::TextMutation) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/items.rs#L177",
+          "source": "crates/engine-core/src/renderer/items.rs#L176",
           "links": {}
         },
         {
@@ -20820,7 +20820,7 @@
           "kind": "function",
           "signature": "fn viewport(&self) -> engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L251",
+          "source": "crates/engine-core/src/renderer.rs#L253",
           "links": {}
         }
       ],
@@ -20873,7 +20873,7 @@
       "kind": "struct",
       "signature": "struct RendererBackendCaps",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L638",
+      "source": "crates/engine-core/src/renderer.rs#L592",
       "dependency": false,
       "members": [
         {
@@ -20883,7 +20883,7 @@
           "kind": "field",
           "signature": "max_logical_viewport_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L640",
+          "source": "crates/engine-core/src/renderer.rs#L594",
           "links": {}
         },
         {
@@ -20893,7 +20893,7 @@
           "kind": "field",
           "signature": "max_texture_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L639",
+          "source": "crates/engine-core/src/renderer.rs#L593",
           "links": {}
         },
         {
@@ -20903,7 +20903,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L644",
+          "source": "crates/engine-core/src/renderer.rs#L598",
           "links": {}
         }
       ],
@@ -20976,7 +20976,7 @@
       "kind": "struct",
       "signature": "struct RendererConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L621",
+      "source": "crates/engine-core/src/renderer.rs#L575",
       "dependency": false,
       "members": [
         {
@@ -20986,7 +20986,7 @@
           "kind": "field",
           "signature": "backend_caps: engine::RendererBackendCaps",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L624",
+          "source": "crates/engine-core/src/renderer.rs#L578",
           "links": {}
         },
         {
@@ -20996,7 +20996,7 @@
           "kind": "field",
           "signature": "clear_color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L623",
+          "source": "crates/engine-core/src/renderer.rs#L577",
           "links": {}
         },
         {
@@ -21006,7 +21006,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L622",
+          "source": "crates/engine-core/src/renderer.rs#L576",
           "links": {}
         },
         {
@@ -21016,7 +21016,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L628",
+          "source": "crates/engine-core/src/renderer.rs#L582",
           "links": {}
         }
       ],
@@ -21191,7 +21191,7 @@
       "kind": "enum",
       "signature": "enum ResourceStatus",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L144",
+      "source": "crates/engine-core/src/renderer.rs#L146",
       "dependency": false,
       "members": [
         {
@@ -21201,7 +21201,7 @@
           "kind": "variant",
           "signature": "Failed",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L148",
+          "source": "crates/engine-core/src/renderer.rs#L150",
           "links": {}
         },
         {
@@ -21211,7 +21211,7 @@
           "kind": "variant",
           "signature": "Installing",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L146",
+          "source": "crates/engine-core/src/renderer.rs#L148",
           "links": {}
         },
         {
@@ -21221,7 +21221,7 @@
           "kind": "variant",
           "signature": "Loading",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L145",
+          "source": "crates/engine-core/src/renderer.rs#L147",
           "links": {}
         },
         {
@@ -21231,7 +21231,7 @@
           "kind": "variant",
           "signature": "Ready",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L147",
+          "source": "crates/engine-core/src/renderer.rs#L149",
           "links": {}
         },
         {
@@ -21241,7 +21241,7 @@
           "kind": "variant",
           "signature": "Stale",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L149",
+          "source": "crates/engine-core/src/renderer.rs#L151",
           "links": {}
         }
       ],
@@ -23158,7 +23158,7 @@
       "kind": "struct",
       "signature": "struct StaleHandle",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L154",
+      "source": "crates/engine-core/src/renderer.rs#L156",
       "dependency": false,
       "members": [
         {
@@ -23168,7 +23168,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L156",
+          "source": "crates/engine-core/src/renderer.rs#L158",
           "links": {}
         },
         {
@@ -23178,7 +23178,7 @@
           "kind": "field",
           "signature": "kind: engine::HandleKind",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L155",
+          "source": "crates/engine-core/src/renderer.rs#L157",
           "links": {}
         }
       ],
@@ -28404,7 +28404,7 @@
       "kind": "struct",
       "signature": "struct RenderRun",
       "docs": "One run of this frame's draw order, in order.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L93",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L95",
       "dependency": false,
       "members": [
         {
@@ -28414,7 +28414,7 @@
           "kind": "field",
           "signature": "color: engine::LayerColor",
           "docs": "The layer color hosts apply on the GPU to the run's colors. Runs that\nbake their transform still take this one as a uniform.",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L102",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L104",
           "links": {}
         },
         {
@@ -28424,7 +28424,7 @@
           "kind": "field",
           "signature": "key: engine::host::RunKey",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L94",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L96",
           "links": {}
         },
         {
@@ -28434,7 +28434,7 @@
           "kind": "field",
           "signature": "stamp: engine::host::RunStamp",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L95",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L97",
           "links": {}
         },
         {
@@ -28444,7 +28444,7 @@
           "kind": "field",
           "signature": "transform: engine::Transform2D",
           "docs": "The transform hosts apply on the GPU to the run's positions: the\nlayer transform for runs extracted in layer space, identity for runs\nthat bake it.",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L99",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L101",
           "links": {}
         }
       ],
@@ -28552,7 +28552,7 @@
       "kind": "struct",
       "signature": "struct RunExtraction",
       "docs": "What extracting a run produced besides its primitives.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L83",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L85",
       "dependency": false,
       "members": [
         {
@@ -28562,7 +28562,7 @@
           "kind": "field",
           "signature": "culled_items: u32",
           "docs": "Items of the run culled because they cannot show (ADR 0046).",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L87",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L89",
           "links": {}
         },
         {
@@ -28572,7 +28572,7 @@
           "kind": "field",
           "signature": "transform: engine::Transform2D",
           "docs": "The transform hosts apply on the GPU to the run's positions.",
-          "source": "crates/engine-core/src/renderer/layer_runs.rs#L85",
+          "source": "crates/engine-core/src/renderer/layer_runs.rs#L87",
           "links": {}
         }
       ],
@@ -28605,7 +28605,7 @@
       "kind": "struct",
       "signature": "struct RunKey",
       "docs": "Identifies a run across frames: its layer, and which of the layer's runs\nit is in draw order.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L63",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L65",
       "dependency": false,
       "members": [],
       "trait_impls": [
@@ -28641,7 +28641,7 @@
       "kind": "struct",
       "signature": "struct RunStamp",
       "docs": "Changes whenever a run's extracted primitives would change.",
-      "source": "crates/engine-core/src/renderer/layer_runs.rs#L71",
+      "source": "crates/engine-core/src/renderer/layer_runs.rs#L73",
       "dependency": false,
       "members": [],
       "trait_impls": [

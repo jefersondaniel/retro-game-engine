@@ -227,15 +227,27 @@ fn layers_sharing_a_priority_split_into_runs_by_draw_order() -> Result<()> {
         [1, 1, 1, 1]
     );
 
-    // A new item on `b` reorders the shared priority; the HUD keeps its stamp.
+    // A new item on `b`, after everything on `a`, adds a run but leaves the
+    // items of `a`'s runs where they were.
     renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(b).z(3))?;
     let after = stamps(&mut renderer);
     assert_eq!(after.len(), 5);
-    assert_ne!(
+    assert_eq!(
         after[0].stamp, runs[0].stamp,
-        "shared priority depends on order"
+        "a's first run holds the same"
     );
+    assert_eq!(
+        after[2].stamp, runs[2].stamp,
+        "a's second run holds the same"
+    );
+    assert_ne!(after[1].stamp, runs[1].stamp, "b changed");
     assert_eq!(after[4].stamp, runs[3].stamp, "the HUD did not change");
+
+    // An item on `b` between `a`'s items would be the same split, but one on
+    // `a` itself moves the boundary between `a`'s runs.
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(a).z(1))?;
+    let moved = stamps(&mut renderer);
+    assert_ne!(moved[0].stamp, after[0].stamp, "a changed");
     Ok(())
 }
 

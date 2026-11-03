@@ -124,6 +124,7 @@ these come next.
 - Notes:
   - Candidates: splitting a large layer's run across several buffers, so a change replaces one piece. Patching a range inside a buffer is not a candidate on its own: it costs time proportional to the buffer's size on Mali-450 and Adreno 308 ([measurements](references/geometry-upload-measurements.md)).
   - One index buffer shared by all runs of quads would cut the buffer count in half and avoid index uploads, as LÖVE does (`Graphics::createQuadIndexBuffer` in `src/modules/graphics/Graphics.cpp`, commit ef388d4).
+  - One item changing on a layer of 8,000 still costs 49 to 79 ms on our low-end devices, nearly all of it extraction and upload rather than draw order ([measurements](references/draw-order-measurements.md)). This is the largest remaining cost of a small change.
   - `begin_render_frame` still prepares glyphs for every text item each frame; preparing only texts on rebuilt runs would need glyph pages finalized per run. Textures of unloaded images and destroyed atlases are deleted in the next frame ([ADR 0043](adr/0043-explicit-atlases.md)); the resident byte budget covers the rest ([ADR 0030](adr/0030-gpu-palettes-atlases-and-large-images.md)).
 
 ## Text

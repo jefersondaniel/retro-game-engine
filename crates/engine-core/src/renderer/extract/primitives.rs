@@ -30,7 +30,7 @@ use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
-    ItemId, LayerColor, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
+    ItemId, LayerColor, LayerId, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
     RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter,
     UvRect,
 };
@@ -109,19 +109,34 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
 ) -> u32 {
     primitives.clear();
     renderer.pending.begin_extraction();
-    renderer.rebuild_render_order_if_dirty();
+    renderer.rebuild_draw_order_if_dirty();
     prepare_text_for_rendering(renderer, output_context);
     renderer.apply_dropped_glyph_pages();
     let cull = Cull::screen(renderer.viewport.size);
     let mut culled = 0;
-    for index in 0..renderer.render_order.len() {
-        let ordered = renderer.render_order[index];
-        let space = LayerSpace::Baked;
+    let space = LayerSpace::Baked;
+    for index in 0..renderer.draw_order.spans.len() {
+        let span = renderer.draw_order.spans[index];
+        let Some(layer) = renderer.layers.get_mut(&span.layer) else {
+            continue;
+        };
+        let items = layer.order.take_items();
         let start = primitives.len();
-        if extract_item(renderer, ordered, space, cull, output_context, primitives) {
-            culled += 1;
+        for ordered in &items[span.start..span.end] {
+            if extract_item(
+                renderer,
+                span.layer,
+                ordered.kind,
+                space,
+                cull,
+                output_context,
+                primitives,
+            ) {
+                culled += 1;
+            }
         }
-        if let Some(layer) = renderer.layers.get(&ordered.layer) {
+        if let Some(layer) = renderer.layers.get_mut(&span.layer) {
+            layer.order.return_items(items);
             bake_layer_color(layer.color, &mut primitives[start..]);
         }
     }
@@ -161,18 +176,19 @@ pub(in crate::renderer) enum LayerSpace {
 /// (`layer_runs::layer_needs_baking`).
 pub(in crate::renderer) fn extract_item(
     renderer: &mut Renderer,
-    ordered: OrderedItem,
+    layer: LayerId,
+    kind: OrderedItemKind,
     space: LayerSpace,
     cull: Cull,
     output_context: RendererOutputContext,
     primitives: &mut Vec<RenderPrimitive>,
 ) -> bool {
-    if !item_visible(renderer, ordered.kind) {
+    if !item_visible(renderer, kind) {
         return false;
     }
     let Some(layer_transform) = renderer
         .layers
-        .get(&ordered.layer)
+        .get(&layer)
         .filter(|layer| layer.visible)
         .map(|layer| match space {
             LayerSpace::Baked => layer.transform,
@@ -182,31 +198,25 @@ pub(in crate::renderer) fn extract_item(
         return false;
     };
     let start = primitives.len();
-    emit_item(
-        renderer,
-        ordered,
-        layer_transform,
-        output_context,
-        primitives,
-    );
+    emit_item(renderer, kind, layer_transform, output_context, primitives);
     if primitives.len() == start {
         // Nothing to draw: waiting for a file, or clipped off the screen.
         return renderer
             .layers
-            .get(&ordered.layer)
-            .is_some_and(|layer| cull::clipped_away(renderer, ordered.kind, layer));
+            .get(&layer)
+            .is_some_and(|layer| cull::clipped_away(renderer, kind, layer));
     }
     cull::retain_visible(primitives, start, cull)
 }
 
 fn emit_item(
     renderer: &mut Renderer,
-    ordered: OrderedItem,
+    kind: OrderedItemKind,
     layer_transform: Transform2D,
     output_context: RendererOutputContext,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
-    match ordered.kind {
+    match kind {
         OrderedItemKind::Sprite(item) => {
             extract_sprite_quads(renderer, item, layer_transform, primitives)
         }
@@ -300,26 +310,36 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
             .x
             .min(renderer.backend_caps.max_texture_size.y),
     );
+    if renderer.texts.is_empty() {
+        renderer.ttf_glyph_cache.finish_frame();
+        return;
+    }
     let owner = renderer.owner.clone();
-    for ordered in &renderer.render_order {
-        let OrderedItemKind::Text(item) = ordered.kind else {
+    // In draw order, so glyphs are placed the same way from run to run.
+    for span in &renderer.draw_order.spans {
+        let Some(layer) = renderer.layers.get(&span.layer) else {
             continue;
         };
-        let Some(text) = renderer.texts.get(&item) else {
-            continue;
-        };
-        let Some(layer) = renderer.layers.get(&text.layer) else {
-            continue;
-        };
-        if !(text.visible && layer.visible) || state::text_state(renderer, text, layer).is_none() {
+        if !layer.visible {
             continue;
         }
-        owner.with_store(|stores| {
-            let Some(FontState::Ready(payload)) = stores.font(text.font) else {
-                return;
+        for ordered in &layer.order.items()[span.start..span.end] {
+            let OrderedItemKind::Text(item) = ordered.kind else {
+                continue;
             };
-            prepare_text_glyphs(text, payload, &mut renderer.ttf_glyph_cache);
-        });
+            let Some(text) = renderer.texts.get(&item) else {
+                continue;
+            };
+            if !text.visible || state::text_state(renderer, text, layer).is_none() {
+                continue;
+            }
+            owner.with_store(|stores| {
+                let Some(FontState::Ready(payload)) = stores.font(text.font) else {
+                    return;
+                };
+                prepare_text_glyphs(text, payload, &mut renderer.ttf_glyph_cache);
+            });
+        }
     }
     renderer.ttf_glyph_cache.finish_frame();
 }
