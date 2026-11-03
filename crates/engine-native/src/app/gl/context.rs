@@ -110,9 +110,18 @@ impl WindowedContext {
     }
 
     pub(crate) fn request_inner_size(&self, size: UVec2) -> Option<UVec2> {
-        self.window
+        let applied = self
+            .window
             .request_inner_size(PhysicalSize::new(size.x.max(1), size.y.max(1)))
-            .map(physical_size_to_uvec2)
+            .map(physical_size_to_uvec2);
+        // A size applied at once may come without a `Resized` event (Wayland
+        // sends none), and the surface would keep its old size. The compositor
+        // then stretches that smaller buffer over the window, and the frame,
+        // drawn for the new size, shows only its lower-left part.
+        if applied.is_some() {
+            self.resize();
+        }
+        applied
     }
 
     pub(crate) fn set_title(&self, title: &str) {
