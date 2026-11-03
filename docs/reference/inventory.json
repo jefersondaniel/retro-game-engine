@@ -9689,7 +9689,7 @@
       "kind": "struct",
       "signature": "struct ImageInstallStats",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/stats.rs#L78",
+      "source": "crates/engine-core/src/renderer/stats.rs#L79",
       "dependency": false,
       "members": [
         {
@@ -9699,7 +9699,7 @@
           "kind": "field",
           "signature": "installed_bytes: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L80",
+          "source": "crates/engine-core/src/renderer/stats.rs#L81",
           "links": {}
         },
         {
@@ -9709,7 +9709,7 @@
           "kind": "field",
           "signature": "installed_images: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/stats.rs#L79",
+          "source": "crates/engine-core/src/renderer/stats.rs#L80",
           "links": {}
         }
       ],
@@ -19670,7 +19670,7 @@
           "kind": "field",
           "signature": "culled_items: u32",
           "docs": "Items not drawn because nothing of them can show: they lie outside\nthe screen or their clip, or their clips leave nothing (ADR 0046).\nOn layers whose transform the GPU applies, items up to half a screen\nbeyond the edges are still drawn and not counted, so the layer can\nmove without being extracted again. Hidden items are not counted.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L73",
+          "source": "crates/engine-core/src/renderer/stats.rs#L74",
           "links": {}
         },
         {
@@ -19700,7 +19700,7 @@
           "kind": "field",
           "signature": "layers_rebuilt: u32",
           "docs": "Layers built again this frame because an item on them, or a picture\nthey show, changed. Changing one item rebuilds its whole layer;\nmoving the layer itself with `set_layer_transform` does not.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L67",
+          "source": "crates/engine-core/src/renderer/stats.rs#L68",
           "links": {}
         },
         {
@@ -19710,7 +19710,7 @@
           "kind": "field",
           "signature": "layers_reused: u32",
           "docs": "Layers drawn from what an earlier frame built, because nothing on\nthem changed; they cost almost nothing. Layers that share a priority\nwith another layer can count as several parts.",
-          "source": "crates/engine-core/src/renderer/stats.rs#L63",
+          "source": "crates/engine-core/src/renderer/stats.rs#L64",
           "links": {}
         },
         {
@@ -19759,8 +19759,8 @@
           "symbol": "engine::RenderStats::field::uploaded_vertex_bytes",
           "kind": "field",
           "signature": "uploaded_vertex_bytes: u32",
-          "docs": "Bytes of shape data (the corners of sprites, letters and meshes)\nsent to the GPU. Layers that did not change send nothing, so this is\n0 when nothing changed or only layers moved (ADR 0044).",
-          "source": "crates/engine-core/src/renderer/stats.rs#L59",
+          "docs": "Bytes of shape data (the corners of sprites, letters and meshes)\nsent to the GPU. A layer that changed sends only itself, and layers\nthat did not change send nothing, so this is 0 when nothing changed\nor only layers moved (ADR 0044, ADR 0052).",
+          "source": "crates/engine-core/src/renderer/stats.rs#L60",
           "links": {}
         }
       ],

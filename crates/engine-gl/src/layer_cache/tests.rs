@@ -1,6 +1,8 @@
 //! `LayerRunCache` with a real renderer and real batch, submission, buffer
 //! and residency plans, applied as a host would apply them.
 
+use std::collections::HashMap;
+
 use engine_core::host::{begin_render_frame, RenderRun, RendererOutputContext, RuntimeBuilder};
 use engine_core::{uvec2, vec2};
 use engine_core::{
@@ -11,9 +13,9 @@ use engine_core::{
 use super::*;
 use crate::test_support::drawable_target;
 use crate::{
-    BufferAction, BufferCapacityState, BufferKind, DrawableFrameIndex, GlCapabilities,
-    GlClearColor, GlLimits, ShaderVariant, StateCommand, SubmissionCommand, SubmissionPlanner,
-    SubmissionScratch, TextureResidencyPolicy, TextureResidencyScratch,
+    BufferAction, BufferKind, DrawableFrameIndex, GeometrySlot, GlCapabilities, GlClearColor,
+    GlLimits, ShaderVariant, StateCommand, SubmissionCommand, SubmissionPlanner, SubmissionScratch,
+    TextureResidencyPolicy, TextureResidencyScratch,
 };
 
 struct Host {
@@ -23,21 +25,83 @@ struct Host {
     runs: Vec<RenderRun>,
     residency: TextureResidency,
     texture_scratch: TextureResidencyScratch,
-    capacity: BufferCapacityState,
     submission_scratch: SubmissionScratch,
     frame: u64,
+    /// What the GPU buffers hold: the planned actions applied literally, so
+    /// every frame of every test checks that they leave the right geometry.
+    gpu: GpuBuffers,
+}
+
+/// The buffers of each slot, as a host would hold them.
+type GpuBuffers = HashMap<GeometrySlot, (Vec<u8>, Vec<u8>)>;
+
+fn apply_actions(gpu: &mut GpuBuffers, actions: &[BufferAction], frame: &BatchFrame) {
+    let vertices = vertex_bytes(frame.vertices());
+    let indices = index_bytes(frame.indices());
+    for action in actions {
+        match *action {
+            BufferAction::Release { slot } => {
+                gpu.remove(&slot);
+            }
+            BufferAction::Replace {
+                slot,
+                kind,
+                offset,
+                bytes,
+            } => {
+                let (start, end) = (offset.get() as usize, (offset.get() + bytes.get()) as usize);
+                let buffers = gpu.entry(slot).or_default();
+                match kind {
+                    BufferKind::Vertex => buffers.0 = vertices[start..end].to_vec(),
+                    BufferKind::Index => buffers.1 = indices[start..end].to_vec(),
+                }
+            }
+        }
+    }
+}
+
+/// What a draw of each of the frame's batches reads from the buffers.
+#[derive(Debug, PartialEq)]
+struct ResolvedDraw {
+    vertices: Vec<u8>,
+    indices: Vec<u8>,
+    transform: LayerTransform,
+    color: LayerColor,
+}
+
+fn resolve_draws(gpu: &GpuBuffers, frame: &BatchFrame) -> Vec<ResolvedDraw> {
+    frame
+        .batches()
+        .iter()
+        .map(|batch| {
+            let (vertices, indices) = gpu.get(&batch.geometry).expect("the batch's slot exists");
+            let vertex_size = crate::FLOATS_PER_VERTEX * std::mem::size_of::<f32>();
+            let vertex_start = batch.start_vertex * vertex_size;
+            let index_start = batch.start_index * std::mem::size_of::<u16>();
+            ResolvedDraw {
+                vertices: vertices[vertex_start..vertex_start + batch.vertex_count * vertex_size]
+                    .to_vec(),
+                indices: indices
+                    [index_start..index_start + batch.index_count * std::mem::size_of::<u16>()]
+                    .to_vec(),
+                transform: batch.transform,
+                color: batch.color,
+            }
+        })
+        .collect()
 }
 
 /// What one frame planned.
 struct Frame {
     stats: crate::BatchStats,
-    uploads: Vec<(BufferKind, u64, u64)>,
+    /// (slot, kind, bytes) of each buffer replaced.
+    replaced: Vec<(GeometrySlot, BufferKind, u64)>,
+    released: Vec<GeometrySlot>,
     transforms: Vec<LayerTransform>,
     colors: Vec<LayerColor>,
     /// The color and program commands the host receives, in order.
     color_commands: Vec<LayerColor>,
     program_commands: Vec<ShaderVariant>,
-    total_vertex_bytes: u64,
 }
 
 impl Host {
@@ -57,9 +121,9 @@ impl Host {
             runs: Vec::new(),
             residency: TextureResidency::new(),
             texture_scratch: TextureResidencyScratch::new(),
-            capacity: BufferCapacityState::new(),
             submission_scratch: SubmissionScratch::new(),
             frame: 0,
+            gpu: GpuBuffers::new(),
         }
     }
 
@@ -114,33 +178,35 @@ impl Host {
             .iter()
             .map(|batch| batch.color)
             .collect();
-        let total_vertex_bytes = std::mem::size_of_val(batch_frame.vertices()) as u64;
         let submission = SubmissionPlanner::new()
             .plan_frame_into(
                 drawable_target(100, 100),
                 GlClearColor::rgba(0.0, 0.0, 0.0, 1.0),
                 batch_frame,
-                &self.capacity,
                 &mut self.submission_scratch,
             )
             .expect("submission");
         let buffer_plan = submission.buffer_upload_plan();
-        let uploads = buffer_plan
-            .actions()
+        let actions = buffer_plan.actions();
+        let replaced = actions
             .iter()
             .filter_map(|action| match *action {
-                BufferAction::UploadSubData {
-                    kind,
-                    offset,
-                    bytes,
-                } => Some((kind, offset.get(), bytes.get())),
-                BufferAction::Grow { .. } => None,
+                BufferAction::Replace {
+                    slot, kind, bytes, ..
+                } => Some((slot, kind, bytes.get())),
+                BufferAction::Release { .. } => None,
             })
             .collect();
-        self.capacity.commit_applied_buffer_actions(
-            buffer_plan.actions(),
-            buffer_plan.all_actions_applied(),
-        );
+        let released = actions
+            .iter()
+            .filter_map(|action| match *action {
+                BufferAction::Release { slot } => Some(slot),
+                BufferAction::Replace { .. } => None,
+            })
+            .collect();
+        apply_actions(&mut self.gpu, actions, batch_frame);
+        // Every batch can be drawn from what the buffers now hold.
+        resolve_draws(&self.gpu, batch_frame);
         let color_commands = submission
             .commands()
             .iter()
@@ -167,7 +233,7 @@ impl Host {
                 )
             })
             .count();
-        assert!(layer_transform_commands >= 1);
+        assert!(layer_transform_commands >= 1 || batch_frame.batches().is_empty());
         let textures = self
             .residency
             .plan_submission_drawable_batches_into(
@@ -190,15 +256,87 @@ impl Host {
         self.cache.release_snapshots();
         Frame {
             stats,
-            uploads,
+            replaced,
+            released,
             transforms,
             colors,
             color_commands,
             program_commands,
-            total_vertex_bytes,
         }
     }
+
+    /// Check what the frame's draws read from the buffers against a frame
+    /// built from nothing, which has no cached runs to get wrong.
+    fn assert_matches_a_fresh_build(&mut self) {
+        let context = RendererOutputContext::from_projection_fit(
+            self.renderer
+                .viewport()
+                .fit_to_physical_output(uvec2(100, 100)),
+        );
+        let mut fresh = LayerRunCache::new();
+        let frame = fresh
+            .build_frame(
+                &self.runs,
+                &mut RendererRunSource::new(&mut self.renderer, context),
+                &self.planner,
+                &self.residency,
+            )
+            .expect("fresh frame");
+        let mut fresh_gpu = GpuBuffers::new();
+        let mut actions = Vec::new();
+        crate::buffer::plan_buffer_actions_into(frame, &mut actions).expect("fresh actions");
+        apply_actions(&mut fresh_gpu, &actions, frame);
+        assert_eq!(
+            resolve_draws(&self.gpu, &self.cache.frame),
+            resolve_draws(&fresh_gpu, frame)
+        );
+    }
+
+    /// Two runs sharing a slot would overwrite each other.
+    fn assert_slots_are_unique(&self) {
+        let mut slots: Vec<_> = self.cache.runs.iter().map(|run| run.slot).collect();
+        slots.sort();
+        slots.dedup();
+        assert_eq!(slots.len(), self.cache.runs.len());
+        assert!(self
+            .cache
+            .runs
+            .iter()
+            .all(|run| { !self.cache.slots.free.contains(&run.slot) }));
+    }
+
+    fn move_sprite(&mut self, sprite: ItemId, x: f32) {
+        self.renderer
+            .update_sprite(sprite, SpriteMutation::new().position(vec2(x, 9.0)))
+            .expect("update");
+    }
 }
+
+fn vertex_bytes(vertices: &[f32]) -> Vec<u8> {
+    vertices
+        .iter()
+        .flat_map(|value| value.to_ne_bytes())
+        .collect()
+}
+
+fn index_bytes(indices: &[u16]) -> Vec<u8> {
+    indices
+        .iter()
+        .flat_map(|value| value.to_ne_bytes())
+        .collect()
+}
+
+fn kinds(frame: &Frame, kind: BufferKind) -> Vec<u64> {
+    frame
+        .replaced
+        .iter()
+        .filter(|replaced| replaced.1 == kind)
+        .map(|replaced| replaced.2)
+        .collect()
+}
+
+/// Bytes of vertex data one quad takes.
+const QUAD_VERTEX_BYTES: u64 = 4 * 64;
 
 #[test]
 fn an_unchanged_frame_reuses_every_run_and_uploads_nothing() {
@@ -211,7 +349,7 @@ fn an_unchanged_frame_reuses_every_run_and_uploads_nothing() {
         (first.stats.layers_rebuilt, first.stats.layers_reused),
         (2, 0)
     );
-    assert!(first.uploads.iter().all(|&(_, offset, _)| offset == 0));
+    assert_eq!(first.replaced.len(), 4, "two runs, each two buffers");
     assert_eq!(first.stats.extracted_primitives.quads, 5);
 
     let second = host.frame();
@@ -219,7 +357,7 @@ fn an_unchanged_frame_reuses_every_run_and_uploads_nothing() {
         (second.stats.layers_rebuilt, second.stats.layers_reused),
         (0, 2)
     );
-    assert!(second.uploads.is_empty());
+    assert!(second.replaced.is_empty());
     assert_eq!(second.stats.uploaded_vertex_bytes, 0);
     assert_eq!(second.stats.extracted_primitives.quads, 5, "it still draws");
 }
@@ -238,7 +376,7 @@ fn moving_a_layer_only_changes_its_batches_transform() {
     let moved = host.frame();
 
     assert_eq!(moved.stats.layers_rebuilt, 0);
-    assert!(moved.uploads.is_empty());
+    assert!(moved.replaced.is_empty());
     assert_eq!(moved.transforms.first(), Some(&LayerTransform::IDENTITY));
     assert_eq!(
         moved.transforms.last(),
@@ -262,7 +400,7 @@ fn recoloring_a_layer_only_changes_its_batches_color() {
     let faded = host.frame();
 
     assert_eq!(faded.stats.layers_rebuilt, 0);
-    assert!(faded.uploads.is_empty());
+    assert!(faded.replaced.is_empty());
     assert_eq!(faded.colors, [LayerColor::identity(), dark]);
     assert_eq!(faded.color_commands, [LayerColor::identity(), dark]);
     assert_eq!(
@@ -284,7 +422,7 @@ fn a_layer_color_that_adds_draws_with_the_effects_program() {
     let faded = host.frame();
 
     assert_eq!(faded.stats.layers_rebuilt, 0);
-    assert!(faded.uploads.is_empty());
+    assert!(faded.replaced.is_empty());
     assert_eq!(
         faded.program_commands,
         [ShaderVariant::default(), ShaderVariant::new(false, true)]
@@ -323,32 +461,303 @@ fn a_rebuilt_or_copied_run_keeps_its_layer_color() {
 }
 
 #[test]
-fn a_changed_layer_uploads_from_its_run_on() {
+fn a_changed_layer_sends_only_its_own_vertices() {
     let mut host = Host::new();
     host.layer_with_sprites(0, 4);
     let (_, world) = host.layer_with_sprites(10, 2);
-    host.layer_with_sprites(20, 1);
-    let first = host.frame();
+    host.layer_with_sprites(20, 8);
+    host.frame();
 
-    host.renderer
-        .update_sprite(world[0], SpriteMutation::new().position(vec2(40.0, 9.0)))
-        .expect("update");
+    host.move_sprite(world[0], 40.0);
     let second = host.frame();
 
     assert_eq!(
         (second.stats.layers_rebuilt, second.stats.layers_reused),
         (1, 2)
     );
-    let (_, offset, bytes) = second
-        .uploads
-        .iter()
-        .copied()
-        .find(|&(kind, _, _)| kind == BufferKind::Vertex)
-        .expect("vertex upload");
-    // The sky's four quads stay in the buffer; the world and HUD upload.
-    assert!(offset > 0);
-    assert_eq!(offset + bytes, first.total_vertex_bytes);
-    assert_eq!(second.stats.uploaded_vertex_bytes as u64, bytes);
+    // Two quads have the same indices wherever they are.
+    assert_eq!(kinds(&second, BufferKind::Vertex), [2 * QUAD_VERTEX_BYTES]);
+    assert!(kinds(&second, BufferKind::Index).is_empty());
+    assert_eq!(
+        second.stats.uploaded_vertex_bytes as u64,
+        2 * QUAD_VERTEX_BYTES
+    );
+    host.assert_matches_a_fresh_build();
+}
+
+#[test]
+fn several_changed_layers_each_send_their_own_vertices() {
+    let mut host = Host::new();
+    let (_, a) = host.layer_with_sprites(0, 1);
+    let (_, b) = host.layer_with_sprites(10, 2);
+    host.layer_with_sprites(20, 1);
+    let (_, d) = host.layer_with_sprites(30, 3);
+    host.frame();
+
+    host.move_sprite(a[0], 40.0);
+    host.move_sprite(b[0], 40.0);
+    host.move_sprite(d[0], 40.0);
+    let second = host.frame();
+
+    assert_eq!(
+        kinds(&second, BufferKind::Vertex),
+        [
+            QUAD_VERTEX_BYTES,
+            2 * QUAD_VERTEX_BYTES,
+            3 * QUAD_VERTEX_BYTES
+        ]
+    );
+    assert_eq!(second.stats.buffer_uploads, 3);
+    host.assert_matches_a_fresh_build();
+}
+
+#[test]
+fn a_layer_that_changes_size_moves_nothing_else() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 4);
+    let (world, sprites) = host.layer_with_sprites(10, 2);
+    host.layer_with_sprites(20, 8);
+    host.frame();
+
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    let added = host
+        .renderer
+        .create_sprite(SpriteSource::Image(image), SpriteInit::new(world))
+        .expect("sprite");
+    let grown = host.frame();
+    assert_eq!(
+        (grown.stats.layers_rebuilt, grown.stats.layers_reused),
+        (1, 2)
+    );
+    assert_eq!(kinds(&grown, BufferKind::Vertex), [3 * QUAD_VERTEX_BYTES]);
+    assert_eq!(kinds(&grown, BufferKind::Index), [3 * 6 * 2]);
+    host.assert_matches_a_fresh_build();
+
+    host.renderer.destroy_item(added).expect("destroy");
+    host.renderer.destroy_item(sprites[0]).expect("destroy");
+    let shrunk = host.frame();
+    assert_eq!(kinds(&shrunk, BufferKind::Vertex), [QUAD_VERTEX_BYTES]);
+    assert_eq!(kinds(&shrunk, BufferKind::Index), [6 * 2]);
+    host.assert_matches_a_fresh_build();
+}
+
+#[test]
+fn a_layer_with_nothing_to_draw_gives_its_memory_back() {
+    let mut host = Host::new();
+    let (_, sprites) = host.layer_with_sprites(0, 2);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+    let slot = host.cache.runs[0].slot;
+
+    // Hidden items stay in the draw order, so the run stays and draws nothing.
+    for &sprite in &sprites {
+        host.renderer
+            .update_sprite(sprite, SpriteMutation::new().visible(false))
+            .expect("hide");
+    }
+    let hidden = host.frame();
+    assert_eq!(kinds(&hidden, BufferKind::Vertex), [0]);
+    assert_eq!(kinds(&hidden, BufferKind::Index), [0]);
+    assert!(host.frame().replaced.is_empty(), "only once");
+    host.assert_matches_a_fresh_build();
+
+    // With no items at all the layer has no run, and its slot goes.
+    for sprite in sprites {
+        host.renderer.destroy_item(sprite).expect("destroy");
+    }
+    assert_eq!(host.frame().released, [slot]);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+}
+
+#[test]
+fn adding_a_layer_below_the_others_sends_only_it() {
+    let mut host = Host::new();
+    host.layer_with_sprites(10, 4);
+    host.layer_with_sprites(20, 8);
+    host.frame();
+    let slots: Vec<_> = host.cache.runs.iter().map(|run| run.slot).collect();
+
+    host.layer_with_sprites(0, 1);
+    let added = host.frame();
+
+    assert_eq!(
+        (added.stats.layers_rebuilt, added.stats.layers_reused),
+        (1, 2)
+    );
+    assert_eq!(kinds(&added, BufferKind::Vertex), [QUAD_VERTEX_BYTES]);
+    assert_eq!(host.cache.runs[1].slot, slots[0]);
+    assert_eq!(host.cache.runs[2].slot, slots[1]);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+}
+
+#[test]
+fn a_destroyed_layer_releases_its_slot_for_the_next_one() {
+    let mut host = Host::new();
+    let (below, _) = host.layer_with_sprites(0, 1);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+    let slot = host.cache.runs[0].slot;
+
+    host.renderer.destroy_layer(below).expect("destroy");
+    let destroyed = host.frame();
+    assert_eq!(destroyed.released, [slot]);
+    assert!(destroyed.replaced.is_empty());
+    assert!(!host.gpu.contains_key(&slot));
+
+    host.layer_with_sprites(20, 1);
+    let added = host.frame();
+    assert!(added.released.is_empty());
+    assert_eq!(host.cache.runs[1].slot, slot);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+}
+
+#[test]
+fn a_layer_of_the_same_size_can_change_its_number_of_batches() {
+    let mut host = Host::new();
+    let (_, sprites) = host.layer_with_sprites(0, 3);
+    let (top, _) = host.layer_with_sprites(10, 1);
+    let tint = LayerColor::tint(Color::rgb(0.5, 0.5, 0.5));
+    host.renderer.set_layer_color(top, tint).expect("color");
+    assert_eq!(host.frame().stats.batches, 2);
+
+    // Another picture in the middle splits one batch into three.
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![0; 16]).expect("image"))
+        .expect("image");
+    host.renderer
+        .update_sprite(
+            sprites[1],
+            SpriteMutation::new().source(SpriteSource::Image(image)),
+        )
+        .expect("update");
+    let split = host.frame();
+
+    assert_eq!(split.stats.batches, 4);
+    assert_eq!(kinds(&split, BufferKind::Vertex).len(), 1);
+    assert_eq!(split.colors[3], tint, "the top layer keeps its batch");
+    host.assert_matches_a_fresh_build();
+
+    // The next frame finds every run's batches where it left them.
+    let top_moved = Transform2D::translation(vec2(5.0, 0.0));
+    host.renderer
+        .set_layer_transform(top, top_moved)
+        .expect("transform");
+    let moved = host.frame();
+    assert_eq!(moved.stats.layers_rebuilt, 0);
+    assert_eq!(
+        moved.transforms[3],
+        LayerTransform::from_transform(top_moved)
+    );
+    assert_eq!(moved.transforms[0], LayerTransform::IDENTITY);
+}
+
+/// A small generator, so a failing sequence can be replayed from its seed.
+struct Sequence(u64);
+
+impl Sequence {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1);
+        ((self.0 >> 33) as usize) % limit
+    }
+}
+
+#[test]
+fn the_buffers_stay_right_through_any_sequence_of_changes() {
+    for seed in 0..20 {
+        let mut host = Host::new();
+        let mut random = Sequence(seed);
+        let images: Vec<_> = (0..3)
+            .map(|shade| {
+                host.renderer
+                    .create_image(ImageData::rgba8(2, 2, vec![shade * 80; 16]).expect("image"))
+                    .expect("image")
+            })
+            .collect();
+        // Layers 2 and 3 share a priority, so they interleave as several runs.
+        let layers: Vec<_> = [0, 10, 20, 20, 30]
+            .into_iter()
+            .map(|priority| {
+                host.renderer
+                    .create_layer(LayerConfig { priority })
+                    .expect("layer")
+            })
+            .collect();
+        let mut sprites: Vec<ItemId> = Vec::new();
+        for _ in 0..200 {
+            // Mostly one change a frame, the usual case the cache optimizes.
+            for _ in 0..1 + random.below(3) {
+                let sprite = (!sprites.is_empty()).then(|| sprites[random.below(sprites.len())]);
+                let layer = layers[random.below(layers.len())];
+                let image = images[random.below(images.len())];
+                let x = random.below(90) as f32;
+                let z = random.below(5) as i32;
+                let mutation = match random.below(10) {
+                    0..=3 => SpriteMutation::new().position(vec2(x, 9.0)),
+                    4 => SpriteMutation::new().source(SpriteSource::Image(image)),
+                    // Off the screen culls it, which changes its run's size.
+                    5 => SpriteMutation::new().position(vec2(1000.0, 9.0)),
+                    6 => SpriteMutation::new().visible(x < 45.0),
+                    7 => SpriteMutation::new().z(z),
+                    8 => {
+                        let init = SpriteInit::new(layer).position(vec2(x, 9.0)).z(z);
+                        sprites.push(
+                            host.renderer
+                                .create_sprite(SpriteSource::Image(image), init)
+                                .expect("sprite"),
+                        );
+                        continue;
+                    }
+                    _ => {
+                        if let Some(sprite) = sprite {
+                            host.renderer.destroy_item(sprite).expect("destroy");
+                            sprites.retain(|&other| other != sprite);
+                        }
+                        continue;
+                    }
+                };
+                if let Some(sprite) = sprite {
+                    host.renderer
+                        .update_sprite(sprite, mutation)
+                        .expect("update");
+                }
+            }
+            if random.below(20) == 0 {
+                let layer = layers[random.below(layers.len())];
+                // Within the half screen a moved layer's cached run keeps
+                // what it culled against (ADR 0046); past it a fresh build
+                // would rightly differ until the layer is extracted again.
+                let transform = Transform2D::translation(vec2(random.below(40) as f32 - 20.0, 0.0));
+                host.renderer
+                    .set_layer_transform(layer, transform)
+                    .expect("transform");
+            }
+            if random.below(40) == 0 {
+                // A reset: what the buffers hold can no longer be trusted.
+                host.cache.forget();
+                for (vertices, indices) in host.gpu.values_mut() {
+                    vertices.fill(0xAA);
+                    indices.fill(0xAA);
+                }
+            }
+            if random.below(20) == 0 {
+                host.renderer.prewarm(&SpriteSource::Image(images[0]));
+            }
+            if random.below(40) == 0 {
+                host.residency
+                    .forget_all_after_context_loss(&mut host.texture_scratch);
+            }
+            host.frame();
+            host.assert_matches_a_fresh_build();
+            host.assert_slots_are_unique();
+        }
+    }
 }
 
 #[test]
@@ -384,18 +793,79 @@ fn culled_items_are_counted_on_reused_frames_too() {
 }
 
 #[test]
-fn a_frame_the_host_did_not_upload_is_uploaded_whole_next_time() {
+fn forgetting_sends_everything_again_and_releases_the_old_slots() {
     let mut host = Host::new();
     host.layer_with_sprites(0, 2);
     host.layer_with_sprites(10, 1);
     host.frame();
-    host.cache.forget_gpu();
+    let old: Vec<_> = host.cache.runs.iter().map(|run| run.slot).collect();
+
+    host.cache.forget();
+    let next = host.frame();
+
+    assert_eq!(next.stats.layers_rebuilt, 2);
+    assert_eq!(
+        kinds(&next, BufferKind::Vertex),
+        [2 * QUAD_VERTEX_BYTES, QUAD_VERTEX_BYTES]
+    );
+    let mut released = next.released.clone();
+    released.sort();
+    assert_eq!(released, old);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+}
+
+#[test]
+fn a_frame_built_but_never_applied_is_sent_again_whole() {
+    let mut host = Host::new();
+    let (_, sprites) = host.layer_with_sprites(0, 2);
+    host.layer_with_sprites(10, 1);
+    host.frame();
+
+    // A host that stops after building the frame: its geometry reaches no buffer.
+    host.move_sprite(sprites[0], 40.0);
+    let context = RendererOutputContext::from_projection_fit(
+        host.renderer
+            .viewport()
+            .fit_to_physical_output(uvec2(100, 100)),
+    );
+    begin_render_frame(&mut host.renderer, context, &mut host.runs);
+    host.cache
+        .build_frame(
+            &host.runs,
+            &mut RendererRunSource::new(&mut host.renderer, context),
+            &host.planner,
+            &host.residency,
+        )
+        .expect("frame");
+    host.cache.release_snapshots();
 
     let next = host.frame();
 
-    assert_eq!(next.stats.layers_rebuilt, 0);
-    assert!(next
-        .uploads
-        .iter()
-        .any(|&(kind, offset, _)| kind == BufferKind::Vertex && offset == 0));
+    assert_eq!(next.stats.layers_rebuilt, 2);
+    assert_eq!(kinds(&next, BufferKind::Vertex).len(), 2);
+    host.assert_matches_a_fresh_build();
+    host.assert_slots_are_unique();
+}
+
+#[test]
+fn prewarm_geometry_takes_a_slot_only_while_requested() {
+    let mut host = Host::new();
+    let (_, _) = host.layer_with_sprites(0, 1);
+    let image = host
+        .renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    host.frame();
+
+    host.renderer.prewarm(&SpriteSource::Image(image));
+    let warming = host.frame();
+    assert_eq!(warming.stats.layers_reused, 1);
+    assert_eq!(kinds(&warming, BufferKind::Vertex).len(), 1);
+    let slot = warming.replaced[0].0;
+
+    let done = host.frame();
+    assert_eq!(done.released, [slot]);
+    assert!(done.replaced.is_empty());
+    assert_eq!(done.stats.batches, 1);
 }

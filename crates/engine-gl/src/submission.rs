@@ -8,14 +8,14 @@
 
 use engine_core::{project_logical_clip_to_physical_scissor, ScissorProjectionInput};
 
-use crate::buffer::{plan_buffer_uploads_into, BufferAction, BufferUsageBytes, BufferUsageStats};
+use crate::buffer::{plan_buffer_actions_into, BufferAction, BufferUsageStats, GeometrySlot};
 use crate::state::{
     gl_scissor_from_y_down, lower_blend, BlendCommand, ClearCommand, GlClearColor, GlScissorRect,
     GlViewport, LayerTransform, ScissorCommand, SourceScale, StateCommand,
 };
 use crate::{
-    Batch, BatchFrame, BufferCapacityState, BufferUploadPlan, GlFrameTarget, GlPlanError,
-    TextureUseOrdinal, FLOATS_PER_VERTEX,
+    Batch, BatchFrame, BufferUploadPlan, GlFrameTarget, GlPlanError, TextureUseOrdinal,
+    FLOATS_PER_VERTEX,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -122,6 +122,7 @@ pub struct DrawCommand {
     draw_ordinal: DrawOrdinal,
     index_count: IndexCount,
     index_offset: IndexBufferByteOffset,
+    geometry: GeometrySlot,
     vertex_base: VertexBase,
     scissor: GlScissorRect,
 }
@@ -141,6 +142,12 @@ impl DrawCommand {
 
     pub const fn index_offset(self) -> IndexBufferByteOffset {
         self.index_offset
+    }
+
+    /// The buffers `index_offset` and `vertex_base` refer to. Binding other
+    /// buffers makes vertex attribute pointers stale.
+    pub const fn geometry(self) -> GeometrySlot {
+        self.geometry
     }
 
     pub const fn vertex_base(self) -> VertexBase {
@@ -288,17 +295,10 @@ impl SubmissionPlanner {
         frame_target: GlFrameTarget,
         clear_color: GlClearColor,
         batch_frame: &BatchFrame,
-        buffer_state: &BufferCapacityState,
         scratch: &'a mut SubmissionScratch,
     ) -> anyhow::Result<SubmissionPlan<'a>> {
         scratch.clear();
-        if let Err(error) = plan_frame_inner(
-            frame_target,
-            clear_color,
-            batch_frame,
-            buffer_state,
-            scratch,
-        ) {
+        if let Err(error) = plan_frame_inner(frame_target, clear_color, batch_frame, scratch) {
             scratch.clear();
             return Err(error);
         }
@@ -344,21 +344,14 @@ fn plan_frame_inner(
     frame_target: GlFrameTarget,
     clear_color: GlClearColor,
     batch_frame: &BatchFrame,
-    buffer_state: &BufferCapacityState,
     scratch: &mut SubmissionScratch,
 ) -> anyhow::Result<()> {
     scratch.reserve(SubmissionScratchCapacities::for_batches(
         batch_frame.batches().len(),
     ))?;
     begin_frame(frame_target, clear_color, scratch)?;
-    let usage = BufferUsageBytes::from_batch_frame(batch_frame);
-    let upload_from = batch_frame.upload_from();
-    scratch.stats.buffer_usage = plan_buffer_uploads_into(
-        usage,
-        upload_from,
-        buffer_state,
-        &mut scratch.buffer_actions,
-    )?;
+    scratch.stats.buffer_usage =
+        plan_buffer_actions_into(batch_frame, &mut scratch.buffer_actions)?;
     if frame_target.has_content() {
         plan_draws(frame_target, batch_frame.batches(), scratch)?;
     } else {
@@ -452,6 +445,7 @@ fn plan_draws(
             index_offset: IndexBufferByteOffset::new(
                 (batch.start_index as u64).saturating_mul(std::mem::size_of::<u16>() as u64),
             ),
+            geometry: batch.geometry,
             vertex_base: VertexBase::new(batch.start_vertex as u32),
             scissor,
         };

@@ -15,9 +15,8 @@ use engine_core::{
     ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
-    BufferCapacityState, DrawableFrameIndex, LayerRunCache, RendererRunSource, SubmissionCommand,
-    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
-    TextureResidencyScratch,
+    DrawableFrameIndex, LayerRunCache, RendererRunSource, SubmissionCommand, SubmissionPlanner,
+    SubmissionScratch, TextureResidency, TextureResidencyPolicy, TextureResidencyScratch,
 };
 use web_sys::HtmlCanvasElement;
 
@@ -58,7 +57,6 @@ pub(crate) struct BrowserGl {
     layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
-    buffer_capacity: BufferCapacityState,
     texture_residency: TextureResidency,
     /// Ids of textures the game freed, moved from the renderer each frame.
     released_textures: Vec<u64>,
@@ -87,8 +85,7 @@ pub(crate) struct BrowserGlDiagnostics {
     pub sampler_changes: u32,
     pub resident_textures: u32,
     pub buffer_data_calls: u32,
-    pub buffer_sub_data_calls: u32,
-    pub buffer_sub_data_bytes: u64,
+    pub buffer_data_bytes: u64,
     pub state_commands: u32,
     pub effective_state_changes: u32,
     pub attribute_pointer_applications: u32,
@@ -123,7 +120,6 @@ impl BrowserGl {
             layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
-            buffer_capacity: BufferCapacityState::new(),
             texture_residency: TextureResidency::new(),
             released_textures: Vec::new(),
             texture_policy: TextureResidencyPolicy::default(),
@@ -301,7 +297,6 @@ impl BrowserGl {
             frame_target,
             renderer.clear_color().into(),
             batch_frame,
-            &self.buffer_capacity,
             &mut self.submission_scratch,
         )?;
         let buffer_plan = submission_plan.buffer_upload_plan();
@@ -323,40 +318,26 @@ impl BrowserGl {
             batch_frame.vertices(),
             batch_frame.indices(),
         );
-        self.buffer_capacity
-            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
-        // The cache uploads only changed geometry next frame if the buffers
-        // now hold all of this frame's.
-        let buffers_current = applied_buffer_actions.get() == buffer_plan.actions().len();
-        if let Err(error) = buffer_result {
-            self.layer_cache.forget_gpu();
-            return Err(error);
-        }
+        buffer_result?;
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
-        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
-        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
+        self.diagnostics.buffer_data_bytes = self.buffers.diagnostics().buffer_data_bytes;
         let public_buffer_uploads = applied_buffer_actions.get() as u32;
 
         self.program.bind_for_frame(
             &self.context.gl,
             frame_target.logical_resolution().as_uvec2(),
         );
-        self.buffers.bind_for_draw(&self.context.gl);
         let outcome = submit_commands(
             &self.context.gl,
             &mut self.program,
             &mut self.state,
             &mut self.textures,
+            &self.buffers,
             submission_plan.commands(),
             &texture_plan,
             batch_frame,
         );
-        if buffers_current {
-            self.layer_cache.commit_uploaded();
-        } else {
-            self.layer_cache.forget_gpu();
-        }
-
+        self.layer_cache.commit_uploaded();
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
         drop(texture_plan);
         self.texture_residency
@@ -414,8 +395,6 @@ impl BrowserGl {
             .delete_all_with_current_context(&self.context.gl);
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
-        self.buffer_capacity.forget_after_context_loss();
-        self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
         self.layer_cache.forget();
@@ -438,8 +417,7 @@ impl BrowserGl {
             .commit_applied_texture_actions(&self.texture_scratch, applied);
         self.texture_residency
             .discard_unapplied_texture_actions(&mut self.texture_scratch);
-        self.buffer_capacity.clear_after_valid_context_destroy();
-        self.buffers.forget_after_context_loss();
+        self.buffers.delete_with_current_context(&self.context.gl);
         self.layer_cache.forget();
         Ok(())
     }
@@ -453,7 +431,6 @@ impl BrowserGl {
         self.textures.forget_all_after_context_loss();
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
-        self.buffer_capacity.forget_after_context_loss();
         self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();
@@ -490,19 +467,13 @@ impl BrowserGl {
     }
 }
 
-/// Create the standard program and dynamic buffers, and set the baseline state
+/// Create the standard program and geometry buffers, and set the baseline state
 /// the frame loop assumes. Used at startup and after a context restore.
 fn create_gpu_objects(
     gl: &web_sys::WebGlRenderingContext,
 ) -> anyhow::Result<(ShaderPrograms, WebGlBuffers)> {
-    let mut program = ShaderPrograms::new(gl)?;
-    let buffers = match WebGlBuffers::new(gl) {
-        Ok(buffers) => buffers,
-        Err(error) => {
-            program.delete_with_current_context(gl);
-            return Err(error);
-        }
-    };
+    let program = ShaderPrograms::new(gl)?;
+    let buffers = WebGlBuffers::new();
     gl.disable(web_sys::WebGlRenderingContext::SCISSOR_TEST);
     Ok((program, buffers))
 }
@@ -534,11 +505,13 @@ struct SubmitOutcome {
     error: Option<anyhow::Error>,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn submit_commands(
     gl: &web_sys::WebGlRenderingContext,
     program: &mut ShaderPrograms,
     state: &mut WebGlState,
     textures: &mut WebGlTextures,
+    buffers: &WebGlBuffers,
     commands: &[SubmissionCommand],
     texture_plan: &engine_gl::TextureActionPlan<'_>,
     batch_frame: &engine_gl::BatchFrame,
@@ -546,6 +519,7 @@ fn submit_commands(
     let texture_actions = texture_plan.actions();
     let mut next_texture_action = 0usize;
     let mut outcome = SubmitOutcome::default();
+    let mut bound_slot: Option<engine_gl::GeometrySlot> = None;
 
     for command in commands {
         match *command {
@@ -614,6 +588,16 @@ fn submit_commands(
                             return outcome;
                         }
                     }
+                }
+                if bound_slot != Some(draw.geometry()) {
+                    if let Err(error) = buffers.bind_slot(gl, draw.geometry()) {
+                        outcome.applied_texture_actions = next_texture_action;
+                        outcome.error = Some(error);
+                        return outcome;
+                    }
+                    // Attribute pointers refer to the buffer bound when set.
+                    program.forget_vertex_base();
+                    bound_slot = Some(draw.geometry());
                 }
                 if let Err(error) = program.apply_vertex_layout(gl, draw.vertex_base()) {
                     outcome.applied_texture_actions = next_texture_action;

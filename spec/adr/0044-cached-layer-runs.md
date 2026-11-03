@@ -1,6 +1,6 @@
 # 0044. Unchanged layers are reused, and layer transforms move on the GPU
 
-- Status: Accepted
+- Status: Superseded by [0052](0052-a-gpu-buffer-per-layer-run.md) (the shared buffers and tail upload of the host cache; everything else stands)
 - Date: 2026-11-01
 
 ## Context

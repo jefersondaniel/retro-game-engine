@@ -40,8 +40,8 @@ pub use batch::{
     PrimitiveStats, TextureStats,
 };
 pub use buffer::{
-    AppliedBufferActionPrefix, BufferAction, BufferCapacityState, BufferKind, BufferUploadPlan,
-    BufferUsageBytes, BufferUsageStats, GpuBufferByteCapacity, GpuBufferByteCount,
+    AppliedBufferActionPrefix, BufferAction, BufferKind, BufferUploadPlan, BufferUsageBytes,
+    BufferUsageStats, GeometrySlot, GpuBufferByteCount,
 };
 pub use capabilities::{
     BufferUpdatePath, DesktopGlProfile, GlCapabilities, GlLimits, GlPlanError, IndexCaps,

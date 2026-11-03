@@ -73,10 +73,17 @@ their palettes.
 
 ## Unchanged Layers Cost Nothing
 
-The engine keeps, for every layer, what it sent to the GPU last frame. A
-layer where nothing changed is drawn again from that copy: its items are not
-read, batched, or uploaded again. A scene that stands still costs almost
-nothing per frame, however many sprites it has.
+The engine keeps, for every layer, what it sent to the GPU last frame, in GPU
+memory of that layer's own. A layer where nothing changed is drawn again from
+that copy: its items are not read, batched, or uploaded again. A scene that
+stands still costs almost nothing per frame, however many sprites it has.
+
+A layer that did change sends only itself, whatever its size and wherever it
+is in the draw order. So a pulsing menu cursor costs the same whether it sits
+under a dozen layers of text or above them, and a layer that gains or loses
+items does not disturb the others. What a change costs depends on how many
+items are on **its own layer**, which is why it pays to keep what changes
+apart from what does not.
 
 A layer is rebuilt in the next frame when:
 
@@ -173,7 +180,7 @@ Two things follow:
 | `uploaded_texture_bytes` | Bytes those copies sent ([below](#textures-that-change-during-play)) |
 | `deferred_texture_uploads` | Images that did not fit this frame's upload allowance and wait for a later frame |
 | `resident_texture_bytes` | GPU memory used by textures |
-| `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU; 0 when no layer was rebuilt |
+| `buffer_uploads`, `uploaded_vertex_bytes` | Shape data sent to the GPU, only for the layers rebuilt; 0 when no layer was |
 | `layers_reused`, `layers_rebuilt` | Layers drawn from an earlier frame's copy, and layers built again this frame ([above](#unchanged-layers-cost-nothing)). Layers that share a priority with another layer count once per stretch of drawing order. |
 | `culled_items` | Items not drawn because they are off screen or clipped away ([above](#off-screen-items-cost-nothing)). On a layer moved with `set_layer_transform`, items up to half a screen past the edge are drawn and not counted. |
 

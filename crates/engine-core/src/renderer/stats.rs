@@ -54,8 +54,9 @@ pub struct RenderStats {
     /// Number of backend buffer upload actions applied during the render attempt.
     pub buffer_uploads: u32,
     /// Bytes of shape data (the corners of sprites, letters and meshes)
-    /// sent to the GPU. Layers that did not change send nothing, so this is
-    /// 0 when nothing changed or only layers moved (ADR 0044).
+    /// sent to the GPU. A layer that changed sends only itself, and layers
+    /// that did not change send nothing, so this is 0 when nothing changed
+    /// or only layers moved (ADR 0044, ADR 0052).
     pub uploaded_vertex_bytes: u32,
     /// Layers drawn from what an earlier frame built, because nothing on
     /// them changed; they cost almost nothing. Layers that share a priority

@@ -19,6 +19,10 @@ a short summary below it.
 | [`libretro.md`](./libretro.md) | Authoring libretro cores with `libretro-core-rs` | Spec and idioms for the libretro host target — one of the engine’s three supported hosts. |
 | [`bevy-examples.md`](./bevy-examples.md) | Bevy's examples + documentation pipeline | Concrete patterns for organising in-repo examples, runnable WASM galleries, and versioned prose docs. |
 | [`indexed-sprite-measurements.md`](./indexed-sprite-measurements.md) | Indexed sprite memory, upload, and draw measurements on three low-end Android GPUs | The evidence behind ADR 0030's GPU palettes, index atlases, tiles, and resident budget. |
+| [`gpu-mali.md`](./gpu-mali.md) | Arm Mali from Utgard to 5th Gen: tiling, memory, buffer updates, driver differences | What a renderer change costs on the Mali GPUs in cheap devices, with each claim labelled by how it is known. |
+| [`gpu-adreno-powervr.md`](./gpu-adreno-powervr.md) | Qualcomm Adreno, Imagination PowerVR, and Apple's GPUs | The same questions for the other mobile GPU families; pair it with `gpu-mali.md` before relying on one vendor's advice. |
+| [`arm-cpus.md`](./arm-cpus.md) | ARM CPU cores: caches, memory speed, 32-bit vs 64-bit, scheduling, fair measurement | What CPU-side work and reading GPU-visible memory cost on low-end cores, and how to measure on a device. |
+| [`geometry-upload-measurements.md`](./geometry-upload-measurements.md) | How buffer update strategies behave on Mali-450, Mali-T720 and Adreno 308 | The evidence behind ADR 0052's per-run buffers. |
 
 ---
 
@@ -122,6 +126,24 @@ atlas layout comparisons, and the engine's frame times, draws, and uploads
 after each step of the indexed sprite work. **Use it when**: changing the
 indexed path, the sprite shader, texture residency, or atlas layout, to
 compare against the recorded numbers.
+
+### `gpu-mali.md`, `gpu-adreno-powervr.md`, `arm-cpus.md`
+
+Research on the hardware the engine supports, from vendor guides, driver source
+and published benchmarks. Every important claim is labelled documented,
+source-verified, measured, or inferred, because closed drivers can only be
+observed from outside; each file ends with what it could not verify. **Use them
+when**: a renderer or performance decision depends on how a GPU or CPU behaves,
+and before trusting advice that was only tested on a fast device. Measure on the
+devices before relying on them: `geometry-upload-measurements.md` settles some of
+their open questions and corrects one assumption they started from.
+
+### `geometry-upload-measurements.md`
+
+Frame costs of partial updates, whole-store replacement and per-run buffers on
+three low-end Android GPUs, with the method and raw tables. **Use it when**:
+changing how geometry reaches the GPU, or to compare a later change against the
+recorded numbers.
 
 ---
 

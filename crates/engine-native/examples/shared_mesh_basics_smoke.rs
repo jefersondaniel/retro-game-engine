@@ -83,12 +83,6 @@ fn validate_capture(capture: &engine_native::smoke::Capture) -> anyhow::Result<(
             capture.stats.render.texture_uploads
         );
     }
-    if capture.stats.gl.buffer_data_calls != 0 {
-        anyhow::bail!(
-            "expected no repeated buffer growth on warm shared mesh-basics frame, got {}",
-            capture.stats.gl.buffer_data_calls
-        );
-    }
     for bucket in [ColorBucket::Blue, ColorBucket::Green, ColorBucket::Yellow] {
         if !has_color(capture, bucket) {
             let pixels = capture.pixel_summary();

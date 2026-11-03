@@ -13,9 +13,9 @@ use engine_core::{
     ProjectionFit, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
-    BufferCapacityState, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlFrameTarget,
-    GlLimits, GlLogicalResolution, LayerRunCache, LibretroGlContext, RendererRunSource,
-    ScissorOrigin, SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlFrameTarget, GlLimits,
+    GlLogicalResolution, LayerRunCache, LibretroGlContext, RendererRunSource, ScissorOrigin,
+    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
     TextureResidencyScratch,
 };
 
@@ -52,7 +52,6 @@ pub struct GlowRenderer {
     layer_cache: LayerRunCache,
     submission_planner: SubmissionPlanner,
     submission_scratch: SubmissionScratch,
-    buffer_capacity: BufferCapacityState,
     texture_residency: TextureResidency,
     /// Ids of textures the game freed, moved from the renderer each frame.
     released_textures: Vec<u64>,
@@ -74,8 +73,7 @@ pub struct GlDiagnostics {
     pub texture_uploads: u32,
     pub texture_upload_bytes: u64,
     pub buffer_data_calls: u32,
-    pub buffer_sub_data_calls: u32,
-    pub buffer_sub_data_bytes: u64,
+    pub buffer_data_bytes: u64,
     pub texture_binds: u32,
     pub sampler_changes: u32,
     pub state_commands: u32,
@@ -130,7 +128,6 @@ impl GlowRenderer {
             layer_cache: LayerRunCache::new(),
             submission_planner: SubmissionPlanner::new(),
             submission_scratch: SubmissionScratch::new(),
-            buffer_capacity: BufferCapacityState::new(),
             texture_residency: TextureResidency::new(),
             released_textures: Vec::new(),
             texture_policy: TextureResidencyPolicy::default(),
@@ -296,7 +293,6 @@ impl GlowRenderer {
             frame_target,
             renderer.clear_color().into(),
             batch_frame,
-            &self.buffer_capacity,
             &mut self.submission_scratch,
         )?;
         let buffer_plan = submission_plan.buffer_upload_plan();
@@ -319,22 +315,13 @@ impl GlowRenderer {
             batch_frame.vertices(),
             batch_frame.indices(),
         );
-        self.buffer_capacity
-            .commit_applied_buffer_actions(buffer_plan.actions(), applied_buffer_actions);
-        // The cache uploads only changed geometry next frame if the buffers
-        // now hold all of this frame's.
-        let buffers_current = applied_buffer_actions.get() == buffer_plan.actions().len();
-        if let Err(error) = buffer_result {
-            self.layer_cache.forget_gpu();
-            return Err(error);
-        }
+        buffer_result?;
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
-        self.diagnostics.buffer_sub_data_calls = self.buffers.diagnostics().buffer_sub_data_calls;
-        self.diagnostics.buffer_sub_data_bytes = self.buffers.diagnostics().buffer_sub_data_bytes;
+        self.diagnostics.buffer_data_bytes = self.buffers.diagnostics().buffer_data_bytes;
         let public_buffer_uploads = applied_buffer_actions.get() as u32;
 
-        // Buffers first: on core profiles this binds the owned VAO, which holds
-        // the attribute-array enables that `bind_for_frame` sets.
+        // First: on core profiles this binds the owned VAO, which holds the
+        // attribute-array enables that `bind_for_frame` sets.
         self.buffers.bind_for_draw(&self.gl);
         self.program
             .bind_for_frame(&self.gl, frame_target.logical_resolution().as_uvec2());
@@ -343,16 +330,12 @@ impl GlowRenderer {
             &mut self.program,
             &mut self.state,
             &mut self.textures,
+            &self.buffers,
             submission_plan.commands(),
             &texture_plan,
             batch_frame,
         );
-        if buffers_current {
-            self.layer_cache.commit_uploaded();
-        } else {
-            self.layer_cache.forget_gpu();
-        }
-
+        self.layer_cache.commit_uploaded();
         let applied_texture_actions = texture_plan.applied_prefix(outcome.applied_texture_actions);
         drop(texture_plan);
         self.texture_residency
@@ -406,7 +389,6 @@ impl GlowRenderer {
         self.textures.delete_all_with_current_context(&self.gl);
         self.texture_residency
             .forget_all_after_context_loss(&mut self.texture_scratch);
-        self.buffer_capacity.forget_after_context_loss();
         self.buffers.forget_after_context_loss();
         self.state.invalidate();
         self.program.invalidate_attribute_cache();

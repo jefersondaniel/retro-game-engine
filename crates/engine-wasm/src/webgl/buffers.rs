@@ -1,49 +1,61 @@
-//! WebGL dynamic vertex/index buffer actions.
+//! WebGL geometry buffers, one vertex and index pair per slot.
 //!
-//! `engine-gl` plans semantic grow and sub-data actions; this module owns the
-//! WebGL buffer handles and applies those actions exactly as planned. Typed-array
-//! views are created only in the immediate upload blocks and are never stored or
-//! carried across errors, scratch clearing, or frame returns.
+//! `engine-gl` plans which slots to replace or release (ADR 0052); this module
+//! owns the WebGL buffer handles and applies those actions exactly as planned.
+//! Typed-array views are created only in the immediate upload blocks and are
+//! never stored or carried across errors, scratch clearing, or frame returns.
 
-use engine_gl::{AppliedBufferActionPrefix, BufferAction, BufferKind, BufferUploadPlan};
+use engine_gl::{
+    AppliedBufferActionPrefix, BufferAction, BufferKind, BufferUploadPlan, GeometrySlot,
+};
 use js_sys::{Float32Array, Uint16Array};
 use web_sys::{WebGlBuffer, WebGlRenderingContext};
 
 pub(super) struct WebGlBuffers {
+    /// Each geometry slot's buffers, by slot number. Empty entries are slots
+    /// the host never saw or has released.
+    slots: Vec<Option<SlotBuffers>>,
+    diagnostics: BufferDiagnostics,
+}
+
+struct SlotBuffers {
     vertex: WebGlBuffer,
     index: WebGlBuffer,
-    diagnostics: BufferDiagnostics,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct BufferDiagnostics {
     pub(super) buffer_data_calls: u32,
-    pub(super) buffer_sub_data_calls: u32,
-    pub(super) buffer_sub_data_bytes: u64,
+    pub(super) buffer_data_bytes: u64,
 }
 
+/// A run's buffers are read by many draws and replaced from time to time.
+const USAGE: u32 = WebGlRenderingContext::DYNAMIC_DRAW;
+
 impl WebGlBuffers {
-    pub(super) fn new(gl: &WebGlRenderingContext) -> anyhow::Result<Self> {
-        let vertex = gl
-            .create_buffer()
-            .ok_or_else(|| anyhow::anyhow!("failed to create sprite vertex buffer"))?;
-        let Some(index) = gl.create_buffer() else {
-            gl.delete_buffer(Some(&vertex));
-            anyhow::bail!("failed to create sprite index buffer");
-        };
-        Ok(Self {
-            vertex,
-            index,
+    pub(super) fn new() -> Self {
+        Self {
+            slots: Vec::new(),
             diagnostics: BufferDiagnostics::default(),
-        })
+        }
     }
 
-    pub(super) fn bind_for_draw(&self, gl: &WebGlRenderingContext) {
-        gl.bind_buffer(WebGlRenderingContext::ARRAY_BUFFER, Some(&self.vertex));
+    /// Bind a slot's buffers for drawing. This makes attribute pointers stale:
+    /// they refer to the vertex buffer bound when they were set.
+    pub(super) fn bind_slot(
+        &self,
+        gl: &WebGlRenderingContext,
+        slot: GeometrySlot,
+    ) -> anyhow::Result<()> {
+        let Some(Some(buffers)) = self.slots.get(slot.get() as usize) else {
+            anyhow::bail!("draw referenced a geometry slot with no buffers");
+        };
+        gl.bind_buffer(WebGlRenderingContext::ARRAY_BUFFER, Some(&buffers.vertex));
         gl.bind_buffer(
             WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
-            Some(&self.index),
+            Some(&buffers.index),
         );
+        Ok(())
     }
 
     pub(super) fn apply_actions(
@@ -53,60 +65,98 @@ impl WebGlBuffers {
         vertices: &[f32],
         indices: &[u16],
     ) -> (AppliedBufferActionPrefix, anyhow::Result<()>) {
-        self.bind_for_draw(gl);
         let (applied, result) = super::upload::apply_checked_actions(plan.actions(), |action| {
             match *action {
-                BufferAction::Grow {
-                    kind, new_capacity, ..
-                } => {
-                    gl.buffer_data_with_i32(
-                        target(kind),
-                        i32::try_from(new_capacity.get()).map_err(|_| {
-                            anyhow::anyhow!("buffer capacity exceeds GL signed size limit")
-                        })?,
-                        WebGlRenderingContext::STREAM_DRAW,
-                    );
-                    self.diagnostics.buffer_data_calls += 1;
-                }
-                // Only the part from `offset` on changed; the buffer still
-                // holds the rest from earlier frames.
-                BufferAction::UploadSubData {
+                BufferAction::Release { slot } => self.release(gl, slot),
+                BufferAction::Replace {
+                    slot,
                     kind,
                     offset,
                     bytes,
                 } => {
+                    let buffers = self.slot_buffers(gl, slot)?;
                     match kind {
                         BufferKind::Vertex => {
                             let from = offset.get() as usize / std::mem::size_of::<f32>();
-                            let data = vertices.get(from..).ok_or_else(|| {
-                                anyhow::anyhow!("vertex upload starts past the frame's data")
+                            let to = from + bytes.get() as usize / std::mem::size_of::<f32>();
+                            let data = vertices.get(from..to).ok_or_else(|| {
+                                anyhow::anyhow!("vertex upload range exceeds the frame's data")
                             })?;
-                            upload_vertices(gl, offset.get() as i32, data);
+                            gl.bind_buffer(target(kind), Some(&buffers.vertex));
+                            // SAFETY: nothing allocates while the view exists.
+                            let view = unsafe { Float32Array::view(data) };
+                            gl.buffer_data_with_array_buffer_view(target(kind), &view, USAGE);
                         }
                         BufferKind::Index => {
                             let from = offset.get() as usize / std::mem::size_of::<u16>();
-                            let data = indices.get(from..).ok_or_else(|| {
-                                anyhow::anyhow!("index upload starts past the frame's data")
+                            let to = from + bytes.get() as usize / std::mem::size_of::<u16>();
+                            let data = indices.get(from..to).ok_or_else(|| {
+                                anyhow::anyhow!("index upload range exceeds the frame's data")
                             })?;
-                            upload_indices(gl, offset.get() as i32, data);
+                            gl.bind_buffer(target(kind), Some(&buffers.index));
+                            // SAFETY: nothing allocates while the view exists.
+                            let view = unsafe { Uint16Array::view(data) };
+                            gl.buffer_data_with_array_buffer_view(target(kind), &view, USAGE);
                         }
                     }
-                    self.diagnostics.buffer_sub_data_calls += 1;
-                    self.diagnostics.buffer_sub_data_bytes += bytes.get();
+                    self.diagnostics.buffer_data_calls += 1;
+                    self.diagnostics.buffer_data_bytes += bytes.get();
                 }
             }
-            super::upload::check_error(gl.get_error(), "buffer allocation/upload")
+            super::upload::check_error(gl.get_error(), "buffer upload")
         });
         (plan.applied_prefix(applied), result)
     }
 
+    /// The slot's buffers, created on first use.
+    fn slot_buffers(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        slot: GeometrySlot,
+    ) -> anyhow::Result<&SlotBuffers> {
+        let index = slot.get() as usize;
+        if index >= self.slots.len() {
+            self.slots.resize_with(index + 1, || None);
+        }
+        if self.slots[index].is_none() {
+            let vertex = gl
+                .create_buffer()
+                .ok_or_else(|| anyhow::anyhow!("failed to create a vertex buffer"))?;
+            let Some(index_buffer) = gl.create_buffer() else {
+                gl.delete_buffer(Some(&vertex));
+                anyhow::bail!("failed to create an index buffer");
+            };
+            self.slots[index] = Some(SlotBuffers {
+                vertex,
+                index: index_buffer,
+            });
+        }
+        Ok(self.slots[index].as_ref().expect("just created"))
+    }
+
+    fn release(&mut self, gl: &WebGlRenderingContext, slot: GeometrySlot) {
+        let Some(buffers) = self
+            .slots
+            .get_mut(slot.get() as usize)
+            .and_then(Option::take)
+        else {
+            return;
+        };
+        gl.delete_buffer(Some(&buffers.vertex));
+        gl.delete_buffer(Some(&buffers.index));
+    }
+
     pub(super) fn delete_with_current_context(&mut self, gl: &WebGlRenderingContext) {
-        gl.delete_buffer(Some(&self.vertex));
-        gl.delete_buffer(Some(&self.index));
+        for buffers in self.slots.drain(..).flatten() {
+            gl.delete_buffer(Some(&buffers.vertex));
+            gl.delete_buffer(Some(&buffers.index));
+        }
         self.diagnostics = BufferDiagnostics::default();
     }
 
+    /// Drop handles of a lost context without calling the API on them.
     pub(super) fn forget_after_context_loss(&mut self) {
+        self.slots.clear();
         self.diagnostics = BufferDiagnostics::default();
     }
 
@@ -124,24 +174,6 @@ fn target(kind: BufferKind) -> u32 {
         BufferKind::Vertex => WebGlRenderingContext::ARRAY_BUFFER,
         BufferKind::Index => WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
     }
-}
-
-fn upload_vertices(gl: &WebGlRenderingContext, offset: i32, vertices: &[f32]) {
-    let vertex_array = unsafe { Float32Array::view(vertices) };
-    gl.buffer_sub_data_with_i32_and_array_buffer_view(
-        WebGlRenderingContext::ARRAY_BUFFER,
-        offset,
-        &vertex_array,
-    );
-}
-
-fn upload_indices(gl: &WebGlRenderingContext, offset: i32, indices: &[u16]) {
-    let index_array = unsafe { Uint16Array::view(indices) };
-    gl.buffer_sub_data_with_i32_and_array_buffer_view(
-        WebGlRenderingContext::ELEMENT_ARRAY_BUFFER,
-        offset,
-        &index_array,
-    );
 }
 
 #[cfg(test)]

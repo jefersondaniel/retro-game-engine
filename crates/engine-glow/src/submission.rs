@@ -2,9 +2,9 @@
 //! Draws whose texture upload the residency plan deferred (ADR 0020) are
 //! skipped; every other draw is submitted in order. GPU resource allocation
 //! and state translation stay in their sibling modules.
-use crate::{shader::ShaderPrograms, state::GlState, textures::GlTextures};
+use crate::{buffers::GlBuffers, shader::ShaderPrograms, state::GlState, textures::GlTextures};
 use engine_core::{RenderPrimitiveStats, RenderStats};
-use engine_gl::{SubmissionCommand, TextureActionPlan};
+use engine_gl::{GeometrySlot, SubmissionCommand, TextureActionPlan};
 use glow::HasContext;
 
 #[derive(Default)]
@@ -19,11 +19,13 @@ pub(super) struct SubmitOutcome {
     pub(super) error: Option<anyhow::Error>,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn submit_commands(
     gl: &glow::Context,
     program: &mut ShaderPrograms,
     state: &mut GlState,
     textures: &mut GlTextures,
+    buffers: &GlBuffers,
     commands: &[SubmissionCommand],
     texture_plan: &TextureActionPlan<'_>,
     batch_frame: &engine_gl::BatchFrame,
@@ -31,6 +33,7 @@ pub(super) fn submit_commands(
     let texture_actions = texture_plan.actions();
     let mut next_texture_action = 0usize;
     let mut outcome = SubmitOutcome::default();
+    let mut bound_slot: Option<GeometrySlot> = None;
 
     for command in commands {
         match *command {
@@ -95,6 +98,16 @@ pub(super) fn submit_commands(
                             return outcome;
                         }
                     }
+                }
+                if bound_slot != Some(draw.geometry()) {
+                    if let Err(error) = buffers.bind_slot(gl, draw.geometry()) {
+                        outcome.applied_texture_actions = next_texture_action;
+                        outcome.error = Some(error);
+                        return outcome;
+                    }
+                    // Attribute pointers refer to the buffer bound when set.
+                    program.forget_vertex_base();
+                    bound_slot = Some(draw.geometry());
                 }
                 if let Err(error) = program.apply_vertex_layout(gl, draw.vertex_base()) {
                     outcome.applied_texture_actions = next_texture_action;

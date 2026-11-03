@@ -87,9 +87,8 @@ fn stress_scenarios_record_deterministic_counts() {
         })
         .collect::<Vec<_>>();
     let clipped_frame = batch_frame(&fully_clipped);
-    let capacity = BufferCapacityState::new();
     let residency = TextureResidency::new();
-    let submission = plan_submission(&clipped_frame, &capacity, &mut submission_scratch);
+    let submission = plan_submission(&clipped_frame, &mut submission_scratch);
     let textures = plan_textures(
         &residency,
         4,
