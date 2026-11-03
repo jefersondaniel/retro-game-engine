@@ -86,6 +86,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::max_texture_size](#api-engine-3a-3aRenderer-3a-3amax-5ftexture-5fsize) | <code>fn max_texture_size(&amp;self) -&gt; u32</code> | The largest texture side the host's GPU accepts. Images larger than this still draw, as tiles (ADR 0030); games that pack or split their own images can size them from it. |
 | [engine::Renderer::measure_text](#api-engine-3a-3aRenderer-3a-3ameasure-5ftext) | <code>fn measure_text(&amp;self, font: engine::Font, font_size_px: u32, text: &amp;str) -&gt; engine::Result&lt;core::option::Option&lt;engine::Vec2&gt;&gt;</code> | The box `text` covers when drawn with `font` at `font_size_px` and no wrapping: the widest line by the line count times the line height, in logical units, before any `scale`. Lines break at `\n`. `None` while the font is loading or after it failed. |
 | [engine::Renderer::palette_variant](#api-engine-3a-3aRenderer-3a-3apalette-5fvariant) | <code>fn palette_variant(&amp;mut self, source: engine::IndexedImage, palette: engine::Palette, policy: engine::MaskPolicy) -&gt; engine::Result&lt;engine::PaletteVariant&gt;</code> | Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion. |
+| [engine::Renderer::present_filter](#api-engine-3a-3aRenderer-3a-3apresent-5ffilter) | <code>fn present_filter(&amp;self) -&gt; engine::PresentFilter</code> | How hosts scale the offscreen image onto the output. Starts as `GameConfig::present_filter`. |
 | [engine::Renderer::prewarm](#api-engine-3a-3aRenderer-3a-3aprewarm) | <code>fn prewarm(&amp;mut self, source: &amp;engine::SpriteSource)</code> | Ask the next render to upload the textures `source` draws from, and keep them recently used, without drawing anything: its image or its atlas page, its palette page, or every tile of an image larger than the maximum texture size. Prewarming one image of an atlas uploads its whole page. Real draws get the frame's upload budget first (ADR 0020), so a large set takes several frames. Requests last one render: repeat them each frame of a loading screen until [`has_pending_work`](Self::has_pending_work) is false, after which the first draw of every requested source is not skipped. A source whose image is still loading is uploaded once it arrives. |
 | [engine::Renderer::render_resolution](#api-engine-3a-3aRenderer-3a-3arender-5fresolution) | <code>fn render_resolution(&amp;self) -&gt; engine::RenderResolution</code> | Where hosts rasterize: at the output's resolution or at the logical size. Starts as `GameConfig::render_resolution`. |
 | [engine::Renderer::set_clear_color](#api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor) | <code>fn set_clear_color(&amp;mut self, color: engine::Color)</code> | Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites. |
@@ -93,6 +94,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::Renderer::set_layer_transform](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform) | <code>fn set_layer_transform(&amp;mut self, layer: engine::LayerId, transform: engine::Transform2D) -&gt; engine::Result&lt;()&gt;</code> | Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item. |
 | [engine::Renderer::set_layer_visible](#api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible) | <code>fn set_layer_visible(&amp;mut self, layer: engine::LayerId, visible: bool) -&gt; engine::Result&lt;()&gt;</code> | Show or hide every item on a layer without changing the items' own `visible`: an item draws when both it and its layer are visible. |
 | [engine::Renderer::set_logical_viewport](#api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport) | <code>fn set_logical_viewport(&amp;mut self, viewport: engine::ViewportConfig) -&gt; engine::Result&lt;()&gt;</code> | Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping. |
+| [engine::Renderer::set_present_filter](#api-engine-3a-3aRenderer-3a-3aset-5fpresent-5ffilter) | <code>fn set_present_filter(&amp;mut self, filter: engine::PresentFilter)</code> | Switch the filter from the next rendered frame. |
 | [engine::Renderer::set_render_resolution](#api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution) | <code>fn set_render_resolution(&amp;mut self, resolution: engine::RenderResolution)</code> | Switch rasterization from the next rendered frame. Games can offer both as a display option. |
 | [engine::Renderer::set_texture_budget](#api-engine-3a-3aRenderer-3a-3aset-5ftexture-5fbudget) | <code>fn set_texture_budget(&amp;mut self, budget: engine::TextureBudget)</code> | Change the texture budget from the next rendered frame, for example to upload faster behind a loading screen and return to the usual budget for play. |
 | [engine::Renderer::sprite_region](#api-engine-3a-3aRenderer-3a-3asprite-5fregion) | <code>fn sprite_region(&amp;mut self, sheet: &amp;engine::SpriteSheet, rect: engine::SpriteRegionRect) -&gt; engine::Result&lt;engine::SpriteRegion&gt;</code> | Creates one region and validates its bounds immediately when the source is ready. Pending images defer bounds validation; failed regions remain queryable and draw nothing. |
@@ -129,7 +131,7 @@ impl engine::Renderer
 
 Returns the current background clear color. This is independent of retained item color modulation and blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L245)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L247)
 
 <a id="api-engine-3a-3aRenderer-3a-3aclear-5flayer-5fclip"></a>
 
@@ -147,7 +149,7 @@ impl engine::Renderer
 
 Removes the layer's clip without changing its transform or the clips of individual items.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L368)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L381)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fatlas"></a>
 
@@ -291,7 +293,7 @@ impl engine::Renderer
 
 Creates an owner-local layer with the requested ordering priority. Store the returned LayerId for transforms, clipping and scene cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L310)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L323)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fmesh"></a>
 
@@ -440,7 +442,7 @@ impl engine::Renderer
 
 Removes the layer and all retained items in it. Separately loaded image/font/audio resources still require their own owner cleanup.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L381)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L394)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5fpalette-5fvariant"></a>
 
@@ -631,7 +633,7 @@ impl engine::Renderer
 
 Reports the currently supported logical size limit used for viewport validation. A host capability refresh can change this limit.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L253)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L255)
 
 <a id="api-engine-3a-3aRenderer-3a-3amax-5ftexture-5fsize"></a>
 
@@ -651,7 +653,7 @@ The largest texture side the host's GPU accepts. Images larger than
 this still draw, as tiles (ADR 0030); games that pack or split their
 own images can size them from it.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L260)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L262)
 
 <a id="api-engine-3a-3aRenderer-3a-3ameasure-5ftext"></a>
 
@@ -693,6 +695,25 @@ impl engine::Renderer
 Returns the cached or new variant for source, palette and mask policy. Identical requests alias one entry, and variants with the same palette and policy share one palette row; index and cap checks occur before insertion.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/resources.rs#L77)
+
+<a id="api-engine-3a-3aRenderer-3a-3apresent-5ffilter"></a>
+
+#### `engine::Renderer::present_filter`
+
+```rust
+fn present_filter(&self) -> engine::PresentFilter
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+How hosts scale the offscreen image onto the output. Starts as
+`GameConfig::present_filter`.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L293)
 
 <a id="api-engine-3a-3aRenderer-3a-3aprewarm"></a>
 
@@ -738,7 +759,7 @@ impl engine::Renderer
 Where hosts rasterize: at the output's resolution or at the logical
 size. Starts as `GameConfig::render_resolution`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L279)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L281)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5fclear-5fcolor"></a>
 
@@ -756,7 +777,7 @@ impl engine::Renderer
 
 Changes the background used by subsequent renders. It does not create an item or change the color of existing sprites.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L273)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L275)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fclip"></a>
 
@@ -774,7 +795,7 @@ impl engine::Renderer
 
 Assigns a layer- or screen-space clip to the layer. It combines with each item's clip when final scissor bounds are resolved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L340)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L353)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5ftransform"></a>
 
@@ -792,7 +813,7 @@ impl engine::Renderer
 
 Replaces the layer transform applied after each item's local transform. Use a camera translation here rather than moving every world item.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L327)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L340)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flayer-5fvisible"></a>
 
@@ -811,7 +832,7 @@ impl engine::Renderer
 Show or hide every item on a layer without changing the items' own
 `visible`: an item draws when both it and its layer are visible.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L355)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L368)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5flogical-5fviewport"></a>
 
@@ -829,7 +850,25 @@ impl engine::Renderer
 
 Validates and applies a logical size/projection change atomically. Current input is already sampled; later frames use the updated mapping.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L267)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L269)
+
+<a id="api-engine-3a-3aRenderer-3a-3aset-5fpresent-5ffilter"></a>
+
+#### `engine::Renderer::set_present_filter`
+
+```rust
+fn set_present_filter(&mut self, filter: engine::PresentFilter)
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Renderer
+```
+
+Switch the filter from the next rendered frame.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L298)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5frender-5fresolution"></a>
 
@@ -848,7 +887,7 @@ impl engine::Renderer
 Switch rasterization from the next rendered frame. Games can offer
 both as a display option.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L285)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L287)
 
 <a id="api-engine-3a-3aRenderer-3a-3aset-5ftexture-5fbudget"></a>
 
@@ -868,7 +907,7 @@ Change the texture budget from the next rendered frame, for example
 to upload faster behind a loading screen and return to the usual
 budget for play.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L306)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L319)
 
 <a id="api-engine-3a-3aRenderer-3a-3asprite-5fregion"></a>
 
@@ -1022,7 +1061,7 @@ impl engine::Renderer
 How much texture data the host uploads per frame and keeps on the
 GPU. Starts as `GameConfig::texture_budget`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L299)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L312)
 
 <a id="api-engine-3a-3aRenderer-3a-3aunload-5ffont"></a>
 
@@ -1192,7 +1231,7 @@ impl engine::Renderer
 
 Returns the current logical viewport configuration. It does not report the host's physical drawable dimensions.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L249)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer.rs#L251)
 
 ### Trait implementation inventory
 

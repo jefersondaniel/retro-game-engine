@@ -61,8 +61,8 @@ pub use texture_budget::TextureBudget;
 pub use texture_changes::TextureChanges;
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
-    PhysicalScissorRect, PointerProjectionInput, PresentationRect, Projection, ProjectionFit,
-    RenderResolution, ScissorProjectionInput, ViewportConfig,
+    PhysicalScissorRect, PointerProjectionInput, PresentFilter, PresentationRect, Projection,
+    ProjectionFit, RenderResolution, ScissorProjectionInput, ViewportConfig,
 };
 
 fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
@@ -178,6 +178,7 @@ pub struct Renderer {
     owner: ResourceOwner,
     viewport: ViewportConfig,
     render_resolution: RenderResolution,
+    present_filter: PresentFilter,
     texture_budget: TextureBudget,
     backend_caps: RendererBackendCaps,
     clear_color: Color,
@@ -216,6 +217,7 @@ impl Renderer {
             owner,
             viewport: config.viewport,
             render_resolution: RenderResolution::Output,
+            present_filter: PresentFilter::Nearest,
             texture_budget: TextureBudget::default(),
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
@@ -284,6 +286,17 @@ impl Renderer {
     /// both as a display option.
     pub fn set_render_resolution(&mut self, resolution: RenderResolution) {
         self.render_resolution = resolution;
+    }
+
+    /// How hosts scale the offscreen image onto the output. Starts as
+    /// `GameConfig::present_filter`.
+    pub fn present_filter(&self) -> PresentFilter {
+        self.present_filter
+    }
+
+    /// Switch the filter from the next rendered frame.
+    pub fn set_present_filter(&mut self, filter: PresentFilter) {
+        self.present_filter = filter;
     }
 
     #[cfg(test)]

@@ -680,6 +680,11 @@
       "page": "projection",
       "family": "Viewport"
     },
+    "engine::PresentFilter": {
+      "audience": "game",
+      "page": "projection",
+      "family": "Viewport"
+    },
     "engine::RenderResolution": {
       "audience": "game",
       "page": "projection",

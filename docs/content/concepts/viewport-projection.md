@@ -58,7 +58,9 @@ decides how finely it is drawn there. `GameConfig::render_resolution` takes a
 | `RenderResolution::Output` **(default)** | Drawn straight to the screen at its full resolution. A 320 x 180 game on a 1920 x 1080 screen draws rotated sprites, scaled sprites, and TrueType text with screen pixels, so they look smooth. |
 | `RenderResolution::Logical` | Drawn at `internal_resolution` (320 x 180) first, then that image is enlarged with nearest filtering. Everything, including rotated and scaled sprites, is made of big square game pixels, like an old console. Every host shows exactly the same pixels. |
 
-Pick `Logical` for a strict pixel-art look and `Output` (or leave the field
+| `RenderResolution::LogicalCapped` | Drawn like `Logical`, but the image is never larger than what the screen shows: on a smaller screen it takes the screen's size. Drawing costs the same on any larger screen, and doesn't waste pixels on a small one. |
+
+Pick `LogicalCapped` when low-end devices matter, `Logical` for a strict pixel-art look and `Output` (or leave the field
 out) for smooth motion and text. Pair `Logical` with
 `Projection::IntegerScale`, so every game pixel becomes the same number of
 screen pixels:
@@ -73,6 +75,10 @@ fn config() -> GameConfig {
     }
 }
 ```
+
+`GameConfig::present_filter` chooses how the image is scaled onto the screen:
+`PresentFilter::Nearest` (the default) keeps hard pixels, and `PresentFilter::Linear`
+gives even, soft ones at a fractional scale.
 
 It can also be a display option. `ctx.renderer.render_resolution()` reads the
 current value, and `ctx.renderer.set_render_resolution(..)` switches from the

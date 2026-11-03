@@ -11,8 +11,8 @@ use glam::UVec2;
 
 use crate::{
     AssetPathCase, Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig,
-    Projection, RenderResolution, RenderStats, Renderer, SampledInputs, Storage, StorageBackend,
-    StorageId, TextureBudget, WorkerRegistry, Workers,
+    PresentFilter, Projection, RenderResolution, RenderStats, Renderer, SampledInputs, Storage,
+    StorageBackend, StorageId, TextureBudget, WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -63,6 +63,9 @@ pub struct GameConfig {
     /// Whether hosts rasterize at the output's resolution or at the
     /// logical size; `Renderer::set_render_resolution` changes it later.
     pub render_resolution: RenderResolution,
+    /// How hosts scale the offscreen image onto the output;
+    /// `Renderer::set_present_filter` changes it later.
+    pub present_filter: PresentFilter,
     /// How much texture data hosts upload per frame and keep on the GPU;
     /// `Renderer::set_texture_budget` changes it later.
     pub texture_budget: TextureBudget,
@@ -79,6 +82,7 @@ impl Default for GameConfig {
             storage_id: StorageId::unset(),
             asset_path_case: AssetPathCase::Exact,
             render_resolution: RenderResolution::Output,
+            present_filter: PresentFilter::Nearest,
             texture_budget: TextureBudget::default(),
         }
     }
