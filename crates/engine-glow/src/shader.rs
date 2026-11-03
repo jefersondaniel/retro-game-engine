@@ -5,10 +5,10 @@
 //! locations are bound to the contract order before linking, so the vertex
 //! pointers set once per vertex base serve every program. Uniform values are
 //! program state: each program remembers what it was last given and receives
-//! the frame's resolution, current source scale, and current layer transform
-//! when it is selected.
+//! the frame's resolution, current source scale, current layer transform, and
+//! current layer color when it is selected.
 
-use engine_core::UVec2;
+use engine_core::{LayerColor, UVec2};
 use engine_gl::{
     shader_source, LayerTransform, ShaderDialect, ShaderVariant, SourceScale, VertexBase,
     VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
@@ -21,6 +21,7 @@ pub(super) struct ShaderPrograms {
     resolution: UVec2,
     source_scale: SourceScale,
     layer_transform: LayerTransform,
+    layer_color: LayerColor,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
@@ -31,9 +32,13 @@ struct VariantProgram {
     source_scale: glow::NativeUniformLocation,
     layer_x: glow::NativeUniformLocation,
     layer_y: glow::NativeUniformLocation,
+    layer_multiply: glow::NativeUniformLocation,
+    /// Only color effects programs declare it.
+    layer_add: Option<glow::NativeUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
+    applied_layer_color: Option<LayerColor>,
 }
 
 impl ShaderPrograms {
@@ -44,6 +49,7 @@ impl ShaderPrograms {
             resolution: UVec2::ONE,
             source_scale: SourceScale::ONE,
             layer_transform: LayerTransform::IDENTITY,
+            layer_color: LayerColor::identity(),
             last_vertex_base: None,
             frame_attribute_applications: 0,
         };
@@ -93,6 +99,7 @@ impl ShaderPrograms {
         }
         program.apply_source_scale(gl, self.source_scale);
         program.apply_layer_transform(gl, self.layer_transform);
+        program.apply_layer_color(gl, self.layer_color);
         self.current = Some(variant);
         true
     }
@@ -106,6 +113,15 @@ impl ShaderPrograms {
         self.layer_transform = transform;
         match self.current {
             Some(variant) => self.programs[variant.index()].apply_layer_transform(gl, transform),
+            None => false,
+        }
+    }
+
+    /// Returns whether the current program's uniforms changed.
+    pub(super) fn set_layer_color(&mut self, gl: &glow::Context, color: LayerColor) -> bool {
+        self.layer_color = color;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_layer_color(gl, color),
             None => false,
         }
     }
@@ -213,24 +229,36 @@ impl VariantProgram {
                 let palette = uniform_location(gl, program, "u_palette")?;
                 unsafe { gl.uniform_1_i32(Some(&palette), 1) };
             }
+            let layer_add = if variant.color_effects {
+                Some(uniform_location(gl, program, "u_layer_add")?)
+            } else {
+                None
+            };
             Ok((
                 uniform_location(gl, program, "u_resolution")?,
                 uniform_location(gl, program, "u_source_scale")?,
                 uniform_location(gl, program, "u_layer_x")?,
                 uniform_location(gl, program, "u_layer_y")?,
+                uniform_location(gl, program, "u_layer_multiply")?,
+                layer_add,
             ))
         })();
         match uniforms {
-            Ok((resolution, source_scale, layer_x, layer_y)) => Ok(Self {
-                program,
-                resolution,
-                source_scale,
-                layer_x,
-                layer_y,
-                applied_resolution: None,
-                applied_source_scale: None,
-                applied_layer_transform: None,
-            }),
+            Ok((resolution, source_scale, layer_x, layer_y, layer_multiply, layer_add)) => {
+                Ok(Self {
+                    program,
+                    resolution,
+                    source_scale,
+                    layer_x,
+                    layer_y,
+                    layer_multiply,
+                    layer_add,
+                    applied_resolution: None,
+                    applied_source_scale: None,
+                    applied_layer_transform: None,
+                    applied_layer_color: None,
+                })
+            }
             Err(error) => {
                 unsafe { gl.delete_program(program) };
                 Err(error)
@@ -249,6 +277,28 @@ impl VariantProgram {
             gl.uniform_3_f32(Some(&self.layer_y), y0, y1, y2);
         }
         self.applied_layer_transform = Some(transform);
+        true
+    }
+
+    fn apply_layer_color(&mut self, gl: &glow::Context, color: LayerColor) -> bool {
+        if self.applied_layer_color == Some(color) {
+            return false;
+        }
+        let multiply = color.multiply_color();
+        let add = color.add_color();
+        unsafe {
+            gl.uniform_4_f32(
+                Some(&self.layer_multiply),
+                multiply.r,
+                multiply.g,
+                multiply.b,
+                multiply.a,
+            );
+            if let Some(location) = &self.layer_add {
+                gl.uniform_3_f32(Some(location), add.r, add.g, add.b);
+            }
+        }
+        self.applied_layer_color = Some(color);
         true
     }
 

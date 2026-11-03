@@ -118,6 +118,11 @@ let gray = ColorTransform::grayscale(1.0)
     .with_grayscale_weights(GrayscaleWeights::new(0.3, 0.59, 0.11)?);
 ```
 
+**Recoloring a whole layer.** To tint or fade everything on a layer, use
+[`set_layer_color`](/concepts/layers-transforms/#fading-a-layer) instead of
+changing every item. It applies after each item's own color and never rebuilds
+the layer.
+
 **Converting palette effects.** Tools often describe an effect as
 "add `a`, then multiply by `m`": `(color + a) · m`. That equals
 `color · m + a · m`, so set `color_mod` to `m` and add `a · m`:

@@ -4,16 +4,16 @@
 use engine_core::host::{begin_render_frame, RenderRun, RendererOutputContext, RuntimeBuilder};
 use engine_core::{uvec2, vec2};
 use engine_core::{
-    ImageData, ItemId, LayerConfig, LayerId, Renderer, RendererConfig, SpriteInit, SpriteMutation,
-    SpriteSource, Transform2D, ViewportConfig,
+    Color, ImageData, ItemId, LayerColor, LayerConfig, LayerId, Renderer, RendererConfig,
+    SpriteInit, SpriteMutation, SpriteSource, Transform2D, ViewportConfig,
 };
 
 use super::*;
 use crate::test_support::drawable_target;
 use crate::{
     BufferAction, BufferCapacityState, BufferKind, DrawableFrameIndex, GlCapabilities,
-    GlClearColor, GlLimits, StateCommand, SubmissionCommand, SubmissionPlanner, SubmissionScratch,
-    TextureResidencyPolicy, TextureResidencyScratch,
+    GlClearColor, GlLimits, ShaderVariant, StateCommand, SubmissionCommand, SubmissionPlanner,
+    SubmissionScratch, TextureResidencyPolicy, TextureResidencyScratch,
 };
 
 struct Host {
@@ -33,6 +33,10 @@ struct Frame {
     stats: crate::BatchStats,
     uploads: Vec<(BufferKind, u64, u64)>,
     transforms: Vec<LayerTransform>,
+    colors: Vec<LayerColor>,
+    /// The color and program commands the host receives, in order.
+    color_commands: Vec<LayerColor>,
+    program_commands: Vec<ShaderVariant>,
     total_vertex_bytes: u64,
 }
 
@@ -105,6 +109,11 @@ impl Host {
             .iter()
             .map(|batch| batch.transform)
             .collect();
+        let colors = batch_frame
+            .batches()
+            .iter()
+            .map(|batch| batch.color)
+            .collect();
         let total_vertex_bytes = std::mem::size_of_val(batch_frame.vertices()) as u64;
         let submission = SubmissionPlanner::new()
             .plan_frame_into(
@@ -132,6 +141,22 @@ impl Host {
             buffer_plan.actions(),
             buffer_plan.all_actions_applied(),
         );
+        let color_commands = submission
+            .commands()
+            .iter()
+            .filter_map(|command| match command {
+                SubmissionCommand::State(StateCommand::LayerColor(color)) => Some(*color),
+                _ => None,
+            })
+            .collect();
+        let program_commands = submission
+            .commands()
+            .iter()
+            .filter_map(|command| match command {
+                SubmissionCommand::State(StateCommand::Program(variant)) => Some(*variant),
+                _ => None,
+            })
+            .collect();
         let layer_transform_commands = submission
             .commands()
             .iter()
@@ -167,6 +192,9 @@ impl Host {
             stats,
             uploads,
             transforms,
+            colors,
+            color_commands,
+            program_commands,
             total_vertex_bytes,
         }
     }
@@ -216,6 +244,82 @@ fn moving_a_layer_only_changes_its_batches_transform() {
         moved.transforms.last(),
         Some(&LayerTransform::from_transform(camera))
     );
+}
+
+#[test]
+fn recoloring_a_layer_only_changes_its_batches_color() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 2);
+    let (world, _) = host.layer_with_sprites(10, 2);
+    let first = host.frame();
+    assert_eq!(
+        first.colors,
+        [LayerColor::identity(), LayerColor::identity()]
+    );
+
+    let dark = LayerColor::fade_to(Color::BLACK, 0.5);
+    host.renderer.set_layer_color(world, dark).expect("color");
+    let faded = host.frame();
+
+    assert_eq!(faded.stats.layers_rebuilt, 0);
+    assert!(faded.uploads.is_empty());
+    assert_eq!(faded.colors, [LayerColor::identity(), dark]);
+    assert_eq!(faded.color_commands, [LayerColor::identity(), dark]);
+    assert_eq!(
+        faded.program_commands,
+        [ShaderVariant::default()],
+        "a multiply needs no per-pixel math"
+    );
+}
+
+#[test]
+fn a_layer_color_that_adds_draws_with_the_effects_program() {
+    let mut host = Host::new();
+    host.layer_with_sprites(0, 2);
+    let (world, _) = host.layer_with_sprites(10, 2);
+    host.frame();
+
+    let white = LayerColor::fade_to(Color::WHITE, 0.5);
+    host.renderer.set_layer_color(world, white).expect("color");
+    let faded = host.frame();
+
+    assert_eq!(faded.stats.layers_rebuilt, 0);
+    assert!(faded.uploads.is_empty());
+    assert_eq!(
+        faded.program_commands,
+        [ShaderVariant::default(), ShaderVariant::new(false, true)]
+    );
+
+    // And back, from the cached batches.
+    host.renderer
+        .set_layer_color(world, LayerColor::identity())
+        .expect("color");
+    let restored = host.frame();
+    assert_eq!(restored.program_commands, [ShaderVariant::default()]);
+}
+
+#[test]
+fn a_rebuilt_or_copied_run_keeps_its_layer_color() {
+    let mut host = Host::new();
+    let (first, first_sprite) = host.layer_with_sprites(0, 1);
+    let (second, _) = host.layer_with_sprites(10, 1);
+    let tint = LayerColor::tint(Color::rgb(0.5, 0.5, 0.5));
+    let other = LayerColor::tint(Color::rgb(0.25, 0.25, 0.25));
+    host.renderer.set_layer_color(first, tint).expect("color");
+    host.renderer.set_layer_color(second, other).expect("color");
+    assert_eq!(host.frame().colors, [tint, other], "first extraction");
+
+    // Rebuilding the first run copies the second out of the old tail.
+    host.renderer
+        .update_sprite(
+            first_sprite[0],
+            SpriteMutation::new().position(vec2(3.0, 0.0)),
+        )
+        .expect("update");
+    host.renderer.set_layer_color(second, tint).expect("color");
+    let rebuilt = host.frame();
+    assert_eq!(rebuilt.stats.layers_rebuilt, 1);
+    assert_eq!(rebuilt.colors, [tint, tint]);
 }
 
 #[test]

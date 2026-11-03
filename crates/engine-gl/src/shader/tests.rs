@@ -22,13 +22,32 @@ fn shader_contract_names_match_baseline_layout() {
             "u_source_scale",
             "u_palette",
             "u_layer_x",
-            "u_layer_y"
+            "u_layer_y",
+            "u_layer_multiply",
+            "u_layer_add"
         ]
     );
     assert_eq!(
         STANDARD_SHADER_CONTRACT.attribute_location("a_color_fx"),
         Some(4)
     );
+}
+
+#[test]
+fn the_layer_color_is_applied_in_the_vertex_shader() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            let source = shader_source(dialect, variant);
+            assert!(source.vertex.contains("a_color * u_layer_multiply"));
+            assert!(!source.fragment.contains("u_layer_"), "{variant:?}");
+            // Plain programs must not declare a uniform they have no use for:
+            // hosts ask for its location only where it can exist.
+            assert_eq!(
+                source.vertex.contains("#define COLOR_EFFECTS"),
+                variant.color_effects
+            );
+        }
+    }
 }
 
 #[test]

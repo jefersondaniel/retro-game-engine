@@ -488,6 +488,29 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 }
 // ANCHOR_END: reference-draw-state
 
+// ANCHOR: reference-layer-color
+/// A screen fade: every layer moves toward one color with one small update per
+/// layer. `amount` runs from zero, unchanged, to one, solid `color`.
+pub fn fade_screen(
+    ctx: &mut FrameContext<'_>,
+    layers: &[LayerId],
+    color: Color,
+    amount: f32,
+) -> anyhow::Result<()> {
+    for layer in layers {
+        ctx.renderer
+            .set_layer_color(*layer, LayerColor::fade_to(color, amount))?;
+    }
+    Ok(())
+}
+
+/// Dim the world behind a menu, a blue tint brightened by a little red.
+pub fn dim_world(ctx: &mut FrameContext<'_>, world: LayerId) -> anyhow::Result<()> {
+    let dim = LayerColor::tint(Color::rgb(0.4, 0.4, 0.6)).add(Color::rgb(0.05, 0.0, 0.0));
+    ctx.renderer.set_layer_color(world, dim)
+}
+// ANCHOR_END: reference-layer-color
+
 // ANCHOR: reference-palette-effect
 /// A palette-style flash, `(color + add) * mul` over a half-gray sprite, and a
 /// translucent shadow that darkens only the shadow's visible pixels.

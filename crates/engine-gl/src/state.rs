@@ -5,7 +5,7 @@
 //! shader program selection without exposing raw GL constants. Coordinates are canonical
 //! lower-left physical pixels after one explicit origin conversion.
 
-use engine_core::{BlendMode, Color, PhysicalScissorRect};
+use engine_core::{BlendMode, Color, LayerColor, PhysicalScissorRect};
 
 use crate::frame_target::{GlFrameTarget, PhysicalTargetSize, ScissorOrigin};
 
@@ -21,9 +21,12 @@ pub enum StateCommand {
     /// The layer transform for the following draws (`u_layer_x`,
     /// `u_layer_y`); hosts reapply it when the program changes.
     LayerTransform(LayerTransform),
+    /// The layer color for the following draws (`u_layer_multiply`,
+    /// `u_layer_add`); hosts reapply it when the program changes.
+    LayerColor(LayerColor),
     /// Use the program compiled for this variant. Uniform values are per
     /// program, so hosts reapply the current source scale, layer transform,
-    /// and resolution.
+    /// layer color, and resolution.
     Program(crate::ShaderVariant),
 }
 

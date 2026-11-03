@@ -18,7 +18,7 @@ engine = { path = "../../crates/engine" }
 
 [package.metadata.example]
 name = "Blend and Clip"
-description = "Demonstrates blend modes, clipping, and per-item color transforms."
+description = "Demonstrates blend modes, clipping, and color effects on items and layers."
 category = "Basics"
 wasm = true
 native = true

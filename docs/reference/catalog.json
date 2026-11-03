@@ -532,6 +532,7 @@
       "family": "Retained rendering",
       "owner_operations": [
         "engine::Renderer::set_layer_transform",
+        "engine::Renderer::set_layer_color",
         "engine::Renderer::set_layer_clip",
         "engine::Renderer::clear_layer_clip",
         "engine::Renderer::destroy_layer"
@@ -638,6 +639,11 @@
     "engine::ColorTransform": {
       "audience": "game",
       "page": "color-transform",
+      "family": "Draw state"
+    },
+    "engine::LayerColor": {
+      "audience": "game",
+      "page": "layer-color",
       "family": "Draw state"
     },
     "engine::GrayscaleWeights": {
@@ -2038,6 +2044,17 @@
     "engine::Color::field::g": "Green component of straight-alpha color data. It is independent of alpha until the renderer applies blending.",
     "engine::Color::field::b": "Blue component of straight-alpha color data. Palette construction requires finite channel values.",
     "engine::Color::field::a": "Opacity component; RGB remains straight rather than premultiplied. Item modulation multiplies sampled alpha by this value.",
+    "engine::Renderer::set_layer_color": "Replaces the color effect applied to everything on the layer, after each item's own color and before the clamp and blend. It never rebuilds the layer. Fails with StaleHandle for a destroyed layer.",
+    "engine::LayerColor::identity": "Creates the default that multiplies by white and adds nothing, leaving colors unchanged.",
+    "engine::LayerColor::tint": "Creates a multiply of every item's color, alpha included, with nothing added.",
+    "engine::LayerColor::opacity": "Creates a multiply of every item's alpha, clamped to zero through one, leaving RGB unchanged. Items fade one by one, so overlaps show through each other.",
+    "engine::LayerColor::fade_to": "Moves every item's RGB toward a color, from unchanged at zero to solid at one, with the amount clamped. Alpha is kept, so transparent pixels stay transparent. The color's alpha is not used.",
+    "engine::LayerColor::multiply_color": "Returns the color each item's color is multiplied by.",
+    "engine::LayerColor::add_color": "Returns the RGB added after the multiply. Its alpha is not used.",
+    "engine::LayerColor::adds_color": "Reports whether any RGB is added. A layer that adds draws with the slower color effects shader; a plain multiply has no per-pixel cost.",
+    "engine::LayerColor::multiply": "Replaces the multiply while keeping the add. Values are signed and unclamped, like color_mod.",
+    "engine::LayerColor::add": "Replaces the RGB added after the multiply while keeping the multiply. Values are signed and unclamped, so negative values darken. Alpha is ignored.",
+    "engine::LayerColor::impl::core::default::Default::default": "Produces identity, which leaves colors unchanged.",
     "engine::ColorTransform::identity": "Creates zero additive RGB, no inversion and zero desaturation. Ordinary item modulation still applies separately.",
     "engine::ColorTransform::flash": "Creates an additive RGB flash while preserving sampled alpha. The supplied color's alpha does not become an opacity adjustment.",
     "engine::ColorTransform::grayscale": "Creates a desaturation effect with amount clamped to zero through one. Other components start at identity.",

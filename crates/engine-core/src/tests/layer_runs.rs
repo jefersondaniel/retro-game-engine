@@ -94,6 +94,81 @@ fn moving_a_plain_layer_changes_only_its_gpu_transform() -> Result<()> {
 }
 
 #[test]
+fn recoloring_a_layer_changes_no_stamp_and_reaches_its_run() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    let (first, _) = frame(&mut renderer);
+    assert_eq!(first[0].color, LayerColor::identity());
+
+    let fade = LayerColor::fade_to(Color::WHITE, 0.25);
+    renderer.set_layer_color(layer, fade)?;
+    let faded = stamps(&mut renderer);
+
+    assert_eq!(faded[0].stamp, first[0].stamp);
+    assert_eq!(faded[0].color, fade);
+    Ok(())
+}
+
+#[test]
+fn a_layer_that_bakes_its_transform_still_takes_its_color_as_a_uniform() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(layer))?;
+    renderer.set_layer_clip(layer, LayerClip::layer_xywh(0.0, 0.0, 10.0, 10.0)?)?;
+    frame(&mut renderer);
+
+    let tint = LayerColor::tint(Color::rgb(0.5, 0.5, 0.5));
+    renderer.set_layer_color(layer, tint)?;
+    let (runs, extracted) = frame(&mut renderer);
+
+    assert_eq!(runs[0].color, tint);
+    let RenderPrimitive::Quad(quad) = &extracted[0][0] else {
+        panic!("expected a quad");
+    };
+    assert_eq!(quad.color_mod, Color::WHITE, "extraction leaves it out");
+    Ok(())
+}
+
+#[test]
+fn the_path_that_bakes_everything_bakes_the_layer_color() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = white(&mut renderer)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let other = renderer.create_layer(LayerConfig { priority: 1 })?;
+    renderer.create_sprite(
+        SpriteSource::Image(image),
+        SpriteInit::new(layer)
+            .color_mod(Color::rgba(0.5, 1.0, 1.0, 0.5))
+            .color_transform(ColorTransform::flash(Color::rgb(0.5, 0.0, 0.0))),
+    )?;
+    renderer.create_sprite(SpriteSource::Image(image), SpriteInit::new(other))?;
+    renderer.set_layer_color(
+        layer,
+        LayerColor::tint(Color::rgba(0.5, 0.5, 0.5, 0.5)).add(Color::rgb(0.0, 0.25, 0.0)),
+    )?;
+
+    let primitives = renderer.render_primitives();
+
+    let RenderPrimitive::Quad(colored) = &primitives[0] else {
+        panic!("expected a quad");
+    };
+    assert_eq!(colored.color_mod, Color::rgba(0.25, 0.5, 0.5, 0.25));
+    assert_eq!(
+        colored.color_transform.add_color(),
+        Color::rgb(0.25, 0.25, 0.0)
+    );
+    let RenderPrimitive::Quad(untouched) = &primitives[1] else {
+        panic!("expected a quad");
+    };
+    assert_eq!(untouched.color_mod, Color::WHITE);
+    assert!(untouched.color_transform.is_identity());
+    Ok(())
+}
+
+#[test]
 fn layer_space_clips_and_snapped_text_bake_the_layer_transform() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;
     let image = white(&mut renderer)?;

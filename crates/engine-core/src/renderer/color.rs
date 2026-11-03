@@ -1,8 +1,9 @@
-//! Color values and per-item color transform helpers.
+//! Color values, per-item color transform helpers, and the whole-layer color.
 //!
 //! This module owns host-facing renderer color data: straight-alpha `Color`, the
-//! per-item `ColorTransform` carried through extraction, and the shared CPU
-//! helper that mirrors the shader apply-order contract (ADR 0032). Renderer
+//! per-item `ColorTransform` carried through extraction, the `LayerColor` hosts
+//! send as uniforms (ADR 0051), and the shared CPU helper that mirrors the
+//! shader apply-order contract (ADR 0032). Renderer
 //! backends sample texture RGB, desaturate it toward its weighted gray,
 //! optionally invert it, multiply by `color_mod`, add RGB, then clamp the
 //! straight-alpha color. `color_mod` and `add` are signed and unclamped, so a
@@ -190,6 +191,111 @@ impl Default for ColorTransform {
     }
 }
 
+/// A color effect on everything a layer draws, set with
+/// `Renderer::set_layer_color` (ADR 0051).
+///
+/// Every item's color is computed as usual, then multiplied by `multiply` and
+/// given `add`, and only then clamped and blended. So it acts on each item as
+/// it is drawn, exactly as if each item's `color_mod` and `ColorTransform` add
+/// had been changed, and an additive glow on a fading layer fades with it. It
+/// is not a picture composited over the layer: items fade one by one, so
+/// overlapping items show through each other as their alpha drops.
+///
+/// Changing it never rebuilds the layer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayerColor {
+    multiply: Color,
+    add: Color,
+}
+
+impl LayerColor {
+    /// Leaves colors unchanged. The default.
+    pub const fn identity() -> Self {
+        Self {
+            multiply: Color::WHITE,
+            add: Color::rgba(0.0, 0.0, 0.0, 1.0),
+        }
+    }
+
+    /// Multiply every item's color, alpha included.
+    pub const fn tint(color: Color) -> Self {
+        Self::identity().multiply(color)
+    }
+
+    /// Multiply every item's alpha by `alpha`, clamped to zero through one.
+    pub fn opacity(alpha: f32) -> Self {
+        Self::tint(Color::rgba(1.0, 1.0, 1.0, alpha.clamp(0.0, 1.0)))
+    }
+
+    /// Move every item's color toward `color`: zero leaves items unchanged,
+    /// one paints their visible pixels solid `color`. `amount` is clamped to
+    /// zero through one, and alpha is unchanged, so transparent pixels stay
+    /// transparent.
+    pub fn fade_to(color: Color, amount: f32) -> Self {
+        let amount = amount.clamp(0.0, 1.0);
+        let keep = 1.0 - amount;
+        Self::tint(Color::rgb(keep, keep, keep)).add(Color::rgb(
+            color.r * amount,
+            color.g * amount,
+            color.b * amount,
+        ))
+    }
+
+    /// The color each item's color is multiplied by.
+    pub const fn multiply_color(self) -> Color {
+        self.multiply
+    }
+
+    /// The RGB added after the multiply. Its alpha is not used.
+    pub const fn add_color(self) -> Color {
+        self.add
+    }
+
+    /// Whether this adds any color. Adding needs the shader program with the
+    /// color effects math; a plain multiply costs nothing per pixel.
+    pub fn adds_color(self) -> bool {
+        self.add.r != 0.0 || self.add.g != 0.0 || self.add.b != 0.0
+    }
+
+    /// Replace the multiply. Signed and unclamped, like `color_mod`.
+    pub const fn multiply(mut self, color: Color) -> Self {
+        self.multiply = color;
+        self
+    }
+
+    /// Replace the RGB added after the multiply. Signed and unclamped:
+    /// negative values darken. Alpha is ignored.
+    pub const fn add(mut self, color: Color) -> Self {
+        self.add = Color::rgb(color.r, color.g, color.b);
+        self
+    }
+
+    /// An item's `color_mod` and transform with this color folded in, for
+    /// extraction paths that bake the layer into primitives. Equal to what
+    /// the vertex shader does with `u_layer_multiply` and `u_layer_add`.
+    pub(crate) fn bake(
+        self,
+        color_mod: Color,
+        transform: ColorTransform,
+    ) -> (Color, ColorTransform) {
+        let add = transform.add_color();
+        (
+            color_mod.modulate(self.multiply),
+            transform.add(Color::rgb(
+                add.r * self.multiply.r + self.add.r,
+                add.g * self.multiply.g + self.add.g,
+                add.b * self.multiply.b + self.add.b,
+            )),
+        )
+    }
+}
+
+impl Default for LayerColor {
+    fn default() -> Self {
+        Self::identity()
+    }
+}
+
 /// CPU mirror of the shader's color transform, for tests and CPU reference
 /// paths; it must stay in step with `engine-gl`'s fragment shader.
 #[allow(dead_code)]
@@ -283,5 +389,62 @@ mod tests {
         assert!(GrayscaleWeights::new(-0.1, 0.6, 0.5).is_err());
         assert!(GrayscaleWeights::new(f32::NAN, 0.5, 0.5).is_err());
         assert!((GrayscaleWeights::REC_601.blue() - 0.114).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_layer_color_applies_after_the_item_color_and_before_the_clamp() {
+        let sample = Color::rgba(0.2, 0.4, 0.6, 0.5);
+        let item_mod = Color::rgba(0.5, 1.0, 1.0, 0.8);
+        let item = ColorTransform::inverted().add(Color::rgb(0.1, 0.0, -0.1));
+        let layer =
+            LayerColor::tint(Color::rgba(0.5, 0.25, 1.0, 0.5)).add(Color::rgb(0.0, 0.25, 0.1));
+
+        let (color_mod, transform) = layer.bake(item_mod, item);
+        let baked = apply_color_transform(sample, color_mod, transform);
+
+        let unlayered = apply_color_transform(sample, item_mod, item);
+        assert!(close(
+            baked,
+            Color::rgba(
+                unlayered.r * 0.5,
+                unlayered.g * 0.25 + 0.25,
+                unlayered.b + 0.1,
+                unlayered.a * 0.5,
+            ),
+        ));
+    }
+
+    #[test]
+    fn the_identity_layer_color_changes_nothing() {
+        let item = ColorTransform::flash(Color::rgb(0.1, 0.2, 0.3));
+        let tint = Color::rgba(0.5, 0.6, 0.7, 0.8);
+        assert_eq!(LayerColor::identity().bake(tint, item), (tint, item));
+        assert!(!LayerColor::identity().adds_color());
+        assert_eq!(LayerColor::default(), LayerColor::identity());
+    }
+
+    #[test]
+    fn fading_to_a_color_reaches_it_and_keeps_alpha() {
+        let sample = Color::rgba(0.2, 0.4, 0.6, 0.5);
+        let target = Color::rgba(1.0, 0.5, 0.0, 0.25);
+        let at = |amount| {
+            let (color_mod, transform) =
+                LayerColor::fade_to(target, amount).bake(Color::WHITE, ColorTransform::identity());
+            apply_color_transform(sample, color_mod, transform)
+        };
+        assert!(close(at(0.0), sample));
+        assert!(close(at(1.0), Color::rgba(1.0, 0.5, 0.0, 0.5)));
+        assert!(close(at(0.5), Color::rgba(0.6, 0.45, 0.3, 0.5)));
+        assert!(close(at(7.0), at(1.0)), "amount clamps");
+        assert!(LayerColor::fade_to(Color::WHITE, 0.5).adds_color());
+        assert!(!LayerColor::fade_to(Color::BLACK, 0.5).adds_color());
+    }
+
+    #[test]
+    fn opacity_only_scales_alpha() {
+        let color = LayerColor::opacity(0.25);
+        assert_eq!(color.multiply_color(), Color::rgba(1.0, 1.0, 1.0, 0.25));
+        assert!(!color.adds_color());
+        assert_eq!(LayerColor::opacity(4.0), LayerColor::identity());
     }
 }

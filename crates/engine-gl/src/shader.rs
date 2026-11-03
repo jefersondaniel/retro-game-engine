@@ -20,6 +20,11 @@
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
 //!   draws don't use it.
+//! - The layer color (`LayerColor`, ADR 0051) is folded into the varyings in
+//!   the vertex shader, because the math is linear: `(x * mul + add) * layer_mul
+//!   + layer_add` is `x * (mul * layer_mul) + (add * layer_mul + layer_add)`. So
+//!   a layer color adds no per-pixel work. A layer that adds color needs the
+//!   varying the plain programs lack, so it draws with `color_effects`.
 //! - With `palette`, `u_texture` is an 8-bit index texture (`.r` is index /
 //!   255) and the color comes from row `v_palette` of the palette page on unit
 //!   1 (ADR 0030). `index * 255/256 + 0.5/256` lands on texel centers, which
@@ -114,7 +119,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_color_fx",
         "a_palette",
     ],
-    // `u_palette` exists only in palette variants.
+    // `u_palette` exists only in palette variants, `u_layer_add` only in
+    // color effects variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -122,6 +128,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "u_palette",
         "u_layer_x",
         "u_layer_y",
+        "u_layer_multiply",
+        "u_layer_add",
     ],
 };
 
@@ -184,9 +192,13 @@ uniform vec2 u_resolution;
 // two uniforms instead of every vertex.
 uniform vec3 u_layer_x;
 uniform vec3 u_layer_y;
+// The layer color (`LayerColor`), so recoloring a layer changes these instead
+// of every vertex.
+uniform vec4 u_layer_multiply;
 VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
 #ifdef COLOR_EFFECTS
+uniform vec3 u_layer_add;
 VARYING vec3 v_color_add;
 VARYING vec4 v_color_fx;
 #endif
@@ -201,9 +213,9 @@ void main() {
     vec2 clip = zero_to_one * 2.0 - 1.0;
     gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
     v_tex_coord = a_tex_coord;
-    v_color = a_color;
+    v_color = a_color * u_layer_multiply;
 #ifdef COLOR_EFFECTS
-    v_color_add = a_color_add;
+    v_color_add = a_color_add * u_layer_multiply.rgb + u_layer_add;
     v_color_fx = a_color_fx;
 #endif
 #ifdef PALETTE

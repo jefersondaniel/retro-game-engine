@@ -51,7 +51,7 @@ pub fn hit_flash(ctx: &mut FrameContext<'_>, item: ItemId, shadow: ItemId) -> an
 struct GrayscaleWeights
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L49)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L50)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -86,7 +86,7 @@ ITU-R BT.601 luma: 0.299, 0.587, 0.114. The default.
 
 ITU-R BT.601 luma weights 0.299, 0.587, 0.114; the default for every ColorTransform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L57)
 
 <a id="api-engine-3a-3aGrayscaleWeights-3a-3ablue"></a>
 
@@ -104,7 +104,7 @@ impl engine::GrayscaleWeights
 
 Returns the blue weight, the remainder of the red and green weights.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L86)
 
 <a id="api-engine-3a-3aGrayscaleWeights-3a-3agreen"></a>
 
@@ -122,7 +122,7 @@ impl engine::GrayscaleWeights
 
 Returns the green weight.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L82)
 
 <a id="api-engine-3a-3aGrayscaleWeights-3a-3anew"></a>
 
@@ -143,7 +143,7 @@ they must sum to 1 (within 0.001).
 
 Validates custom weights: each finite and non-negative, together summing to 1 within 0.001, so white stays white.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L64)
 
 <a id="api-engine-3a-3aGrayscaleWeights-3a-3ared"></a>
 
@@ -161,7 +161,7 @@ impl engine::GrayscaleWeights
 
 Returns the red weight.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L78)
 
 ### Engine trait implementations
 
@@ -187,7 +187,7 @@ Returns Rec.601 luma weights.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L91)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L92)
 
 ### Trait implementation inventory
 

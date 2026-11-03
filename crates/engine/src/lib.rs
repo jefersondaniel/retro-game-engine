@@ -88,7 +88,7 @@ pub mod prelude {
         DeviceEvent, DeviceEventKind, DuplicateGlyphPolicy, Font, FrameContext, FramePacing,
         FrameTime, Game, GameConfig, GrayscaleWeights, Handle, Image, ImageData, IndexedImage,
         IndexedImageData, InputBindings, InputCapabilities, InputConfig, InvalidLogicalViewport,
-        ItemClip, ItemId, Job, JobId, JobPool, KeyboardBinding, KeyboardKey, LayerClip,
+        ItemClip, ItemId, Job, JobId, JobPool, KeyboardBinding, KeyboardKey, LayerClip, LayerColor,
         LayerConfig, LayerId, LoadDeps, Loader, LoopRegion, MaskPolicy, MeshGeometry, MeshInit,
         MeshMutation, MeshSource, MeshVertex, Outbox, Palette, PaletteTextModulation,
         PaletteVariant, PcmStreamConfig, PlayParams, PlaybackHandle, PlaybackStatus, PlayerButton,

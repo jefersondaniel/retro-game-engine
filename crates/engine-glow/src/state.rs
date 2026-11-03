@@ -78,6 +78,12 @@ impl GlState {
                 }
                 Ok(())
             }
+            StateCommand::LayerColor(color) => {
+                if programs.set_layer_color(gl, color) {
+                    self.effective_changes += 1;
+                }
+                Ok(())
+            }
             StateCommand::Program(variant) => {
                 if programs.use_variant(gl, variant) {
                     self.effective_changes += 1;

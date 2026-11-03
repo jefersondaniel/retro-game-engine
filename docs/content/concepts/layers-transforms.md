@@ -106,12 +106,15 @@ main tool for keeping a scene cheap:
   again.
 - **Moving a layer does not rebuild it.** `set_layer_transform` hands the
   offset to the graphics chip, which moves every item on the layer at once.
+- **Recoloring a layer does not rebuild it either.** `set_layer_color` works
+  the same way ([Fading a layer](#fading-a-layer)).
 
 So:
 
 | Instead of | Do |
 |---|---|
 | Moving every item of the level to scroll it | Move the level's layer with `set_layer_transform` |
+| Changing the color of every item to fade a screen | Fade their layers with `set_layer_color` |
 | Putting the character on the level's layer | Give the character, enemies and other things that move every frame a layer of their own |
 | Putting particles or bullets on the world layer | Give them their own layer |
 | Making several layers with `LayerConfig::default()` | Give each layer its own `priority` |
@@ -163,6 +166,72 @@ setting ([Hiding an item](/concepts/typed-mutations-diagnostics/#hiding-an-item)
 so an item you hid stays hidden when its layer is shown again.
 Hidden layers cost nothing to draw. To get rid of a layer's items for good,
 remove the layer instead.
+
+## Fading A Layer
+
+`set_layer_color` changes the color of everything on a layer at once, without
+touching the items. It is the tool for screen fades, a dimmed background behind
+a menu, or a world that turns red when the player is hurt:
+
+```rust
+// Halfway to black.
+ctx.renderer.set_layer_color(self.world, LayerColor::fade_to(Color::BLACK, 0.5))?;
+// All the way to white: visible pixels are solid white.
+ctx.renderer.set_layer_color(self.world, LayerColor::fade_to(Color::WHITE, 1.0))?;
+// A blue tint, for night.
+ctx.renderer.set_layer_color(self.world, LayerColor::tint(Color::rgb(0.5, 0.5, 1.0)))?;
+// Half transparent.
+ctx.renderer.set_layer_color(self.hud, LayerColor::opacity(0.5))?;
+// Back to normal.
+ctx.renderer.set_layer_color(self.world, LayerColor::identity())?;
+```
+
+To animate a fade, call it every frame with a new amount. That costs one small
+update per layer, however many items the layer holds.
+
+**How it works.** A layer color has two parts, a color to multiply by and a
+color to add, and `tint`, `opacity`, and `fade_to` are ready-made settings of
+them. Each item works out its own color first, with its `color_mod` and
+[color effects](/concepts/blending-clipping/#color-effects). Then the layer
+multiplies and adds, and only then does the result clamp to the displayable
+range and blend with the screen:
+
+```text
+final color = (item color × multiply) + add
+```
+
+Use `.multiply(color)` and `.add(color)` to set the two parts yourself. Values
+may go above 1 or below 0: a negative add darkens.
+
+**Why not draw a black rectangle on top?** A rectangle over the frame is
+simple, and for ordinary sprites it looks the same as fading to black. It goes
+wrong on bright effects: a glow drawn with `BlendMode::Add` has already lit up
+the screen, so the rectangle dims the glow and what is behind it together.
+A layer color fades the glow as it is drawn. Choose a layer color for any
+scene with additive effects, and when only some layers should fade, such as
+fading the world while the menu stays bright.
+
+A few things to know:
+
+- **Each layer has its own color.** To fade the whole screen, set it on every
+  layer.
+- **The clear color is not on a layer.** A fade to white over a black clear
+  color leaves the empty parts black, so change `set_clear_color` as well, or
+  cover the screen with a background sprite.
+- **Items fade one by one.** With `opacity`, overlapping items show through
+  each other as they turn transparent. They do not fade as one flat picture.
+- **Blend modes see the new color.** The layer acts as if you had changed each
+  item's color, so a `BlendMode::Multiply` shadow turns black when its layer
+  fades to black, and a `BlendMode::Subtract` item removes more as its layer
+  fades to white.
+- **Transparent pixels stay transparent**, even when fading to white, so
+  sprites keep their shapes.
+- **Cost.** `tint`, `opacity`, and fading to black cost nothing per pixel. A
+  color that adds, such as fading to white, draws the layer with a slower
+  shader while the add is not zero. Most games will not notice during a fade,
+  but do not leave one on a large layer on low-end phones without a reason.
+- **Gray and negative effects stay on items.** A layer color cannot desaturate
+  or invert; use `ColorTransform` on the items for those.
 
 ## Removing A Layer
 

@@ -120,6 +120,7 @@ fn batch(texture: BatchTexture, filter: TextureFilter) -> Batch {
         start_index: 0,
         index_count: 6,
         transform: crate::LayerTransform::IDENTITY,
+        color: engine_core::LayerColor::identity(),
         quad_count: 1,
     }
 }
