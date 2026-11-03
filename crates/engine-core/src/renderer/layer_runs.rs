@@ -1,15 +1,17 @@
 //! Layer runs: the parts of the draw order hosts extract once and reuse while
 //! nothing in them changes (ADR 0044).
 //!
-//! A **run** is a span of consecutive draw-order entries on one layer. A
-//! layer with a priority of its own is exactly one run; layers that share a
-//! priority interleave by `z` and split into several. Each run comes with a
+//! A **run** is a span of a layer's items that draw with no other layer between
+//! them (`draw_order.rs`). A layer with a priority of its own is exactly one
+//! run; layers that share a priority interleave by `z` and split into several.
+//! Each run comes with a
 //! `RunStamp` that changes exactly when the run's extracted primitives would:
 //! - the layer's contents changed (an item created, destroyed, or set to a
 //!   different value, a new layer clip; `items.rs`);
 //! - the layer moved, for runs that bake the layer transform into positions
 //!   (layer-space clips and snapped text need the final position);
-//! - the draw order was rebuilt, for layers that share their priority;
+//! - the layer's run boundaries moved: another layer sharing its priority now
+//!   draws between different items of this one;
 //! - something the layer drew from changed in a way that moves what it
 //!   extracted (`Dependency`): an atlas page grew, a palette variant moved
 //!   to another row, glyph pages were dropped;
@@ -117,6 +119,8 @@ pub(super) enum Dependency {
 pub(super) struct LayerChanges {
     content_revision: u64,
     transform_revision: u64,
+    /// Moves when the layer's run boundaries do (`draw_order.rs`).
+    order_revision: u64,
     /// The last extraction baked the layer transform into positions.
     baked: bool,
     /// The last extraction was incomplete.
@@ -130,6 +134,11 @@ pub(super) struct LayerChanges {
 }
 
 impl LayerChanges {
+    /// Which items the layer's runs hold changed, though not the items.
+    pub(super) fn runs_moved(&mut self) {
+        self.order_revision += 1;
+    }
+
     pub(super) fn content_changed(&mut self) {
         self.content_revision += 1;
     }
@@ -139,20 +148,17 @@ impl LayerChanges {
     }
 }
 
-/// A span of `render_order` on one layer.
+/// A span of one layer's items in draw order (`LayerOrder`).
 #[derive(Debug, Clone, Copy)]
-struct RunSpan {
-    layer: LayerId,
-    ordinal: u32,
-    start: usize,
-    end: usize,
-    shares_priority: bool,
+pub(super) struct RunSpan {
+    pub(super) layer: LayerId,
+    pub(super) ordinal: u32,
+    pub(super) start: usize,
+    pub(super) end: usize,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct RunState {
-    spans: Vec<RunSpan>,
-    order_revision: u64,
     resource_epoch: u64,
     output: Option<RendererOutputContext>,
     output_epoch: u64,
@@ -196,35 +202,6 @@ impl Renderer {
         self.runs.dropped_glyph_pages = dropped;
     }
 
-    /// Split the freshly sorted draw order into runs.
-    pub(super) fn rebuild_runs(&mut self) {
-        self.runs.order_revision += 1;
-        let spans = &mut self.runs.spans;
-        spans.clear();
-        let mut start = 0;
-        while start < self.render_order.len() {
-            let layer = self.render_order[start].layer;
-            let mut end = start + 1;
-            while end < self.render_order.len() && self.render_order[end].layer == layer {
-                end += 1;
-            }
-            let ordinal = spans.iter().filter(|span| span.layer == layer).count() as u32;
-            let priority = self.render_order[start].priority;
-            let shares_priority = self
-                .layers
-                .iter()
-                .any(|(id, other)| *id != layer && other.config.priority == priority);
-            spans.push(RunSpan {
-                layer,
-                ordinal,
-                start,
-                end,
-                shares_priority,
-            });
-            start = end;
-        }
-    }
-
     /// Start a frame: rebuild the draw order if needed, prepare text glyphs,
     /// and list this frame's runs in `runs`.
     pub(crate) fn begin_render_frame(
@@ -234,7 +211,7 @@ impl Renderer {
     ) {
         runs.clear();
         self.pending.begin_extraction();
-        self.rebuild_render_order_if_dirty();
+        self.rebuild_draw_order_if_dirty();
         if self.runs.output != Some(output_context) {
             self.runs.output = Some(output_context);
             self.runs.output_epoch += 1;
@@ -244,7 +221,7 @@ impl Renderer {
         self.refresh_moved_cull_areas();
         self.runs.frame += 1;
         let state = &self.runs;
-        runs.extend(state.spans.iter().filter_map(|span| {
+        runs.extend(self.draw_order.spans.iter().filter_map(|span| {
             let layer = self.layers.get(&span.layer)?;
             let changes = &layer.changes;
             Some(RenderRun {
@@ -259,11 +236,7 @@ impl Renderer {
                     } else {
                         0
                     },
-                    order: if span.shares_priority {
-                        state.order_revision
-                    } else {
-                        0
-                    },
+                    order: changes.order_revision,
                     resources: state.resource_epoch,
                     output: state.output_epoch,
                     volatile: if changes.volatile { state.frame } else { 0 },
@@ -308,7 +281,7 @@ impl Renderer {
             transform: Transform2D::identity(),
             culled_items: 0,
         };
-        let Some(span) = self.runs.spans.get(index).copied() else {
+        let Some(span) = self.draw_order.spans.get(index).copied() else {
             return nothing;
         };
         let Some(layer_transform) = self.layers.get(&span.layer).map(|layer| layer.transform)
@@ -332,15 +305,27 @@ impl Renderer {
             }
         }
         let mut culled_items = 0;
-        for entry in span.start..span.end {
-            let ordered = self.render_order[entry];
-            let start = primitives.len();
-            if extract_item(self, ordered, space, cull, output_context, primitives) {
+        let items = self
+            .layers
+            .get_mut(&span.layer)
+            .map_or_else(Vec::new, |layer| layer.order.take_items());
+        let first_primitive = primitives.len();
+        for ordered in &items[span.start..span.end] {
+            if extract_item(
+                self,
+                span.layer,
+                ordered.kind,
+                space,
+                cull,
+                output_context,
+                primitives,
+            ) {
                 culled_items += 1;
             }
-            if let Some(layer) = self.layers.get_mut(&span.layer) {
-                record_uses(&mut layer.changes.uses, &primitives[start..]);
-            }
+        }
+        if let Some(layer) = self.layers.get_mut(&span.layer) {
+            layer.order.return_items(items);
+            record_uses(&mut layer.changes.uses, &primitives[first_primitive..]);
         }
         let incomplete = self.pending.waiting_on_loads
             || self.ttf_glyph_cache.incomplete_items() != glyph_gaps_before;
@@ -378,17 +363,14 @@ impl Renderer {
     /// computed on the CPU from final positions. Decided for the whole layer,
     /// so all of its runs agree.
     fn layer_needs_baking(&self, layer: LayerId) -> bool {
-        let layer_clipped = self
-            .layers
-            .get(&layer)
-            .is_some_and(|state| matches!(state.clip, Some(LayerClip::Layer(_))));
-        layer_clipped
-            || self
-                .runs
-                .spans
+        let Some(state) = self.layers.get(&layer) else {
+            return false;
+        };
+        matches!(state.clip, Some(LayerClip::Layer(_)))
+            || state
+                .order
+                .items()
                 .iter()
-                .filter(|span| span.layer == layer)
-                .flat_map(|span| &self.render_order[span.start..span.end])
                 .any(|ordered| match ordered.kind {
                     OrderedItemKind::Sprite(item) => self
                         .sprites

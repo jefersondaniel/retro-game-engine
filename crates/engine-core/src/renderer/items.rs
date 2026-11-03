@@ -13,6 +13,7 @@ use crate::resources::OwnedId;
 use crate::text::{TextInit, TextItem, TextMutation};
 use crate::{HandleKind, Result, StaleHandle};
 
+use super::draw_order::{OrderedItem, OrderedItemKind};
 use super::mesh::Mesh;
 use super::sprite::Sprite;
 use super::{
@@ -38,10 +39,10 @@ impl Renderer {
         self.ensure_live_layer(init.layer)?;
         validate_sprite_source(self, &source)?;
         let (id, insertion_order) = self.next_item();
-        let layer = init.layer;
+        let (layer, z) = (init.layer, init.z);
         self.sprites
             .insert(id, Sprite::from_init(source, init, insertion_order));
-        self.layer_items_changed(layer);
+        self.item_created(layer, z, insertion_order, OrderedItemKind::Sprite(id));
         Ok(id)
     }
 
@@ -82,10 +83,9 @@ impl Renderer {
         self.ensure_live_layer(init.layer)?;
         validate_mesh_source(self, init.source, &init.geometry, init.wrap)?;
         let (id, insertion_order) = self.next_item();
-        let layer = init.layer;
-        self.meshes
-            .insert(id, Mesh::from_init(init, insertion_order));
-        self.layer_items_changed(layer);
+        let (layer, z) = (init.layer, init.z);
+        self.meshes.insert(id, Mesh::from_init(init));
+        self.item_created(layer, z, insertion_order, OrderedItemKind::Mesh(id));
         Ok(id)
     }
 
@@ -167,10 +167,9 @@ impl Renderer {
             .into());
         }
         let (id, insertion_order) = self.next_item();
-        let layer = init.layer;
-        self.texts
-            .insert(id, TextItem::from_init(init, insertion_order));
-        self.layer_items_changed(layer);
+        let (layer, z) = (init.layer, init.z);
+        self.texts.insert(id, TextItem::from_init(init));
+        self.item_created(layer, z, insertion_order, OrderedItemKind::Text(id));
         Ok(id)
     }
 
@@ -228,7 +227,7 @@ impl Renderer {
             self.meshes.remove(&item).map(|mesh| mesh.layer)
         };
         if let Some(layer) = layer {
-            self.layer_items_changed(layer);
+            self.item_left_its_place(layer);
         }
         Ok(())
     }
@@ -264,11 +263,8 @@ impl Renderer {
             }
             !remove
         });
-        if !layers.is_empty() {
-            self.render_order_dirty = true;
-        }
         for layer in layers {
-            self.mark_layer_changed(layer);
+            self.item_left_its_place(layer);
         }
     }
 
@@ -292,20 +288,41 @@ impl Renderer {
         Ok(())
     }
 
-    /// An item was created on, or removed from, `layer`: its contents and
-    /// the draw order changed.
-    fn layer_items_changed(&mut self, layer: LayerId) {
-        self.mark_layer_changed(layer);
-        self.render_order_dirty = true;
+    /// An item was created on `layer`: its contents and the draw order changed.
+    fn item_created(
+        &mut self,
+        layer: LayerId,
+        z: i32,
+        insertion_order: u64,
+        kind: OrderedItemKind,
+    ) {
+        if let Some(state) = self.layers.get_mut(&layer) {
+            state.order.item_created(OrderedItem {
+                z,
+                insertion_order,
+                kind,
+            });
+            state.changes.content_changed();
+        }
+        self.draw_order.mark_dirty();
     }
 
     fn item_changed(&mut self, layer: LayerId, changed: bool, reordered: bool) {
-        if changed || reordered {
+        if reordered {
+            self.item_left_its_place(layer);
+        } else if changed {
             self.mark_layer_changed(layer);
         }
-        if reordered {
-            self.render_order_dirty = true;
+    }
+
+    /// An item was removed from `layer` or moved within it: an entry in the
+    /// layer's order no longer matches, and its contents changed.
+    fn item_left_its_place(&mut self, layer: LayerId) {
+        if let Some(state) = self.layers.get_mut(&layer) {
+            state.order.mark_stale();
+            state.changes.content_changed();
         }
+        self.draw_order.mark_dirty();
     }
 }
 

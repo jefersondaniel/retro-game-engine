@@ -23,6 +23,7 @@ a short summary below it.
 | [`gpu-adreno-powervr.md`](./gpu-adreno-powervr.md) | Qualcomm Adreno, Imagination PowerVR, and Apple's GPUs | The same questions for the other mobile GPU families; pair it with `gpu-mali.md` before relying on one vendor's advice. |
 | [`arm-cpus.md`](./arm-cpus.md) | ARM CPU cores: caches, memory speed, 32-bit vs 64-bit, scheduling, fair measurement | What CPU-side work and reading GPU-visible memory cost on low-end cores, and how to measure on a device. |
 | [`geometry-upload-measurements.md`](./geometry-upload-measurements.md) | How buffer update strategies behave on Mali-450, Mali-T720 and Adreno 308 | The evidence behind ADR 0052's per-run buffers. |
+| [`draw-order-measurements.md`](./draw-order-measurements.md) | What one order change costs beside a large scene, on Mali-450, Mali-T720 and Adreno 308, before and after per-layer draw order |
 
 ---
 

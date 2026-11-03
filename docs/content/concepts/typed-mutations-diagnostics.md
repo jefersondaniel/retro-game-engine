@@ -82,8 +82,10 @@ nothing to draw. Items can also start hidden:
 
 Hiding is the right tool when an item comes back: a blinking prompt, a
 menu cursor, or a pool of bullets or particles where some are in use each
-frame. Create the pool once, then show the items in use and hide the rest;
-that is cheaper than destroying and creating items every frame. To hide
+frame. Create the pool once, then show the items in use and hide the rest,
+so each item keeps its settings and its place in the draw order. Choose this
+for how it reads in your code: on a small layer, destroying and creating an
+item each frame costs about the same as hiding and showing one. To hide
 every item on a layer at once, such as a pause menu, use
 `set_layer_visible` ([Layers](/concepts/layers-transforms/#hiding-a-layer)).
 An item draws only while both it and its layer are visible.

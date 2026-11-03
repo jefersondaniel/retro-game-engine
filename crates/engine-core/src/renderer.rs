@@ -12,11 +12,13 @@ use glam::UVec2;
 use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner};
 use crate::text::{TextItem, TtfGlyphCache};
 use crate::{Image, Result, Transform2D};
+use draw_order::OrderedItemKind;
 use mesh::Mesh;
 
 mod atlas;
 pub(crate) mod atlas_pages;
 mod color;
+mod draw_order;
 mod draw_state;
 mod extract;
 pub mod indexed;
@@ -197,8 +199,9 @@ pub struct Renderer {
     /// instead of waiting for the resident budget to evict them.
     released_textures: Vec<u64>,
     image_install_stats: ImageInstallStats,
-    render_order: Vec<OrderedItem>,
-    render_order_dirty: bool,
+    /// The order of layers and runs (`draw_order.rs`); each layer keeps its
+    /// own items in order.
+    draw_order: draw_order::DrawOrder,
     /// Prewarm requests and what the last render left undone
     /// (`pending_work.rs`).
     pending: pending_work::PendingWork,
@@ -233,8 +236,7 @@ impl Renderer {
             tiles: tiles::TileCache::new(config.backend_caps.max_texture_size),
             released_textures: Vec::new(),
             image_install_stats: ImageInstallStats::default(),
-            render_order: Vec::new(),
-            render_order_dirty: true,
+            draw_order: draw_order::DrawOrder::default(),
             pending: pending_work::PendingWork::default(),
             runs: layer_runs::RunState::default(),
         })
@@ -332,9 +334,10 @@ impl Renderer {
                 clip: None,
                 visible: true,
                 changes: layer_runs::LayerChanges::default(),
+                order: draw_order::LayerOrder::default(),
             },
         );
-        self.render_order_dirty = true;
+        self.draw_order.layer_created(config.priority, id);
         Ok(id)
     }
 
@@ -410,11 +413,22 @@ impl Renderer {
         if layer.owner() != self.owner.id() {
             return Ok(());
         }
-        if self.layers.remove(&layer).is_some() {
-            self.sprites.retain(|_, sprite| sprite.layer != layer);
-            self.texts.retain(|_, text| text.layer != layer);
-            self.meshes.retain(|_, mesh| mesh.layer != layer);
-            self.render_order_dirty = true;
+        if let Some(state) = self.layers.remove(&layer) {
+            for entry in state.order.all_entries() {
+                match entry.kind {
+                    OrderedItemKind::Sprite(item) => {
+                        self.sprites.remove(&item);
+                    }
+                    OrderedItemKind::Text(item) => {
+                        self.texts.remove(&item);
+                    }
+                    OrderedItemKind::Mesh(item) => {
+                        self.meshes.remove(&item);
+                    }
+                }
+            }
+            self.draw_order
+                .layer_destroyed(state.config.priority, layer);
         }
         Ok(())
     }
@@ -477,52 +491,6 @@ impl Renderer {
         output_context: RendererOutputContext,
     ) -> u32 {
         extract::render_primitives_into_for_context(self, primitives, output_context)
-    }
-
-    fn rebuild_render_order_if_dirty(&mut self) {
-        if !self.render_order_dirty {
-            return;
-        }
-        self.render_order.clear();
-        self.render_order
-            .extend(self.sprites.iter().filter_map(|(item, sprite)| {
-                let layer = self.layers.get(&sprite.layer)?;
-                Some(OrderedItem {
-                    priority: layer.config.priority,
-                    z: sprite.z,
-                    insertion_order: sprite.insertion_order,
-                    layer: sprite.layer,
-                    kind: OrderedItemKind::Sprite(*item),
-                })
-            }));
-        self.render_order
-            .extend(self.texts.iter().filter_map(|(item, text)| {
-                let layer = self.layers.get(&text.layer)?;
-                Some(OrderedItem {
-                    priority: layer.config.priority,
-                    z: text.z,
-                    insertion_order: text.insertion_order,
-                    layer: text.layer,
-                    kind: OrderedItemKind::Text(*item),
-                })
-            }));
-        self.render_order
-            .extend(self.meshes.iter().filter_map(|(item, mesh)| {
-                let layer = self.layers.get(&mesh.layer)?;
-                Some(OrderedItem {
-                    priority: layer.config.priority,
-                    z: mesh.z,
-                    insertion_order: mesh.insertion_order,
-                    layer: mesh.layer,
-                    kind: OrderedItemKind::Mesh(*item),
-                })
-            }));
-        // Insertion order makes every key unique, so an unstable sort gives
-        // the same order as a stable one without its scratch allocation.
-        self.render_order
-            .sort_unstable_by_key(|item| (item.priority, item.z, item.insertion_order));
-        self.render_order_dirty = false;
-        self.rebuild_runs();
     }
 
     fn remove_items_using_image(&mut self, image: Image) {
@@ -588,22 +556,6 @@ impl Renderer {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct OrderedItem {
-    priority: i32,
-    z: i32,
-    insertion_order: u64,
-    layer: LayerId,
-    kind: OrderedItemKind,
-}
-
-#[derive(Debug, Clone, Copy)]
-enum OrderedItemKind {
-    Sprite(ItemId),
-    Text(ItemId),
-    Mesh(ItemId),
-}
-
 #[derive(Debug, Clone)]
 struct Layer {
     config: LayerConfig,
@@ -615,6 +567,8 @@ struct Layer {
     visible: bool,
     /// What changed since hosts last extracted the layer (`layer_runs.rs`).
     changes: layer_runs::LayerChanges,
+    /// The layer's items in draw order (`draw_order.rs`).
+    order: draw_order::LayerOrder,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

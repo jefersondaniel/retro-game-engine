@@ -14,6 +14,7 @@ use crate::host::{GameAdapter, HostAdapter};
 mod atlas;
 mod bitmap_font_rendering;
 mod culling;
+mod draw_order;
 mod item_visibility;
 mod layer_dependencies;
 mod layer_runs;
