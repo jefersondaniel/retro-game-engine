@@ -183,6 +183,11 @@ impl ShaderPrograms {
         Ok(())
     }
 
+    /// The vertex buffer changed, so the next draw must set attribute pointers.
+    pub(super) fn forget_vertex_base(&mut self) {
+        self.last_vertex_base = None;
+    }
+
     pub(super) fn invalidate_attribute_cache(&mut self) {
         self.last_vertex_base = None;
         self.current = None;

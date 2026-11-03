@@ -90,9 +90,9 @@ fn production_parts_constructor_rejects_missing_facets() {
             "u16 draw elements",
         ),
         (
-            SubmissionCaps::baseline_2d().without_buffer_sub_data(),
+            SubmissionCaps::baseline_2d().without_buffer_data(),
             TextureCaps::baseline_2d(),
-            "buffer sub data updates",
+            "buffer data updates",
         ),
         (
             SubmissionCaps::baseline_2d().without_blend(),

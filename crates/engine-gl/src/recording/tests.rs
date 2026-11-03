@@ -16,11 +16,10 @@ use crate::test_support::{
     outside_clip_state, revisioned_quad, visible_clip_state,
 };
 use crate::{
-    BufferCapacityState, BufferKind, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
-    GlClearColor, GlLimits, GlPlanError, LibretroGlContext, ScissorCommand, ShaderDialect,
-    ShaderSupport, SubmissionCaps, SubmissionPlanner, SubmissionScratch, TextureCaps,
-    TextureResidency, TextureResidencyPolicy, TextureResidencyScratch, TextureUploadReason,
-    VertexSemantic,
+    BufferKind, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor, GlLimits,
+    GlPlanError, LibretroGlContext, ScissorCommand, ShaderDialect, ShaderSupport, SubmissionCaps,
+    SubmissionPlanner, SubmissionScratch, TextureCaps, TextureResidency, TextureResidencyPolicy,
+    TextureResidencyScratch, TextureUploadReason, VertexSemantic,
 };
 
 mod failure_lifecycle;
@@ -31,7 +30,6 @@ mod stress_counts;
 
 fn plan_submission<'a>(
     frame: &crate::BatchFrame,
-    capacity: &BufferCapacityState,
     scratch: &'a mut SubmissionScratch,
 ) -> crate::SubmissionPlan<'a> {
     SubmissionPlanner::new()
@@ -39,7 +37,6 @@ fn plan_submission<'a>(
             drawable_target(100, 100),
             GlClearColor::rgba(0.1, 0.2, 0.3, 1.0),
             frame,
-            capacity,
             scratch,
         )
         .expect("submission plan")
@@ -48,7 +45,6 @@ fn plan_submission<'a>(
 fn plan_submission_for_target<'a>(
     target: crate::GlFrameTarget,
     frame: &crate::BatchFrame,
-    capacity: &BufferCapacityState,
     scratch: &'a mut SubmissionScratch,
 ) -> crate::SubmissionPlan<'a> {
     SubmissionPlanner::new()
@@ -56,7 +52,6 @@ fn plan_submission_for_target<'a>(
             target,
             GlClearColor::rgba(0.1, 0.2, 0.3, 1.0),
             frame,
-            capacity,
             scratch,
         )
         .expect("submission plan")
@@ -96,14 +91,6 @@ fn plan_textures_with_policy<'a>(
             scratch,
         )
         .expect("texture plan")
-}
-
-fn commit_buffer_prefix(
-    capacity: &mut BufferCapacityState,
-    submission: &crate::SubmissionPlan<'_>,
-    prefix: AppliedBufferActionPrefix,
-) {
-    capacity.commit_applied_buffer_actions(submission.buffer_upload_plan().actions(), prefix);
 }
 
 fn commit_texture_prefix_and_planned_frame(
@@ -167,9 +154,8 @@ fn record_counts_for_primitives(
     texture_scratch: &mut TextureResidencyScratch,
 ) -> RecordedCounts {
     let frame = batch_frame(primitives);
-    let capacity = BufferCapacityState::new();
     let residency = TextureResidency::new();
-    let submission = plan_submission(&frame, &capacity, submission_scratch);
+    let submission = plan_submission(&frame, submission_scratch);
     let textures = plan_textures(
         &residency,
         drawable_frame,

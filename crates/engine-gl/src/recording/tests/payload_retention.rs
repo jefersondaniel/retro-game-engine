@@ -19,13 +19,11 @@ fn recorder_does_not_retain_texture_payloads_after_scratch_clear() {
         2,
         "source plus one batch snapshot"
     );
-
-    let capacity = BufferCapacityState::new();
     let residency = TextureResidency::new();
     let mut recorder = SemanticRecorder::new();
     let mut submission_scratch = SubmissionScratch::default();
     let mut texture_scratch = TextureResidencyScratch::default();
-    let submission = plan_submission(&frame, &capacity, &mut submission_scratch);
+    let submission = plan_submission(&frame, &mut submission_scratch);
     let textures = plan_textures(&residency, 1, &frame, &submission, &mut texture_scratch);
     assert!(Arc::strong_count(&pixels) > 2);
 

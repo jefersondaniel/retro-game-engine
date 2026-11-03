@@ -167,12 +167,7 @@ impl RecordedFrame {
         for event in &self.events {
             match event {
                 RecordedEvent::State(_) => counts.state += 1,
-                RecordedEvent::Buffer(action) => {
-                    counts.buffer += 1;
-                    if matches!(action, BufferAction::Grow { .. }) {
-                        counts.buffer_grows += 1;
-                    }
-                }
+                RecordedEvent::Buffer(_) => counts.buffer += 1,
                 RecordedEvent::Texture(event) => {
                     counts.texture += 1;
                     match event {
@@ -206,7 +201,6 @@ pub(crate) struct RecordedCounts {
     pub(crate) total: usize,
     pub(crate) state: usize,
     pub(crate) buffer: usize,
-    pub(crate) buffer_grows: usize,
     pub(crate) texture: usize,
     pub(crate) texture_uploads: usize,
     pub(crate) uploaded_texture_bytes: TextureUploadBytes,

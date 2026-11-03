@@ -52,6 +52,7 @@ fn batch(texture: BatchTexture) -> Batch {
             state: RenderPrimitiveState::default(),
         },
         texture,
+        geometry: crate::GeometrySlot::default(),
         start_vertex: 0,
         vertex_count: 4,
         start_index: 0,

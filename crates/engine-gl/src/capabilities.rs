@@ -62,7 +62,7 @@ impl Default for SubmissionPath {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BufferUpdatePath {
-    BufferSubData,
+    BufferData,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,7 +107,7 @@ impl SubmissionCaps {
             dynamic_vertex_buffers: true,
             dynamic_index_buffers: true,
             index_caps: IndexCaps::U16DrawElements,
-            buffer_update_path: Some(BufferUpdatePath::BufferSubData),
+            buffer_update_path: Some(BufferUpdatePath::BufferData),
             blend: true,
             scissor: true,
             viewport: true,
@@ -129,7 +129,7 @@ impl SubmissionCaps {
         self
     }
 
-    pub const fn without_buffer_sub_data(mut self) -> Self {
+    pub const fn without_buffer_data(mut self) -> Self {
         self.buffer_update_path = None;
         self
     }
@@ -339,8 +339,8 @@ fn validate_submission(submission: SubmissionCaps) -> Result<(), GlPlanError> {
     if submission.index_caps != IndexCaps::U16DrawElements {
         return Err(GlPlanError::MissingCapability("u16 draw elements"));
     }
-    if submission.buffer_update_path != Some(BufferUpdatePath::BufferSubData) {
-        return Err(GlPlanError::MissingCapability("buffer sub data updates"));
+    if submission.buffer_update_path != Some(BufferUpdatePath::BufferData) {
+        return Err(GlPlanError::MissingCapability("buffer data updates"));
     }
     if !submission.blend {
         return Err(GlPlanError::MissingCapability("blend"));

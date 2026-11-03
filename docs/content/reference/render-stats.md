@@ -64,7 +64,7 @@ skipped unavailable or zero-sized drawable frames.
 | [engine::RenderStats::field::resident_texture_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3aresident-5ftexture-5fbytes) | <code>resident_texture_bytes: u64</code> | Bytes of GPU texture memory resident after the render, counted per format (an index texel is one byte). Hosts keep it under a resident budget by evicting the least recently drawn textures (ADR 0030). |
 | [engine::RenderStats::field::texture_uploads](#api-engine-3a-3aRenderStats-3a-3afield-3a-3atexture-5fuploads) | <code>texture_uploads: u32</code> | Pictures copied to the GPU in this frame: pictures drawn for the first time, and pictures that changed. 0 on most frames. |
 | [engine::RenderStats::field::uploaded_texture_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5ftexture-5fbytes) | <code>uploaded_texture_bytes: u64</code> | Bytes those copies sent. A picture that changed in place sends only what changed: a picture added to an atlas page, a palette's row, a letter of text shown for the first time (ADR 0045). |
-| [engine::RenderStats::field::uploaded_vertex_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes) | <code>uploaded_vertex_bytes: u32</code> | Bytes of shape data (the corners of sprites, letters and meshes) sent to the GPU. Layers that did not change send nothing, so this is 0 when nothing changed or only layers moved (ADR 0044). |
+| [engine::RenderStats::field::uploaded_vertex_bytes](#api-engine-3a-3aRenderStats-3a-3afield-3a-3auploaded-5fvertex-5fbytes) | <code>uploaded_vertex_bytes: u32</code> | Bytes of shape data (the corners of sprites, letters and meshes) sent to the GPU. A layer that changed sends only itself, and layers that did not change send nothing, so this is 0 when nothing changed or only layers moved (ADR 0044, ADR 0052). |
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3abatches"></a>
 
@@ -104,7 +104,7 @@ On layers whose transform the GPU applies, items up to half a screen
 beyond the edges are still drawn and not counted, so the layer can
 move without being extracted again. Hidden items are not counted.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L73)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L74)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3adeferred-5ftexture-5fuploads"></a>
 
@@ -146,7 +146,7 @@ Layers built again this frame because an item on them, or a picture
 they show, changed. Changing one item rebuilds its whole layer;
 moving the layer itself with `set_layer_transform` does not.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L67)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L68)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3alayers-5freused"></a>
 
@@ -160,7 +160,7 @@ Layers drawn from what an earlier frame built, because nothing on
 them changed; they cost almost nothing. Layers that share a priority
 with another layer can count as several parts.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L63)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L64)
 
 <a id="api-engine-3a-3aRenderStats-3a-3afield-3a-3aprimitive-5fcounts"></a>
 
@@ -224,10 +224,11 @@ uploaded_vertex_bytes: u32
 ```
 
 Bytes of shape data (the corners of sprites, letters and meshes)
-sent to the GPU. Layers that did not change send nothing, so this is
-0 when nothing changed or only layers moved (ADR 0044).
+sent to the GPU. A layer that changed sends only itself, and layers
+that did not change send nothing, so this is 0 when nothing changed
+or only layers moved (ADR 0044, ADR 0052).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L59)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/stats.rs#L60)
 
 ### Trait implementation inventory
 

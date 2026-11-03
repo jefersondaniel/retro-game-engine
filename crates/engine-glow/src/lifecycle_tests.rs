@@ -82,8 +82,9 @@ unsafe extern "system" fn delete_program(_: u32) {
     call();
     DELETIONS.with(|n| n.set(n.get() + 1));
 }
-/// One program per shader variant plus the vertex and index buffers.
-const OWNED_OBJECTS: usize = engine_gl::ShaderVariant::COUNT + 2;
+/// One program per shader variant. Geometry buffers come with the first frame
+/// that has geometry, so a renderer that never drew owns none.
+const OWNED_OBJECTS: usize = engine_gl::ShaderVariant::COUNT;
 
 fn renderer() -> GlowRenderer {
     let gl = unsafe {
@@ -130,7 +131,7 @@ fn dropping_or_abandoning_lost_context_makes_no_driver_calls() {
 }
 
 #[test]
-fn controlled_destroy_deletes_programs_and_both_buffers_once() {
+fn controlled_destroy_deletes_programs_once() {
     let renderer = renderer();
     DELETIONS.with(|n| n.set(0));
     unsafe {

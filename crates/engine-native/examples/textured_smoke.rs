@@ -116,12 +116,6 @@ fn validate_capture(capture: &engine_native::smoke::Capture) -> anyhow::Result<(
             capture.stats.render.texture_uploads
         );
     }
-    if capture.stats.gl.buffer_data_calls != 0 {
-        anyhow::bail!(
-            "expected no repeated buffer growth on warm frame, got {}",
-            capture.stats.gl.buffer_data_calls
-        );
-    }
 
     let has_warm = capture
         .pixels_rgba8

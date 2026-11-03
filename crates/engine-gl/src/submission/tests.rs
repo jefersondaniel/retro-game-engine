@@ -13,10 +13,10 @@ use engine_core::{
 use super::*;
 use crate::allocation_counter::count_allocations;
 use crate::{
-    build_render_batches, AppliedBufferActionPrefix, BatchIndex, BlendEquation, BlendFactor,
-    BufferAction, BufferKind, DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlLimits,
-    GlLogicalResolution, ScissorOrigin, ShaderVariant, TextureAction, TextureResidency,
-    TextureResidencyPolicy, TextureResidencyScratch, TextureUseOrdinal,
+    build_render_batches, BatchIndex, BlendEquation, BlendFactor, BufferAction, BufferKind,
+    DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlLimits, GlLogicalResolution,
+    ScissorOrigin, ShaderVariant, TextureAction, TextureResidency, TextureResidencyPolicy,
+    TextureResidencyScratch, TextureUseOrdinal,
 };
 
 fn target() -> GlFrameTarget {
@@ -103,7 +103,6 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
 fn plan<'a>(
     target: GlFrameTarget,
     frame: &BatchFrame,
-    capacity: &BufferCapacityState,
     scratch: &'a mut SubmissionScratch,
 ) -> SubmissionPlan<'a> {
     SubmissionPlanner::new()
@@ -111,7 +110,6 @@ fn plan<'a>(
             target,
             Color::rgba(0.1, 0.2, 0.3, 0.4).into(),
             frame,
-            capacity,
             scratch,
         )
         .expect("submission plan")
@@ -144,7 +142,7 @@ fn frame_target_distinguishes_unavailable_and_empty_content() {
         TextureWrap::ClampToEdge,
     )]);
     let mut scratch = SubmissionScratch::default();
-    let plan = plan(target, &frame, &BufferCapacityState::new(), &mut scratch);
+    let plan = plan(target, &frame, &mut scratch);
 
     assert_eq!(
         target.framebuffer_intent(),
@@ -165,7 +163,7 @@ fn skip_surface_unavailable_clears_scratch_and_emits_no_commands() {
         TextureWrap::ClampToEdge,
     )]);
     let mut scratch = SubmissionScratch::default();
-    let _ = plan(target(), &frame, &BufferCapacityState::new(), &mut scratch);
+    let _ = plan(target(), &frame, &mut scratch);
 
     let skipped = SubmissionPlanner::new().skip_surface_unavailable(&mut scratch);
 
@@ -180,13 +178,7 @@ fn begin_frame_order_binds_intent_disables_scissor_clears_then_viewports() {
     let mut scratch = SubmissionScratch::default();
     let clear = Color::rgba(0.9, 0.8, 0.7, 0.6).into();
     let plan = SubmissionPlanner::new()
-        .plan_frame_into(
-            target(),
-            clear,
-            &frame,
-            &BufferCapacityState::new(),
-            &mut scratch,
-        )
+        .plan_frame_into(target(), clear, &frame, &mut scratch)
         .expect("plan");
 
     assert!(matches!(
@@ -230,7 +222,7 @@ fn scissor_conversion_and_culling_happen_before_draw_ordinals() {
         quad(2, 2.0, clipped, TextureWrap::ClampToEdge),
     ]);
     let mut scratch = SubmissionScratch::default();
-    let plan = plan(target(), &frame, &BufferCapacityState::new(), &mut scratch);
+    let plan = plan(target(), &frame, &mut scratch);
 
     assert_eq!(plan.draw_commands().len(), 1);
     assert_eq!(plan.drawable_batches()[0].batch_index().get(), 1);
@@ -355,7 +347,7 @@ fn repeat_selects_its_program_and_state_transitions_are_minimized() {
         )),
     ]);
     let mut scratch = SubmissionScratch::default();
-    let plan = plan(target(), &frame, &BufferCapacityState::new(), &mut scratch);
+    let plan = plan(target(), &frame, &mut scratch);
     let program_commands = plan
         .state_commands()
         .iter()
@@ -374,85 +366,40 @@ fn repeat_selects_its_program_and_state_transitions_are_minimized() {
 }
 
 #[test]
-fn buffer_growth_commit_failure_reset_and_destroy_are_pure_capacity_metadata() {
+fn a_planned_frame_replaces_both_buffers_of_its_slot() {
     let frame = frame_for(vec![quad(
         1,
         0.0,
         RenderPrimitiveState::default(),
         TextureWrap::ClampToEdge,
     )]);
-    let mut capacity = BufferCapacityState::new();
     let mut scratch = SubmissionScratch::default();
-    let first_plan = plan(target(), &frame, &capacity, &mut scratch);
-    let actions = first_plan.buffer_upload_plan().actions().to_vec();
-    let first_applied = first_plan.buffer_upload_plan().applied_prefix(2);
-    drop(first_plan);
+    let plan = plan(target(), &frame, &mut scratch);
+    let buffers = plan.buffer_upload_plan();
 
     assert!(matches!(
-        actions[0],
-        BufferAction::Grow {
-            kind: BufferKind::Vertex,
-            ..
-        }
+        buffers.actions(),
+        [
+            BufferAction::Replace {
+                kind: BufferKind::Vertex,
+                ..
+            },
+            BufferAction::Replace {
+                kind: BufferKind::Index,
+                ..
+            }
+        ]
     ));
-    assert!(matches!(
-        actions[1],
-        BufferAction::Grow {
-            kind: BufferKind::Index,
-            ..
-        }
-    ));
-    assert!(matches!(
-        actions[2],
-        BufferAction::UploadSubData {
-            kind: BufferKind::Vertex,
-            ..
-        }
-    ));
-    assert!(matches!(
-        actions[3],
-        BufferAction::UploadSubData {
-            kind: BufferKind::Index,
-            ..
-        }
-    ));
-
-    capacity.commit_applied_buffer_actions(&actions, first_applied);
-    assert!(capacity.vertex_capacity().get() > 0);
-    assert!(capacity.index_capacity().get() > 0);
-
-    let stable = plan(target(), &frame, &capacity, &mut scratch);
-    assert_eq!(stable.buffer_upload_plan().stats().grow_actions, 0);
-    assert_eq!(stable.buffer_upload_plan().stats().subdata_actions, 2);
-
-    let mut failed_capacity = BufferCapacityState::new();
-    failed_capacity.commit_applied_buffer_actions(&actions, AppliedBufferActionPrefix::none());
-    let retry = plan(target(), &frame, &failed_capacity, &mut scratch);
-    assert_eq!(retry.buffer_upload_plan().stats().grow_actions, 2);
-
-    capacity.forget_after_context_loss();
-    assert_eq!(capacity, BufferCapacityState::new());
-    capacity.commit_applied_buffer_actions(&actions, first_applied);
-    capacity.clear_after_valid_context_destroy();
-    assert_eq!(capacity, BufferCapacityState::new());
+    assert_eq!(buffers.stats().replace_actions, 2);
+    assert_eq!(buffers.stats().release_actions, 0);
+    assert_eq!(
+        plan.draw_commands()[0].geometry(),
+        frame.batches()[0].geometry
+    );
 }
 
 #[test]
-fn geometric_buffer_growth_and_full_frame_residual_for_culled_geometry() {
-    let first = frame_for(vec![quad(
-        1,
-        0.0,
-        RenderPrimitiveState::default(),
-        TextureWrap::ClampToEdge,
-    )]);
-    let mut capacity = BufferCapacityState::new();
-    let mut scratch = SubmissionScratch::default();
-    let first_plan = plan(target(), &first, &capacity, &mut scratch);
-    let first_actions = first_plan.buffer_upload_plan().actions().to_vec();
-    let first_applied = first_plan.buffer_upload_plan().applied_prefix(2);
-    drop(first_plan);
-    capacity.commit_applied_buffer_actions(&first_actions, first_applied);
-
+fn culled_geometry_is_still_sent() {
     let outside = RenderPrimitiveState {
         blend: BlendMode::Alpha,
         clip: Some(RenderClipRect {
@@ -462,26 +409,19 @@ fn geometric_buffer_growth_and_full_frame_residual_for_culled_geometry() {
             height: 10,
         }),
     };
-    let grown = frame_for(vec![
+    let frame = frame_for(vec![
         quad(1, 0.0, outside, TextureWrap::ClampToEdge),
         quad(2, 2.0, outside, TextureWrap::ClampToEdge),
         quad(3, 4.0, outside, TextureWrap::ClampToEdge),
     ]);
-    let grown_plan = plan(target(), &grown, &capacity, &mut scratch);
-    assert!(grown_plan.draw_commands().is_empty());
+    let mut scratch = SubmissionScratch::default();
+    let plan = plan(target(), &frame, &mut scratch);
+    assert!(plan.draw_commands().is_empty());
+    assert_eq!(plan.stats().culled_batches, frame.batches().len() as u32);
     assert_eq!(
-        grown_plan.stats().culled_batches,
-        grown.batches().len() as u32
+        plan.buffer_upload_plan().stats().used.vertex.get(),
+        (frame.vertices().len() * std::mem::size_of::<f32>()) as u64
     );
-    assert_eq!(
-        grown_plan.buffer_upload_plan().stats().used.vertex.get(),
-        (grown.vertices().len() * std::mem::size_of::<f32>()) as u64
-    );
-    assert!(matches!(
-        grown_plan.buffer_upload_plan().actions()[0],
-        BufferAction::Grow { new_capacity, .. }
-            if new_capacity.get() >= capacity.vertex_capacity().get().saturating_mul(2)
-    ));
 }
 
 #[test]
@@ -505,7 +445,7 @@ fn draw_commands_use_named_units_and_preserve_batch_order_after_cull() {
         ),
     ]);
     let mut scratch = SubmissionScratch::default();
-    let plan = plan(target(), &frame, &BufferCapacityState::new(), &mut scratch);
+    let plan = plan(target(), &frame, &mut scratch);
     let draw = plan.draw_commands()[0];
 
     assert_eq!(draw.batch_index().get(), 1);
@@ -567,12 +507,7 @@ fn texture_residency_can_plan_only_submission_drawable_batches() {
         ),
     ]);
     let mut submission_scratch = SubmissionScratch::default();
-    let submission = plan(
-        target(),
-        &frame,
-        &BufferCapacityState::new(),
-        &mut submission_scratch,
-    );
+    let submission = plan(target(), &frame, &mut submission_scratch);
     let mut texture_scratch = TextureResidencyScratch::default();
     let residency = TextureResidency::new();
     let texture_plan = residency
@@ -611,12 +546,11 @@ fn submission_scratch_reuses_capacity_without_allocating_after_warmup() {
             TextureWrap::ClampToEdge,
         ),
     ]);
-    let capacity = BufferCapacityState::new();
     let mut scratch = SubmissionScratch::default();
-    let _ = plan(target(), &frame, &capacity, &mut scratch);
+    let _ = plan(target(), &frame, &mut scratch);
 
     let allocations = count_allocations(|| {
-        let _ = plan(target(), &frame, &capacity, &mut scratch);
+        let _ = plan(target(), &frame, &mut scratch);
     });
     assert_eq!(allocations, 0);
 

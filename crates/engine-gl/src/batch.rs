@@ -5,11 +5,14 @@
 //! loops; the deprecated allocation-returning helpers remain only as
 //! conveniences for tests.
 
+use std::ops::Range;
+
 use engine_core::{
     LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter,
     TextureWrap,
 };
 
+use crate::buffer::GeometrySlot;
 use crate::capabilities::{
     GlCapabilities, GlLimits, GlPlanError, SubmissionPath, ValidatedCapabilities,
 };
@@ -49,6 +52,9 @@ impl BatchKey {
 pub struct Batch {
     pub key: BatchKey,
     pub texture: BatchTexture,
+    /// The GPU buffers this batch draws from; `start_vertex` and `start_index`
+    /// are positions in them (`buffer.rs`).
+    pub geometry: GeometrySlot,
     pub start_vertex: usize,
     pub vertex_count: usize,
     pub start_index: usize,
@@ -114,42 +120,52 @@ pub struct BatchFrame {
     pub(crate) indices: Vec<u16>,
     pub(crate) batches: Vec<Batch>,
     pub(crate) stats: BatchStats,
-    /// Geometry before these offsets (vertex floats, indices) is already in
-    /// the GPU buffers from an earlier frame (`layer_cache.rs`).
-    upload_from: (usize, usize),
+    /// What to send to the GPU this frame, out of `vertices` and `indices`.
+    pub(crate) uploads: GeometryUploads,
+}
+
+/// One slot's new geometry, as ranges of the frame's `vertices` and `indices`.
+/// A kind with no range keeps what its buffer holds.
+#[derive(Debug, Clone)]
+pub(crate) struct GeometryUpload {
+    pub(crate) slot: GeometrySlot,
+    pub(crate) vertices: Option<Range<usize>>,
+    pub(crate) indices: Option<Range<usize>>,
+}
+
+/// The buffer changes a frame asks for.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct GeometryUploads {
+    pub(crate) runs: Vec<GeometryUpload>,
+    /// Slots no run uses any more.
+    pub(crate) releases: Vec<GeometrySlot>,
+}
+
+impl GeometryUploads {
+    fn clear(&mut self) {
+        self.runs.clear();
+        self.releases.clear();
+    }
 }
 
 impl BatchFrame {
-    /// Where this frame's new geometry starts, in vertex floats and indices;
-    /// everything before is already uploaded. A frame planned from scratch
-    /// starts at 0.
-    pub fn upload_from(&self) -> (usize, usize) {
-        self.upload_from
-    }
-
     /// Fill in a frame the layer run cache composed: the stats of what it
-    /// draws, and the part that needs uploading.
+    /// draws, which is `total_geometry_bytes` in all, and of what it sends.
     pub(crate) fn finish(
         &mut self,
         primitives: PrimitiveStats,
-        upload_from: (usize, usize),
+        total_geometry_bytes: u64,
         layers: crate::layer_cache::LayerRunStats,
     ) {
-        let upload_from = (
-            upload_from.0.min(self.vertices.len()),
-            upload_from.1.min(self.indices.len()),
-        );
-        self.upload_from = upload_from;
         let path = self.stats.path;
         self.stats = BatchStats {
             extracted_quads: primitives.quads,
             extracted_primitives: primitives,
             batches: self.batches.len() as u32,
             draw_calls: self.batches.len() as u32,
-            uploaded_vertex_bytes: byte_len::<f32>(self.vertices.len() - upload_from.0) as u32,
-            uploaded_index_bytes: byte_len::<u16>(self.indices.len() - upload_from.1) as u32,
-            total_geometry_bytes: (byte_len::<f32>(self.vertices.len())
-                + byte_len::<u16>(self.indices.len())) as u32,
+            uploaded_vertex_bytes: byte_len::<f32>(self.vertices.len()) as u32,
+            uploaded_index_bytes: byte_len::<u16>(self.indices.len()) as u32,
+            total_geometry_bytes: total_geometry_bytes as u32,
             path,
             layers_reused: layers.reused,
             layers_rebuilt: layers.rebuilt,
@@ -158,9 +174,12 @@ impl BatchFrame {
         };
         self.stats.textures.retained_payloads = self.batches.len() as u32;
         self.stats.capacities = self.capacities();
-        if self.stats.uploaded_vertex_bytes > 0 || self.stats.uploaded_index_bytes > 0 {
-            self.stats.buffer_uploads = 1;
-        }
+        self.stats.buffer_uploads = self
+            .uploads
+            .runs
+            .iter()
+            .map(|run| run.vertices.is_some() as u32 + run.indices.is_some() as u32)
+            .sum();
     }
     pub fn vertices(&self) -> &[f32] {
         &self.vertices
@@ -183,7 +202,7 @@ impl BatchFrame {
         self.indices.clear();
         self.batches.clear();
         self.stats = BatchStats::default();
-        self.upload_from = (0, 0);
+        self.uploads.clear();
     }
 
     fn release_capacity(&mut self) {
@@ -191,6 +210,7 @@ impl BatchFrame {
         self.indices = Vec::new();
         self.batches = Vec::new();
         self.stats = BatchStats::default();
+        self.uploads = GeometryUploads::default();
     }
 
     fn capacities(&self) -> BatchScratchCapacities {
@@ -226,6 +246,11 @@ impl BatchFrame {
         self.batches
             .try_reserve(batches)
             .map_err(|_| GlPlanError::capacity("batches"))?;
+        // A planned frame fills one slot.
+        self.uploads
+            .runs
+            .try_reserve(1)
+            .map_err(|_| GlPlanError::capacity("geometry uploads"))?;
         Ok(())
     }
 }
@@ -379,6 +404,14 @@ fn build_frame_into(
         append_primitive(frame, primitive, capabilities)?;
     }
 
+    if !frame.vertices.is_empty() {
+        let upload = GeometryUpload {
+            slot: GeometrySlot::default(),
+            vertices: Some(0..frame.vertices.len()),
+            indices: Some(0..frame.indices.len()),
+        };
+        frame.uploads.runs.push(upload);
+    }
     frame.stats.batches = frame.batches.len() as u32;
     frame.stats.draw_calls = frame.stats.batches;
     frame.stats.uploaded_vertex_bytes = byte_len::<f32>(frame.vertices.len()) as u32;
@@ -478,6 +511,7 @@ fn ensure_batch_for(
         .try_reserve(1)
         .map_err(|_| GlPlanError::capacity("batches"))?;
     frame.batches.push(Batch {
+        geometry: GeometrySlot::default(),
         key,
         texture: batch_texture(render_texture),
         start_vertex: frame.vertices.len() / FLOATS_PER_VERTEX,
