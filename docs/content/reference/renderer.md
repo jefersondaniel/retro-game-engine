@@ -312,7 +312,7 @@ impl engine::Renderer
 
 Creates retained indexed geometry with its source, layer and draw state. Sprite-region UV/wrap restrictions are validated before insertion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L83)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fsprite"></a>
 
@@ -366,7 +366,7 @@ impl engine::Renderer
 
 Creates a retained text item from a font-first TextInit. Zero font size is rejected; pending fonts may be used before installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L153)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L154)
 
 <a id="api-engine-3a-3aRenderer-3a-3acreate-5fttf-5ffont"></a>
 
@@ -425,7 +425,7 @@ impl engine::Renderer
 
 Removes a retained sprite, mesh or text item. It is idempotent cleanup; later typed updates on that ID are stale.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L218)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L219)
 
 <a id="api-engine-3a-3aRenderer-3a-3adestroy-5flayer"></a>
 
@@ -1157,7 +1157,7 @@ impl engine::Renderer
 
 Validates the resulting source/geometry/wrap combination and patches only selected fields. Invalid updates preserve the existing retained mesh.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L92)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L93)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5fmesh-5fvertices"></a>
 
@@ -1179,7 +1179,7 @@ new geometry, and an invalid one leaves the mesh unchanged. After the
 first call this allocates nothing; send new geometry through
 `MeshMutation::geometry` to change the vertex count or the triangles.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L140)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L141)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5fpalette-5fvariant"></a>
 
@@ -1219,7 +1219,7 @@ impl engine::Renderer
 
 Patches only the fields selected by SpriteMutation. Wrong-kind/stale IDs fail; unchanged source, transform and draw properties remain retained.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L49)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L50)
 
 <a id="api-engine-3a-3aRenderer-3a-3aupdate-5ftext"></a>
 
@@ -1237,7 +1237,7 @@ impl engine::Renderer
 
 Patches the selected text fields. Content/font/size/options changes invalidate layout as needed without replacing the ItemId.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L176)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/items.rs#L177)
 
 <a id="api-engine-3a-3aRenderer-3a-3aviewport"></a>
 

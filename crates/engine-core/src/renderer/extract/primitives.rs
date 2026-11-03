@@ -15,6 +15,10 @@
 //! maximum texture size is skipped too (it cannot be tiled like a sprite) and
 //! logs one warning, so the missing mesh is not a silent mystery.
 //!
+//! Glyphs are prepared only for layers that could need new ones
+//! (`LayerChanges::begin_glyph_preparation`), so a scene full of text that does
+//! not change costs no more per frame than one without it.
+//!
 //! Hidden items, and every item on a hidden layer, are skipped before any of
 //! that: they emit nothing, rasterize no glyphs, log no warnings, and do not
 //! count as waiting for loads. Their textures are not kept resident; games
@@ -30,9 +34,9 @@ use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
-    ItemId, LayerColor, LayerId, OrderedItemKind, RenderMesh, RenderPrimitive, RenderQuad,
-    RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect, TextureFilter,
-    UvRect,
+    ItemId, LayerColor, LayerId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive,
+    RenderQuad, RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect,
+    TextureFilter, UvRect,
 };
 use super::cull::{self, Cull};
 use super::state;
@@ -122,17 +126,19 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
         };
         let items = layer.order.take_items();
         let start = primitives.len();
-        for ordered in &items[span.start..span.end] {
-            if extract_item(
-                renderer,
-                span.layer,
-                ordered.kind,
-                space,
-                cull,
-                output_context,
-                primitives,
-            ) {
-                culled += 1;
+        if let Some(transform) = extraction_transform(renderer, span.layer, space) {
+            for ordered in &items[span.start..span.end] {
+                if extract_item(
+                    renderer,
+                    span.layer,
+                    ordered,
+                    transform,
+                    cull,
+                    output_context,
+                    primitives,
+                ) {
+                    culled += 1;
+                }
             }
         }
         if let Some(layer) = renderer.layers.get_mut(&span.layer) {
@@ -169,24 +175,14 @@ pub(in crate::renderer) enum LayerSpace {
     Local,
 }
 
-/// Append one ordered item's primitives, dropping those `cull` says cannot
-/// show (`cull.rs`); returns whether the item was culled. Clips and snapped
-/// text always use the layer's real transform; callers pass
-/// `LayerSpace::Local` only for runs without them
-/// (`layer_runs::layer_needs_baking`).
-pub(in crate::renderer) fn extract_item(
-    renderer: &mut Renderer,
+/// The transform to extract a layer's items with, or `None` if the layer is
+/// hidden and draws nothing. A run asks once, not once per item.
+pub(in crate::renderer) fn extraction_transform(
+    renderer: &Renderer,
     layer: LayerId,
-    kind: OrderedItemKind,
     space: LayerSpace,
-    cull: Cull,
-    output_context: RendererOutputContext,
-    primitives: &mut Vec<RenderPrimitive>,
-) -> bool {
-    if !item_visible(renderer, kind) {
-        return false;
-    }
-    let Some(layer_transform) = renderer
+) -> Option<Transform2D> {
+    renderer
         .layers
         .get(&layer)
         .filter(|layer| layer.visible)
@@ -194,31 +190,53 @@ pub(in crate::renderer) fn extract_item(
             LayerSpace::Baked => layer.transform,
             LayerSpace::Local => Transform2D::identity(),
         })
-    else {
+}
+
+/// Append one ordered item's primitives, dropping those `cull` says cannot
+/// show (`cull.rs`); returns whether the item was culled. Clips and snapped
+/// text always use the layer's real transform; callers pass the identity from
+/// `LayerSpace::Local` only for runs without them
+/// (`layer_runs::layer_needs_baking`).
+pub(in crate::renderer) fn extract_item(
+    renderer: &mut Renderer,
+    layer: LayerId,
+    ordered: &OrderedItem,
+    layer_transform: Transform2D,
+    cull: Cull,
+    output_context: RendererOutputContext,
+    primitives: &mut Vec<RenderPrimitive>,
+) -> bool {
+    if !item_visible(renderer, ordered) {
         return false;
-    };
+    }
     let start = primitives.len();
-    emit_item(renderer, kind, layer_transform, output_context, primitives);
+    emit_item(
+        renderer,
+        ordered,
+        layer_transform,
+        output_context,
+        primitives,
+    );
     if primitives.len() == start {
         // Nothing to draw: waiting for a file, or clipped off the screen.
         return renderer
             .layers
             .get(&layer)
-            .is_some_and(|layer| cull::clipped_away(renderer, kind, layer));
+            .is_some_and(|layer| cull::clipped_away(renderer, ordered.kind, layer));
     }
     cull::retain_visible(primitives, start, cull)
 }
 
 fn emit_item(
     renderer: &mut Renderer,
-    kind: OrderedItemKind,
+    ordered: &OrderedItem,
     layer_transform: Transform2D,
     output_context: RendererOutputContext,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
-    match kind {
+    match ordered.kind {
         OrderedItemKind::Sprite(item) => {
-            extract_sprite_quads(renderer, item, layer_transform, primitives)
+            extract_sprite_quads(renderer, item, ordered.slot, layer_transform, primitives)
         }
         OrderedItemKind::Text(item) => {
             extract_text(renderer, item, layer_transform, output_context, primitives)
@@ -240,11 +258,12 @@ fn emit_item(
     }
 }
 
-fn item_visible(renderer: &Renderer, kind: OrderedItemKind) -> bool {
-    match kind {
-        OrderedItemKind::Sprite(item) => renderer.sprites.get(&item).is_some_and(|s| s.visible),
-        OrderedItemKind::Mesh(item) => renderer.meshes.get(&item).is_some_and(|m| m.visible),
-        OrderedItemKind::Text(item) => renderer.texts.get(&item).is_some_and(|t| t.visible),
+fn item_visible(renderer: &Renderer, ordered: &OrderedItem) -> bool {
+    let slot = ordered.slot;
+    match ordered.kind {
+        OrderedItemKind::Sprite(item) => renderer.sprites.at(slot, item).is_some_and(|s| s.visible),
+        OrderedItemKind::Mesh(item) => renderer.meshes.at(slot, item).is_some_and(|m| m.visible),
+        OrderedItemKind::Text(item) => renderer.texts.at(slot, item).is_some_and(|t| t.visible),
     }
 }
 
@@ -315,19 +334,29 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
         return;
     }
     let owner = renderer.owner.clone();
+    let spans = std::mem::take(&mut renderer.draw_order.spans);
+    let cache_key = renderer.glyph_cache_key(scale);
     // In draw order, so glyphs are placed the same way from run to run.
-    for span in &renderer.draw_order.spans {
-        let Some(layer) = renderer.layers.get(&span.layer) else {
+    for span in &spans {
+        let Some(layer) = renderer.layers.get_mut(&span.layer) else {
             continue;
         };
-        if !layer.visible {
+        // A layer's runs are prepared together, so the first one decides.
+        if span.ordinal == 0 {
+            layer
+                .changes
+                .begin_glyph_preparation(layer.visible, cache_key);
+        }
+        if !layer.changes.preparing_glyphs() {
             continue;
         }
+        let layer = &renderer.layers[&span.layer];
+        let mut complete = true;
         for ordered in &layer.order.items()[span.start..span.end] {
             let OrderedItemKind::Text(item) = ordered.kind else {
                 continue;
             };
-            let Some(text) = renderer.texts.get(&item) else {
+            let Some(text) = renderer.texts.at(ordered.slot, item) else {
                 continue;
             };
             if !text.visible || state::text_state(renderer, text, layer).is_none() {
@@ -335,12 +364,22 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
             }
             owner.with_store(|stores| {
                 let Some(FontState::Ready(payload)) = stores.font(text.font) else {
+                    // Its glyphs cannot be prepared until it loads.
+                    complete = false;
                     return;
                 };
                 prepare_text_glyphs(text, payload, &mut renderer.ttf_glyph_cache);
             });
         }
+        // Whatever the frame's glyph budget left out comes next frame.
+        complete &= !renderer.ttf_glyph_cache.budget_exhausted();
+        if !complete {
+            if let Some(layer) = renderer.layers.get_mut(&span.layer) {
+                layer.changes.glyphs_incomplete();
+            }
+        }
     }
+    renderer.draw_order.spans = spans;
     renderer.ttf_glyph_cache.finish_frame();
 }
 
@@ -349,13 +388,14 @@ pub(in crate::renderer) fn prepare_text_for_rendering(
 fn extract_sprite_quads(
     renderer: &mut Renderer,
     item: ItemId,
+    slot: u32,
     layer_transform: Transform2D,
     primitives: &mut Vec<RenderPrimitive>,
 ) {
-    let Some(quad) = extract_sprite_quad(renderer, item, layer_transform) else {
+    let Some(quad) = extract_sprite_quad(renderer, item, slot, layer_transform) else {
         if renderer
             .sprites
-            .get(&item)
+            .at(slot, item)
             .is_some_and(|sprite| renderer.source_loading(&sprite.source))
         {
             renderer.pending.waiting_on_loads = true;
@@ -452,9 +492,10 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
 fn extract_sprite_quad(
     renderer: &Renderer,
     item: ItemId,
+    slot: u32,
     layer_transform: Transform2D,
 ) -> Option<RenderQuad> {
-    let sprite = renderer.sprites.get(&item)?;
+    let sprite = renderer.sprites.at(slot, item)?;
     let layer = renderer.layers.get(&sprite.layer)?;
     let (texture, source_rect) = render_source_texture(renderer, &sprite.source)?;
     let state = state::sprite_state(renderer, sprite, layer)?;

@@ -5,14 +5,13 @@
 //! backend-neutral primitives through focused extraction modules; backend-specific
 //! GPU objects stay outside the core crate.
 
-use std::collections::HashMap;
-
 use glam::UVec2;
 
 use crate::resources::{foreign_handle_error, OwnedId, ResourceOwner};
 use crate::text::{TextItem, TtfGlyphCache};
 use crate::{Image, Result, Transform2D};
-use draw_order::OrderedItemKind;
+use draw_order::{OrderedItem, OrderedItemKind};
+use item_store::{IdMap, ItemStore};
 use mesh::Mesh;
 
 mod atlas;
@@ -23,6 +22,7 @@ mod draw_state;
 mod extract;
 pub mod indexed;
 mod install;
+mod item_store;
 mod items;
 mod layer_runs;
 mod mesh;
@@ -187,10 +187,10 @@ pub struct Renderer {
     next_layer_id: u64,
     next_item_id: u64,
     next_insertion_order: u64,
-    layers: HashMap<LayerId, Layer>,
-    sprites: HashMap<ItemId, Sprite>,
-    texts: HashMap<ItemId, TextItem>,
-    meshes: HashMap<ItemId, Mesh>,
+    layers: IdMap<LayerId, Layer>,
+    sprites: ItemStore<Sprite>,
+    texts: ItemStore<TextItem>,
+    meshes: ItemStore<Mesh>,
     ttf_glyph_cache: TtfGlyphCache,
     palette_rows: palette_rows::PaletteRows,
     tiles: tiles::TileCache,
@@ -227,10 +227,10 @@ impl Renderer {
             next_layer_id: 1,
             next_item_id: 1,
             next_insertion_order: 1,
-            layers: HashMap::new(),
-            sprites: HashMap::new(),
-            texts: HashMap::new(),
-            meshes: HashMap::new(),
+            layers: IdMap::default(),
+            sprites: ItemStore::default(),
+            texts: ItemStore::default(),
+            meshes: ItemStore::default(),
             ttf_glyph_cache: TtfGlyphCache::new(),
             palette_rows: palette_rows::PaletteRows::default(),
             tiles: tiles::TileCache::new(config.backend_caps.max_texture_size),

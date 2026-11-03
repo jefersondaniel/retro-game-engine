@@ -63,6 +63,10 @@ impl Transform2D {
     }
 
     pub fn rotation(radians: f32) -> Self {
+        // Most sprites are not rotated, and these are costly on 32-bit ARM.
+        if radians == 0.0 {
+            return Self::identity();
+        }
         let (sin, cos) = radians.sin_cos();
         Self {
             m11: cos,

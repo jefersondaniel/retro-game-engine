@@ -111,6 +111,9 @@ changing sprites are on. A shimmering enemy on the same layer as the whole
 level rebuilds the level every frame, and on a layer of its own it rebuilds
 only itself.
 
+Text that does not change costs nothing extra per frame: the engine looks up a
+layer's letters only when that layer changed.
+
 **Moving a layer does not rebuild it.** `set_layer_transform` hands the new
 transform to the GPU, which moves everything on the layer. So **move the
 layer, not the items**: a camera, parallax backgrounds and screen shake cost
@@ -136,6 +139,7 @@ How to lay out a scene so most layers stay unchanged:
 |---|---|
 | Scroll a level | Move the world layer with `set_layer_transform` |
 | Animate a few characters over a big static level | Put the characters on a layer of their own, so the level layer is kept |
+| Change a few of thousands of items that must stay together | Split them across several layers, for example by area of the level, if they need no `z` order between those groups. On our low-end test devices, one change among 8,000 sprites costs 30 to 45 ms on one layer and 4 to 7 ms split across 32 |
 | Run many short-lived effects (bullets, particles) | Give them their own layer; it is rebuilt each frame, the rest are kept |
 | Keep layers independent | Give each layer its own `priority`. Layers that share one interleave by `z`: an item that lands between another layer's items splits that layer into more draw calls and rebuilds it |
 

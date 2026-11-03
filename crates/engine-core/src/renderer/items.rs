@@ -40,9 +40,10 @@ impl Renderer {
         validate_sprite_source(self, &source)?;
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
-        self.sprites
+        let slot = self
+            .sprites
             .insert(id, Sprite::from_init(source, init, insertion_order));
-        self.item_created(layer, z, insertion_order, OrderedItemKind::Sprite(id));
+        self.item_created(layer, z, insertion_order, OrderedItemKind::Sprite(id), slot);
         Ok(id)
     }
 
@@ -84,8 +85,8 @@ impl Renderer {
         validate_mesh_source(self, init.source, &init.geometry, init.wrap)?;
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
-        self.meshes.insert(id, Mesh::from_init(init));
-        self.item_created(layer, z, insertion_order, OrderedItemKind::Mesh(id));
+        let slot = self.meshes.insert(id, Mesh::from_init(init));
+        self.item_created(layer, z, insertion_order, OrderedItemKind::Mesh(id), slot);
         Ok(id)
     }
 
@@ -168,8 +169,8 @@ impl Renderer {
         }
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
-        self.texts.insert(id, TextItem::from_init(init));
-        self.item_created(layer, z, insertion_order, OrderedItemKind::Text(id));
+        let slot = self.texts.insert(id, TextItem::from_init(init));
+        self.item_created(layer, z, insertion_order, OrderedItemKind::Text(id), slot);
         Ok(id)
     }
 
@@ -242,21 +243,21 @@ impl Renderer {
         mut text: impl FnMut(&TextItem) -> bool,
     ) {
         let mut layers = Vec::new();
-        self.sprites.retain(|_, item| {
+        self.sprites.retain(|item| {
             let remove = sprite(item);
             if remove {
                 layers.push(item.layer);
             }
             !remove
         });
-        self.meshes.retain(|_, item| {
+        self.meshes.retain(|item| {
             let remove = mesh(item);
             if remove {
                 layers.push(item.layer);
             }
             !remove
         });
-        self.texts.retain(|_, item| {
+        self.texts.retain(|item| {
             let remove = text(item);
             if remove {
                 layers.push(item.layer);
@@ -295,12 +296,14 @@ impl Renderer {
         z: i32,
         insertion_order: u64,
         kind: OrderedItemKind,
+        slot: u32,
     ) {
         if let Some(state) = self.layers.get_mut(&layer) {
             state.order.item_created(OrderedItem {
                 z,
                 insertion_order,
                 kind,
+                slot,
             });
             state.changes.content_changed();
         }
