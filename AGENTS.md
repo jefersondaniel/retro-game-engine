@@ -56,7 +56,8 @@ choose an API shape, a default, who owns a resource, or an automatic
 behavior, find out how other open-source engines solve the same problem:
 Godot, Bevy and LÖVE (love2d) first, then macroquad/miniquad and libretro
 where they apply. Check `spec/references/` first. When it doesn't cover
-the question, clone the engines under `/tmp/retro-game-engine-references/`,
+the question, shallow-clone the engines under `.references/` (git-ignored; not
+`/tmp`, which is tmpfs here, so clones there use up memory),
 read the code rather than relying on memory, and cite the commit you read.
 Follow the common pattern unless there is a reason not to, and record that
 reason in the ADR or commit body. Precedent informs the design; a proposal
