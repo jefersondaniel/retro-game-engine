@@ -493,26 +493,66 @@ fn the_right_stick_falls_back_to_rx_ry_when_there_is_no_z_rz() {
     assert!(!slot.button(ControllerButton::LeftTrigger).is_down());
 }
 
-#[test]
-fn rx_ry_are_triggers_beside_z_rz_and_rest_at_minus_one() {
-    let mut rig = Rig::new();
+fn four_axis_pad(vendor_id: u16, product_id: u16) -> DeviceInfo {
     let mut pad = device("One", PAD_SOURCES);
     pad.axes = axes(&[axis::X, axis::Y, axis::Z, axis::RZ, axis::RX, axis::RY]);
-    rig.sync(&[(5, pad)]);
+    pad.vendor_id = vendor_id;
+    pad.product_id = product_id;
+    pad
+}
 
-    // Android reads 0 until such an axis first moves, then -1 at rest.
-    rig.motion(5, &[(axis::Z, 0.5)]);
+#[test]
+fn an_unlisted_pad_starts_with_the_stick_on_rx_ry_and_learns_otherwise() {
+    let mut rig = Rig::new();
+    rig.sync(&[(5, four_axis_pad(0x1234, 0x5678))]);
+    rig.motion(5, &[(axis::RX, 0.5)]);
+    assert_eq!(rig.slot(0).axis(ControllerAxis::RightX), 0.5);
+
+    // RX moved and has come back to -1, as a trigger does.
+    let list = [(5, four_axis_pad(0x1234, 0x5678))];
+    rig.motion(5, &[(axis::RX, 1.0)]);
+    rig.motion(5, &[(axis::RX, -1.0)]);
+    rig.now += Duration::from_secs(2);
+    rig.sync(&list);
+    assert_eq!(rig.slot(0).axis(ControllerAxis::RightX), 0.0);
+
+    // Now Z/RZ is the stick and RX the left trigger.
+    rig.motion(5, &[(axis::RX, 1.0), (axis::Z, -0.5)]);
+    let slot = rig.slot(0);
+    assert_eq!(slot.axis(ControllerAxis::RightX), -0.5);
+    assert!(slot.button(ControllerButton::LeftTrigger).is_down());
+
+    // Z returning to center settles it: holding RX at -1 no longer moves it.
+    rig.motion(5, &[(axis::RX, -1.0), (axis::Z, 0.0)]);
+    rig.now += Duration::from_secs(2);
+    rig.sync(&list);
+    assert_eq!(rig.slot(0).axis(ControllerAxis::RightX), 0.0);
+    rig.motion(5, &[(axis::RX, -1.0), (axis::Z, 0.5)]);
+    assert_eq!(rig.slot(0).axis(ControllerAxis::RightX), 0.5);
+}
+
+#[test]
+fn a_listed_sony_pad_has_its_raw_buttons_and_axes_placed() {
+    let mut rig = Rig::new();
+    rig.sync(&[(5, four_axis_pad(0x054c, 0x05c4))]);
+    rig.motion(5, &[(axis::Z, 0.5), (axis::RX, 1.0)]);
     let slot = rig.slot(0);
     assert_eq!(slot.axis(ControllerAxis::RightX), 0.5);
-    assert!(!slot.button(ControllerButton::LeftTrigger).is_down());
-
-    rig.motion(5, &[(axis::RX, 0.8), (axis::RY, -1.0)]);
-    let slot = rig.slot(0);
     assert!(slot.button(ControllerButton::LeftTrigger).is_down());
-    assert!(!slot.button(ControllerButton::RightTrigger).is_down());
 
-    rig.motion(5, &[(axis::RX, -1.0), (axis::RY, -1.0)]);
-    assert!(!rig.slot(0).button(ControllerButton::LeftTrigger).is_down());
+    rig.key(5, PAD_SOURCES, BUTTON_B, true);
+    assert!(rig.slot(0).button(ControllerButton::South).is_down());
+}
+
+#[test]
+fn a_pad_naming_faces_by_label_has_them_placed() {
+    let mut rig = Rig::new();
+    let mut pad = device("One", PAD_SOURCES);
+    pad.vendor_id = 0x2dc8;
+    pad.product_id = 0x6001;
+    rig.sync(&[(5, pad)]);
+    rig.key(5, PAD_SOURCES, BUTTON_A, true);
+    assert!(rig.slot(0).button(ControllerButton::East).is_down());
 }
 
 #[test]

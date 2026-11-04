@@ -293,7 +293,7 @@ these come next.
 - Deferred because: The first Android slice runs games as debug-signed NativeActivity APKs with one touch pointer and a GL context that is expected to survive a pause. That covers the examples on the test device, not every phone or a store release.
 - Revisit when: A game ships to a store, a physical pad misbehaves, a game uses multi-touch, or a device loses its EGL context on resume.
 - Notes:
-  - Controllers ([ADR 0054](adr/0054-android-input-without-winit.md)): tested with virtual pads on API 27 and injected events on API 22, never a physical one. Try an Xbox-style, a Switch-style and a PlayStation-style pad, and a key-only D-pad device, on both. A pad with no layout file whose driver has the right stick on `RX`/`RY` reads with stick and triggers swapped; fixing that needs per-device data, as SDL and Godot have.
+  - Controllers ([ADR 0054](adr/0054-android-input-without-winit.md)): tested with virtual pads on API 27 and injected events on API 22, never a physical one. Try an Xbox-style, a Switch-style and a PlayStation-style pad, and a key-only D-pad device, on both. The run-time correction of pads with four stick axes, its thresholds, and the key codes taken from SDL's list for raw Sony pads and label-named faces are the parts most in need of that. The Switch Pro's entries in SDL's list were not taken.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
   - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.

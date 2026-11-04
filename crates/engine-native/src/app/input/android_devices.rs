@@ -33,6 +33,8 @@ pub(super) struct InputDevices {
     get_keyboard_type: jmethodID,
     is_virtual: jmethodID,
     get_motion_range: jmethodID,
+    get_vendor_id: jmethodID,
+    get_product_id: jmethodID,
 }
 
 impl InputDevices {
@@ -87,6 +89,8 @@ impl InputDevices {
                     c"getMotionRange",
                     c"(I)Landroid/view/InputDevice$MotionRange;",
                 )?,
+                get_vendor_id: method(c"getVendorId", c"()I")?,
+                get_product_id: method(c"getProductId", c"()I")?,
             })
         }
     }
@@ -165,6 +169,8 @@ impl InputDevices {
         let sources = call_int(env, device, self.get_sources, [].as_ptr());
         let keyboard_type = call_int(env, device, self.get_keyboard_type, [].as_ptr());
         let is_virtual = call_bool(env, device, self.is_virtual, [].as_ptr());
+        let vendor_id = call_int(env, device, self.get_vendor_id, [].as_ptr());
+        let product_id = call_int(env, device, self.get_product_id, [].as_ptr());
         if take_exception(env) {
             return None;
         }
@@ -189,6 +195,8 @@ impl InputDevices {
             alphabetic: keyboard_type == KEYBOARD_TYPE_ALPHABETIC,
             is_virtual: is_virtual != 0,
             axes,
+            vendor_id: vendor_id as u16,
+            product_id: product_id as u16,
         })
     }
 }

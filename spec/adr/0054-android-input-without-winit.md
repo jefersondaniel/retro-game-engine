@@ -45,12 +45,27 @@ read polls for devices, and none reads the queue next to winit.
   would need a class in the APK, which ADR 0024 rules out and JNI can't define. The
   scan cost 34 to 190 µs on a Cortex-A7. Device ids are never reused, so an unknown id
   below the newest listed is a late event from a removed device and is dropped.
-- **Axes:** left stick `X`/`Y`. Right stick `Z`/`RZ`, or `RX`/`RY` on a device with no
+- **Axes:** left stick `X`/`Y`, right stick `Z`/`RZ`, or `RX`/`RY` on a device with no
   `Z`/`RZ`. D-pad is `HAT_X`/`HAT_Y` or-ed with the D-pad keys, so either source can
   hold it. Triggers are the larger of `LTRIGGER`/`BRAKE` and `RTRIGGER`/`GAS`, or-ed
-  with `BUTTON_L2`/`R2`; or `RX`/`RY`, which rest at -1, on a device with all four
-  stick axes and no trigger axes. They stay digital (past 0.5, released below 0.4).
-  Historical samples are read, with their times, so a hat tap inside one batch survives.
+  with `BUTTON_L2`/`R2`, and stay digital (past 0.5, released below 0.4). Historical
+  samples are read, with their times, so a hat tap inside one batch survives.
+- **A pad with all of `Z`, `RZ`, `RX`, `RY` and no trigger axes** has no layout file, and
+  has the stick on one pair and triggers, resting at -1, on the other. Nothing Android
+  reports says which. We take SDL's design: `RX`/`RY` is the stick, and a short list by
+  vendor and product id names the exceptions. SDL's list also fixes key codes on such
+  pads: raw Sony pads send their HID buttons in order, so Cross arrives as `BUTTON_B`.
+  We read vendor and product through JNI, from API 19. We convert SDL's entries into
+  our own table rather than parse its mapping strings.
+- **Beyond SDL, an unlisted pad is corrected at run time,** by where its axes settle after
+  moving, because a stick returns to 0 and a trigger to -1. Returning to center for 0.5 s
+  decides the layout for good. Resting at -1 for 1 s only changes the guess, because a
+  stick can be held hard over, and that stick proves itself when it next centers. Godot
+  (b251066) has no such step: its fallback assigns axes by position, which on these pads
+  is wrong for both layouts, and its database matches the first 16 characters of the name.
+- **Pads that name their faces by label** (mostly 8BitDo, also from SDL's list) have
+  `BUTTON_B` at the south, so their face buttons are swapped back into place. The Switch
+  Pro's entries in SDL's list disagree with each other and aren't taken.
 - **Keys on a pad:** the named buttons, plus `BACK` to `Select` and `MENU` to `Start`
   as in SDL and Godot, `BUTTON_C`/`Z` to the shoulders where the default mapping puts
   the fighter buttons C and Z, and `BUTTON_1..16` in `ControllerButton::ALL` order.
@@ -59,7 +74,8 @@ read polls for devices, and none reads the queue next to winit.
   unhandled; these two are the exception because of the effects above. Any other key
   the engine has no use for stays unhandled, so volume and media keys keep working.
 
-Rejected: forking winit (upstream closed #4616 and #4618 unmerged and considers pads
+Rejected: Godot's name-keyed database (unknown pads stay wrong, and only 73 of its 296
+Android entries can match on Android); forking winit (upstream closed #4616 and #4618 unmerged and considers pads
 out of scope, so the fork would stay ours); winit 0.31 (exposes the raw id but has the
 same drain and no axes); Java (ADR 0024); the Game Controller Library (Java classes
 plus `c++_shared`); reading the queue only in `new_events` and leaving the rest to
@@ -74,16 +90,20 @@ leave a button stuck).
   (`tracing::warn!` once per iteration, invisible unless a game installs a `tracing`
   subscriber). Recheck this on any winit update.
 - A pad takes up to a second to appear, and to leave if no cancel hints at it.
-- A pad with no layout file, whose kernel driver has the right stick on `RX`/`RY` and
-  triggers on `Z`/`RZ`, reads with those swapped. Its axes look identical to a HID pad's
-  with the opposite layout, and we followed the common one (160 of 165 AOSP 14 layout
-  files with axes use `Z`/`RZ`). Android's layouts cover the usual Xbox ids.
+- An unlisted pad with its stick on `Z`/`RZ` reads wrong until corrected: its first
+  trigger press looks like stick movement, and a held stick can flip the guess for as
+  long as it is held. A trigger half pressed near its center for 0.5 s could settle the
+  wrong layout until the pad reconnects. The thresholds come from reading the axes'
+  ranges and from virtual pads, and no physical pad has tried them.
+- The exception list covers what SDL lists. A pad missing from it can still have swapped
+  faces, and we can't detect that.
 - If a pad's first event beats Android's list, its slot stays unnamed until it reconnects.
 - **Evidence:** real virtual pads through `/dev/uhid` (`scripts/android/virtual_pad.py`)
-  on API 27, on an Adreno 308 and a Mali-T720 phone: two pads, names, sticks, hat,
-  triggers on `BRAKE`/`GAS` and `RX`/`RY`, unplugging with a button held, reconnecting,
-  focus loss, sub-frame taps. Touch, Back and Menu, volume and keyboard arrows were
-  checked too. API 22 can't create devices, so events were injected on a Mali-450
+  on API 27, on an Adreno 308 and a Mali-T720 phone: two pads, names, sticks, hat, the
+  L2 key, unplugging. On the Adreno also triggers on `BRAKE`/`GAS`, both four-axis
+  layouts with correction, a listed PS4 id for its axes, unplugging with a button held,
+  reconnecting, focus loss, sub-frame taps, touch, Back and Menu, volume and keyboard
+  arrows. API 22 can't create devices, so events were injected on a Mali-450
   device: this covers the queue and mapping but not Android's classification, and Fire
   OS drops injected keys from a device id it doesn't know, so they went through the
   virtual id. **No physical pad has been tried**; see `spec/backlog.md`.

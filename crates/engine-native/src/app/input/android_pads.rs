@@ -1,8 +1,8 @@
 //! Android controller rules: which device is a pad, which slot it gets, and
 //! how its keys and axes become one `HostControllerFrame` (ADR 0054).
 //!
-//! This file holds only decisions, over plain numbers, so its tests run on
-//! every host. Reading Android's input queue lives in `controller_android.rs`
+//! This file and `android_pads/layout.rs` hold only decisions, over plain
+//! numbers, so their tests run on every host. Reading Android's input queue lives in `controller_android.rs`
 //! and asking Android about devices in `android_devices.rs`.
 //!
 //! Android facts these rules rest on, read in AOSP 5.1, 8.1 and 14:
@@ -145,6 +145,9 @@ fn dpad_device_key(keycode: u32) -> bool {
     )
 }
 
+mod layout;
+use layout::{AxisWatch, PadLayout};
+
 /// The axes a device has, as a bit per `AXIS_*` number (all of them below 64).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct AxisSet(u64);
@@ -169,6 +172,8 @@ pub(super) struct DeviceInfo {
     pub(super) alphabetic: bool,
     pub(super) is_virtual: bool,
     pub(super) axes: AxisSet,
+    pub(super) vendor_id: u16,
+    pub(super) product_id: u16,
 }
 
 /// Android fingerprint readers that report themselves as game devices. The list
@@ -221,39 +226,6 @@ fn classify_event(event_source: u32) -> DeviceKind {
     }
 }
 
-/// Where a device keeps its right stick and analog triggers.
-///
-/// Android's own layouts mostly settle this: `Z`/`RZ` is the right stick in
-/// the compatibility definition and in 160 of the 165 AOSP 14 layout files with
-/// axes. A pad with no layout file keeps its kernel's axes, and two of those
-/// layouts use all four of `Z`, `RZ`, `RX` and `RY`: HID pads put the stick on
-/// `Z`/`RZ` and triggers on `RX`/`RY`, and xpad clones do the opposite. Nothing
-/// tells them apart, so this takes the common one, as Godot and RetroArch do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct AxisLayout {
-    right_stick: (i32, i32),
-    /// Triggers on `RX`/`RY`, which rest at -1 rather than 0.
-    triggers_on_rx_ry: bool,
-}
-
-impl AxisLayout {
-    fn of(axes: AxisSet) -> Self {
-        let has_z = axes.has(axis::Z) && axes.has(axis::RZ);
-        let has_rx = axes.has(axis::RX) && axes.has(axis::RY);
-        let has_trigger_axes = [axis::LTRIGGER, axis::RTRIGGER, axis::GAS, axis::BRAKE]
-            .iter()
-            .any(|&axis| axes.has(axis));
-        Self {
-            right_stick: if !has_z && has_rx {
-                (axis::RX, axis::RY)
-            } else {
-                (axis::Z, axis::RZ)
-            },
-            triggers_on_rx_ry: has_z && has_rx && !has_trigger_axes,
-        }
-    }
-}
-
 /// How far a trigger must travel to read as pressed, and how far back to read
 /// as released; the gap stops a resting finger from chattering.
 const TRIGGER_PRESS: f32 = 0.5;
@@ -284,17 +256,22 @@ impl PadState {
         }
     }
 
-    fn set_axes(&mut self, layout: AxisLayout, read: &impl Fn(i32) -> f32) {
+    fn set_axes(&mut self, layout: PadLayout, read: &impl Fn(i32) -> f32) {
         self.sticks[ControllerAxis::LeftX.index()] = read(axis::X);
         self.sticks[ControllerAxis::LeftY.index()] = read(axis::Y);
-        self.sticks[ControllerAxis::RightX.index()] = read(layout.right_stick.0);
-        self.sticks[ControllerAxis::RightY.index()] = read(layout.right_stick.1);
         self.hat_x = read(axis::HAT_X);
         self.hat_y = read(axis::HAT_Y);
+        self.set_right_side(layout, read);
+    }
+
+    /// The axes whose meaning depends on the layout.
+    fn set_right_side(&mut self, layout: PadLayout, read: &impl Fn(i32) -> f32) {
+        self.sticks[ControllerAxis::RightX.index()] = read(layout.right_stick.0);
+        self.sticks[ControllerAxis::RightY.index()] = read(layout.right_stick.1);
         // `LTRIGGER` is mirrored to `BRAKE` by the reader, but a layout file may
         // name either one, so read both. Trigger axes rest at 0.
-        let (left, right) = if layout.triggers_on_rx_ry {
-            ((read(axis::RX) + 1.0) / 2.0, (read(axis::RY) + 1.0) / 2.0)
+        let (left, right) = if let Some((left, right)) = layout.centered_triggers {
+            ((read(left) + 1.0) / 2.0, (read(right) + 1.0) / 2.0)
         } else {
             (
                 read(axis::LTRIGGER).max(read(axis::BRAKE)),
@@ -348,7 +325,8 @@ struct Device {
     listed: bool,
     last_event: Duration,
     name: String,
-    layout: AxisLayout,
+    layout: PadLayout,
+    watch: AxisWatch,
     state: PadState,
     slot: Option<usize>,
 }
@@ -361,6 +339,7 @@ impl Device {
             _ => classify_event(event_source),
         };
         let info = info.unwrap_or_default();
+        let layout = PadLayout::of(&info);
         Self {
             id,
             kind,
@@ -368,7 +347,8 @@ impl Device {
             listed: false,
             last_event: time,
             name: info.name,
-            layout: AxisLayout::of(info.axes),
+            layout,
+            watch: AxisWatch::default(),
             state: PadState::default(),
             slot: None,
         }
@@ -454,7 +434,7 @@ impl PadTable {
                 if !device.listed && device.per_event_kind {
                     if let Some(info) = lookup(id).filter(|info| !info.is_virtual) {
                         device.kind = classify(&info);
-                        device.layout = AxisLayout::of(info.axes);
+                        device.layout = PadLayout::of(&info);
                         device.per_event_kind = false;
                     }
                 }
@@ -472,6 +452,24 @@ impl PadTable {
                 self.connect_real_pad(index, host, time);
             }
         }
+        self.settle_layouts(host, time);
+    }
+
+    /// Correct undecided pads from where their axes have settled.
+    fn settle_layouts(&mut self, host: &mut HostInput, time: Duration) {
+        for index in 0..self.devices.len() {
+            let device = &mut self.devices[index];
+            if !device.layout.undecided || !device.watch.update(&mut device.layout, time) {
+                continue;
+            }
+            let watch = device.watch;
+            device.state.left_trigger = false;
+            device.state.right_trigger = false;
+            device
+                .state
+                .set_right_side(device.layout, &|axis| watch.value(axis));
+            self.send_frame(index, host, time);
+        }
     }
 
     /// A key from `origin`. `lookup` answers for a device not yet in the table.
@@ -487,6 +485,7 @@ impl PadTable {
         let Some(index) = self.device_for_event(origin, lookup, host, time) else {
             return KeyRoute::Pad;
         };
+        let keycode = self.devices[index].layout.keys.standard_key(keycode);
         let route = match self.event_kind(index, origin.source) {
             DeviceKind::Pad => match pad_key(keycode) {
                 Some(key) => {
@@ -529,6 +528,9 @@ impl PadTable {
         }
         let device = &mut self.devices[index];
         device.state.set_axes(device.layout, &read);
+        if device.layout.undecided {
+            device.watch.observe(&read, time);
+        }
         self.send_frame(index, host, time);
     }
 

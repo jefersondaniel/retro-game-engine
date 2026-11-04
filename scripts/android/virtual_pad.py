@@ -13,8 +13,11 @@ events are possible (ADR 0054). Scenarios:
 
     tour    buttons, hat, sticks and L2, on one pad
     gas     triggers on BRAKE/GAS
-    rx-ry   right stick on Z/RZ, triggers on RX/RY, resting at 0 raw
-    no-z    right stick on RX/RY
+    z-stick unlisted pad, right stick on Z/RZ, triggers on RX/RY: the host must
+            start wrong and correct itself about two seconds after a trigger
+    rx-stick unlisted pad, right stick on RX/RY, triggers on Z/RZ
+    ps4     the same axes as z-stick with a PS4's ids, so listed: right at once
+    no-z    right stick on RX/RY, and no Z/RZ at all
     hold    unplugged with a button, the stick and the hat still held
     taps    hat and button taps much shorter than a frame
 """
@@ -32,6 +35,7 @@ X, Y, Z, RX, RY, RZ = 0x30, 0x31, 0x32, 0x33, 0x34, 0x35
 HAT_UP, HAT_RIGHT, HAT_DOWN, HAT_CENTER = 0, 2, 4, 8
 # A kernel gamepad's buttons, by bit: which Android keys `Generic.kl` makes of them.
 A, B, L2, START = 1 << 0, 1 << 1, 1 << 8, 1 << 11
+PS4_IDS = (0x054C, 0x05C4)
 REST = 128
 
 
@@ -48,12 +52,13 @@ def send(command):
 class Pad:
     """Registers on creation; `report` takes values for its axes by usage."""
 
-    def __init__(self, name, usages, extra=()):
+    def __init__(self, name, usages, extra=(), triggers=(), ids=(0x1234, 0x5678)):
         self.usages = usages
         self.extra = extra
+        self.triggers = set(triggers)
         pieces = [*BUTTONS, *axes(usages), *(BRAKE_GAS if extra else []), *HAT]
         descriptor = [0x05, 0x01, 0x09, 0x05, 0xA1, 0x01, *pieces, 0xC0]
-        send({"command": "register", "name": name, "vid": 0x1234, "pid": 0x5678, "descriptor": descriptor})
+        send({"command": "register", "name": name, "vid": ids[0], "pid": ids[1], "descriptor": descriptor})
         # `hid` takes a moment to start, and Android to add the device.
         time.sleep(3.0)
         self.report()
@@ -61,9 +66,8 @@ class Pad:
 
     def report(self, buttons=0, values=None, extra=None, hat=HAT_CENTER):
         values = values or {}
-        # Axes rest centered, except triggers: RX/RY here when Z/RZ are present too.
-        trigger_rest = {RX, RY} if Z in self.usages else set()
-        row = [values.get(usage, 0 if usage in trigger_rest else REST) for usage in self.usages]
+        # Axes rest centered, except triggers.
+        row = [values.get(usage, 0 if usage in self.triggers else REST) for usage in self.usages]
         row += list(extra or [0] * len(self.extra))
         send({"command": "report", "report": [buttons & 255, buttons >> 8, *row, hat]})
 
@@ -93,11 +97,22 @@ def gas():
     pad.step(extra=[0, 255])
 
 
-def rx_ry():
-    pad = Pad("Virtual Rx/Ry Trigger Pad", [X, Y, Z, RZ, RX, RY])
+def z_stick(name="Virtual Z Stick Pad", ids=(0x1234, 0x5678)):
+    pad = Pad(name, [X, Y, Z, RZ, RX, RY], triggers=(RX, RY), ids=ids)
+    pad.step(seconds=2.5, values={RX: 255})
     pad.step(values={Z: 0})
-    pad.step(values={RX: 255})
     pad.step(values={RY: 255})
+
+
+def rx_stick():
+    pad = Pad("Virtual Rx Stick Pad", [X, Y, Z, RZ, RX, RY], triggers=(Z, RZ))
+    pad.step(values={RX: 255, RY: 0})
+    pad.step(values={Z: 255})
+    pad.step(values={RZ: 255})
+
+
+def ps4():
+    z_stick("Virtual PS4 Pad", PS4_IDS)
 
 
 def no_z():
@@ -120,7 +135,7 @@ def taps():
             time.sleep(0.2)
 
 
-SCENARIOS = {"tour": tour, "gas": gas, "rx-ry": rx_ry, "no-z": no_z, "hold": hold, "taps": taps}
+SCENARIOS = {"tour": tour, "gas": gas, "z-stick": z_stick, "rx-stick": rx_stick, "ps4": ps4, "no-z": no_z, "hold": hold, "taps": taps}
 
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.argv[1] not in SCENARIOS:
