@@ -718,7 +718,7 @@ run_source_check \
 set -euo pipefail
 rg -n "let physical_output_size = self\\.windowed\\.physical_size\\(\\)" crates/engine-native/src/app/runtime.rs
 rg -n "render\\(&mut self\\.renderer, physical_output_size\\)" crates/engine-native/src/app/runtime.rs
-rg -n "let fit = viewport\\.fit_to_physical_output\\(physical_output_size\\)" crates/engine-glow/src/lib.rs
+rg -n "\\.fit_to_physical_output\\(physical_output_size\\)" crates/engine-glow/src/lib.rs
 rg -n "RendererOutputContext::from_projection_fit\\(fit\\)" crates/engine-glow/src/lib.rs
 rg -n "output_context\\.ttf_raster_scale" crates/engine-core/src/renderer/extract/primitives.rs
 rg -n "output_context\\.snap_quad_origin" crates/engine-core/src/text/render.rs
