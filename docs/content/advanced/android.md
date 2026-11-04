@@ -83,7 +83,9 @@ build step by step.
   doesn't reach `SystemButton::Back`, so B or Back on a pad never closes your
   game. A device with only a D-pad and a center key works as a pad too, until
   a real pad connects, and its arrows also count as keyboard arrows. See
-  [Input](/concepts/input/).
+  [Input](/concepts/input/). A pad Android has no layout for can read its right
+  stick as triggers until it is first used, so don't ask players to press a
+  trigger as the very first thing in a controls screen.
 - **Storage:** `ctx.storage` saves into the app's private data directory.
 
 ## Policies your game owns
