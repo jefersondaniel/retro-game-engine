@@ -30240,7 +30240,7 @@
       "kind": "struct",
       "signature": "struct DirectorySource",
       "docs": "A directory tree served with blocking filesystem calls.",
-      "source": "crates/engine-core/src/host/sources.rs#L182",
+      "source": "crates/engine-core/src/host/sources.rs#L209",
       "dependency": false,
       "members": [
         {
@@ -30250,7 +30250,7 @@
           "kind": "trait_function",
           "signature": "fn list(&self, path: &str) -> engine::Result<alloc::vec::Vec<engine::AssetEntry>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L309",
+          "source": "crates/engine-core/src/host/sources.rs#L333",
           "links": {}
         },
         {
@@ -30260,7 +30260,7 @@
           "kind": "trait_function",
           "signature": "fn probe(&self, path: &str) -> engine::Result<core::option::Option<engine::AssetEntry>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L291",
+          "source": "crates/engine-core/src/host/sources.rs#L318",
           "links": {}
         },
         {
@@ -30270,7 +30270,7 @@
           "kind": "trait_function",
           "signature": "fn read(&self, path: &str) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L273",
+          "source": "crates/engine-core/src/host/sources.rs#L300",
           "links": {}
         },
         {
@@ -30280,7 +30280,7 @@
           "kind": "trait_function",
           "signature": "fn read_range(&self, path: &str, range: core::ops::Range<u64>) -> engine::Result<engine::BinaryRange>",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L278",
+          "source": "crates/engine-core/src/host/sources.rs#L305",
           "links": {}
         },
         {
@@ -30290,7 +30290,7 @@
           "kind": "function",
           "signature": "fn new(root: impl core::convert::Into<std::path::PathBuf>, case: engine::AssetPathCase) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L191",
+          "source": "crates/engine-core/src/host/sources.rs#L218",
           "links": {}
         },
         {
@@ -30300,7 +30300,7 @@
           "kind": "function",
           "signature": "fn resolve(&self, path: &str) -> engine::Result<core::option::Option<std::path::PathBuf>>",
           "docs": "The filesystem path for `path`, or `None` when nothing matches.\nExact paths are not checked for existence; the caller's call\nreports a missing file.",
-          "source": "crates/engine-core/src/host/sources.rs#L211",
+          "source": "crates/engine-core/src/host/sources.rs#L238",
           "links": {}
         },
         {
@@ -30310,7 +30310,7 @@
           "kind": "function",
           "signature": "fn root(&self) -> &std::path::Path",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L204",
+          "source": "crates/engine-core/src/host/sources.rs#L231",
           "links": {}
         },
         {
@@ -30320,7 +30320,7 @@
           "kind": "function",
           "signature": "fn with_hint(self, hint: &'static str) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host/sources.rs#L199",
+          "source": "crates/engine-core/src/host/sources.rs#L226",
           "links": {}
         }
       ],

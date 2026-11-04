@@ -177,6 +177,33 @@ mod directory {
     use crate::loading::check_range_start;
     use crate::{AssetEntry, AssetNotFound, AssetPathCase, AssetSource, BinaryRange, Result};
 
+    /// The name `path` has in its directory. On a case-insensitive filesystem
+    /// (Windows, and macOS by default) a path opens under any spelling, so the
+    /// path itself only knows the spelling that was asked for.
+    pub(super) fn stored_name(path: &Path) -> String {
+        let requested = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let Some(entries) = path.parent().and_then(|parent| fs::read_dir(parent).ok()) else {
+            return requested;
+        };
+        let folded = requested.to_lowercase();
+        let mut stored = None;
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // A case-sensitive filesystem can also hold a name differing only
+            // in case, and the path means this exact one.
+            if name == requested {
+                return requested;
+            }
+            if stored.is_none() && name.to_lowercase() == folded {
+                stored = Some(name);
+            }
+        }
+        stored.unwrap_or(requested)
+    }
+
     /// A directory tree served with blocking filesystem calls.
     #[derive(Debug, Clone)]
     pub struct DirectorySource {
@@ -295,10 +322,7 @@ mod directory {
             let Ok(metadata) = fs::metadata(&resolved) else {
                 return Ok(None);
             };
-            let name = resolved
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let name = stored_name(&resolved);
             Ok(Some(if metadata.is_dir() {
                 AssetEntry::directory(name)
             } else {
