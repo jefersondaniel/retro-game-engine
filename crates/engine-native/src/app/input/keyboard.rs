@@ -20,7 +20,7 @@ pub(super) fn key_transition(event: &KeyEvent) -> Option<(KeyboardKey, bool)> {
     map_key_code(code).map(|key| (key, event.state == ElementState::Pressed))
 }
 
-fn map_key_code(code: KeyCode) -> Option<KeyboardKey> {
+pub(super) fn map_key_code(code: KeyCode) -> Option<KeyboardKey> {
     Some(match code {
         KeyCode::ArrowUp => KeyboardKey::ArrowUp,
         KeyCode::ArrowDown => KeyboardKey::ArrowDown,

@@ -1,7 +1,7 @@
 //! Host-facing controller frames and the default mapping into player buttons.
 //!
 //! Host runners translate platform pads (gilrs, the browser Gamepad API,
-//! Android key events, the RetroPad) into `HostControllerFrame` values and
+//! Android input events, the RetroPad) into `HostControllerFrame` values and
 //! hand them to `host::input::HostInput`. This module owns the one default
 //! mapping from physical buttons to the portable fighter labels; games that
 //! want another layout read `ctx.input.controllers()` and map it themselves.

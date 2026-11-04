@@ -6800,7 +6800,7 @@
       "symbol": "engine::ControllerSlot",
       "kind": "struct",
       "signature": "struct ControllerSlot",
-      "docs": "A host controller slot: a desktop pad, a browser gamepad index, or a\nlibretro port. Slots are stable while a pad stays connected and are never\ncompacted when another pad disconnects.",
+      "docs": "A host controller slot: a desktop or Android pad, a browser gamepad index, or a\nlibretro port. Slots are stable while a pad stays connected and are never\ncompacted when another pad disconnects.",
       "source": "crates/engine-core/src/input/controller.rs#L21",
       "dependency": false,
       "members": [
@@ -29300,7 +29300,7 @@
       "symbol": "engine::host::controller",
       "kind": "module",
       "signature": "mod controller",
-      "docs": "Host-facing controller frames and the default mapping into player buttons.\n\nHost runners translate platform pads (gilrs, the browser Gamepad API,\nAndroid key events, the RetroPad) into `HostControllerFrame` values and\nhand them to `host::input::HostInput`. This module owns the one default\nmapping from physical buttons to the portable fighter labels; games that\nwant another layout read `ctx.input.controllers()` and map it themselves.",
+      "docs": "Host-facing controller frames and the default mapping into player buttons.\n\nHost runners translate platform pads (gilrs, the browser Gamepad API,\nAndroid input events, the RetroPad) into `HostControllerFrame` values and\nhand them to `host::input::HostInput`. This module owns the one default\nmapping from physical buttons to the portable fighter labels; games that\nwant another layout read `ctx.input.controllers()` and map it themselves.",
       "source": "crates/engine-core/src/host/controller.rs#L1",
       "dependency": false,
       "members": [],

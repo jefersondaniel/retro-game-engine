@@ -181,6 +181,15 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
         }
     }
 
+    /// Android runs its input drain right after this in the same iteration; the
+    /// host reads the queue first and keeps it until `about_to_wait` (ADR 0054).
+    #[cfg(target_os = "android")]
+    fn new_events(&mut self, _event_loop: &ActiveEventLoop, _cause: winit::event::StartCause) {
+        if let Some(state) = self.state.as_mut() {
+            state.input_collector.begin_loop_iteration();
+        }
+    }
+
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(state) = self.state.as_mut() {
             state.frame_driver.reset_next_dt();
@@ -244,6 +253,8 @@ impl<G: Game> ApplicationHandler for NativeApp<G> {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(state) = self.state.as_mut() {
+            #[cfg(target_os = "android")]
+            state.input_collector.end_loop_iteration();
             if state.windowed.has_surface()
                 && should_request_redraw(self.error.is_some(), state.stopped)
             {

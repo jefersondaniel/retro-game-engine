@@ -1,11 +1,14 @@
 //! Native input sampling facade for desktop, Android, and iOS.
 //!
 //! Winit keyboard events, pointer and touch events, and host controllers
-//! (gilrs on desktop, gamepad key events on Android) are translated into raw
-//! transitions for `engine_core::host::input::HostInput`, stamped on one
-//! monotonic clock. Each engine frame the collector writes `SampledInputs`:
-//! bindings, controller assignment, ordered events, and raw device snapshots
-//! all come from there, not from this crate.
+//! (gilrs on desktop) are translated into raw transitions for
+//! `engine_core::host::input::HostInput`, stamped on one monotonic clock. Each
+//! engine frame the collector writes `SampledInputs`: bindings, controller
+//! assignment, ordered events, and raw device snapshots all come from there,
+//! not from this crate.
+//!
+//! On Android the host reads the input queue itself, for keys, touches, and
+//! controllers alike (`controller_android.rs`, ADR 0054).
 
 use std::time::{Duration, Instant, SystemTime};
 
@@ -15,6 +18,10 @@ use engine_core::{
 };
 use winit::event::WindowEvent;
 
+#[cfg(target_os = "android")]
+mod android_devices;
+#[cfg(any(target_os = "android", test))]
+mod android_pads;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod controller;
 #[cfg(target_os = "android")]
@@ -24,6 +31,8 @@ mod controller;
 #[path = "controller_none.rs"]
 mod controller;
 mod keyboard;
+#[cfg(target_os = "android")]
+mod keyboard_android;
 mod pointer;
 
 use controller::NativeControllerInput;
@@ -91,8 +100,22 @@ impl NativeInput {
         }
         self.pointer.handle_window_event(event);
         #[cfg(target_os = "android")]
+        self.controller.handle_window_event(event);
+    }
+
+    /// Start of a loop iteration: take Android's input queue from winit, and
+    /// read what is waiting, whether or not this iteration draws a frame.
+    #[cfg(target_os = "android")]
+    pub(crate) fn begin_loop_iteration(&mut self) {
+        self.controller.hold_queue();
         self.controller
-            .handle_window_event(event, &mut self.host, now);
+            .drain_queue(&mut self.pointer, &mut self.host, &self.clock);
+    }
+
+    /// End of a loop iteration: Android may replace the queue while polling.
+    #[cfg(target_os = "android")]
+    pub(crate) fn end_loop_iteration(&mut self) {
+        self.controller.release_queue();
     }
 
     pub(crate) fn sample_into_for_viewport(
@@ -102,6 +125,9 @@ impl NativeInput {
         bindings: &InputBindings,
         out: &mut SampledInputs,
     ) {
+        #[cfg(target_os = "android")]
+        self.controller
+            .drain_queue(&mut self.pointer, &mut self.host, &self.clock);
         self.controller.poll(&mut self.host, &self.clock);
         let pointer = self.pointer.sample(viewport, physical_output_size);
         self.host

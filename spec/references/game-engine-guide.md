@@ -3043,9 +3043,13 @@ Per host:
 - **Native desktop:** winit physical keys and gilrs pads. gilrs events are
   drained in order with their timestamps; a new pad takes the first free slot
   and a disconnect frees it.
-- **Android:** winit keys; every pad folds into slot 0 (no sticks), and a TV
-  remote's center button acts as `South`; Back and Menu keys are system
-  buttons.
+- **Android:** the host reads the activity's input queue (ADR 0054). A new pad
+  takes the first free slot, with its name, sticks and hat D-pad; triggers are
+  digital. The device list is checked once a second, so pads appear and leave
+  within that. A device with only a D-pad and center stands in for a pad until a
+  real one connects, and its arrows are also keyboard arrows. Keyboards never
+  press a pad. Back and Menu are system buttons, except from a pad, where they
+  are `Select` and `Start`.
 - **iOS:** hardware keyboards and touch; no controllers yet.
 - **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; W3C
   `mapping == "standard"` gamepads polled once per frame, slot N =
@@ -3092,7 +3096,7 @@ fn frame(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 ```
 
 Not covered yet: text input, multi-touch, haptics, analog trigger values,
-non-standard browser pads, per-device Android pads, and libretro keyboard
+non-standard browser pads, and libretro keyboard
 callbacks (see the backlog).
 
 ### Renderer (selected — full surface to be expanded)

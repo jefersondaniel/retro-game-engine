@@ -257,7 +257,7 @@ these come next.
 - Revisit when: A controls screen needs to show the character a key types, remember a specific pad, read trigger pressure, or support arcade sticks that browsers do not map.
 - Notes:
   - Key labels: winit logical keys; on the web `navigator.keyboard.getLayoutMap()` where available.
-  - Identity: gilrs UUID on desktop; the browser `Gamepad.id` string is only a model name.
+  - Identity: gilrs UUID on desktop; `InputDevice.getDescriptor` on Android, which identical pads without a serial number share out by connection order; the browser `Gamepad.id` string is only a model name.
   - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
 
 ### Haptics and Libretro Keyboard Input
@@ -289,11 +289,11 @@ these come next.
 ### Android App Host Follow-ups
 
 - Status: Open
-- Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0031](adr/0031-android-api-22-and-opensl-es.md), `crates/engine-native/src/app/android/`, `crates/engine-native/src/app/audio/device_opensles.rs`, `crates/engine-native/src/app/input/controller_android.rs`, `scripts/android/build_apk.sh`
-- Deferred because: The first Android slice runs games as debug-signed NativeActivity APKs with one touch pointer, key-event gamepads folded into one slot, and a GL context that is expected to survive a pause. That covers the examples on the test device, not every phone or a store release.
-- Revisit when: A game ships to a store, needs more than one controller or analog sticks on Android, uses multi-touch, or a device loses its EGL context on resume.
+- Source: [ADR 0024](adr/0024-android-app-host.md), [ADR 0031](adr/0031-android-api-22-and-opensl-es.md), `crates/engine-native/src/app/android/`, `crates/engine-native/src/app/audio/device_opensles.rs`, `crates/engine-native/src/app/input/controller_android.rs`, `crates/engine-native/src/app/input/android_pads.rs`, `scripts/android/build_apk.sh`
+- Deferred because: The first Android slice runs games as debug-signed NativeActivity APKs with one touch pointer and a GL context that is expected to survive a pause. That covers the examples on the test device, not every phone or a store release.
+- Revisit when: A game ships to a store, a physical pad misbehaves, a game uses multi-touch, or a device loses its EGL context on resume.
 - Notes:
-  - Controllers: winit exposes Android gamepads only as key events without a device id, and no stick or hat axes. Per-device slots and analog input need `MotionEvent` axes from `android-activity` directly.
+  - Controllers ([ADR 0054](adr/0054-android-input-without-winit.md)): tested with virtual pads on API 27 and injected events on API 22, never a physical one. Try an Xbox-style, a Switch-style and a PlayStation-style pad, and a key-only D-pad device, on both. A pad with no layout file whose driver has the right stick on `RX`/`RY` reads with stick and triggers swapped; fixing that needs per-device data, as SDL and Godot have.
   - Touch: only the first finger drives the pointer. Multi-touch needs a portable touch snapshot (a public API shape and an ADR).
   - Context loss: `resume_surface` fails with an error if `eglMakeCurrent` fails; recreate the context and run the graphics-reset path instead.
   - Release packaging: release signing, Android App Bundles, version codes, icons, and 16 KB page-size alignment for newer devices.

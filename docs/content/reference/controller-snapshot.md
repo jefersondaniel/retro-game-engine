@@ -6,13 +6,13 @@ generated_by = "docs-generator"
 
 `ctx.input.controllers()` reports every controller slot for the current frame: whether a pad is connected, the name the host gives it, each physical `ControllerButton`, and both sticks. Use it to build a "press a button" prompt, to show which pads are present, or to map pads to your own controls instead of the default `PlayerButton` mapping.
 
-A `ControllerSlot` is a desktop pad, a browser gamepad index, or a libretro port. A pad keeps its slot while it stays connected, and slots are never compacted when another pad leaves; a disconnected pad's slot can be reused by the next pad. There are at most `MAX_CONTROLLERS` slots. Names identify a model, not one physical pad, and may be empty.
+A `ControllerSlot` is a desktop or Android pad, a browser gamepad index, or a libretro port. A pad keeps its slot while it stays connected, and slots are never compacted when another pad leaves; a disconnected pad's slot can be reused by the next pad. There are at most `MAX_CONTROLLERS` slots. Names identify a model, not one physical pad, and may be empty.
 
 What each host reports:
 
 - Desktop: every pad gilrs sees, with its driver name.
 - Browser: pads with the W3C standard mapping; other pads read as disconnected.
-- Android: every pad folds into slot 0, without sticks or a name.
+- Android: each pad in its own slot, with its name and sticks, within a second of connecting or leaving. A device with only a D-pad and a center key uses a slot until a real pad connects.
 - Libretro: one RetroPad per enabled player port.
 - iOS: no controllers yet.
 
@@ -475,7 +475,7 @@ struct ControllerSlot
 
 Available in the checked configurations: libretro, native, wasm.
 
-A host controller slot: a desktop pad, a browser gamepad index, or a
+A host controller slot: a desktop or Android pad, a browser gamepad index, or a
 libretro port. Slots are stable while a pad stays connected and are never
 compacted when another pad disconnects.
 
