@@ -14,7 +14,7 @@ use super::ButtonState;
 /// Most controller slots a host reports.
 pub const MAX_CONTROLLERS: usize = 16;
 
-/// A host controller slot: a desktop pad, a browser gamepad index, or a
+/// A host controller slot: a desktop or Android pad, a browser gamepad index, or a
 /// libretro port. Slots are stable while a pad stays connected and are never
 /// compacted when another pad disconnects.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]

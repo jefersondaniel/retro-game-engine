@@ -63,5 +63,5 @@ another player. Each host also carried its own copy of the keyboard mapping.
   `Gamepad.timestamp`, libretro with frame time.
 - `FrameContext` gains a field and `InputSource`/`HostControllerInput` are
   gone; custom hosts construct `HostInput` and `InputBindings`.
-- Analog trigger values, non-standard browser pads, per-device Android pads,
-  libretro keyboard, text input, and haptics remain backlog items.
+- Analog trigger values, non-standard browser pads, libretro keyboard, text input, and haptics remain backlog items.
+- Per-device Android pads came later, in [ADR 0054](0054-android-input-without-winit.md).

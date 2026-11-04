@@ -93,3 +93,4 @@ that hold the full history.
 | [0051](0051-whole-layer-color.md) | A whole-layer color is a uniform folded in the vertex shader | Accepted |
 | [0052](0052-a-gpu-buffer-per-layer-run.md) | Each layer run keeps its geometry in GPU buffers of its own, replaced whole | Accepted |
 | [0053](0053-draw-order-per-layer.md) | Each layer keeps its own draw order | Accepted |
+| [0054](0054-android-input-without-winit.md) | The Android host reads its own input queue | Accepted |

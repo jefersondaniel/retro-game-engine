@@ -74,9 +74,16 @@ build step by step.
   frames and pauses audio. The GL context and every loaded texture survive,
   so nothing reloads on resume.
 - **Input:** the first finger down is the pointer, and its primary button is
-  held until that finger lifts. Gamepad buttons and the D-pad drive player 1
-  through the usual controller mapping. The Back and Menu keys arrive as
+  held until that finger lifts. The Back and Menu keys arrive as
   `SystemButton::Back` and `SystemButton::Menu`.
+- **Controllers:** each pad takes the first free slot and keeps it while
+  connected, so slot 0 drives player 1 and slot 1 player 2, as on desktop.
+  Plugging a pad in or out shows in `ctx.input.controllers()` within a second,
+  with its name. A pad's Back button is `ControllerButton::Select` there and
+  doesn't reach `SystemButton::Back`, so B or Back on a pad never closes your
+  game. A device with only a D-pad and a center key works as a pad too, until
+  a real pad connects, and its arrows also count as keyboard arrows. See
+  [Input](/concepts/input/).
 - **Storage:** `ctx.storage` saves into the app's private data directory.
 
 ## Policies your game owns
@@ -90,6 +97,6 @@ build step by step.
   draw your own touch buttons and read the pointer position.
 - **Quitting** ends the app process, and the next launch starts fresh.
 
-Not covered yet: several controllers at once, analog sticks, multi-touch,
+Not covered yet: analog trigger values, multi-touch,
 store-ready release signing, and devices that lose the GL context on resume
 (the game then stops with an error instead of rebuilding its textures).

@@ -74,7 +74,12 @@ impl NativePointerInput {
                 }
             },
             #[cfg(any(target_os = "android", target_os = "ios"))]
-            WindowEvent::Touch(touch) => self.handle_touch(touch),
+            WindowEvent::Touch(touch) => self.touch(
+                touch.phase,
+                touch.id,
+                touch.location.x as f32,
+                touch.location.y as f32,
+            ),
             WindowEvent::Focused(false) => {
                 self.current_primary_raw = false;
                 self.primary_start_position = None;
@@ -90,21 +95,21 @@ impl NativePointerInput {
     }
 
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    fn handle_touch(&mut self, touch: &winit::event::Touch) {
-        let position = vec2(touch.location.x as f32, touch.location.y as f32);
-        match touch.phase {
+    pub(super) fn touch(&mut self, phase: TouchPhase, id: u64, x: f32, y: f32) {
+        let position = vec2(x, y);
+        match phase {
             TouchPhase::Started if self.primary_touch.is_none() => {
-                self.primary_touch = Some(touch.id);
+                self.primary_touch = Some(id);
                 self.leave_after_sample = false;
                 self.pointer_position = Some(position);
                 self.primary_start_position = Some(position);
                 self.primary_started_inside = None;
                 self.current_primary_raw = true;
             }
-            TouchPhase::Moved if self.primary_touch == Some(touch.id) => {
+            TouchPhase::Moved if self.primary_touch == Some(id) => {
                 self.pointer_position = Some(position);
             }
-            TouchPhase::Ended | TouchPhase::Cancelled if self.primary_touch == Some(touch.id) => {
+            TouchPhase::Ended | TouchPhase::Cancelled if self.primary_touch == Some(id) => {
                 self.primary_touch = None;
                 self.leave_after_sample = true;
                 self.pointer_position = Some(position);

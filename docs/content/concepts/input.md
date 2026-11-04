@@ -161,10 +161,8 @@ for (slot, pad) in ctx.input.controllers().connected() {
 ```
 
 Pads use one physical layout on every host (the W3C standard gamepad). Stick
-Y grows downward. Slots are never compacted when a pad disconnects. On
-Android, gamepad buttons and the d-pad drive slot 0, and a TV remote's center
-button acts as `South`. Libretro reports no
-keyboard, and iOS no pads yet.
+Y grows downward. Slots are never compacted when a pad disconnects. Libretro
+reports no keyboard, and iOS no pads yet.
 
 ## Read Events
 
