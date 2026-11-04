@@ -125,6 +125,26 @@ fn directory_source_folds_case_when_asked() -> Result<()> {
     Ok(())
 }
 
+// Asks for the name directly, so a filesystem that folds case isn't needed to
+// run it: `directory_source_folds_case_when_asked` only reaches this path on
+// Windows and macOS.
+#[test]
+fn stored_name_is_the_spelling_in_the_directory() -> Result<()> {
+    let dir = TempDir::new("stored-name");
+    let name = |path: &str| directory::stored_name(&dir.0.join(path));
+    assert_eq!(name("Mods/castle"), "CASTLE");
+    assert_eq!(name("Mods/CASTLE/castle.JSON"), "CASTLE.json");
+    assert_eq!(name("Mods/missing"), "missing");
+
+    std::fs::write(dir.0.join("Mods/CASTLE/castle.JSON"), b"other")?;
+    if std::fs::read(dir.0.join("Mods/CASTLE/CASTLE.json"))? == b"[Info]" {
+        // A case-sensitive filesystem kept both, so the exact name wins.
+        assert_eq!(name("Mods/CASTLE/castle.JSON"), "castle.JSON");
+        assert_eq!(name("Mods/CASTLE/CASTLE.json"), "CASTLE.json");
+    }
+    Ok(())
+}
+
 #[test]
 fn directory_source_reports_ambiguous_names() -> Result<()> {
     let dir = TempDir::new("ambiguous");
