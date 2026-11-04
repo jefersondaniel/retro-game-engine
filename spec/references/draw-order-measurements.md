@@ -77,9 +77,19 @@ CPU per frame (ms), `main` → branch:
 - **Soak:** 10 minutes on Mali-450 with runs resizing up to 1 MB and layers created and
   destroyed: 15,134 frames, 16 GB of vertex data, no errors, total memory steady at
   about 41 to 44 MB. `main` ran the same scene for comparison, also without errors.
-- **Native heap.** In those runs the branch's native heap rose from 4.3 to 5.5 MB over
-  9 minutes, while `main`'s held at about 3.8 MB. The same changes with no GPU and a
-  counting allocator, for 60,000 frames (about 4 times the device run), stayed between
-  16.7 and 17.4 MB with no trend, against 16.3 to 16.4 MB on `main`. So the extra is
-  capacity, not a leak: each layer keeps its largest list, about 80 bytes per item at
-  worst. That test excludes the host's GPU cache and Android's allocator.
+- **Native heap: not a leak.** Android's native heap figure rose on this change while
+  `main`'s held at about 3.9 MB: 25 minutes on Mali-450 took it from 2.5 to 6.1 MB, rising
+  ever more slowly and not flat at the end. What is actually live did not grow. A later run
+  of the same scene (with the changes in
+  [layer-rebuild-measurements](./layer-rebuild-measurements.md), 58,104 frames, 61.8 GB of
+  vertex data) counted Rust's allocations next to `mallinfo` on the device. From minute 2
+  to minute 25, everything in use stayed between 21.8 and 23.0 MB, Rust's share between 17.6
+  and 18.8 MB, and the rest, such as the GL driver's, between 4.21 and 4.26 MB, none with a
+  trend. Only where large blocks live moved: memory from `mmap` fell from 16.7 to 15.2 MB
+  while the allocator's main heap, which never shrinks, grew from 6.1 to 8.1 MB. That heap
+  is what the figure mostly reports. Why this change shifts blocks that way is inferred:
+  each layer now holds lists whose sizes vary. Longer runs were not tried, so where the
+  heap stops growing is not known. Each layer does keep its largest lists, at worst about
+  160 bytes per item it ever held at once: 40-byte entries in two lists that can each
+  double. The same changes with no GPU, for 60,000 frames, used 16.7 to 17.4 MB against
+  16.3 to 16.4 MB on `main`.

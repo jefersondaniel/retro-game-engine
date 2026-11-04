@@ -55,7 +55,10 @@ ae61521), the cost we are removing. LÖVE has no retained order to keep.
 - Merging costs `runs * (layers + log items)` for layers sharing a priority, on frames
   where anything changed. A linear scan over layers is enough for the few that
   normally share one; a heap would suit many.
-- Each layer keeps the capacity of its largest lists, at worst about 80 bytes per item
-  it ever held at once, so that changes do not allocate. A soak held this to about 1 MB
-  beyond `main`. The order is only valid after settling, so everything reading it goes
+- Each layer keeps the capacity of its largest lists, at worst about 160 bytes per item
+  it ever held at once, so that changes do not allocate. With no GPU that was under 1 MB
+  beyond `main`. On Mali-450 Android's native heap figure reached about 2.2 MB beyond
+  `main` after 25 minutes of heavy churn, though live allocations stayed flat
+  ([measurements](../references/draw-order-measurements.md)). This corrects figures first
+  written here as 80 bytes and about 1 MB. The order is only valid after settling, so everything reading it goes
   through `rebuild_draw_order_if_dirty`.
