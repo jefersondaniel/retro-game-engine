@@ -131,6 +131,7 @@ impl ControllerAxis {
 pub struct ControllerSnapshot {
     pub(crate) connected: bool,
     pub(crate) name: String,
+    pub(crate) rumble: bool,
     pub(crate) down: u32,
     pub(crate) pressed: u32,
     pub(crate) released: u32,
@@ -148,6 +149,15 @@ impl ControllerSnapshot {
     /// identify a model, not one physical pad.
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// True when the host can rumble this pad through `ctx.rumble`. False
+    /// for pads without motors, on hosts without rumble (iOS, macOS,
+    /// browsers without the Gamepad haptics API), and for empty slots.
+    /// Libretro reports true for every connected port when the frontend
+    /// offers rumble, because it cannot tell which pads have motors.
+    pub fn has_rumble(&self) -> bool {
+        self.rumble
     }
 
     /// The button's state this frame. A press and release that both happen
@@ -197,6 +207,7 @@ impl ControllerSet {
         static DISCONNECTED: ControllerSnapshot = ControllerSnapshot {
             connected: false,
             name: String::new(),
+            rumble: false,
             down: 0,
             pressed: 0,
             released: 0,

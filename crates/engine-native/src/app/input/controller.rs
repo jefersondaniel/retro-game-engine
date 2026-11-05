@@ -7,14 +7,20 @@
 //! were connected before startup or events past the drain cap.
 //!
 //! Slots: a new pad takes the first free slot and keeps it while connected;
-//! a disconnect frees the slot for the next pad.
+//! a disconnect frees the slot for the next pad, and drops its rumble effects
+//! (`gilrs_rumble.rs`).
 
 use engine_core::{
-    host::{controller::HostControllerFrame, input::HostInput},
-    ControllerAxis, ControllerButton, ControllerSlot, MAX_CONTROLLERS,
+    host::{
+        controller::HostControllerFrame,
+        input::HostInput,
+        rumble::{take_requests, RumbleRequest},
+    },
+    log, ControllerAxis, ControllerButton, ControllerSlot, Rumble, MAX_CONTROLLERS,
 };
 use gilrs::{Axis, Button, EventType, Gamepad, GamepadId, Gilrs};
 
+use super::gilrs_rumble::PadMotors;
 use super::NativeClock;
 
 const MAX_CONTROLLER_EVENTS_PER_FRAME: usize = 256;
@@ -22,6 +28,8 @@ const MAX_CONTROLLER_EVENTS_PER_FRAME: usize = 256;
 pub(super) struct NativeControllerInput {
     gilrs: Option<Gilrs>,
     slot_ids: [Option<NativeGamepadId>; MAX_CONTROLLERS],
+    /// Each slot's rumble effects, made the first time it rumbles.
+    motors: [Option<PadMotors>; MAX_CONTROLLERS],
     event_cap_logged: bool,
     #[cfg(test)]
     synthetic_frames: [Option<HostControllerFrame>; MAX_CONTROLLERS],
@@ -38,6 +46,7 @@ impl NativeControllerInput {
         Self {
             gilrs,
             slot_ids: [None; MAX_CONTROLLERS],
+            motors: std::array::from_fn(|_| None),
             event_cap_logged: false,
             #[cfg(test)]
             synthetic_frames: [None; MAX_CONTROLLERS],
@@ -110,6 +119,7 @@ impl NativeControllerInput {
                 .any(|&pad| NativeGamepadId::from(pad) == id)
             {
                 self.slot_ids[index] = None;
+                self.motors[index] = None;
                 host.disconnect_controller(ControllerSlot::from_index(index), now);
             }
         }
@@ -131,6 +141,7 @@ impl NativeControllerInput {
         };
         if !host.is_controller_connected(slot) {
             host.connect_controller(slot, gamepad.name(), time);
+            host.set_controller_rumble(slot, gamepad.is_ff_supported());
         }
         host.controller(slot, frame_from_gamepad(&gamepad), time);
     }
@@ -155,7 +166,45 @@ impl NativeControllerInput {
             .iter()
             .position(|candidate| *candidate == Some(id))?;
         self.slot_ids[index] = None;
+        self.motors[index] = None;
         Some(ControllerSlot::from_index(index))
+    }
+
+    /// Apply the frame's rumble requests, after the game's frame.
+    pub(super) fn apply_rumble(&mut self, rumble: &mut Rumble) {
+        for (slot, request) in take_requests(rumble) {
+            let index = slot.index();
+            let Some(id) = self.slot_ids[index] else {
+                continue;
+            };
+            match request {
+                RumbleRequest::Stop => {
+                    if let Some(motors) = &self.motors[index] {
+                        motors.stop();
+                    }
+                }
+                RumbleRequest::Play(effect) => {
+                    if self.motors[index].is_none() {
+                        self.motors[index] = self.make_motors(id);
+                    }
+                    if let Some(motors) = &self.motors[index] {
+                        motors.play(effect);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The pad's rumble effects, or `None` if it has no force feedback.
+    fn make_motors(&mut self, id: NativeGamepadId) -> Option<PadMotors> {
+        let gilrs = self.gilrs.as_mut()?;
+        let pad = gilrs
+            .gamepads()
+            .find(|(pad, gamepad)| NativeGamepadId::from(*pad) == id && gamepad.is_ff_supported())
+            .map(|(pad, _)| pad)?;
+        PadMotors::new(gilrs, pad)
+            .inspect_err(|error| log::warn!("controller rumble unavailable: {error}"))
+            .ok()
     }
 
     #[cfg(test)]

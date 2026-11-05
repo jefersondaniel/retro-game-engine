@@ -176,6 +176,7 @@ fn adapter_constructs_and_frames_game() -> Result<()> {
         focused: true,
         input: &input,
         input_bindings: &mut input_bindings,
+        rumble: &mut crate::Rumble::default(),
         render_stats: RenderStats::default(),
         assets: &mut assets,
         renderer: &mut renderer,

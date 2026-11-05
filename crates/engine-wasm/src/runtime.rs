@@ -23,8 +23,8 @@ use engine_core::host::{
 };
 use engine_core::{
     Assets, Audio, CompletedLoadTx, FrameContext, Game, HostEffect, InputBindings, InputResolver,
-    LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, SampledInputs,
-    Storage, UVec2, ViewportConfig, WorkerRegistry, Workers,
+    LoadDependencyRequester, LoadRequestRx, RenderStats, Renderer, RendererConfig, Rumble,
+    SampledInputs, Storage, UVec2, ViewportConfig, WorkerRegistry, Workers,
 };
 use wasm_bindgen::prelude::Closure;
 
@@ -143,6 +143,7 @@ pub(crate) fn run<G: Game>() -> anyhow::Result<()> {
         input_resolver,
         input,
         input_bindings,
+        rumble: Rumble::default(),
         host_effects,
         render_stats: RenderStats::default(),
         gl,
@@ -203,6 +204,7 @@ struct WasmRuntime<G: Game> {
     input_resolver: InputResolver,
     input_bindings: InputBindings,
     input: SampledInputs,
+    rumble: Rumble,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
     gl: BrowserGl,
@@ -264,6 +266,7 @@ impl<G: Game> WasmRuntime<G> {
             focused: crate::browser::page_focused(),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -278,6 +281,7 @@ impl<G: Game> WasmRuntime<G> {
             .expect("tick returns early until the game is constructed");
         adapter.frame(&mut ctx)?;
         drop(ctx);
+        self.input_collector.apply_rumble(&mut self.rumble);
         self.storage_driver.pump(&mut self.storage, dt);
         self.input_collector.set_viewport(self.renderer.viewport());
 
@@ -315,6 +319,7 @@ impl<G: Game> WasmRuntime<G> {
             focused: crate::browser::page_focused(),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: RenderStats::default(),
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -377,6 +382,7 @@ impl<G: Game> WasmRuntime<G> {
             focused: crate::browser::page_focused(),
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,

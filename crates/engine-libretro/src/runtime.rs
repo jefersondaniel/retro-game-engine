@@ -48,6 +48,7 @@ pub(crate) struct Session<G: Game> {
     resolver: InputResolver,
     input_bindings: InputBindings,
     input: SampledInputs,
+    rumble: Rumble,
     effects: Vec<HostEffect>,
     frame: u64,
     /// Origin of `ctx.time.elapsed()`.
@@ -110,6 +111,7 @@ impl<G: Game> Session<G> {
             load_storage_blocking(&mut storage_driver, &mut storage, STORAGE_LOAD_TIMEOUT)?;
             let input = SampledInputs::empty_for_host_config(&input_config);
             let mut input_bindings = InputBindings::for_host_config(&input_config);
+            let mut rumble = Rumble::default();
             let mut effects = Vec::new();
             let mut workers = thread_workers::<G>()?;
             let started = Instant::now();
@@ -120,6 +122,7 @@ impl<G: Game> Session<G> {
                 focused: true,
                 input: &input,
                 input_bindings: &mut input_bindings,
+                rumble: &mut rumble,
                 render_stats: RenderStats::default(),
                 assets: &mut assets,
                 renderer: &mut renderer,
@@ -163,6 +166,7 @@ impl<G: Game> Session<G> {
                 resolver: InputResolver::new(&input_config),
                 input,
                 input_bindings,
+                rumble,
                 effects,
                 frame: 0,
                 started,
@@ -240,6 +244,7 @@ impl<G: Game> Session<G> {
             focused: true,
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: self.stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -258,12 +263,13 @@ impl<G: Game> Session<G> {
         if self.gl.is_none() {
             return Ok(());
         }
+        // Libretro paces frames; its input and rumble clock is frame time.
+        let frame_clock = Duration::from_secs_f64(self.frame as f64 / FPS as f64);
         self.input_source.sample(
             rt,
             devices,
             self.renderer.viewport().size,
-            // Libretro paces frames; its input clock is frame time.
-            Duration::from_secs_f64(self.frame as f64 / FPS as f64),
+            frame_clock,
             &self.input_bindings,
             &mut self.input,
         );
@@ -281,6 +287,7 @@ impl<G: Game> Session<G> {
             focused: true,
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: self.stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -289,6 +296,8 @@ impl<G: Game> Session<G> {
             workers: &mut self.workers,
             host_effects: &mut self.effects,
         })?;
+        self.input_source
+            .apply_rumble(&mut self.rumble, frame_clock);
         self.storage_driver
             .pump(&mut self.storage, Duration::from_secs_f64(1.0 / FPS as f64));
         self.audio_pump.fill(&mut self.audio);

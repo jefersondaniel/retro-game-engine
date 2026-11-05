@@ -16,15 +16,15 @@
 //! volume and media keys keep working.
 //!
 //! Rules for pads are in `android_pads.rs`; device questions go through
-//! `android_devices.rs`. Hot-plug has no event without Java code, so a timer
-//! asks Android for its device list.
+//! `android_devices.rs`, and rumble through `android_rumble.rs`. Hot-plug has
+//! no event without Java code, so a timer asks Android for its device list.
 
 use std::time::Duration;
 
 use engine_core::{
     host::input::HostInput,
     log::{self},
-    SystemButton,
+    Rumble, SystemButton,
 };
 use winit::event::{TouchPhase, WindowEvent};
 use winit::platform::android::activity::input::{
@@ -36,6 +36,7 @@ use super::android_devices::InputDevices;
 use super::android_pads::{
     is_game_button, source, DeviceInfo, KeyRoute, Origin, PadTable, KEYCODE_BACK, KEYCODE_MENU,
 };
+use super::android_rumble::PadRumble;
 use super::pointer::NativePointerInput;
 use super::{keyboard, keyboard_android, NativeClock};
 use crate::app::android::android_app;
@@ -54,6 +55,9 @@ pub(super) struct NativeControllerInput {
     device_ids: Vec<i32>,
     /// When the next scan is due; `None` asks for one at the next chance.
     next_scan: Option<Duration>,
+    /// `None` if JNI failed or there is no device list; pads then never
+    /// rumble.
+    rumble: Option<PadRumble>,
 }
 
 impl NativeControllerInput {
@@ -63,6 +67,11 @@ impl NativeControllerInput {
                 log::warn!("android controllers: no device list, using events only: {error}")
             })
             .ok();
+        let rumble = devices.as_ref().and_then(|_| {
+            PadRumble::new()
+                .inspect_err(|error| log::warn!("android controllers: no rumble: {error}"))
+                .ok()
+        });
         Ok(Self {
             queue: None,
             hold_error_logged: false,
@@ -70,6 +79,7 @@ impl NativeControllerInput {
             devices,
             device_ids: Vec::new(),
             next_scan: None,
+            rumble,
         })
     }
 
@@ -143,6 +153,14 @@ impl NativeControllerInput {
         }
         self.pads
             .sync(&self.device_ids, |id| devices.info(id), host, now);
+    }
+
+    /// Apply the frame's rumble requests, after the game's frame.
+    pub(super) fn apply_rumble(&mut self, rumble: &mut Rumble) {
+        match (&mut self.rumble, &self.devices) {
+            (Some(pads_rumble), Some(devices)) => pads_rumble.apply(rumble, &self.pads, devices),
+            _ => engine_core::host::rumble::take_requests(rumble).for_each(drop),
+        }
     }
 
     fn lookup(devices: &Option<InputDevices>, id: i32) -> Option<DeviceInfo> {

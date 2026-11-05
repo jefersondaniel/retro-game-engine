@@ -94,3 +94,4 @@ that hold the full history.
 | [0052](0052-a-gpu-buffer-per-layer-run.md) | Each layer run keeps its geometry in GPU buffers of its own, replaced whole | Accepted |
 | [0053](0053-draw-order-per-layer.md) | Each layer keeps its own draw order | Accepted |
 | [0054](0054-android-input-without-winit.md) | The Android host reads its own input queue | Accepted |
+| [0055](0055-controller-rumble.md) | Controller rumble through `ctx.rumble` | Accepted |

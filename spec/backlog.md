@@ -260,13 +260,27 @@ these come next.
   - Identity: gilrs UUID on desktop; `InputDevice.getDescriptor` on Android, which identical pads without a serial number share out by connection order; the browser `Gamepad.id` string is only a model name.
   - Game-declared pad bindings stay game code over `ctx.input.controllers()` unless several games need the same mapper.
 
-### Haptics and Libretro Keyboard Input
+### Libretro Keyboard Input
 
 - Status: Open
 - Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md), plan [`0036.03`](archive/plans/0036.03-libretro-host.md)
-- Deferred because: Controller support covers browser standard gamepads, `gilrs` on desktop, and RetroPad polling. Haptics and libretro keyboard callbacks are not implemented.
-- Revisit when: A game needs rumble, or libretro games need keyboard input.
+- Deferred because: Controller support covers browser standard gamepads, `gilrs` on desktop, and RetroPad polling. Libretro keyboard callbacks are not implemented. (Controller rumble shipped with [ADR 0055](adr/0055-controller-rumble.md); its follow-ups are under Rumble Follow-ups.)
+- Revisit when: Libretro games need keyboard input.
 - Notes: Libretro keyboard callbacks need their own ADR and may only be best-effort semantic keys if the frontend cannot provide physical positions compatible with `KeyboardKey`.
+
+### Rumble Follow-ups
+
+- Status: Open
+- Source: [ADR 0055](adr/0055-controller-rumble.md)
+- Deferred because: Pads rumble through `ctx.rumble` on desktop (Linux, Windows), Android, browsers with `vibrationActuator`, and libretro. Nobody has felt it yet: the change was compiled for every host and unit-tested, and no host has been tried with a pad that vibrates.
+- Revisit when: A pad with motors is at hand for each host, or a game needs one of the pieces below.
+- Notes:
+  - Evidence: run a pad with motors on Linux, Windows, Android (API 22 and 27, and 31 or later for amplitude), Chrome, and RetroArch; check start latency, that a new request replaces the old one, and that motors stop at the end and on exit.
+  - Android 12 (API 31) and later: drive the two motors apart through `InputDevice.getVibratorManager()`, as SDL does, instead of one level for both.
+  - iOS: `GCController.haptics` (Core Haptics, iOS 14) once iOS reads controllers (see iOS App Host Follow-ups).
+  - macOS: gilrs has no force feedback there; SDL rumbles pads through `GCController` haptics (`SDL_mfijoystick.m`, libsdl-org/SDL@c58854d).
+  - Firefox: `Gamepad.hapticActuators[0].pulse(value, ms)` behind a preference; one strength only.
+  - A device's own vibration (a phone, as Godot's `Input.vibrate_handheld`) is a separate feature, not pad rumble.
 
 ### Fixed-Tick Input Buffering, Replay, and Netplay Semantics
 
@@ -311,7 +325,7 @@ these come next.
 - Notes:
   - Evidence: every example ran in the iOS 26.4 Simulator (iPhone 17) on an M1 Mac, including background and return. `platform-scene` ran on a physical iPhone 8 (A11, iOS 16.7); the other examples, touch, background and return, and audio on the device are not yet checked one by one. CI only compiles and links, and it did not run on the change that broke the iOS build in v0.3.0 (fixed by the iOS context's window-effect methods).
   - Device signing and install: `build_app.sh --device` signs with the profile's entitlements, and `--run` installs and launches with ios-deploy, which also serves iOS 16 (`devicectl` needs iOS 17). Both worked on the iPhone 8. Signing must run in the Mac's desktop session: over SSH, codesign fails with errSecInternalComponent even after `security unlock-keychain`, while ios-deploy installs and launches fine over SSH.
-  - Controllers: read `GameController.framework` (`GCController`) into the portable controller snapshot.
+  - Controllers: read `GameController.framework` (`GCController`) into the portable controller snapshot, and rumble them through `GCController.haptics` (see Rumble Follow-ups).
   - Logging: host reports go to stderr, which only the Simulator console or an attached Xcode shows. A device log sink (`os_log`) would make them visible in Console.app.
   - Saved data on suspend: iOS may kill a background app without notice, so pending storage writes should flush when the app leaves the foreground. Android has the same gap.
   - GL deprecation: Apple may remove OpenGL ES in a future iOS; a Metal backend would need its own ADR.

@@ -9,11 +9,15 @@
 //!
 //! On Android the host reads the input queue itself, for keys, touches, and
 //! controllers alike (`controller_android.rs`, ADR 0054).
+//!
+//! Rumble requests from `ctx.rumble` go back out through the same controller
+//! adapter: gilrs force feedback on desktop, each pad's vibrator on Android,
+//! nothing on iOS (ADR 0055).
 
 use std::time::{Duration, Instant, SystemTime};
 
 use engine_core::{
-    host::input::HostInput, InputBindings, SampledInputs, UVec2, ValidatedInputConfig,
+    host::input::HostInput, InputBindings, Rumble, SampledInputs, UVec2, ValidatedInputConfig,
     ViewportConfig,
 };
 use winit::event::WindowEvent;
@@ -22,6 +26,8 @@ use winit::event::WindowEvent;
 mod android_devices;
 #[cfg(any(target_os = "android", test))]
 mod android_pads;
+#[cfg(target_os = "android")]
+mod android_rumble;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod controller;
 #[cfg(target_os = "android")]
@@ -30,6 +36,8 @@ mod controller;
 #[cfg(target_os = "ios")]
 #[path = "controller_none.rs"]
 mod controller;
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod gilrs_rumble;
 mod keyboard;
 #[cfg(target_os = "android")]
 mod keyboard_android;
@@ -132,6 +140,12 @@ impl NativeInput {
         let pointer = self.pointer.sample(viewport, physical_output_size);
         self.host
             .sample_into(self.clock.now(), pointer, bindings, out);
+    }
+
+    /// Hand the frame's rumble requests to the controllers, after the game's
+    /// frame. Hosts without rumble drop them.
+    pub(crate) fn apply_rumble(&mut self, rumble: &mut Rumble) {
+        self.controller.apply_rumble(rumble);
     }
 }
 

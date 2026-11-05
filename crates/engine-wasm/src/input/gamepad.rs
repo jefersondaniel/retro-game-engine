@@ -7,10 +7,11 @@
 //! `engine_core::host::input`, which owns mapping, edges, and events. Each
 //! pad's `Gamepad.timestamp` (same clock as DOM event times) stamps its
 //! changes. Slot N is `getGamepads()[N]`; non-standard pads read as
-//! disconnected.
+//! disconnected. Whether a pad can rumble comes from `rumble.rs`.
 
 use std::time::Duration;
 
+use super::GamepadRumble;
 use engine_core::host::input::HostInput;
 #[cfg(any(test, target_arch = "wasm32"))]
 use engine_core::{
@@ -94,6 +95,7 @@ impl BrowserGamepadDiagnostics {
 pub(super) fn poll_gamepads_for_frame(
     host: &mut HostInput,
     diagnostics: &mut BrowserGamepadDiagnostics,
+    rumble: &GamepadRumble,
     now: Duration,
 ) {
     let Some(window) = web_sys::window() else {
@@ -128,6 +130,7 @@ pub(super) fn poll_gamepads_for_frame(
         let time = Duration::from_secs_f64((gamepad.timestamp() / 1000.0).max(0.0)).min(now);
         if !host.is_controller_connected(slot) {
             host.connect_controller(slot, &gamepad.id(), time);
+            host.set_controller_rumble(slot, rumble.supports(&gamepad));
         }
         let buttons = gamepad.buttons();
         let axes = gamepad.axes();
@@ -143,6 +146,7 @@ pub(super) fn poll_gamepads_for_frame(
 pub(super) fn poll_gamepads_for_frame(
     _host: &mut HostInput,
     _diagnostics: &mut BrowserGamepadDiagnostics,
+    _rumble: &GamepadRumble,
     _now: Duration,
 ) {
 }

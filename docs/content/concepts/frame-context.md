@@ -19,6 +19,7 @@ values and IDs in its struct, never `ctx` itself.
 | `focused` | Whether the game's window or page is in front and visible. |
 | `input` | The keyboard, gamepads, mouse, and touch this frame ([Input](/concepts/input/)). |
 | `input_bindings` | The key bindings, which a controls screen can change ([Input](/concepts/input/#change-bindings-while-running)). |
+| `rumble` | Shake a controller ([Input](/concepts/input/#rumble)). |
 | `assets` | Load files ([Assets and loading](/concepts/assets-loading/)). |
 | `renderer` | Create and change what is on screen ([Sprites and sprite sheets](/concepts/atlases-sprites/)). |
 | `audio` | Play sounds and music ([Audio](/concepts/audio/)). |
