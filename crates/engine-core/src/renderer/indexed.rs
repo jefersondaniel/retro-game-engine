@@ -113,10 +113,19 @@ impl IndexedImageData {
     }
 }
 
-#[derive(Clone, PartialEq)]
+/// An ordered list of 1 to 256 finite colors for drawing indexed images.
+///
+/// Cloning is cheap and shares the colors, so build a palette once and clone
+/// it for each `palette_variant` call. Palettes with the same colors are equal
+/// however they were built, and share one palette row.
+#[derive(Clone)]
 pub struct Palette {
-    colors: Vec<Color>,
-    key: Vec<[u32; 4]>,
+    /// Shared by clones. `Arc` rather than `Rc` because a palette is plain
+    /// data that custom asset loaders may build off the main thread.
+    colors: Arc<[Color]>,
+    /// `content_hash` of `colors`, so hashing a palette costs the same at any
+    /// length. Variant creation looks palettes up more than it builds them.
+    hash: u32,
 }
 
 impl Palette {
@@ -125,24 +134,17 @@ impl Palette {
         if colors.is_empty() || colors.len() > 256 {
             anyhow::bail!("palette must contain between 1 and 256 colors");
         }
-        let mut key = Vec::new();
-        key.try_reserve_exact(colors.len())?;
-        for color in &colors {
-            if !color.r.is_finite()
-                || !color.g.is_finite()
-                || !color.b.is_finite()
-                || !color.a.is_finite()
-            {
-                anyhow::bail!("palette colors must be finite");
-            }
-            key.push([
-                color.r.to_bits(),
-                color.g.to_bits(),
-                color.b.to_bits(),
-                color.a.to_bits(),
-            ]);
+        let finite = |channel: f32| channel.is_finite();
+        if !colors
+            .iter()
+            .all(|c| finite(c.r) && finite(c.g) && finite(c.b) && finite(c.a))
+        {
+            anyhow::bail!("palette colors must be finite");
         }
-        Ok(Self { colors, key })
+        Ok(Self {
+            hash: content_hash(&colors),
+            colors: colors.into(),
+        })
     }
 
     pub fn len(&self) -> usize {
@@ -156,6 +158,31 @@ impl Palette {
     pub fn colors(&self) -> &[Color] {
         &self.colors
     }
+
+    /// A palette with a chosen hash, to test that equality doesn't trust it.
+    #[cfg(test)]
+    pub(crate) fn with_hash(colors: Vec<Color>, hash: u32) -> Self {
+        Self {
+            colors: colors.into(),
+            hash,
+        }
+    }
+}
+
+/// Hashes the colors' bits a word at a time, in the manner of FxHash: only
+/// lookups see the result, equality has the last word, and 32-bit steps stay
+/// cheap on the 32-bit CPUs where this runs most often. Each step is a
+/// bijection of the running hash, so palettes differing in one channel never
+/// collide.
+fn content_hash(colors: &[Color]) -> u32 {
+    const MULTIPLIER: u32 = 0x9e37_79b1;
+    let mut hash = colors.len() as u32;
+    for color in colors {
+        for channel in [color.r, color.g, color.b, color.a] {
+            hash = (hash.rotate_left(5) ^ channel.to_bits()).wrapping_mul(MULTIPLIER);
+        }
+    }
+    hash
 }
 
 impl fmt::Debug for Palette {
@@ -166,11 +193,30 @@ impl fmt::Debug for Palette {
     }
 }
 
+/// Equal means the same bits, not the same float values: `-0.0` and `0.0`
+/// differ, which matches `Hash`. Clones of one palette compare without
+/// reading their colors.
+impl PartialEq for Palette {
+    fn eq(&self, other: &Self) -> bool {
+        if Arc::ptr_eq(&self.colors, &other.colors) {
+            return true;
+        }
+        self.hash == other.hash
+            && self.colors.len() == other.colors.len()
+            && self.colors.iter().zip(other.colors.iter()).all(|(a, b)| {
+                a.r.to_bits() == b.r.to_bits()
+                    && a.g.to_bits() == b.g.to_bits()
+                    && a.b.to_bits() == b.b.to_bits()
+                    && a.a.to_bits() == b.a.to_bits()
+            })
+    }
+}
+
 impl Eq for Palette {}
 
 impl Hash for Palette {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.key.hash(state);
+        state.write_u32(self.hash);
     }
 }
 
@@ -214,29 +260,13 @@ impl StoreHandle for PaletteVariant {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// What the variant cache is keyed on. A row stands for one palette and mask
+/// policy for as long as a variant uses it, and a cached variant always uses
+/// its row, so an entry can't outlive what its row means.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct PaletteVariantKey {
-    source: IndexedImage,
-    palette: Palette,
-    policy: MaskPolicy,
-}
-
-impl PaletteVariantKey {
-    pub(crate) fn new(source: IndexedImage, palette: Palette, policy: MaskPolicy) -> Self {
-        Self {
-            source,
-            palette,
-            policy,
-        }
-    }
-
-    pub(crate) fn palette(&self) -> &Palette {
-        &self.palette
-    }
-
-    pub(crate) fn policy(&self) -> MaskPolicy {
-        self.policy
-    }
+    pub(crate) source: IndexedImage,
+    pub(crate) row: PaletteRow,
 }
 
 /// Renderer-side indexed image: indices hosts upload as an 8-bit index
@@ -268,11 +298,22 @@ pub(crate) enum IndexStorage {
 #[derive(Debug, Clone)]
 pub(crate) struct PaletteVariantState {
     pub(crate) source: IndexedImage,
-    pub(crate) palette: Palette,
     pub(crate) policy: MaskPolicy,
-    pub(crate) cache_key: Option<PaletteVariantKey>,
-    /// The variant's row in the renderer's palette pages.
+    /// Whether future `palette_variant` calls can find this variant. An
+    /// updated variant can't: it has left the palette it was asked for with.
+    pub(crate) cached: bool,
+    /// The variant's row in the renderer's palette pages, which also holds
+    /// its colors: a variant keeps no palette of its own.
     pub(crate) row: PaletteRow,
+}
+
+impl PaletteVariantState {
+    pub(crate) fn cache_key(&self) -> PaletteVariantKey {
+        PaletteVariantKey {
+            source: self.source,
+            row: self.row,
+        }
+    }
 }
 
 /// One 256-entry row of a palette page: `page` indexes the renderer's pages,

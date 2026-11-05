@@ -711,6 +711,43 @@ fn palette_rows_are_shared_by_palette_and_reused_once_free() -> Result<()> {
     Ok(())
 }
 
+/// The variant cache is keyed on rows, and rows get reused: an entry must
+/// leave with its variant, or a new palette would find someone else's.
+#[test]
+fn a_reused_row_does_not_find_the_variant_that_left_it() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_indexed_image(IndexedImageData::new(1, 1, vec![0])?)?;
+    let palette = |r, g, b| Palette::from_colors(vec![Color::rgb(r, g, b)]);
+    let row = |renderer: &Renderer, variant| {
+        renderer
+            .palette_variant_texture(variant)
+            .expect("variant texture")
+            .palette_row
+    };
+
+    let destroyed = renderer.palette_variant(image, palette(1.0, 0.0, 0.0)?, MaskPolicy::Opaque)?;
+    let freed_row = row(&renderer, destroyed);
+    renderer.destroy_palette_variant(destroyed)?;
+    let next = renderer.palette_variant(image, palette(0.0, 1.0, 0.0)?, MaskPolicy::Opaque)?;
+    assert_eq!(row(&renderer, next), freed_row, "the row was reused");
+    assert_ne!(next, destroyed);
+
+    // An updated variant leaves the cache, and its old row can be reused too.
+    renderer.update_palette_variant(next, palette(0.0, 0.0, 1.0)?)?;
+    let moved_to = row(&renderer, next);
+    let other = renderer.palette_variant(image, palette(1.0, 1.0, 0.0)?, MaskPolicy::Opaque)?;
+    assert_eq!(row(&renderer, other), freed_row, "the row was reused");
+    assert_ne!(other, next);
+
+    // Asking for the palette an updated variant moved to makes a new variant
+    // on the same row, so re-tinting that variant won't recolor this one.
+    let same_colors =
+        renderer.palette_variant(image, palette(0.0, 0.0, 1.0)?, MaskPolicy::Opaque)?;
+    assert_ne!(same_colors, next);
+    assert_eq!(row(&renderer, same_colors), moved_to);
+    Ok(())
+}
+
 #[test]
 fn palette_variant_rejects_indices_outside_the_palette() -> Result<()> {
     let mut renderer = test_renderer(RendererConfig::default())?;

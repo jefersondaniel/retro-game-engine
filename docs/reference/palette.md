@@ -4,7 +4,9 @@ title = "Palette"
 
 `Palette` is an ordered collection of one to 256 finite colors used to interpret indexed pixels. Each source byte selects a color by position; changing the order changes the meaning of existing indexed content.
 
-The palette is pure data. A PaletteVariant retains the chosen palette, and the renderer stores it, with the mask applied, as a palette row shared by every variant with the same colors and policy. Creating a variant validates every unmasked index, so a short palette cannot silently read beyond its colors.
+The palette is pure data. The renderer stores it, with the mask applied, as a palette row shared by every variant with the same colors and policy, so many variants of one palette keep one copy of it. Creating a variant validates every unmasked index, so a short palette cannot silently read beyond its colors.
+
+Cloning a palette is cheap: clones share their colors. Build each palette once and clone it for every variant, rather than calling `from_colors` again. Palettes with the same colors count as the same palette however they were built, so a rebuilt one still shares a row; it just costs the time to build.
 
 ## Use it
 

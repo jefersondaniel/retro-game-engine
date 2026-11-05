@@ -14606,7 +14606,7 @@
       "kind": "enum",
       "signature": "enum MaskPolicy",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L178",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L224",
       "dependency": false,
       "members": [
         {
@@ -14616,7 +14616,7 @@
           "kind": "variant",
           "signature": "Index0Transparent",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L180",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L226",
           "links": {}
         },
         {
@@ -14626,7 +14626,7 @@
           "kind": "variant",
           "signature": "Opaque",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L179",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L225",
           "links": {}
         }
       ],
@@ -15932,8 +15932,8 @@
       "symbol": "engine::Palette",
       "kind": "struct",
       "signature": "struct Palette",
-      "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L117",
+      "docs": "An ordered list of 1 to 256 finite colors for drawing indexed images.\n\nCloning is cheap and shares the colors, so build a palette once and clone\nit for each `palette_variant` call. Palettes with the same colors are equal\nhowever they were built, and share one palette row.",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L122",
       "dependency": false,
       "members": [
         {
@@ -15943,7 +15943,7 @@
           "kind": "function",
           "signature": "fn colors(&self) -> &[engine::Color]",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L156",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L158",
           "links": {}
         },
         {
@@ -15953,7 +15953,17 @@
           "kind": "function",
           "signature": "fn from_colors(colors: impl core::convert::Into<alloc::vec::Vec<engine::Color>>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L123",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L132",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::cmp::PartialEq for engine::Palette",
+          "symbol": "engine::Palette::impl::core::cmp::PartialEq::eq",
+          "kind": "trait_function",
+          "signature": "fn eq(&self, other: &Self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L200",
           "links": {}
         },
         {
@@ -15963,7 +15973,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L162",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L189",
           "links": {}
         },
         {
@@ -15973,7 +15983,7 @@
           "kind": "trait_function",
           "signature": "fn hash<H: core::hash::Hasher>(&self, state: &mut H)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L172",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L218",
           "links": {}
         },
         {
@@ -15983,7 +15993,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L152",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L154",
           "links": {}
         },
         {
@@ -15993,7 +16003,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L148",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L150",
           "links": {}
         }
       ],
@@ -16041,7 +16051,6 @@
       },
       "compiler_trait_exclusions": {
         "impl core::marker::Freeze for engine::Palette": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
-        "impl core::marker::StructuralPartialEq for engine::Palette": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl core::marker::UnsafeUnpin for engine::Palette": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
         "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
@@ -16251,7 +16260,7 @@
       "kind": "struct",
       "signature": "struct PaletteVariant",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/indexed.rs#L184",
+      "source": "crates/engine-core/src/renderer/indexed.rs#L230",
       "dependency": false,
       "members": [
         {
@@ -16261,7 +16270,7 @@
           "kind": "function",
           "signature": "fn debug_id(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L189",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L235",
           "links": {}
         },
         {
@@ -16271,7 +16280,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/indexed.rs#L199",
+          "source": "crates/engine-core/src/renderer/indexed.rs#L245",
           "links": {}
         }
       ],
@@ -20164,7 +20173,7 @@
           "kind": "function",
           "signature": "fn create_bitmap_font(&mut self, data: engine::BitmapFontData) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L172",
+          "source": "crates/engine-core/src/renderer/resources.rs#L184",
           "links": {}
         },
         {
@@ -20264,7 +20273,7 @@
           "kind": "function",
           "signature": "fn create_ttf_font(&mut self, data: engine::TtfFontData) -> engine::Result<engine::Font>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L166",
+          "source": "crates/engine-core/src/renderer/resources.rs#L178",
           "links": {}
         },
         {
@@ -20304,7 +20313,7 @@
           "kind": "function",
           "signature": "fn destroy_palette_variant(&mut self, variant: engine::PaletteVariant) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L329",
+          "source": "crates/engine-core/src/renderer/resources.rs#L341",
           "links": {}
         },
         {
@@ -20334,7 +20343,7 @@
           "kind": "function",
           "signature": "fn font_error(&self, font: engine::Font) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L223",
+          "source": "crates/engine-core/src/renderer/resources.rs#L235",
           "links": {}
         },
         {
@@ -20344,7 +20353,7 @@
           "kind": "function",
           "signature": "fn font_status(&self, font: engine::Font) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L212",
+          "source": "crates/engine-core/src/renderer/resources.rs#L224",
           "links": {}
         },
         {
@@ -20366,7 +20375,7 @@
           "kind": "function",
           "signature": "fn image_dimensions(&self, image: engine::Image) -> engine::Result<core::option::Option<(u32, u32)>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L191",
+          "source": "crates/engine-core/src/renderer/resources.rs#L203",
           "links": {}
         },
         {
@@ -20376,7 +20385,7 @@
           "kind": "function",
           "signature": "fn image_error(&self, image: engine::Image) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L201",
+          "source": "crates/engine-core/src/renderer/resources.rs#L213",
           "links": {}
         },
         {
@@ -20396,7 +20405,7 @@
           "kind": "function",
           "signature": "fn image_status(&self, image: engine::Image) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L180",
+          "source": "crates/engine-core/src/renderer/resources.rs#L192",
           "links": {}
         },
         {
@@ -20668,7 +20677,7 @@
           "kind": "function",
           "signature": "fn sprite_region_error(&self, region: engine::SpriteRegion) -> engine::Result<core::option::Option<alloc::string::String>>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L253",
+          "source": "crates/engine-core/src/renderer/resources.rs#L265",
           "links": {}
         },
         {
@@ -20678,7 +20687,7 @@
           "kind": "function",
           "signature": "fn sprite_region_rect(&self, region: engine::SpriteRegion) -> engine::Result<engine::SpriteRegionRect>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L266",
+          "source": "crates/engine-core/src/renderer/resources.rs#L278",
           "links": {}
         },
         {
@@ -20688,7 +20697,7 @@
           "kind": "function",
           "signature": "fn sprite_region_status(&self, region: engine::SpriteRegion) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L239",
+          "source": "crates/engine-core/src/renderer/resources.rs#L251",
           "links": {}
         },
         {
@@ -20710,7 +20719,7 @@
           "kind": "function",
           "signature": "fn sprite_sheet_image(&self, sheet: engine::SpriteSheet) -> engine::Result<engine::Image>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L232",
+          "source": "crates/engine-core/src/renderer/resources.rs#L244",
           "links": {}
         },
         {
@@ -20740,7 +20749,7 @@
           "kind": "function",
           "signature": "fn unload_font(&mut self, font: engine::Font) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L347",
+          "source": "crates/engine-core/src/renderer/resources.rs#L359",
           "links": {}
         },
         {
@@ -20750,7 +20759,7 @@
           "kind": "function",
           "signature": "fn unload_image(&mut self, image: engine::Image) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L273",
+          "source": "crates/engine-core/src/renderer/resources.rs#L285",
           "links": {}
         },
         {
@@ -20760,7 +20769,7 @@
           "kind": "function",
           "signature": "fn unload_indexed_image(&mut self, image: engine::IndexedImage) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/resources.rs#L300",
+          "source": "crates/engine-core/src/renderer/resources.rs#L312",
           "links": {}
         },
         {
@@ -20790,7 +20799,7 @@
           "kind": "function",
           "signature": "fn update_palette_variant(&mut self, variant: engine::PaletteVariant, palette: engine::Palette) -> engine::Result<()>",
           "docs": "Give `variant` (and every copy of its handle) a new palette. The\nvariant moves to the new palette's row; other variants that shared\nits old palette keep it.",
-          "source": "crates/engine-core/src/renderer/resources.rs#L122",
+          "source": "crates/engine-core/src/renderer/resources.rs#L134",
           "links": {}
         },
         {

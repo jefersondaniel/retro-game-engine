@@ -526,8 +526,8 @@ impl ResourceStores {
         }
         let removed = self.palette_variants.remove(variant.index());
         if let Some(state) = &removed {
-            if let Some(key) = &state.cache_key {
-                self.palette_variant_cache.remove(key);
+            if state.cached {
+                self.palette_variant_cache.remove(&state.cache_key());
             }
         }
         removed

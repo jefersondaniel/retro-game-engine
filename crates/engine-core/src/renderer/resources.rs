@@ -87,28 +87,40 @@ impl Renderer {
         {
             return Err(stale(HandleKind::IndexedImage, source.debug_id()));
         }
-        let key = PaletteVariantKey::new(source, palette, policy);
-        if let Some(variant) = self
-            .owner
-            .with_store(|stores| stores.cached_palette_variant(&key))
-        {
-            return Ok(variant);
+        // The row identifies the palette, so one lookup by palette settles
+        // both whether a row exists and, with the source, whether a variant
+        // does.
+        let existing_row = self.palette_rows.find(&palette, policy);
+        if let Some(row) = existing_row {
+            let key = PaletteVariantKey { source, row };
+            if let Some(variant) = self
+                .owner
+                .with_store(|stores| stores.cached_palette_variant(&key))
+            {
+                return Ok(variant);
+            }
         }
         self.owner.with_store(|stores| {
             let indexed = stores
                 .indexed_image(source)
                 .ok_or_else(|| stale(HandleKind::IndexedImage, source.debug_id()))?;
-            check_palette_indices(indexed, key.palette(), key.policy())
+            check_palette_indices(indexed, &palette, policy)
         })?;
-        let row = self.palette_rows.acquire(key.palette(), key.policy())?;
+        let row = match existing_row {
+            Some(row) => {
+                self.palette_rows.retain(row);
+                row
+            }
+            None => self.palette_rows.write(&palette, policy)?,
+        };
         let variant = self.owner.with_store_mut(|stores| {
             let state = PaletteVariantState {
                 source,
-                palette: key.palette().clone(),
-                policy: key.policy(),
-                cache_key: Some(key.clone()),
+                policy,
+                cached: true,
                 row,
             };
+            let key = state.cache_key();
             let variant = stores.insert_palette_variant(state);
             stores.cache_palette_variant(key, variant);
             variant
@@ -150,13 +162,13 @@ impl Renderer {
         self.owner.with_store_mut(|stores| {
             let old_key = stores
                 .palette_variant(variant)
-                .and_then(|state| state.cache_key.clone());
+                .filter(|state| state.cached)
+                .map(PaletteVariantState::cache_key);
             if let Some(key) = old_key {
                 stores.uncache_palette_variant(&key);
             }
             if let Some(state) = stores.palette_variant_mut(variant) {
-                state.palette = palette;
-                state.cache_key = None;
+                state.cached = false;
                 state.row = row;
             }
         });
