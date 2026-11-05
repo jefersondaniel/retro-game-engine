@@ -15,7 +15,7 @@ use crate::browser::EventListener;
 use engine_core::host::input::HostInput;
 use engine_core::{
     project_presentation_pointer, ButtonState, InputBindings, KeyboardKey, PointerInputSnapshot,
-    PointerProjectionInput, PresentationRect, SampledInputs, ValidatedInputConfig, Vec2,
+    PointerProjectionInput, PresentationRect, Rumble, SampledInputs, ValidatedInputConfig, Vec2,
     ViewportConfig,
 };
 use wasm_bindgen::JsCast;
@@ -27,11 +27,13 @@ use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState, UserGest
 mod keyboard;
 
 mod gamepad;
+mod rumble;
 
 use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics};
 #[cfg(test)]
 use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
 use keyboard::{keeps_key_from_browser, keyboard_key_from_code};
+use rumble::GamepadRumble;
 
 const GAMEPAD_CONNECTION_EVENTS: [&str; 2] = ["gamepadconnected", "gamepaddisconnected"];
 
@@ -263,6 +265,11 @@ impl BrowserInput {
         self.state.borrow_mut().set_viewport(viewport);
     }
 
+    /// Hand the frame's rumble requests to the pads, after the game's frame.
+    pub(crate) fn apply_rumble(&mut self, rumble: &mut Rumble) {
+        self.state.borrow_mut().rumble.apply(rumble);
+    }
+
     pub(crate) fn set_output_snapshot(&mut self, snapshot: CanvasOutputSnapshot) {
         self.state.borrow_mut().set_output_snapshot(snapshot);
     }
@@ -286,6 +293,7 @@ struct BrowserInputState {
     bindings: InputBindings,
     host: HostInput,
     gamepad_diagnostics: BrowserGamepadDiagnostics,
+    rumble: GamepadRumble,
     active_pointer_id: Option<i32>,
     pointer_down: bool,
     previous_pointer_down: bool,
@@ -310,6 +318,7 @@ impl BrowserInputState {
             bindings: InputBindings::for_host_config(input_config),
             host: HostInput::new(input_config),
             gamepad_diagnostics: BrowserGamepadDiagnostics::default(),
+            rumble: GamepadRumble::new(),
             active_pointer_id: None,
             pointer_down: false,
             previous_pointer_down: false,
@@ -338,7 +347,12 @@ impl BrowserInputState {
 
     fn sample_into(&mut self, bindings: &InputBindings, out: &mut SampledInputs) {
         let now = page_now();
-        poll_gamepads_for_frame(&mut self.host, &mut self.gamepad_diagnostics, now);
+        poll_gamepads_for_frame(
+            &mut self.host,
+            &mut self.gamepad_diagnostics,
+            &self.rumble,
+            now,
+        );
         self.finish_sample(now, bindings, out);
     }
 

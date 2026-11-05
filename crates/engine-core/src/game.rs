@@ -11,8 +11,8 @@ use glam::UVec2;
 
 use crate::{
     AssetPathCase, Assets, Audio, AudioConfig, FrameTime, HostEffect, InputBindings, InputConfig,
-    PresentFilter, Projection, RenderResolution, RenderStats, Renderer, SampledInputs, Storage,
-    StorageBackend, StorageId, TextureBudget, WorkerRegistry, Workers,
+    PresentFilter, Projection, RenderResolution, RenderStats, Renderer, Rumble, SampledInputs,
+    Storage, StorageBackend, StorageId, TextureBudget, WorkerRegistry, Workers,
 };
 
 pub type Result<T> = anyhow::Result<T>;
@@ -104,6 +104,9 @@ pub struct FrameContext<'a> {
     /// Keyboard bindings and controller assignment; changes apply from the
     /// next frame's input.
     pub input_bindings: &'a mut InputBindings,
+    /// Controller rumble requests, applied after the frame; the last request
+    /// for a slot in a frame wins.
+    pub rumble: &'a mut Rumble,
     pub render_stats: RenderStats,
     pub assets: &'a mut Assets,
     pub renderer: &'a mut Renderer,

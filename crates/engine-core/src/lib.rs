@@ -56,9 +56,10 @@ pub use input::{
     ControllerAxis, ControllerButton, ControllerSet, ControllerSlot, ControllerSnapshot,
     DeviceEvent, DeviceEventKind, InputBindings, InputCapabilities, InputConfig, InputResolver,
     KeyboardBinding, KeyboardKey, KeyboardSnapshot, PlayerButton, PlayerId, PlayerInputSet,
-    PlayerInputSnapshot, PointerButton, PointerInputSnapshot, PortableControl, SampledInputs,
-    SystemButton, SystemInputSnapshot, ValidatedInputConfig, MAX_ACTIONS, MAX_ACTION_BINDINGS,
-    MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS, MAX_PLAYERS,
+    PlayerInputSnapshot, PointerButton, PointerInputSnapshot, PortableControl, Rumble,
+    RumbleEffect, SampledInputs, SystemButton, SystemInputSnapshot, ValidatedInputConfig,
+    MAX_ACTIONS, MAX_ACTION_BINDINGS, MAX_CONTROLLERS, MAX_INPUT_EVENTS, MAX_KEYBOARD_BINDINGS,
+    MAX_PLAYERS, MAX_RUMBLE_DURATION,
 };
 pub use loading::{
     decode_font_data, decode_image_data, decode_load_request, decode_load_request_with_deps,

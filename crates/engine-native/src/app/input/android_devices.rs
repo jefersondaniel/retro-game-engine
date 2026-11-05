@@ -7,7 +7,8 @@
 //! binder, so asking on a slow timer costs a JNI call and a small array.
 //!
 //! Called only on the `android_main` thread; the class and method ids are
-//! looked up once. Decisions about what a device is live in `android_pads.rs`.
+//! looked up once. Decisions about what a device is live in `android_pads.rs`,
+//! and rumbling a device's vibrator in `android_rumble.rs`.
 
 use std::ffi::{c_void, CStr};
 
@@ -35,6 +36,9 @@ pub(super) struct InputDevices {
     get_motion_range: jmethodID,
     get_vendor_id: jmethodID,
     get_product_id: jmethodID,
+    get_vibrator: jmethodID,
+    /// `android.os.Vibrator.hasVibrator`.
+    has_vibrator: jmethodID,
 }
 
 impl InputDevices {
@@ -76,6 +80,21 @@ impl InputDevices {
                     get_method(env, class, name.as_ptr(), signature.as_ptr()),
                 )
             };
+            let vibrator_class = find_class(env, c"android/os/Vibrator".as_ptr());
+            if vibrator_class.is_null() {
+                clear_exception(env);
+                return Err("class android.os.Vibrator not found".to_owned());
+            }
+            let has_vibrator = checked_id(
+                env,
+                get_method(
+                    env,
+                    vibrator_class,
+                    c"hasVibrator".as_ptr(),
+                    c"()Z".as_ptr(),
+                ),
+            );
+            delete_local(env, vibrator_class);
             Ok(Self {
                 vm,
                 class,
@@ -91,6 +110,8 @@ impl InputDevices {
                 )?,
                 get_vendor_id: method(c"getVendorId", c"()I")?,
                 get_product_id: method(c"getProductId", c"()I")?,
+                get_vibrator: method(c"getVibrator", c"()Landroid/os/Vibrator;")?,
+                has_vibrator: has_vibrator?,
             })
         }
     }
@@ -139,7 +160,7 @@ impl InputDevices {
             let functions = &**env;
             let push_frame = functions.PushLocalFrame?;
             let pop_frame = functions.PopLocalFrame?;
-            if push_frame(env, 8 + axis::READ.len() as jint) != JNI_OK {
+            if push_frame(env, 9 + axis::READ.len() as jint) != JNI_OK {
                 clear_exception(env);
                 return None;
             }
@@ -174,6 +195,13 @@ impl InputDevices {
         if take_exception(env) {
             return None;
         }
+        // Never null: a device without motors has a vibrator that says so.
+        let vibrator = call_object(env, device, self.get_vibrator, [].as_ptr());
+        let has_vibrator =
+            !vibrator.is_null() && call_bool(env, vibrator, self.has_vibrator, [].as_ptr()) != 0;
+        if take_exception(env) {
+            return None;
+        }
         let mut axes = AxisSet::default();
         for axis in axis::READ {
             let range = call_object(
@@ -197,12 +225,53 @@ impl InputDevices {
             axes,
             vendor_id: vendor_id as u16,
             product_id: product_id as u16,
+            has_vibrator,
         })
+    }
+
+    /// A global reference to device `id`'s vibrator, if it has motors. The
+    /// caller deletes it.
+    pub(super) fn vibrator(&self, id: i32) -> Option<jobject> {
+        // SAFETY: on the thread and with the ids established in `new`. The
+        // local frame releases every reference created inside it.
+        unsafe {
+            let env = env(self.vm).ok()?;
+            let functions = &**env;
+            let push_frame = functions.PushLocalFrame?;
+            let pop_frame = functions.PopLocalFrame?;
+            let call_static = functions.CallStaticObjectMethodA?;
+            let call_object = functions.CallObjectMethodA?;
+            let call_bool = functions.CallBooleanMethodA?;
+            let new_global = functions.NewGlobalRef?;
+            if push_frame(env, 2) != JNI_OK {
+                clear_exception(env);
+                return None;
+            }
+            let device = call_static(
+                env,
+                self.class,
+                self.get_device,
+                [jvalue { i: id }].as_ptr(),
+            );
+            let mut global = std::ptr::null_mut();
+            if !device.is_null() && !take_exception(env) {
+                let vibrator = call_object(env, device, self.get_vibrator, [].as_ptr());
+                if !vibrator.is_null()
+                    && call_bool(env, vibrator, self.has_vibrator, [].as_ptr()) != 0
+                    && !take_exception(env)
+                {
+                    global = new_global(env, vibrator);
+                }
+            }
+            pop_frame(env, std::ptr::null_mut());
+            clear_exception(env);
+            (!global.is_null()).then_some(global)
+        }
     }
 }
 
 /// The JNI environment of this thread, attaching it if nothing has yet.
-unsafe fn env(vm: *mut JavaVM) -> Result<*mut JNIEnv, String> {
+pub(super) unsafe fn env(vm: *mut JavaVM) -> Result<*mut JNIEnv, String> {
     let get_env = (**vm).GetEnv.ok_or("JavaVM has no GetEnv")?;
     let mut env: *mut c_void = std::ptr::null_mut();
     match get_env(vm, &mut env, JNI_VERSION_1_6) {
@@ -250,7 +319,7 @@ unsafe fn java_string(env: *mut JNIEnv, string: jobject) -> String {
 }
 
 /// Clear any pending Java exception, and say whether there was one.
-unsafe fn take_exception(env: *mut JNIEnv) -> bool {
+pub(super) unsafe fn take_exception(env: *mut JNIEnv) -> bool {
     let functions = &**env;
     let (Some(check), Some(clear)) = (functions.ExceptionCheck, functions.ExceptionClear) else {
         return false;

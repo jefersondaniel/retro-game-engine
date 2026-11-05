@@ -6706,7 +6706,7 @@
       "kind": "struct",
       "signature": "struct ControllerSet",
       "docs": "Every controller slot, connected or not.",
-      "source": "crates/engine-core/src/input/controller.rs#L181",
+      "source": "crates/engine-core/src/input/controller.rs#L191",
       "dependency": false,
       "members": [
         {
@@ -6716,7 +6716,7 @@
           "kind": "function",
           "signature": "fn connected(&self) -> impl core::iter::Iterator<Item = (engine::ControllerSlot, &engine::ControllerSnapshot)>",
           "docs": "Connected slots in slot order.",
-          "source": "crates/engine-core/src/input/controller.rs#L209",
+          "source": "crates/engine-core/src/input/controller.rs#L220",
           "links": {}
         },
         {
@@ -6726,7 +6726,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/input/controller.rs#L186",
+          "source": "crates/engine-core/src/input/controller.rs#L196",
           "links": {}
         },
         {
@@ -6736,7 +6736,7 @@
           "kind": "function",
           "signature": "fn slot(&self, slot: engine::ControllerSlot) -> &engine::ControllerSnapshot",
           "docs": "The slot's snapshot; slots past [`MAX_CONTROLLERS`] read as\ndisconnected.",
-          "source": "crates/engine-core/src/input/controller.rs#L196",
+          "source": "crates/engine-core/src/input/controller.rs#L206",
           "links": {
             "`MAX_CONTROLLERS`": "engine::MAX_CONTROLLERS"
           }
@@ -6912,7 +6912,7 @@
           "kind": "function",
           "signature": "fn axis(&self, axis: engine::ControllerAxis) -> f32",
           "docs": "The stick axis in `-1.0..=1.0` with no deadzone applied.",
-          "source": "crates/engine-core/src/input/controller.rs#L165",
+          "source": "crates/engine-core/src/input/controller.rs#L175",
           "links": {}
         },
         {
@@ -6922,7 +6922,7 @@
           "kind": "function",
           "signature": "fn button(&self, button: engine::ControllerButton) -> engine::ButtonState",
           "docs": "The button's state this frame. A press and release that both happen\nbetween two frames reads as pressed and released but not down.",
-          "source": "crates/engine-core/src/input/controller.rs#L155",
+          "source": "crates/engine-core/src/input/controller.rs#L165",
           "links": {}
         },
         {
@@ -6932,10 +6932,20 @@
           "kind": "function",
           "signature": "fn first_pressed(&self) -> core::option::Option<engine::ControllerButton>",
           "docs": "The first button pressed this frame, in [`ControllerButton::ALL`]\norder. Useful for \"press a button\" capture.",
-          "source": "crates/engine-core/src/input/controller.rs#L171",
+          "source": "crates/engine-core/src/input/controller.rs#L181",
           "links": {
             "`ControllerButton::ALL`": "engine::ControllerButton::ALL"
           }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::ControllerSnapshot",
+          "symbol": "engine::ControllerSnapshot::has_rumble",
+          "kind": "function",
+          "signature": "fn has_rumble(&self) -> bool",
+          "docs": "True when the host can rumble this pad through `ctx.rumble`. False\nfor pads without motors, on hosts without rumble (iOS, macOS,\nbrowsers without the Gamepad haptics API), and for empty slots.\nLibretro reports true for every connected port when the frontend\noffers rumble, because it cannot tell which pads have motors.",
+          "source": "crates/engine-core/src/input/controller.rs#L159",
+          "links": {}
         },
         {
           "hidden": false,
@@ -6944,7 +6954,7 @@
           "kind": "function",
           "signature": "fn is_connected(&self) -> bool",
           "docs": "True while a pad occupies this slot.",
-          "source": "crates/engine-core/src/input/controller.rs#L142",
+          "source": "crates/engine-core/src/input/controller.rs#L143",
           "links": {}
         },
         {
@@ -6954,7 +6964,7 @@
           "kind": "function",
           "signature": "fn name(&self) -> &str",
           "docs": "The name the host reports, such as the browser's `Gamepad.id` or the\ndesktop driver's product name. Empty when the host has none. Names\nidentify a model, not one physical pad.",
-          "source": "crates/engine-core/src/input/controller.rs#L149",
+          "source": "crates/engine-core/src/input/controller.rs#L150",
           "links": {}
         }
       ],
@@ -7895,7 +7905,7 @@
           "kind": "field",
           "signature": "assets: &'a mut engine::Assets",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L108",
+          "source": "crates/engine-core/src/game.rs#L111",
           "links": {}
         },
         {
@@ -7905,7 +7915,7 @@
           "kind": "field",
           "signature": "audio: &'a mut engine::Audio",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L110",
+          "source": "crates/engine-core/src/game.rs#L113",
           "links": {}
         },
         {
@@ -7945,7 +7955,7 @@
           "kind": "field",
           "signature": "host_effects: &'a mut alloc::vec::Vec<engine::HostEffect>",
           "docs": "Requests emitted during `frame` or `on_graphics_reset` for the host to\napply. Requests emitted during `new` are not supported; use `GameConfig`\nfor initial configuration and return an error to reject startup.",
-          "source": "crates/engine-core/src/game.rs#L118",
+          "source": "crates/engine-core/src/game.rs#L121",
           "links": {}
         },
         {
@@ -7975,7 +7985,7 @@
           "kind": "field",
           "signature": "render_stats: engine::RenderStats",
           "docs": "",
-          "source": "crates/engine-core/src/game.rs#L107",
+          "source": "crates/engine-core/src/game.rs#L110",
           "links": {}
         },
         {
@@ -7985,6 +7995,16 @@
           "kind": "field",
           "signature": "renderer: &'a mut engine::Renderer",
           "docs": "",
+          "source": "crates/engine-core/src/game.rs#L112",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameContext::field::rumble",
+          "kind": "field",
+          "signature": "rumble: &'a mut engine::Rumble",
+          "docs": "Controller rumble requests, applied after the frame; the last request\nfor a slot in a frame wins.",
           "source": "crates/engine-core/src/game.rs#L109",
           "links": {}
         },
@@ -7995,7 +8015,7 @@
           "kind": "field",
           "signature": "storage: &'a mut engine::Storage",
           "docs": "Saved game data, loaded before `Game::new`.",
-          "source": "crates/engine-core/src/game.rs#L112",
+          "source": "crates/engine-core/src/game.rs#L115",
           "links": {}
         },
         {
@@ -8015,7 +8035,7 @@
           "kind": "field",
           "signature": "workers: &'a mut engine::Workers",
           "docs": "Background workers registered in `Game::workers`.",
-          "source": "crates/engine-core/src/game.rs#L114",
+          "source": "crates/engine-core/src/game.rs#L117",
           "links": {}
         }
       ],
@@ -14517,6 +14537,27 @@
       "compiler_trait_exclusions": {},
       "aliases": [
         "engine::prelude::MAX_PLAYERS"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::MAX_RUMBLE_DURATION": {
+      "hidden": false,
+      "symbol": "engine::MAX_RUMBLE_DURATION",
+      "kind": "constant",
+      "signature": "const MAX_RUMBLE_DURATION: core::time::Duration = _",
+      "docs": "Longest rumble one request plays. Longer durations are shortened to this;\nto rumble for longer, play again before it ends. Browsers refuse effects\nlonger than this, so every host uses the same limit.",
+      "source": "crates/engine-core/src/input/rumble.rs#L25",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [
+        "engine::prelude::MAX_RUMBLE_DURATION"
       ],
       "availability": [
         "libretro",
@@ -21334,6 +21375,242 @@
         "wasm"
       ]
     },
+    "engine::Rumble": {
+      "hidden": false,
+      "symbol": "engine::Rumble",
+      "kind": "struct",
+      "signature": "struct Rumble",
+      "docs": "Rumble requests for this frame: `ctx.rumble`.\n\nRequests apply after the frame, in no particular order between slots. The\nlast request for a slot in a frame wins, so a game that replays ticks may\nask again freely. Each request that reaches the host starts its effect\nover, so ask once when the event happens: asking every frame restarts it\nevery frame.",
+      "source": "crates/engine-core/src/input/rumble.rs#L103",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl core::default::Default for engine::Rumble",
+          "symbol": "engine::Rumble::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/input/rumble.rs#L108",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Rumble",
+          "symbol": "engine::Rumble::play",
+          "kind": "function",
+          "signature": "fn play(&mut self, slot: engine::ControllerSlot, effect: engine::RumbleEffect)",
+          "docs": "Rumble the slot with `effect` from the end of this frame, replacing\nwhat it plays. A silent effect stops it. Slots past\n[`MAX_CONTROLLERS`], empty slots, and pads without motors ignore it.",
+          "source": "crates/engine-core/src/input/rumble.rs#L119",
+          "links": {
+            "`MAX_CONTROLLERS`": "engine::MAX_CONTROLLERS"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Rumble",
+          "symbol": "engine::Rumble::stop",
+          "kind": "function",
+          "signature": "fn stop(&mut self, slot: engine::ControllerSlot)",
+          "docs": "Stop the slot's rumble at the end of this frame.",
+          "source": "crates/engine-core/src/input/rumble.rs#L129",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Rumble",
+          "symbol": "engine::Rumble::stop_all",
+          "kind": "function",
+          "signature": "fn stop_all(&mut self)",
+          "docs": "Stop every slot's rumble at the end of this frame, for example when\nthe game pauses.",
+          "source": "crates/engine-core/src/input/rumble.rs#L135",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::Rumble",
+        "impl core::cmp::PartialEq for engine::Rumble",
+        "impl core::default::Default for engine::Rumble",
+        "impl core::fmt::Debug for engine::Rumble",
+        "impl core::marker::Send for engine::Rumble",
+        "impl core::marker::Sync for engine::Rumble",
+        "impl core::marker::Unpin for engine::Rumble",
+        "impl core::panic::RefUnwindSafe for engine::Rumble",
+        "impl core::panic::UnwindSafe for engine::Rumble",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::Rumble": "core::clone::Clone",
+        "impl core::cmp::PartialEq for engine::Rumble": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::Rumble": "core::default::Default",
+        "impl core::fmt::Debug for engine::Rumble": "core::fmt::Debug",
+        "impl core::marker::Send for engine::Rumble": "core::marker::Send",
+        "impl core::marker::Sync for engine::Rumble": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::Rumble": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::Rumble": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::Rumble": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::Rumble": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::Rumble": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::Rumble": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::Rumble"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::RumbleEffect": {
+      "hidden": false,
+      "symbol": "engine::RumbleEffect",
+      "kind": "struct",
+      "signature": "struct RumbleEffect",
+      "docs": "How hard each motor of a pad shakes, and for how long.\n\nStrengths run from `0.0` (off) to `1.0` (full); values outside that range\nare clamped and NaN reads as `0.0`. Durations above\n[`MAX_RUMBLE_DURATION`] are shortened to it. An effect with no strength or\nno duration stops the slot when played.",
+      "source": "crates/engine-core/src/input/rumble.rs#L34",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::RumbleEffect",
+          "symbol": "engine::RumbleEffect::dual",
+          "kind": "function",
+          "signature": "fn dual(strong: f32, weak: f32, duration: core::time::Duration) -> Self",
+          "docs": "Each motor at its own strength: `strong` for the heavy, low-frequency\nmotor (usually the left grip) and `weak` for the light, high-frequency\none (usually the right grip).",
+          "source": "crates/engine-core/src/input/rumble.rs#L44",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::RumbleEffect",
+          "symbol": "engine::RumbleEffect::duration",
+          "kind": "function",
+          "signature": "fn duration(self) -> core::time::Duration",
+          "docs": "How long the effect plays, at most [`MAX_RUMBLE_DURATION`].",
+          "source": "crates/engine-core/src/input/rumble.rs#L68",
+          "links": {
+            "`MAX_RUMBLE_DURATION`": "engine::MAX_RUMBLE_DURATION"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::RumbleEffect",
+          "symbol": "engine::RumbleEffect::is_silent",
+          "kind": "function",
+          "signature": "fn is_silent(self) -> bool",
+          "docs": "True when playing this effect would leave the motors off.",
+          "source": "crates/engine-core/src/input/rumble.rs#L73",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::RumbleEffect",
+          "symbol": "engine::RumbleEffect::strong",
+          "kind": "function",
+          "signature": "fn strong(self) -> f32",
+          "docs": "The strong, low-frequency motor's strength, in `0.0..=1.0`.",
+          "source": "crates/engine-core/src/input/rumble.rs#L58",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::RumbleEffect",
+          "symbol": "engine::RumbleEffect::uniform",
+          "kind": "function",
+          "signature": "fn uniform(strength: f32, duration: core::time::Duration) -> Self",
+          "docs": "Both motors at the same strength.",
+          "source": "crates/engine-core/src/input/rumble.rs#L53",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::RumbleEffect",
+          "symbol": "engine::RumbleEffect::weak",
+          "kind": "function",
+          "signature": "fn weak(self) -> f32",
+          "docs": "The weak, high-frequency motor's strength, in `0.0..=1.0`.",
+          "source": "crates/engine-core/src/input/rumble.rs#L63",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::RumbleEffect",
+        "impl core::cmp::PartialEq for engine::RumbleEffect",
+        "impl core::fmt::Debug for engine::RumbleEffect",
+        "impl core::marker::Copy for engine::RumbleEffect",
+        "impl core::marker::Send for engine::RumbleEffect",
+        "impl core::marker::Sync for engine::RumbleEffect",
+        "impl core::marker::Unpin for engine::RumbleEffect",
+        "impl core::panic::RefUnwindSafe for engine::RumbleEffect",
+        "impl core::panic::UnwindSafe for engine::RumbleEffect",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::RumbleEffect": "core::clone::Clone",
+        "impl core::cmp::PartialEq for engine::RumbleEffect": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::RumbleEffect": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::RumbleEffect": "core::marker::Copy",
+        "impl core::marker::Send for engine::RumbleEffect": "core::marker::Send",
+        "impl core::marker::Sync for engine::RumbleEffect": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::RumbleEffect": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::RumbleEffect": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::RumbleEffect": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::RumbleEffect": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::RumbleEffect": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::RumbleEffect": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::RumbleEffect": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::RumbleEffect"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::SampledInputs": {
       "hidden": false,
       "symbol": "engine::SampledInputs",
@@ -27833,7 +28110,7 @@
       "kind": "struct",
       "signature": "struct GameAdapter<G: engine::Game>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L335",
+      "source": "crates/engine-core/src/host.rs#L337",
       "dependency": false,
       "members": [
         {
@@ -27843,7 +28120,7 @@
           "kind": "function",
           "signature": "fn game(&self) -> &G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L344",
+          "source": "crates/engine-core/src/host.rs#L346",
           "links": {}
         },
         {
@@ -27853,7 +28130,7 @@
           "kind": "function",
           "signature": "fn game_mut(&mut self) -> &mut G",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L348",
+          "source": "crates/engine-core/src/host.rs#L350",
           "links": {}
         },
         {
@@ -27863,7 +28140,7 @@
           "kind": "trait_function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L354",
+          "source": "crates/engine-core/src/host.rs#L356",
           "links": {}
         },
         {
@@ -27873,7 +28150,7 @@
           "kind": "trait_function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L358",
+          "source": "crates/engine-core/src/host.rs#L360",
           "links": {}
         },
         {
@@ -27883,7 +28160,7 @@
           "kind": "function",
           "signature": "fn new(ctx: &mut engine::FrameContext<'_>) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L340",
+          "source": "crates/engine-core/src/host.rs#L342",
           "links": {}
         }
       ],
@@ -27907,7 +28184,7 @@
       "kind": "trait",
       "signature": "trait HostAdapter",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L329",
+      "source": "crates/engine-core/src/host.rs#L331",
       "dependency": false,
       "members": [
         {
@@ -27917,7 +28194,7 @@
           "kind": "function",
           "signature": "fn frame(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L330",
+          "source": "crates/engine-core/src/host.rs#L332",
           "links": {}
         },
         {
@@ -27927,7 +28204,7 @@
           "kind": "function",
           "signature": "fn on_graphics_reset(&mut self, ctx: &mut engine::FrameContext<'_>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L331",
+          "source": "crates/engine-core/src/host.rs#L333",
           "links": {}
         }
       ],
@@ -28317,7 +28594,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveScratch",
       "docs": "Host-owned scratch storage for extracted render primitives.\n\nThe scratch owns private primitive storage so host renderers can reuse outer\nvector capacity across frames. Extraction clears stale elements before\nfilling it, but extracted primitives can hold CPU image/glyph/page snapshots;\nhosts should call `clear` after backend batch or command planning and on\nskipped render/reset/destroy paths. Atlas, palette and glyph pages are\nwritten in place only when no snapshot of them is alive; a held snapshot\nmakes the next write copy the whole page (ADR 0045).",
-      "source": "crates/engine-core/src/host.rs#L211",
+      "source": "crates/engine-core/src/host.rs#L213",
       "dependency": false,
       "members": [
         {
@@ -28327,7 +28604,7 @@
           "kind": "function",
           "signature": "fn as_slice(&self) -> &[engine::RenderPrimitive]",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L235",
+          "source": "crates/engine-core/src/host.rs#L237",
           "links": {}
         },
         {
@@ -28337,7 +28614,7 @@
           "kind": "function",
           "signature": "fn capacity(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L247",
+          "source": "crates/engine-core/src/host.rs#L249",
           "links": {}
         },
         {
@@ -28347,7 +28624,7 @@
           "kind": "function",
           "signature": "fn clear(&mut self)",
           "docs": "Drops retained primitive contents while keeping allocation capacity.\n\nHost renderers should call this after backend batch or command planning,\nand on skipped render/reset/destroy paths, so previous-frame CPU texture\nsnapshots are not retained longer than needed.",
-          "source": "crates/engine-core/src/host.rs#L226",
+          "source": "crates/engine-core/src/host.rs#L228",
           "links": {}
         },
         {
@@ -28357,7 +28634,7 @@
           "kind": "function",
           "signature": "fn culled_items(&self) -> u32",
           "docs": "Items the last extraction culled (ADR 0046).",
-          "source": "crates/engine-core/src/host.rs#L231",
+          "source": "crates/engine-core/src/host.rs#L233",
           "links": {}
         },
         {
@@ -28367,7 +28644,7 @@
           "kind": "function",
           "signature": "fn is_empty(&self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L243",
+          "source": "crates/engine-core/src/host.rs#L245",
           "links": {}
         },
         {
@@ -28377,7 +28654,7 @@
           "kind": "function",
           "signature": "fn len(&self) -> usize",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L239",
+          "source": "crates/engine-core/src/host.rs#L241",
           "links": {}
         },
         {
@@ -28387,7 +28664,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host.rs#L217",
+          "source": "crates/engine-core/src/host.rs#L219",
           "links": {}
         }
       ],
@@ -28686,7 +28963,7 @@
       "kind": "struct",
       "signature": "struct RuntimeBuilder",
       "docs": "One-shot host composition for the three runtime facades.\n\nA builder gives `Assets`, `Renderer`, and `Audio` one shared resource owner,\nso built-in handles can move between those facades without becoming foreign.\nEach part can be taken once; failed construction leaves that slot available.\nOrdinary game code receives the parts through [`FrameContext`] and does not\nconstruct them.\n\nThe facades are deliberately game-thread-only:\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, RendererConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _renderer = runtime.take_renderer(RendererConfig::default()).unwrap();\nassert_send::<engine_core::Renderer>();\n```\n\n```compile_fail\nuse engine_core::host::RuntimeBuilder;\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _assets = runtime.take_assets().unwrap();\nassert_send::<engine_core::Assets>();\n```\n\n```compile_fail\nuse engine_core::{host::RuntimeBuilder, AudioConfig};\nfn assert_send<T: Send>() {}\nlet mut runtime = RuntimeBuilder::new().unwrap();\nlet _audio = runtime.take_audio(AudioConfig::default()).unwrap();\nassert_send::<engine_core::Audio>();\n```",
-      "source": "crates/engine-core/src/host.rs#L95",
+      "source": "crates/engine-core/src/host.rs#L97",
       "dependency": false,
       "members": [
         {
@@ -28696,7 +28973,7 @@
           "kind": "function",
           "signature": "fn new() -> engine::Result<Self>",
           "docs": "Allocates a fresh, process-unique runtime resource owner.",
-          "source": "crates/engine-core/src/host.rs#L123",
+          "source": "crates/engine-core/src/host.rs#L125",
           "links": {}
         },
         {
@@ -28706,7 +28983,7 @@
           "kind": "function",
           "signature": "fn take_assets(&mut self) -> engine::Result<engine::Assets>",
           "docs": "Takes the sole asset facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L133",
+          "source": "crates/engine-core/src/host.rs#L135",
           "links": {}
         },
         {
@@ -28716,7 +28993,7 @@
           "kind": "function",
           "signature": "fn take_audio(&mut self, config: engine::AudioConfig) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with the framework's silent backend.",
-          "source": "crates/engine-core/src/host.rs#L151",
+          "source": "crates/engine-core/src/host.rs#L153",
           "links": {}
         },
         {
@@ -28726,7 +29003,7 @@
           "kind": "function",
           "signature": "fn take_audio_with_backend(&mut self, config: engine::AudioConfig, backend: alloc::boxed::Box<dyn engine::AudioBackend>) -> engine::Result<engine::Audio>",
           "docs": "Takes the sole audio facade with a host-provided backend.",
-          "source": "crates/engine-core/src/host.rs#L160",
+          "source": "crates/engine-core/src/host.rs#L162",
           "links": {}
         },
         {
@@ -28736,7 +29013,7 @@
           "kind": "function",
           "signature": "fn take_renderer(&mut self, config: engine::RendererConfig) -> engine::Result<engine::Renderer>",
           "docs": "Takes the sole renderer facade for this runtime.",
-          "source": "crates/engine-core/src/host.rs#L142",
+          "source": "crates/engine-core/src/host.rs#L144",
           "links": {}
         }
       ],
@@ -28787,7 +29064,7 @@
       "kind": "enum",
       "signature": "enum RuntimePart",
       "docs": "A one-shot facade slot owned by [`RuntimeBuilder`].",
-      "source": "crates/engine-core/src/host.rs#L104",
+      "source": "crates/engine-core/src/host.rs#L106",
       "dependency": false,
       "members": [
         {
@@ -28797,7 +29074,7 @@
           "kind": "variant",
           "signature": "Assets",
           "docs": "The runtime's asset loading facade.",
-          "source": "crates/engine-core/src/host.rs#L106",
+          "source": "crates/engine-core/src/host.rs#L108",
           "links": {}
         },
         {
@@ -28807,7 +29084,7 @@
           "kind": "variant",
           "signature": "Audio",
           "docs": "The runtime's audio facade, regardless of backend selection.",
-          "source": "crates/engine-core/src/host.rs#L110",
+          "source": "crates/engine-core/src/host.rs#L112",
           "links": {}
         },
         {
@@ -28817,7 +29094,7 @@
           "kind": "variant",
           "signature": "Renderer",
           "docs": "The runtime's retained renderer facade.",
-          "source": "crates/engine-core/src/host.rs#L108",
+          "source": "crates/engine-core/src/host.rs#L110",
           "links": {}
         }
       ],
@@ -28886,7 +29163,7 @@
       "kind": "struct",
       "signature": "struct RuntimePartAlreadyTaken",
       "docs": "Returned when a host tries to take the same runtime facade twice.",
-      "source": "crates/engine-core/src/host.rs#L116",
+      "source": "crates/engine-core/src/host.rs#L118",
       "dependency": false,
       "members": [
         {
@@ -28896,7 +29173,7 @@
           "kind": "field",
           "signature": "part: engine::host::RuntimePart",
           "docs": "The facade slot that was already consumed.",
-          "source": "crates/engine-core/src/host.rs#L118",
+          "source": "crates/engine-core/src/host.rs#L120",
           "links": {}
         }
       ],
@@ -29253,7 +29530,7 @@
       "kind": "function",
       "signature": "fn begin_render_frame(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, runs: &mut alloc::vec::Vec<engine::host::RenderRun>)",
       "docs": "Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order\nif needed, prepare text glyphs, and list the frame's runs in draw order.\nHosts compare each run's key and stamp with what they cached, call\n`extract_run_into` for runs that changed, then `extract_prewarm_into`.",
-      "source": "crates/engine-core/src/host.rs#L266",
+      "source": "crates/engine-core/src/host.rs#L268",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29485,7 +29762,7 @@
       "kind": "function",
       "signature": "fn extract_prewarm_into(renderer: &mut engine::Renderer, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
       "docs": "Append this frame's prewarm requests as upload-only primitives\n(ADR 0033); call after every run, so real draws get the upload budget\nfirst.",
-      "source": "crates/engine-core/src/host.rs#L291",
+      "source": "crates/engine-core/src/host.rs#L293",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29504,7 +29781,7 @@
       "kind": "function",
       "signature": "fn extract_render_primitives_into(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext, scratch: &mut engine::host::RenderPrimitiveScratch)",
       "docs": "Extracts ordered render primitives into host-owned scratch storage, with\nevery layer transform baked into positions.\n\nThis clears previous scratch elements before filling and retains allocation\ncapacity for reuse. Extraction may perform bounded TTF glyph preparation\nbefore primitive emission, so host renderers should treat this as\nrender-phase work and clear scratch contents after consuming the slice.",
-      "source": "crates/engine-core/src/host.rs#L303",
+      "source": "crates/engine-core/src/host.rs#L305",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29523,7 +29800,7 @@
       "kind": "function",
       "signature": "fn extract_run_into(renderer: &mut engine::Renderer, index: usize, context: engine::host::RendererOutputContext, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>) -> engine::host::RunExtraction",
       "docs": "Append run `index` of the last `begin_render_frame` list to `primitives`\n(which this does not clear), culled (ADR 0046), and return the transform\nhosts apply to its positions on the GPU and how many items it culled.",
-      "source": "crates/engine-core/src/host.rs#L278",
+      "source": "crates/engine-core/src/host.rs#L280",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -29589,7 +29866,7 @@
           "kind": "function",
           "signature": "fn connect_controller(&mut self, slot: engine::ControllerSlot, name: &str, time: core::time::Duration)",
           "docs": "Mark a slot connected. `name` is kept until the slot disconnects.",
-          "source": "crates/engine-core/src/host/input.rs#L222",
+          "source": "crates/engine-core/src/host/input.rs#L225",
           "links": {}
         },
         {
@@ -29599,7 +29876,7 @@
           "kind": "function",
           "signature": "fn controller(&mut self, slot: engine::ControllerSlot, frame: engine::host::controller::HostControllerFrame, time: core::time::Duration)",
           "docs": "Record a connected slot's physical state. Hosts may call this on\nevery platform event or once per frame; frames that change no button\nor mapped direction only update the sticks.",
-          "source": "crates/engine-core/src/host/input.rs#L265",
+          "source": "crates/engine-core/src/host/input.rs#L284",
           "links": {}
         },
         {
@@ -29609,7 +29886,7 @@
           "kind": "function",
           "signature": "fn disconnect_controller(&mut self, slot: engine::ControllerSlot, time: core::time::Duration)",
           "docs": "Mark a slot disconnected; its held buttons are released first.",
-          "source": "crates/engine-core/src/host/input.rs#L240",
+          "source": "crates/engine-core/src/host/input.rs#L258",
           "links": {}
         },
         {
@@ -29619,7 +29896,7 @@
           "kind": "function",
           "signature": "fn is_controller_connected(&self, slot: engine::ControllerSlot) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/host/input.rs#L258",
+          "source": "crates/engine-core/src/host/input.rs#L277",
           "links": {}
         },
         {
@@ -29629,7 +29906,7 @@
           "kind": "function",
           "signature": "fn is_key_bound(&self, key: engine::KeyboardKey) -> bool",
           "docs": "True when the game's current keyboard bindings use this key. Browser\nhosts use it to decide which key events to keep from the page.",
-          "source": "crates/engine-core/src/host/input.rs#L217",
+          "source": "crates/engine-core/src/host/input.rs#L220",
           "links": {}
         },
         {
@@ -29639,7 +29916,7 @@
           "kind": "function",
           "signature": "fn key(&mut self, key: engine::KeyboardKey, down: bool, time: core::time::Duration)",
           "docs": "Record a physical key change. Hosts drop auto-repeat; repeated\nlevels are ignored here too.",
-          "source": "crates/engine-core/src/host/input.rs#L207",
+          "source": "crates/engine-core/src/host/input.rs#L210",
           "links": {}
         },
         {
@@ -29649,7 +29926,7 @@
           "kind": "function",
           "signature": "fn new(config: &engine::ValidatedInputConfig) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/host/input.rs#L152",
+          "source": "crates/engine-core/src/host/input.rs#L154",
           "links": {}
         },
         {
@@ -29659,7 +29936,7 @@
           "kind": "function",
           "signature": "fn release_all(&mut self, time: core::time::Duration)",
           "docs": "Release everything, for focus loss or a hidden page. Controller\nbuttons and sticks held now stay ignored until the player lets go,\nso polling after focus returns does not press them again.",
-          "source": "crates/engine-core/src/host/input.rs#L295",
+          "source": "crates/engine-core/src/host/input.rs#L314",
           "links": {}
         },
         {
@@ -29669,7 +29946,7 @@
           "kind": "function",
           "signature": "fn sample_into(&mut self, time: core::time::Duration, pointer: engine::PointerInputSnapshot, bindings: &engine::InputBindings, out: &mut engine::SampledInputs)",
           "docs": "Write this frame's sample into `out` through `bindings`, and start a\nnew interval. `time` is now on the host's clock. Pass the same\n`InputBindings` every frame (the one lent as `ctx.input_bindings`):\nchanges are detected by its generation counters.",
-          "source": "crates/engine-core/src/host/input.rs#L332",
+          "source": "crates/engine-core/src/host/input.rs#L351",
           "links": {}
         },
         {
@@ -29679,7 +29956,17 @@
           "kind": "function",
           "signature": "fn set_capabilities(&mut self, capabilities: engine::InputCapabilities)",
           "docs": "Declare what this host's input offers; reported to the game on\nevery sample.",
-          "source": "crates/engine-core/src/host/input.rs#L201",
+          "source": "crates/engine-core/src/host/input.rs#L204",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::input::HostInput",
+          "symbol": "engine::host::input::HostInput::set_controller_rumble",
+          "kind": "function",
+          "signature": "fn set_controller_rumble(&mut self, slot: engine::ControllerSlot, supported: bool)",
+          "docs": "Say whether the host can rumble the pad in a connected slot; reported\nas `ControllerSnapshot::has_rumble`. It is cleared when the slot\ndisconnects, so hosts set it after `connect_controller`.",
+          "source": "crates/engine-core/src/host/input.rs#L245",
           "links": {}
         },
         {
@@ -29689,7 +29976,7 @@
           "kind": "function",
           "signature": "fn system_button(&mut self, button: engine::SystemButton, down: bool, time: core::time::Duration)",
           "docs": "Record a host-only system key, such as Android's Back or Menu.",
-          "source": "crates/engine-core/src/host/input.rs#L284",
+          "source": "crates/engine-core/src/host/input.rs#L303",
           "links": {}
         }
       ],
@@ -30034,7 +30321,7 @@
       "kind": "function",
       "signature": "fn refresh_renderer_backend_caps_for_reset(renderer: &mut engine::Renderer, caps: engine::RendererBackendCaps) -> engine::Result<()>",
       "docs": "",
-      "source": "crates/engine-core/src/host.rs#L193",
+      "source": "crates/engine-core/src/host.rs#L195",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -30053,7 +30340,398 @@
       "kind": "function",
       "signature": "fn render_primitives_for_host(renderer: &mut engine::Renderer, context: engine::host::RendererOutputContext) -> alloc::vec::Vec<engine::RenderPrimitive>",
       "docs": "Allocating convenience wrapper for tests and transitional host code.\n\nHost render loops should own `RenderPrimitiveScratch` and call\n`extract_render_primitives_into` instead.",
-      "source": "crates/engine-core/src/host.rs#L319",
+      "source": "crates/engine-core/src/host.rs#L321",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble": {
+      "hidden": true,
+      "symbol": "engine::host::rumble",
+      "kind": "module",
+      "signature": "mod rumble",
+      "docs": "Host side of controller rumble: taking a frame's requests, converting\nstrengths and durations to each platform's units, and holding motors for\nplatforms whose rumble call has no duration.\n\nGames fill `ctx.rumble` (`crate::Rumble`); after the frame a host calls\n[`take_requests`] and drives its devices. What the device calls are lives\nin the host crates. Everything here is plain arithmetic over numbers, so\nits tests run on every host.",
+      "source": "crates/engine-core/src/host/rumble.rs#L1",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::HeldRumble": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::HeldRumble",
+      "kind": "struct",
+      "signature": "struct HeldRumble",
+      "docs": "Motor levels per slot, for hosts whose rumble call sets a level and has no\nduration (libretro). The host feeds it each request and calls\n[`HeldRumble::update`] once a frame; it reports a slot only when its\nlevels change, so a held rumble costs nothing per frame.",
+      "source": "crates/engine-core/src/host/rumble.rs#L70",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl core::default::Default for engine::host::rumble::HeldRumble",
+          "symbol": "engine::host::rumble::HeldRumble::impl::core::default::Default::default",
+          "kind": "trait_function",
+          "signature": "fn default() -> Self",
+          "docs": "",
+          "source": "crates/engine-core/src/host/rumble.rs#L78",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::rumble::HeldRumble",
+          "symbol": "engine::host::rumble::HeldRumble::request",
+          "kind": "function",
+          "signature": "fn request(&mut self, slot: engine::ControllerSlot, request: engine::host::rumble::RumbleRequest, now: core::time::Duration)",
+          "docs": "Apply one request at `now`, on the host's frame clock.",
+          "source": "crates/engine-core/src/host/rumble.rs#L88",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::rumble::HeldRumble",
+          "symbol": "engine::host::rumble::HeldRumble::stop_all",
+          "kind": "function",
+          "signature": "fn stop_all(&mut self, set: impl core::ops::FnMut(engine::ControllerSlot, engine::host::rumble::MotorLevels))",
+          "docs": "Turn every motor still on off, for shutdown.",
+          "source": "crates/engine-core/src/host/rumble.rs#L119",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::rumble::HeldRumble",
+          "symbol": "engine::host::rumble::HeldRumble::update",
+          "kind": "function",
+          "signature": "fn update(&mut self, now: core::time::Duration, set: impl core::ops::FnMut(engine::ControllerSlot, engine::host::rumble::MotorLevels))",
+          "docs": "End rumbles whose time is up at `now`, and call `set` for every slot\nwhose levels differ from what it last reported.",
+          "source": "crates/engine-core/src/host/rumble.rs#L106",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::host::rumble::HeldRumble",
+        "impl core::default::Default for engine::host::rumble::HeldRumble",
+        "impl core::fmt::Debug for engine::host::rumble::HeldRumble",
+        "impl core::marker::Send for engine::host::rumble::HeldRumble",
+        "impl core::marker::Sync for engine::host::rumble::HeldRumble",
+        "impl core::marker::Unpin for engine::host::rumble::HeldRumble",
+        "impl core::panic::RefUnwindSafe for engine::host::rumble::HeldRumble",
+        "impl core::panic::UnwindSafe for engine::host::rumble::HeldRumble",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::host::rumble::HeldRumble": "core::clone::Clone",
+        "impl core::default::Default for engine::host::rumble::HeldRumble": "core::default::Default",
+        "impl core::fmt::Debug for engine::host::rumble::HeldRumble": "core::fmt::Debug",
+        "impl core::marker::Send for engine::host::rumble::HeldRumble": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::rumble::HeldRumble": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::rumble::HeldRumble": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::host::rumble::HeldRumble": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::host::rumble::HeldRumble": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::marker::Freeze for engine::host::rumble::HeldRumble": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::rumble::HeldRumble": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::MotorLevels": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::MotorLevels",
+      "kind": "struct",
+      "signature": "struct MotorLevels",
+      "docs": "Both motors' 16-bit levels.",
+      "source": "crates/engine-core/src/host/rumble.rs#L56",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": "impl engine::host::rumble::MotorLevels",
+          "symbol": "engine::host::rumble::MotorLevels::OFF",
+          "kind": "assoc_const",
+          "signature": "const OFF: Self",
+          "docs": "",
+          "source": "crates/engine-core/src/host/rumble.rs#L62",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::rumble::MotorLevels::field::strong",
+          "kind": "field",
+          "signature": "strong: u16",
+          "docs": "",
+          "source": "crates/engine-core/src/host/rumble.rs#L57",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::rumble::MotorLevels::field::weak",
+          "kind": "field",
+          "signature": "weak: u16",
+          "docs": "",
+          "source": "crates/engine-core/src/host/rumble.rs#L58",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::host::rumble::MotorLevels",
+        "impl core::cmp::Eq for engine::host::rumble::MotorLevels",
+        "impl core::cmp::PartialEq for engine::host::rumble::MotorLevels",
+        "impl core::default::Default for engine::host::rumble::MotorLevels",
+        "impl core::fmt::Debug for engine::host::rumble::MotorLevels",
+        "impl core::marker::Copy for engine::host::rumble::MotorLevels",
+        "impl core::marker::Send for engine::host::rumble::MotorLevels",
+        "impl core::marker::Sync for engine::host::rumble::MotorLevels",
+        "impl core::marker::Unpin for engine::host::rumble::MotorLevels",
+        "impl core::panic::RefUnwindSafe for engine::host::rumble::MotorLevels",
+        "impl core::panic::UnwindSafe for engine::host::rumble::MotorLevels",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::host::rumble::MotorLevels": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::host::rumble::MotorLevels": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::host::rumble::MotorLevels": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::host::rumble::MotorLevels": "core::default::Default",
+        "impl core::fmt::Debug for engine::host::rumble::MotorLevels": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::host::rumble::MotorLevels": "core::marker::Copy",
+        "impl core::marker::Send for engine::host::rumble::MotorLevels": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::rumble::MotorLevels": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::rumble::MotorLevels": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::host::rumble::MotorLevels": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::host::rumble::MotorLevels": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::host::rumble::MotorLevels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::host::rumble::MotorLevels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::host::rumble::MotorLevels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::rumble::MotorLevels": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::RumbleRequest": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::RumbleRequest",
+      "kind": "enum",
+      "signature": "enum RumbleRequest",
+      "docs": "What a slot was last asked to do this frame.",
+      "source": "crates/engine-core/src/input/rumble.rs#L88",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::rumble::RumbleRequest::Play",
+          "kind": "variant",
+          "signature": "Play(engine::RumbleEffect)",
+          "docs": "Start this effect now, replacing what the slot plays.",
+          "source": "crates/engine-core/src/input/rumble.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::rumble::RumbleRequest::Play::field::0",
+          "kind": "field",
+          "signature": "0: engine::RumbleEffect",
+          "docs": "",
+          "source": "crates/engine-core/src/input/rumble.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": true,
+          "impl_context": null,
+          "symbol": "engine::host::rumble::RumbleRequest::Stop",
+          "kind": "variant",
+          "signature": "Stop",
+          "docs": "Turn the slot's motors off.",
+          "source": "crates/engine-core/src/input/rumble.rs#L92",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::host::rumble::RumbleRequest",
+        "impl core::cmp::PartialEq for engine::host::rumble::RumbleRequest",
+        "impl core::fmt::Debug for engine::host::rumble::RumbleRequest",
+        "impl core::marker::Copy for engine::host::rumble::RumbleRequest",
+        "impl core::marker::Send for engine::host::rumble::RumbleRequest",
+        "impl core::marker::Sync for engine::host::rumble::RumbleRequest",
+        "impl core::marker::Unpin for engine::host::rumble::RumbleRequest",
+        "impl core::panic::RefUnwindSafe for engine::host::rumble::RumbleRequest",
+        "impl core::panic::UnwindSafe for engine::host::rumble::RumbleRequest",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::host::rumble::RumbleRequest": "core::clone::Clone",
+        "impl core::cmp::PartialEq for engine::host::rumble::RumbleRequest": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::host::rumble::RumbleRequest": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::host::rumble::RumbleRequest": "core::marker::Copy",
+        "impl core::marker::Send for engine::host::rumble::RumbleRequest": "core::marker::Send",
+        "impl core::marker::Sync for engine::host::rumble::RumbleRequest": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::host::rumble::RumbleRequest": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::host::rumble::RumbleRequest": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::host::rumble::RumbleRequest": "core::panic::UnwindSafe",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::host::rumble::RumbleRequest": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::host::rumble::RumbleRequest": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::host::rumble::RumbleRequest": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::host::rumble::RumbleRequest": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::amplitude_255": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::amplitude_255",
+      "kind": "function",
+      "signature": "fn amplitude_255(strength: f32) -> i32",
+      "docs": "A strength in `0.0..=1.0` as an Android vibration amplitude: `0` is off,\nand any other strength is at least `1`, so a faint request still plays.",
+      "source": "crates/engine-core/src/host/rumble.rs#L40",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::motor_level": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::motor_level",
+      "kind": "function",
+      "signature": "fn motor_level(strength: f32) -> u16",
+      "docs": "A strength in `0.0..=1.0` as a 16-bit motor level, as libretro, gilrs and\nLinux force feedback take it.",
+      "source": "crates/engine-core/src/host/rumble.rs#L34",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::take_requests": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::take_requests",
+      "kind": "function",
+      "signature": "fn take_requests(rumble: &mut engine::Rumble) -> impl core::iter::Iterator<Item = (engine::ControllerSlot, engine::host::rumble::RumbleRequest)> + '_",
+      "docs": "The frame's requests, one per slot that has any, in slot order. The table\nis left empty for the next frame.",
+      "source": "crates/engine-core/src/host/rumble.rs#L18",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [],
+      "trait_symbols": {},
+      "compiler_trait_exclusions": {},
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::host::rumble::whole_millis": {
+      "hidden": true,
+      "symbol": "engine::host::rumble::whole_millis",
+      "kind": "function",
+      "signature": "fn whole_millis(duration: core::time::Duration) -> u32",
+      "docs": "Whole milliseconds, rounded up so a short request still plays.",
+      "source": "crates/engine-core/src/host/rumble.rs#L49",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -30407,7 +31085,7 @@
       "kind": "function",
       "signature": "fn take_released_textures(renderer: &mut engine::Renderer, into: &mut alloc::vec::Vec<u64>)",
       "docs": "Move into `into` the ids of textures the game freed since the last call:\nunloaded images, destroyed atlases' pages, and their tiles. Hosts delete\nthose GPU textures in their next frame instead of waiting for the resident\nbudget to evict them (ADR 0043).",
-      "source": "crates/engine-core/src/host.rs#L257",
+      "source": "crates/engine-core/src/host.rs#L259",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -30426,7 +31104,7 @@
       "kind": "function",
       "signature": "fn thread_workers<G: engine::Game>() -> engine::Result<engine::Workers>",
       "docs": "`ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):\n`Game::workers` validated, one thread per worker.",
-      "source": "crates/engine-core/src/host.rs#L56",
+      "source": "crates/engine-core/src/host.rs#L58",
       "dependency": false,
       "members": [],
       "trait_impls": [],

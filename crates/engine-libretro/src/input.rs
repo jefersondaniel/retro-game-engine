@@ -10,14 +10,27 @@
 //! descriptors say so, and players can remap them in the frontend. The core
 //! reports no keyboard and that the frontend remaps controls. Keyboard
 //! callbacks are deliberately separate from physical-position keyboard input.
+//!
+//! Rumble goes through the frontend's rumble interface, which sets a level
+//! per port and motor and has no duration, so `HeldRumble` ends each rumble
+//! on the frame clock and the core only calls the frontend when a level
+//! changes. The frontend cannot say which pads have motors, so every enabled
+//! port reports rumble when the interface exists. A frontend that pauses the
+//! core leaves the motors where they were; RetroArch stops them when it opens
+//! its menu.
 use std::time::Duration;
 
 use engine_core::{
-    host::{controller::HostControllerFrame, input::HostInput},
+    host::{
+        controller::HostControllerFrame,
+        input::HostInput,
+        rumble::{take_requests, HeldRumble, MotorLevels, RumbleRequest},
+    },
     *,
 };
 use libretro::{
-    AnalogAxis, AnalogStick, ControllerDevice, InputDescriptor, JoypadButton, PointerAxis, Runtime,
+    AnalogAxis, AnalogStick, ControllerDevice, InputDescriptor, JoypadButton, PointerAxis,
+    RumbleEffect as Motor, RumbleInterface, Runtime,
 };
 const BUTTONS: [(JoypadButton, ControllerButton); 16] = [
     (JoypadButton::B, ControllerButton::South),
@@ -73,6 +86,9 @@ pub(crate) struct Input {
     host: HostInput,
     pointer_down: bool,
     pointer_position: Option<Vec2>,
+    /// Asked for on the first sample: `None` until then.
+    rumble_interface: Option<Option<RumbleInterface>>,
+    held_rumble: HeldRumble,
 }
 impl Input {
     pub fn new(config: &ValidatedInputConfig) -> Self {
@@ -87,6 +103,8 @@ impl Input {
             host,
             pointer_down: false,
             pointer_position: None,
+            rumble_interface: None,
+            held_rumble: HeldRumble::default(),
         }
     }
     pub fn sample(
@@ -99,6 +117,14 @@ impl Input {
         out: &mut SampledInputs,
     ) {
         rt.poll_input();
+        let has_rumble = self
+            .rumble_interface
+            .get_or_insert_with(|| {
+                rt.environment()
+                    .rumble_interface()
+                    .filter(|interface| interface.is_available())
+            })
+            .is_some();
         let available = rt
             .environment()
             .input_max_users()
@@ -118,6 +144,7 @@ impl Input {
             }
             if !self.host.is_controller_connected(slot) {
                 self.host.connect_controller(slot, "RetroPad", time);
+                self.host.set_controller_rumble(slot, has_rumble);
             }
             let mut frame = HostControllerFrame::new();
             for (button, physical) in BUTTONS {
@@ -161,6 +188,39 @@ impl Input {
         self.pointer_position = position;
         self.host.sample_into(time, pointer, bindings, out);
     }
+
+    /// Apply the frame's rumble requests at `time` on the frame clock, and
+    /// end rumbles whose time is up. Runs after every frame.
+    pub fn apply_rumble(&mut self, rumble: &mut Rumble, time: Duration) {
+        for (slot, request) in take_requests(rumble) {
+            let connected = self.host.is_controller_connected(slot);
+            if connected || request == RumbleRequest::Stop {
+                self.held_rumble.request(slot, request, time);
+            }
+        }
+        let interface = self.rumble_interface.flatten();
+        self.held_rumble.update(time, |slot, levels| {
+            if let Some(interface) = interface {
+                set_motors(interface, slot, levels);
+            }
+        });
+    }
+}
+
+impl Drop for Input {
+    /// Leave no motor running after the game unloads.
+    fn drop(&mut self) {
+        if let Some(interface) = self.rumble_interface.flatten() {
+            self.held_rumble
+                .stop_all(|slot, levels| set_motors(interface, slot, levels));
+        }
+    }
+}
+
+fn set_motors(interface: RumbleInterface, slot: ControllerSlot, levels: MotorLevels) {
+    let port = slot.index() as u32;
+    interface.set_state(port, Motor::Strong, levels.strong);
+    interface.set_state(port, Motor::Weak, levels.weak);
 }
 
 fn pointer_position(x: i16, y: i16, size: UVec2) -> Option<Vec2> {

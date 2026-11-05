@@ -183,6 +183,21 @@
       "page": "input-capabilities",
       "family": "Input"
     },
+    "engine::Rumble": {
+      "audience": "game",
+      "page": "rumble",
+      "family": "Input"
+    },
+    "engine::RumbleEffect": {
+      "audience": "game",
+      "page": "rumble",
+      "family": "Input"
+    },
+    "engine::MAX_RUMBLE_DURATION": {
+      "audience": "game",
+      "page": "rumble",
+      "family": "Input"
+    },
     "engine::ControlEvent": {
       "audience": "game",
       "page": "input-event",

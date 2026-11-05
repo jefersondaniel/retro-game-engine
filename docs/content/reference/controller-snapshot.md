@@ -43,7 +43,7 @@ pub fn captured_button(ctx: &FrameContext<'_>) -> Option<(ControllerSlot, Contro
 struct ControllerSet
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L181)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L191)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -72,7 +72,7 @@ impl engine::ControllerSet
 
 Connected slots in slot order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L209)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L220)
 
 <a id="api-engine-3a-3aControllerSet-3a-3aslot"></a>
 
@@ -91,7 +91,7 @@ impl engine::ControllerSet
 The slot's snapshot; slots past [`MAX_CONTROLLERS`](/reference/controller-snapshot/#api-engine-3a-3aMAX-5fCONTROLLERS) read as
 disconnected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L196)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L206)
 
 ### Engine trait implementations
 
@@ -117,7 +117,7 @@ impl core::default::Default for engine::ControllerSet
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L186)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L196)
 
 ### Trait implementation inventory
 
@@ -253,6 +253,7 @@ One controller slot as sampled for this frame.
 | [engine::ControllerSnapshot::axis](#api-engine-3a-3aControllerSnapshot-3a-3aaxis) | <code>fn axis(&amp;self, axis: engine::ControllerAxis) -&gt; f32</code> | The stick axis in `-1.0..=1.0` with no deadzone applied. |
 | [engine::ControllerSnapshot::button](#api-engine-3a-3aControllerSnapshot-3a-3abutton) | <code>fn button(&amp;self, button: engine::ControllerButton) -&gt; engine::ButtonState</code> | The button's state this frame. A press and release that both happen between two frames reads as pressed and released but not down. |
 | [engine::ControllerSnapshot::first_pressed](#api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed) | <code>fn first_pressed(&amp;self) -&gt; core::option::Option&lt;engine::ControllerButton&gt;</code> | The first button pressed this frame, in [`ControllerButton::ALL`] order. Useful for &quot;press a button&quot; capture. |
+| [engine::ControllerSnapshot::has_rumble](#api-engine-3a-3aControllerSnapshot-3a-3ahas-5frumble) | <code>fn has_rumble(&amp;self) -&gt; bool</code> | True when the host can rumble this pad through `ctx.rumble`. False for pads without motors, on hosts without rumble (iOS, macOS, browsers without the Gamepad haptics API), and for empty slots. Libretro reports true for every connected port when the frontend offers rumble, because it cannot tell which pads have motors. |
 | [engine::ControllerSnapshot::is_connected](#api-engine-3a-3aControllerSnapshot-3a-3ais-5fconnected) | <code>fn is_connected(&amp;self) -&gt; bool</code> | True while a pad occupies this slot. |
 | [engine::ControllerSnapshot::name](#api-engine-3a-3aControllerSnapshot-3a-3aname) | <code>fn name(&amp;self) -&gt; &amp;str</code> | The name the host reports, such as the browser's `Gamepad.id` or the desktop driver's product name. Empty when the host has none. Names identify a model, not one physical pad. |
 
@@ -272,7 +273,7 @@ impl engine::ControllerSnapshot
 
 The stick axis in `-1.0..=1.0` with no deadzone applied.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L165)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L175)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3abutton"></a>
 
@@ -291,7 +292,7 @@ impl engine::ControllerSnapshot
 The button's state this frame. A press and release that both happen
 between two frames reads as pressed and released but not down.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L155)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L165)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3afirst-5fpressed"></a>
 
@@ -310,7 +311,29 @@ impl engine::ControllerSnapshot
 The first button pressed this frame, in [`ControllerButton::ALL`](/reference/controller-button/#api-engine-3a-3aControllerButton-3a-3aALL)
 order. Useful for "press a button" capture.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L171)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L181)
+
+<a id="api-engine-3a-3aControllerSnapshot-3a-3ahas-5frumble"></a>
+
+#### `engine::ControllerSnapshot::has_rumble`
+
+```rust
+fn has_rumble(&self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ControllerSnapshot
+```
+
+True when the host can rumble this pad through `ctx.rumble`. False
+for pads without motors, on hosts without rumble (iOS, macOS,
+browsers without the Gamepad haptics API), and for empty slots.
+Libretro reports true for every connected port when the frontend
+offers rumble, because it cannot tell which pads have motors.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L159)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3ais-5fconnected"></a>
 
@@ -328,7 +351,7 @@ impl engine::ControllerSnapshot
 
 True while a pad occupies this slot.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L142)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L143)
 
 <a id="api-engine-3a-3aControllerSnapshot-3a-3aname"></a>
 
@@ -348,7 +371,7 @@ The name the host reports, such as the browser's `Gamepad.id` or the
 desktop driver's product name. Empty when the host has none. Names
 identify a model, not one physical pad.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/input/controller.rs#L150)
 
 ### Trait implementation inventory
 

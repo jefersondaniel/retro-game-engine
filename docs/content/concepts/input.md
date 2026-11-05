@@ -289,10 +289,40 @@ Letterbox bars and positions outside the canvas have no logical position,
 `is_inside()` is false, and delta is zero. Browser blur/visibility transitions
 release held state so a key cannot remain stuck after focus returns.
 
-Typing text (for a player name, for example), several fingers at once, and
-gamepad rumble are not supported yet. For a name entry today, let the player
-pick letters with buttons from an on-screen grid, which also works on
-controllers and in RetroArch.
+Typing text (for a player name, for example) and several fingers at once
+are not supported yet. For a name entry today, let the player pick letters
+with buttons from an on-screen grid, which also works on controllers and in
+RetroArch.
+
+## Rumble
+
+`ctx.rumble` shakes a pad. A `RumbleEffect` sets the strong (low-frequency)
+and weak (high-frequency) motor from `0.0` to `1.0` and how long they run;
+`RumbleEffect::uniform` uses one strength for both:
+
+```rust
+let hit = RumbleEffect::dual(0.8, 0.3, Duration::from_millis(250));
+for (slot, pad) in ctx.input.controllers().connected() {
+    if pad.has_rumble() && ctx.input_bindings.controller_player(slot) == Some(PlayerId::P1) {
+        ctx.rumble.play(slot, hit);
+    }
+}
+```
+
+The rumble starts after the frame and replaces whatever that pad was
+playing; `ctx.rumble.stop(slot)` and `stop_all()` end it early. Rumble goes to
+a pad slot, so look up a player's pads through `ctx.input_bindings`, as above.
+Only the last request for each slot in a frame reaches the pad, and nothing
+allocates, so asking from inside replayed steps is fine. Each request that
+reaches the pad starts the effect over, so ask once when something happens,
+not every frame. One request lasts at most `MAX_RUMBLE_DURATION` (5 seconds).
+
+`has_rumble()` is false where nothing would happen: pads without motors,
+macOS, iOS, and browsers without gamepad vibration such as Firefox. On
+Android a pad's vibrator has one strength, used for both motors, and before
+Android 12 the system picks it; the phone itself never vibrates. On libretro
+every enabled port reports rumble when the frontend offers it, since the
+frontend cannot tell which pads have motors. See [Rumble](/reference/rumble/).
 
 ## Input With A Fixed Simulation Step
 

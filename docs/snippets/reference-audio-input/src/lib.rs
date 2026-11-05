@@ -319,6 +319,24 @@ pub fn controls_prompt(ctx: &FrameContext<'_>) -> &'static str {
 }
 // ANCHOR_END: input_capabilities
 
+// ANCHOR: rumble
+/// Shakes every pad that drives `player` when it takes a hit: a short, heavy
+/// jolt on the strong motor with a lighter buzz on the weak one.
+pub fn rumble_on_hit(ctx: &mut FrameContext<'_>, player: PlayerId) {
+    let hit = RumbleEffect::dual(0.8, 0.3, std::time::Duration::from_millis(250));
+    for (slot, pad) in ctx.input.controllers().connected() {
+        if pad.has_rumble() && ctx.input_bindings.controller_player(slot) == Some(player) {
+            ctx.rumble.play(slot, hit);
+        }
+    }
+}
+
+/// Stops every pad, for example when the game pauses.
+pub fn stop_rumble(ctx: &mut FrameContext<'_>) {
+    ctx.rumble.stop_all();
+}
+// ANCHOR_END: rumble
+
 // ANCHOR: host_effect_fullscreen
 /// Toggles fullscreen from the menu button and logs the change.
 pub fn toggle_fullscreen(ctx: &mut FrameContext<'_>, fullscreen: &mut bool) {

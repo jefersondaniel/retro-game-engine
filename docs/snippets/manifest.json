@@ -810,6 +810,12 @@
     "block": "input_bindings"
   },
   {
+    "page": "docs/reference/rumble.md",
+    "source": "docs/snippets/reference-audio-input/src/lib.rs",
+    "anchor": "rumble",
+    "block": "rumble"
+  },
+  {
     "page": "docs/reference/input-capabilities.md",
     "source": "docs/snippets/reference-audio-input/src/lib.rs",
     "anchor": "input_capabilities",

@@ -1,10 +1,12 @@
-//! Portable input API: config, runtime bindings, snapshots, events, and
-//! action resolution.
+//! Portable input API: config, runtime bindings, snapshots, events, action
+//! resolution, and controller rumble.
 //!
 //! Game code declares default bindings in `InputConfig`, reads snapshots and
-//! ordered events through `ctx.input`, and may replace keyboard bindings or
-//! controller assignment through `ctx.input_bindings`. Host runners feed raw
-//! device changes to `host::input::HostInput`, which writes the snapshots.
+//! ordered events through `ctx.input`, may replace keyboard bindings or
+//! controller assignment through `ctx.input_bindings`, and rumbles controllers
+//! through `ctx.rumble`. Host runners feed raw device changes to
+//! `host::input::HostInput`, which writes the snapshots, and take rumble
+//! requests through `host::rumble`.
 
 mod bindings;
 mod capabilities;
@@ -14,6 +16,7 @@ mod events;
 mod keyboard;
 mod keyboard_key;
 mod resolver;
+mod rumble;
 mod snapshot;
 
 pub use bindings::InputBindings;
@@ -32,6 +35,7 @@ pub(crate) use keyboard::KeySet;
 pub use keyboard::KeyboardSnapshot;
 pub use keyboard_key::KeyboardKey;
 pub use resolver::InputResolver;
+pub use rumble::{Rumble, RumbleEffect, RumbleRequest, MAX_RUMBLE_DURATION};
 pub use snapshot::{
     ActionInputSnapshot, ButtonState, PlayerInputSet, PlayerInputSnapshot, PointerInputSnapshot,
     SampledInputs, SystemInputSnapshot,

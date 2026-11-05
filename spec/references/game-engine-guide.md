@@ -172,6 +172,7 @@ pub struct FrameContext<'a> {
     pub focused:      bool,                  // window/page focused and visible
     pub input:        &'a SampledInputs,
     pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
+    pub rumble:       &'a mut Rumble,        // controller rumble, applied after the frame
     pub render_stats: RenderStats,           // previous host render diagnostics
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
@@ -1032,7 +1033,7 @@ The reference host runner (plan 0036, implementation under review):
 - Constructs facades from one `engine_core::host::RuntimeBuilder`, registers loaders, and wraps the game in the internal adapter.
 - Uses a `.rge` marker's parent as asset root, or `system_directory/retro-game-engine` without content. Marker contents are ignored. The current transport uses std filesystem access on two load threads joined on unload; VFS-only frontends remain deferred.
 - Pumps bounded load requests between frames, calls prepare/install stages, then drives one game frame per `retro_run` at the advertised 60 Hz cadence. A single synchronous decode can still delay a frame.
-- Maps RetroPad ports/buttons/sticks and available pointer input into portable snapshots. Raw keyboard callbacks and haptics remain deferred.
+- Maps RetroPad ports/buttons/sticks and available pointer input into portable snapshots, and drives rumble through the frontend's rumble interface, ending each rumble on the frame clock. Raw keyboard callbacks remain deferred.
 - Uses `engine-glow` for desktop GL 2.1 compatibility and GLES2/GLES3 baseline execution, reasserts frontend-shared state, and queries the current framebuffer each frame (including valid default framebuffer zero). Desktop core GL and non-GL APIs remain unsupported.
 - Reports logical geometry, with a 2048-pixel maximum per axis subject to hardware capability validation. Final presentation scaling belongs to the frontend.
 - Uses `engine-audio` for resident PCM/OGG and streamed MP3/OGG. Mono/stereo configuration is converted to stereo frontend samples; fractional per-frame sample counts and silence preserve audio pacing.
@@ -2084,6 +2085,7 @@ pub struct FrameContext<'a> {
     pub focused:      bool,
     pub input:        &'a SampledInputs,
     pub input_bindings: &'a mut InputBindings, // keyboard bindings, pad assignment
+    pub rumble:       &'a mut Rumble,          // controller rumble, applied after the frame
     pub render_stats: RenderStats,
     pub assets:       &'a mut Assets,
     pub renderer:     &'a mut Renderer,
@@ -3095,7 +3097,42 @@ fn frame(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
 }
 ```
 
-Not covered yet: text input, multi-touch, haptics, analog trigger values,
+Rumble (ADR 0055) is a per-slot request table, applied after the frame:
+
+```rust
+pub const MAX_RUMBLE_DURATION: Duration; // 5 s, what browsers accept
+
+pub struct RumbleEffect { /* strong, weak in 0.0..=1.0, duration */ }
+impl RumbleEffect {
+    pub fn dual(strong: f32, weak: f32, duration: Duration) -> Self;
+    pub fn uniform(strength: f32, duration: Duration) -> Self;
+    pub fn strong(self) -> f32;
+    pub fn weak(self) -> f32;
+    pub fn duration(self) -> Duration;
+    pub fn is_silent(self) -> bool;     // no strength or no time: a stop
+}
+
+pub struct Rumble { /* last request per controller slot this frame */ }
+impl Rumble {
+    pub fn play(&mut self, slot: ControllerSlot, effect: RumbleEffect);
+    pub fn stop(&mut self, slot: ControllerSlot);
+    pub fn stop_all(&mut self);
+}
+
+impl ControllerSnapshot {
+    pub fn has_rumble(&self) -> bool;  // the host can rumble this pad
+}
+```
+
+The last request for a slot in a frame wins and nothing allocates, so a
+game may ask from replayed steps. Each request that reaches the host starts
+its effect over. Hosts: gilrs force feedback on Linux and Windows (50 ms
+steps), the pad's own `Vibrator` on Android (one strength), the Gamepad
+API's `vibrationActuator` in browsers that have it, the frontend's rumble
+interface on libretro (ended by the core on the frame clock); nothing on
+macOS and iOS.
+
+Not covered yet: text input, multi-touch, analog trigger values,
 non-standard browser pads, and libretro keyboard
 callbacks (see the backlog).
 

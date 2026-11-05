@@ -47,6 +47,8 @@ pub mod load_workers;
 #[doc(hidden)]
 pub mod logging;
 #[doc(hidden)]
+pub mod rumble;
+#[doc(hidden)]
 pub mod sources;
 
 /// `ctx.workers` on hosts with OS threads (native desktop, Android, iOS, and libretro):

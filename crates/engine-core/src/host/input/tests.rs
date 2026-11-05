@@ -253,6 +253,31 @@ fn controller_buttons_map_to_assigned_player_and_report_raw_state() {
 }
 
 #[test]
+fn rumble_support_is_reported_until_the_slot_disconnects() {
+    let mut rig = Rig::new(1);
+    let slot = ControllerSlot::from_index(2);
+    rig.host.set_controller_rumble(slot, true);
+    rig.sample(ms(16));
+    assert!(
+        !rig.out.controllers().slot(slot).has_rumble(),
+        "an empty slot never rumbles"
+    );
+
+    rig.host.connect_controller(slot, "Pad", ms(20));
+    rig.host.set_controller_rumble(slot, true);
+    rig.sample(ms(32));
+    assert!(rig.out.controllers().slot(slot).has_rumble());
+
+    rig.host.disconnect_controller(slot, ms(40));
+    rig.host.connect_controller(slot, "Other pad", ms(41));
+    rig.sample(ms(48));
+    assert!(
+        !rig.out.controllers().slot(slot).has_rumble(),
+        "the next pad in the slot starts without rumble"
+    );
+}
+
+#[test]
 fn slots_beyond_players_are_raw_only() {
     let mut rig = Rig::new(1);
     let slot = ControllerSlot::from_index(3);

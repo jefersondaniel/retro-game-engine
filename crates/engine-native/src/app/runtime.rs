@@ -19,8 +19,8 @@ use engine_core::host::{
 };
 use engine_core::{
     Assets, Audio, FrameContext, Game, GameConfig, HostEffect, InputBindings, InputResolver,
-    LoadDependencyRequester, RenderStats, Renderer, RendererConfig, SampledInputs, Storage, UVec2,
-    ViewportConfig, Workers,
+    LoadDependencyRequester, RenderStats, Renderer, RendererConfig, Rumble, SampledInputs, Storage,
+    UVec2, ViewportConfig, Workers,
 };
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -318,6 +318,7 @@ struct NativeRuntime<G: Game> {
     input_resolver: InputResolver,
     input_bindings: InputBindings,
     input: SampledInputs,
+    rumble: Rumble,
     host_effects: Vec<HostEffect>,
     render_stats: RenderStats,
     gl: NativeGl,
@@ -392,6 +393,7 @@ impl<G: Game> NativeRuntime<G> {
         let input_resolver = InputResolver::new(&input_config);
         let input = SampledInputs::empty_for_host_config(&input_config);
         let mut input_bindings = InputBindings::for_host_config(&input_config);
+        let mut rumble = Rumble::default();
         let mut host_effects = Vec::new();
         let (storage_driver, mut storage) =
             start_storage::<G>(&config).context("native saved-data startup failed")?;
@@ -404,6 +406,7 @@ impl<G: Game> NativeRuntime<G> {
             focused: true,
             input: &input,
             input_bindings: &mut input_bindings,
+            rumble: &mut rumble,
             render_stats: RenderStats::default(),
             assets: &mut assets,
             renderer: &mut renderer,
@@ -448,6 +451,7 @@ impl<G: Game> NativeRuntime<G> {
             input_resolver,
             input,
             input_bindings,
+            rumble,
             host_effects,
             render_stats: RenderStats::default(),
             gl,
@@ -572,6 +576,7 @@ impl<G: Game> NativeRuntime<G> {
             focused: self.focused,
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -584,6 +589,7 @@ impl<G: Game> NativeRuntime<G> {
             .frame(&mut ctx)
             .with_context(|| format!("native frame {} game frame failed", frame_step.frame))?;
         drop(ctx);
+        self.input_collector.apply_rumble(&mut self.rumble);
         self.storage_driver.pump(&mut self.storage, frame_step.dt);
 
         let queued_samples = self
@@ -703,6 +709,7 @@ impl<G: Game> NativeRuntime<G> {
             focused: self.focused,
             input: &self.input,
             input_bindings: &mut self.input_bindings,
+            rumble: &mut self.rumble,
             render_stats: self.render_stats,
             assets: &mut self.assets,
             renderer: &mut self.renderer,
@@ -715,6 +722,7 @@ impl<G: Game> NativeRuntime<G> {
             .on_graphics_reset(&mut ctx)
             .context("native game graphics-reset callback failed")?;
         drop(ctx);
+        self.input_collector.apply_rumble(&mut self.rumble);
         self.apply_host_effects(event_loop, frame)
             .context("native graphics-reset host effects failed")
     }

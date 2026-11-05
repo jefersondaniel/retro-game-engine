@@ -615,3 +615,30 @@ fn more_pads_than_slots_are_ignored_without_harm() {
         assert!(!rig.slot(slot).button(ControllerButton::South).is_down());
     }
 }
+
+#[test]
+fn a_pad_with_a_vibrator_can_rumble_in_its_slot() {
+    let mut rig = Rig::new();
+    let mut rumbling = device("Rumble Pad", PAD_SOURCES);
+    rumbling.has_vibrator = true;
+    rig.sync(&[(5, device("Plain Pad", PAD_SOURCES)), (7, rumbling)]);
+    rig.sample();
+    assert!(!rig.slot(0).has_rumble());
+    assert!(rig.slot(1).has_rumble());
+    assert_eq!(
+        rig.table.device_in_slot(ControllerSlot::from_index(1)),
+        Some(7)
+    );
+    assert_eq!(
+        rig.table.device_in_slot(ControllerSlot::from_index(2)),
+        None
+    );
+
+    rig.sync(&[(5, device("Plain Pad", PAD_SOURCES))]);
+    rig.sample();
+    assert!(!rig.slot(1).has_rumble(), "unplugged");
+    assert_eq!(
+        rig.table.device_in_slot(ControllerSlot::from_index(1)),
+        None
+    );
+}

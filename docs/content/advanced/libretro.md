@@ -106,8 +106,13 @@ RetroPad input maps to the engine's portable controller positions:
 Each frontend port is one player and keeps its number: if player 2 unplugs,
 player 3 stays player 3. Mouse or touch pointer input works when the
 frontend provides it. Players map their keyboard or gamepad onto the
-RetroPad in the frontend's own menu; the core does not read the keyboard or
-drive rumble.
+RetroPad in the frontend's own menu; the core does not read the keyboard.
+
+`ctx.rumble` goes through the frontend's rumble interface, on the port of the
+slot. The interface sets a level and has no duration, so the core turns the
+motors off itself when the frame clock passes the end of the rumble. If the
+frontend pauses the core in the middle of one, the motors keep their level
+until the core runs again; RetroArch stops them when it opens its menu.
 
 The core runs at 60 frames per second and mixes your sounds at the game's
 sample rate, mono or stereo, into the frontend's audio.

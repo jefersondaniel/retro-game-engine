@@ -174,6 +174,9 @@ pub(super) struct DeviceInfo {
     pub(super) axes: AxisSet,
     pub(super) vendor_id: u16,
     pub(super) product_id: u16,
+    /// `getVibrator().hasVibrator()`: the device has motors the host can
+    /// rumble.
+    pub(super) has_vibrator: bool,
 }
 
 /// Android fingerprint readers that report themselves as game devices. The list
@@ -329,6 +332,7 @@ struct Device {
     watch: AxisWatch,
     state: PadState,
     slot: Option<usize>,
+    has_vibrator: bool,
 }
 
 impl Device {
@@ -340,6 +344,7 @@ impl Device {
         };
         let info = info.unwrap_or_default();
         let layout = PadLayout::of(&info);
+        let has_vibrator = info.has_vibrator;
         Self {
             id,
             kind,
@@ -351,6 +356,7 @@ impl Device {
             watch: AxisWatch::default(),
             state: PadState::default(),
             slot: None,
+            has_vibrator,
         }
     }
 
@@ -436,6 +442,13 @@ impl PadTable {
                         device.kind = classify(&info);
                         device.layout = PadLayout::of(&info);
                         device.per_event_kind = false;
+                        device.has_vibrator = info.has_vibrator;
+                        if let Some(slot) = device.slot {
+                            host.set_controller_rumble(
+                                ControllerSlot::from_index(slot),
+                                info.has_vibrator,
+                            );
+                        }
                     }
                 }
                 device.listed = true;
@@ -614,7 +627,19 @@ impl PadTable {
                 &self.devices[index].name,
                 time,
             );
+            host.set_controller_rumble(
+                ControllerSlot::from_index(slot),
+                self.devices[index].has_vibrator,
+            );
         }
+    }
+
+    /// The Android device id in a slot, for rumbling it.
+    pub(super) fn device_in_slot(&self, slot: ControllerSlot) -> Option<i32> {
+        self.devices
+            .iter()
+            .find(|device| device.slot == Some(slot.index()))
+            .map(|device| device.id)
     }
 
     fn free_slot(&mut self, slot: Option<usize>, host: &mut HostInput, time: Duration) {

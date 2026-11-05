@@ -131,6 +131,8 @@ pub struct HostInput {
     sampled_players: Vec<u16>,
     sampled_system: u8,
     names: [String; MAX_CONTROLLERS],
+    /// Slots whose pad the host can rumble, kept until the slot disconnects.
+    rumble: u32,
     pending: Vec<Pending>,
     pending_dropped: bool,
     next_order: u64,
@@ -169,6 +171,7 @@ impl HostInput {
             sampled_players: vec![0; player_count],
             sampled_system: 0,
             names: std::array::from_fn(|_| String::new()),
+            rumble: 0,
             pending: Vec::with_capacity(MAX_PENDING),
             pending_dropped: false,
             next_order: 0,
@@ -236,6 +239,21 @@ impl HostInput {
         );
     }
 
+    /// Say whether the host can rumble the pad in a connected slot; reported
+    /// as `ControllerSnapshot::has_rumble`. It is cleared when the slot
+    /// disconnects, so hosts set it after `connect_controller`.
+    pub fn set_controller_rumble(&mut self, slot: ControllerSlot, supported: bool) {
+        let index = slot.index();
+        if index >= MAX_CONTROLLERS || !self.latest.is_connected(index) {
+            return;
+        }
+        if supported {
+            self.rumble |= 1 << index;
+        } else {
+            self.rumble &= !(1 << index);
+        }
+    }
+
     /// Mark a slot disconnected; its held buttons are released first.
     pub fn disconnect_controller(&mut self, slot: ControllerSlot, time: Duration) {
         let index = slot.index();
@@ -243,6 +261,7 @@ impl HostInput {
             return;
         }
         self.latest.connected &= !(1 << index);
+        self.rumble &= !(1 << index);
         self.latest.frames[index] = HostControllerFrame::new();
         self.focus_held_buttons[index] = 0;
         self.focus_held_axes[index] = 0;
@@ -662,7 +681,7 @@ impl HostInput {
             pressed: replay.keys_pressed,
             released: replay.keys_released,
         };
-        write_controllers(&mut out.controllers, replay, &self.names);
+        write_controllers(&mut out.controllers, replay, &self.names, self.rumble);
 
         for player in 0..self.player_count {
             let Some(snapshot) = out
@@ -701,10 +720,16 @@ impl HostInput {
     }
 }
 
-fn write_controllers(out: &mut ControllerSet, replay: &Replay, names: &[String; MAX_CONTROLLERS]) {
+fn write_controllers(
+    out: &mut ControllerSet,
+    replay: &Replay,
+    names: &[String; MAX_CONTROLLERS],
+    rumble: u32,
+) {
     for (index, snapshot) in out.slots.iter_mut().enumerate() {
         let connected = replay.levels.is_connected(index);
         snapshot.connected = connected;
+        snapshot.rumble = connected && rumble & (1 << index) != 0;
         if connected {
             if snapshot.name != names[index] {
                 snapshot.name.clone_from(&names[index]);
