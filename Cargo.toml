@@ -30,7 +30,7 @@ members = [
 ]
 resolver = "2"
 # Android-only research tool with its own workspace (see its README).
-exclude = ["tools/indexed-sprite-bench"]
+exclude = ["tools/indexed-sprite-bench", "tools/palette-variant-bench"]
 
 [workspace.package]
 edition = "2021"

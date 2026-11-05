@@ -11,6 +11,8 @@
 //! frame (ADR 0045).
 //!
 //! Pages stay allocated once created (256 KiB each); freed rows are reused.
+//! A row's key is the only place the renderer keeps a palette, so each
+//! distinct palette and policy is stored once however many variants use it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -45,14 +47,31 @@ struct PalettePage {
 }
 
 impl PaletteRows {
+    /// The row already holding `palette` under `policy`, if a variant uses one.
+    pub(crate) fn find(&self, palette: &Palette, policy: MaskPolicy) -> Option<PaletteRow> {
+        self.rows.get(&(palette.clone(), policy)).copied()
+    }
+
     /// The row holding `palette` under `policy`, writing a free row if no
     /// variant uses that palette yet.
     pub(crate) fn acquire(&mut self, palette: &Palette, policy: MaskPolicy) -> Result<PaletteRow> {
-        let key = (palette.clone(), policy);
-        if let Some(row) = self.rows.get(&key).copied() {
-            self.pages[row.page as usize].users[row.row as usize] += 1;
-            return Ok(row);
+        match self.find(palette, policy) {
+            Some(row) => {
+                self.retain(row);
+                Ok(row)
+            }
+            None => self.write(palette, policy),
         }
+    }
+
+    /// Add a use of a row `find` returned.
+    pub(crate) fn retain(&mut self, row: PaletteRow) {
+        self.pages[row.page as usize].users[row.row as usize] += 1;
+    }
+
+    /// Take a free row for a palette that has none, with one user.
+    pub(crate) fn write(&mut self, palette: &Palette, policy: MaskPolicy) -> Result<PaletteRow> {
+        let key = (palette.clone(), policy);
         let row = match self.free_row() {
             Some(row) => row,
             None => {
@@ -177,6 +196,30 @@ mod tests {
         assert_eq!(&texels[row..row + 8], &[0, 0, 0, 0, 255, 0, 0, 255]);
         let row = a.row as usize * ROW_BYTES;
         assert_eq!(&texels[row..row + 4], &[0, 0, 0, 255]);
+    }
+
+    #[test]
+    fn palettes_with_one_hash_and_different_colors_get_their_own_rows() {
+        let colors = |r| vec![Color::BLACK, Color::rgb(r, 0.0, 0.0)];
+        let mut rows = PaletteRows::default();
+        let a = Palette::with_hash(colors(1.0), 7);
+        let b = Palette::with_hash(colors(0.5), 7);
+        let again = Palette::with_hash(colors(1.0), 7);
+        let a_row = rows.acquire(&a, MaskPolicy::Opaque).unwrap();
+        let b_row = rows.acquire(&b, MaskPolicy::Opaque).unwrap();
+        assert_ne!(a_row, b_row);
+        assert_eq!(rows.acquire(&again, MaskPolicy::Opaque).unwrap(), a_row);
+    }
+
+    #[test]
+    fn palettes_differing_in_one_channel_differ_and_equal_ones_match() {
+        let colors = palette(1.0).colors().to_vec();
+        let mut changed = colors.clone();
+        changed[1].a = 0.5;
+        let built = Palette::from_colors(colors).unwrap();
+        assert_eq!(built, palette(1.0), "equal however they were built");
+        assert_ne!(built, Palette::from_colors(changed).unwrap());
+        assert_ne!(palette(0.0), palette(-0.0), "equality compares bits");
     }
 
     #[test]

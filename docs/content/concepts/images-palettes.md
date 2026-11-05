@@ -89,6 +89,19 @@ A palette holds 1 to 256 colors. The mask policy decides transparency:
 | `Index0Transparent` | Number 0 is always transparent, whatever its color: the usual rule for retro sprites |
 | `Opaque` | Every color is used as given, including its alpha |
 
+Giving many images the same palette is cheap, because the variants share one
+copy of it. Cloning a palette is cheap too, as clones share their colors, while
+`Palette::from_colors` has to read every color. So when you make variants for
+many images, as a character with hundreds of frames needs, build each palette
+once and clone it:
+
+```rust
+let player_1 = Palette::from_colors(colors)?;
+for &frame in &frames {
+    variants.push(ctx.renderer.palette_variant(frame, player_1.clone(), MaskPolicy::Index0Transparent)?);
+}
+```
+
 ## Where Indexed Images Come From
 
 `load_image` always gives a full-color image, so indexed pictures come from
