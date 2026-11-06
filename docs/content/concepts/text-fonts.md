@@ -95,6 +95,23 @@ if let Some(size) = ctx.renderer.text_size(self.label)? {
 }
 ```
 
+**Placing text by its baseline.** A text item's position is the top of its
+first line. Games that line text up by the baseline, the line letters stand
+on, read the font's metrics:
+
+```rust
+// Put the baseline of "HELLO" at y = 200.
+if let Some(metrics) = ctx.renderer.font_metrics(font, 24)? {
+    let top = 200.0 - metrics.ascent;
+    ctx.renderer.update_text(self.greeting, TextMutation::new().position(vec2(16.0, top)))?;
+}
+```
+
+`ascent` is the distance from a line's top to its baseline, `descent` how far
+the lowest letters go below it (negative, as TrueType fonts give it), and
+`line_height` the distance between lines, all in logical pixels at that
+size. For a bitmap font, the ascent is its glyph height at that size.
+
 ## Stretching Text
 
 `scale` stretches a text item, independently on each axis, around its
@@ -150,7 +167,9 @@ because there are many; your code reads the font's files (for example
 AngelCode BMFont `.fnt` files, which many tools export) and builds a
 `BitmapFontData` from them, then calls `ctx.renderer.create_bitmap_font(data)`.
 The result is a `Font` used exactly like a TrueType one.
-[Advanced text](/advanced/advanced-text/) shows how to build one.
+[Advanced text](/advanced/advanced-text/) shows how to build one, how one
+bitmap font can draw its letters in several palettes, and how to draw
+TrueType letters with hard edges.
 
 ## What Text Can And Cannot Do
 

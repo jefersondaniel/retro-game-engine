@@ -11,9 +11,22 @@ use std::sync::Arc;
 
 use crate::Result;
 
+/// How a TrueType font's letter edges are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FontSmoothing {
+    /// Edge pixels are partly transparent, by how much of each the letter's
+    /// outline covers.
+    #[default]
+    AntiAliased,
+    /// Every pixel is either fully drawn or not drawn: hard edges, as old
+    /// games and pixel-art text draw them.
+    None,
+}
+
 #[derive(Clone)]
 pub struct TtfFontData {
     font: Arc<fontdue::Font>,
+    smoothing: FontSmoothing,
 }
 
 impl TtfFontData {
@@ -34,7 +47,19 @@ impl TtfFontData {
         })?;
         Ok(Self {
             font: Arc::new(font),
+            smoothing: FontSmoothing::default(),
         })
+    }
+
+    /// Draw the font's letters with `smoothing`. A font keeps it for life:
+    /// to draw the same file both ways, create two fonts.
+    pub fn smoothing(mut self, smoothing: FontSmoothing) -> Self {
+        self.smoothing = smoothing;
+        self
+    }
+
+    pub fn font_smoothing(&self) -> FontSmoothing {
+        self.smoothing
     }
 
     pub(crate) fn font(&self) -> &fontdue::Font {
@@ -44,6 +69,8 @@ impl TtfFontData {
 
 impl fmt::Debug for TtfFontData {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("TtfFontData").finish_non_exhaustive()
+        f.debug_struct("TtfFontData")
+            .field("smoothing", &self.smoothing)
+            .finish_non_exhaustive()
     }
 }

@@ -22,6 +22,7 @@ mod layer_runs;
 mod mesh_vertices;
 mod output_scale_text;
 mod oversized_textures;
+mod palette_text;
 mod prewarm;
 mod render_extraction_scratch;
 mod sprite_sheet;

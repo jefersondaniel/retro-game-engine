@@ -184,9 +184,20 @@ impl Renderer {
     pub fn create_bitmap_font(&mut self, data: BitmapFontData) -> Result<Font> {
         self.validate_bitmap_font_data(&data)?;
         let texture_id = allocate_texture_id()?;
-        Ok(self.owner.with_store_mut(|stores| {
+        let font = self.owner.with_store_mut(|stores| {
             stores.insert_ready_bitmap_font(texture_id, FontPayload::Bitmap(data))
-        }))
+        });
+        let added = self.owner.with_store(|stores| match stores.font(font) {
+            Some(FontState::Ready(FontPayload::Bitmap(data))) => {
+                self.palette_fonts.add(font, data, &mut self.palette_rows)
+            }
+            _ => Ok(()),
+        });
+        if let Err(error) = added {
+            self.owner.with_store_mut(|stores| stores.remove_font(font));
+            return Err(error);
+        }
+        Ok(font)
     }
 
     pub fn image_status(&self, image: Image) -> Result<ResourceStatus> {
@@ -369,6 +380,8 @@ impl Renderer {
             // rebuilt when the next frame starts (`layer_runs.rs`).
             self.ttf_glyph_cache.invalidate_font(font.debug_id());
             self.remove_items_where(|_| false, |_| false, |text| text.font == font);
+            self.palette_fonts
+                .remove(font, &mut self.palette_rows, &mut self.released_textures);
         }
         Ok(())
     }

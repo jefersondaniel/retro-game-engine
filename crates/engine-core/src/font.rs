@@ -15,7 +15,7 @@ pub use bitmap::{
     BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, DuplicateGlyphPolicy,
     PaletteTextModulation,
 };
-pub use ttf::TtfFontData;
+pub use ttf::{FontSmoothing, TtfFontData};
 
 #[derive(Debug, Clone)]
 pub(crate) enum FontPayload {

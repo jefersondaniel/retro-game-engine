@@ -96,3 +96,4 @@ that hold the full history.
 | [0054](0054-android-input-without-winit.md) | The Android host reads its own input queue | Accepted |
 | [0055](0055-controller-rumble.md) | Controller rumble through `ctx.rumble` | Accepted |
 | [0056](0056-layer-color-grey-and-invert.md) | A layer color can grey and invert, folded into each item's own | Proposed |
+| [0057](0057-palette-text-hard-edged-fonts-and-font-metrics.md) | Palette text, hard-edged TrueType fonts and font metrics | Proposed |

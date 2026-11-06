@@ -39,7 +39,7 @@ pub(crate) use font::FontPayload;
 pub use font::{
     BitmapFontColorMode, BitmapFontData, BitmapFontDataBuilder, BitmapFontMetrics,
     BitmapFontPageData, BitmapFontPageId, BitmapGlyph, BitmapGlyphRect, DuplicateGlyphPolicy, Font,
-    PaletteTextModulation, TtfFontData,
+    FontSmoothing, PaletteTextModulation, TtfFontData,
 };
 pub use game::{FrameContext, Game, GameConfig, Result};
 #[doc(hidden)]
@@ -75,17 +75,18 @@ pub use loading::{
 pub use log;
 pub use renderer::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas,
-    BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform, GlyphAtlasTexture,
-    GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot, IndexedImage,
-    IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip, LayerColor, LayerConfig,
-    LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, Palette,
-    PalettePageTexture, PaletteVariant, PhysicalScissorRect, PointerProjectionInput, PresentFilter,
-    PresentationRect, Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive,
-    RenderPrimitiveState, RenderPrimitiveStats, RenderQuad, RenderResolution, RenderSprite,
-    RenderStats, RenderTexture, RenderVertex, Renderer, RendererBackendCaps, RendererConfig,
-    ResourceStatus, ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteRegion,
-    SpriteRegionRect, SpriteSheet, SpriteSource, StaleHandle, TextureBudget, TextureChanges,
-    TextureFilter, TextureWrap, UvRect, ViewportConfig, PALETTE_PAGE_SIZE,
+    BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform, FontMetrics,
+    GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot,
+    IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip,
+    LayerColor, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource,
+    MeshVertex, Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect,
+    PointerProjectionInput, PresentFilter, PresentationRect, Projection, ProjectionFit,
+    RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats,
+    RenderQuad, RenderResolution, RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer,
+    RendererBackendCaps, RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit,
+    SpriteMutation, SpriteRegion, SpriteRegionRect, SpriteSheet, SpriteSource, StaleHandle,
+    TextureBudget, TextureChanges, TextureFilter, TextureWrap, UvRect, ViewportConfig,
+    PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;
