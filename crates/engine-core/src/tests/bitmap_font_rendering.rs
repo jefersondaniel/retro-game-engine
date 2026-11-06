@@ -188,3 +188,25 @@ fn missing_glyphs_are_reported_once_per_font_and_character() -> Result<()> {
     assert_eq!(renderer.text_warned_missing_glyphs(text), vec!['?', 'Z']);
     Ok(())
 }
+
+#[test]
+fn setting_a_text_in_place_lays_it_out_again_and_allocates_nothing_once_warm() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(tiny_bitmap_font())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let text = renderer.create_text(TextInit::new(font, layer).text("A").font_size_px(2))?;
+    assert_eq!(renderer.render_quads().len(), 1);
+
+    renderer.set_text(text, "AB")?;
+    assert_eq!(renderer.render_quads().len(), 2, "laid out again");
+    renderer.set_text(text, "B")?;
+    renderer.render_quads();
+    let allocations = crate::allocation_counter::count_allocations(|| {
+        renderer.set_text(text, "AB").unwrap();
+        renderer.set_text(text, "AB").unwrap();
+        renderer.set_text(text, "BA").unwrap();
+    });
+    assert_eq!(allocations, 0, "the item's string had room for these texts");
+    assert_eq!(renderer.render_quads().len(), 2);
+    Ok(())
+}

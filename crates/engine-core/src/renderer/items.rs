@@ -247,6 +247,26 @@ impl Renderer {
         Ok(())
     }
 
+    /// Write `text` in a text item by copying it into the item's own string,
+    /// the way a Bevy `Text` is changed in place. Once that string has grown
+    /// to a text's length, changing it allocates nothing, which suits a timer
+    /// or a score that changes every second. The item is laid out again only
+    /// when the text differs. `update_text` with `TextMutation::text` takes an
+    /// owned `String` instead.
+    pub fn set_text(&mut self, item: ItemId, text: &str) -> Result<()> {
+        self.ensure_item_owner(item)?;
+        let written = self.texts.get_mut(&item).ok_or_else(|| stale_item(item))?;
+        if written.text == text {
+            return Ok(());
+        }
+        written.text.clear();
+        written.text.push_str(text);
+        written.mark_layout_dirty();
+        let layer = written.layer;
+        self.item_changed(layer, true, false);
+        Ok(())
+    }
+
     pub fn destroy_item(&mut self, item: ItemId) -> Result<()> {
         if item.owner() != self.owner.id() {
             return Ok(());
