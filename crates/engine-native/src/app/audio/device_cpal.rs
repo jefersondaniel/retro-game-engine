@@ -4,6 +4,9 @@
 //!
 //! The stream picks a device config matching the requested mix format and
 //! converts the ring's i16 samples to the device sample type in the callback.
+//! Among the matching configs it takes the best sample format by cpal's own
+//! ranking (float first, 8-bit near last), as rodio does: ALSA lists 8-bit
+//! formats first, and taking the first match played everything at 8 bits.
 
 use std::sync::Arc;
 
@@ -104,10 +107,10 @@ fn select_supported_output_config(
     let requested_rate = mix_format.sample_rate;
     ranges
         .iter()
-        .copied()
-        .find(|range| {
+        .filter(|range| {
             range.channels() == mix_format.channels && range.contains_rate(requested_rate)
         })
+        .max_by(|left, right| left.cmp_default_heuristics(right))
         .and_then(|range| range.try_with_sample_rate(requested_rate))
 }
 
@@ -242,6 +245,29 @@ mod tests {
         assert_eq!(selected.channels(), 2);
         assert_eq!(selected.sample_rate(), 48_000);
         assert_eq!(selected.sample_format(), SampleFormat::F32);
+    }
+
+    #[test]
+    fn prefers_the_best_sample_format_over_the_first_listed() {
+        // ALSA lists its formats from 8-bit up.
+        let ranges = [
+            range(2, 8_000, 192_000, SampleFormat::I8),
+            range(2, 8_000, 192_000, SampleFormat::U8),
+            range(2, 8_000, 192_000, SampleFormat::I16),
+            range(2, 8_000, 192_000, SampleFormat::F32),
+        ];
+        let mix_format = MixFormat {
+            sample_rate: 48_000,
+            channels: 2,
+        };
+
+        let selected = select_supported_output_config(&ranges, mix_format)
+            .expect("matching output range should be selected");
+        assert_eq!(selected.sample_format(), SampleFormat::F32);
+
+        let selected = select_supported_output_config(&ranges[..3], mix_format)
+            .expect("matching output range should be selected");
+        assert_eq!(selected.sample_format(), SampleFormat::I16);
     }
 
     #[test]
