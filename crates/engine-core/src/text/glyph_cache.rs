@@ -17,11 +17,15 @@ use std::sync::Arc;
 use crate::renderer::output_scale::QuantizedOutputScale;
 use crate::renderer::texture_id::allocate_texture_id;
 use crate::renderer::{GlyphAtlasTexture, SpriteRegionRect, TextureChanges};
-use crate::TtfFontData;
+use crate::{FontSmoothing, TtfFontData};
 
 use super::{GlyphLine, GLYPH_ATLAS_SIZE, GLYPH_PADDING};
 
 const MAX_PAGES_PER_SCALE: usize = 8;
+/// The least coverage a pixel of an unsmoothed letter needs to be drawn:
+/// half of full coverage (255), so a pixel is drawn when the outline covers
+/// more of it than it leaves out.
+const HARD_EDGE_COVERAGE: u8 = 128;
 const MAX_TOTAL_PAGES: usize = 16;
 const MAX_GLYPH_RASTERS_PER_FRAME: u16 = 128;
 const MAX_DIRTY_PAGES_PER_FRAME: u16 = 2;
@@ -291,7 +295,10 @@ impl TtfGlyphCache {
             return false;
         };
 
-        let (_metrics, bitmap) = font_data.font().rasterize(ch, raster_size);
+        let (_metrics, mut bitmap) = font_data.font().rasterize(ch, raster_size);
+        if font_data.font_smoothing() == FontSmoothing::None {
+            harden_edges(&mut bitmap);
+        }
         self.budget.remaining_rasters -= 1;
         self.diagnostics.glyph_rasterizations += 1;
         if bitmap.is_empty() {
@@ -416,6 +423,19 @@ struct GlyphKey {
     font_size: u32,
     scale: QuantizedOutputScale,
     ch: char,
+}
+
+/// Make every pixel of a rasterized letter fully drawn or not drawn
+/// (`FontSmoothing::None`). The glyph cache keys letters by font, and a
+/// font's smoothing never changes, so the two kinds never mix in it.
+fn harden_edges(coverage: &mut [u8]) {
+    for pixel in coverage {
+        *pixel = if *pixel >= HARD_EDGE_COVERAGE {
+            u8::MAX
+        } else {
+            0
+        };
+    }
 }
 
 #[derive(Debug, Clone)]

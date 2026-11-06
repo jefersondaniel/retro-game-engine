@@ -28,6 +28,7 @@ mod layer_runs;
 mod mesh;
 pub(crate) mod output_scale;
 mod palette_rows;
+mod palette_text;
 mod pending_work;
 mod primitives;
 mod resources;
@@ -50,6 +51,7 @@ pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVa
 pub use layer_runs::{RenderRun, RunExtraction, RunKey, RunStamp};
 pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
 pub use output_scale::RendererOutputContext;
+pub(crate) use palette_text::PaletteTextSource;
 pub use primitives::{
     BitmapFontPageTexture, GlyphAtlasTexture, IndexTextureSnapshot, PalettePageTexture, RenderMesh,
     RenderPrimitive, RenderQuad, RenderSprite, RenderTexture, RenderVertex, TextureFilter, UvRect,
@@ -59,6 +61,7 @@ use sprite::Sprite;
 pub use sprite::{SpriteInit, SpriteMutation, SpriteSource};
 pub use sprite_sheet::{SpriteRegion, SpriteRegionRect, SpriteSheet};
 pub use stats::{ImageInstallStats, RenderPrimitiveStats, RenderStats};
+pub use text_metrics::FontMetrics;
 pub use texture_budget::TextureBudget;
 pub use texture_changes::TextureChanges;
 pub use viewport::{
@@ -193,6 +196,8 @@ pub struct Renderer {
     meshes: ItemStore<Mesh>,
     ttf_glyph_cache: TtfGlyphCache,
     palette_rows: palette_rows::PaletteRows,
+    /// Index textures and default rows of palette-lookup bitmap fonts.
+    palette_fonts: palette_text::PaletteFonts,
     tiles: tiles::TileCache,
     /// Texture ids freed since hosts last took them: unloaded images, freed
     /// atlas pages, and their tiles. Hosts delete those GPU textures at once
@@ -233,6 +238,7 @@ impl Renderer {
             meshes: ItemStore::default(),
             ttf_glyph_cache: TtfGlyphCache::new(),
             palette_rows: palette_rows::PaletteRows::default(),
+            palette_fonts: palette_text::PaletteFonts::default(),
             tiles: tiles::TileCache::new(config.backend_caps.max_texture_size),
             released_textures: Vec::new(),
             image_install_stats: ImageInstallStats::default(),
@@ -420,7 +426,11 @@ impl Renderer {
                         self.sprites.remove(&item);
                     }
                     OrderedItemKind::Text(item) => {
-                        self.texts.remove(&item);
+                        if let Some(row) =
+                            self.texts.remove(&item).and_then(|text| text.palette_row)
+                        {
+                            self.palette_rows.release(row);
+                        }
                     }
                     OrderedItemKind::Mesh(item) => {
                         self.meshes.remove(&item);

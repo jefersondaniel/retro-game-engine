@@ -167,9 +167,16 @@ impl Renderer {
             }
             .into());
         }
+        let palette_row = self.palette_fonts.acquire_text_row(
+            init.font,
+            init.palette.as_ref(),
+            &mut self.palette_rows,
+        )?;
         let (id, insertion_order) = self.next_item();
         let (layer, z) = (init.layer, init.z);
-        let slot = self.texts.insert(id, TextItem::from_init(init));
+        let mut text = TextItem::from_init(init);
+        text.palette_row = palette_row;
+        let slot = self.texts.insert(id, text);
         self.item_created(layer, z, insertion_order, OrderedItemKind::Text(id), slot);
         Ok(id)
     }
@@ -192,7 +199,30 @@ impl Renderer {
         if mutation.font_size == Some(0) {
             anyhow::bail!("text font size must be non-zero");
         }
+        let text = self.texts.get(&item).ok_or_else(|| stale_item(item))?;
+        let new_font = mutation.font.unwrap_or(text.font);
+        let new_palette = match &mutation.palette {
+            Some(palette) => palette.as_ref(),
+            None => text.palette.as_ref(),
+        };
+        // The palette's row follows the palette and the font's mask; take
+        // the new one before letting go of the old, so a shared row survives.
+        let palette_changed = new_font != text.font || new_palette != text.palette.as_ref();
+        let new_row = if palette_changed {
+            Some(self.palette_fonts.acquire_text_row(
+                new_font,
+                new_palette,
+                &mut self.palette_rows,
+            )?)
+        } else {
+            None
+        };
         let text = self.texts.get_mut(&item).ok_or_else(|| stale_item(item))?;
+        if let Some(new_row) = new_row {
+            if let Some(old_row) = std::mem::replace(&mut text.palette_row, new_row) {
+                self.palette_rows.release(old_row);
+            }
+        }
         let mut relayout = false;
         assign_changed!(relayout, text.text, mutation.text);
         assign_changed!(relayout, text.font, mutation.font);
@@ -202,6 +232,7 @@ impl Renderer {
             text.mark_layout_dirty();
         }
         let mut changed = relayout;
+        assign_changed!(changed, text.palette, mutation.palette);
         assign_changed!(changed, text.position, mutation.position);
         assign_changed!(changed, text.scale, mutation.scale);
         assign_changed!(changed, text.color, mutation.color);
@@ -223,6 +254,9 @@ impl Renderer {
         let layer = if let Some(sprite) = self.sprites.remove(&item) {
             Some(sprite.layer)
         } else if let Some(text) = self.texts.remove(&item) {
+            if let Some(row) = text.palette_row {
+                self.palette_rows.release(row);
+            }
             Some(text.layer)
         } else {
             self.meshes.remove(&item).map(|mesh| mesh.layer)
@@ -257,10 +291,14 @@ impl Renderer {
             }
             !remove
         });
+        let palette_rows = &mut self.palette_rows;
         self.texts.retain(|item| {
             let remove = text(item);
             if remove {
                 layers.push(item.layer);
+                if let Some(row) = item.palette_row {
+                    palette_rows.release(row);
+                }
             }
             !remove
         });

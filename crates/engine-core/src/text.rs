@@ -14,7 +14,10 @@ mod render;
 pub(crate) use glyph_cache::TtfGlyphCache;
 pub(crate) use render::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 
-use crate::renderer::{BlendMode, Color, ColorTransform, ItemClip, LayerId, TextureFilter};
+use crate::renderer::indexed::PaletteRow;
+use crate::renderer::{
+    BlendMode, Color, ColorTransform, ItemClip, LayerId, Palette, TextureFilter,
+};
 use crate::{Font, FontPayload, Transform2D, TtfFontData};
 
 pub(crate) const GLYPH_ATLAS_SIZE: u32 = 512;
@@ -115,6 +118,10 @@ pub struct TextInit {
     /// Whether the item draws. A hidden item keeps its place in the draw
     /// order and costs nothing to draw; showing it draws it there again.
     pub visible: bool,
+    /// The palette a palette-lookup bitmap font is drawn with instead of
+    /// its own (`BitmapFontColorMode::palette_lookup`). Other fonts ignore
+    /// it.
+    pub palette: Option<Palette>,
 }
 
 impl TextInit {
@@ -133,11 +140,21 @@ impl TextInit {
             blend: BlendMode::Alpha,
             clip: None,
             visible: true,
+            palette: None,
         }
     }
 
     pub fn text(mut self, text: impl Into<String>) -> Self {
         self.text = text.into();
+        self
+    }
+
+    /// Draw a palette-lookup bitmap font with `palette` instead of its own,
+    /// like a `PaletteVariant` of the font: one font serves every color set
+    /// its letters come in. The font's mask applies, and the palette must
+    /// cover every index the font draws. Other fonts ignore it.
+    pub fn palette(mut self, palette: Palette) -> Self {
+        self.palette = Some(palette);
         self
     }
 
@@ -226,11 +243,24 @@ pub struct TextMutation {
     pub(crate) blend: Option<BlendMode>,
     pub(crate) clip: Option<Option<ItemClip>>,
     pub(crate) visible: Option<bool>,
+    pub(crate) palette: Option<Option<Palette>>,
 }
 
 impl TextMutation {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// See `TextInit::palette`.
+    pub fn palette(mut self, palette: Palette) -> Self {
+        self.palette = Some(Some(palette));
+        self
+    }
+
+    /// Draw the font with its own palette again.
+    pub fn clear_palette(mut self) -> Self {
+        self.palette = Some(None);
+        self
     }
 
     pub fn text(mut self, text: impl Into<String>) -> Self {
@@ -326,6 +356,10 @@ pub(crate) struct TextItem {
     pub(crate) blend: BlendMode,
     pub(crate) clip: Option<ItemClip>,
     pub(crate) visible: bool,
+    pub(crate) palette: Option<Palette>,
+    /// The use of `palette`'s row this item holds, when its font is drawn by
+    /// palette lookup (`renderer/palette_text.rs`). Released with the item.
+    pub(crate) palette_row: Option<PaletteRow>,
     pub(crate) layout_revision: u64,
     pub(crate) layout_cache: RefCell<Option<TextLayoutCache>>,
     /// `(font debug id, character)` pairs already reported as missing from
@@ -350,6 +384,8 @@ impl TextItem {
             blend: init.blend,
             clip: init.clip,
             visible: init.visible,
+            palette: init.palette,
+            palette_row: None,
             layout_revision: 0,
             layout_cache: RefCell::new(None),
             warned_missing_glyphs: RefCell::new(Vec::new()),
@@ -480,6 +516,34 @@ pub(crate) fn line_metrics(payload: &FontPayload, font_size: u32) -> LineMetrics
             LineMetrics {
                 ascent: 0.0,
                 line_height: font_data.line_height_px() * scale,
+            }
+        }
+    }
+}
+
+/// The public metrics of a font at `font_size`: the ones layout uses, with
+/// the ascent a bitmap font's glyphs stand on.
+pub(crate) fn font_metrics(payload: &FontPayload, font_size: u32) -> crate::FontMetrics {
+    let LineMetrics { line_height, .. } = line_metrics(payload, font_size);
+    match payload {
+        FontPayload::Ttf(font_data) => {
+            let (ascent, descent) = font_data
+                .font()
+                .horizontal_line_metrics(font_size as f32)
+                .map(|metrics| (metrics.ascent, metrics.descent))
+                .unwrap_or((font_size as f32, 0.0));
+            crate::FontMetrics {
+                ascent,
+                descent,
+                line_height,
+            }
+        }
+        FontPayload::Bitmap(font_data) => {
+            let scale = font_size as f32 / font_data.native_glyph_height_px() as f32;
+            crate::FontMetrics {
+                ascent: font_data.native_glyph_height_px() as f32 * scale,
+                descent: 0.0,
+                line_height,
             }
         }
     }

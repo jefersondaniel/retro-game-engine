@@ -285,12 +285,21 @@ fn extract_text(
         texts,
         ttf_glyph_cache,
         pending,
+        palette_fonts,
+        palette_rows,
         ..
     } = renderer;
     let Some(text) = texts.get(&item) else {
         return;
     };
     let font = text.font;
+    let palette = palette_fonts
+        .get(font)
+        .map(|palette_font| crate::renderer::PaletteTextSource {
+            font: palette_font,
+            rows: palette_rows,
+            text_row: text.palette_row,
+        });
     owner.with_store(|stores| {
         let payload = match stores.font(font) {
             Some(FontState::Ready(payload)) => payload,
@@ -312,6 +321,7 @@ fn extract_text(
                 state,
                 bitmap_font_id: stores.bitmap_font_texture_id(font),
             },
+            palette,
         );
     });
 }

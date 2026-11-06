@@ -1608,7 +1608,9 @@ let native_size = font_data.native_glyph_height_px();
 let font = ctx.renderer.create_bitmap_font(font_data)?;
 ```
 
-Indexed bitmap font pages convert to CPU RGBA during construction. With `BitmapFontColorMode::PreservePalette`, `TextInit::color(Color::WHITE)` preserves authored palette colors; non-white text colors multiply through the normal glyph quad color path. `TextInit::font_size_px(native_size)` renders at 1:1 bitmap scale; other sizes scale deterministically from `BitmapFontMetrics::native_glyph_height_px(...)`.
+With `BitmapFontColorMode::preserve_palette(mask)`, indexed bitmap font pages convert to CPU RGBA during construction. With `BitmapFontColorMode::PreservePalette`, `TextInit::color(Color::WHITE)` preserves authored palette colors; non-white text colors multiply through the normal glyph quad color path. `TextInit::font_size_px(native_size)` renders at 1:1 bitmap scale; other sizes scale deterministically from `BitmapFontMetrics::native_glyph_height_px(...)`.
+
+With `BitmapFontColorMode::palette_lookup(mask)` they keep their indices instead and draw through the GPU palette lookup palette variants use (ADR 0030, ADR 0057): `create_bitmap_font` gives each page an index texture and a palette row for its own palette, and glyphs extract as `RenderTexture::Indexed` quads. `TextInit::palette(palette)` / `TextMutation::palette(palette)` draw one text item with another palette (`clear_palette()` goes back to the font's), so a font whose letters come in several color sets needs one copy of its pages, and its text in different palettes still batches, since each vertex carries its row. The font's mask applies to every palette, and a text palette must cover every index the font draws. A text item holds one use of its palette's row and releases it when it changes palette or font, is destroyed, or goes with its layer or font; fonts that are not palette-lookup ignore a text palette. All pages of one font use one mode and one mask.
 
 #### Drawing text
 
@@ -1627,6 +1629,10 @@ renderer.update_text(text_item, TextMutation::new().text("K.O."))?;
 ```
 
 Font size is a per-text-item property, not a font-level property. `font_size_px` means renderer logical pixels, not physical/backing-store pixels; game code should not multiply font sizes by DPR or output scale. The same `Font` handle can be shared across text items at different sizes. For TTF, glyphs are rasterized on demand at the requested logical size multiplied by the host-derived, quantized output scale, then cached in CPU-owned atlas pages that host renderers upload as ordinary textured quads. Raster metrics are converted back to logical units so wrapping, alignment, retained positions, and destination sizes stay stable across DPR/zoom/output-size changes. For bitmap fonts, no rasterization or output-scale duplication happens: glyph source rectangles reference immutable CPU page snapshots and scale from the font's native glyph height. Atlas padding uses transparent texels with white RGB so filtered TTF glyph edges do not sample black or neighboring glyph coverage.
+
+`TtfFontData::smoothing(FontSmoothing::None)` draws a TrueType font with hard edges: each rasterized glyph pixel is fully drawn when the outline covers at least half of it, and not at all otherwise; `FontSmoothing::AntiAliased` is the default. Smoothing belongs to the font, as in Godot's `FontFile.antialiasing` and LÖVE's `"mono"` hinting, so the glyph cache, keyed by font, never mixes the two (ADR 0057).
+
+`Renderer::font_metrics(font, font_size_px)` returns `FontMetrics { ascent, descent, line_height }` in logical pixels, or `None` while the font loads. A text item's position is the top of its first line and its baseline is `ascent` below it, so a game that places text by its baseline subtracts `ascent`. TrueType values come from the font's horizontal line metrics, with `descent` negative below the baseline; a bitmap font's ascent is its glyph height at that size and its descent 0.
 
 `TextOptions` supports left/center/right alignment, simple max-width whitespace wrapping, `TextSnap`, and text glyph `TextureFilter`. Defaults are HUD-friendly: `TextSnap::Auto` currently aliases `TextSnap::Always`, snapping final glyph origins in physical output space after text position, layer transform, and viewport projection. Set `TextSnap::Never` to preserve fractional final glyph origins for smoothly moving/world-space/tweened text, or `TextureFilter::Linear` when softer glyph sampling is preferred. Snapping affects glyph origins only; it does not mutate retained text state, glyph sizes, UVs, layout, or draw order. Simple horizontal kerning from the TTF font is applied consistently to measurement and glyph placement for the current one-codepoint-to-one-glyph layout model.
 
@@ -3278,6 +3284,8 @@ impl Renderer {
     // Box a string covers (widest line x line count * line height), None while the font loads.
     pub fn measure_text(&self, font: Font, font_size_px: u32, text: &str) -> anyhow::Result<Option<Vec2>>;
     pub fn text_size(&self, item: ItemId) -> anyhow::Result<Option<Vec2>>; // after wrapping and scale
+    // Ascent, descent and line height at a size, None while the font loads.
+    pub fn font_metrics(&self, font: Font, font_size_px: u32) -> anyhow::Result<Option<FontMetrics>>;
 
     pub fn destroy_item(&mut self, item: ItemId) -> anyhow::Result<()>; // idempotent; works for any item kind
 

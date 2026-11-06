@@ -8,8 +8,8 @@
 use glam::{vec2, Vec2};
 
 use crate::renderer::{
-    BitmapFontPageTexture, ItemId, RenderPrimitive, RenderPrimitiveState, RenderQuad,
-    RenderTexture, RendererOutputContext, SpriteRegionRect,
+    BitmapFontPageTexture, ItemId, PaletteTextSource, RenderPrimitive, RenderPrimitiveState,
+    RenderQuad, RenderTexture, RendererOutputContext, SpriteRegionRect,
 };
 use crate::text::{line_metrics, LineMetrics, TextAlign, TextItem, TextSnap, TtfGlyphCache};
 use crate::{BitmapGlyphRect, FontPayload, Transform2D};
@@ -29,6 +29,7 @@ pub(crate) fn render_text_primitives(
     glyph_cache: &mut TtfGlyphCache,
     primitives: &mut Vec<RenderPrimitive>,
     context: TextRenderContext,
+    palette: Option<PaletteTextSource<'_>>,
 ) {
     let TextRenderContext {
         item,
@@ -42,6 +43,9 @@ pub(crate) fn render_text_primitives(
         line_height,
     } = line_metrics(payload, text.font_size);
     let transform = transform * text.local_transform();
+    // The texture of the page the last letter came from: letters of one
+    // text are nearly always on one page.
+    let mut last_page: Option<(u32, RenderTexture)> = None;
 
     text.with_layout_lines(payload, |lines| {
         let ttf_scale = match payload {
@@ -122,6 +126,28 @@ pub(crate) fn render_text_primitives(
                             pen_x += font_data.space_advance_px() * scale;
                         } else if let Some(glyph) = font_data.glyph(ch) {
                             if let Some(page) = font_data.page(glyph.page_id()) {
+                                let page_id = page.id().raw();
+                                let texture = match (&palette, &last_page) {
+                                    (_, Some((id, texture))) if *id == page_id => {
+                                        Some(texture.clone())
+                                    }
+                                    (Some(palette), _) => palette.texture(page_id),
+                                    (None, _) => Some(RenderTexture::BitmapFontPage {
+                                        page: BitmapFontPageTexture {
+                                            font_id,
+                                            page_id,
+                                            revision: page.revision(),
+                                            width: page.dimensions().x,
+                                            height: page.dimensions().y,
+                                            pixels: page.pixels_arc(),
+                                        },
+                                        filter: text.options.filter,
+                                    }),
+                                };
+                                let Some(texture) = texture else {
+                                    return;
+                                };
+                                last_page = Some((page_id, texture.clone()));
                                 let rect = glyph.rect();
                                 let position = vec2(
                                     pen_x + glyph.offset().x * scale,
@@ -138,17 +164,7 @@ pub(crate) fn render_text_primitives(
                                 );
                                 primitives.push(RenderPrimitive::Quad(RenderQuad {
                                     item,
-                                    texture: RenderTexture::BitmapFontPage {
-                                        page: BitmapFontPageTexture {
-                                            font_id,
-                                            page_id: page.id().raw(),
-                                            revision: page.revision(),
-                                            width: page.dimensions().x,
-                                            height: page.dimensions().y,
-                                            pixels: page.pixels_arc(),
-                                        },
-                                        filter: text.options.filter,
-                                    },
+                                    texture,
                                     source_rect: bitmap_rect_to_atlas(rect),
                                     positions,
                                     color_mod: text.color,

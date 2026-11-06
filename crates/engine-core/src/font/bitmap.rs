@@ -91,12 +91,22 @@ pub enum PaletteTextModulation {
     MultiplyTextColor,
 }
 
+/// How an indexed bitmap font page (`BitmapFontPageData::indexed`) turns its
+/// palette indices into colors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BitmapFontColorMode {
+    /// Converted to RGBA once, with the page's palette, when the page is
+    /// built. Text draws the artist's colors, multiplied by the text color.
     PreservePalette {
         mask: MaskPolicy,
         modulation: PaletteTextModulation,
     },
+    /// Kept as indices and drawn through a palette on the GPU, like a
+    /// `PaletteVariant`. The page's palette is the default; a text item can
+    /// draw with another (`TextInit::palette`), so one font serves every
+    /// color set its letters come in without a copy of its pages for each.
+    /// The text color still multiplies the result.
+    PaletteLookup { mask: MaskPolicy },
 }
 
 impl BitmapFontColorMode {
@@ -107,9 +117,16 @@ impl BitmapFontColorMode {
         }
     }
 
+    /// Keep the page's indices and draw them through a palette on the GPU.
+    /// `mask` applies to every palette the font is drawn with, its own and
+    /// any a text item chooses.
+    pub fn palette_lookup(mask: MaskPolicy) -> Self {
+        Self::PaletteLookup { mask }
+    }
+
     fn mask(self) -> MaskPolicy {
         match self {
-            Self::PreservePalette { mask, .. } => mask,
+            Self::PreservePalette { mask, .. } | Self::PaletteLookup { mask } => mask,
         }
     }
 }
@@ -228,8 +245,18 @@ impl BitmapGlyph {
 pub struct BitmapFontPageData {
     id: BitmapFontPageId,
     dimensions: UVec2,
+    /// Empty for a page drawn by palette lookup, which keeps `lookup`.
     rgba: Arc<[u8]>,
+    lookup: Option<PaletteLookupPage>,
     revision: u64,
+}
+
+/// What a `BitmapFontColorMode::PaletteLookup` page keeps instead of RGBA.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct PaletteLookupPage {
+    pub(crate) indices: Arc<[u8]>,
+    pub(crate) palette: Palette,
+    pub(crate) mask: MaskPolicy,
 }
 
 impl BitmapFontPageData {
@@ -251,6 +278,30 @@ impl BitmapFontPageData {
                 dimensions.y
             );
         }
+        if let Some(index) = indices
+            .iter()
+            .copied()
+            .find(|index| *index as usize >= palette.len())
+        {
+            anyhow::bail!(
+                "bitmap font page {} references palette index {index}, but palette has {} colors",
+                id.raw(),
+                palette.len()
+            );
+        }
+        if let BitmapFontColorMode::PaletteLookup { mask } = color_mode {
+            return Ok(Self {
+                id,
+                dimensions,
+                rgba: Arc::from(Vec::new().into_boxed_slice()),
+                lookup: Some(PaletteLookupPage {
+                    indices: Arc::from(indices.into_boxed_slice()),
+                    palette,
+                    mask,
+                }),
+                revision: 1,
+            });
+        }
         let rgba_len = expected
             .checked_mul(4)
             .ok_or_else(|| anyhow::anyhow!("bitmap font page RGBA byte length overflows"))?;
@@ -260,13 +311,7 @@ impl BitmapFontPageData {
             if color_mode.mask() == MaskPolicy::Index0Transparent && index == 0 {
                 continue;
             }
-            let Some(color) = palette.colors().get(index as usize) else {
-                anyhow::bail!(
-                    "bitmap font page {} references palette index {index}, but palette has {} colors",
-                    id.raw(),
-                    palette.len()
-                );
-            };
+            let color = palette.colors()[index as usize];
             rgba[base] = color_channel_to_u8(color.r);
             rgba[base + 1] = color_channel_to_u8(color.g);
             rgba[base + 2] = color_channel_to_u8(color.b);
@@ -297,6 +342,7 @@ impl BitmapFontPageData {
             id,
             dimensions,
             rgba: Arc::from(rgba.into_boxed_slice()),
+            lookup: None,
             revision: 1,
         }
     }
@@ -309,8 +355,20 @@ impl BitmapFontPageData {
         self.dimensions
     }
 
+    /// The page's RGBA pixels. Empty for a page drawn by palette lookup,
+    /// whose pixels are `indices`.
     pub fn rgba_pixels(&self) -> &[u8] {
         &self.rgba
+    }
+
+    /// The page's palette indices, one byte per pixel, when it is drawn by
+    /// palette lookup (`BitmapFontColorMode::palette_lookup`).
+    pub fn indices(&self) -> Option<&[u8]> {
+        self.lookup.as_ref().map(|lookup| &*lookup.indices)
+    }
+
+    pub(crate) fn palette_lookup(&self) -> Option<&PaletteLookupPage> {
+        self.lookup.as_ref()
     }
 
     pub(crate) fn pixels_arc(&self) -> Arc<[u8]> {
@@ -391,6 +449,15 @@ impl BitmapFontData {
     pub(crate) fn revision(&self) -> u64 {
         self.revision
     }
+
+    /// The mask every palette is drawn with, when the font's pages are drawn
+    /// by palette lookup. `build` checks that all pages agree.
+    pub(crate) fn palette_lookup_mask(&self) -> Option<MaskPolicy> {
+        self.pages
+            .first()
+            .and_then(|page| page.palette_lookup())
+            .map(|lookup| lookup.mask)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -443,6 +510,18 @@ impl BitmapFontDataBuilder {
         }
         if self.pages.is_empty() {
             anyhow::bail!("bitmap font must contain at least one page");
+        }
+        // A text item chooses one palette for all its letters, so a font is
+        // drawn one way: every page by palette lookup with one mask, or none.
+        let first_mask = self.pages[0].palette_lookup().map(|lookup| lookup.mask);
+        if self
+            .pages
+            .iter()
+            .any(|page| page.palette_lookup().map(|lookup| lookup.mask) != first_mask)
+        {
+            anyhow::bail!(
+                "bitmap font pages must all use palette lookup with the same mask, or none of them"
+            );
         }
         let mut pages_by_id = HashMap::new();
         let mut page_refs = HashMap::new();

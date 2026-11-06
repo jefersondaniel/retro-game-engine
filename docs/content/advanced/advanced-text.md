@@ -75,9 +75,41 @@ Unlike ordinary images, font pages are not cut into tiles:
 tools can export several smaller pages instead of one big one; pages of
 1024 x 1024 or less work everywhere.
 
-Indexed (palette) font pictures are supported too:
-`BitmapFontColorMode::preserve_palette(mask)` keeps the artist's colors, and
-the text color then tints them.
+Indexed (palette) font pictures are supported too, in two ways:
+
+- `BitmapFontColorMode::preserve_palette(mask)` turns the picture into colors
+  once, with its palette. Text draws the artist's colors, and the text color
+  tints them.
+- `BitmapFontColorMode::palette_lookup(mask)` keeps the picture's palette
+  indices and colors them as it draws, like a palette variant of a sprite.
+  The page's palette is the default, and each text item can choose another
+  with `.palette(...)`. Use it when one set of letters comes in several color
+  sets: one font holds them all, and text in different sets still draws
+  together.
+
+```rust
+// One font, letters drawn in white and in gold.
+let page = BitmapFontPageData::indexed(
+    page_id,
+    uvec2(width, height),
+    indices,
+    white_palette,
+    BitmapFontColorMode::palette_lookup(MaskPolicy::Index0Transparent),
+)?;
+// ... build `data` with this page and its glyphs, as above ...
+let font = ctx.renderer.create_bitmap_font(data)?;
+let name = ctx.renderer.create_text(TextInit::new(font, hud).text("PLAYER 1"))?;
+let score = ctx.renderer.create_text(
+    TextInit::new(font, hud).text("1000").palette(gold_palette),
+)?;
+// Back to the font's own palette later:
+ctx.renderer.update_text(score, TextMutation::new().clear_palette())?;
+```
+
+A text palette must have a color for every index the font's letters use,
+and index 0 stays transparent under `MaskPolicy::Index0Transparent` whatever
+the palette says. Every page of one font uses the same mode. Fonts of other
+kinds ignore a text item's palette.
 
 ## How TrueType Text Stays Sharp
 
@@ -89,6 +121,21 @@ Line breaks and positions never move when the window size changes.
 `TextSnap::Always` (and `Auto`, the default) puts letters on whole screen
 pixels, which keeps still text crisp; `Never` lets sliding text move
 smoothly between pixels.
+
+## Hard Edges
+
+TrueType letters are smoothed: pixels on a letter's edge are partly
+transparent. For hard edges, as in older games and pixel-art text, turn
+smoothing off when you create the font:
+
+```rust
+let data = TtfFontData::from_bytes(bytes)?.smoothing(FontSmoothing::None);
+let font = ctx.renderer.create_ttf_font(data)?;
+```
+
+A pixel is then drawn fully when the letter covers at least half of it, and
+not at all otherwise. Smoothing belongs to the font: to draw one file both
+ways, create two fonts from it.
 
 ## Many New Characters At Once
 
