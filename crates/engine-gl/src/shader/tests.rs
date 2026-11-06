@@ -24,7 +24,8 @@ fn shader_contract_names_match_baseline_layout() {
             "u_layer_x",
             "u_layer_y",
             "u_layer_multiply",
-            "u_layer_add"
+            "u_layer_add",
+            "u_layer_fx"
         ]
     );
     assert_eq!(

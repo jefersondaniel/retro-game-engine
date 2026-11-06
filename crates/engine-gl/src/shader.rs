@@ -119,8 +119,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_color_fx",
         "a_palette",
     ],
-    // `u_palette` exists only in palette variants, `u_layer_add` only in
-    // color effects variants.
+    // `u_palette` exists only in palette variants, `u_layer_add` and
+    // `u_layer_fx` only in color effects variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -130,6 +130,7 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "u_layer_y",
         "u_layer_multiply",
         "u_layer_add",
+        "u_layer_fx",
     ],
 };
 
@@ -199,6 +200,9 @@ VARYING UV_PRECISION vec2 v_tex_coord;
 VARYING vec4 v_color;
 #ifdef COLOR_EFFECTS
 uniform vec3 u_layer_add;
+// The layer's inversion, grey and grey weights (red, green), folded into the
+// item's own as `LayerColor::fold_effects` does.
+uniform vec4 u_layer_fx;
 VARYING vec3 v_color_add;
 VARYING vec4 v_color_fx;
 #endif
@@ -216,7 +220,10 @@ void main() {
     v_color = a_color * u_layer_multiply;
 #ifdef COLOR_EFFECTS
     v_color_add = a_color_add * u_layer_multiply.rgb + u_layer_add;
-    v_color_fx = a_color_fx;
+    v_color_fx = vec4(
+        max(a_color_fx.x, u_layer_fx.x),
+        1.0 - (1.0 - a_color_fx.y) * (1.0 - u_layer_fx.y),
+        mix(a_color_fx.zw, u_layer_fx.zw, step(0.000001, u_layer_fx.y)));
 #endif
 #ifdef PALETTE
     v_palette = a_palette;
@@ -265,6 +272,18 @@ void main() {
     FRAG_COLOR = vec4(source.rgb * (source.a * u_source_scale.x), source.a * u_source_scale.y);
 }
 ";
+
+/// The value of `u_layer_fx` for `color`: its inversion, grey, and the red
+/// and green weights of its grey.
+pub fn layer_effects_uniform(color: engine_core::LayerColor) -> [f32; 4] {
+    let weights = color.grayscale_weights();
+    [
+        if color.is_inverted() { 1.0 } else { 0.0 },
+        color.desaturate_amount(),
+        weights.red(),
+        weights.green(),
+    ]
+}
 
 /// Vertex and fragment source for one dialect and variant.
 pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSource {

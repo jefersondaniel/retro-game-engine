@@ -55,5 +55,6 @@ All of them multiply; none adds.
 - Items fade individually: `opacity` is not group opacity, and overlaps show
   through. Fading a layer as one picture needs an offscreen pass.
 - A layer cannot desaturate or invert: folding those needs per-pixel math on
-  every draw (backlog: Whole-Layer Desaturate and Invert).
+  every draw (backlog: Whole-Layer Desaturate and Invert). ADR 0056 later
+  folds them into each item's own instead.
 - The clear color is on no layer, so a whole-screen fade sets it as well.

@@ -66,8 +66,8 @@ pub use residency::{
     TextureUseOrdinal,
 };
 pub use shader::{
-    shader_source, ShaderContract, ShaderDialect, ShaderSource, ShaderVariant,
-    STANDARD_SHADER_CONTRACT,
+    layer_effects_uniform, shader_source, ShaderContract, ShaderDialect, ShaderSource,
+    ShaderVariant, STANDARD_SHADER_CONTRACT,
 };
 pub use state::{
     lower_blend, BlendCommand, BlendEquation, BlendFactor, ClearCommand, GlClearColor,

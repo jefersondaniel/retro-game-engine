@@ -33,8 +33,9 @@ struct VariantProgram {
     layer_x: glow::NativeUniformLocation,
     layer_y: glow::NativeUniformLocation,
     layer_multiply: glow::NativeUniformLocation,
-    /// Only color effects programs declare it.
+    /// Only color effects programs declare these.
     layer_add: Option<glow::NativeUniformLocation>,
+    layer_fx: Option<glow::NativeUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
@@ -234,10 +235,13 @@ impl VariantProgram {
                 let palette = uniform_location(gl, program, "u_palette")?;
                 unsafe { gl.uniform_1_i32(Some(&palette), 1) };
             }
-            let layer_add = if variant.color_effects {
-                Some(uniform_location(gl, program, "u_layer_add")?)
+            let (layer_add, layer_fx) = if variant.color_effects {
+                (
+                    Some(uniform_location(gl, program, "u_layer_add")?),
+                    Some(uniform_location(gl, program, "u_layer_fx")?),
+                )
             } else {
-                None
+                (None, None)
             };
             Ok((
                 uniform_location(gl, program, "u_resolution")?,
@@ -246,24 +250,32 @@ impl VariantProgram {
                 uniform_location(gl, program, "u_layer_y")?,
                 uniform_location(gl, program, "u_layer_multiply")?,
                 layer_add,
+                layer_fx,
             ))
         })();
         match uniforms {
-            Ok((resolution, source_scale, layer_x, layer_y, layer_multiply, layer_add)) => {
-                Ok(Self {
-                    program,
-                    resolution,
-                    source_scale,
-                    layer_x,
-                    layer_y,
-                    layer_multiply,
-                    layer_add,
-                    applied_resolution: None,
-                    applied_source_scale: None,
-                    applied_layer_transform: None,
-                    applied_layer_color: None,
-                })
-            }
+            Ok((
+                resolution,
+                source_scale,
+                layer_x,
+                layer_y,
+                layer_multiply,
+                layer_add,
+                layer_fx,
+            )) => Ok(Self {
+                program,
+                resolution,
+                source_scale,
+                layer_x,
+                layer_y,
+                layer_multiply,
+                layer_add,
+                layer_fx,
+                applied_resolution: None,
+                applied_source_scale: None,
+                applied_layer_transform: None,
+                applied_layer_color: None,
+            }),
             Err(error) => {
                 unsafe { gl.delete_program(program) };
                 Err(error)
@@ -301,6 +313,10 @@ impl VariantProgram {
             );
             if let Some(location) = &self.layer_add {
                 gl.uniform_3_f32(Some(location), add.r, add.g, add.b);
+            }
+            if let Some(location) = &self.layer_fx {
+                let [invert, desaturate, red, green] = engine_gl::layer_effects_uniform(color);
+                gl.uniform_4_f32(Some(location), invert, desaturate, red, green);
             }
         }
         self.applied_layer_color = Some(color);
