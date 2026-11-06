@@ -13058,8 +13058,8 @@
       "symbol": "engine::LayerColor",
       "kind": "struct",
       "signature": "struct LayerColor",
-      "docs": "A color effect on everything a layer draws, set with\n`Renderer::set_layer_color` (ADR 0051).\n\nEvery item's color is computed as usual, then multiplied by `multiply` and\ngiven `add`, and only then clamped and blended. So it acts on each item as\nit is drawn, exactly as if each item's `color_mod` and `ColorTransform` add\nhad been changed, and an additive glow on a fading layer fades with it. It\nis not a picture composited over the layer: items fade one by one, so\noverlapping items show through each other as their alpha drops.\n\nChanging it never rebuilds the layer.",
-      "source": "crates/engine-core/src/renderer/color.rs#L206",
+      "docs": "A color effect on everything a layer draws, set with\n`Renderer::set_layer_color` (ADR 0051, ADR 0056).\n\nEvery item's color is computed as usual, then multiplied by `multiply` and\ngiven `add`, and only then clamped and blended. A layer can also grey and\ninvert what it draws: the sample is greyed by the layer's amount on top of\nthe item's own and inverted when either inverts, before the item's color\nand the layer's multiply and add. An inversion of the layer's and one of the\nitem's don't cancel. So it acts on each item as\nit is drawn, exactly as if each item's `color_mod` and `ColorTransform` add\nhad been changed, and an additive glow on a fading layer fades with it. It\nis not a picture composited over the layer: items fade one by one, so\noverlapping items show through each other as their alpha drops.\n\nChanging it never rebuilds the layer.",
+      "source": "crates/engine-core/src/renderer/color.rs#L210",
       "dependency": false,
       "members": [
         {
@@ -13069,7 +13069,7 @@
           "kind": "function",
           "signature": "const fn add(self, color: engine::Color) -> Self",
           "docs": "Replace the RGB added after the multiply. Signed and unclamped:\nnegative values darken. Alpha is ignored.",
-          "source": "crates/engine-core/src/renderer/color.rs#L268",
+          "source": "crates/engine-core/src/renderer/color.rs#L336",
           "links": {}
         },
         {
@@ -13079,7 +13079,7 @@
           "kind": "function",
           "signature": "const fn add_color(self) -> engine::Color",
           "docs": "The RGB added after the multiply. Its alpha is not used.",
-          "source": "crates/engine-core/src/renderer/color.rs#L250",
+          "source": "crates/engine-core/src/renderer/color.rs#L261",
           "links": {}
         },
         {
@@ -13089,7 +13089,27 @@
           "kind": "function",
           "signature": "fn adds_color(self) -> bool",
           "docs": "Whether this adds any color. Adding needs the shader program with the\ncolor effects math; a plain multiply costs nothing per pixel.",
-          "source": "crates/engine-core/src/renderer/color.rs#L256",
+          "source": "crates/engine-core/src/renderer/color.rs#L267",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::desaturate",
+          "kind": "function",
+          "signature": "fn desaturate(self, amount: f32) -> Self",
+          "docs": "Move every item's sampled color toward its grey by `amount`, clamped to\nzero through one, on top of the item's own greying.",
+          "source": "crates/engine-core/src/renderer/color.rs#L302",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::desaturate_amount",
+          "kind": "function",
+          "signature": "const fn desaturate_amount(self) -> f32",
+          "docs": "How far every item's sampled color moves toward its grey, zero\nthrough one.",
+          "source": "crates/engine-core/src/renderer/color.rs#L284",
           "links": {}
         },
         {
@@ -13099,7 +13119,17 @@
           "kind": "function",
           "signature": "fn fade_to(color: engine::Color, amount: f32) -> Self",
           "docs": "Move every item's color toward `color`: zero leaves items unchanged,\none paints their visible pixels solid `color`. `amount` is clamped to\nzero through one, and alpha is unchanged, so transparent pixels stay\ntransparent.",
-          "source": "crates/engine-core/src/renderer/color.rs#L234",
+          "source": "crates/engine-core/src/renderer/color.rs#L245",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::grayscale_weights",
+          "kind": "function",
+          "signature": "const fn grayscale_weights(self) -> engine::GrayscaleWeights",
+          "docs": "The weights of the layer's grey, Rec. 601 unless set.",
+          "source": "crates/engine-core/src/renderer/color.rs#L289",
           "links": {}
         },
         {
@@ -13109,7 +13139,7 @@
           "kind": "function",
           "signature": "const fn identity() -> Self",
           "docs": "Leaves colors unchanged. The default.",
-          "source": "crates/engine-core/src/renderer/color.rs#L213",
+          "source": "crates/engine-core/src/renderer/color.rs#L221",
           "links": {}
         },
         {
@@ -13119,7 +13149,17 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/color.rs#L294",
+          "source": "crates/engine-core/src/renderer/color.rs#L363",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::is_inverted",
+          "kind": "function",
+          "signature": "const fn is_inverted(self) -> bool",
+          "docs": "Whether every item's sampled color is inverted.",
+          "source": "crates/engine-core/src/renderer/color.rs#L278",
           "links": {}
         },
         {
@@ -13129,7 +13169,7 @@
           "kind": "function",
           "signature": "const fn multiply(self, color: engine::Color) -> Self",
           "docs": "Replace the multiply. Signed and unclamped, like `color_mod`.",
-          "source": "crates/engine-core/src/renderer/color.rs#L261",
+          "source": "crates/engine-core/src/renderer/color.rs#L329",
           "links": {}
         },
         {
@@ -13139,7 +13179,17 @@
           "kind": "function",
           "signature": "const fn multiply_color(self) -> engine::Color",
           "docs": "The color each item's color is multiplied by.",
-          "source": "crates/engine-core/src/renderer/color.rs#L245",
+          "source": "crates/engine-core/src/renderer/color.rs#L256",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::needs_color_effects",
+          "kind": "function",
+          "signature": "fn needs_color_effects(self) -> bool",
+          "docs": "Whether this needs the shader program with the color effects math:\nit adds, greys or inverts. A plain multiply doesn't.",
+          "source": "crates/engine-core/src/renderer/color.rs#L273",
           "links": {}
         },
         {
@@ -13149,7 +13199,7 @@
           "kind": "function",
           "signature": "fn opacity(alpha: f32) -> Self",
           "docs": "Multiply every item's alpha by `alpha`, clamped to zero through one.",
-          "source": "crates/engine-core/src/renderer/color.rs#L226",
+          "source": "crates/engine-core/src/renderer/color.rs#L237",
           "links": {}
         },
         {
@@ -13159,7 +13209,27 @@
           "kind": "function",
           "signature": "const fn tint(color: engine::Color) -> Self",
           "docs": "Multiply every item's color, alpha included.",
-          "source": "crates/engine-core/src/renderer/color.rs#L221",
+          "source": "crates/engine-core/src/renderer/color.rs#L232",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::with_grayscale_weights",
+          "kind": "function",
+          "signature": "const fn with_grayscale_weights(self, weights: engine::GrayscaleWeights) -> Self",
+          "docs": "The weights of the layer's grey. An item greyed by both its own\ntransform and the layer uses these.",
+          "source": "crates/engine-core/src/renderer/color.rs#L309",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::LayerColor",
+          "symbol": "engine::LayerColor::with_invert",
+          "kind": "function",
+          "signature": "const fn with_invert(self) -> Self",
+          "docs": "Invert every item's sampled color, before its own color and the\nlayer's multiply and add.",
+          "source": "crates/engine-core/src/renderer/color.rs#L295",
           "links": {}
         }
       ],

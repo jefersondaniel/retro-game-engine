@@ -69,12 +69,12 @@ pub struct Batch {
 }
 
 impl Batch {
-    /// The program this batch draws with. A layer color that adds needs the
-    /// effects program, whatever its primitives asked for; identity
-    /// transforms give the same result there.
+    /// The program this batch draws with. A layer color that adds, greys or
+    /// inverts needs the effects program, whatever its primitives asked for;
+    /// identity transforms give the same result there.
     pub fn program(&self) -> ShaderVariant {
         let mut program = self.key.shader;
-        program.color_effects |= self.color.adds_color();
+        program.color_effects |= self.color.needs_color_effects();
         program
     }
 }

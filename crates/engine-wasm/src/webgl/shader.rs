@@ -37,6 +37,7 @@ struct VariantProgram {
     layer_multiply: WebGlUniformLocation,
     /// Only color effects programs declare it.
     layer_add: Option<WebGlUniformLocation>,
+    layer_fx: Option<WebGlUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
@@ -233,6 +234,11 @@ impl VariantProgram {
                 layer_x: uniform_location(gl, &program, "u_layer_x")?,
                 layer_y: uniform_location(gl, &program, "u_layer_y")?,
                 layer_multiply: uniform_location(gl, &program, "u_layer_multiply")?,
+                layer_fx: if variant.color_effects {
+                    Some(uniform_location(gl, &program, "u_layer_fx")?)
+                } else {
+                    None
+                },
                 layer_add: if variant.color_effects {
                     Some(uniform_location(gl, &program, "u_layer_add")?)
                 } else {
@@ -281,6 +287,10 @@ impl VariantProgram {
         );
         if let Some(location) = &self.layer_add {
             gl.uniform3f(Some(location), add.r, add.g, add.b);
+        }
+        if let Some(location) = &self.layer_fx {
+            let [invert, desaturate, red, green] = engine_gl::layer_effects_uniform(color);
+            gl.uniform4f(Some(location), invert, desaturate, red, green);
         }
         self.applied_layer_color = Some(color);
         true

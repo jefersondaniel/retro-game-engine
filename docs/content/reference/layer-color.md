@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `LayerColor` is a color effect on everything a layer draws, set with `Renderer::set_layer_color`. It multiplies each item's finished color and then adds to it, before the result clamps and blends. Changing it never rebuilds the layer, so it suits fades that run every frame.
 
-Identity multiplies by white and adds nothing, and every layer starts there. Multiply and add values are signed and unclamped, and the add's alpha is not used. Layer colors do not desaturate or invert; use [ColorTransform](/reference/color-transform/) on items for those.
+Identity multiplies by white and adds nothing, and every layer starts there. Multiply and add values are signed and unclamped, and the add's alpha is not used. A layer color can also grey and invert what the layer draws: the sampled color is greyed on top of the item's own [ColorTransform](/reference/color-transform/) and inverted when either the item or the layer inverts, before the multiply and add. Greying, inverting or adding draws the layer with the color effects shader; a multiply alone keeps the plain one.
 
 ## Use it
 
@@ -50,15 +50,19 @@ pub fn dim_world(ctx: &mut FrameContext<'_>, world: LayerId) -> anyhow::Result<(
 struct LayerColor
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L206)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L210)
 
 Available in the checked configurations: libretro, native, wasm.
 
 A color effect on everything a layer draws, set with
-`Renderer::set_layer_color` (ADR 0051).
+`Renderer::set_layer_color` (ADR 0051, ADR 0056).
 
 Every item's color is computed as usual, then multiplied by `multiply` and
-given `add`, and only then clamped and blended. So it acts on each item as
+given `add`, and only then clamped and blended. A layer can also grey and
+invert what it draws: the sample is greyed by the layer's amount on top of
+the item's own and inverted when either inverts, before the item's color
+and the layer's multiply and add. An inversion of the layer's and one of the
+item's don't cancel. So it acts on each item as
 it is drawn, exactly as if each item's `color_mod` and `ColorTransform` add
 had been changed, and an additive glow on a fading layer fades with it. It
 is not a picture composited over the layer: items fade one by one, so
@@ -73,12 +77,19 @@ Changing it never rebuilds the layer.
 | [engine::LayerColor::add](#api-engine-3a-3aLayerColor-3a-3aadd) | <code>const fn add(self, color: engine::Color) -&gt; Self</code> | Replace the RGB added after the multiply. Signed and unclamped: negative values darken. Alpha is ignored. |
 | [engine::LayerColor::add_color](#api-engine-3a-3aLayerColor-3a-3aadd-5fcolor) | <code>const fn add_color(self) -&gt; engine::Color</code> | The RGB added after the multiply. Its alpha is not used. |
 | [engine::LayerColor::adds_color](#api-engine-3a-3aLayerColor-3a-3aadds-5fcolor) | <code>fn adds_color(self) -&gt; bool</code> | Whether this adds any color. Adding needs the shader program with the color effects math; a plain multiply costs nothing per pixel. |
+| [engine::LayerColor::desaturate](#api-engine-3a-3aLayerColor-3a-3adesaturate) | <code>fn desaturate(self, amount: f32) -&gt; Self</code> | Move every item's sampled color toward its grey by `amount`, clamped to zero through one, on top of the item's own greying. |
+| [engine::LayerColor::desaturate_amount](#api-engine-3a-3aLayerColor-3a-3adesaturate-5famount) | <code>const fn desaturate_amount(self) -&gt; f32</code> | How far every item's sampled color moves toward its grey, zero through one. |
 | [engine::LayerColor::fade_to](#api-engine-3a-3aLayerColor-3a-3afade-5fto) | <code>fn fade_to(color: engine::Color, amount: f32) -&gt; Self</code> | Move every item's color toward `color`: zero leaves items unchanged, one paints their visible pixels solid `color`. `amount` is clamped to zero through one, and alpha is unchanged, so transparent pixels stay transparent. |
+| [engine::LayerColor::grayscale_weights](#api-engine-3a-3aLayerColor-3a-3agrayscale-5fweights) | <code>const fn grayscale_weights(self) -&gt; engine::GrayscaleWeights</code> | The weights of the layer's grey, Rec. 601 unless set. |
 | [engine::LayerColor::identity](#api-engine-3a-3aLayerColor-3a-3aidentity) | <code>const fn identity() -&gt; Self</code> | Leaves colors unchanged. The default. |
+| [engine::LayerColor::is_inverted](#api-engine-3a-3aLayerColor-3a-3ais-5finverted) | <code>const fn is_inverted(self) -&gt; bool</code> | Whether every item's sampled color is inverted. |
 | [engine::LayerColor::multiply](#api-engine-3a-3aLayerColor-3a-3amultiply) | <code>const fn multiply(self, color: engine::Color) -&gt; Self</code> | Replace the multiply. Signed and unclamped, like `color_mod`. |
 | [engine::LayerColor::multiply_color](#api-engine-3a-3aLayerColor-3a-3amultiply-5fcolor) | <code>const fn multiply_color(self) -&gt; engine::Color</code> | The color each item's color is multiplied by. |
+| [engine::LayerColor::needs_color_effects](#api-engine-3a-3aLayerColor-3a-3aneeds-5fcolor-5feffects) | <code>fn needs_color_effects(self) -&gt; bool</code> | Whether this needs the shader program with the color effects math: it adds, greys or inverts. A plain multiply doesn't. |
 | [engine::LayerColor::opacity](#api-engine-3a-3aLayerColor-3a-3aopacity) | <code>fn opacity(alpha: f32) -&gt; Self</code> | Multiply every item's alpha by `alpha`, clamped to zero through one. |
 | [engine::LayerColor::tint](#api-engine-3a-3aLayerColor-3a-3atint) | <code>const fn tint(color: engine::Color) -&gt; Self</code> | Multiply every item's color, alpha included. |
+| [engine::LayerColor::with_grayscale_weights](#api-engine-3a-3aLayerColor-3a-3awith-5fgrayscale-5fweights) | <code>const fn with_grayscale_weights(self, weights: engine::GrayscaleWeights) -&gt; Self</code> | The weights of the layer's grey. An item greyed by both its own transform and the layer uses these. |
+| [engine::LayerColor::with_invert](#api-engine-3a-3aLayerColor-3a-3awith-5finvert) | <code>const fn with_invert(self) -&gt; Self</code> | Invert every item's sampled color, before its own color and the layer's multiply and add. |
 
 <a id="api-engine-3a-3aLayerColor-3a-3aadd"></a>
 
@@ -99,7 +110,7 @@ negative values darken. Alpha is ignored.
 
 Replaces the RGB added after the multiply while keeping the multiply. Values are signed and unclamped, so negative values darken. Alpha is ignored.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L268)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L336)
 
 <a id="api-engine-3a-3aLayerColor-3a-3aadd-5fcolor"></a>
 
@@ -119,7 +130,7 @@ The RGB added after the multiply. Its alpha is not used.
 
 Returns the RGB added after the multiply. Its alpha is not used.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L250)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L261)
 
 <a id="api-engine-3a-3aLayerColor-3a-3aadds-5fcolor"></a>
 
@@ -140,7 +151,45 @@ color effects math; a plain multiply costs nothing per pixel.
 
 Reports whether any RGB is added. A layer that adds draws with the slower color effects shader; a plain multiply has no per-pixel cost.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L256)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L267)
+
+<a id="api-engine-3a-3aLayerColor-3a-3adesaturate"></a>
+
+#### `engine::LayerColor::desaturate`
+
+```rust
+fn desaturate(self, amount: f32) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+Move every item's sampled color toward its grey by `amount`, clamped to
+zero through one, on top of the item's own greying.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L302)
+
+<a id="api-engine-3a-3aLayerColor-3a-3adesaturate-5famount"></a>
+
+#### `engine::LayerColor::desaturate_amount`
+
+```rust
+const fn desaturate_amount(self) -> f32
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+How far every item's sampled color moves toward its grey, zero
+through one.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L284)
 
 <a id="api-engine-3a-3aLayerColor-3a-3afade-5fto"></a>
 
@@ -163,7 +212,25 @@ transparent.
 
 Moves every item's RGB toward a color, from unchanged at zero to solid at one, with the amount clamped. Alpha is kept, so transparent pixels stay transparent. The color's alpha is not used.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L234)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L245)
+
+<a id="api-engine-3a-3aLayerColor-3a-3agrayscale-5fweights"></a>
+
+#### `engine::LayerColor::grayscale_weights`
+
+```rust
+const fn grayscale_weights(self) -> engine::GrayscaleWeights
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+The weights of the layer's grey, Rec. 601 unless set.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L289)
 
 <a id="api-engine-3a-3aLayerColor-3a-3aidentity"></a>
 
@@ -183,7 +250,25 @@ Leaves colors unchanged. The default.
 
 Creates the default that multiplies by white and adds nothing, leaving colors unchanged.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L213)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L221)
+
+<a id="api-engine-3a-3aLayerColor-3a-3ais-5finverted"></a>
+
+#### `engine::LayerColor::is_inverted`
+
+```rust
+const fn is_inverted(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+Whether every item's sampled color is inverted.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L278)
 
 <a id="api-engine-3a-3aLayerColor-3a-3amultiply"></a>
 
@@ -203,7 +288,7 @@ Replace the multiply. Signed and unclamped, like `color_mod`.
 
 Replaces the multiply while keeping the add. Values are signed and unclamped, like color_mod.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L261)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L329)
 
 <a id="api-engine-3a-3aLayerColor-3a-3amultiply-5fcolor"></a>
 
@@ -223,7 +308,26 @@ The color each item's color is multiplied by.
 
 Returns the color each item's color is multiplied by.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L245)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L256)
+
+<a id="api-engine-3a-3aLayerColor-3a-3aneeds-5fcolor-5feffects"></a>
+
+#### `engine::LayerColor::needs_color_effects`
+
+```rust
+fn needs_color_effects(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+Whether this needs the shader program with the color effects math:
+it adds, greys or inverts. A plain multiply doesn't.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L273)
 
 <a id="api-engine-3a-3aLayerColor-3a-3aopacity"></a>
 
@@ -243,7 +347,7 @@ Multiply every item's alpha by `alpha`, clamped to zero through one.
 
 Creates a multiply of every item's alpha, clamped to zero through one, leaving RGB unchanged. Items fade one by one, so overlaps show through each other.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L226)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L237)
 
 <a id="api-engine-3a-3aLayerColor-3a-3atint"></a>
 
@@ -263,7 +367,45 @@ Multiply every item's color, alpha included.
 
 Creates a multiply of every item's color, alpha included, with nothing added.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L221)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L232)
+
+<a id="api-engine-3a-3aLayerColor-3a-3awith-5fgrayscale-5fweights"></a>
+
+#### `engine::LayerColor::with_grayscale_weights`
+
+```rust
+const fn with_grayscale_weights(self, weights: engine::GrayscaleWeights) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+The weights of the layer's grey. An item greyed by both its own
+transform and the layer uses these.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L309)
+
+<a id="api-engine-3a-3aLayerColor-3a-3awith-5finvert"></a>
+
+#### `engine::LayerColor::with_invert`
+
+```rust
+const fn with_invert(self) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::LayerColor
+```
+
+Invert every item's sampled color, before its own color and the
+layer's multiply and add.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L295)
 
 ### Engine trait implementations
 
@@ -289,7 +431,7 @@ Produces identity, which leaves colors unchanged.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L294)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/color.rs#L363)
 
 ### Trait implementation inventory
 

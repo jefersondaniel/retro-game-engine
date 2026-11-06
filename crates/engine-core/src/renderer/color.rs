@@ -192,10 +192,14 @@ impl Default for ColorTransform {
 }
 
 /// A color effect on everything a layer draws, set with
-/// `Renderer::set_layer_color` (ADR 0051).
+/// `Renderer::set_layer_color` (ADR 0051, ADR 0056).
 ///
 /// Every item's color is computed as usual, then multiplied by `multiply` and
-/// given `add`, and only then clamped and blended. So it acts on each item as
+/// given `add`, and only then clamped and blended. A layer can also grey and
+/// invert what it draws: the sample is greyed by the layer's amount on top of
+/// the item's own and inverted when either inverts, before the item's color
+/// and the layer's multiply and add. An inversion of the layer's and one of the
+/// item's don't cancel. So it acts on each item as
 /// it is drawn, exactly as if each item's `color_mod` and `ColorTransform` add
 /// had been changed, and an additive glow on a fading layer fades with it. It
 /// is not a picture composited over the layer: items fade one by one, so
@@ -206,6 +210,10 @@ impl Default for ColorTransform {
 pub struct LayerColor {
     multiply: Color,
     add: Color,
+    invert: bool,
+    /// How far toward grey, zero through one.
+    desaturate: f32,
+    grayscale_weights: GrayscaleWeights,
 }
 
 impl LayerColor {
@@ -214,6 +222,9 @@ impl LayerColor {
         Self {
             multiply: Color::WHITE,
             add: Color::rgba(0.0, 0.0, 0.0, 1.0),
+            invert: false,
+            desaturate: 0.0,
+            grayscale_weights: GrayscaleWeights::REC_601,
         }
     }
 
@@ -257,6 +268,63 @@ impl LayerColor {
         self.add.r != 0.0 || self.add.g != 0.0 || self.add.b != 0.0
     }
 
+    /// Whether this needs the shader program with the color effects math:
+    /// it adds, greys or inverts. A plain multiply doesn't.
+    pub fn needs_color_effects(self) -> bool {
+        self.adds_color() || self.invert || self.desaturate > 0.0
+    }
+
+    /// Whether every item's sampled color is inverted.
+    pub const fn is_inverted(self) -> bool {
+        self.invert
+    }
+
+    /// How far every item's sampled color moves toward its grey, zero
+    /// through one.
+    pub const fn desaturate_amount(self) -> f32 {
+        self.desaturate
+    }
+
+    /// The weights of the layer's grey, Rec. 601 unless set.
+    pub const fn grayscale_weights(self) -> GrayscaleWeights {
+        self.grayscale_weights
+    }
+
+    /// Invert every item's sampled color, before its own color and the
+    /// layer's multiply and add.
+    pub const fn with_invert(mut self) -> Self {
+        self.invert = true;
+        self
+    }
+
+    /// Move every item's sampled color toward its grey by `amount`, clamped to
+    /// zero through one, on top of the item's own greying.
+    pub fn desaturate(mut self, amount: f32) -> Self {
+        self.desaturate = amount.clamp(0.0, 1.0);
+        self
+    }
+
+    /// The weights of the layer's grey. An item greyed by both its own
+    /// transform and the layer uses these.
+    pub const fn with_grayscale_weights(mut self, weights: GrayscaleWeights) -> Self {
+        self.grayscale_weights = weights;
+        self
+    }
+
+    /// An item's greying, inversion and weights with this layer's folded in,
+    /// as the vertex shader folds them.
+    pub(crate) fn fold_effects(self, transform: ColorTransform) -> ColorTransform {
+        let kept = (1.0 - transform.desaturate_amount()) * (1.0 - self.desaturate);
+        let mut folded = transform.desaturate(1.0 - kept);
+        if self.desaturate > 0.0 {
+            folded = folded.with_grayscale_weights(self.grayscale_weights);
+        }
+        if self.invert {
+            folded = folded.with_invert();
+        }
+        folded
+    }
+
     /// Replace the multiply. Signed and unclamped, like `color_mod`.
     pub const fn multiply(mut self, color: Color) -> Self {
         self.multiply = color;
@@ -278,6 +346,7 @@ impl LayerColor {
         color_mod: Color,
         transform: ColorTransform,
     ) -> (Color, ColorTransform) {
+        let transform = self.fold_effects(transform);
         let add = transform.add_color();
         (
             color_mod.modulate(self.multiply),
@@ -438,6 +507,37 @@ mod tests {
         assert!(close(at(7.0), at(1.0)), "amount clamps");
         assert!(LayerColor::fade_to(Color::WHITE, 0.5).adds_color());
         assert!(!LayerColor::fade_to(Color::BLACK, 0.5).adds_color());
+    }
+
+    #[test]
+    fn a_layer_greys_and_inverts_before_its_multiply_and_add() {
+        let sample = Color::rgba(0.2, 0.4, 0.6, 1.0);
+        let layer = LayerColor::tint(Color::rgb(0.5, 0.5, 0.5))
+            .add(Color::rgb(0.1, 0.0, 0.0))
+            .with_invert()
+            .desaturate(1.0);
+        assert!(layer.needs_color_effects());
+        let (color_mod, transform) = layer.bake(Color::WHITE, ColorTransform::identity());
+        let baked = apply_color_transform(sample, color_mod, transform);
+        let grey = 0.2 * 0.299 + 0.4 * 0.587 + 0.6 * 0.114;
+        let expected = (1.0 - grey) * 0.5;
+        assert!(close(
+            baked,
+            Color::rgba(expected + 0.1, expected, expected, 1.0)
+        ));
+    }
+
+    #[test]
+    fn a_layer_greys_on_top_of_an_item_and_either_inverts() {
+        let item = ColorTransform::grayscale(0.5).with_invert();
+        let folded = LayerColor::identity()
+            .desaturate(0.5)
+            .with_invert()
+            .fold_effects(item);
+        assert!((folded.desaturate_amount() - 0.75).abs() < 1e-6);
+        assert!(folded.is_inverted());
+        assert!(!LayerColor::identity().needs_color_effects());
+        assert!(LayerColor::identity().with_invert().needs_color_effects());
     }
 
     #[test]

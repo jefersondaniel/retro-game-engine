@@ -95,14 +95,6 @@ these come next.
   - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
 
-### Whole-Layer Desaturate and Invert
-
-- Status: Open
-- Source: [ADR 0051](adr/0051-whole-layer-color.md)
-- Deferred because: `LayerColor` multiplies and adds, which fold into the vertex colors and cost nothing per pixel. Desaturating or inverting a layer has to run after each item's math in the fragment shader of every draw on it.
-- Revisit when: A game needs a whole layer gray or negative, such as a pause screen, and setting `ColorTransform` on the items is too slow for it.
-- Notes: Would add a uniform and a branch or a program variant to the fragment shaders. Check its cost on Utgard Mali, where the color effects math is already the largest per-pixel cost measured.
-
 ### Meshes Over Tiled Images
 
 - Status: Open

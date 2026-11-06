@@ -22,7 +22,7 @@ pub enum StateCommand {
     /// `u_layer_y`); hosts reapply it when the program changes.
     LayerTransform(LayerTransform),
     /// The layer color for the following draws (`u_layer_multiply`,
-    /// `u_layer_add`); hosts reapply it when the program changes.
+    /// `u_layer_add`, `u_layer_fx`); hosts reapply it when the program changes.
     LayerColor(LayerColor),
     /// Use the program compiled for this variant. Uniform values are per
     /// program, so hosts reapply the current source scale, layer transform,
