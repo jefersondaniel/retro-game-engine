@@ -747,7 +747,8 @@ rg -n "Self\\(usize::from\\(id\\)\\)" crates/engine-native/src/app/input/control
 rg -n "slot_policy_reuses_ids_and_frees_slots_on_disconnect" crates/engine-native/src/app/input/controller.rs
 rg -n "focus_loss_releases_everything_and_waits_for_controller_release" crates/engine-core/src/host/input/tests.rs
 rg -n "WindowEvent::Focused\\(false\\) => self\\.host\\.release_all\\(now\\)" crates/engine-native/src/app/input/mod.rs
-rg -n "Button::South, ControllerButton::South" crates/engine-native/src/app/input/controller.rs
+rg -n "Button::South, ControllerButton::South" crates/engine-native/src/app/input/gilrs_buttons.rs
+rg -n "gilrs_buttons::set_buttons\\(&mut frame, gamepad\\)" crates/engine-native/src/app/input/controller.rs
 rg -n "Axis::LeftStickX" crates/engine-native/src/app/input/controller.rs
 '
 

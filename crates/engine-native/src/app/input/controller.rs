@@ -6,6 +6,9 @@
 //! mapping, edges, and events. A per-frame pass afterwards catches pads that
 //! were connected before startup or events past the drain cap.
 //!
+//! Which pad elements press which buttons, including trigger buttons and C/Z
+//! that a pad's mapping leaves out, is decided in `gilrs_buttons.rs`.
+//!
 //! Slots: a new pad takes the first free slot and keeps it while connected;
 //! a disconnect frees the slot for the next pad, and drops its rumble effects
 //! (`gilrs_rumble.rs`).
@@ -16,10 +19,11 @@ use engine_core::{
         input::HostInput,
         rumble::{take_requests, RumbleRequest},
     },
-    log, ControllerAxis, ControllerButton, ControllerSlot, Rumble, MAX_CONTROLLERS,
+    log, ControllerAxis, ControllerSlot, Rumble, MAX_CONTROLLERS,
 };
-use gilrs::{Axis, Button, EventType, Gamepad, GamepadId, Gilrs};
+use gilrs::{Axis, EventType, Gamepad, GamepadId, Gilrs};
 
+use super::gilrs_buttons;
 use super::gilrs_rumble::PadMotors;
 use super::NativeClock;
 
@@ -228,7 +232,7 @@ impl NativeControllerInput {
     pub(super) fn set_button_for_test(
         &mut self,
         slot: ControllerSlot,
-        button: ControllerButton,
+        button: engine_core::ControllerButton,
         down: bool,
     ) {
         let frame = &mut self.synthetic_frames[slot.index()];
@@ -261,9 +265,7 @@ fn should_log_controller_event_cap(drained: usize, already_logged: bool) -> bool
 
 fn frame_from_gamepad(gamepad: &Gamepad<'_>) -> HostControllerFrame {
     let mut frame = HostControllerFrame::new();
-    for (button, host_button) in GILRS_BUTTONS {
-        frame.set_button(host_button, gamepad.is_pressed(button));
-    }
+    gilrs_buttons::set_buttons(&mut frame, gamepad);
     frame.set_normalized_axis(ControllerAxis::LeftX, gamepad.value(Axis::LeftStickX));
     frame.set_normalized_axis(
         ControllerAxis::LeftY,
@@ -282,27 +284,6 @@ fn frame_from_gamepad(gamepad: &Gamepad<'_>) -> HostControllerFrame {
 fn host_stick_y(gilrs_y: f32) -> f32 {
     -gilrs_y
 }
-
-/// gilrs calls the shoulders `LeftTrigger`/`RightTrigger` and the triggers
-/// `LeftTrigger2`/`RightTrigger2`.
-const GILRS_BUTTONS: [(Button, ControllerButton); 16] = [
-    (Button::South, ControllerButton::South),
-    (Button::East, ControllerButton::East),
-    (Button::West, ControllerButton::West),
-    (Button::North, ControllerButton::North),
-    (Button::LeftTrigger, ControllerButton::LeftShoulder),
-    (Button::RightTrigger, ControllerButton::RightShoulder),
-    (Button::LeftTrigger2, ControllerButton::LeftTrigger),
-    (Button::RightTrigger2, ControllerButton::RightTrigger),
-    (Button::Select, ControllerButton::Select),
-    (Button::Start, ControllerButton::Start),
-    (Button::LeftThumb, ControllerButton::LeftStick),
-    (Button::RightThumb, ControllerButton::RightStick),
-    (Button::DPadUp, ControllerButton::DpadUp),
-    (Button::DPadDown, ControllerButton::DpadDown),
-    (Button::DPadLeft, ControllerButton::DpadLeft),
-    (Button::DPadRight, ControllerButton::DpadRight),
-];
 
 #[cfg(test)]
 mod tests {
@@ -356,16 +337,6 @@ mod tests {
             &mut out,
         );
         assert!(out.players().p1().button(PlayerButton::Up).is_down());
-    }
-
-    #[test]
-    fn every_engine_controller_button_has_a_gilrs_button() {
-        for button in ControllerButton::ALL {
-            assert!(
-                GILRS_BUTTONS.iter().any(|(_, mapped)| mapped == button),
-                "{button:?}"
-            );
-        }
     }
 
     #[test]
