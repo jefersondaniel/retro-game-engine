@@ -1,7 +1,8 @@
 //! Primitive geometry expansion for the shared OpenGL-family vertex stream.
 //!
-//! The emitted vertex format is the canonical 16-float layout consumed by the
-//! shader contract. `a_color_fx` carries invert, desaturate, and the red and
+//! The emitted vertex format is the canonical 17-float layout consumed by the
+//! shader contract. `a_position` carries x, y and the homogeneous weight `w`
+//! the shader outputs as clip-space w (ADR 0058): 1 for quads and flat meshes. `a_color_fx` carries invert, desaturate, and the red and
 //! green grayscale weights (blue is the remainder, ADR 0032). The last float
 //! is the palette row coordinate of indexed draws (ADR 0030), constant across
 //! a primitive and 0 for other textures. Hosts upload the resulting slices
@@ -13,7 +14,7 @@ use engine_core::{Color, ColorTransform, RenderMesh, RenderPrimitive, RenderQuad
 use crate::layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
 use crate::texture::TextureSize;
 
-pub const FLOATS_PER_VERTEX: usize = 16;
+pub const FLOATS_PER_VERTEX: usize = 17;
 pub const VERTICES_PER_QUAD: usize = 4;
 pub const INDICES_PER_QUAD: usize = 6;
 pub const DEFAULT_MAX_QUADS_PER_BATCH: usize = 4096;
@@ -27,13 +28,16 @@ pub const DEFAULT_MAX_GEOMETRY_BYTES_PER_BATCH: usize = DEFAULT_MAX_QUADS_PER_BA
 pub const DEFAULT_MAX_UPLOAD_BYTES_PER_BATCH: usize = DEFAULT_MAX_GEOMETRY_BYTES_PER_BATCH;
 
 const F32_SIZE: usize = std::mem::size_of::<f32>();
+/// The homogeneous weight of everything drawn flat: quads, and mesh vertices
+/// that don't set one.
+const FLAT_W: f32 = 1.0;
 
 const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
     VertexAttribute {
         semantic: VertexSemantic::Position,
         name: "a_position",
         component_type: VertexComponentType::F32,
-        components: 2,
+        components: 3,
         normalized: false,
         offset_bytes: 0,
     },
@@ -43,7 +47,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         component_type: VertexComponentType::F32,
         components: 2,
         normalized: false,
-        offset_bytes: 2 * F32_SIZE,
+        offset_bytes: 3 * F32_SIZE,
     },
     VertexAttribute {
         semantic: VertexSemantic::Color,
@@ -51,7 +55,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         component_type: VertexComponentType::F32,
         components: 4,
         normalized: false,
-        offset_bytes: 4 * F32_SIZE,
+        offset_bytes: 5 * F32_SIZE,
     },
     VertexAttribute {
         semantic: VertexSemantic::ColorAdd,
@@ -59,7 +63,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         component_type: VertexComponentType::F32,
         components: 3,
         normalized: false,
-        offset_bytes: 8 * F32_SIZE,
+        offset_bytes: 9 * F32_SIZE,
     },
     VertexAttribute {
         semantic: VertexSemantic::ColorFx,
@@ -67,7 +71,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         component_type: VertexComponentType::F32,
         components: 4,
         normalized: false,
-        offset_bytes: 11 * F32_SIZE,
+        offset_bytes: 12 * F32_SIZE,
     },
     VertexAttribute {
         semantic: VertexSemantic::Palette,
@@ -75,7 +79,7 @@ const STANDARD_ATTRIBUTES: [VertexAttribute; 6] = [
         component_type: VertexComponentType::F32,
         components: 1,
         normalized: false,
-        offset_bytes: 15 * F32_SIZE,
+        offset_bytes: 16 * F32_SIZE,
     },
 ];
 
@@ -137,12 +141,25 @@ fn push_quad(
     let t = quad.color_transform;
     let [top_left, top_right, bottom_left, bottom_right] = quad.positions;
 
-    push_vertex(vertices, top_left.x, top_left.y, u0, v0, c, t, palette);
-    push_vertex(vertices, top_right.x, top_right.y, u1, v0, c, t, palette);
+    push_vertex(
+        vertices, top_left.x, top_left.y, FLAT_W, u0, v0, c, t, palette,
+    );
+    push_vertex(
+        vertices,
+        top_right.x,
+        top_right.y,
+        FLAT_W,
+        u1,
+        v0,
+        c,
+        t,
+        palette,
+    );
     push_vertex(
         vertices,
         bottom_left.x,
         bottom_left.y,
+        FLAT_W,
         u0,
         v1,
         c,
@@ -153,6 +170,7 @@ fn push_quad(
         vertices,
         bottom_right.x,
         bottom_right.y,
+        FLAT_W,
         u1,
         v1,
         c,
@@ -180,6 +198,7 @@ fn push_render_vertex(vertices: &mut Vec<f32>, vertex: RenderVertex, palette: f3
         vertices,
         vertex.position.x,
         vertex.position.y,
+        vertex.w,
         vertex.uv.x,
         vertex.uv.y,
         vertex.color,
@@ -193,6 +212,7 @@ fn push_vertex(
     vertices: &mut Vec<f32>,
     x: f32,
     y: f32,
+    w: f32,
     u: f32,
     v: f32,
     color: Color,
@@ -204,6 +224,7 @@ fn push_vertex(
     vertices.extend_from_slice(&[
         x,
         y,
+        w,
         u,
         v,
         color.r,

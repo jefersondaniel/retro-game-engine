@@ -792,26 +792,10 @@ fn indexed_unload_cascades_palette_variants_and_sprites() -> Result<()> {
 fn unit_quad_geometry() -> Result<MeshGeometry> {
     MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: vec2(0.0, 0.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(1.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(0.0, 1.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(1.0, 1.0),
-                uv: vec2(1.0, 1.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(vec2(0.0, 0.0), vec2(0.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(1.0, 0.0), vec2(1.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(0.0, 1.0), vec2(0.0, 1.0), Color::WHITE),
+            MeshVertex::new(vec2(1.0, 1.0), vec2(1.0, 1.0), Color::WHITE),
         ],
         vec![0, 1, 2, 2, 1, 3],
     )
@@ -820,26 +804,10 @@ fn unit_quad_geometry() -> Result<MeshGeometry> {
 fn quad_geometry_with_uvs(uvs: [Vec2; 4]) -> Result<MeshGeometry> {
     MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: vec2(0.0, 0.0),
-                uv: uvs[0],
-                color: Color::rgb(0.5, 1.0, 1.0),
-            },
-            MeshVertex {
-                position: vec2(1.0, 0.0),
-                uv: uvs[1],
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(0.0, 1.0),
-                uv: uvs[2],
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(1.0, 1.0),
-                uv: uvs[3],
-                color: Color::WHITE,
-            },
+            MeshVertex::new(vec2(0.0, 0.0), uvs[0], Color::rgb(0.5, 1.0, 1.0)),
+            MeshVertex::new(vec2(1.0, 0.0), uvs[1], Color::WHITE),
+            MeshVertex::new(vec2(0.0, 1.0), uvs[2], Color::WHITE),
+            MeshVertex::new(vec2(1.0, 1.0), uvs[3], Color::WHITE),
         ],
         vec![0, 1, 2, 2, 1, 3],
     )
@@ -858,24 +826,63 @@ fn test_palette_variant(renderer: &mut Renderer) -> Result<PaletteVariant> {
 fn mesh_geometry_validates_shape_and_indices() -> Result<()> {
     assert!(MeshGeometry::indexed_triangles(Vec::new(), vec![0, 1, 2]).is_err());
     assert!(MeshGeometry::indexed_triangles(
-        vec![MeshVertex {
-            position: Vec2::ZERO,
-            uv: Vec2::ZERO,
-            color: Color::WHITE,
-        }],
+        vec![MeshVertex::new(Vec2::ZERO, Vec2::ZERO, Color::WHITE)],
         vec![0, 1]
     )
     .is_err());
     assert!(MeshGeometry::indexed_triangles(
-        vec![MeshVertex {
-            position: Vec2::ZERO,
-            uv: Vec2::ZERO,
-            color: Color::WHITE,
-        }],
+        vec![MeshVertex::new(Vec2::ZERO, Vec2::ZERO, Color::WHITE)],
         vec![0, 1, 2]
     )
     .is_err());
     assert!(unit_quad_geometry().is_ok());
+    Ok(())
+}
+
+#[test]
+fn mesh_vertex_w_is_flat_by_default_and_must_be_positive() -> Result<()> {
+    let vertex = MeshVertex::new(Vec2::ZERO, Vec2::ZERO, Color::WHITE);
+    assert_eq!(vertex.w, 1.0);
+    let triangle = |w: f32| {
+        MeshGeometry::indexed_triangles(
+            vec![
+                vertex.w(w),
+                MeshVertex::new(Vec2::X, Vec2::X, Color::WHITE),
+                MeshVertex::new(Vec2::Y, Vec2::Y, Color::WHITE),
+            ],
+            vec![0, 1, 2],
+        )
+    };
+    assert!(triangle(0.25).is_ok());
+    assert!(triangle(4.0).is_ok());
+    for invalid in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+        assert!(triangle(invalid).is_err(), "w = {invalid} is refused");
+    }
+    Ok(())
+}
+
+#[test]
+fn mesh_extraction_keeps_each_vertex_w() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let image = renderer.create_image(ImageData::rgba8(2, 2, vec![255; 16])?)?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            MeshVertex::new(Vec2::ZERO, Vec2::ZERO, Color::WHITE).w(0.5),
+            MeshVertex::new(Vec2::X, Vec2::X, Color::WHITE).w(2.0),
+            MeshVertex::new(Vec2::Y, Vec2::Y, Color::WHITE),
+        ],
+        vec![0, 1, 2],
+    )?;
+    renderer
+        .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).scale_uniform(3.0))?;
+    let primitives = renderer.render_primitives();
+    let RenderPrimitive::Mesh(mesh) = &primitives[0] else {
+        panic!("expected a mesh primitive");
+    };
+    // Transforms move positions, never weights.
+    let weights: Vec<f32> = mesh.vertices().map(|vertex| vertex.w).collect();
+    assert_eq!(weights, [0.5, 2.0, 1.0]);
     Ok(())
 }
 
@@ -923,21 +930,9 @@ fn atlas_mesh_rejects_repeat_and_out_of_range_uvs() -> Result<()> {
 
     let bad_uv = MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: Vec2::ZERO,
-                uv: vec2(2.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(1.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(0.0, 1.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(Vec2::ZERO, vec2(2.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(1.0, 0.0), vec2(1.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(0.0, 1.0), vec2(0.0, 1.0), Color::WHITE),
         ],
         vec![0, 1, 2],
     )?;
@@ -1016,21 +1011,9 @@ fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Res
 
     let triangle = MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: vec2(0.0, 0.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::rgb(0.5, 1.0, 1.0),
-            },
-            MeshVertex {
-                position: vec2(2.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(0.0, 2.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(vec2(0.0, 0.0), vec2(0.0, 0.0), Color::rgb(0.5, 1.0, 1.0)),
+            MeshVertex::new(vec2(2.0, 0.0), vec2(1.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(0.0, 2.0), vec2(0.0, 1.0), Color::WHITE),
         ],
         vec![0, 1, 2],
     )?;

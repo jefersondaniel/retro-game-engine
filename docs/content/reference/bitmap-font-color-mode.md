@@ -52,18 +52,52 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 enum BitmapFontColorMode
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L95)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L97)
 
 Available in the checked configurations: libretro, native, wasm.
+
+How an indexed bitmap font page (`BitmapFontPageData::indexed`) turns its
+palette indices into colors.
 
 ### Members
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::BitmapFontColorMode::PreservePalette](#api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette) | <code>PreservePalette { mask: engine::MaskPolicy, modulation: engine::PaletteTextModulation }</code> | Retains authored palette RGB with an explicit mask and text-color modulation policy. Conversion creates ordinary immutable RGBA page data. |
+| [engine::BitmapFontColorMode::PaletteLookup](#api-engine-3a-3aBitmapFontColorMode-3a-3aPaletteLookup) | <code>PaletteLookup { mask: engine::MaskPolicy }</code> | Kept as indices and drawn through a palette on the GPU, like a `PaletteVariant`. The page's palette is the default; a text item can draw with another (`TextInit::palette`), so one font serves every color set its letters come in without a copy of its pages for each. The text color still multiplies the result. |
+| [engine::BitmapFontColorMode::PaletteLookup::field::mask](#api-engine-3a-3aBitmapFontColorMode-3a-3aPaletteLookup-3a-3afield-3a-3amask) | <code>mask: engine::MaskPolicy</code> | Controls whether index zero becomes transparent when the GPU looks the page's indices up in its palette. The text item's palette, or the page's own, supplies every other index. |
+| [engine::BitmapFontColorMode::PreservePalette](#api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette) | <code>PreservePalette { mask: engine::MaskPolicy, modulation: engine::PaletteTextModulation }</code> | Converted to RGBA once, with the page's palette, when the page is built. Text draws the artist's colors, multiplied by the text color. |
 | [engine::BitmapFontColorMode::PreservePalette::field::mask](#api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette-3a-3afield-3a-3amask) | <code>mask: engine::MaskPolicy</code> | Controls whether index zero becomes transparent during CPU page conversion. Other indices must resolve through the supplied palette. |
 | [engine::BitmapFontColorMode::PreservePalette::field::modulation](#api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette-3a-3afield-3a-3amodulation) | <code>modulation: engine::PaletteTextModulation</code> | Declares how the resulting palette colors interact with retained text tint. MultiplyTextColor preserves authored colors when tint is white. |
+| [engine::BitmapFontColorMode::palette_lookup](#api-engine-3a-3aBitmapFontColorMode-3a-3apalette-5flookup) | <code>fn palette_lookup(mask: engine::MaskPolicy) -&gt; Self</code> | Keep the page's indices and draw them through a palette on the GPU. `mask` applies to every palette the font is drawn with, its own and any a text item chooses. |
 | [engine::BitmapFontColorMode::preserve_palette](#api-engine-3a-3aBitmapFontColorMode-3a-3apreserve-5fpalette) | <code>fn preserve_palette(mask: engine::MaskPolicy) -&gt; Self</code> | Keeps palette colors while applying the chosen index mask. Selects MultiplyTextColor modulation for the resulting text page. |
+
+<a id="api-engine-3a-3aBitmapFontColorMode-3a-3aPaletteLookup"></a>
+
+#### `engine::BitmapFontColorMode::PaletteLookup`
+
+```rust
+PaletteLookup { mask: engine::MaskPolicy }
+```
+
+Kept as indices and drawn through a palette on the GPU, like a
+`PaletteVariant`. The page's palette is the default; a text item can
+draw with another (`TextInit::palette`), so one font serves every
+color set its letters come in without a copy of its pages for each.
+The text color still multiplies the result.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L109)
+
+<a id="api-engine-3a-3aBitmapFontColorMode-3a-3aPaletteLookup-3a-3afield-3a-3amask"></a>
+
+#### `engine::BitmapFontColorMode::PaletteLookup::field::mask`
+
+```rust
+mask: engine::MaskPolicy
+```
+
+Controls whether index zero becomes transparent when the GPU looks the page's indices up in its palette. The text item's palette, or the page's own, supplies every other index.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L109)
 
 <a id="api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette"></a>
 
@@ -73,9 +107,12 @@ Available in the checked configurations: libretro, native, wasm.
 PreservePalette { mask: engine::MaskPolicy, modulation: engine::PaletteTextModulation }
 ```
 
+Converted to RGBA once, with the page's palette, when the page is
+built. Text draws the artist's colors, multiplied by the text color.
+
 Retains authored palette RGB with an explicit mask and text-color modulation policy. Conversion creates ordinary immutable RGBA page data.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L100)
 
 <a id="api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette-3a-3afield-3a-3amask"></a>
 
@@ -87,7 +124,7 @@ mask: engine::MaskPolicy
 
 Controls whether index zero becomes transparent during CPU page conversion. Other indices must resolve through the supplied palette.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L101)
 
 <a id="api-engine-3a-3aBitmapFontColorMode-3a-3aPreservePalette-3a-3afield-3a-3amodulation"></a>
 
@@ -99,7 +136,27 @@ modulation: engine::PaletteTextModulation
 
 Declares how the resulting palette colors interact with retained text tint. MultiplyTextColor preserves authored colors when tint is white.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L98)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L102)
+
+<a id="api-engine-3a-3aBitmapFontColorMode-3a-3apalette-5flookup"></a>
+
+#### `engine::BitmapFontColorMode::palette_lookup`
+
+```rust
+fn palette_lookup(mask: engine::MaskPolicy) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::BitmapFontColorMode
+```
+
+Keep the page's indices and draw them through a palette on the GPU.
+`mask` applies to every palette the font is drawn with, its own and
+any a text item chooses.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L123)
 
 <a id="api-engine-3a-3aBitmapFontColorMode-3a-3apreserve-5fpalette"></a>
 
@@ -117,7 +174,7 @@ impl engine::BitmapFontColorMode
 
 Keeps palette colors while applying the chosen index mask. Selects MultiplyTextColor modulation for the resulting text page.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L113)
 
 ### Trait implementation inventory
 

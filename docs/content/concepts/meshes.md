@@ -37,11 +37,7 @@ A floor that narrows toward the horizon, from a ground picture:
 ```rust
 let ground = ctx.assets.load_image("game/sprites/ground.png");
 
-let corner = |x: f32, y: f32, u: f32, v: f32| MeshVertex {
-    position: vec2(x, y),
-    uv: vec2(u, v),
-    color: Color::WHITE,
-};
+let corner = |x: f32, y: f32, u: f32, v: f32| MeshVertex::new(vec2(x, y), vec2(u, v), Color::WHITE);
 let floor = MeshGeometry::indexed_triangles(
     vec![
         corner(120.0, 0.0, 0.0, 0.0),   // 0: far left
@@ -67,9 +63,9 @@ drawn with additive blending so it brightens what is behind it:
 let warm = |alpha: f32| Color::rgba(1.0, 0.85, 0.5, alpha);
 let cone = MeshGeometry::indexed_triangles(
     vec![
-        MeshVertex { position: vec2(0.0, 0.0), uv: vec2(0.5, 0.0), color: warm(0.6) },   // lamp
-        MeshVertex { position: vec2(-60.0, 120.0), uv: vec2(0.0, 1.0), color: warm(0.0) }, // floor left
-        MeshVertex { position: vec2(60.0, 120.0), uv: vec2(1.0, 1.0), color: warm(0.0) },  // floor right
+        MeshVertex::new(vec2(0.0, 0.0), vec2(0.5, 0.0), warm(0.6)),   // lamp
+        MeshVertex::new(vec2(-60.0, 120.0), vec2(0.0, 1.0), warm(0.0)), // floor left
+        MeshVertex::new(vec2(60.0, 120.0), vec2(1.0, 1.0), warm(0.0)),  // floor right
     ],
     vec![0, 1, 2],
 )?;

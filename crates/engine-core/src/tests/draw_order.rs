@@ -317,11 +317,8 @@ fn random_change(
             let layer = model.layers[random.below(model.layers.len())].0;
             let (item, kind) = match random.below(5) {
                 0 => {
-                    let vertex = MeshVertex {
-                        position: vec2(0.0, 0.0),
-                        uv: vec2(0.0, 0.0),
-                        color: Color::rgb(1.0, 1.0, 1.0),
-                    };
+                    let vertex =
+                        MeshVertex::new(vec2(0.0, 0.0), vec2(0.0, 0.0), Color::rgb(1.0, 1.0, 1.0));
                     let geometry = MeshGeometry::indexed_triangles(vec![vertex; 3], vec![0, 1, 2])?;
                     let init = MeshInit::new(layer, MeshSource::Image(image), geometry).z(z);
                     (renderer.create_mesh(init)?, Kind::Mesh)

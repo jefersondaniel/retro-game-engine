@@ -4,7 +4,9 @@ title = "MeshVertex"
 
 `MeshVertex` supplies one local position, texture coordinate and color for an indexed triangle. Geometry can share a vertex between triangles, while per-vertex colors provide tint gradients without separate material objects.
 
-Position is transformed by the mesh and then its layer. UVs use the mesh source's normalized texture space, including region-relative coordinates for atlas sources. Finite position/UV and index validation occurs when constructing MeshGeometry.
+Position is transformed by the mesh and then its layer. UVs use the mesh source's normalized texture space, including region-relative coordinates for atlas sources. Finite position/UV, positive `w` and index validation occurs when constructing MeshGeometry.
+
+`MeshVertex::new` draws flat, with `w` 1. A surface turned in depth, such as a card flipping, gives each corner its projected position and a `w` that grows with its distance: the texture is then mapped in perspective instead of bending along the triangles' shared edge (ADR 0058).
 
 ## Use it
 
@@ -24,21 +26,9 @@ pub fn triangle(
 ) -> anyhow::Result<ItemId> {
     let geometry = MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: vec2(0.0, 0.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(32.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(0.0, 32.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(vec2(0.0, 0.0), vec2(0.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(32.0, 0.0), vec2(1.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(0.0, 32.0), vec2(0.0, 1.0), Color::WHITE),
         ],
         vec![0, 1, 2],
     )?;

@@ -52,7 +52,7 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 struct BitmapFontPageData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L228)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L245)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -63,8 +63,9 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::BitmapFontPageData::dimensions](#api-engine-3a-3aBitmapFontPageData-3a-3adimensions) | <code>fn dimensions(&amp;self) -&gt; engine::UVec2</code> | Returns source-page pixel dimensions used for glyph rectangle containment checks. |
 | [engine::BitmapFontPageData::id](#api-engine-3a-3aBitmapFontPageData-3a-3aid) | <code>fn id(&amp;self) -&gt; engine::BitmapFontPageId</code> | Returns the font-local page key. It is distinct from a renderer texture identity. |
 | [engine::BitmapFontPageData::indexed](#api-engine-3a-3aBitmapFontPageData-3a-3aindexed) | <code>fn indexed(id: engine::BitmapFontPageId, dimensions: engine::UVec2, indices: alloc::vec::Vec&lt;u8&gt;, palette: engine::Palette, color_mode: engine::BitmapFontColorMode) -&gt; engine::Result&lt;Self&gt;</code> | Converts index bytes with the supplied palette and masking/modulation policy into retained RGBA data. Validates dimensions, buffer size and every unmasked palette reference. |
+| [engine::BitmapFontPageData::indices](#api-engine-3a-3aBitmapFontPageData-3a-3aindices) | <code>fn indices(&amp;self) -&gt; core::option::Option&lt;&amp;[u8]&gt;</code> | The page's palette indices, one byte per pixel, when it is drawn by palette lookup (`BitmapFontColorMode::palette_lookup`). |
 | [engine::BitmapFontPageData::rgba](#api-engine-3a-3aBitmapFontPageData-3a-3argba) | <code>fn rgba(id: engine::BitmapFontPageId, dimensions: engine::UVec2, rgba: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Builds a page from exactly four RGBA bytes per pixel with nonzero dimensions. The page ID connects glyphs to this data inside a font. |
-| [engine::BitmapFontPageData::rgba_pixels](#api-engine-3a-3aBitmapFontPageData-3a-3argba-5fpixels) | <code>fn rgba_pixels(&amp;self) -&gt; &amp;[u8]</code> | Borrows the immutable converted RGBA bytes without re-running indexed conversion. |
+| [engine::BitmapFontPageData::rgba_pixels](#api-engine-3a-3aBitmapFontPageData-3a-3argba-5fpixels) | <code>fn rgba_pixels(&amp;self) -&gt; &amp;[u8]</code> | The page's RGBA pixels. Empty for a page drawn by palette lookup, whose pixels are `indices`. |
 
 <a id="api-engine-3a-3aBitmapFontPageData-3a-3adimensions"></a>
 
@@ -82,7 +83,7 @@ impl engine::BitmapFontPageData
 
 Returns source-page pixel dimensions used for glyph rectangle containment checks.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L308)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L354)
 
 <a id="api-engine-3a-3aBitmapFontPageData-3a-3aid"></a>
 
@@ -100,7 +101,7 @@ impl engine::BitmapFontPageData
 
 Returns the font-local page key. It is distinct from a renderer texture identity.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L304)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L350)
 
 <a id="api-engine-3a-3aBitmapFontPageData-3a-3aindexed"></a>
 
@@ -118,7 +119,26 @@ impl engine::BitmapFontPageData
 
 Converts index bytes with the supplied palette and masking/modulation policy into retained RGBA data. Validates dimensions, buffer size and every unmasked palette reference.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L236)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L263)
+
+<a id="api-engine-3a-3aBitmapFontPageData-3a-3aindices"></a>
+
+#### `engine::BitmapFontPageData::indices`
+
+```rust
+fn indices(&self) -> core::option::Option<&[u8]>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::BitmapFontPageData
+```
+
+The page's palette indices, one byte per pixel, when it is drawn by
+palette lookup (`BitmapFontColorMode::palette_lookup`).
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L366)
 
 <a id="api-engine-3a-3aBitmapFontPageData-3a-3argba"></a>
 
@@ -136,7 +156,7 @@ impl engine::BitmapFontPageData
 
 Builds a page from exactly four RGBA bytes per pixel with nonzero dimensions. The page ID connects glyphs to this data inside a font.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L278)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L323)
 
 <a id="api-engine-3a-3aBitmapFontPageData-3a-3argba-5fpixels"></a>
 
@@ -152,9 +172,12 @@ Implementation bounds:
 impl engine::BitmapFontPageData
 ```
 
+The page's RGBA pixels. Empty for a page drawn by palette lookup,
+whose pixels are `indices`.
+
 Borrows the immutable converted RGBA bytes without re-running indexed conversion.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L312)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L360)
 
 ### Engine trait implementations
 
@@ -180,7 +203,7 @@ Formats this value for diagnostics. Debug output may expose runtime IDs or metad
 
 [Trait documentation: `core::fmt::Debug`](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L326)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L384)
 
 ### Trait implementation inventory
 

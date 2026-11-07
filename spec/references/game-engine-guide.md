@@ -1343,6 +1343,12 @@ pub struct MeshVertex {
     pub position: Vec2,
     pub uv: Vec2,
     pub color: Color,
+    pub w: f32,     // homogeneous weight, > 0; 1 draws flat (ADR 0058)
+}
+
+impl MeshVertex {
+    pub fn new(position: Vec2, uv: Vec2, color: Color) -> MeshVertex; // w = 1
+    pub fn w(self, w: f32) -> MeshVertex;
 }
 
 impl MeshGeometry {
@@ -1526,11 +1532,7 @@ For skew, perspective, or any non-affine deformation, use a mesh:
 
 ```rust
 // Assume bg_image is an Image handle and world_layer is the target LayerId.
-let vertex = |x: f32, y: f32, u: f32, v: f32| MeshVertex {
-    position: vec2(x, y),
-    uv: vec2(u, v),
-    color: Color::WHITE,
-};
+let vertex = |x: f32, y: f32, u: f32, v: f32| MeshVertex::new(vec2(x, y), vec2(u, v), Color::WHITE);
 let geometry = MeshGeometry::indexed_triangles(
     vec![
         vertex(-100.0, -50.0, 0.0, 0.0),
@@ -1549,6 +1551,23 @@ let skewed_bg = renderer.create_mesh(
 Meshes give you full control for skew, perspective, etc. Animate their
 shape with `update_mesh_vertices`, which keeps the triangles; send new
 geometry through `MeshMutation::geometry` when the triangles change.
+
+A quad placed in perspective with flat vertices bends its texture along the
+diagonal the two triangles share, because each triangle maps its texture
+linearly. Give each corner a homogeneous weight `w` for its depth (ADR 0058):
+for an eye `d` pixels in front of the screen and a corner `z` pixels towards
+it, place the corner at `centre + (point - centre) * d / (d - z)` and set
+`w = (d - z) / d`. The GPU then maps the texture as the turned surface shows
+it, with no extra work per pixel:
+
+```rust
+// A card turned `angle` radians about its vertical axis, seen from `eye` pixels.
+let corner = |x: f32, y: f32, u: f32, v: f32| {
+    let depth = -x * angle.sin(); // towards the viewer is positive
+    let w = (eye - depth) / eye;
+    MeshVertex::new(centre + vec2(x * angle.cos(), y) / w, vec2(u, v), Color::WHITE).w(w)
+};
+```
 
 ### 3.10 Text (TTF + Bitmap Fonts)
 

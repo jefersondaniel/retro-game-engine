@@ -78,12 +78,13 @@ impl VertexLayout {
             return Err(crate::GlPlanError::InvalidLayout("unexpected vertex stride").into());
         }
         let expected = [
-            (VertexSemantic::Position, "a_position", 2, 0),
-            (VertexSemantic::TexCoord, "a_tex_coord", 2, 8),
-            (VertexSemantic::Color, "a_color", 4, 16),
-            (VertexSemantic::ColorAdd, "a_color_add", 3, 32),
-            (VertexSemantic::ColorFx, "a_color_fx", 4, 44),
-            (VertexSemantic::Palette, "a_palette", 1, 60),
+            // x, y and the homogeneous weight w (ADR 0058).
+            (VertexSemantic::Position, "a_position", 3, 0),
+            (VertexSemantic::TexCoord, "a_tex_coord", 2, 12),
+            (VertexSemantic::Color, "a_color", 4, 20),
+            (VertexSemantic::ColorAdd, "a_color_add", 3, 36),
+            (VertexSemantic::ColorFx, "a_color_fx", 4, 48),
+            (VertexSemantic::Palette, "a_palette", 1, 64),
         ];
         if self.attributes.len() != expected.len() {
             return Err(crate::GlPlanError::InvalidLayout("unexpected attribute count").into());

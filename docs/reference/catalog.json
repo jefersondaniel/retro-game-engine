@@ -1266,6 +1266,16 @@
       "audience": "game",
       "page": "worker-limits",
       "family": "Workers"
+    },
+    "engine::FontMetrics": {
+      "audience": "game",
+      "page": "font-metrics",
+      "family": "Text"
+    },
+    "engine::FontSmoothing": {
+      "audience": "game",
+      "page": "font-smoothing",
+      "family": "Text"
     }
   },
   "members": {
@@ -2296,6 +2306,11 @@
     "engine::Renderer::create_indexed_image_in": "Like create_indexed_image, but packs the indexed picture into the atlas. Indexed and full-color pictures go on separate pages of the same atlas. Sprites showing any palette variant of the atlas's indexed pictures can be drawn together, whatever their palettes.",
     "engine::Renderer::destroy_atlas": "Frees an atlas and everything in it: its pictures (also those still loading into it), their palette variants and sprite sheets, and the sprites and meshes that show them. The GPU memory is released in the next frame. Destroying an atlas that is already gone does nothing.",
     "engine::Assets::load_image_in": "Like load_image, but packs the file into the atlas once it has loaded. Loading the same path into the same atlas again returns the same Image; load_image of that path is a separate picture with its own texture.",
-    "engine::ImageSnapshot::field::revision": "Changes when an atlas page gains an image, so hosts upload the change; a texture of one image keeps revision 0."
+    "engine::ImageSnapshot::field::revision": "Changes when an atlas page gains an image, so hosts upload the change; a texture of one image keeps revision 0.",
+    "engine::MeshVertex::field::w": "Homogeneous weight, greater than zero; 1 draws flat. For a surface seen in perspective, give each vertex its depth relative to the depth drawn at its size: the GPU then interpolates UVs and colors perspective-correct across each triangle. It never moves the vertex; position stays the projected position.",
+    "engine::MeshVertex::new": "Creates a vertex at a position, sampling a texture coordinate, tinted by a color, drawn flat with w 1. Geometry validation still happens when MeshGeometry is built.",
+    "engine::MeshVertex::w": "Returns the vertex with another homogeneous weight, for perspective-correct texture mapping. MeshGeometry rejects a weight that is not finite and greater than zero.",
+    "engine::BitmapFontColorMode::PaletteLookup::field::mask": "Controls whether index zero becomes transparent when the GPU looks the page's indices up in its palette. The text item's palette, or the page's own, supplies every other index.",
+    "engine::TtfFontData::font_smoothing": "Reports how this font's letter edges are drawn: smoothed by coverage or hard-edged. A font keeps its smoothing for life."
   }
 }

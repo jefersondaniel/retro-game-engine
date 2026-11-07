@@ -182,7 +182,11 @@ out vec4 o_color;
 ";
 
 const VERTEX_BODY: &str = "
-ATTRIBUTE vec2 a_position;
+// x and y in layer pixels, then the homogeneous weight `w` (ADR 0058): the
+// GPU interpolates what reaches the fragment stage by clip-space w, so a mesh
+// drawn in perspective samples its texture undistorted. Quads and flat meshes
+// send 1.
+ATTRIBUTE vec3 a_position;
 ATTRIBUTE vec2 a_tex_coord;
 ATTRIBUTE vec4 a_color;
 ATTRIBUTE vec3 a_color_add;
@@ -211,11 +215,13 @@ VARYING float v_palette;
 #endif
 
 void main() {
-    vec3 local = vec3(a_position, 1.0);
+    vec3 local = vec3(a_position.xy, 1.0);
     vec2 position = vec2(dot(u_layer_x, local), dot(u_layer_y, local));
     vec2 zero_to_one = position / u_resolution;
     vec2 clip = zero_to_one * 2.0 - 1.0;
-    gl_Position = vec4(clip * vec2(1.0, -1.0), 0.0, 1.0);
+    // Scaling x and y by w keeps the drawn position after the GPU's divide.
+    float w = a_position.z;
+    gl_Position = vec4(clip * vec2(1.0, -1.0) * w, 0.0, w);
     v_tex_coord = a_tex_coord;
     v_color = a_color * u_layer_multiply;
 #ifdef COLOR_EFFECTS

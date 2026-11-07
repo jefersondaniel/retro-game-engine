@@ -160,7 +160,7 @@ fn full_default_quad_run_stays_one_batch_at_new_stride() {
             * std::mem::size_of::<f32>()
             + DEFAULT_MAX_QUADS_PER_BATCH * INDICES_PER_QUAD * std::mem::size_of::<u16>()
     );
-    assert_eq!(frame.stats().total_geometry_bytes, 1_097_728);
+    assert_eq!(frame.stats().total_geometry_bytes, 1_163_264);
 }
 
 #[test]
@@ -220,8 +220,8 @@ fn color_and_transform_are_vertex_data_not_batch_keys() {
 
     assert_eq!(frame.batches().len(), 1);
     assert!(frame.batches()[0].key.shader.color_effects);
-    assert_eq!(frame.vertices()[4..8], [0.7, 0.8, 0.9, 1.0]);
-    assert_eq!(frame.vertices()[8..13], [0.2, 0.3, 0.4, 1.0, 0.6]);
+    assert_eq!(frame.vertices()[5..9], [0.7, 0.8, 0.9, 1.0]);
+    assert_eq!(frame.vertices()[9..14], [0.2, 0.3, 0.4, 1.0, 0.6]);
 }
 
 #[test]
@@ -238,15 +238,15 @@ fn vertex_stride_and_transform_offsets_match_layout_contract() {
     let quad = image_quad(1, 0.0);
     let frame = build_quads(&[quad]);
 
-    assert_eq!(FLOATS_PER_VERTEX, 16);
+    assert_eq!(FLOATS_PER_VERTEX, 17);
     assert_eq!(STANDARD_VERTEX_LAYOUT.stride_bytes(), FLOATS_PER_VERTEX * 4);
     assert_eq!(
         frame.vertices().len(),
         VERTICES_PER_QUAD * FLOATS_PER_VERTEX
     );
-    assert_eq!(frame.vertices()[0..2], [0.0, 0.0]);
-    assert_eq!(frame.vertices()[2..4], [0.0, 0.0]);
-    assert_eq!(frame.vertices()[4..8], [1.0, 1.0, 1.0, 1.0]);
+    assert_eq!(frame.vertices()[0..3], [0.0, 0.0, 1.0], "x, y and a flat w");
+    assert_eq!(frame.vertices()[3..5], [0.0, 0.0]);
+    assert_eq!(frame.vertices()[5..9], [1.0, 1.0, 1.0, 1.0]);
 }
 
 #[test]
@@ -399,11 +399,7 @@ fn palette_page_revision_and_page_split_indexed_batches() {
 
 fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
     let vertices = (0..vertex_count)
-        .map(|index| MeshVertex {
-            position: vec2(index as f32, 0.0),
-            uv: vec2(0.0, 0.0),
-            color: Color::WHITE,
-        })
+        .map(|index| MeshVertex::new(vec2(index as f32, 0.0), vec2(0.0, 0.0), Color::WHITE))
         .collect::<Vec<_>>();
     let geometry = MeshGeometry::indexed_triangles(
         vertices,
@@ -426,6 +422,29 @@ fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
         texture,
         geometry,
     ))
+}
+
+#[test]
+fn a_mesh_vertex_w_follows_its_position_in_the_stream() {
+    let RenderPrimitive::Mesh(flat) = render_mesh(1, 3) else {
+        unreachable!()
+    };
+    let vertices = flat
+        .geometry
+        .vertices()
+        .iter()
+        .enumerate()
+        .map(|(index, vertex)| vertex.w(1.0 + index as f32))
+        .collect::<Vec<_>>();
+    let mut mesh = flat.clone();
+    mesh.geometry =
+        MeshGeometry::indexed_triangles(vertices, vec![0, 1, 2]).expect("weighted geometry");
+    let frame =
+        build_render_batches(&[RenderPrimitive::Mesh(mesh)], capabilities()).expect("frame");
+    for index in 0..3 {
+        let vertex = &frame.vertices()[index * FLOATS_PER_VERTEX..];
+        assert_eq!(vertex[0..3], [index as f32, 0.0, 1.0 + index as f32]);
+    }
 }
 
 #[test]
