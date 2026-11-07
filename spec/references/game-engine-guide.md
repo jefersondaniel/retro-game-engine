@@ -3050,7 +3050,11 @@ Per host:
 
 - **Native desktop:** winit physical keys and gilrs pads. gilrs events are
   drained in order with their timestamps; a new pad takes the first free slot
-  and a disconnect frees it.
+  and a disconnect frees it. gilrs maps pads with SDL's controller database.
+  A button is also down when the pad's own element for it is down and the
+  mapping leaves that element out (on Linux, where the kernel names elements),
+  so trigger buttons work on pads whose database entry expects trigger axes.
+  The C and Z of six-button pads press the shoulders, as on Android.
 - **Android:** the host reads the activity's input queue (ADR 0054). A new pad
   takes the first free slot, with its name, sticks and hat D-pad; triggers are
   digital. The device list is checked once a second, so pads appear and leave
