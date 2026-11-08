@@ -200,11 +200,7 @@ pub(crate) fn bitmap_quad(font_id: u64, page_id: u32, revision: u64, x: f32) -> 
 
 pub(crate) fn mesh(id: u64, x: f32, vertices: usize, wrap: TextureWrap) -> RenderPrimitive {
     let mesh_vertices = (0..vertices)
-        .map(|index| MeshVertex {
-            position: vec2(x + index as f32, 0.0),
-            uv: vec2(0.0, 0.0),
-            color: Color::WHITE,
-        })
+        .map(|index| MeshVertex::new(vec2(x + index as f32, 0.0), vec2(0.0, 0.0), Color::WHITE))
         .collect::<Vec<_>>();
     let geometry = MeshGeometry::indexed_triangles(
         mesh_vertices,

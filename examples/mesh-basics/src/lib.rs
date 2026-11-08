@@ -1,4 +1,4 @@
-//! Draws textured meshes from image, sprite-region, and palette-variant sources.
+//! Draws textured meshes from image, sprite-region, and palette-variant sources, and a card turned in perspective.
 
 #![allow(dead_code)]
 
@@ -8,11 +8,28 @@ use engine::prelude::*;
 const WAVE_COLUMNS: u32 = 32;
 const WAVE_LEFT: f32 = 72.0;
 const WAVE_TOP: f32 = 270.0;
+/// The card turning in depth: its centre, half its size, and how far the eye
+/// is in front of the screen, all in pixels. A nearer eye shows more
+/// perspective.
+const CARD_CENTRE: Vec2 = Vec2::new(160.0, 236.0);
+const CARD_HALF_SIZE: f32 = 28.0;
+const CARD_EYE_DISTANCE: f32 = 160.0;
+/// The card's corners as (x, y) from its centre and (u, v), in the order its
+/// triangles name them.
+const CARD_CORNERS: [[f32; 4]; 4] = [
+    [-1.0, -1.0, 0.0, 0.0],
+    [1.0, -1.0, 1.0, 0.0],
+    [-1.0, 1.0, 0.0, 1.0],
+    [1.0, 1.0, 1.0, 1.0],
+];
 
 pub struct MeshBasics {
     /// A strip whose top edge waves. Its vertices are edited in place each
     /// frame; its triangles never change.
     wave: ItemId,
+    /// A card turning about its vertical axis, seen in perspective: each
+    /// frame moves its corners and sets each one's `w` for its depth.
+    card: ItemId,
     time: f32,
 }
 
@@ -75,8 +92,22 @@ impl Game for MeshBasics {
         let wave = ctx.renderer.create_mesh(
             MeshInit::new(layer, MeshSource::Image(image), wave_strip()?).wrap(TextureWrap::Repeat),
         )?;
+        let card = ctx.renderer.create_mesh(MeshInit::new(
+            layer,
+            MeshSource::Image(image),
+            MeshGeometry::indexed_triangles(
+                CARD_CORNERS
+                    .map(|_| MeshVertex::new(CARD_CENTRE, Vec2::ZERO, Color::WHITE))
+                    .to_vec(),
+                vec![0, 1, 2, 2, 1, 3],
+            )?,
+        ))?;
 
-        Ok(Self { wave, time: 0.0 })
+        Ok(Self {
+            wave,
+            card,
+            time: 0.0,
+        })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
@@ -90,7 +121,30 @@ impl Game for MeshBasics {
                 pair[0].position.y = WAVE_TOP + phase.sin() * 8.0;
             }
         })?;
+        ctx.renderer.update_mesh_vertices(self.card, |vertices| {
+            turn_card(vertices, time * 1.5);
+        })?;
         Ok(())
+    }
+}
+
+/// Places the card's corners turned `angle` radians about its vertical axis,
+/// as an eye `CARD_EYE_DISTANCE` pixels in front of the screen sees them. Each
+/// corner gets `w` for its depth, so the texture is mapped in perspective
+/// instead of bending along the diagonal the two triangles share.
+fn turn_card(vertices: &mut [MeshVertex], angle: f32) {
+    for (vertex, [x, y, u, v]) in vertices.iter_mut().zip(CARD_CORNERS) {
+        let x = x * CARD_HALF_SIZE;
+        let y = y * CARD_HALF_SIZE;
+        // Towards the viewer is positive: the left edge comes forward.
+        let depth = -x * angle.sin();
+        let w = (CARD_EYE_DISTANCE - depth) / CARD_EYE_DISTANCE;
+        *vertex = MeshVertex::new(
+            CARD_CENTRE + vec2(x * angle.cos(), y) / w,
+            vec2(u, v),
+            Color::WHITE,
+        )
+        .w(w);
     }
 }
 
@@ -103,11 +157,11 @@ fn wave_strip() -> anyhow::Result<MeshGeometry> {
         let x = WAVE_LEFT + column as f32 * 15.5;
         let u = column as f32 / 4.0;
         for (y, v) in [(WAVE_TOP, 0.0), (WAVE_TOP + 40.0, 1.0)] {
-            vertices.push(MeshVertex {
-                position: vec2(x, y),
-                uv: vec2(u, v),
-                color: Color::rgb(0.55, 0.75, 1.0),
-            });
+            vertices.push(MeshVertex::new(
+                vec2(x, y),
+                vec2(u, v),
+                Color::rgb(0.55, 0.75, 1.0),
+            ));
         }
         if column < WAVE_COLUMNS {
             let top_left = column * 2;
@@ -127,26 +181,10 @@ fn wave_strip() -> anyhow::Result<MeshGeometry> {
 fn skewed_quad(origin: Vec2) -> anyhow::Result<MeshGeometry> {
     MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: origin + vec2(0.0, 24.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: origin + vec2(96.0, 0.0),
-                uv: vec2(2.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: origin + vec2(16.0, 112.0),
-                uv: vec2(0.0, 2.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: origin + vec2(112.0, 88.0),
-                uv: vec2(2.0, 2.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(origin + vec2(0.0, 24.0), vec2(0.0, 0.0), Color::WHITE),
+            MeshVertex::new(origin + vec2(96.0, 0.0), vec2(2.0, 0.0), Color::WHITE),
+            MeshVertex::new(origin + vec2(16.0, 112.0), vec2(0.0, 2.0), Color::WHITE),
+            MeshVertex::new(origin + vec2(112.0, 88.0), vec2(2.0, 2.0), Color::WHITE),
         ],
         vec![0, 1, 2, 2, 1, 3],
     )
@@ -155,26 +193,10 @@ fn skewed_quad(origin: Vec2) -> anyhow::Result<MeshGeometry> {
 fn atlas_quad(origin: Vec2) -> anyhow::Result<MeshGeometry> {
     MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: origin + vec2(0.0, 24.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: origin + vec2(96.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: origin + vec2(16.0, 112.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: origin + vec2(112.0, 88.0),
-                uv: vec2(1.0, 1.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(origin + vec2(0.0, 24.0), vec2(0.0, 0.0), Color::WHITE),
+            MeshVertex::new(origin + vec2(96.0, 0.0), vec2(1.0, 0.0), Color::WHITE),
+            MeshVertex::new(origin + vec2(16.0, 112.0), vec2(0.0, 1.0), Color::WHITE),
+            MeshVertex::new(origin + vec2(112.0, 88.0), vec2(1.0, 1.0), Color::WHITE),
         ],
         vec![0, 1, 2, 2, 1, 3],
     )

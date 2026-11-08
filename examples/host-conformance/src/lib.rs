@@ -133,11 +133,7 @@ impl Game for HostConformance {
 }
 
 fn vertex(position: Vec2, uv: Vec2) -> MeshVertex {
-    MeshVertex {
-        position,
-        uv,
-        color: Color::rgb(0.0, 1.0, 0.0),
-    }
+    MeshVertex::new(position, uv, Color::rgb(0.0, 1.0, 0.0))
 }
 
 engine::run!(HostConformance);

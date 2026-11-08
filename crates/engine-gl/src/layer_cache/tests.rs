@@ -336,7 +336,7 @@ fn kinds(frame: &Frame, kind: BufferKind) -> Vec<u64> {
 }
 
 /// Bytes of vertex data one quad takes.
-const QUAD_VERTEX_BYTES: u64 = 4 * 64;
+const QUAD_VERTEX_BYTES: u64 = 4 * 68;
 
 #[test]
 fn an_unchanged_frame_reuses_every_run_and_uploads_nothing() {

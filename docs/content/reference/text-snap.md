@@ -51,7 +51,7 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 enum TextSnap
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L41)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -74,7 +74,7 @@ Always
 Snap final glyph origins in physical output space after text position,
 layer transform, and viewport projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L43)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L46)
 
 <a id="api-engine-3a-3aTextSnap-3a-3aAuto"></a>
 
@@ -86,7 +86,7 @@ Auto
 
 Default HUD-friendly behavior; currently the same as `Always`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L43)
 
 <a id="api-engine-3a-3aTextSnap-3a-3aNever"></a>
 
@@ -98,7 +98,7 @@ Never
 
 Preserve fractional final glyph origins for smooth or tweened text.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L45)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L48)
 
 ### Engine trait implementations
 
@@ -124,7 +124,7 @@ Chooses Auto, currently equivalent to final physical-pixel snapping with Always.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L49)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L52)
 
 ### Trait implementation inventory
 

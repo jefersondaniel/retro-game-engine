@@ -52,7 +52,7 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 enum DuplicateGlyphPolicy
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L135)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -74,7 +74,7 @@ KeepFirst
 
 Retains the earlier definition when later metadata repeats a character, giving the first source precedence.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L120)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L137)
 
 <a id="api-engine-3a-3aDuplicateGlyphPolicy-3a-3aReject"></a>
 
@@ -86,7 +86,7 @@ Reject
 
 Returns an error when a character is defined more than once. This is the builder default and makes conflicting metadata visible.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L119)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L136)
 
 <a id="api-engine-3a-3aDuplicateGlyphPolicy-3a-3aReplace"></a>
 
@@ -98,7 +98,7 @@ Replace
 
 Uses the later definition when metadata repeats a character, enabling explicit override precedence.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L121)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L138)
 
 ### Trait implementation inventory
 

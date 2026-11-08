@@ -26,21 +26,9 @@ pub fn triangle(
 ) -> anyhow::Result<ItemId> {
     let geometry = MeshGeometry::indexed_triangles(
         vec![
-            MeshVertex {
-                position: vec2(0.0, 0.0),
-                uv: vec2(0.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(32.0, 0.0),
-                uv: vec2(1.0, 0.0),
-                color: Color::WHITE,
-            },
-            MeshVertex {
-                position: vec2(0.0, 32.0),
-                uv: vec2(0.0, 1.0),
-                color: Color::WHITE,
-            },
+            MeshVertex::new(vec2(0.0, 0.0), vec2(0.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(32.0, 0.0), vec2(1.0, 0.0), Color::WHITE),
+            MeshVertex::new(vec2(0.0, 32.0), vec2(0.0, 1.0), Color::WHITE),
         ],
         vec![0, 1, 2],
     )?;
@@ -62,7 +50,7 @@ pub fn triangle(
 enum MeshSource
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L135)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L170)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -87,7 +75,7 @@ Image(engine::Image)
 
 Uses the complete renderer-owned image. Pending images, and images larger than the GPU texture limit, contribute no visible primitive.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L136)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L171)
 
 <a id="api-engine-3a-3aMeshSource-3a-3aImage-3a-3afield-3a-3a0"></a>
 
@@ -99,7 +87,7 @@ Uses the complete renderer-owned image. Pending images, and images larger than t
 
 The owner-scoped image used as the complete texture source. A pending resource may be retained before it becomes drawable.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L136)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L171)
 
 <a id="api-engine-3a-3aMeshSource-3a-3aPaletteVariant"></a>
 
@@ -111,7 +99,7 @@ PaletteVariant(engine::PaletteVariant)
 
 Draws indexed content through a selected palette/mask, looked up on the GPU. Aliases share the variant's updates and owner lifetime.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L173)
 
 <a id="api-engine-3a-3aMeshSource-3a-3aPaletteVariant-3a-3afield-3a-3a0"></a>
 
@@ -123,7 +111,7 @@ Draws indexed content through a selected palette/mask, looked up on the GPU. Ali
 
 The palette variant shared by this item. Explicit variant updates affect every item holding an alias.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L138)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L173)
 
 <a id="api-engine-3a-3aMeshSource-3a-3aSpriteRegion"></a>
 
@@ -135,7 +123,7 @@ SpriteRegion(engine::SpriteRegion)
 
 Uses a region of a sprite sheet's image. The region must resolve successfully; meshes additionally require bounded region-relative UVs and cannot repeat.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L137)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L172)
 
 <a id="api-engine-3a-3aMeshSource-3a-3aSpriteRegion-3a-3afield-3a-3a0"></a>
 
@@ -147,7 +135,7 @@ Uses a region of a sprite sheet's image. The region must resolve successfully; m
 
 The owner-scoped sprite region selecting source pixels. It shares the sheet's image and must pass region readiness/bounds checks.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L137)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L172)
 
 ### Trait implementation inventory
 

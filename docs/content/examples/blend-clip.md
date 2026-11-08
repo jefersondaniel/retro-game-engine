@@ -194,21 +194,21 @@ impl Game for BlendClip {
                 MeshSource::Image(pixel),
                 MeshGeometry::indexed_triangles(
                     vec![
-                        MeshVertex {
-                            position: vec2(476.0, 52.0),
-                            uv: Vec2::ZERO,
-                            color: Color::rgba(1.0, 0.4, 0.2, 0.85),
-                        },
-                        MeshVertex {
-                            position: vec2(606.0, 78.0),
-                            uv: Vec2::ZERO,
-                            color: Color::rgba(1.0, 0.4, 0.2, 0.85),
-                        },
-                        MeshVertex {
-                            position: vec2(508.0, 174.0),
-                            uv: Vec2::ZERO,
-                            color: Color::rgba(1.0, 0.4, 0.2, 0.85),
-                        },
+                        MeshVertex::new(
+                            vec2(476.0, 52.0),
+                            Vec2::ZERO,
+                            Color::rgba(1.0, 0.4, 0.2, 0.85),
+                        ),
+                        MeshVertex::new(
+                            vec2(606.0, 78.0),
+                            Vec2::ZERO,
+                            Color::rgba(1.0, 0.4, 0.2, 0.85),
+                        ),
+                        MeshVertex::new(
+                            vec2(508.0, 174.0),
+                            Vec2::ZERO,
+                            Color::rgba(1.0, 0.4, 0.2, 0.85),
+                        ),
                     ],
                     vec![0, 1, 2],
                 )?,

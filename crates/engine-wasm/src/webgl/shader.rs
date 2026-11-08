@@ -455,11 +455,11 @@ mod tests {
         let stride = STANDARD_VERTEX_LAYOUT.stride_bytes();
 
         assert_eq!(first["a_position"], 0);
-        assert_eq!(first["a_tex_coord"], 2 * std::mem::size_of::<f32>());
+        assert_eq!(first["a_tex_coord"], 3 * std::mem::size_of::<f32>());
         assert_eq!(second["a_position"], 7 * stride);
         assert_eq!(
             second["a_color_fx"],
-            7 * stride + 11 * std::mem::size_of::<f32>()
+            7 * stride + 12 * std::mem::size_of::<f32>()
         );
     }
 }

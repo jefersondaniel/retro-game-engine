@@ -52,7 +52,7 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 struct BitmapGlyph
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L125)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L142)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -83,7 +83,7 @@ impl engine::BitmapGlyph
 
 Sets horizontal advance in native font pixels. It controls spacing, not the sampled rectangle width, and must be finite.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L159)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L176)
 
 <a id="api-engine-3a-3aBitmapGlyph-3a-3ach"></a>
 
@@ -101,7 +101,7 @@ impl engine::BitmapGlyph
 
 Returns the Unicode character mapped by this glyph definition.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L164)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L181)
 
 <a id="api-engine-3a-3aBitmapGlyph-3a-3anew"></a>
 
@@ -119,7 +119,7 @@ impl engine::BitmapGlyph
 
 Starts metadata for one Unicode character with zero offset and unset page/rectangle/advance. Add visible glyph data before font build validation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L151)
 
 <a id="api-engine-3a-3aBitmapGlyph-3a-3aoffset-5fpx"></a>
 
@@ -137,7 +137,7 @@ impl engine::BitmapGlyph
 
 Sets the native-font pixel offset of glyph ink relative to its layout position. It can differ from the advance to the next character.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L154)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L171)
 
 <a id="api-engine-3a-3aBitmapGlyph-3a-3apage"></a>
 
@@ -155,7 +155,7 @@ impl engine::BitmapGlyph
 
 Selects the font-local bitmap page containing this glyph. Build rejects references to absent pages.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L144)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L161)
 
 <a id="api-engine-3a-3aBitmapGlyph-3a-3asource-5frect"></a>
 
@@ -173,7 +173,7 @@ impl engine::BitmapGlyph
 
 Selects the source-pixel rectangle containing glyph ink. Build verifies it fits the selected page without overflow.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L149)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L166)
 
 ### Trait implementation inventory
 

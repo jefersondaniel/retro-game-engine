@@ -102,6 +102,7 @@ impl RenderMesh {
             uv: self.uv_rect.map(vertex.uv),
             color: vertex.color.modulate(self.color_mod),
             color_transform: self.color_transform,
+            w: vertex.w,
         }
     }
 }
@@ -136,6 +137,9 @@ pub struct RenderVertex {
     pub uv: Vec2,
     pub color: Color,
     pub color_transform: ColorTransform,
+    /// The mesh vertex's homogeneous weight, which backends hand the GPU as
+    /// clip-space `w`.
+    pub w: f32,
 }
 
 #[derive(Debug, Clone)]

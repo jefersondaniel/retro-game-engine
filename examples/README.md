@@ -20,7 +20,7 @@ Example | Description
 [`clear-color`](./clear-color) | Clears the output to a fixed color.
 [`custom-loader-sprite-sheet`](./custom-loader-sprite-sheet) | Loads Kenney TextureAtlas XML through an example-owned custom loader.
 [`logical-viewport`](./logical-viewport) | Demonstrates runtime logical viewport changes, projection, and pointer mapping.
-[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, sprite-region, and palette-variant sources.
+[`mesh-basics`](./mesh-basics) | Draws textured meshes from image, sprite-region, and palette-variant sources, and a card turned in perspective.
 [`pcm-stream`](./pcm-stream) | Synthesizes a tone in game code and plays it through a PCM stream.
 [`palette-sprite`](./palette-sprite) | Draws a sprite from in-memory indexed pixels with swappable palettes.
 [`platform-scene`](./platform-scene) | Shows layers, resident and streamed audio controls, and a fixed HUD.

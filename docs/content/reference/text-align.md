@@ -51,7 +51,7 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 enum TextAlign
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L25)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L28)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,7 +73,7 @@ Center
 
 Centers each laid-out line horizontally in its layout context without changing glyph metrics.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L27)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L30)
 
 <a id="api-engine-3a-3aTextAlign-3a-3aLeft"></a>
 
@@ -85,7 +85,7 @@ Left
 
 Aligns lines to the left side of their layout context. This is the default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L26)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L29)
 
 <a id="api-engine-3a-3aTextAlign-3a-3aRight"></a>
 
@@ -97,7 +97,7 @@ Right
 
 Aligns lines to the right side of their layout context. It does not reverse character order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L28)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L31)
 
 ### Engine trait implementations
 
@@ -123,7 +123,7 @@ Chooses Left alignment without changing the text position or font metrics.
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/text.rs#L35)
 
 ### Trait implementation inventory
 

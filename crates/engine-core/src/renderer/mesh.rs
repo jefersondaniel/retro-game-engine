@@ -4,6 +4,12 @@
 //! the same layer ordering and transform vocabulary as sprites, while keeping
 //! geometry explicit through validated indexed triangles.
 //!
+//! A vertex's `w` is its homogeneous weight: the GPU interpolates UVs and colors
+//! across a triangle weighted by `1 / w`, which draws a flat surface seen in
+//! perspective with its texture undistorted (ADR 0058). Positions stay the
+//! projected 2D positions, so `w` changes how a triangle is filled, never where
+//! it is drawn.
+//!
 //! `Renderer::update_mesh_vertices` rewrites a mesh's vertices in place
 //! (`Mesh::edit_vertices`). The edit goes into a second vertex buffer the mesh
 //! keeps, which is validated and then swapped with the current one, so an
@@ -28,6 +34,30 @@ pub struct MeshVertex {
     pub position: Vec2,
     pub uv: Vec2,
     pub color: Color,
+    /// Homogeneous weight, greater than 0; 1 for flat drawing. For a surface
+    /// seen in perspective, the vertex's depth over the depth at which it is
+    /// drawn at its size: UVs and colors are interpolated perspective-correct by
+    /// it, as the GPU interpolates by clip-space `w`.
+    pub w: f32,
+}
+
+impl MeshVertex {
+    /// A vertex at `position` sampling `uv`, tinted `color`, drawn flat (`w` 1).
+    pub fn new(position: Vec2, uv: Vec2, color: Color) -> Self {
+        Self {
+            position,
+            uv,
+            color,
+            w: 1.0,
+        }
+    }
+
+    /// The same vertex with homogeneous weight `w`, for perspective-correct
+    /// interpolation; see [`MeshVertex::w`](MeshVertex#structfield.w).
+    pub fn w(mut self, w: f32) -> Self {
+        self.w = w;
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -116,6 +146,11 @@ fn check_vertices(vertices: &[MeshVertex]) -> crate::Result<()> {
     for vertex in vertices {
         if !vertex.position.is_finite() || !vertex.uv.is_finite() {
             anyhow::bail!("mesh vertex positions and UVs must be finite");
+        }
+        // The GPU may clip away any part of a triangle with a clip-space w of
+        // 0 or less, so such a weight has no portable meaning.
+        if !(vertex.w.is_finite() && vertex.w > 0.0) {
+            anyhow::bail!("mesh vertex w must be finite and greater than 0");
         }
     }
     Ok(())

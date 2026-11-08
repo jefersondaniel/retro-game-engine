@@ -67,10 +67,8 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
 }
 
 fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> RenderMesh {
-    let corner = |dx: f32, dy: f32| MeshVertex {
-        position: vec2(x + 2.0 * dx, 2.0 * dy),
-        uv: vec2(dx, dy),
-        color: Color::WHITE,
+    let corner = |dx: f32, dy: f32| {
+        MeshVertex::new(vec2(x + 2.0 * dx, 2.0 * dy), vec2(dx, dy), Color::WHITE)
     };
     let geometry = MeshGeometry::indexed_triangles(
         vec![
