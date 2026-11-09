@@ -45,7 +45,7 @@ mod viewport;
 pub use atlas::Atlas;
 pub use color::{Color, ColorTransform, GrayscaleWeights, LayerColor};
 pub use draw_state::{
-    BlendMode, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
+    BlendMode, BlendWeight, ClipRect, ItemClip, LayerClip, RenderClipRect, RenderPrimitiveState,
 };
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
 pub use layer_runs::{RenderRun, RunExtraction, RunKey, RunStamp};

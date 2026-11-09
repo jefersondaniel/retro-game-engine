@@ -75,7 +75,7 @@ pub use loading::{
 pub use log;
 pub use renderer::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas,
-    BitmapFontPageTexture, BlendMode, ClipRect, Color, ColorTransform, FontMetrics,
+    BitmapFontPageTexture, BlendMode, BlendWeight, ClipRect, Color, ColorTransform, FontMetrics,
     GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot,
     IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip,
     LayerColor, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource,

@@ -1444,8 +1444,9 @@ BlendMode::Add            // additive
 BlendMode::Subtract       // subtractive
 BlendMode::Multiply       // multiply
 
-// Custom source/destination weights in 0..=255 units (255 is 1.0)
-BlendMode::alpha_src_dst_u8(128, 128)
+// Custom source/destination weights, from 0.0 to 1.0 (ADR 0059)
+BlendMode::alpha_src_dst(0.5, 0.5)?
+// ... or in 0..=255 units (255 is 1.0)
 BlendMode::alpha_src_dst_u8(255, 128)
 ```
 
@@ -1464,7 +1465,7 @@ renderer.update_text(
 
 Palette-style effects defined as `(color + add) * mul` (flashes, fades to black or white, inverted hits, dimming) map to `color_mod(mul)` and `ColorTransform::identity().add(add * mul)`, so they cost no texture uploads however often they change.
 
-`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, optionally inverting it, multiplying by `color_mod`, adding RGB from `ColorTransform`, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw = weight / 255.0`. The fixed shader writes premultiplied color, so every mode weights the source by `Sa` and fully transparent texels leave `D` unchanged ([ADR 0032](../adr/0032-premultiplied-blending-and-color-transforms.md)). Results clamp to `0.0..=1.0`: `None` writes `S.rgb * Sa` and `Sa`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)`; `Add` is `D.rgb + S.rgb * Sa`; `Subtract` is `D.rgb - S.rgb * Sa`; `Multiply` is `D.rgb * (S.rgb * Sa + 1 - Sa)`; `AlphaSrcDst` is `S.rgb * Sa * srcw + D.rgb * (1 - Sa * (1 - dstw))`, which is `S.rgb * srcw + D.rgb * dstw` on opaque texels. Every blended mode writes alpha `a' + D.a * (1 - a')`, where `a'` is `Sa`, or `Sa * (1 - dstw)` for `AlphaSrcDst`.
+`Color` and texture samples are straight-alpha floats. Let `S` be source color after texture sampling, desaturating sampled RGB, optionally inverting it, multiplying by `color_mod`, adding RGB from `ColorTransform`, and clamping to `0.0..=1.0`; let `D` be destination color, `Sa = S.a`, and `srcw/dstw` the `AlphaSrcDst` weights from `0.0` to `1.0`, kept at full float precision ([ADR 0059](../adr/0059-exact-blend-weights.md)). The fixed shader writes premultiplied color, so every mode weights the source by `Sa` and fully transparent texels leave `D` unchanged ([ADR 0032](../adr/0032-premultiplied-blending-and-color-transforms.md)). Results clamp to `0.0..=1.0`: `None` writes `S.rgb * Sa` and `Sa`; `Alpha` is `S.rgb * Sa + D.rgb * (1 - Sa)`; `Add` is `D.rgb + S.rgb * Sa`; `Subtract` is `D.rgb - S.rgb * Sa`; `Multiply` is `D.rgb * (S.rgb * Sa + 1 - Sa)`; `AlphaSrcDst` is `S.rgb * Sa * srcw + D.rgb * (1 - Sa * (1 - dstw))`, which is `S.rgb * srcw + D.rgb * dstw` on opaque texels. Every blended mode writes alpha `a' + D.a * (1 - a')`, where `a'` is `Sa`, or `Sa * (1 - dstw)` for `AlphaSrcDst`.
 
 ### 3.7 Clipping
 
@@ -3453,10 +3454,19 @@ pub enum BlendMode {
     Add,
     Subtract,
     Multiply,
-    AlphaSrcDst { src: u8, dst: u8 },
+    AlphaSrcDst { src: BlendWeight, dst: BlendWeight },
 }
 impl BlendMode {
     pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self;
+    pub fn alpha_src_dst(src: f32, dst: f32) -> Result<Self>;
+}
+pub struct BlendWeight; // 0.0..=1.0, compared by value
+impl BlendWeight {
+    pub const ZERO: Self;
+    pub const ONE: Self;
+    pub fn new(weight: f32) -> Result<Self>;
+    pub const fn from_u8(weight: u8) -> Self;
+    pub const fn get(self) -> f32;
 }
 
 pub struct ColorTransform;
@@ -3630,8 +3640,8 @@ Maps directly onto the generic blend primitives:
 |------------------|----------------------------------------------|
 | `(none)`         | `BlendMode::None`                            |
 | `A`              | `BlendMode::Add`                             |
-| `A1`             | `BlendMode::alpha_src_dst_u8(255, 128)`      |
-| `AS<src>D<dst>`  | `BlendMode::alpha_src_dst_u8(src, dst)`      |
+| `A1`             | `BlendMode::alpha_src_dst(1.0, 0.5)`         |
+| `AS<src>D<dst>`  | `BlendMode::alpha_src_dst(src / 256.0, dst / 256.0)`, capped at `1.0`: the weights count out of 256, which stays exact as floats |
 | `S`              | `BlendMode::Subtract`                        |
 
 ### A.7 Audio (.snd archives, character voice channels)

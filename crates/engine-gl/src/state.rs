@@ -238,8 +238,8 @@ pub fn lower_blend(mode: BlendMode) -> BlendCommand {
             One,
             OneMinusSrcAlpha,
             SourceScale {
-                rgb: src as f32 / 255.0,
-                alpha: 1.0 - dst as f32 / 255.0,
+                rgb: src.get(),
+                alpha: 1.0 - dst.get(),
             },
         ),
     }

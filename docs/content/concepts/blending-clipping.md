@@ -38,7 +38,9 @@ pixels affect the screen, never its bounding rectangle.
 
 **Weighted blends** give exact control over how much of the sprite and how
 much of the screen survive. `BlendMode::alpha_src_dst_u8(src, dst)` takes
-both weights from 0 to 255, where 255 means 100%:
+both weights from 0 to 255, where 255 means 100%; `BlendMode::alpha_src_dst(src, dst)`
+takes them from `0.0` to `1.0`, for weights in other units, such as content that
+counts them out of 256 ([BlendWeight](/reference/blend-weight/)):
 
 | Weights | Effect |
 |---|---|

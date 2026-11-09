@@ -46,7 +46,7 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 struct ClipRect
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L53)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L116)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -70,7 +70,7 @@ height: f32
 
 Positive vertical extent in the coordinate space selected by its clip wrapper; containment is checked against the owning resource where applicable.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L120)
 
 <a id="api-engine-3a-3aClipRect-3a-3afield-3a-3awidth"></a>
 
@@ -82,7 +82,7 @@ width: f32
 
 Positive horizontal extent in the coordinate space selected by its clip wrapper; zero-sized checked rectangles are rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L119)
 
 <a id="api-engine-3a-3aClipRect-3a-3afield-3a-3ax"></a>
 
@@ -94,7 +94,7 @@ x: f32
 
 Left coordinate in the coordinate space selected by its clip wrapper. It is not an already projected physical scissor coordinate.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L54)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L117)
 
 <a id="api-engine-3a-3aClipRect-3a-3afield-3a-3ay"></a>
 
@@ -106,7 +106,7 @@ y: f32
 
 Top coordinate in the coordinate space selected by its clip wrapper, increasing downward.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L55)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L118)
 
 <a id="api-engine-3a-3aClipRect-3a-3axywh"></a>
 
@@ -124,7 +124,7 @@ impl engine::ClipRect
 
 Validates finite coordinates and strictly positive width/height. Coordinate space is chosen later by the ItemClip or LayerClip wrapper.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L124)
 
 ### Trait implementation inventory
 
