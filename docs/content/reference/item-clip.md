@@ -46,7 +46,7 @@ pub fn camera(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<()> 
 enum ItemClip
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L87)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L150)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -73,7 +73,7 @@ Local(engine::ClipRect)
 
 A rectangle transformed from local coordinates into logical screen bounds. Rotated clips use conservative axis-aligned bounds.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L88)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L151)
 
 <a id="api-engine-3a-3aItemClip-3a-3aLocal-3a-3afield-3a-3a0"></a>
 
@@ -85,7 +85,7 @@ A rectangle transformed from local coordinates into logical screen bounds. Rotat
 
 The validated clipping rectangle in the enclosing local coordinate space, transformed before projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L88)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L151)
 
 <a id="api-engine-3a-3aItemClip-3a-3aScreen"></a>
 
@@ -97,7 +97,7 @@ Screen(engine::ClipRect)
 
 A fixed logical screen rectangle combined with other applicable clips before backend scissoring.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L152)
 
 <a id="api-engine-3a-3aItemClip-3a-3aScreen-3a-3afield-3a-3a0"></a>
 
@@ -109,7 +109,7 @@ A fixed logical screen rectangle combined with other applicable clips before bac
 
 The validated clipping rectangle in logical screen space, independent of the local transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L89)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L152)
 
 <a id="api-engine-3a-3aItemClip-3a-3alocal"></a>
 
@@ -127,7 +127,7 @@ impl engine::ItemClip
 
 Wraps a validated rectangle in local coordinates so it follows that transform before logical-to-physical projection.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L156)
 
 <a id="api-engine-3a-3aItemClip-3a-3alocal-5fxywh"></a>
 
@@ -145,7 +145,7 @@ impl engine::ItemClip
 
 Validates positive finite dimensions and constructs a local-space clip in one call. Invalid rectangle values return an error.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L97)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L160)
 
 <a id="api-engine-3a-3aItemClip-3a-3ascreen"></a>
 
@@ -163,7 +163,7 @@ impl engine::ItemClip
 
 Wraps a validated rectangle in logical screen coordinates; it stays fixed relative to the viewport rather than following the local transform.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L101)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L164)
 
 <a id="api-engine-3a-3aItemClip-3a-3ascreen-5fxywh"></a>
 
@@ -181,7 +181,7 @@ impl engine::ItemClip
 
 Validates positive finite dimensions and constructs a logical screen-space clip. These values are not physical window pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L105)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L168)
 
 ### Trait implementation inventory
 

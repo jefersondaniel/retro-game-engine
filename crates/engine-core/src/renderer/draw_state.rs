@@ -28,18 +28,81 @@ pub enum BlendMode {
     Subtract,
     /// `D·S` where opaque, blending toward `D` as `a` falls.
     Multiply,
-    /// `S·src + D·dst` where opaque, with weights in `0..=255` units
-    /// (255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals
-    /// `Add`, and `(255 - w, w)` is a translucent draw with weight `w` on
-    /// the destination.
-    AlphaSrcDst { src: u8, dst: u8 },
+    /// `S·src + D·dst` where opaque, blending toward `D` as `a` falls
+    /// (ADR 0059). `(ONE, ONE)` equals `Add`, and `(1 - w, w)` is a
+    /// translucent draw with weight `w` on the destination.
+    AlphaSrcDst { src: BlendWeight, dst: BlendWeight },
 }
 
 impl BlendMode {
     /// [`BlendMode::AlphaSrcDst`] with source and destination weights in
-    /// `0..=255` units.
+    /// `0..=255` units (255 is 1.0).
     pub const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self {
-        Self::AlphaSrcDst { src, dst }
+        Self::AlphaSrcDst {
+            src: BlendWeight::from_u8(src),
+            dst: BlendWeight::from_u8(dst),
+        }
+    }
+
+    /// [`BlendMode::AlphaSrcDst`] with source and destination weights from
+    /// `0.0` to `1.0`. Fails on a weight outside that range or not finite.
+    pub fn alpha_src_dst(src: f32, dst: f32) -> Result<Self> {
+        Ok(Self::AlphaSrcDst {
+            src: BlendWeight::new(src)?,
+            dst: BlendWeight::new(dst)?,
+        })
+    }
+}
+
+/// A weight of [`BlendMode::AlphaSrcDst`], from `0.0` to `1.0` (ADR 0059).
+///
+/// Weights are kept as given, so a format whose weights count in units
+/// other than 255ths (for example 256ths) keeps its exact values: the
+/// source is scaled in the shader at full float precision. Two weights are
+/// equal, and hash alike, when they are the same number, so a blend mode
+/// stays usable as a batching key.
+#[derive(Debug, Clone, Copy)]
+pub struct BlendWeight(f32);
+
+impl BlendWeight {
+    /// No weight: the term drops out.
+    pub const ZERO: Self = Self(0.0);
+    /// Full weight.
+    pub const ONE: Self = Self(1.0);
+
+    /// A weight from `0.0` to `1.0`. Fails on one outside that range or not
+    /// finite.
+    pub fn new(weight: f32) -> Result<Self> {
+        if !(0.0..=1.0).contains(&weight) {
+            anyhow::bail!("blend weight must be a finite number from 0.0 to 1.0, got {weight}");
+        }
+        // `-0.0` passes the range check; keep one zero so equal weights hash
+        // alike.
+        Ok(Self(weight + 0.0))
+    }
+
+    /// A weight in `0..=255` units, 255 being `1.0`.
+    pub const fn from_u8(weight: u8) -> Self {
+        Self(weight as f32 / 255.0)
+    }
+
+    /// The weight, from `0.0` to `1.0`.
+    pub const fn get(self) -> f32 {
+        self.0
+    }
+}
+
+impl PartialEq for BlendWeight {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.to_bits() == other.0.to_bits()
+    }
+}
+
+impl Eq for BlendWeight {}
+
+impl std::hash::Hash for BlendWeight {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.to_bits().hash(state);
     }
 }
 
@@ -279,5 +342,48 @@ mod tests {
     fn default_state_is_alpha_unclipped() {
         assert_eq!(RenderPrimitiveState::default().blend, BlendMode::Alpha);
         assert_eq!(RenderPrimitiveState::default().clip, None);
+    }
+
+    #[test]
+    fn a_blend_weight_keeps_its_exact_value_and_compares_by_it() {
+        let weight = BlendWeight::new(208.0 / 256.0).unwrap();
+        assert_eq!(weight.get(), 0.8125, "a weight out of 256 stays exact");
+        assert_ne!(
+            weight,
+            BlendWeight::from_u8(207),
+            "207/255 is a different weight"
+        );
+        assert_eq!(BlendWeight::from_u8(255), BlendWeight::ONE);
+        assert_eq!(
+            BlendWeight::new(-0.0).unwrap(),
+            BlendWeight::ZERO,
+            "one zero"
+        );
+        let hash = |weight: BlendWeight| {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            BlendMode::AlphaSrcDst {
+                src: weight,
+                dst: weight,
+            }
+            .hash(&mut hasher);
+            hasher.finish()
+        };
+        assert_eq!(
+            hash(BlendWeight::new(-0.0).unwrap()),
+            hash(BlendWeight::ZERO)
+        );
+    }
+
+    #[test]
+    fn a_blend_weight_outside_zero_to_one_is_refused() {
+        for weight in [-0.5, 1.5, f32::NAN, f32::INFINITY] {
+            assert!(BlendWeight::new(weight).is_err(), "{weight}");
+        }
+        assert!(BlendMode::alpha_src_dst(1.0, 2.0).is_err());
+        assert_eq!(
+            BlendMode::alpha_src_dst(1.0, 128.0 / 255.0).unwrap(),
+            BlendMode::alpha_src_dst_u8(255, 128)
+        );
     }
 }

@@ -1276,6 +1276,11 @@
       "audience": "game",
       "page": "font-smoothing",
       "family": "Text"
+    },
+    "engine::BlendWeight": {
+      "audience": "game",
+      "page": "blend-weight",
+      "family": "Draw state"
     }
   },
   "members": {
@@ -2208,8 +2213,8 @@
     "engine::HandleKind::AudioGroup": "Identifies an invalid audio playback group in a stale-handle diagnostic. Use the typed owner operation rather than interpreting the numeric ID as another resource kind.",
     "engine::ViewportConfig::field::size": "Logical coordinate width and height. Both must be nonzero and within the active renderer limit before a runtime change can apply.",
     "engine::ViewportConfig::field::projection": "Policy fitting this logical rectangle into the host's physical output; the policy does not itself change the logical size.",
-    "engine::BlendMode::AlphaSrcDst::field::src": "Source weight from 0 through 255, where 255 is 1.0. It multiplies the alpha-weighted source color.",
-    "engine::BlendMode::AlphaSrcDst::field::dst": "Destination weight from 0 through 255, where 255 is 1.0. It applies under opaque texels; transparent texels keep the full destination.",
+    "engine::BlendMode::AlphaSrcDst::field::src": "Source weight from 0.0 to 1.0, kept at full float precision. It multiplies the alpha-weighted source color.",
+    "engine::BlendMode::AlphaSrcDst::field::dst": "Destination weight from 0.0 to 1.0. It applies under opaque texels; transparent texels keep the full destination.",
     "engine::ImageData::Rgba8::field::width": "Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent.",
     "engine::ImageData::Rgba8::field::height": "Source-pixel height; a zero dimension is rejected by validated construction or installation.",
     "engine::ImageData::Rgba8::field::pixels": "Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.",
@@ -2311,6 +2316,12 @@
     "engine::MeshVertex::new": "Creates a vertex at a position, sampling a texture coordinate, tinted by a color, drawn flat with w 1. Geometry validation still happens when MeshGeometry is built.",
     "engine::MeshVertex::w": "Returns the vertex with another homogeneous weight, for perspective-correct texture mapping. MeshGeometry rejects a weight that is not finite and greater than zero.",
     "engine::BitmapFontColorMode::PaletteLookup::field::mask": "Controls whether index zero becomes transparent when the GPU looks the page's indices up in its palette. The text item's palette, or the page's own, supplies every other index.",
-    "engine::TtfFontData::font_smoothing": "Reports how this font's letter edges are drawn: smoothed by coverage or hard-edged. A font keeps its smoothing for life."
+    "engine::TtfFontData::font_smoothing": "Reports how this font's letter edges are drawn: smoothed by coverage or hard-edged. A font keeps its smoothing for life.",
+    "engine::BlendMode::alpha_src_dst": "Builds a weighted blend from source and destination weights from 0.0 to 1.0, kept exact, for weights in units other than 255ths. Fails on a weight outside that range or not finite.",
+    "engine::BlendWeight::ZERO": "No weight: the term drops out of the blend.",
+    "engine::BlendWeight::ONE": "Full weight: the term counts in full.",
+    "engine::BlendWeight::new": "Validates a weight: finite, from 0.0 to 1.0. A negative zero becomes zero, so equal weights hash alike.",
+    "engine::BlendWeight::from_u8": "Converts a weight in 0..=255 units, where 255 is 1.0.",
+    "engine::BlendWeight::get": "Returns the weight, from 0.0 to 1.0."
   }
 }

@@ -432,6 +432,12 @@
     "block": "reference-palette-effect"
   },
   {
+    "page": "docs/reference/blend-weight.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-blend-weight",
+    "block": "reference-blend-weight"
+  },
+  {
     "page": "docs/reference/blend-mode.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-draw-state",

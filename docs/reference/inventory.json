@@ -5109,9 +5109,9 @@
           "impl_context": null,
           "symbol": "engine::BlendMode::AlphaSrcDst",
           "kind": "variant",
-          "signature": "AlphaSrcDst { src: u8, dst: u8 }",
-          "docs": "`S·src + D·dst` where opaque, with weights in `0..=255` units\n(255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals\n`Add`, and `(255 - w, w)` is a translucent draw with weight `w` on\nthe destination.",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L35",
+          "signature": "AlphaSrcDst { src: engine::BlendWeight, dst: engine::BlendWeight }",
+          "docs": "`S·src + D·dst` where opaque, blending toward `D` as `a` falls\n(ADR 0059). `(ONE, ONE)` equals `Add`, and `(1 - w, w)` is a\ntranslucent draw with weight `w` on the destination.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L34",
           "links": {}
         },
         {
@@ -5119,9 +5119,9 @@
           "impl_context": null,
           "symbol": "engine::BlendMode::AlphaSrcDst::field::dst",
           "kind": "field",
-          "signature": "dst: u8",
+          "signature": "dst: engine::BlendWeight",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L35",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L34",
           "links": {}
         },
         {
@@ -5129,9 +5129,9 @@
           "impl_context": null,
           "symbol": "engine::BlendMode::AlphaSrcDst::field::src",
           "kind": "field",
-          "signature": "src: u8",
+          "signature": "src: engine::BlendWeight",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L35",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L34",
           "links": {}
         },
         {
@@ -5167,11 +5167,23 @@
         {
           "hidden": false,
           "impl_context": "impl engine::BlendMode",
+          "symbol": "engine::BlendMode::alpha_src_dst",
+          "kind": "function",
+          "signature": "fn alpha_src_dst(src: f32, dst: f32) -> engine::Result<Self>",
+          "docs": "[`BlendMode::AlphaSrcDst`] with source and destination weights from\n`0.0` to `1.0`. Fails on a weight outside that range or not finite.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L49",
+          "links": {
+            "`BlendMode::AlphaSrcDst`": "engine::BlendMode::AlphaSrcDst"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BlendMode",
           "symbol": "engine::BlendMode::alpha_src_dst_u8",
           "kind": "function",
           "signature": "const fn alpha_src_dst_u8(src: u8, dst: u8) -> Self",
-          "docs": "[`BlendMode::AlphaSrcDst`] with source and destination weights in\n`0..=255` units.",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L41",
+          "docs": "[`BlendMode::AlphaSrcDst`] with source and destination weights in\n`0..=255` units (255 is 1.0).",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L40",
           "links": {
             "`BlendMode::AlphaSrcDst`": "engine::BlendMode::AlphaSrcDst"
           }
@@ -5183,7 +5195,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L47",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L110",
           "links": {}
         }
       ],
@@ -5246,6 +5258,146 @@
       "aliases": [
         "engine::prelude::BlendMode"
       ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::BlendWeight": {
+      "hidden": false,
+      "symbol": "engine::BlendWeight",
+      "kind": "struct",
+      "signature": "struct BlendWeight",
+      "docs": "A weight of [`BlendMode::AlphaSrcDst`], from `0.0` to `1.0` (ADR 0059).\n\nWeights are kept as given, so a format whose weights count in units\nother than 255ths (for example 256ths) keeps its exact values: the\nsource is scaled in the shader at full float precision. Two weights are\nequal, and hash alike, when they are the same number, so a blend mode\nstays usable as a batching key.",
+      "source": "crates/engine-core/src/renderer/draw_state.rs#L65",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BlendWeight",
+          "symbol": "engine::BlendWeight::ONE",
+          "kind": "assoc_const",
+          "signature": "const ONE: Self",
+          "docs": "Full weight.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L71",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BlendWeight",
+          "symbol": "engine::BlendWeight::ZERO",
+          "kind": "assoc_const",
+          "signature": "const ZERO: Self",
+          "docs": "No weight: the term drops out.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L69",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BlendWeight",
+          "symbol": "engine::BlendWeight::from_u8",
+          "kind": "function",
+          "signature": "const fn from_u8(weight: u8) -> Self",
+          "docs": "A weight in `0..=255` units, 255 being `1.0`.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L85",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BlendWeight",
+          "symbol": "engine::BlendWeight::get",
+          "kind": "function",
+          "signature": "const fn get(self) -> f32",
+          "docs": "The weight, from `0.0` to `1.0`.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L90",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::cmp::PartialEq for engine::BlendWeight",
+          "symbol": "engine::BlendWeight::impl::core::cmp::PartialEq::eq",
+          "kind": "trait_function",
+          "signature": "fn eq(&self, other: &Self) -> bool",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L96",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl core::hash::Hash for engine::BlendWeight",
+          "symbol": "engine::BlendWeight::impl::core::hash::Hash::hash",
+          "kind": "trait_function",
+          "signature": "fn hash<H: core::hash::Hasher>(&self, state: &mut H)",
+          "docs": "",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L104",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::BlendWeight",
+          "symbol": "engine::BlendWeight::new",
+          "kind": "function",
+          "signature": "fn new(weight: f32) -> engine::Result<Self>",
+          "docs": "A weight from `0.0` to `1.0`. Fails on one outside that range or not\nfinite.",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L75",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::BlendWeight",
+        "impl core::cmp::Eq for engine::BlendWeight",
+        "impl core::cmp::PartialEq for engine::BlendWeight",
+        "impl core::fmt::Debug for engine::BlendWeight",
+        "impl core::hash::Hash for engine::BlendWeight",
+        "impl core::marker::Copy for engine::BlendWeight",
+        "impl core::marker::Send for engine::BlendWeight",
+        "impl core::marker::Sync for engine::BlendWeight",
+        "impl core::marker::Unpin for engine::BlendWeight",
+        "impl core::panic::RefUnwindSafe for engine::BlendWeight",
+        "impl core::panic::UnwindSafe for engine::BlendWeight",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::BlendWeight": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::BlendWeight": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::BlendWeight": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::BlendWeight": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::BlendWeight": "core::hash::Hash",
+        "impl core::marker::Copy for engine::BlendWeight": "core::marker::Copy",
+        "impl core::marker::Send for engine::BlendWeight": "core::marker::Send",
+        "impl core::marker::Sync for engine::BlendWeight": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::BlendWeight": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::BlendWeight": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::BlendWeight": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::BlendWeight": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::BlendWeight": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::BlendWeight": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
       "availability": [
         "libretro",
         "native",
@@ -5491,7 +5643,7 @@
       "kind": "struct",
       "signature": "struct ClipRect",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/draw_state.rs#L53",
+      "source": "crates/engine-core/src/renderer/draw_state.rs#L116",
       "dependency": false,
       "members": [
         {
@@ -5501,7 +5653,7 @@
           "kind": "field",
           "signature": "height: f32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L57",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L120",
           "links": {}
         },
         {
@@ -5511,7 +5663,7 @@
           "kind": "field",
           "signature": "width: f32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L56",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L119",
           "links": {}
         },
         {
@@ -5521,7 +5673,7 @@
           "kind": "field",
           "signature": "x: f32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L54",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L117",
           "links": {}
         },
         {
@@ -5531,7 +5683,7 @@
           "kind": "field",
           "signature": "y: f32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L55",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L118",
           "links": {}
         },
         {
@@ -5541,7 +5693,7 @@
           "kind": "function",
           "signature": "fn xywh(x: f32, y: f32, width: f32, height: f32) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L61",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L124",
           "links": {}
         }
       ],
@@ -11218,7 +11370,7 @@
       "kind": "enum",
       "signature": "enum ItemClip",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/draw_state.rs#L87",
+      "source": "crates/engine-core/src/renderer/draw_state.rs#L150",
       "dependency": false,
       "members": [
         {
@@ -11228,7 +11380,7 @@
           "kind": "variant",
           "signature": "Local(engine::ClipRect)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L88",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L151",
           "links": {}
         },
         {
@@ -11238,7 +11390,7 @@
           "kind": "field",
           "signature": "0: engine::ClipRect",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L88",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L151",
           "links": {}
         },
         {
@@ -11248,7 +11400,7 @@
           "kind": "variant",
           "signature": "Screen(engine::ClipRect)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L89",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L152",
           "links": {}
         },
         {
@@ -11258,7 +11410,7 @@
           "kind": "field",
           "signature": "0: engine::ClipRect",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L89",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L152",
           "links": {}
         },
         {
@@ -11268,7 +11420,7 @@
           "kind": "function",
           "signature": "const fn local(rect: engine::ClipRect) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L93",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L156",
           "links": {}
         },
         {
@@ -11278,7 +11430,7 @@
           "kind": "function",
           "signature": "fn local_xywh(x: f32, y: f32, width: f32, height: f32) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L97",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L160",
           "links": {}
         },
         {
@@ -11288,7 +11440,7 @@
           "kind": "function",
           "signature": "const fn screen(rect: engine::ClipRect) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L101",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L164",
           "links": {}
         },
         {
@@ -11298,7 +11450,7 @@
           "kind": "function",
           "signature": "fn screen_xywh(x: f32, y: f32, width: f32, height: f32) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L105",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L168",
           "links": {}
         }
       ],
@@ -13142,7 +13294,7 @@
       "kind": "enum",
       "signature": "enum LayerClip",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/draw_state.rs#L111",
+      "source": "crates/engine-core/src/renderer/draw_state.rs#L174",
       "dependency": false,
       "members": [
         {
@@ -13152,7 +13304,7 @@
           "kind": "variant",
           "signature": "Layer(engine::ClipRect)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L112",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L175",
           "links": {}
         },
         {
@@ -13162,7 +13314,7 @@
           "kind": "field",
           "signature": "0: engine::ClipRect",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L112",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L175",
           "links": {}
         },
         {
@@ -13172,7 +13324,7 @@
           "kind": "variant",
           "signature": "Screen(engine::ClipRect)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L113",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L176",
           "links": {}
         },
         {
@@ -13182,7 +13334,7 @@
           "kind": "field",
           "signature": "0: engine::ClipRect",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L113",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L176",
           "links": {}
         },
         {
@@ -13192,7 +13344,7 @@
           "kind": "function",
           "signature": "const fn layer(rect: engine::ClipRect) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L117",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L180",
           "links": {}
         },
         {
@@ -13202,7 +13354,7 @@
           "kind": "function",
           "signature": "fn layer_xywh(x: f32, y: f32, width: f32, height: f32) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L121",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L184",
           "links": {}
         },
         {
@@ -13212,7 +13364,7 @@
           "kind": "function",
           "signature": "const fn screen(rect: engine::ClipRect) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L125",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L188",
           "links": {}
         },
         {
@@ -13222,7 +13374,7 @@
           "kind": "function",
           "signature": "fn screen_xywh(x: f32, y: f32, width: f32, height: f32) -> engine::Result<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L129",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L192",
           "links": {}
         }
       ],
@@ -19010,7 +19162,7 @@
       "kind": "struct",
       "signature": "struct RenderClipRect",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/draw_state.rs#L135",
+      "source": "crates/engine-core/src/renderer/draw_state.rs#L198",
       "dependency": false,
       "members": [
         {
@@ -19020,7 +19172,7 @@
           "kind": "function",
           "signature": "const fn bottom(self) -> i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L147",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L210",
           "links": {}
         },
         {
@@ -19030,7 +19182,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L139",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L202",
           "links": {}
         },
         {
@@ -19040,7 +19192,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L138",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L201",
           "links": {}
         },
         {
@@ -19050,7 +19202,7 @@
           "kind": "field",
           "signature": "x: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L136",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L199",
           "links": {}
         },
         {
@@ -19060,7 +19212,7 @@
           "kind": "field",
           "signature": "y: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L137",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L200",
           "links": {}
         },
         {
@@ -19070,7 +19222,7 @@
           "kind": "function",
           "signature": "fn intersect(self, other: Self) -> core::option::Option<Self>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L151",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L214",
           "links": {}
         },
         {
@@ -19080,7 +19232,7 @@
           "kind": "function",
           "signature": "const fn right(self) -> i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L143",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L206",
           "links": {}
         }
       ],
@@ -19447,7 +19599,7 @@
       "kind": "struct",
       "signature": "struct RenderPrimitiveState",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/draw_state.rs#L166",
+      "source": "crates/engine-core/src/renderer/draw_state.rs#L229",
       "dependency": false,
       "members": [
         {
@@ -19457,7 +19609,7 @@
           "kind": "field",
           "signature": "blend: engine::BlendMode",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L167",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L230",
           "links": {}
         },
         {
@@ -19467,7 +19619,7 @@
           "kind": "field",
           "signature": "clip: core::option::Option<engine::RenderClipRect>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L168",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L231",
           "links": {}
         },
         {
@@ -19477,7 +19629,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/draw_state.rs#L172",
+          "source": "crates/engine-core/src/renderer/draw_state.rs#L235",
           "links": {}
         }
       ],

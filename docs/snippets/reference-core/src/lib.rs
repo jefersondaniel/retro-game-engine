@@ -523,6 +523,22 @@ pub fn hit_flash(ctx: &mut FrameContext<'_>, item: ItemId, shadow: ItemId) -> an
 }
 // ANCHOR_END: reference-palette-effect
 
+// ANCHOR: reference-blend-weight
+/// A translucent draw whose weights count out of 256, as some content formats
+/// write them: `208` and `48` stay exactly 0.8125 and 0.1875.
+pub fn weighted_out_of_256(
+    ctx: &mut FrameContext<'_>,
+    item: ItemId,
+    src: u16,
+    dst: u16,
+) -> anyhow::Result<()> {
+    let weight = |value: u16| (f32::from(value) / 256.0).min(1.0);
+    let blend = BlendMode::alpha_src_dst(weight(src), weight(dst))?;
+    ctx.renderer
+        .update_sprite(item, SpriteMutation::new().blend(blend))
+}
+// ANCHOR_END: reference-blend-weight
+
 // ANCHOR: reference-viewport
 pub fn resize_logical(ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
     ctx.renderer

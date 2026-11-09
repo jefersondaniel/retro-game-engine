@@ -64,13 +64,14 @@ bounding rectangle. Results clamp to `0.0..=1.0`.
 | --- | --- | --- |
 | [engine::BlendMode::Add](#api-engine-3a-3aBlendMode-3a-3aAdd) | <code>Add</code> | `D + S·a`. |
 | [engine::BlendMode::Alpha](#api-engine-3a-3aBlendMode-3a-3aAlpha) | <code>Alpha</code> | `S·a + D·(1 - a)`, standard transparency. The default. |
-| [engine::BlendMode::AlphaSrcDst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) | <code>AlphaSrcDst { src: u8, dst: u8 }</code> | `S·src + D·dst` where opaque, with weights in `0..=255` units (255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals `Add`, and `(255 - w, w)` is a translucent draw with weight `w` on the destination. |
-| [engine::BlendMode::AlphaSrcDst::field::dst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3adst) | <code>dst: u8</code> | Destination weight from 0 through 255, where 255 is 1.0. It applies under opaque texels; transparent texels keep the full destination. |
-| [engine::BlendMode::AlphaSrcDst::field::src](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3asrc) | <code>src: u8</code> | Source weight from 0 through 255, where 255 is 1.0. It multiplies the alpha-weighted source color. |
+| [engine::BlendMode::AlphaSrcDst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) | <code>AlphaSrcDst { src: engine::BlendWeight, dst: engine::BlendWeight }</code> | `S·src + D·dst` where opaque, blending toward `D` as `a` falls (ADR 0059). `(ONE, ONE)` equals `Add`, and `(1 - w, w)` is a translucent draw with weight `w` on the destination. |
+| [engine::BlendMode::AlphaSrcDst::field::dst](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3adst) | <code>dst: engine::BlendWeight</code> | Destination weight from 0.0 to 1.0. It applies under opaque texels; transparent texels keep the full destination. |
+| [engine::BlendMode::AlphaSrcDst::field::src](#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3asrc) | <code>src: engine::BlendWeight</code> | Source weight from 0.0 to 1.0, kept at full float precision. It multiplies the alpha-weighted source color. |
 | [engine::BlendMode::Multiply](#api-engine-3a-3aBlendMode-3a-3aMultiply) | <code>Multiply</code> | `D·S` where opaque, blending toward `D` as `a` falls. |
 | [engine::BlendMode::None](#api-engine-3a-3aBlendMode-3a-3aNone) | <code>None</code> | Replace: writes `S·a` and `a`, ignoring the destination. |
 | [engine::BlendMode::Subtract](#api-engine-3a-3aBlendMode-3a-3aSubtract) | <code>Subtract</code> | `D - S·a`. |
-| [engine::BlendMode::alpha_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8) | <code>const fn alpha_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | [`BlendMode::AlphaSrcDst`] with source and destination weights in `0..=255` units. |
+| [engine::BlendMode::alpha_src_dst](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst) | <code>fn alpha_src_dst(src: f32, dst: f32) -&gt; engine::Result&lt;Self&gt;</code> | [`BlendMode::AlphaSrcDst`] with source and destination weights from `0.0` to `1.0`. Fails on a weight outside that range or not finite. |
+| [engine::BlendMode::alpha_src_dst_u8](#api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8) | <code>const fn alpha_src_dst_u8(src: u8, dst: u8) -&gt; Self</code> | [`BlendMode::AlphaSrcDst`] with source and destination weights in `0..=255` units (255 is 1.0). |
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAdd"></a>
 
@@ -105,41 +106,40 @@ Uses conventional source-alpha composition over the destination. This is the def
 #### `engine::BlendMode::AlphaSrcDst`
 
 ```rust
-AlphaSrcDst { src: u8, dst: u8 }
+AlphaSrcDst { src: engine::BlendWeight, dst: engine::BlendWeight }
 ```
 
-`S·src + D·dst` where opaque, with weights in `0..=255` units
-(255 is 1.0), blending toward `D` as `a` falls. `(255, 255)` equals
-`Add`, and `(255 - w, w)` is a translucent draw with weight `w` on
-the destination.
+`S·src + D·dst` where opaque, blending toward `D` as `a` falls
+(ADR 0059). `(ONE, ONE)` equals `Add`, and `(1 - w, w)` is a
+translucent draw with weight `w` on the destination.
 
 Weighted blend S·src + D·dst on opaque texels, fading toward the unchanged destination as source alpha falls, so masked sprites never darken their bounding rectangle. Different weights split batches.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L34)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3adst"></a>
 
 #### `engine::BlendMode::AlphaSrcDst::field::dst`
 
 ```rust
-dst: u8
+dst: engine::BlendWeight
 ```
 
-Destination weight from 0 through 255, where 255 is 1.0. It applies under opaque texels; transparent texels keep the full destination.
+Destination weight from 0.0 to 1.0. It applies under opaque texels; transparent texels keep the full destination.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L34)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst-3a-3afield-3a-3asrc"></a>
 
 #### `engine::BlendMode::AlphaSrcDst::field::src`
 
 ```rust
-src: u8
+src: engine::BlendWeight
 ```
 
-Source weight from 0 through 255, where 255 is 1.0. It multiplies the alpha-weighted source color.
+Source weight from 0.0 to 1.0, kept at full float precision. It multiplies the alpha-weighted source color.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L34)
 
 <a id="api-engine-3a-3aBlendMode-3a-3aMultiply"></a>
 
@@ -183,6 +183,27 @@ Subtracts alpha-weighted source color from the destination. Draw order still mat
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L28)
 
+<a id="api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst"></a>
+
+#### `engine::BlendMode::alpha_src_dst`
+
+```rust
+fn alpha_src_dst(src: f32, dst: f32) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::BlendMode
+```
+
+[`BlendMode::AlphaSrcDst`](/reference/blend-mode/#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights from
+`0.0` to `1.0`. Fails on a weight outside that range or not finite.
+
+Builds a weighted blend from source and destination weights from 0.0 to 1.0, kept exact, for weights in units other than 255ths. Fails on a weight outside that range or not finite.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L49)
+
 <a id="api-engine-3a-3aBlendMode-3a-3aalpha-5fsrc-5fdst-5fu8"></a>
 
 #### `engine::BlendMode::alpha_src_dst_u8`
@@ -198,11 +219,11 @@ impl engine::BlendMode
 ```
 
 [`BlendMode::AlphaSrcDst`](/reference/blend-mode/#api-engine-3a-3aBlendMode-3a-3aAlphaSrcDst) with source and destination weights in
-`0..=255` units.
+`0..=255` units (255 is 1.0).
 
 Builds a weighted blend from source and destination weights in 0..=255 units, where 255 is 1.0. (255, 255) equals Add; (255 - w, w) is a translucent draw.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L41)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L40)
 
 ### Engine trait implementations
 
@@ -228,7 +249,7 @@ Chooses Alpha composition, the conventional source-over mode used by retained it
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L47)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/draw_state.rs#L110)
 
 ### Trait implementation inventory
 
