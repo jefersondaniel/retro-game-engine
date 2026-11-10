@@ -24902,7 +24902,7 @@
           "kind": "function",
           "signature": "fn flush_status(&self, flush: engine::StorageFlush) -> engine::StorageFlushStatus",
           "docs": "Whether everything set before `flush` was requested is saved, still\nsaving, or failed to save. Later changes don't hold it back. A failed\nwrite is retried, and the request turns `Saved` once a retry succeeds.\n\nUnlike `status`, a failure from before the request doesn't count: the\nrequest is `Failed` only once a write holding its changes failed, or\nwhen nothing can be written at all (storage disabled, or saved data\nthat never loaded). It doesn't allocate, so it can be asked every\nframe; `status` gives the reason for a failure.",
-          "source": "crates/engine-core/src/storage.rs#L208",
+          "source": "crates/engine-core/src/storage.rs#L209",
           "links": {}
         },
         {
@@ -24922,7 +24922,7 @@
           "kind": "function",
           "signature": "fn is_enabled(&self) -> bool",
           "docs": "Whether `GameConfig::storage_id` is set, so data can be saved.",
-          "source": "crates/engine-core/src/storage.rs#L227",
+          "source": "crates/engine-core/src/storage.rs#L228",
           "links": {}
         },
         {
@@ -24962,7 +24962,7 @@
           "kind": "function",
           "signature": "fn status(&self) -> engine::StorageStatus",
           "docs": "Whether changes are saved, still saving, or failed to save.",
-          "source": "crates/engine-core/src/storage.rs#L216",
+          "source": "crates/engine-core/src/storage.rs#L217",
           "links": {}
         }
       ],
@@ -25524,7 +25524,7 @@
       "kind": "struct",
       "signature": "struct StorageFlush",
       "docs": "One `Storage::flush` request, to pass to `Storage::flush_status`.",
-      "source": "crates/engine-core/src/storage/flush.rs#L32",
+      "source": "crates/engine-core/src/storage/flush.rs#L33",
       "dependency": false,
       "members": [],
       "trait_impls": [
@@ -25602,7 +25602,7 @@
       "kind": "enum",
       "signature": "enum StorageFlushStatus",
       "docs": "What one `flush` request has come to.",
-      "source": "crates/engine-core/src/storage/flush.rs#L36",
+      "source": "crates/engine-core/src/storage/flush.rs#L37",
       "dependency": false,
       "members": [
         {
@@ -25612,7 +25612,7 @@
           "kind": "variant",
           "signature": "Failed",
           "docs": "A write holding its changes failed, or nothing can be written. The\ndata stays in memory and writes are retried; it turns `Saved` once a\nretry succeeds. `Storage::status` gives the reason.",
-          "source": "crates/engine-core/src/storage/flush.rs#L44",
+          "source": "crates/engine-core/src/storage/flush.rs#L45",
           "links": {}
         },
         {
@@ -25622,7 +25622,7 @@
           "kind": "variant",
           "signature": "Saved",
           "docs": "Everything set before the request is persisted.",
-          "source": "crates/engine-core/src/storage/flush.rs#L40",
+          "source": "crates/engine-core/src/storage/flush.rs#L41",
           "links": {}
         },
         {
@@ -25632,7 +25632,7 @@
           "kind": "variant",
           "signature": "Saving",
           "docs": "Its changes are waiting to be written or being written.",
-          "source": "crates/engine-core/src/storage/flush.rs#L38",
+          "source": "crates/engine-core/src/storage/flush.rs#L39",
           "links": {}
         }
       ],
@@ -31467,7 +31467,7 @@
       "kind": "function",
       "signature": "fn finish_storage_blocking(driver: &mut engine::host::StorageDriver, storage: &mut engine::Storage, timeout: core::time::Duration) -> bool",
       "docs": "Write everything pending and wait for it, up to `timeout`. For host\nshutdown paths where blocking is acceptable (native exit, libretro\nunload). Returns `false` if data may not have been saved.",
-      "source": "crates/engine-core/src/storage/driver.rs#L192",
+      "source": "crates/engine-core/src/storage/driver.rs#L196",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -31682,7 +31682,7 @@
       "kind": "function",
       "signature": "fn load_storage_blocking(driver: &mut engine::host::StorageDriver, storage: &mut engine::Storage, timeout: core::time::Duration) -> anyhow::Result<()>",
       "docs": "Wait for the startup load, up to `timeout`. For hosts that construct the\ngame synchronously (native, libretro); wasm polls from its frame loop.",
-      "source": "crates/engine-core/src/storage/driver.rs#L173",
+      "source": "crates/engine-core/src/storage/driver.rs#L177",
       "dependency": false,
       "members": [],
       "trait_impls": [],

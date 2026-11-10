@@ -193,7 +193,8 @@ impl Storage {
     /// only to report that outcome, for example as a "Saved" message.
     pub fn flush(&mut self) -> StorageFlush {
         self.flush_requested = true;
-        self.flushes.request(self.pending.is_empty())
+        self.flushes
+            .request(self.pending.is_empty(), !self.write_in_flight)
     }
 
     /// Whether everything set before `flush` was requested is saved, still

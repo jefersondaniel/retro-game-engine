@@ -11,8 +11,9 @@
 //!   backend, because it holds every change still waiting then, including
 //!   the ones a failed write gave back;
 //! - a request made while nothing waits needs only the write in flight then,
-//!   if there is one, so that write covers it too, and a later change can't
-//!   hold it back;
+//!   so that write decides it too; with no write in flight either, its
+//!   changes are already written, so the next pump saves it before any later
+//!   change is handed over. A later change can't hold either back;
 //! - when it succeeds, those requests are saved;
 //! - when it fails, those requests are failed until a later write covering
 //!   them succeeds;
@@ -57,17 +58,32 @@ pub(super) struct FlushProgress {
     /// The newest request made while no change waited to be handed to the
     /// backend: it needs nothing past the write in flight then.
     nothing_waiting_through: u64,
+    /// The newest request made while nothing waited and nothing was in
+    /// flight: everything set before it was already written.
+    already_written_through: u64,
 }
 
 impl FlushProgress {
     /// A new request; `nothing_waiting` when no change waits to be handed to
-    /// the backend.
-    pub(super) fn request(&mut self, nothing_waiting: bool) -> StorageFlush {
+    /// the backend, `nothing_in_flight` when no write is being done.
+    pub(super) fn request(
+        &mut self,
+        nothing_waiting: bool,
+        nothing_in_flight: bool,
+    ) -> StorageFlush {
         self.requested += 1;
         if nothing_waiting {
             self.nothing_waiting_through = self.requested;
+            if nothing_in_flight {
+                self.already_written_through = self.requested;
+            }
         }
         StorageFlush(self.requested)
+    }
+
+    /// The requests whose changes were already written when they were made.
+    pub(super) fn already_written(&self) -> StorageFlush {
+        StorageFlush(self.already_written_through)
     }
 
     /// The requests a write handed to the backend now covers.

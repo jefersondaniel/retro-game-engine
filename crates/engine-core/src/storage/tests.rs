@@ -453,6 +453,22 @@ fn a_flush_with_nothing_new_during_a_write_is_decided_by_that_write_alone() {
         );
     }
 
+    // Asked while nothing waits and nothing is in flight, then a change set
+    // before the next pump: its changes were already written, so the change's
+    // write, failing, can't fail it.
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("settings", [1]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    backend.complete(Ok(()));
+    driver.pump(&mut storage, Duration::ZERO);
+    let idle = storage.flush();
+    storage.set("progress", [2]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    backend.complete(Err(anyhow::anyhow!("io")));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(idle), StorageFlushStatus::Saved);
+
     // And when the write it waited for fails, so does it.
     let backend = ScriptedBackend::default();
     let (mut driver, mut storage) = started(backend.clone());

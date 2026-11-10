@@ -133,6 +133,10 @@ impl StorageDriver {
             }
         }
         storage.write_in_flight = false;
+        // Requests made with nothing to write and nothing in flight are done:
+        // a change set since goes into a write of its own.
+        let written = storage.flushes.already_written();
+        storage.flushes.saved(written);
 
         if self.retry_in > Duration::ZERO && !storage.flush_requested {
             self.retry_in = self.retry_in.saturating_sub(dt);

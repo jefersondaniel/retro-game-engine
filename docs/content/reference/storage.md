@@ -208,7 +208,7 @@ when nothing can be written at all (storage disabled, or saved data
 that never loaded). It doesn't allocate, so it can be asked every
 frame; `status` gives the reason for a failure.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L208)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L209)
 
 <a id="api-engine-3a-3aStorage-3a-3aget"></a>
 
@@ -244,7 +244,7 @@ impl engine::Storage
 
 Whether `GameConfig::storage_id` is set, so data can be saved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L227)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L228)
 
 <a id="api-engine-3a-3aStorage-3a-3akeys"></a>
 
@@ -318,7 +318,7 @@ impl engine::Storage
 
 Whether changes are saved, still saving, or failed to save.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L216)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L217)
 
 ### Trait implementation inventory
 
@@ -423,7 +423,7 @@ impl<T> core::convert::From<T> for T
 struct StorageFlush
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L32)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L33)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -582,7 +582,7 @@ impl<T> core::convert::From<T> for T
 enum StorageFlushStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L36)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L37)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -608,7 +608,7 @@ A write holding its changes failed, or nothing can be written. The
 data stays in memory and writes are retried; it turns `Saved` once a
 retry succeeds. `Storage::status` gives the reason.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L45)
 
 <a id="api-engine-3a-3aStorageFlushStatus-3a-3aSaved"></a>
 
@@ -620,7 +620,7 @@ Saved
 
 Everything set before the request is persisted.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L40)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L41)
 
 <a id="api-engine-3a-3aStorageFlushStatus-3a-3aSaving"></a>
 
@@ -632,7 +632,7 @@ Saving
 
 Its changes are waiting to be written or being written.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L38)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L39)
 
 ### Trait implementation inventory
 
