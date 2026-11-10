@@ -157,10 +157,41 @@ fn premultiplied_variants_read_texels_without_multiplying_them_again() {
             premultiplied += usize::from(variant.premultiplied);
         }
     }
-    // Every straight, non-palette program has a premultiplied twin. What
-    // they draw is checked on a GPU: the host conformance fixture compares
-    // premultiplied images with straight ones under tints and layer colors
-    // whose alpha is below, at and above 1, with and without color effects
-    // (`scripts/tests/libretro_frontend.py`).
-    assert_eq!(premultiplied, DIALECTS.len() * 4);
+    // Every straight, non-palette program has a premultiplied twin, seam
+    // ones included. What they draw is checked on a GPU: the host
+    // conformance fixture compares premultiplied images with straight ones
+    // under tints and layer colors whose alpha is below, at and above 1,
+    // with and without color effects (`scripts/tests/libretro_frontend.py`).
+    assert_eq!(premultiplied, DIALECTS.len() * 6);
+}
+
+#[test]
+fn only_seam_variants_hold_the_seam_code() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            assert!(
+                !variant.seams || (variant.repeat && !variant.palette),
+                "{variant:?}"
+            );
+            let fragment = shader_source(dialect, variant).fragment;
+            assert_eq!(
+                fragment.contains("#define REPEAT_SEAMS"),
+                variant.seams,
+                "{dialect:?} {variant:?}"
+            );
+            // Its twin without seams: the code every other repeat runs.
+            if variant.seams {
+                let twin = shader_source(dialect, variant.with_seams(false)).fragment;
+                assert_eq!(fragment.replace("#define REPEAT_SEAMS\n", ""), twin);
+            }
+        }
+    }
+    let seams = ShaderVariant::ALL
+        .iter()
+        .filter(|variant| variant.seams)
+        .count();
+    assert_eq!(
+        seams, 4,
+        "straight and premultiplied, with and without effects"
+    );
 }

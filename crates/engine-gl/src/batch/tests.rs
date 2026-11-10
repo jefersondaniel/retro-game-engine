@@ -748,9 +748,13 @@ fn repeating_mesh(filter: TextureFilter, wrap: MeshWrap, repeat_rect: UvRect) ->
     primitive
 }
 
+/// A batch's seams, after checking it draws with the seam program exactly
+/// when it has one.
 fn seams_of(primitive: RenderPrimitive) -> [f32; 2] {
     let frame = build_render_batches(&[primitive], capabilities()).expect("frame");
-    frame.batches()[0].repeat_seams
+    let batch = &frame.batches()[0];
+    assert_eq!(batch.program().seams, batch.repeat_seams != [0.0; 2]);
+    batch.repeat_seams
 }
 
 #[test]

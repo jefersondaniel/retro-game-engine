@@ -19,7 +19,14 @@ adb push target/armv7-linux-androideabi/release/indexed-sprite-bench /data/local
 adb shell /data/local/tmp/indexed-sprite-bench [SET_DUMP]
 adb shell /data/local/tmp/indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP
 adb shell /data/local/tmp/indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]
+adb shell /data/local/tmp/indexed-sprite-bench seam [FRAMES] [LAYERS]
 ```
+
+The seam mode (`src/seam.rs`, ADR 0062) times full-screen layers of a linear
+image as wide as the largest texture, repeated across, through each way of
+writing the repeat program's seam blend, against the repeat program without
+it, and compiles the engine's own programs as GLSL ES 1.00 to time start-up.
+It needs no dump.
 
 The engine mode runs the engine's own renderer (`engine_core::Renderer` and
 `engine_glow::GlowRenderer`) offscreen, so it measures engine changes from a

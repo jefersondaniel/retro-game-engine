@@ -42,7 +42,7 @@ filter on the image; Godot sets it per canvas item.
 - `RenderTexture::Image` and `RenderTexture::BitmapFontPage` carry `alpha`
   next to `filter`. Index textures and TrueType glyph pages are straight.
 - `ShaderVariant` gains `premultiplied` (never with `palette`): four more
-  programs, twelve in all, compiled with the others. With it the shader
+  programs (sixteen in all with the seam ones below), compiled with the others. With it the shader
   doesn't multiply the color by the texel's alpha again. It clamps color to
   the texel's alpha, inverts against alpha (`a - c`) and adds in proportion
   to it (`c + add * a`), which is the straight program's color before alpha,
@@ -87,9 +87,21 @@ filter on the image; Godot sets it per canvas item.
   repeat's edge itself: `u_repeat_seams` holds the texture's size in texels
   along each such axis (`Batch::repeat_seams`), and within half a texel of
   the edge the shader mixes two samples at the centres of the last and first
-  texels, four at a corner; elsewhere it samples once. The other axis keeps its border; a clamped axis
-  never has one, so filling the size along it costs the repeating axis
-  nothing. Only those draws take the branch; every other repeat samples once.
+  texels, four at a corner; elsewhere it samples once. The other axis keeps
+  its border; a clamped axis never has one, so filling the size along it
+  costs the repeating axis nothing.
+- That code lives in programs of its own: `ShaderVariant` gains `seams`
+  (`#define REPEAT_SEAMS`), only with `repeat` and never with `palette`,
+  four more programs. Every other repeat program is the code it was without
+  seams. On Mali-450 (Utgard), whose fragment shaders don't really branch,
+  a repeat program holding the seam code behind a uniform test drew a
+  full-screen 1080p layer in 9.48 ms where the program without it took
+  8.23 ms, even with the test false; as its own variant, the common repeat
+  pays nothing. Among ways of writing the blend, on the same device and with
+  seams on: branching (one sample away from a join) took 19.49 ms per layer,
+  four samples at every pixel 21.98 ms, and a branchless form of two samples
+  with `step` and `mix` 28.22 ms, its arithmetic costing Utgard more than
+  the samples it saves (`tools/indexed-sprite-bench seam`).
 - A nearest image repeats from its own texture, with `u_repeat_rect`
   covering it whole; along an axis that repeats it samples exactly as
   before.
@@ -117,21 +129,22 @@ filter on the image; Godot sets it per canvas item.
 - Extraction looks up each image draw's alpha mode and filter, and batching
   compares the alpha mode; neither allocates. Programs choose the repeat
   rectangle once per repeat batch whose rectangle differs from the last.
-- Hosts compile and link four more small programs at start-up, 50% more
-  scene programs, even for games that never draw a premultiplied image.
-  Compiling them on first use instead would move that cost into the first
-  frame that draws one, against the rule that a draw never compiles; how
-  long they take on the slowest GPUs wasn't measured.
+- Hosts compile and link eight more small programs at start-up, sixteen in
+  all, twice as many scene programs, even for games that never draw a
+  premultiplied image or a seam. Compiling them on first use instead would
+  move that cost into the first frame that draws one, against the rule that
+  a draw never compiles. On a Fire TV Stick (Mali-450, GLES 2) all sixteen
+  compile and link in 160 ms, about 10 ms each.
 - A linearly filtered oversized image holds one more column and row of
   texels per join, and a repeating linear mesh one bordered copy of its image
   (made the first time it draws, kept until the image is unloaded).
-- A repeat as large as the maximum texture size along a repeating axis takes
-  the seam branch: two texture reads per pixel within half a texel of a
-  join, four at a corner, one elsewhere, and a few comparisons everywhere.
-  Where neighbouring pixels take different branches a GPU may run both, but
-  only along the join. On a GPU whose
-  fragment shaders lack `highp`, the seam coordinates have `mediump`'s
-  precision, as every repeat's already do there.
+- A repeat as large as the maximum texture size along a repeating axis draws
+  with a seam program: two texture reads per pixel within half a texel of a
+  join, four at a corner, one elsewhere, and the arithmetic that finds the
+  join at every pixel; on Mali-450 that is about 2.4 times the common
+  repeat's cost per pixel. On a GPU whose fragment shaders lack `highp`
+  (Utgard has only `mediump`, 10 bits), coordinates into a texture that
+  large can't address single texels, in this path or any other.
 - Breaking for code that builds `ImageData::Rgba8`, `RenderTexture::Image` or
   `RenderTexture::BitmapFontPage` with struct literals or exhaustive patterns:
   add `alpha` (and `filter` for `ImageData`), or use the constructors. The

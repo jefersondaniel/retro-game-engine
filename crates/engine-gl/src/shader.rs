@@ -26,8 +26,9 @@
 //!   for the border along a repeating axis has none; there `u_repeat_seams`
 //!   holds its size in texels, and within half a texel of a repeat's edge the
 //!   shader blends the last texel with the first from two (or, at a corner,
-//!   four) samples at texel centres; elsewhere it samples once. Only those
-//!   draws take that branch.
+//!   four) samples at texel centres; elsewhere it samples once. Only the
+//!   `seams` variants hold that code: on GPUs without real branching (Mali
+//!   Utgard) even an untaken branch costs every pixel.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
@@ -72,10 +73,16 @@ pub struct ShaderVariant {
     /// The texture's colors are already multiplied by their alpha. Never
     /// set with `palette`.
     pub premultiplied: bool,
+    /// A repeat whose texture has no border along a repeating axis: the
+    /// shader blends across the repeat's edge itself (`u_repeat_seams`).
+    /// Only with `repeat` and a linearly filtered image, so never with
+    /// `palette`. A program of its own, so every other repeat runs exactly
+    /// the code it ran without seams.
+    pub seams: bool,
 }
 
 impl ShaderVariant {
-    pub const COUNT: usize = 12;
+    pub const COUNT: usize = 16;
 
     /// Every variant, in `index` order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -91,6 +98,14 @@ impl ShaderVariant {
         Self::new(true, false).with_premultiplied(true),
         Self::new(false, true).with_premultiplied(true),
         Self::new(true, true).with_premultiplied(true),
+        Self::new(true, false).with_seams(true),
+        Self::new(true, true).with_seams(true),
+        Self::new(true, false)
+            .with_premultiplied(true)
+            .with_seams(true),
+        Self::new(true, true)
+            .with_premultiplied(true)
+            .with_seams(true),
     ];
 
     /// Programs per kind of texel: straight, palette, premultiplied.
@@ -102,6 +117,7 @@ impl ShaderVariant {
             color_effects,
             palette: false,
             premultiplied: false,
+            seams: false,
         }
     }
 
@@ -115,8 +131,20 @@ impl ShaderVariant {
         self
     }
 
+    pub const fn with_seams(mut self, seams: bool) -> Self {
+        self.seams = seams;
+        self
+    }
+
     /// Dense index into `ALL`, for host program tables.
     pub const fn index(self) -> usize {
+        // After the twelve without seams: straight then premultiplied, each
+        // without and with color effects.
+        if self.seams {
+            return 3 * Self::PER_TEXEL_KIND
+                + (self.color_effects as usize)
+                + ((self.premultiplied as usize) << 1);
+        }
         let texel_kind = if self.palette {
             1
         } else if self.premultiplied {
@@ -165,8 +193,9 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_palette",
     ],
     // `u_palette` exists only in palette variants, `u_layer_add` and
-    // `u_layer_fx` only in color effects variants, `u_repeat_rect`,
-    // `u_repeat_axes` and `u_repeat_seams` only in repeat variants.
+    // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
+    // `u_repeat_axes` only in repeat variants, `u_repeat_seams` only in seam
+    // variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -308,6 +337,8 @@ VARYING float v_palette;
 uniform UV_PRECISION vec4 u_repeat_rect;
 // 1 along an axis that repeats, 0 along one clamped to the part's edges.
 uniform vec2 u_repeat_axes;
+#endif
+#ifdef REPEAT_SEAMS
 // The texture's size in texels along an axis whose repeat edge the shader
 // blends because the texture has no border there; 0 along the others.
 uniform UV_PRECISION vec2 u_repeat_seams;
@@ -332,27 +363,26 @@ void main() {
         u_repeat_axes.x > 0.5 ? fract(v_tex_coord.x) : clamp(v_tex_coord.x, 0.0, 1.0),
         u_repeat_axes.y > 0.5 ? fract(v_tex_coord.y) : clamp(v_tex_coord.y, 0.0, 1.0));
     UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw;
-    vec4 sampled;
-    if (u_repeat_seams.x > 0.0 || u_repeat_seams.y > 0.0) {
-        // One sample away from a join, two beside one, four at a corner.
-        // Scene textures have no mipmaps and minify as they magnify, so a
-        // sample in a branch reads what it would outside one.
-        UV_PRECISION vec3 across = repeat_seam(uv.x, u_repeat_seams.x);
-        UV_PRECISION vec3 down = repeat_seam(uv.y, u_repeat_seams.y);
-        sampled = TEXTURE(u_texture, vec2(across.x, down.x));
-        if (across.z > 0.0) {
-            sampled = mix(sampled, TEXTURE(u_texture, vec2(across.y, down.x)), across.z);
-        }
-        if (down.z > 0.0) {
-            vec4 below = TEXTURE(u_texture, vec2(across.x, down.y));
-            if (across.z > 0.0) {
-                below = mix(below, TEXTURE(u_texture, vec2(across.y, down.y)), across.z);
-            }
-            sampled = mix(sampled, below, down.z);
-        }
-    } else {
-        sampled = TEXTURE(u_texture, uv);
+#ifdef REPEAT_SEAMS
+    // One sample away from a join, two beside one, four at a corner. Scene
+    // textures have no mipmaps and minify as they magnify, so a sample in a
+    // branch reads what it would outside one.
+    UV_PRECISION vec3 across = repeat_seam(uv.x, u_repeat_seams.x);
+    UV_PRECISION vec3 down = repeat_seam(uv.y, u_repeat_seams.y);
+    vec4 sampled = TEXTURE(u_texture, vec2(across.x, down.x));
+    if (across.z > 0.0) {
+        sampled = mix(sampled, TEXTURE(u_texture, vec2(across.y, down.x)), across.z);
     }
+    if (down.z > 0.0) {
+        vec4 below = TEXTURE(u_texture, vec2(across.x, down.y));
+        if (across.z > 0.0) {
+            below = mix(below, TEXTURE(u_texture, vec2(across.y, down.y)), across.z);
+        }
+        sampled = mix(sampled, below, down.z);
+    }
+#else
+    vec4 sampled = TEXTURE(u_texture, uv);
+#endif
 #else
     vec4 sampled = TEXTURE(u_texture, v_tex_coord);
 #endif
@@ -428,6 +458,9 @@ pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSo
     }
     if variant.premultiplied {
         defines.push_str("#define PREMULTIPLIED\n");
+    }
+    if variant.seams {
+        defines.push_str("#define REPEAT_SEAMS\n");
     }
     ShaderSource {
         dialect,

@@ -278,7 +278,7 @@ impl VariantProgram {
                 } else {
                     None
                 },
-                repeat_seams: if variant.repeat {
+                repeat_seams: if variant.seams {
                     Some(uniform_location(gl, &program, "u_repeat_seams")?)
                 } else {
                     None

@@ -262,14 +262,18 @@ impl VariantProgram {
             } else {
                 (None, None)
             };
-            let (repeat_rect, repeat_axes, repeat_seams) = if variant.repeat {
+            let (repeat_rect, repeat_axes) = if variant.repeat {
                 (
                     Some(uniform_location(gl, program, "u_repeat_rect")?),
                     Some(uniform_location(gl, program, "u_repeat_axes")?),
-                    Some(uniform_location(gl, program, "u_repeat_seams")?),
                 )
             } else {
-                (None, None, None)
+                (None, None)
+            };
+            let repeat_seams = if variant.seams {
+                Some(uniform_location(gl, program, "u_repeat_seams")?)
+            } else {
+                None
             };
             Ok((
                 uniform_location(gl, program, "u_resolution")?,

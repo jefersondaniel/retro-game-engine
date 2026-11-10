@@ -47,6 +47,7 @@ impl BatchKey {
             && self.shader.repeat == next.shader.repeat
             && self.wrap == next.wrap
             && self.shader.premultiplied == next.shader.premultiplied
+            && self.shader.seams == next.shader.seams
             && self.path == next.path
             && self.state == next.state
     }
@@ -476,7 +477,7 @@ fn append_primitive(
     capabilities: ValidatedCapabilities,
 ) -> anyhow::Result<()> {
     let render_texture = primitive_texture(primitive);
-    let key = BatchKey {
+    let mut key = BatchKey {
         texture: batch_texture_key(render_texture),
         filter: texture_filter(render_texture),
         shader: primitive_shader(primitive),
@@ -484,6 +485,8 @@ fn append_primitive(
         path: capabilities.path,
         state: primitive_state(primitive),
     };
+    key.shader.seams =
+        repeat_seams(&key, render_texture, primitive_repeat_rect(primitive)) != [0.0; 2];
     let key_color_effects = key.shader.color_effects;
     let needed_vertices = primitive_vertex_count(primitive);
     let needed_indices = primitive_index_count(primitive);
