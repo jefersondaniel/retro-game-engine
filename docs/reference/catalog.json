@@ -312,6 +312,11 @@
       "page": "host-effect",
       "family": "Lifecycle"
     },
+    "engine::FrameStageSampling": {
+      "audience": "game",
+      "page": "host-effect",
+      "family": "Lifecycle"
+    },
     "engine::Result": {
       "audience": "game",
       "page": "result",
@@ -2283,6 +2288,7 @@
     "engine::HostEffect::SetCursorVisible::field::0": "False hides the cursor while it is over the game; true restores the platform cursor.",
     "engine::HostEffect::SetKeepScreenOn::field::0": "True to hold the screen on, false to follow the idle timeout again. Repeating the current state does nothing.",
     "engine::HostEffect::ImportUserContent::field::0": "Whether the picker chooses files or a whole folder.",
+    "engine::HostEffect::SampleFrameStages::field::0": "Start recording with the next frame, or stop after this one and write the record.",
     "engine::AssetRead::impl::core::ops::Deref::Target": "The loaded asset type T viewed through this read guard. Dereferencing does not acquire a long-lived store mutex.",
     "engine::AssetRead::impl::core::ops::Deref::deref": "Borrows the retained ready payload. End the facade borrow or copy needed metadata before mutable asset operations that conflict with it.",
     "engine::AssetReadiness::impl::core::fmt::Debug::fmt": "Formats this value for diagnostics. Debug output may expose runtime IDs or metadata, but is not a stable serialization format or a way to reconstruct resource ownership.",

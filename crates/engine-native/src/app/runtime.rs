@@ -31,17 +31,35 @@ use super::audio::{NativeAudioDiagnostics, NativeAudioDiagnosticsReader, NativeA
 use super::diagnostics::{should_request_redraw, HostReportLimiter};
 use super::event_loop::create_event_loop;
 use super::frame_pacing::{NativeFrameDriver, NativeFrameLimiter};
+#[cfg(feature = "frame-stages")]
+use super::frame_stages::{
+    AudioRefill, FrameFlags, FrameStageRecord, FrameStageRecorder, HostStage,
+};
 use super::gl::{create_windowed_context, NativeGl, NativeGlDiagnostics, WindowedContext};
 use super::input::NativeInput;
 use super::keep_screen_on::KeepScreenOn;
 use super::storage::{start_storage, EXIT_FLUSH_TIMEOUT};
 use engine_audio::SoftwareAudioBackend;
 use engine_core::host::load_workers::LoadWorkerPool;
+#[cfg(feature = "frame-stages")]
+use engine_glow::frame_stages::StageClock;
 
 #[path = "runtime_capture.rs"]
 mod capture_policy;
 
 /// How long exit waits for workers to finish their current message.
+/// Code that only a build with frame-stage recording has (the `frame-stages`
+/// feature): without it, what is inside expands to nothing, so the frame
+/// loop reads no clock and keeps nothing for it.
+#[cfg(feature = "frame-stages")]
+macro_rules! with_frame_stages {
+    ($($code:tt)*) => { $($code)* };
+}
+#[cfg(not(feature = "frame-stages"))]
+macro_rules! with_frame_stages {
+    ($($code:tt)*) => {};
+}
+
 const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often to ask again for a redraw the platform has not delivered. Window
 /// events still wake the loop at once; this only keeps a request from being
@@ -332,6 +350,8 @@ struct NativeRuntime<G: Game> {
     redraw_pending: bool,
     pending_graphics_reset: bool,
     stopped: bool,
+    #[cfg(feature = "frame-stages")]
+    frame_stages: FrameStageRecorder,
 }
 
 impl<G: Game> NativeRuntime<G> {
@@ -463,6 +483,8 @@ impl<G: Game> NativeRuntime<G> {
             redraw_pending: false,
             pending_graphics_reset: false,
             stopped: false,
+            #[cfg(feature = "frame-stages")]
+            frame_stages: FrameStageRecorder::new(audio_config.sample_rate, audio_config.channels),
         })
     }
 
@@ -513,7 +535,23 @@ impl<G: Game> NativeRuntime<G> {
             return Ok(None);
         }
 
+        with_frame_stages! {
+            let stage_start = StageClock::now();
+        }
         let frame_step = self.frame_driver.begin_frame();
+        with_frame_stages! {
+            let mut stage_record = FrameStageRecord::begin(frame_step.frame, stage_start);
+            stage_record.dt_ns = frame_step.dt.as_nanos() as u64;
+            if frame_step.dt.is_zero() {
+                stage_record.flags.set(FrameFlags::DT_RESET);
+            }
+            if self.focused {
+                stage_record.flags.set(FrameFlags::FOCUSED);
+            }
+            if self.pending_graphics_reset {
+                stage_record.flags.set(FrameFlags::GRAPHICS_RESET);
+            }
+        }
         self.host_effects.clear();
         if self.pending_graphics_reset {
             self.pending_graphics_reset = false;
@@ -569,6 +607,9 @@ impl<G: Game> NativeRuntime<G> {
             .with_context(|| format!("native frame {} audio prepare failed", frame_step.frame))?;
 
         self.workers.pump();
+        with_frame_stages! {
+            let stage_start = stage_record.end_host_stage(HostStage::Preparation, stage_start);
+        }
         let mut ctx = FrameContext {
             frame: frame_step.frame,
             dt: frame_step.dt,
@@ -589,8 +630,15 @@ impl<G: Game> NativeRuntime<G> {
             .frame(&mut ctx)
             .with_context(|| format!("native frame {} game frame failed", frame_step.frame))?;
         drop(ctx);
+        with_frame_stages! {
+            let stage_start = stage_record.end_host_stage(HostStage::Application, stage_start);
+        }
         self.input_collector.apply_rumble(&mut self.rumble);
         self.storage_driver.pump(&mut self.storage, frame_step.dt);
+        with_frame_stages! {
+            let stage_start = stage_record.end_host_stage(HostStage::AfterApplication, stage_start);
+            let audio_before = self.last_audio_diagnostics;
+        }
 
         let queued_samples = self
             .audio_output
@@ -608,10 +656,28 @@ impl<G: Game> NativeRuntime<G> {
             }
         }
         self.report_audio_output_diagnostics(frame_step.frame);
+        with_frame_stages! {
+            let stage_start = stage_record.end_host_stage(HostStage::AudioFill, stage_start);
+            stage_record.audio = audio_refill(
+                queued_samples,
+                audio_sample_count,
+                self.audio_diagnostics.is_some(),
+                audio_before,
+                self.last_audio_diagnostics,
+            );
+            if physical_output_size.x == 0 || physical_output_size.y == 0 {
+                stage_record.flags.set(FrameFlags::NO_SURFACE);
+            }
+        }
         self.render_stats = self
             .gl
             .render(&mut self.renderer, physical_output_size)
             .with_context(|| format!("native frame {} OpenGL render failed", frame_step.frame))?;
+        with_frame_stages! {
+            let stage_start = stage_record.end_host_stage(HostStage::Render, stage_start);
+            stage_record.render = self.render_stats;
+            stage_record.set_renderer(self.gl.renderer_stages());
+        }
         let capture =
             if options.should_capture(frame_step.frame, self.render_stats) {
                 Some(FrameCapture {
@@ -626,15 +692,57 @@ impl<G: Game> NativeRuntime<G> {
             } else {
                 None
             };
+        with_frame_stages! {
+            // The read-back of a capture falls in the remainder.
+            let stage_start = if capture.is_some() {
+                stage_record.flags.set(FrameFlags::CAPTURED);
+                StageClock::now()
+            } else {
+                stage_start
+            };
+        }
         self.windowed
             .swap_buffers()
             .with_context(|| format!("native frame {} buffer swap failed", frame_step.frame))?;
+        with_frame_stages! {
+            let stage_start = stage_record.end_host_stage(HostStage::Swap, stage_start);
+        }
         self.apply_host_effects(event_loop, frame_step.frame)
             .with_context(|| format!("native frame {} host effects failed", frame_step.frame))?;
+        with_frame_stages! {
+            let stage_end = stage_record.end_host_stage(HostStage::HostEffects, stage_start);
+        }
         if options.should_stop_after_frame(frame_step.frame, capture.is_some()) {
             self.stopped = true;
         }
+        with_frame_stages! {
+            stage_record.returned_ns = stage_end.monotonic_ns;
+            self.finish_frame_stages(stage_record);
+        }
         Ok(capture)
+    }
+
+    /// Keeps the frame's record while sampling, and writes a finished sample.
+    #[cfg(feature = "frame-stages")]
+    fn finish_frame_stages(&mut self, record: FrameStageRecord) {
+        let Some(sample) = self.frame_stages.finish_frame(record) else {
+            return;
+        };
+        let frames = sample.records.len();
+        let validity = if sample.is_valid() {
+            "complete"
+        } else {
+            "invalid: more frames than the storage holds"
+        };
+        match sample.write() {
+            Ok(path) => engine_core::log::info!(
+                "frame stages: {frames} frame(s), {validity}, written to {}",
+                path.display()
+            ),
+            Err(error) => {
+                engine_core::log::warn!("frame stages: could not write the sample: {error}")
+            }
+        }
     }
 
     fn apply_host_effects(
@@ -677,6 +785,10 @@ impl<G: Game> NativeRuntime<G> {
                 }
                 NativeHostEffectAction::SetKeepScreenOn(on) => {
                     self.keep_screen_on.set(on);
+                }
+                #[cfg(feature = "frame-stages")]
+                NativeHostEffectAction::SampleFrameStages(sampling) => {
+                    self.frame_stages.request(sampling);
                 }
             }
         }
@@ -799,6 +911,28 @@ impl<G: Game> Drop for NativeRuntime<G> {
                 eprintln!("native storage: timed out writing saved data on exit");
             }
         }
+    }
+}
+
+/// A frame's audio refill: what was queued, what was pushed, and the
+/// output's counts since the reading before this one.
+#[cfg(feature = "frame-stages")]
+fn audio_refill(
+    queued_before: Option<usize>,
+    requested: usize,
+    deltas_read: bool,
+    before: NativeAudioDiagnostics,
+    after: NativeAudioDiagnostics,
+) -> AudioRefill {
+    let delta =
+        |after: u64, before: u64| u32::try_from(after.saturating_sub(before)).unwrap_or(u32::MAX);
+    AudioRefill {
+        queued_before: queued_before.map(|queued| queued as u32),
+        requested: requested as u32,
+        underrun_samples: delta(after.underrun_samples, before.underrun_samples),
+        dropped_samples: delta(after.dropped_samples, before.dropped_samples),
+        stream_errors: delta(after.stream_errors, before.stream_errors),
+        deltas_read,
     }
 }
 
@@ -970,6 +1104,8 @@ enum NativeHostEffectAction {
     SetFullscreen(bool),
     SetCursorVisible(bool),
     SetKeepScreenOn(bool),
+    #[cfg(feature = "frame-stages")]
+    SampleFrameStages(engine_core::FrameStageSampling),
 }
 
 fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAction> {
@@ -1005,6 +1141,13 @@ fn collect_host_effect_actions(effects: &[HostEffect]) -> Vec<NativeHostEffectAc
             }
             // Players copy files into the user:// directory themselves.
             HostEffect::ImportUserContent(_) => {}
+            #[cfg(feature = "frame-stages")]
+            HostEffect::SampleFrameStages(sampling) => {
+                actions.push(NativeHostEffectAction::SampleFrameStages(*sampling));
+            }
+            // Recorded only by a build with the `frame-stages` feature.
+            #[cfg(not(feature = "frame-stages"))]
+            HostEffect::SampleFrameStages(_) => {}
         }
     }
     actions

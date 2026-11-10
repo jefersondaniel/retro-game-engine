@@ -13,6 +13,8 @@ mod audio;
 mod diagnostics;
 mod event_loop;
 mod frame_pacing;
+#[cfg(feature = "frame-stages")]
+mod frame_stages;
 mod gl;
 mod input;
 mod keep_screen_on;

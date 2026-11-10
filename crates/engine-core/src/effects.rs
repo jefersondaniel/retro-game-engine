@@ -43,6 +43,26 @@ pub enum HostEffect {
     /// goes up when the copy finishes. Other hosts ignore it: there
     /// `user://` is a folder players copy files into.
     ImportUserContent(UserContentImport),
+    /// Start or stop recording how long each stage of the host's frames
+    /// takes (preparing, the game's frame, audio, the renderer's stages,
+    /// presenting, swapping), for a measurement. Only a native host built
+    /// with its `frame-stages` feature records; every other host, and a
+    /// native host built without it, ignores this. Recording starts with the
+    /// next frame and stops after the frame that asks; the host then writes
+    /// what it recorded to a file and logs where. Recording reads clocks
+    /// around every stage, which costs time of its own: compare a build
+    /// without the feature to see how much.
+    SampleFrameStages(FrameStageSampling),
+}
+
+/// What `HostEffect::SampleFrameStages` asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameStageSampling {
+    /// Start recording, with the next frame. Starting again while recording
+    /// changes nothing.
+    Start,
+    /// Stop after this frame and write the record.
+    Stop,
 }
 
 /// What `HostEffect::ImportUserContent` asks the player to choose. A file

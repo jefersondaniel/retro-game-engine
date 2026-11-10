@@ -115,6 +115,26 @@ screen follows the idle timeout. A browser that refuses is asked again on the
 player's next key or pointer press. On desktop the request also holds while the
 window is in the background; check `ctx.focused` to release it there.
 
+## Measuring frame stages
+
+`SampleFrameStages(FrameStageSampling::Start)` starts recording how long each
+stage of the host's frames takes, from the next frame;
+`SampleFrameStages(FrameStageSampling::Stop)` stops after the current frame.
+The host then writes the record as CSV and logs one line with its path: the
+app's external files directory on Android (`Android/data/<package>/files`,
+which `adb pull` can read), the temporary directory elsewhere. Each line is a
+frame: when it began and returned, the elapsed and thread CPU time of each
+stage (preparing, the game's frame, audio, the renderer's extraction,
+planning, geometry upload, submission and present pass, the swap), the audio
+refill, and that render's counters, with the present pass apart from the
+scene.
+
+Only a native host built with the `frame-stages` feature of the `engine`
+crate records. Without it, and on the web and libretro, the effect is
+ignored, and the frame loop reads no clock and keeps nothing for it.
+Recording costs time of its own, so compare against a build without the
+feature to see how much.
+
 ## Logging
 
 `ReportError` is for errors the player should see. For diagnostics, use the
@@ -131,6 +151,8 @@ host keeps it.
 <!-- API: engine::HostEffect -->
 
 <!-- API: engine::UserContentImport -->
+
+<!-- API: engine::FrameStageSampling -->
 
 ## Continue
 

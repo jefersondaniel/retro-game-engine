@@ -107,3 +107,4 @@ that hold the full history.
 | [0063](0063-bitmap-fonts-of-both-page-kinds.md) | Bitmap fonts of both page kinds, drawn in letter order | Accepted |
 | [0064](0064-flush-requests-report-their-own-outcome.md) | Flush requests report their own outcome | Accepted |
 | [0065](0065-ios-controllers-and-generic-browser-pads.md) | iOS controllers, and browser pads without the standard mapping | Accepted |
+| [0066](0066-frame-stages-recorded-only-when-compiled-in.md) | Frame stages recorded only when compiled in, and a present quad that stays | Accepted |

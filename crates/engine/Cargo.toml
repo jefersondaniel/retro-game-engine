@@ -7,6 +7,9 @@ version.workspace = true
 [features]
 default = []
 native = ["dep:engine-native"]
+# Native hosts record frame stages when the game asks
+# (HostEffect::SampleFrameStages); other hosts ignore the request.
+frame-stages = ["engine-native?/frame-stages"]
 libretro = ["dep:engine-libretro"]
 
 [dependencies]

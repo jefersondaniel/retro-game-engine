@@ -117,6 +117,26 @@ screen follows the idle timeout. A browser that refuses is asked again on the
 player's next key or pointer press. On desktop the request also holds while the
 window is in the background; check `ctx.focused` to release it there.
 
+## Measuring frame stages
+
+`SampleFrameStages(FrameStageSampling::Start)` starts recording how long each
+stage of the host's frames takes, from the next frame;
+`SampleFrameStages(FrameStageSampling::Stop)` stops after the current frame.
+The host then writes the record as CSV and logs one line with its path: the
+app's external files directory on Android (`Android/data/<package>/files`,
+which `adb pull` can read), the temporary directory elsewhere. Each line is a
+frame: when it began and returned, the elapsed and thread CPU time of each
+stage (preparing, the game's frame, audio, the renderer's extraction,
+planning, geometry upload, submission and present pass, the swap), the audio
+refill, and that render's counters, with the present pass apart from the
+scene.
+
+Only a native host built with the `frame-stages` feature of the `engine`
+crate records. Without it, and on the web and libretro, the effect is
+ignored, and the frame loop reads no clock and keeps nothing for it.
+Recording costs time of its own, so compare against a build without the
+feature to see how much.
+
 ## Logging
 
 `ReportError` is for errors the player should see. For diagnostics, use the
@@ -155,6 +175,8 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::HostEffect::RequestOutputSize::field::height](#api-engine-3a-3aHostEffect-3a-3aRequestOutputSize-3a-3afield-3a-3aheight) | <code>height: u32</code> | Requested physical output height. A logical coordinate change instead uses Renderer::set_logical_viewport. |
 | [engine::HostEffect::RequestOutputSize::field::width](#api-engine-3a-3aHostEffect-3a-3aRequestOutputSize-3a-3afield-3a-3awidth) | <code>width: u32</code> | Requested physical output width. Host restrictions may prevent honoring it; this is not the renderer logical width. |
 | [engine::HostEffect::RequestQuit](#api-engine-3a-3aHostEffect-3a-3aRequestQuit) | <code>RequestQuit</code> | Requests normal host shutdown after the callback. Game code need not close a native window or call a browser API. |
+| [engine::HostEffect::SampleFrameStages](#api-engine-3a-3aHostEffect-3a-3aSampleFrameStages) | <code>SampleFrameStages(engine::FrameStageSampling)</code> | Start or stop recording how long each stage of the host's frames takes (preparing, the game's frame, audio, the renderer's stages, presenting, swapping), for a measurement. Only a native host built with its `frame-stages` feature records; every other host, and a native host built without it, ignores this. Recording starts with the next frame and stops after the frame that asks; the host then writes what it recorded to a file and logs where. Recording reads clocks around every stage, which costs time of its own: compare a build without the feature to see how much. |
+| [engine::HostEffect::SampleFrameStages::field::0](#api-engine-3a-3aHostEffect-3a-3aSampleFrameStages-3a-3afield-3a-3a0) | <code>0: engine::FrameStageSampling</code> | Start recording with the next frame, or stop after this one and write the record. |
 | [engine::HostEffect::SetCursorVisible](#api-engine-3a-3aHostEffect-3a-3aSetCursorVisible) | <code>SetCursorVisible(bool)</code> | Show or hide the mouse cursor over the game. Desktop and browsers; ignored elsewhere. |
 | [engine::HostEffect::SetCursorVisible::field::0](#api-engine-3a-3aHostEffect-3a-3aSetCursorVisible-3a-3afield-3a-3a0) | <code>0: bool</code> | False hides the cursor while it is over the game; true restores the platform cursor. |
 | [engine::HostEffect::SetFullscreen](#api-engine-3a-3aHostEffect-3a-3aSetFullscreen) | <code>SetFullscreen(bool)</code> | Enter or leave fullscreen. Desktop switches to borderless fullscreen on the current monitor. Browsers only allow entering from a user gesture, so the page enters on the next key press or click. Android and iOS are always fullscreen, and libretro leaves it to the frontend. |
@@ -284,6 +306,38 @@ RequestQuit
 Requests normal host shutdown after the callback. Game code need not close a native window or call a browser API.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L8)
+
+<a id="api-engine-3a-3aHostEffect-3a-3aSampleFrameStages"></a>
+
+#### `engine::HostEffect::SampleFrameStages`
+
+```rust
+SampleFrameStages(engine::FrameStageSampling)
+```
+
+Start or stop recording how long each stage of the host's frames
+takes (preparing, the game's frame, audio, the renderer's stages,
+presenting, swapping), for a measurement. Only a native host built
+with its `frame-stages` feature records; every other host, and a
+native host built without it, ignores this. Recording starts with the
+next frame and stops after the frame that asks; the host then writes
+what it recorded to a file and logs where. Recording reads clocks
+around every stage, which costs time of its own: compare a build
+without the feature to see how much.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L55)
+
+<a id="api-engine-3a-3aHostEffect-3a-3aSampleFrameStages-3a-3afield-3a-3a0"></a>
+
+#### `engine::HostEffect::SampleFrameStages::field::0`
+
+```rust
+0: engine::FrameStageSampling
+```
+
+Start recording with the next frame, or stop after this one and write the record.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L55)
 
 <a id="api-engine-3a-3aHostEffect-3a-3aSetCursorVisible"></a>
 
@@ -524,7 +578,7 @@ impl<T> core::convert::From<T> for T
 enum UserContentImport
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L51)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L71)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -549,7 +603,7 @@ Files
 One or more files, copied to the top of `user://` under their own
 names (`user://castle.pak`).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L54)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L74)
 
 <a id="api-engine-3a-3aUserContentImport-3a-3aFolder"></a>
 
@@ -562,7 +616,7 @@ Folder
 A folder, copied with its name and subfolders: a chosen `levels`
 folder arrives as `user://levels/...`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L57)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L77)
 
 ### Trait implementation inventory
 
@@ -629,6 +683,175 @@ impl core::panic::RefUnwindSafe for engine::UserContentImport
 
 ```rust
 impl core::panic::UnwindSafe for engine::UserContentImport
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aFrameStageSampling"></a>
+
+## API: `engine::FrameStageSampling`
+
+```rust
+enum FrameStageSampling
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L60)
+
+Available in the checked configurations: libretro, native, wasm.
+
+What `HostEffect::SampleFrameStages` asks for.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::FrameStageSampling::Start](#api-engine-3a-3aFrameStageSampling-3a-3aStart) | <code>Start</code> | Start recording, with the next frame. Starting again while recording changes nothing. |
+| [engine::FrameStageSampling::Stop](#api-engine-3a-3aFrameStageSampling-3a-3aStop) | <code>Stop</code> | Stop after this frame and write the record. |
+
+<a id="api-engine-3a-3aFrameStageSampling-3a-3aStart"></a>
+
+#### `engine::FrameStageSampling::Start`
+
+```rust
+Start
+```
+
+Start recording, with the next frame. Starting again while recording
+changes nothing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L63)
+
+<a id="api-engine-3a-3aFrameStageSampling-3a-3aStop"></a>
+
+#### `engine::FrameStageSampling::Stop`
+
+```rust
+Stop
+```
+
+Stop after this frame and write the record.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/effects.rs#L65)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::FrameStageSampling
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::FrameStageSampling
 ```
 
 ```rust
