@@ -333,9 +333,11 @@ pub fn read_record(ctx: &mut FrameContext<'_>, record: BinaryAsset) -> anyhow::R
 
 // ANCHOR: reference-asset-not-found
 /// Looks for a file in several folders, in order: the player's mods first,
-/// then the game's own files. Call it each frame with the handle of the
-/// current attempt; a missing file moves on to the next folder, and any
-/// other failure stops the search.
+/// then the game's own files. Start with `load_optional_binary` of the first
+/// folder's file, then call it each frame with the handle of the current
+/// attempt; a missing file moves on to the next folder, and any other
+/// failure stops the search. Optional loads log no warning for a missing
+/// file, so the search reports its own outcome, once.
 pub fn find_in_folders(
     ctx: &mut FrameContext<'_>,
     folders: &[&str],
@@ -358,7 +360,7 @@ pub fn find_in_folders(
             };
             *attempt = (
                 folder + 1,
-                ctx.assets.load_binary(&format!("{next}/{name}")),
+                ctx.assets.load_optional_binary(&format!("{next}/{name}")),
             );
             Ok(None)
         }

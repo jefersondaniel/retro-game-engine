@@ -17,9 +17,11 @@ use crate::{
     TtfFontData,
 };
 
+mod missing_reports;
 mod request;
 mod sources;
 
+use missing_reports::MissingFile;
 use request::{
     AssetLoadShared, BuiltInDependencyReservation, PendingImageReadiness, PendingRendererHandle,
 };
@@ -79,15 +81,40 @@ impl Assets {
     }
 
     pub fn load<T: Asset>(&mut self, path: &str) -> Handle<T> {
+        self.load_custom(path, MissingFile::Warn)
+    }
+
+    /// Load `path` as one place a search looks in, when the game reports
+    /// what the search found itself (ADR 0061). It loads and shares its
+    /// handle like [`load`](Self::load), and a missing file still fails it
+    /// with `AssetNotFound`, but that miss is logged at debug level instead
+    /// of as a warning. Any other failure is still a warning, and so is a
+    /// miss that a later `load` of the same path reuses.
+    pub fn load_optional<T: Asset>(&mut self, path: &str) -> Handle<T> {
+        self.load_custom(path, MissingFile::Expected)
+    }
+
+    fn load_custom<T: Asset>(&mut self, path: &str, missing: MissingFile) -> Handle<T> {
         match normalize_root_path(path).inspect_err(warn_invalid_path) {
-            Ok(path) => self.shared.load_custom_root::<T>(&path),
+            Ok(path) => self.shared.load_custom_root::<T>(&path, missing),
             Err(error) => self.shared.failed_handle::<T>(error),
         }
     }
 
     pub fn load_binary(&mut self, path: &str) -> BinaryAsset {
+        self.load_binary_reporting(path, MissingFile::Warn)
+    }
+
+    /// [`load_binary`](Self::load_binary) for one place a search looks in:
+    /// a missing file is not a warning. See
+    /// [`load_optional`](Self::load_optional).
+    pub fn load_optional_binary(&mut self, path: &str) -> BinaryAsset {
+        self.load_binary_reporting(path, MissingFile::Expected)
+    }
+
+    fn load_binary_reporting(&mut self, path: &str, missing: MissingFile) -> BinaryAsset {
         match normalize_root_path(path).inspect_err(warn_invalid_path) {
-            Ok(path) => self.shared.load_binary_root(&path),
+            Ok(path) => self.shared.load_binary_root(&path, missing),
             Err(error) => {
                 BinaryAsset::from_handle(self.shared.failed_handle::<BinaryAssetData>(error))
             }
@@ -271,9 +298,8 @@ impl Assets {
                 self.settle_custom(completed.id, type_id, value)
             }
             Err(error) => {
-                // A missing or broken file otherwise only shows as an item
-                // that never appears; say why where developers look.
-                log::warn!("{error:#}");
+                let report = self.shared.failure_report(completed.id, &error);
+                self.shared.report_failure(&error, report);
                 self.settle_failed(completed.id, error)
             }
         }
@@ -314,6 +340,7 @@ impl Assets {
 
     fn settle_binary(&self, id: u64, data: BinaryAssetData) {
         if let Some(request) = self.shared.take_generic_for_request(id) {
+            self.shared.note_generic_success(request.key);
             let handle = Handle::<BinaryAssetData>::from_key(request.key);
             self.shared.set_generic_ready(handle, data);
         }
@@ -321,6 +348,7 @@ impl Assets {
 
     fn settle_custom(&self, id: u64, type_id: TypeId, value: Box<dyn std::any::Any + Send + Sync>) {
         if let Some(request) = self.shared.take_generic_for_request(id) {
+            self.shared.note_generic_success(request.key);
             if request.type_id == type_id {
                 self.shared.set_generic_ready_erased(request.key, value);
             }
@@ -473,6 +501,12 @@ impl Assets {
     #[cfg(test)]
     pub(crate) fn reservation_send_count(&self) -> usize {
         self.shared.reservation_send_count()
+    }
+
+    /// The failures logged as warnings since the last call.
+    #[cfg(test)]
+    pub(crate) fn take_warnings(&self) -> Vec<String> {
+        self.shared.take_warnings()
     }
 }
 

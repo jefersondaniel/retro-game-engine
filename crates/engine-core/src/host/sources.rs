@@ -355,6 +355,8 @@ mod directory {
 #[cfg(test)]
 mod not_found_tests;
 #[cfg(test)]
+mod optional_load_tests;
+#[cfg(test)]
 mod range_tests;
 #[cfg(test)]
 mod tests;

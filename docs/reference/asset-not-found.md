@@ -8,7 +8,7 @@ A failed handle holds it in place of `AssetLoadFailed`, with `path` as the game 
 
 ## Use it
 
-The example looks for one file in a list of folders, in order. Call it every frame with the current attempt; it starts the next folder's load when the file is missing, and gives up on any other failure.
+The example looks for one file in a list of folders, in order. Call it every frame with the current attempt; it starts the next folder's load when the file is missing, and gives up on any other failure. Each place is loaded with `load_optional_binary`, so a missing file there logs no warning and the search reports its own outcome; a plain `load_binary` warns about every missing file.
 
 The checked example uses `use engine::prelude::*;`. Functions receiving
 `FrameContext`, layers or handles run inside an initialized game callback; the
@@ -18,9 +18,11 @@ parameters identify setup supplied by the caller.
 
 ```rust
 /// Looks for a file in several folders, in order: the player's mods first,
-/// then the game's own files. Call it each frame with the handle of the
-/// current attempt; a missing file moves on to the next folder, and any
-/// other failure stops the search.
+/// then the game's own files. Start with `load_optional_binary` of the first
+/// folder's file, then call it each frame with the handle of the current
+/// attempt; a missing file moves on to the next folder, and any other
+/// failure stops the search. Optional loads log no warning for a missing
+/// file, so the search reports its own outcome, once.
 pub fn find_in_folders(
     ctx: &mut FrameContext<'_>,
     folders: &[&str],
@@ -43,7 +45,7 @@ pub fn find_in_folders(
             };
             *attempt = (
                 folder + 1,
-                ctx.assets.load_binary(&format!("{next}/{name}")),
+                ctx.assets.load_optional_binary(&format!("{next}/{name}")),
             );
             Ok(None)
         }
