@@ -490,12 +490,12 @@ impl BitmapFontData {
         self.revision
     }
 
-    /// The mask every palette is drawn with, when the font's pages are drawn
-    /// by palette lookup. `build` checks that all pages agree.
+    /// The mask every palette is drawn with, when some of the font's pages
+    /// are drawn by palette lookup. `build` checks that those pages agree.
     pub(crate) fn palette_lookup_mask(&self) -> Option<MaskPolicy> {
         self.pages
-            .first()
-            .and_then(|page| page.palette_lookup())
+            .iter()
+            .find_map(|page| page.palette_lookup())
             .map(|lookup| lookup.mask)
     }
 }
@@ -551,17 +551,17 @@ impl BitmapFontDataBuilder {
         if self.pages.is_empty() {
             anyhow::bail!("bitmap font must contain at least one page");
         }
-        // A text item chooses one palette for all its letters, so a font is
-        // drawn one way: every page by palette lookup with one mask, or none.
-        let first_mask = self.pages[0].palette_lookup().map(|lookup| lookup.mask);
-        if self
+        // A text item chooses one palette for all its palette-lookup letters,
+        // so those pages share one mask. The font's other pages are RGBA,
+        // drawn from their own pixels in the same text.
+        let mut lookup_masks = self
             .pages
             .iter()
-            .any(|page| page.palette_lookup().map(|lookup| lookup.mask) != first_mask)
-        {
-            anyhow::bail!(
-                "bitmap font pages must all use palette lookup with the same mask, or none of them"
-            );
+            .filter_map(|page| page.palette_lookup().map(|lookup| lookup.mask));
+        if let Some(first_mask) = lookup_masks.next() {
+            if lookup_masks.any(|mask| mask != first_mask) {
+                anyhow::bail!("bitmap font palette-lookup pages must all use the same mask");
+            }
         }
         let mut pages_by_id = HashMap::new();
         let mut page_refs = HashMap::new();

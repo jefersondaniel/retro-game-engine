@@ -77,24 +77,141 @@ fn palette_lookup_pages_keep_indices_and_no_rgba() {
     assert_eq!(tiny_bitmap_font().pages()[0].indices(), None);
 }
 
-#[test]
-fn a_font_mixing_palette_lookup_and_rgba_pages_is_rejected() {
-    let lookup = BitmapFontPageData::indexed(
-        BitmapFontPageId::new(0),
+fn one_pixel_lookup_page(id: u32, mask: MaskPolicy) -> BitmapFontPageData {
+    BitmapFontPageData::indexed(
+        BitmapFontPageId::new(id),
         uvec2(1, 1),
         vec![1],
         page_palette(),
-        BitmapFontColorMode::palette_lookup(MaskPolicy::Opaque),
+        BitmapFontColorMode::palette_lookup(mask),
+    )
+    .unwrap()
+}
+
+#[test]
+fn palette_lookup_pages_of_one_font_share_one_mask() {
+    let font = |second_mask| {
+        BitmapFontData::builder(BitmapFontMetrics::native_glyph_height_px(1))
+            .default_advance_px(1.0)
+            .page(one_pixel_lookup_page(0, MaskPolicy::Opaque))
+            .page(one_pixel_lookup_page(1, second_mask))
+            .build()
+    };
+    assert!(font(MaskPolicy::Opaque).is_ok());
+    assert!(font(MaskPolicy::Index0Transparent).is_err());
+}
+
+/// A 2 x 1 font: `A` is an opaque premultiplied RGBA page's half-alpha
+/// red, `B` palette index 1 of a palette-lookup page. Each is 2 wide and
+/// moves the pen 1, so each letter overlaps the next.
+fn mixed_font_data() -> BitmapFontData {
+    let half_red = vec![128, 0, 0, 128, 128, 0, 0, 128];
+    let rgba =
+        BitmapFontPageData::premultiplied_rgba(BitmapFontPageId::new(1), uvec2(2, 1), half_red)
+            .unwrap();
+    let lookup = BitmapFontPageData::indexed(
+        BitmapFontPageId::new(0),
+        uvec2(2, 1),
+        vec![1, 1],
+        page_palette(),
+        BitmapFontColorMode::palette_lookup(MaskPolicy::Index0Transparent),
     )
     .unwrap();
-    let rgba =
-        BitmapFontPageData::rgba(BitmapFontPageId::new(1), uvec2(1, 1), vec![255; 4]).unwrap();
-    let mixed = BitmapFontData::builder(BitmapFontMetrics::native_glyph_height_px(1))
+    let glyph = |ch, page| {
+        BitmapGlyph::new(ch)
+            .page(BitmapFontPageId::new(page))
+            .source_rect(BitmapGlyphRect::xywh(0, 0, 2, 1).unwrap())
+            .advance_px(1.0)
+    };
+    BitmapFontData::builder(BitmapFontMetrics::native_glyph_height_px(1))
         .default_advance_px(1.0)
         .page(lookup)
         .page(rgba)
-        .build();
-    assert!(mixed.is_err());
+        .glyph(glyph('A', 1))
+        .glyph(glyph('B', 0))
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn a_font_of_both_page_kinds_draws_every_letter_in_order_from_its_own_page() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(mixed_font_data())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    renderer.create_text(
+        TextInit::new(font, layer)
+            .text("ABAB")
+            .font_size_px(1)
+            .position(vec2(10.0, 5.0))
+            .options(
+                TextOptions::default()
+                    .snap(TextSnap::Never)
+                    .filter(TextureFilter::Linear),
+            )
+            .palette(other_palette()),
+    )?;
+
+    let quads = renderer.render_quads();
+    let lefts: Vec<f32> = quads.iter().map(|quad| quad.positions[0].x).collect();
+    assert_eq!(
+        lefts,
+        [10.0, 11.0, 12.0, 13.0],
+        "in the text's order, so each letter is over the one before it"
+    );
+    for quad in [&quads[0], &quads[2]] {
+        assert!(
+            matches!(
+                &quad.texture,
+                RenderTexture::BitmapFontPage {
+                    page,
+                    filter: TextureFilter::Linear,
+                    alpha: AlphaMode::Premultiplied,
+                } if page.page_id == 1 && page.pixels[..4] == [128, 0, 0, 128]
+            ),
+            "an RGBA page's letter keeps its pixels and ignores the palette: {quad:?}"
+        );
+    }
+    let (_, _, first_row) = indexed(&quads[1]);
+    let (_, _, second_row) = indexed(&quads[3]);
+    assert_eq!(first_row, second_row);
+    assert!(renderer.palette_row_in_use(&other_palette(), MaskPolicy::Index0Transparent));
+    Ok(())
+}
+
+#[test]
+fn a_palette_lookup_offset_moves_only_palette_lookup_letters_whatever_the_scale() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let font = renderer.create_bitmap_font(mixed_font_data())?;
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let offset = vec2(0.375, 0.375);
+    let options = TextOptions::default().snap(TextSnap::Never);
+    let text = renderer.create_text(
+        TextInit::new(font, layer)
+            .text("AB")
+            .font_size_px(1)
+            .position(vec2(10.0, 5.0))
+            .scale(vec2(3.0, 2.0))
+            .options(options.palette_lookup_offset(offset)),
+    )?;
+    let corners = |renderer: &mut Renderer| -> Vec<Vec2> {
+        renderer
+            .render_quads()
+            .iter()
+            .map(|quad| quad.positions[0])
+            .collect()
+    };
+
+    let moved = corners(&mut renderer);
+    assert_approx_eq(moved[0].x, 10.0);
+    assert_approx_eq(moved[0].y, 5.0);
+    assert_approx_eq(moved[1].x, 13.0 + offset.x);
+    assert_approx_eq(moved[1].y, 5.0 + offset.y);
+
+    renderer.update_text(text, TextMutation::new().options(options))?;
+    let unmoved = corners(&mut renderer);
+    assert_approx_eq(unmoved[1].x, 13.0);
+    assert_approx_eq(unmoved[1].y, 5.0);
+    Ok(())
 }
 
 #[test]
