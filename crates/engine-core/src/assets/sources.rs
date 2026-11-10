@@ -10,6 +10,7 @@ use std::any::TypeId;
 use std::ops::Range;
 use std::sync::Arc;
 
+use super::MissingFile;
 use crate::loading::{
     normalize_directory_path, normalize_root_path, valid_source_name, USER_SOURCE,
 };
@@ -71,12 +72,29 @@ impl Assets {
     /// over everything that was fetched, so the next range need not fetch
     /// the file again.
     pub fn load_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset {
+        self.load_binary_range_reporting(path, range, MissingFile::Warn)
+    }
+
+    /// [`load_binary_range`](Self::load_binary_range) for one place a search
+    /// looks in: a missing file is not a warning. See
+    /// [`load_optional`](Self::load_optional).
+    pub fn load_optional_binary_range(&mut self, path: &str, range: Range<u64>) -> BinaryAsset {
+        self.load_binary_range_reporting(path, range, MissingFile::Expected)
+    }
+
+    fn load_binary_range_reporting(
+        &mut self,
+        path: &str,
+        range: Range<u64>,
+        missing: MissingFile,
+    ) -> BinaryAsset {
         let handle = match normalize_root_path(path) {
             Ok(path) => Handle::from_key(self.shared.reserve_generic(
                 &path,
                 TypeId::of::<BinaryAssetData>(),
                 std::any::type_name::<BinaryAssetData>(),
                 LoadOperation::ReadRange(range),
+                missing,
             )),
             Err(error) => self.shared.failed_handle::<BinaryAssetData>(error),
         };
@@ -118,6 +136,7 @@ impl Assets {
                 TypeId::of::<T>(),
                 std::any::type_name::<T>(),
                 operation,
+                MissingFile::Warn,
             )),
             Err(error) => self.shared.failed_handle::<T>(error),
         }

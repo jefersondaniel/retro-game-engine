@@ -365,9 +365,11 @@ second, and move on only when the file is not there:
 
 ```rust
 /// Looks for a file in several folders, in order: the player's mods first,
-/// then the game's own files. Call it each frame with the handle of the
-/// current attempt; a missing file moves on to the next folder, and any
-/// other failure stops the search.
+/// then the game's own files. Start with `load_optional_binary` of the first
+/// folder's file, then call it each frame with the handle of the current
+/// attempt; a missing file moves on to the next folder, and any other
+/// failure stops the search. Optional loads log no warning for a missing
+/// file, so the search reports its own outcome, once.
 pub fn find_in_folders(
     ctx: &mut FrameContext<'_>,
     folders: &[&str],
@@ -390,7 +392,7 @@ pub fn find_in_folders(
             };
             *attempt = (
                 folder + 1,
-                ctx.assets.load_binary(&format!("{next}/{name}")),
+                ctx.assets.load_optional_binary(&format!("{next}/{name}")),
             );
             Ok(None)
         }
@@ -400,7 +402,13 @@ pub fn find_in_folders(
 ```
 <!-- END COMPILED: reference-asset-not-found -->
 
-Missing files still log a warning, which is how a mistyped path shows up.
+A missing file loaded with `load_binary` or `load` logs a warning, which is
+how a mistyped path shows up. One place of a search is different: there, a
+missing file is an expected answer, and the search reports what it found in
+the end. `load_optional_binary`, `load_optional_binary_range` and
+`load_optional` load the same way and keep the `AssetNotFound` error, but log
+a missing file at debug level only; any other failure is still a warning. A
+plain load of the same path later still warns about the miss, once.
 An asset whose loader asked for another file that is missing fails with
 `AssetLoadFailed`, not `AssetNotFound`: the asset itself exists.
 

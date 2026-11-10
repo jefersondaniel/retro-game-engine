@@ -1658,7 +1658,7 @@
       "kind": "struct",
       "signature": "struct Assets",
       "docs": "",
-      "source": "crates/engine-core/src/assets.rs#L27",
+      "source": "crates/engine-core/src/assets.rs#L29",
       "dependency": false,
       "members": [
         {
@@ -1668,7 +1668,7 @@
           "kind": "function",
           "signature": "fn binary_error(&self, binary: engine::BinaryAsset) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L196",
+          "source": "crates/engine-core/src/assets.rs#L223",
           "links": {}
         },
         {
@@ -1678,7 +1678,7 @@
           "kind": "function",
           "signature": "fn binary_status(&self, binary: engine::BinaryAsset) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L192",
+          "source": "crates/engine-core/src/assets.rs#L219",
           "links": {}
         },
         {
@@ -1688,7 +1688,7 @@
           "kind": "function",
           "signature": "fn dependency_requester(&self) -> alloc::sync::Arc<dyn engine::LoadDependencyRequester>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L77",
+          "source": "crates/engine-core/src/assets.rs#L79",
           "links": {}
         },
         {
@@ -1698,7 +1698,7 @@
           "kind": "function",
           "signature": "fn error<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<alloc::sync::Arc<anyhow::Error>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L175",
+          "source": "crates/engine-core/src/assets.rs#L202",
           "links": {}
         },
         {
@@ -1708,7 +1708,7 @@
           "kind": "function",
           "signature": "fn get<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<core::option::Option<engine::AssetRead<'_, T>>>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L171",
+          "source": "crates/engine-core/src/assets.rs#L198",
           "links": {}
         },
         {
@@ -1718,7 +1718,7 @@
           "kind": "trait_function",
           "signature": "fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L40",
+          "source": "crates/engine-core/src/assets.rs#L42",
           "links": {}
         },
         {
@@ -1728,7 +1728,7 @@
           "kind": "trait_function",
           "signature": "fn drop(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L480",
+          "source": "crates/engine-core/src/assets.rs#L514",
           "links": {}
         },
         {
@@ -1738,7 +1738,7 @@
           "kind": "function",
           "signature": "fn list(&mut self, path: &str) -> engine::Handle<engine::AssetListing>",
           "docs": "List the entries directly inside directory `path` (`\"\"` or\n`\"user://\"` for a source's root), sorted by name. Each call is a\nfresh query; a missing directory fails the handle.",
-          "source": "crates/engine-core/src/assets/sources.rs#L57",
+          "source": "crates/engine-core/src/assets/sources.rs#L58",
           "links": {}
         },
         {
@@ -1748,7 +1748,7 @@
           "kind": "function",
           "signature": "fn load<T: engine::Asset>(&mut self, path: &str) -> engine::Handle<T>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L81",
+          "source": "crates/engine-core/src/assets.rs#L83",
           "links": {}
         },
         {
@@ -1758,7 +1758,7 @@
           "kind": "function",
           "signature": "fn load_audio(&mut self, path: &str) -> engine::Sound",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L135",
+          "source": "crates/engine-core/src/assets.rs#L162",
           "links": {}
         },
         {
@@ -1768,7 +1768,7 @@
           "kind": "function",
           "signature": "fn load_binary(&mut self, path: &str) -> engine::BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L88",
+          "source": "crates/engine-core/src/assets.rs#L104",
           "links": {}
         },
         {
@@ -1778,7 +1778,7 @@
           "kind": "function",
           "signature": "fn load_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset",
           "docs": "Read bytes `range` of the file at `path`, for formats that keep an\nindex of their contents (read the header, then the parts needed). A\nrange past the end of the file is shortened, and one starting exactly\nat the end is empty; one starting past it fails with\n`AssetRangePastEnd`. Requests for the same path and range share a\nhandle.\n\n`take_binary` returns exactly the range. Some sources must fetch the\nwhole file to answer (a web server that ignores `Range`, a mounted\nsource with no `read_range` of its own); `take_binary_range` hands\nover everything that was fetched, so the next range need not fetch\nthe file again.",
-          "source": "crates/engine-core/src/assets/sources.rs#L73",
+          "source": "crates/engine-core/src/assets/sources.rs#L74",
           "links": {}
         },
         {
@@ -1788,7 +1788,7 @@
           "kind": "function",
           "signature": "fn load_channels(&mut self) -> core::option::Option<engine::LoadChannels>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L70",
+          "source": "crates/engine-core/src/assets.rs#L72",
           "links": {}
         },
         {
@@ -1798,7 +1798,7 @@
           "kind": "function",
           "signature": "fn load_image(&mut self, path: &str) -> engine::Image",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L97",
+          "source": "crates/engine-core/src/assets.rs#L124",
           "links": {}
         },
         {
@@ -1808,8 +1808,46 @@
           "kind": "function",
           "signature": "fn load_image_in(&mut self, atlas: engine::Atlas, path: &str) -> engine::Image",
           "docs": "Load an image file into `atlas`. When it finishes loading, the\nengine packs it into the atlas's shared textures, so its sprites batch\nwith the atlas's other images; it is freed with the atlas\n(`Renderer::destroy_atlas`) or alone (`Renderer::unload_image`).\nLoading the same path into the same atlas again returns the same\nimage; loading it with `load_image` gives a separate image.",
-          "source": "crates/engine-core/src/assets.rs#L107",
+          "source": "crates/engine-core/src/assets.rs#L134",
           "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::load_optional",
+          "kind": "function",
+          "signature": "fn load_optional<T: engine::Asset>(&mut self, path: &str) -> engine::Handle<T>",
+          "docs": "Load `path` as one place a search looks in, when the game reports\nwhat the search found itself (ADR 0061). It loads and shares its\nhandle like [`load`](Self::load), and a missing file still fails it\nwith `AssetNotFound`, but that miss is logged at debug level instead\nof as a warning. Any other failure is still a warning, and so is a\nmiss that a later `load` of the same path reuses.",
+          "source": "crates/engine-core/src/assets.rs#L93",
+          "links": {
+            "Self::load": "engine::Assets::load"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::load_optional_binary",
+          "kind": "function",
+          "signature": "fn load_optional_binary(&mut self, path: &str) -> engine::BinaryAsset",
+          "docs": "[`load_binary`](Self::load_binary) for one place a search looks in:\na missing file is not a warning. See\n[`load_optional`](Self::load_optional).",
+          "source": "crates/engine-core/src/assets.rs#L111",
+          "links": {
+            "Self::load_binary": "engine::Assets::load_binary",
+            "Self::load_optional": "engine::Assets::load_optional"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Assets",
+          "symbol": "engine::Assets::load_optional_binary_range",
+          "kind": "function",
+          "signature": "fn load_optional_binary_range(&mut self, path: &str, range: core::ops::Range<u64>) -> engine::BinaryAsset",
+          "docs": "[`load_binary_range`](Self::load_binary_range) for one place a search\nlooks in: a missing file is not a warning. See\n[`load_optional`](Self::load_optional).",
+          "source": "crates/engine-core/src/assets/sources.rs#L81",
+          "links": {
+            "Self::load_binary_range": "engine::Assets::load_binary_range",
+            "Self::load_optional": "engine::Assets::load_optional"
+          }
         },
         {
           "hidden": false,
@@ -1818,7 +1856,7 @@
           "kind": "function",
           "signature": "fn load_ttf(&mut self, path: &str) -> engine::Font",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L151",
+          "source": "crates/engine-core/src/assets.rs#L178",
           "links": {}
         },
         {
@@ -1828,7 +1866,7 @@
           "kind": "function",
           "signature": "fn mount(&mut self, name: &str, source: impl engine::AssetSource) -> engine::Result<()>",
           "docs": "Serve `name://...` paths from `source`, replacing an earlier mount of\nthe same name. Names are two or more lowercase letters, digits, or\n`-`; `user` and URL schemes are reserved. Loads already started keep\nthe source they started with.",
-          "source": "crates/engine-core/src/assets/sources.rs#L29",
+          "source": "crates/engine-core/src/assets/sources.rs#L30",
           "links": {}
         },
         {
@@ -1838,7 +1876,7 @@
           "kind": "function",
           "signature": "fn note_user_content_changed(&mut self)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L106",
+          "source": "crates/engine-core/src/assets/sources.rs#L124",
           "links": {}
         },
         {
@@ -1848,7 +1886,7 @@
           "kind": "function",
           "signature": "fn path_case(&self) -> engine::AssetPathCase",
           "docs": "How hosts match path case (`GameConfig::asset_path_case`).",
-          "source": "crates/engine-core/src/assets/sources.rs#L87",
+          "source": "crates/engine-core/src/assets/sources.rs#L105",
           "links": {}
         },
         {
@@ -1858,7 +1896,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L231",
+          "source": "crates/engine-core/src/assets.rs#L258",
           "links": {}
         },
         {
@@ -1868,7 +1906,7 @@
           "kind": "function",
           "signature": "fn prepare_audio(&mut self, audio: &mut engine::Audio) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L360",
+          "source": "crates/engine-core/src/assets.rs#L388",
           "links": {}
         },
         {
@@ -1878,7 +1916,7 @@
           "kind": "function",
           "signature": "fn prepare_renderer(&mut self, renderer: &mut engine::Renderer) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L402",
+          "source": "crates/engine-core/src/assets.rs#L430",
           "links": {}
         },
         {
@@ -1888,7 +1926,7 @@
           "kind": "function",
           "signature": "fn probe(&mut self, path: &str) -> engine::Handle<engine::AssetProbe>",
           "docs": "Ask whether a file or directory exists at `path`, and its size. Each\ncall is a fresh query; `unload` the handle once read.",
-          "source": "crates/engine-core/src/assets/sources.rs#L50",
+          "source": "crates/engine-core/src/assets/sources.rs#L51",
           "links": {}
         },
         {
@@ -1898,7 +1936,7 @@
           "kind": "function",
           "signature": "fn readiness<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::AssetReadiness<'_, T>>",
           "docs": "Return the current state of a custom asset handle with one store lookup.\n\n`AssetReadiness::Ready` carries an [`AssetRead`] that keeps the ready value\nalive without holding the generic asset-store lock. `AssetReadiness::Failed`\nreturns the original loader error behind an `Arc`, preserving downcasts\nand identity across repeated polls.",
-          "source": "crates/engine-core/src/assets.rs#L188",
+          "source": "crates/engine-core/src/assets.rs#L215",
           "links": {
             "`AssetRead`": "engine::AssetRead"
           }
@@ -1910,7 +1948,7 @@
           "kind": "function",
           "signature": "fn register_boxed(&mut self, loader: engine::BoxedLoader) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L66",
+          "source": "crates/engine-core/src/assets.rs#L68",
           "links": {}
         },
         {
@@ -1920,7 +1958,7 @@
           "kind": "function",
           "signature": "fn register_loader<L: engine::Loader>(&mut self, loader: L) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L62",
+          "source": "crates/engine-core/src/assets.rs#L64",
           "links": {}
         },
         {
@@ -1930,7 +1968,7 @@
           "kind": "function",
           "signature": "fn set_path_case(&mut self, case: engine::AssetPathCase)",
           "docs": "",
-          "source": "crates/engine-core/src/assets/sources.rs#L101",
+          "source": "crates/engine-core/src/assets/sources.rs#L119",
           "links": {}
         },
         {
@@ -1940,7 +1978,7 @@
           "kind": "function",
           "signature": "fn status<T: engine::Asset>(&self, handle: engine::Handle<T>) -> engine::Result<engine::ResourceStatus>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L167",
+          "source": "crates/engine-core/src/assets.rs#L194",
           "links": {}
         },
         {
@@ -1950,7 +1988,7 @@
           "kind": "function",
           "signature": "fn take_binary(&self, binary: engine::BinaryAsset) -> engine::Result<alloc::vec::Vec<u8>>",
           "docs": "The loaded bytes, moved out of the asset without a copy; a second\ntake fails with `BinaryAssetTaken`. Wrap them in\n`std::io::Cursor::new(bytes)` to read them as a stream.",
-          "source": "crates/engine-core/src/assets.rs#L206",
+          "source": "crates/engine-core/src/assets.rs#L233",
           "links": {}
         },
         {
@@ -1960,7 +1998,7 @@
           "kind": "function",
           "signature": "fn take_binary_range(&self, binary: engine::BinaryAsset) -> engine::Result<engine::BinaryRange>",
           "docs": "The loaded bytes with where they sit in the file, moved out like\n`take_binary`. After `load_binary_range` they cover at least the range\nand may be the whole file, when the source could not read just part\nof it. Keep them to serve later ranges without fetching the file\nagain (ADR 0048).",
-          "source": "crates/engine-core/src/assets.rs#L215",
+          "source": "crates/engine-core/src/assets.rs#L242",
           "links": {}
         },
         {
@@ -1970,7 +2008,7 @@
           "kind": "function",
           "signature": "fn unload<T: engine::Asset>(&mut self, handle: engine::Handle<T>) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/assets.rs#L219",
+          "source": "crates/engine-core/src/assets.rs#L246",
           "links": {}
         },
         {
@@ -1980,7 +2018,7 @@
           "kind": "function",
           "signature": "fn unload_binary(&mut self, binary: engine::BinaryAsset) -> engine::Result<()>",
           "docs": "Release a binary asset, including pending, failed, or already taken data.\nCopied handles become stale; unloading stale or foreign handles is a no-op.",
-          "source": "crates/engine-core/src/assets.rs#L227",
+          "source": "crates/engine-core/src/assets.rs#L254",
           "links": {}
         },
         {
@@ -1990,7 +2028,7 @@
           "kind": "function",
           "signature": "fn unmount(&mut self, name: &str) -> bool",
           "docs": "Stop serving `name://`. Later loads from it fail; handles already\nloaded stay. Returns whether a source was mounted under that name.",
-          "source": "crates/engine-core/src/assets/sources.rs#L44",
+          "source": "crates/engine-core/src/assets/sources.rs#L45",
           "links": {}
         },
         {
@@ -2000,7 +2038,7 @@
           "kind": "function",
           "signature": "fn user_content_revision(&self) -> u64",
           "docs": "A counter that goes up each time new player content reaches\n`user://`: a browser import (`HostEffect::ImportUserContent`) or files\ndropped on the game. Keep the last value you saw and list `user://`\nagain when it differs. It starts at 0 and never changes on hosts\nwhere players copy files into a folder themselves.",
-          "source": "crates/engine-core/src/assets/sources.rs#L96",
+          "source": "crates/engine-core/src/assets/sources.rs#L114",
           "links": {}
         }
       ],

@@ -2,7 +2,8 @@
 //!
 //! Loading itself runs on `engine_core::host::load_workers`; this module only
 //! says where content lives (ADR 0039). Desktop reads the game's files under
-//! the current directory (or `--content <dir>` / `RGE_CONTENT_DIR`), iOS
+//! `--content <dir>`, else `RGE_CONTENT_DIR`, else the current directory,
+//! and a missing file's message says which of them chose the root; iOS
 //! under the `.app` bundle, both through `DirectorySource`. Android reads the
 //! APK `assets/` directory, which cannot list subdirectories, so probes,
 //! listings, and case-insensitive lookups use the packaged `asset-index.txt`
@@ -57,7 +58,9 @@ fn option_in(
 
 #[cfg(all(test, not(any(target_os = "android", target_os = "ios"))))]
 mod tests {
-    use super::option_in;
+    use super::{choose_content_root, option_in, ContentRootOrigin};
+    use engine_core::host::sources::DirectorySource;
+    use engine_core::{AssetPathCase, AssetSource};
     use std::path::PathBuf;
 
     fn args(list: &[&str]) -> impl Iterator<Item = std::ffi::OsString> {
@@ -84,6 +87,64 @@ mod tests {
         );
         assert_eq!(option_in(args(&["--contents=y"]), "--content"), None);
         assert_eq!(option_in(args(&["--content"]), "--content"), None);
+    }
+
+    fn unreachable_working_directory() -> std::io::Result<PathBuf> {
+        panic!("an explicit root never reads the working directory")
+    }
+
+    /// What chose the root, and the message of a missing file under it.
+    fn missing_file_message(
+        arguments: &[&str],
+        variable: Option<&str>,
+        working_directory: impl FnOnce() -> std::io::Result<PathBuf>,
+    ) -> (ContentRootOrigin, String) {
+        let root =
+            choose_content_root(args(arguments), variable.map(Into::into), working_directory)
+                .unwrap();
+        let source =
+            DirectorySource::new(&root.path, AssetPathCase::Exact).with_hint(root.origin.hint());
+        let error = source.read("missing/file.def").unwrap_err();
+        (root.origin, format!("{error:#}"))
+    }
+
+    #[test]
+    fn a_root_from_the_command_line_is_reported_as_given() {
+        let (origin, message) = missing_file_message(
+            &["--content", "/games/flag"],
+            Some("/games/variable"),
+            unreachable_working_directory,
+        );
+        assert_eq!(origin, ContentRootOrigin::CommandLine);
+        assert!(
+            message.contains(r#"root "/games/flag", set by --content)"#),
+            "{message}"
+        );
+        assert!(!message.contains("working directory"), "{message}");
+    }
+
+    #[test]
+    fn a_root_from_the_environment_is_reported_as_given() {
+        let (origin, message) =
+            missing_file_message(&[], Some("/games/variable"), unreachable_working_directory);
+        assert_eq!(origin, ContentRootOrigin::Environment);
+        assert!(
+            message.contains(r#"root "/games/variable", set by RGE_CONTENT_DIR)"#),
+            "{message}"
+        );
+        assert!(!message.contains("pass --content"), "{message}");
+    }
+
+    #[test]
+    fn only_a_working_directory_root_suggests_another_root() {
+        let (origin, message) =
+            missing_file_message(&[], None, || Ok(PathBuf::from("/games/here")));
+        assert_eq!(origin, ContentRootOrigin::WorkingDirectory);
+        assert!(
+            message.contains(r#"root "/games/here", the working directory"#),
+            "{message}"
+        );
+        assert!(message.contains("pass --content <dir>"), "{message}");
     }
 }
 
@@ -116,33 +177,121 @@ fn user_root() -> Option<std::path::PathBuf> {
 #[cfg(not(target_os = "android"))]
 fn content_source(case: AssetPathCase) -> anyhow::Result<Arc<dyn AssetSource>> {
     use engine_core::host::sources::DirectorySource;
-    Ok(Arc::new(DirectorySource::new(asset_root()?, case).with_hint(
-        ". Run native examples from the workspace or game project root so relative asset paths resolve, or pass --content <dir>.",
-    )))
+    let root = asset_root()?;
+    Ok(Arc::new(
+        DirectorySource::new(root.path, case).with_hint(root.origin.hint()),
+    ))
+}
+
+/// The flag that names the desktop content root.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const CONTENT_FLAG: &str = "--content";
+/// The environment variable that names it when the flag is absent.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+const CONTENT_VARIABLE: &str = "RGE_CONTENT_DIR";
+
+/// The directory the game's content is read from, and what chose it.
+#[cfg(not(target_os = "android"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ContentRoot {
+    path: std::path::PathBuf,
+    origin: ContentRootOrigin,
+}
+
+/// What chose the content root. A missing file's message says it, so a
+/// root given explicitly is reported as given, and only a root that fell
+/// back to the working directory suggests running elsewhere.
+#[cfg(not(target_os = "android"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ContentRootOrigin {
+    /// `--content <dir>` on the command line.
+    #[cfg(not(target_os = "ios"))]
+    CommandLine,
+    /// `RGE_CONTENT_DIR` in the environment.
+    #[cfg(not(target_os = "ios"))]
+    Environment,
+    /// Neither was given, so the working directory is the root.
+    #[cfg(not(target_os = "ios"))]
+    WorkingDirectory,
+    /// The app bundle, beside the executable.
+    #[cfg(target_os = "ios")]
+    AppBundle,
+}
+
+#[cfg(not(target_os = "android"))]
+impl ContentRootOrigin {
+    /// Appended to a missing file's message, after the root's path.
+    fn hint(self) -> &'static str {
+        match self {
+            #[cfg(not(target_os = "ios"))]
+            Self::CommandLine => ", set by --content",
+            #[cfg(not(target_os = "ios"))]
+            Self::Environment => ", set by RGE_CONTENT_DIR",
+            #[cfg(not(target_os = "ios"))]
+            Self::WorkingDirectory => {
+                ", the working directory, as neither --content nor RGE_CONTENT_DIR is set; \
+                 run from the game's folder or pass --content <dir>"
+            }
+            #[cfg(target_os = "ios")]
+            Self::AppBundle => ", the app bundle",
+        }
+    }
 }
 
 /// iOS apps start with `/` as the working directory; assets ship inside the
 /// app bundle, next to the executable.
 #[cfg(target_os = "ios")]
-fn asset_root() -> anyhow::Result<std::path::PathBuf> {
+fn asset_root() -> anyhow::Result<ContentRoot> {
     let executable = std::env::current_exe().map_err(|error| {
         anyhow::anyhow!("native asset root discovery failed from the app executable: {error}")
     })?;
-    executable
+    let path = executable
         .parent()
         .map(std::path::PathBuf::from)
         .ok_or_else(|| {
             anyhow::anyhow!("native app executable {executable:?} has no bundle directory")
-        })
+        })?;
+    Ok(ContentRoot {
+        path,
+        origin: ContentRootOrigin::AppBundle,
+    })
 }
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-fn asset_root() -> anyhow::Result<std::path::PathBuf> {
-    if let Some(root) = launch_option("--content", "RGE_CONTENT_DIR") {
-        return Ok(root);
+fn asset_root() -> anyhow::Result<ContentRoot> {
+    choose_content_root(
+        std::env::args_os().skip(1),
+        std::env::var_os(CONTENT_VARIABLE),
+        std::env::current_dir,
+    )
+}
+
+/// `--content <dir>` first, then `RGE_CONTENT_DIR`, then the working
+/// directory.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn choose_content_root(
+    args: impl Iterator<Item = std::ffi::OsString>,
+    variable: Option<std::ffi::OsString>,
+    working_directory: impl FnOnce() -> std::io::Result<std::path::PathBuf>,
+) -> anyhow::Result<ContentRoot> {
+    if let Some(path) = option_in(args, CONTENT_FLAG) {
+        return Ok(ContentRoot {
+            path,
+            origin: ContentRootOrigin::CommandLine,
+        });
     }
-    std::env::current_dir().map_err(|error| {
+    if let Some(path) = variable {
+        return Ok(ContentRoot {
+            path: path.into(),
+            origin: ContentRootOrigin::Environment,
+        });
+    }
+    let path = working_directory().map_err(|error| {
         anyhow::anyhow!("native asset root discovery failed from current directory: {error}")
+    })?;
+    Ok(ContentRoot {
+        path,
+        origin: ContentRootOrigin::WorkingDirectory,
     })
 }
 
