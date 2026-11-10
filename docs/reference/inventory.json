@@ -26265,7 +26265,7 @@
       "kind": "struct",
       "signature": "struct TextInit",
       "docs": "",
-      "source": "crates/engine-core/src/text.rs#L104",
+      "source": "crates/engine-core/src/text.rs#L125",
       "dependency": false,
       "members": [
         {
@@ -26275,7 +26275,7 @@
           "kind": "function",
           "signature": "fn blend(self, blend: engine::BlendMode) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L211",
+          "source": "crates/engine-core/src/text.rs#L232",
           "links": {}
         },
         {
@@ -26285,7 +26285,7 @@
           "kind": "function",
           "signature": "fn clear_clip(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L226",
+          "source": "crates/engine-core/src/text.rs#L247",
           "links": {}
         },
         {
@@ -26295,7 +26295,7 @@
           "kind": "function",
           "signature": "fn clear_color_transform(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L201",
+          "source": "crates/engine-core/src/text.rs#L222",
           "links": {}
         },
         {
@@ -26305,7 +26305,7 @@
           "kind": "function",
           "signature": "fn clip(self, clip: engine::ItemClip) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L216",
+          "source": "crates/engine-core/src/text.rs#L237",
           "links": {}
         },
         {
@@ -26315,7 +26315,7 @@
           "kind": "function",
           "signature": "fn color(self, color: engine::Color) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L191",
+          "source": "crates/engine-core/src/text.rs#L212",
           "links": {}
         },
         {
@@ -26325,7 +26325,7 @@
           "kind": "function",
           "signature": "fn color_transform(self, color_transform: engine::ColorTransform) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L196",
+          "source": "crates/engine-core/src/text.rs#L217",
           "links": {}
         },
         {
@@ -26335,7 +26335,7 @@
           "kind": "field",
           "signature": "blend: engine::BlendMode",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L116",
+          "source": "crates/engine-core/src/text.rs#L137",
           "links": {}
         },
         {
@@ -26345,7 +26345,7 @@
           "kind": "field",
           "signature": "clip: core::option::Option<engine::ItemClip>",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L117",
+          "source": "crates/engine-core/src/text.rs#L138",
           "links": {}
         },
         {
@@ -26355,7 +26355,7 @@
           "kind": "field",
           "signature": "color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L113",
+          "source": "crates/engine-core/src/text.rs#L134",
           "links": {}
         },
         {
@@ -26365,7 +26365,7 @@
           "kind": "field",
           "signature": "color_transform: engine::ColorTransform",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L114",
+          "source": "crates/engine-core/src/text.rs#L135",
           "links": {}
         },
         {
@@ -26375,7 +26375,7 @@
           "kind": "field",
           "signature": "font: engine::Font",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L106",
+          "source": "crates/engine-core/src/text.rs#L127",
           "links": {}
         },
         {
@@ -26385,7 +26385,7 @@
           "kind": "field",
           "signature": "font_size: u32",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L107",
+          "source": "crates/engine-core/src/text.rs#L128",
           "links": {}
         },
         {
@@ -26395,7 +26395,7 @@
           "kind": "field",
           "signature": "layer: engine::LayerId",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L108",
+          "source": "crates/engine-core/src/text.rs#L129",
           "links": {}
         },
         {
@@ -26405,7 +26405,7 @@
           "kind": "field",
           "signature": "options: engine::TextOptions",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L115",
+          "source": "crates/engine-core/src/text.rs#L136",
           "links": {}
         },
         {
@@ -26415,7 +26415,7 @@
           "kind": "field",
           "signature": "palette: core::option::Option<engine::Palette>",
           "docs": "The palette a palette-lookup bitmap font is drawn with instead of\nits own (`BitmapFontColorMode::palette_lookup`). Other fonts ignore\nit.",
-          "source": "crates/engine-core/src/text.rs#L124",
+          "source": "crates/engine-core/src/text.rs#L145",
           "links": {}
         },
         {
@@ -26425,7 +26425,7 @@
           "kind": "field",
           "signature": "position: engine::Vec2",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L110",
+          "source": "crates/engine-core/src/text.rs#L131",
           "links": {}
         },
         {
@@ -26435,7 +26435,7 @@
           "kind": "field",
           "signature": "scale: engine::Vec2",
           "docs": "Stretch applied after layout, around `position`.",
-          "source": "crates/engine-core/src/text.rs#L112",
+          "source": "crates/engine-core/src/text.rs#L133",
           "links": {}
         },
         {
@@ -26445,7 +26445,7 @@
           "kind": "field",
           "signature": "text: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L105",
+          "source": "crates/engine-core/src/text.rs#L126",
           "links": {}
         },
         {
@@ -26455,7 +26455,7 @@
           "kind": "field",
           "signature": "visible: bool",
           "docs": "Whether the item draws. A hidden item keeps its place in the draw\norder and costs nothing to draw; showing it draws it there again.",
-          "source": "crates/engine-core/src/text.rs#L120",
+          "source": "crates/engine-core/src/text.rs#L141",
           "links": {}
         },
         {
@@ -26465,7 +26465,7 @@
           "kind": "field",
           "signature": "z: i32",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L109",
+          "source": "crates/engine-core/src/text.rs#L130",
           "links": {}
         },
         {
@@ -26475,7 +26475,7 @@
           "kind": "function",
           "signature": "fn font_size_px(self, font_size: u32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L161",
+          "source": "crates/engine-core/src/text.rs#L182",
           "links": {}
         },
         {
@@ -26485,7 +26485,7 @@
           "kind": "function",
           "signature": "fn new(font: engine::Font, layer: engine::LayerId) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L128",
+          "source": "crates/engine-core/src/text.rs#L149",
           "links": {}
         },
         {
@@ -26495,7 +26495,7 @@
           "kind": "function",
           "signature": "fn options(self, options: engine::TextOptions) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L206",
+          "source": "crates/engine-core/src/text.rs#L227",
           "links": {}
         },
         {
@@ -26505,7 +26505,7 @@
           "kind": "function",
           "signature": "fn palette(self, palette: engine::Palette) -> Self",
           "docs": "Draw a palette-lookup bitmap font with `palette` instead of its own,\nlike a `PaletteVariant` of the font: one font serves every color set\nits letters come in. The font's mask applies, and the palette must\ncover every index the font draws. Other fonts ignore it.",
-          "source": "crates/engine-core/src/text.rs#L156",
+          "source": "crates/engine-core/src/text.rs#L177",
           "links": {}
         },
         {
@@ -26515,7 +26515,7 @@
           "kind": "function",
           "signature": "fn position(self, position: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L171",
+          "source": "crates/engine-core/src/text.rs#L192",
           "links": {}
         },
         {
@@ -26525,7 +26525,7 @@
           "kind": "function",
           "signature": "fn scale(self, scale: engine::Vec2) -> Self",
           "docs": "Stretch the laid-out text around `position`, independently on x and\ny; negative values mirror it. Wrapping (`max_width`) and alignment\napply before the stretch. Glyphs are stretched, not re-rasterized, so\nfor large crisp TrueType text raise `font_size_px` instead.",
-          "source": "crates/engine-core/src/text.rs#L180",
+          "source": "crates/engine-core/src/text.rs#L201",
           "links": {}
         },
         {
@@ -26535,7 +26535,7 @@
           "kind": "function",
           "signature": "fn scale_uniform(self, scale: f32) -> Self",
           "docs": "The same stretch on both axes.",
-          "source": "crates/engine-core/src/text.rs#L186",
+          "source": "crates/engine-core/src/text.rs#L207",
           "links": {}
         },
         {
@@ -26545,7 +26545,7 @@
           "kind": "function",
           "signature": "fn text(self, text: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L147",
+          "source": "crates/engine-core/src/text.rs#L168",
           "links": {}
         },
         {
@@ -26555,7 +26555,7 @@
           "kind": "function",
           "signature": "fn visible(self, visible: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L221",
+          "source": "crates/engine-core/src/text.rs#L242",
           "links": {}
         },
         {
@@ -26565,7 +26565,7 @@
           "kind": "function",
           "signature": "fn z(self, z: i32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L166",
+          "source": "crates/engine-core/src/text.rs#L187",
           "links": {}
         }
       ],
@@ -26625,7 +26625,7 @@
       "kind": "struct",
       "signature": "struct TextMutation",
       "docs": "",
-      "source": "crates/engine-core/src/text.rs#L233",
+      "source": "crates/engine-core/src/text.rs#L254",
       "dependency": false,
       "members": [
         {
@@ -26635,7 +26635,7 @@
           "kind": "function",
           "signature": "fn blend(self, blend: engine::BlendMode) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L323",
+          "source": "crates/engine-core/src/text.rs#L344",
           "links": {}
         },
         {
@@ -26645,7 +26645,7 @@
           "kind": "function",
           "signature": "fn clear_clip(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L338",
+          "source": "crates/engine-core/src/text.rs#L359",
           "links": {}
         },
         {
@@ -26655,7 +26655,7 @@
           "kind": "function",
           "signature": "fn clear_color_transform(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L313",
+          "source": "crates/engine-core/src/text.rs#L334",
           "links": {}
         },
         {
@@ -26665,7 +26665,7 @@
           "kind": "function",
           "signature": "fn clear_palette(self) -> Self",
           "docs": "Draw the font with its own palette again.",
-          "source": "crates/engine-core/src/text.rs#L261",
+          "source": "crates/engine-core/src/text.rs#L282",
           "links": {}
         },
         {
@@ -26675,7 +26675,7 @@
           "kind": "function",
           "signature": "fn clip(self, clip: engine::ItemClip) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L328",
+          "source": "crates/engine-core/src/text.rs#L349",
           "links": {}
         },
         {
@@ -26685,7 +26685,7 @@
           "kind": "function",
           "signature": "fn color(self, color: engine::Color) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L303",
+          "source": "crates/engine-core/src/text.rs#L324",
           "links": {}
         },
         {
@@ -26695,7 +26695,7 @@
           "kind": "function",
           "signature": "fn color_transform(self, color_transform: engine::ColorTransform) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L308",
+          "source": "crates/engine-core/src/text.rs#L329",
           "links": {}
         },
         {
@@ -26705,7 +26705,7 @@
           "kind": "function",
           "signature": "fn font(self, font: engine::Font) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L271",
+          "source": "crates/engine-core/src/text.rs#L292",
           "links": {}
         },
         {
@@ -26715,7 +26715,7 @@
           "kind": "function",
           "signature": "fn font_size_px(self, font_size: u32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L276",
+          "source": "crates/engine-core/src/text.rs#L297",
           "links": {}
         },
         {
@@ -26725,7 +26725,7 @@
           "kind": "function",
           "signature": "fn new() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L250",
+          "source": "crates/engine-core/src/text.rs#L271",
           "links": {}
         },
         {
@@ -26735,7 +26735,7 @@
           "kind": "function",
           "signature": "fn options(self, options: engine::TextOptions) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L318",
+          "source": "crates/engine-core/src/text.rs#L339",
           "links": {}
         },
         {
@@ -26745,7 +26745,7 @@
           "kind": "function",
           "signature": "fn palette(self, palette: engine::Palette) -> Self",
           "docs": "See `TextInit::palette`.",
-          "source": "crates/engine-core/src/text.rs#L255",
+          "source": "crates/engine-core/src/text.rs#L276",
           "links": {}
         },
         {
@@ -26755,7 +26755,7 @@
           "kind": "function",
           "signature": "fn position(self, position: engine::Vec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L286",
+          "source": "crates/engine-core/src/text.rs#L307",
           "links": {}
         },
         {
@@ -26765,7 +26765,7 @@
           "kind": "function",
           "signature": "fn scale(self, scale: engine::Vec2) -> Self",
           "docs": "See `TextInit::scale`.",
-          "source": "crates/engine-core/src/text.rs#L292",
+          "source": "crates/engine-core/src/text.rs#L313",
           "links": {}
         },
         {
@@ -26775,7 +26775,7 @@
           "kind": "function",
           "signature": "fn scale_uniform(self, scale: f32) -> Self",
           "docs": "The same stretch on both axes.",
-          "source": "crates/engine-core/src/text.rs#L298",
+          "source": "crates/engine-core/src/text.rs#L319",
           "links": {}
         },
         {
@@ -26785,7 +26785,7 @@
           "kind": "function",
           "signature": "fn text(self, text: impl core::convert::Into<alloc::string::String>) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L266",
+          "source": "crates/engine-core/src/text.rs#L287",
           "links": {}
         },
         {
@@ -26795,7 +26795,7 @@
           "kind": "function",
           "signature": "fn visible(self, visible: bool) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L333",
+          "source": "crates/engine-core/src/text.rs#L354",
           "links": {}
         },
         {
@@ -26805,7 +26805,7 @@
           "kind": "function",
           "signature": "fn z(self, z: i32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L281",
+          "source": "crates/engine-core/src/text.rs#L302",
           "links": {}
         }
       ],
@@ -26877,7 +26877,7 @@
           "kind": "function",
           "signature": "fn align(self, align: engine::TextAlign) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L66",
+          "source": "crates/engine-core/src/text.rs#L74",
           "links": {}
         },
         {
@@ -26896,8 +26896,8 @@
           "symbol": "engine::TextOptions::field::filter",
           "kind": "field",
           "signature": "filter: engine::TextureFilter",
-          "docs": "",
-          "source": "crates/engine-core/src/text.rs#L62",
+          "docs": "How letters from TrueType atlases and RGBA bitmap pages are sampled.\nPalette-lookup pages are always sampled nearest: interpolated indices\nmean nothing.",
+          "source": "crates/engine-core/src/text.rs#L65",
           "links": {}
         },
         {
@@ -26909,6 +26909,18 @@
           "docs": "",
           "source": "crates/engine-core/src/text.rs#L60",
           "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::TextOptions::field::palette_lookup_offset",
+          "kind": "field",
+          "signature": "palette_lookup_offset: engine::Vec2",
+          "docs": "How far letters from palette-lookup pages are moved from where the\nlayout puts them, in layer units, after the text's scale. Letters\nfrom other pages stay where they are. See\n[`TextOptions::palette_lookup_offset`].",
+          "source": "crates/engine-core/src/text.rs#L70",
+          "links": {
+            "`TextOptions::palette_lookup_offset`": "engine::TextOptions::palette_lookup_offset"
+          }
         },
         {
           "hidden": false,
@@ -26927,7 +26939,7 @@
           "kind": "function",
           "signature": "fn filter(self, filter: engine::TextureFilter) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L86",
+          "source": "crates/engine-core/src/text.rs#L94",
           "links": {}
         },
         {
@@ -26937,7 +26949,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L93",
+          "source": "crates/engine-core/src/text.rs#L113",
           "links": {}
         },
         {
@@ -26947,7 +26959,7 @@
           "kind": "function",
           "signature": "fn max_width(self, max_width: f32) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L71",
+          "source": "crates/engine-core/src/text.rs#L79",
           "links": {}
         },
         {
@@ -26957,7 +26969,17 @@
           "kind": "function",
           "signature": "fn no_max_width(self) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L76",
+          "source": "crates/engine-core/src/text.rs#L84",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::TextOptions",
+          "symbol": "engine::TextOptions::palette_lookup_offset",
+          "kind": "function",
+          "signature": "fn palette_lookup_offset(self, offset: engine::Vec2) -> Self",
+          "docs": "Move the letters of a font's palette-lookup pages by `offset`, in\nlayer units, whatever the text's scale, and leave its RGBA pages'\nletters where the layout puts them. For a font holding both kinds of\npage whose letters meet the pixel grid differently, such as\nnearest-sampled pixel art beside linearly sampled artwork: one text\nthen draws every letter of a line, in order, so where letters overlap\nthe later one is on top whatever its kind. Zero by default.",
+          "source": "crates/engine-core/src/text.rs#L106",
           "links": {}
         },
         {
@@ -26967,7 +26989,7 @@
           "kind": "function",
           "signature": "fn snap(self, snap: engine::TextSnap) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/text.rs#L81",
+          "source": "crates/engine-core/src/text.rs#L89",
           "links": {}
         }
       ],

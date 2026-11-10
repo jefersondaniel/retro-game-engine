@@ -59,7 +59,15 @@ pub struct TextOptions {
     pub align: TextAlign,
     pub max_width: Option<f32>,
     pub snap: TextSnap,
+    /// How letters from TrueType atlases and RGBA bitmap pages are sampled.
+    /// Palette-lookup pages are always sampled nearest: interpolated indices
+    /// mean nothing.
     pub filter: TextureFilter,
+    /// How far letters from palette-lookup pages are moved from where the
+    /// layout puts them, in layer units, after the text's scale. Letters
+    /// from other pages stay where they are. See
+    /// [`TextOptions::palette_lookup_offset`].
+    pub palette_lookup_offset: Vec2,
 }
 
 impl TextOptions {
@@ -87,6 +95,18 @@ impl TextOptions {
         self.filter = filter;
         self
     }
+
+    /// Move the letters of a font's palette-lookup pages by `offset`, in
+    /// layer units, whatever the text's scale, and leave its RGBA pages'
+    /// letters where the layout puts them. For a font holding both kinds of
+    /// page whose letters meet the pixel grid differently, such as
+    /// nearest-sampled pixel art beside linearly sampled artwork: one text
+    /// then draws every letter of a line, in order, so where letters overlap
+    /// the later one is on top whatever its kind. Zero by default.
+    pub fn palette_lookup_offset(mut self, offset: Vec2) -> Self {
+        self.palette_lookup_offset = offset;
+        self
+    }
 }
 
 impl Default for TextOptions {
@@ -96,6 +116,7 @@ impl Default for TextOptions {
             max_width: None,
             snap: TextSnap::Auto,
             filter: TextureFilter::Nearest,
+            palette_lookup_offset: Vec2::ZERO,
         }
     }
 }

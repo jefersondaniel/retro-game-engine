@@ -8,10 +8,15 @@
 //! letters of one font in different palettes still batch, since each vertex
 //! carries its row.
 //!
+//! A font can hold RGBA pages beside its palette-lookup ones. They have no
+//! entry here: their letters are drawn from the page's own pixels, in the
+//! same text and in the text's order (`text/render.rs`), and ignore the text
+//! item's palette, as fonts without palette-lookup pages do.
+//!
 //! A text item that chooses a palette (`TextInit::palette`) holds one use of
 //! that palette's row for as long as it keeps it; the renderer releases it
 //! when the item changes palette or font, is destroyed, or goes with its
-//! layer or font. Fonts of other kinds ignore a text item's palette.
+//! layer or font.
 
 use std::collections::HashMap;
 
@@ -29,12 +34,13 @@ pub(crate) struct PaletteFonts {
     fonts: HashMap<Font, PaletteFont>,
 }
 
-/// One palette-lookup font: its pages' index textures and default rows.
+/// A font with palette-lookup pages: their index textures and default rows.
 #[derive(Debug)]
 pub(crate) struct PaletteFont {
     mask: MaskPolicy,
-    /// The highest index any page draws, so a text item's palette can be
-    /// checked to cover it, as `palette_variant` checks a variant's.
+    /// The highest index any palette-lookup page draws, so a text item's
+    /// palette can be checked to cover it, as `palette_variant` checks a
+    /// variant's.
     max_index: u8,
     pages: HashMap<u32, PaletteFontPage>,
 }
@@ -47,8 +53,8 @@ struct PaletteFontPage {
 }
 
 impl PaletteFonts {
-    /// Give `font`'s pages index textures and rows, when `data` is drawn by
-    /// palette lookup. Nothing is kept when this fails.
+    /// Give `font`'s palette-lookup pages index textures and rows, when
+    /// `data` has some. Nothing is kept when this fails.
     pub(crate) fn add(
         &mut self,
         font: Font,
@@ -63,10 +69,11 @@ impl PaletteFonts {
             max_index: 0,
             pages: HashMap::new(),
         };
-        for page in data.pages() {
-            let lookup = page
-                .palette_lookup()
-                .expect("BitmapFontData::build checks every page uses palette lookup");
+        let lookup_pages = data
+            .pages()
+            .iter()
+            .filter_map(|page| page.palette_lookup().map(|lookup| (page, lookup)));
+        for (page, lookup) in lookup_pages {
             let made = allocate_texture_id().and_then(|id| {
                 let row = rows.acquire(&lookup.palette, mask)?;
                 Ok((id, row))

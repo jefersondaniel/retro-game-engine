@@ -108,8 +108,31 @@ ctx.renderer.update_text(score, TextMutation::new().clear_palette())?;
 
 A text palette must have a color for every index the font's letters use,
 and index 0 stays transparent under `MaskPolicy::Index0Transparent` whatever
-the palette says. Every page of one font uses the same mode. Fonts of other
-kinds ignore a text item's palette.
+the palette says. Fonts without palette-lookup pages ignore a text item's
+palette.
+
+One font can hold palette-lookup pages beside RGBA ones (`rgba` or
+`premultiplied_rgba`), for letters drawn as pixel art next to letters drawn
+in their own colors. Its palette-lookup pages share one mask. A text draws
+each letter from its own page, in the text's order, so where letters overlap
+the later one is on top whatever its page. The text's palette colors only
+the palette-lookup letters, and its filter (`TextOptions::filter`) applies
+only to the RGBA ones: palette-lookup pages are always sampled nearest. When
+the two kinds meet the pixel grid differently, `TextOptions::palette_lookup_offset`
+moves the palette-lookup letters by a fixed amount in layer units, whatever
+the text's scale:
+
+```rust
+let options = TextOptions::default()
+    .filter(TextureFilter::Linear)
+    .palette_lookup_offset(vec2(0.375, 0.375));
+let title = ctx.renderer.create_text(
+    TextInit::new(mixed_font, hud).text("START").options(options),
+)?;
+```
+
+Letters that switch kind mid-line split the line into one draw per run of
+one kind, so a font with a single kind of page batches exactly as before.
 
 ## How TrueType Text Stays Sharp
 

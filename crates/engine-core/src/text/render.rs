@@ -42,9 +42,21 @@ pub(crate) fn render_text_primitives(
         ascent,
         line_height,
     } = line_metrics(payload, text.font_size);
-    let transform = transform * text.local_transform();
+    let layer_transform = transform;
+    let transform = layer_transform * text.local_transform();
+    // Letters of palette-lookup pages move by the text's offset in layer
+    // space, after its scale (`TextOptions::palette_lookup_offset`).
+    let lookup_transform = if text.options.palette_lookup_offset == Vec2::ZERO {
+        transform
+    } else {
+        layer_transform
+            * Transform2D::translation(text.options.palette_lookup_offset)
+            * text.local_transform()
+    };
     // The texture of the page the last letter came from: letters of one
-    // text are nearly always on one page.
+    // text are nearly always on one page. A font with pages of both kinds
+    // switches between them letter by letter, so its letters keep the
+    // text's order, and where they overlap the later one is on top.
     let mut last_page: Option<(u32, RenderTexture)> = None;
 
     text.with_layout_lines(payload, |lines| {
@@ -127,12 +139,14 @@ pub(crate) fn render_text_primitives(
                         } else if let Some(glyph) = font_data.glyph(ch) {
                             if let Some(page) = font_data.page(glyph.page_id()) {
                                 let page_id = page.id().raw();
-                                let texture = match (&palette, &last_page) {
-                                    (_, Some((id, texture))) if *id == page_id => {
-                                        Some(texture.clone())
-                                    }
-                                    (Some(palette), _) => palette.texture(page_id),
-                                    (None, _) => Some(RenderTexture::BitmapFontPage {
+                                let texture = match &last_page {
+                                    Some((id, texture)) if *id == page_id => Some(texture.clone()),
+                                    // Drawn through the text's palette, or the page's own.
+                                    _ if page.palette_lookup().is_some() => palette
+                                        .as_ref()
+                                        .and_then(|palette| palette.texture(page_id)),
+                                    // Drawn from its own pixels, in a font of either kind.
+                                    _ => Some(RenderTexture::BitmapFontPage {
                                         page: BitmapFontPageTexture {
                                             font_id,
                                             page_id,
@@ -158,9 +172,13 @@ pub(crate) fn render_text_primitives(
                                 );
                                 let size =
                                     vec2(rect.width as f32 * scale, rect.height as f32 * scale);
+                                let glyph_transform = match texture {
+                                    RenderTexture::Indexed { .. } => lookup_transform,
+                                    _ => transform,
+                                };
                                 let positions = snap_quad_positions(
                                     text.options.snap,
-                                    quad_positions(position, size, transform),
+                                    quad_positions(position, size, glyph_transform),
                                     output_context,
                                 );
                                 primitives.push(RenderPrimitive::Quad(RenderQuad {
