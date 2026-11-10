@@ -20,6 +20,8 @@
 
 use std::collections::HashSet;
 
+use super::extract::{mesh_prewarm, MeshPrewarm};
+use super::mesh::{MeshSource, MeshWrap};
 use super::{ItemId, OwnedId, RenderStats, Renderer, ResourceStatus, SpriteSource};
 
 /// Renderer state behind `prewarm` and `has_pending_work`.
@@ -27,6 +29,8 @@ use super::{ItemId, OwnedId, RenderStats, Renderer, ResourceStatus, SpriteSource
 pub(super) struct PendingWork {
     /// Sources queued by `prewarm` for the next extraction.
     pub(super) prewarm: Vec<SpriteSource>,
+    /// Mesh sources and wraps queued by `prewarm_mesh`.
+    pub(super) mesh_prewarm: Vec<(MeshSource, MeshWrap)>,
     /// Upload keys emitted by the current extraction, for deduplication.
     pub(super) prewarm_seen: HashSet<(u64, u64)>,
     /// Upload keys of the sources the last extraction prewarmed.
@@ -44,6 +48,7 @@ impl Default for PendingWork {
     fn default() -> Self {
         Self {
             prewarm: Vec::new(),
+            mesh_prewarm: Vec::new(),
             prewarm_seen: HashSet::new(),
             prewarmed: HashSet::new(),
             waiting_on_loads: false,
@@ -79,6 +84,16 @@ impl Renderer {
         self.pending.prewarm.push(source.clone());
     }
 
+    /// Like [`prewarm`](Self::prewarm), for what a mesh of `source` that
+    /// wraps as `wrap`, with UVs within 0..=1 along any axis it clamps,
+    /// samples. That can be a texture of its own: a linearly filtered image
+    /// that repeats samples a copy bordered for its wrap, made and uploaded
+    /// at its first draw otherwise. Prewarm each wrap a mesh may switch to,
+    /// so switching while the game runs makes and uploads nothing.
+    pub fn prewarm_mesh(&mut self, source: MeshSource, wrap: impl Into<MeshWrap>) {
+        self.pending.mesh_prewarm.push((source, wrap.into()));
+    }
+
     /// Whether the renderer is still catching up: an image or font that a
     /// retained item or a prewarm request uses is still loading, the last render put
     /// off a texture upload to a later frame (so a draw was skipped), or a
@@ -100,6 +115,21 @@ impl Renderer {
                 .prewarm
                 .iter()
                 .any(|source| !self.prewarm_settled(source))
+            || pending
+                .mesh_prewarm
+                .iter()
+                .any(|&(source, wrap)| !self.mesh_prewarm_settled(source, wrap))
+    }
+
+    /// Whether the last render uploaded what a mesh prewarm request asks
+    /// for, or nothing will ever draw it.
+    fn mesh_prewarm_settled(&self, source: MeshSource, wrap: MeshWrap) -> bool {
+        match mesh_prewarm(self, source, wrap) {
+            MeshPrewarm::Ready(texture) => super::extract::upload_key(&texture)
+                .is_none_or(|key| self.pending.prewarmed.contains(&key)),
+            MeshPrewarm::Waiting => false,
+            MeshPrewarm::Nothing => true,
+        }
     }
 
     /// Host-facing: report the render that consumed the last extraction.

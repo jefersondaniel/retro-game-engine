@@ -26,7 +26,8 @@
 //!   for the border along a repeating axis has none; there `u_repeat_seams`
 //!   holds its size in texels, and within half a texel of a repeat's edge the
 //!   shader blends the last texel with the first from two (or, at a corner,
-//!   four) samples at texel centres. Only those draws take that branch.
+//!   four) samples at texel centres; elsewhere it samples once. Only those
+//!   draws take that branch.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
@@ -333,13 +334,22 @@ void main() {
     UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw;
     vec4 sampled;
     if (u_repeat_seams.x > 0.0 || u_repeat_seams.y > 0.0) {
+        // One sample away from a join, two beside one, four at a corner.
+        // Scene textures have no mipmaps and minify as they magnify, so a
+        // sample in a branch reads what it would outside one.
         UV_PRECISION vec3 across = repeat_seam(uv.x, u_repeat_seams.x);
         UV_PRECISION vec3 down = repeat_seam(uv.y, u_repeat_seams.y);
-        vec4 top = mix(TEXTURE(u_texture, vec2(across.x, down.x)),
-                       TEXTURE(u_texture, vec2(across.y, down.x)), across.z);
-        vec4 bottom = mix(TEXTURE(u_texture, vec2(across.x, down.y)),
-                          TEXTURE(u_texture, vec2(across.y, down.y)), across.z);
-        sampled = mix(top, bottom, down.z);
+        sampled = TEXTURE(u_texture, vec2(across.x, down.x));
+        if (across.z > 0.0) {
+            sampled = mix(sampled, TEXTURE(u_texture, vec2(across.y, down.x)), across.z);
+        }
+        if (down.z > 0.0) {
+            vec4 below = TEXTURE(u_texture, vec2(across.x, down.y));
+            if (across.z > 0.0) {
+                below = mix(below, TEXTURE(u_texture, vec2(across.y, down.y)), across.z);
+            }
+            sampled = mix(sampled, below, down.z);
+        }
     } else {
         sampled = TEXTURE(u_texture, uv);
     }

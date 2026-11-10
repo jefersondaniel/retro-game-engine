@@ -21665,7 +21665,7 @@
           "kind": "function",
           "signature": "fn has_pending_work(&self) -> bool",
           "docs": "Whether the renderer is still catching up: an image or font that a\nretained item or a prewarm request uses is still loading, the last render put\noff a texture upload to a later frame (so a draw was skipped), or a\nsource prewarmed this frame has not been uploaded yet. Call it after\nthis frame's [`prewarm`](Self::prewarm) requests; once it is false,\neverything those requests and the visible part of the retained scene\nuse is on the GPU. Items outside the screen are culled and not\nuploaded (ADR 0046), though their loading files still count: prewarm\nwhat must show the moment it scrolls in.\n\nSources that failed to load count as done: check asset errors\nseparately.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L94",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L109",
           "links": {
             "Self::prewarm": "engine::Renderer::prewarm"
           }
@@ -21787,9 +21787,21 @@
           "kind": "function",
           "signature": "fn prewarm(&mut self, source: &engine::SpriteSource)",
           "docs": "Ask the next render to upload the textures `source` draws from, and\nkeep them recently used, without drawing anything: its image or its\natlas page, its palette page, or every tile of an image larger than\nthe maximum texture size. Prewarming one image of an atlas uploads its\nwhole page. Real draws get the frame's upload budget first\n(ADR 0020), so a large set takes several frames. Requests last one\nrender: repeat them each frame of a loading screen until\n[`has_pending_work`](Self::has_pending_work) is false, after which\nthe first draw of every requested source is not skipped. A source\nwhose image is still loading is uploaded once it arrives.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L78",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L83",
           "links": {
             "Self::has_pending_work": "engine::Renderer::has_pending_work"
+          }
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::prewarm_mesh",
+          "kind": "function",
+          "signature": "fn prewarm_mesh(&mut self, source: engine::MeshSource, wrap: impl core::convert::Into<engine::MeshWrap>)",
+          "docs": "Like [`prewarm`](Self::prewarm), for what a mesh of `source` that\nwraps as `wrap`, with UVs within 0..=1 along any axis it clamps,\nsamples. That can be a texture of its own: a linearly filtered image\nthat repeats samples a copy bordered for its wrap, made and uploaded\nat its first draw otherwise. Prewarm each wrap a mesh may switch to,\nso switching while the game runs makes and uploads nothing.",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L93",
+          "links": {
+            "Self::prewarm": "engine::Renderer::prewarm"
           }
         },
         {
@@ -21809,7 +21821,7 @@
           "kind": "function",
           "signature": "fn record_render(&mut self, stats: &engine::RenderStats)",
           "docs": "Host-facing: report the render that consumed the last extraction.\nHosts call it after every render that extracted primitives; a render\nthat failed before reporting keeps `has_pending_work` true.",
-          "source": "crates/engine-core/src/renderer/pending_work.rs#L109",
+          "source": "crates/engine-core/src/renderer/pending_work.rs#L139",
           "links": {}
         },
         {

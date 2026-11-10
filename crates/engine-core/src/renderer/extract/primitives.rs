@@ -30,7 +30,7 @@ use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, TextureFilter, Transform2D};
 
-use super::super::mesh::{mesh_transform, Mesh, MeshSource};
+use super::super::mesh::{mesh_transform, Mesh, MeshSource, MeshWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileBorder, TileSource};
 use super::super::{
@@ -537,37 +537,66 @@ fn extract_sprite_quad(
     })
 }
 
-/// Whether a mesh must sample a packed source from a texture of its own: an
-/// atlas page holds other images around it, which repeating or clamping
-/// outside the image's UV range would show.
-fn mesh_needs_standalone_source(mesh: &Mesh) -> bool {
-    mesh.wrap.repeats() || !mesh.geometry.uvs_in_unit_range()
+/// What decides whether a mesh samples its source's texture or a copy of
+/// it: how it wraps, and whether its UVs stay within 0..=1.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::renderer) struct MeshSampling {
+    pub(in crate::renderer) wrap: MeshWrap,
+    pub(in crate::renderer) uvs_in_unit_range: bool,
 }
 
-/// The copy of an image a mesh samples instead of the image's texture, by
-/// its border, if it needs one. A repeating mesh filtering linearly needs a
-/// copy bordered with the image's opposite edges along the axes that repeat,
-/// packed or not: clamping hardware would not blend across the repeat, and
-/// repeating hardware cannot sample sizes that aren't powers of two
-/// everywhere (GLES 2, WebGL 1).
-fn standalone_image_copy(mesh: &Mesh, packed: bool, filter: TextureFilter) -> Option<TileBorder> {
-    if mesh.wrap.repeats() && filter == TextureFilter::Linear {
-        return Some(TileBorder::Wrapped(mesh.wrap));
+impl MeshSampling {
+    fn of(mesh: &Mesh) -> Self {
+        Self {
+            wrap: mesh.wrap,
+            uvs_in_unit_range: mesh.geometry.uvs_in_unit_range(),
+        }
     }
-    (packed && mesh_needs_standalone_source(mesh)).then_some(TileBorder::None)
+
+    /// Whether a mesh must sample a packed source from a texture of its own:
+    /// an atlas page holds other images around it, which repeating or
+    /// clamping outside the image's UV range would show.
+    fn needs_standalone_source(self) -> bool {
+        self.wrap.repeats() || !self.uvs_in_unit_range
+    }
+
+    /// The copy of an image a mesh samples instead of the image's texture,
+    /// by its border, if it needs one. A repeating mesh filtering linearly
+    /// needs a copy bordered with the image's opposite edges along the axes
+    /// that repeat, packed or not: clamping hardware would not blend across
+    /// the repeat, and repeating hardware cannot sample sizes that aren't
+    /// powers of two everywhere (GLES 2, WebGL 1).
+    fn image_copy(self, packed: bool, filter: TextureFilter) -> Option<TileBorder> {
+        if self.wrap.repeats() && filter == TextureFilter::Linear {
+            return Some(TileBorder::Wrapped(self.wrap));
+        }
+        (packed && self.needs_standalone_source()).then_some(TileBorder::None)
+    }
 }
 
-/// Make the standalone copy of a packed image that a mesh needs
-/// (`mesh_needs_standalone_source`), before extraction borrows the renderer.
+/// Make the standalone copy of a packed image that a mesh needs, before
+/// extraction borrows the renderer.
 fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
     let Some(mesh) = renderer.meshes.get(&item) else {
         return;
     };
-    if !mesh_needs_standalone_source(mesh) {
+    let (source, sampling) = (mesh.source, MeshSampling::of(mesh));
+    prepare_mesh_copy(renderer, source, sampling);
+}
+
+/// Make the copy of `source` that a mesh sampling it as `sampling` draws
+/// from, if it needs one (`MeshSampling::needs_standalone_source`). Copies
+/// are kept per source and border, so this costs a lookup once made.
+pub(in crate::renderer) fn prepare_mesh_copy(
+    renderer: &mut Renderer,
+    source: MeshSource,
+    sampling: MeshSampling,
+) {
+    if !sampling.needs_standalone_source() {
         return;
     }
     // A failed copy leaves no tile, and extraction then skips the mesh.
-    match mesh.source {
+    match source {
         MeshSource::PaletteVariant(variant) => {
             let Some(source) = renderer.palette_variant_texture(variant) else {
                 return;
@@ -591,11 +620,14 @@ fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
             let Some((page, rect)) = renderer.image_ready_texture(image) else {
                 return;
             };
-            let Some(sampling) = renderer.image_ready_sampling(image) else {
+            let Some(filter) = renderer
+                .image_ready_sampling(image)
+                .map(|image| image.filter)
+            else {
                 return;
             };
             let packed = rect.width != page.width || rect.height != page.height;
-            let Some(border) = standalone_image_copy(mesh, packed, sampling.filter) else {
+            let Some(border) = sampling.image_copy(packed, filter) else {
                 return;
             };
             // A mesh draws nothing from an image too large for one texture.
@@ -627,7 +659,7 @@ fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
 
 /// The sprite source a mesh samples, for readiness checks shared with
 /// sprites.
-fn mesh_sprite_source(source: MeshSource) -> SpriteSource {
+pub(in crate::renderer) fn mesh_sprite_source(source: MeshSource) -> SpriteSource {
     match source {
         MeshSource::Image(image) => SpriteSource::Image(image),
         MeshSource::SpriteRegion(region) => SpriteSource::SpriteRegion(region),
@@ -647,7 +679,7 @@ fn extract_mesh(
         texture,
         uv_rect,
         repeat_rect,
-    } = mesh_source_texture(renderer, mesh)?;
+    } = mesh_source_texture(renderer, mesh.source, MeshSampling::of(mesh))?;
     // Mesh UVs may cross tile edges, so meshes cannot draw tiled sources.
     if oversized_source(renderer, &texture).is_some() {
         return None;
@@ -669,7 +701,7 @@ fn extract_mesh(
 /// The size of a ready mesh source too large for one texture, if it is.
 fn oversized_mesh_source(renderer: &Renderer, item: ItemId) -> Option<glam::UVec2> {
     let mesh = renderer.meshes.get(&item)?;
-    let texture = mesh_source_texture(renderer, mesh)?.texture;
+    let texture = mesh_source_texture(renderer, mesh.source, MeshSampling::of(mesh))?.texture;
     oversized_source(renderer, &texture)
 }
 
@@ -821,14 +853,29 @@ impl MeshTexture {
     }
 }
 
-fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<MeshTexture> {
-    match mesh.source {
+/// The texture a mesh of `source` sampling as `sampling` draws from, once
+/// `prepare_mesh_copy` has made any copy it needs; `None` until then, or
+/// while the source isn't ready.
+pub(in crate::renderer) fn mesh_texture(
+    renderer: &Renderer,
+    source: MeshSource,
+    sampling: MeshSampling,
+) -> Option<RenderTexture> {
+    mesh_source_texture(renderer, source, sampling).map(|mesh| mesh.texture)
+}
+
+fn mesh_source_texture(
+    renderer: &Renderer,
+    source: MeshSource,
+    sampling: MeshSampling,
+) -> Option<MeshTexture> {
+    match source {
         MeshSource::Image(image) => {
             let (snapshot, rect) = renderer.image_ready_texture(image)?;
             let packed = rect.width != snapshot.width || rect.height != snapshot.height;
             let filter = renderer.image_ready_sampling(image)?.filter;
-            if let Some(border) = standalone_image_copy(mesh, packed, filter) {
-                // The copy `prepare_standalone_mesh_source` made.
+            if let Some(border) = sampling.image_copy(packed, filter) {
+                // The copy `prepare_mesh_copy` made.
                 let [tile] = renderer
                     .tiles
                     .get(renderer.image_texture_id(image)?, border)?
@@ -884,8 +931,8 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<MeshTexture> 
                 };
                 return Some(MeshTexture::new(texture, whole));
             }
-            if mesh_needs_standalone_source(mesh) {
-                // The copy `prepare_standalone_mesh_source` made.
+            if sampling.needs_standalone_source() {
+                // The copy `prepare_mesh_copy` made.
                 let [tile] = renderer
                     .tiles
                     .get(source.image_texture_id, TileBorder::None)?
