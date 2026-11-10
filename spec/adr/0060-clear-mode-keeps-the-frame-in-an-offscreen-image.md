@@ -1,6 +1,6 @@
 # 0060. A clear mode that keeps the frame in an offscreen image
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-09
 
 ## Context

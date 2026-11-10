@@ -1,6 +1,6 @@
 # 0063. Bitmap fonts of both page kinds, drawn in letter order
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Amends: [0057](0057-palette-text-hard-edged-fonts-and-font-metrics.md) (a font no longer has to be drawn one way), [0062](0062-premultiplied-alpha-textures-and-image-filters.md) (its last consequence)
 
