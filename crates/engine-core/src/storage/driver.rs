@@ -115,7 +115,8 @@ impl StorageDriver {
                     return;
                 }
                 Poll::Ready(Ok(())) => {
-                    storage.flushes.saved(write.covers);
+                    let decided = storage.flushes.decided_by_write(write.covers);
+                    storage.flushes.saved(decided);
                     self.in_flight = None;
                     if storage.pending.is_empty() {
                         storage.failure = None;
@@ -125,7 +126,8 @@ impl StorageDriver {
                     let InFlightWrite { changes, covers } = self.in_flight.take().expect("polled");
                     requeue(storage, changes);
                     storage.failure = Some(format!("could not save data: {error:#}"));
-                    storage.flushes.failed(covers);
+                    let decided = storage.flushes.decided_by_write(covers);
+                    storage.flushes.failed(decided);
                     self.retry_in = RETRY_DELAY;
                 }
             }

@@ -422,6 +422,49 @@ fn a_flush_waits_for_the_write_that_holds_its_changes() {
 }
 
 #[test]
+fn a_flush_with_nothing_new_during_a_write_is_decided_by_that_write_alone() {
+    for later_write_fails in [false, true] {
+        let backend = ScriptedBackend::default();
+        let (mut driver, mut storage) = started(backend.clone());
+        storage.set("settings", [1]).unwrap();
+        let first = storage.flush();
+        driver.pump(&mut storage, Duration::ZERO);
+
+        // Asked while the write is in flight, with nothing changed since.
+        let second = storage.flush();
+        // A later, unrelated change waits for a write of its own.
+        storage.set("progress", [2]).unwrap();
+        backend.complete(Ok(()));
+        driver.pump(&mut storage, Duration::ZERO);
+        assert_eq!(storage.flush_status(first), StorageFlushStatus::Saved);
+        assert_eq!(storage.flush_status(second), StorageFlushStatus::Saved);
+
+        let result = if later_write_fails {
+            Err(anyhow::anyhow!("io"))
+        } else {
+            Ok(())
+        };
+        backend.complete(result);
+        driver.pump(&mut storage, Duration::ZERO);
+        assert_eq!(
+            storage.flush_status(second),
+            StorageFlushStatus::Saved,
+            "the later write can't take it back"
+        );
+    }
+
+    // And when the write it waited for fails, so does it.
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("settings", [1]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    let waiting = storage.flush();
+    backend.complete(Err(anyhow::anyhow!("io")));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(waiting), StorageFlushStatus::Failed);
+}
+
+#[test]
 fn a_flush_with_nothing_to_write_is_saved_by_the_next_pump() {
     let backend = ScriptedBackend::default();
     let (mut driver, mut storage) = started(backend.clone());

@@ -33,7 +33,9 @@ request rather than one for the database.
   `Failed` while the engine retries, and turns `Saved` once a retry succeeds.
   A failure from before the request doesn't count against it.
 - A request with nothing new to write (unchanged bytes) is `Saved` by the
-  next pump. Disabled storage and an abandoned startup load fail every
+  next pump, or, while a write is in flight, decided by that write alone: a
+  change set after it waits for a write of its own and can't hold it back.
+  Disabled storage and an abandoned startup load fail every
   request.
 - `StorageFlushStatus` carries no reason, so asking every frame doesn't
   allocate; `Storage::status` keeps giving the reason.

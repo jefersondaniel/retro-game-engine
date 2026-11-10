@@ -10,6 +10,9 @@
 //! - a write covers every request made before the driver handed it to the
 //!   backend, because it holds every change still waiting then, including
 //!   the ones a failed write gave back;
+//! - a request made while nothing waits needs only the write in flight then,
+//!   if there is one, so that write covers it too, and a later change can't
+//!   hold it back;
 //! - when it succeeds, those requests are saved;
 //! - when it fails, those requests are failed until a later write covering
 //!   them succeeds;
@@ -51,17 +54,32 @@ pub(super) struct FlushProgress {
     /// Every request up to this one is in a write that failed. Only those
     /// past `saved_through` are still failed.
     failed_through: u64,
+    /// The newest request made while no change waited to be handed to the
+    /// backend: it needs nothing past the write in flight then.
+    nothing_waiting_through: u64,
 }
 
 impl FlushProgress {
-    pub(super) fn request(&mut self) -> StorageFlush {
+    /// A new request; `nothing_waiting` when no change waits to be handed to
+    /// the backend.
+    pub(super) fn request(&mut self, nothing_waiting: bool) -> StorageFlush {
         self.requested += 1;
+        if nothing_waiting {
+            self.nothing_waiting_through = self.requested;
+        }
         StorageFlush(self.requested)
     }
 
     /// The requests a write handed to the backend now covers.
     pub(super) fn covered_now(&self) -> StorageFlush {
         StorageFlush(self.requested)
+    }
+
+    /// The requests the write in flight decides, given the newest request
+    /// that was waiting when it was handed to the backend: those, and those
+    /// made since with nothing waiting.
+    pub(super) fn decided_by_write(&self, covers: StorageFlush) -> StorageFlush {
+        StorageFlush(covers.0.max(self.nothing_waiting_through))
     }
 
     pub(super) fn saved(&mut self, through: StorageFlush) {

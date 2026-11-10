@@ -423,7 +423,7 @@ impl<T> core::convert::From<T> for T
 struct StorageFlush
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L29)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L32)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -582,7 +582,7 @@ impl<T> core::convert::From<T> for T
 enum StorageFlushStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L33)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L36)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -608,7 +608,7 @@ A write holding its changes failed, or nothing can be written. The
 data stays in memory and writes are retried; it turns `Saved` once a
 retry succeeds. `Storage::status` gives the reason.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L41)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L44)
 
 <a id="api-engine-3a-3aStorageFlushStatus-3a-3aSaved"></a>
 
@@ -620,7 +620,7 @@ Saved
 
 Everything set before the request is persisted.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L37)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L40)
 
 <a id="api-engine-3a-3aStorageFlushStatus-3a-3aSaving"></a>
 
@@ -632,7 +632,7 @@ Saving
 
 Its changes are waiting to be written or being written.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L35)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L38)
 
 ### Trait implementation inventory
 
