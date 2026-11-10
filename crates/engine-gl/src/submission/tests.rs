@@ -4,19 +4,23 @@
 
 use std::sync::Arc;
 
+use engine_core::host::{
+    extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext, RuntimeBuilder,
+};
 use engine_core::{
-    uvec2, vec2, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId, MeshGeometry, MeshVertex,
-    RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
-    SpriteRegionRect, TextureFilter, TextureWrap, ViewportConfig,
+    uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId, LayerConfig,
+    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit, SpriteRegionRect,
+    SpriteSource, TextureFilter, TextureWrap, ViewportConfig,
 };
 
 use super::*;
 use crate::allocation_counter::count_allocations;
 use crate::{
-    build_render_batches, BatchIndex, BlendEquation, BlendFactor, BufferAction, BufferKind,
-    DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlLimits, GlLogicalResolution,
-    ScissorOrigin, ShaderVariant, TextureAction, TextureResidency, TextureResidencyPolicy,
-    TextureResidencyScratch, TextureUseOrdinal,
+    build_render_batches, Batch, BatchIndex, BatchPlanner, BatchScratch, BlendEquation,
+    BlendFactor, BufferAction, BufferKind, DrawableFrameIndex, FramebufferIntent, GlCapabilities,
+    GlLimits, GlLogicalResolution, ScissorOrigin, ShaderVariant, TextureAction, TextureResidency,
+    TextureResidencyPolicy, TextureResidencyScratch, TextureUseOrdinal,
 };
 
 fn target() -> GlFrameTarget {
@@ -577,26 +581,102 @@ fn submission_scratch_reuses_capacity_without_allocating_after_warmup() {
     assert_eq!(scratch.capacities(), SubmissionScratchCapacities::default());
 }
 
+/// A renderer drawing one translucent sprite and prewarming its image, both
+/// extracted flat, as a host without the layer run cache does.
+fn translucent_sprite_with_its_image_prewarmed() -> (Renderer, RenderPrimitiveScratch) {
+    let mut renderer = RuntimeBuilder::new()
+        .expect("runtime")
+        .take_renderer(RendererConfig {
+            viewport: ViewportConfig::stretch(uvec2(100, 100)),
+            ..RendererConfig::default()
+        })
+        .expect("renderer");
+    let image = renderer
+        .create_image(ImageData::rgba8(2, 2, vec![255; 16]).expect("image"))
+        .expect("image");
+    let layer = renderer
+        .create_layer(LayerConfig { priority: 0 })
+        .expect("layer");
+    renderer
+        .create_sprite(
+            SpriteSource::Image(image),
+            SpriteInit::new(layer)
+                .color_mod(Color::rgba(1.0, 1.0, 1.0, 0.5))
+                .blend(BlendMode::Alpha),
+        )
+        .expect("sprite");
+    // The same image, so only the prewarm boundary keeps the two apart.
+    renderer.prewarm(&SpriteSource::Image(image));
+    let context = RendererOutputContext::from_projection_fit(
+        renderer.viewport().fit_to_physical_output(uvec2(100, 100)),
+    );
+    let mut primitives = RenderPrimitiveScratch::new();
+    extract_render_primitives_into(&mut renderer, context, &mut primitives);
+    (renderer, primitives)
+}
+
+/// Whether every vertex `batch` draws sits at the origin, as prewarm quads do.
+fn draws_nothing_visible(frame: &BatchFrame, batch: &Batch) -> bool {
+    (batch.start_vertex..batch.start_vertex + batch.vertex_count).all(|vertex| {
+        let position = &frame.vertices()[vertex * crate::FLOATS_PER_VERTEX..][..2];
+        position == [0.0, 0.0]
+    })
+}
+
 #[test]
 fn a_repeated_frame_draws_only_its_prewarm_batches_without_a_clear() {
-    let state = RenderPrimitiveState::default();
-    let mut frame = frame_for(vec![
-        quad(1, 0.0, state, TextureWrap::ClampToEdge),
-        quad(2, 10.0, state, TextureWrap::ClampToEdge),
-    ]);
-    assert_eq!(frame.batches().len(), 2, "two textures, two batches");
-    // The second batch stands for the upload-only prewarm quads.
-    frame.first_prewarm_batch = 1;
+    let (_renderer, primitives) = translucent_sprite_with_its_image_prewarmed();
+    assert_eq!(primitives.drawn().len(), 1);
+    assert_eq!(primitives.prewarm().len(), 1);
+    let planner =
+        BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d())).expect("planner");
+    let mut batches = BatchScratch::new();
+    let frame = planner
+        .build_frame_with_prewarm_into(primitives.drawn(), primitives.prewarm(), &mut batches)
+        .expect("frame");
+    assert_eq!(
+        frame.batches().len(),
+        2,
+        "the prewarm quad joins no drawn batch"
+    );
+    assert!(!draws_nothing_visible(frame, &frame.batches()[0]));
+
     let mut scratch = SubmissionScratch::default();
     let plan = SubmissionPlanner::new()
-        .plan_repeat_frame_into(target(), &frame, &mut scratch)
+        .plan_repeat_frame_into(target(), frame, &mut scratch)
         .expect("plan");
 
     assert!(!plan.state_commands().iter().any(|command| matches!(
         command,
         StateCommand::Clear(_) | StateCommand::ClearColor(_)
     )));
-    assert_eq!(plan.drawable_batches().len(), 1);
-    assert_eq!(plan.drawable_batches()[0].batch_index(), BatchIndex::new(1));
+    let drawn = plan.drawable_batches();
+    assert_eq!(drawn.len(), 1);
+    assert_eq!(drawn[0].batch_index(), BatchIndex::new(1));
+    assert!(draws_nothing_visible(frame, &frame.batches()[1]));
     assert_eq!(plan.stats().culled_batches, 1);
+    assert!(
+        !plan.buffer_upload_plan().actions().is_empty(),
+        "the prewarm geometry still goes up"
+    );
+}
+
+#[test]
+fn a_repeat_of_a_frame_built_without_its_prewarm_apart_draws_nothing() {
+    let (_renderer, primitives) = translucent_sprite_with_its_image_prewarmed();
+    let planner =
+        BatchPlanner::new(GlCapabilities::webgl1(GlLimits::baseline_2d())).expect("planner");
+    let mut batches = BatchScratch::new();
+    let frame = planner
+        .build_frame_into(primitives.as_slice(), &mut batches)
+        .expect("frame");
+    assert!(!frame.batches().is_empty());
+
+    let mut scratch = SubmissionScratch::default();
+    let plan = SubmissionPlanner::new()
+        .plan_repeat_frame_into(target(), frame, &mut scratch)
+        .expect("plan");
+
+    assert!(plan.drawable_batches().is_empty());
+    assert!(plan.draw_commands().is_empty());
 }

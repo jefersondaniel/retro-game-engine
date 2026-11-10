@@ -555,12 +555,11 @@ impl Renderer {
         );
     }
 
-    /// Returns how many items were culled.
     pub(crate) fn render_primitives_into_for_context(
         &mut self,
         primitives: &mut Vec<RenderPrimitive>,
         output_context: RendererOutputContext,
-    ) -> u32 {
+    ) -> extract::FlatExtraction {
         extract::render_primitives_into_for_context(self, primitives, output_context)
     }
 

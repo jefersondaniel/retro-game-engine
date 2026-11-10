@@ -312,7 +312,10 @@ impl SubmissionPlanner {
     /// (`Renderer::repeat_frame`, ADR 0060): no clear, and of `batch_frame`
     /// only its prewarm batches are drawn, whose zero-area quads draw nothing
     /// but still upload their textures, so a game waiting for uploads keeps
-    /// progressing.
+    /// progressing. Every frame builder marks where those start: the layer
+    /// run cache and `BatchPlanner::build_frame_with_prewarm_into` keep them
+    /// apart, and a frame from `BatchPlanner::build_frame_into` has none, so
+    /// its repeat draws nothing.
     pub fn plan_repeat_frame_into<'a>(
         &self,
         frame_target: GlFrameTarget,

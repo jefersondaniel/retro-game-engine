@@ -15,5 +15,6 @@ pub(super) use cull::{layer_cull_area, layer_view, Cull, CullArea};
 pub(super) use prewarm::{append_prewarm_primitives, prewarm_key};
 pub(super) use primitives::{
     extract_item, extraction_transform, prepare_text_for_rendering, render_primitives_for_context,
-    render_primitives_into_for_context, render_quads_into, render_sprites, LayerSpace,
+    render_primitives_into_for_context, render_quads_into, render_sprites, FlatExtraction,
+    LayerSpace,
 };

@@ -73,12 +73,20 @@ picture would be drawn over itself several times per game step.
   draw as usual. The request lasts one render.
 - `SubmissionPlanner::plan_frame_into` takes the clear color as an
   `Option`; `None` plans no clear. `plan_repeat_frame_into` plans no clear
-  and only the frame's prewarm batches.
+  and only the frame's prewarm batches. Every frame builder marks where
+  those start: the layer run cache, and
+  `BatchPlanner::build_frame_with_prewarm_into` for flat extraction, which
+  gives the drawn and prewarm primitives apart
+  (`RenderPrimitiveScratch::drawn`, `prewarm`) and never merges a prewarm
+  quad into a drawn batch. `BatchPlanner::build_frame_into` counts every
+  primitive as drawn, so a repeat of its frame draws nothing.
 
 ## Consequences
 
 - `Always` frames under `FrameImage::WhenNeeded` take the same passes as
-  before on every host. Leaving the image for a direct frame only sets a
+  before on every host: no extra image or pass, only a little bookkeeping
+  (the host's choice of how the frame starts, and the repeat request it
+  takes). Leaving the image for a direct frame only sets a
   flag; going back to it costs one clear command, not a pass.
 - A `Never` frame skips the clear of the image. Where the image exists
   anyway, it adds no pass; where it doesn't, it adds the image's memory and
