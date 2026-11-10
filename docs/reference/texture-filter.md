@@ -4,7 +4,7 @@ title = "TextureFilter"
 
 `TextureFilter` selects nearest-neighbor or linear texture sampling. Nearest keeps pixel-art edges hard, while linear interpolates neighboring texels and can smooth scaled content. Filtering changes sample appearance, not geometry or text layout metrics.
 
-TextOptions carries a filter choice for text pages, and `ImageData::with_filter` one for every sprite and mesh of an image; images in one atlas may use different filters. Choose it with text snapping and output scaling in mind: filtering alone does not make fractional physical positions align to pixel boundaries.
+TextOptions carries a filter choice for text pages, and `ImageData::with_filter` one for every sprite and mesh of an image; images in one atlas may use different filters. An image larger than the GPU's maximum texture size draws as tiles, and linear tiles hold the texel past each join, so they blend across it as one texture would. Choose it with text snapping and output scaling in mind: filtering alone does not make fractional physical positions align to pixel boundaries.
 
 ## Use it
 

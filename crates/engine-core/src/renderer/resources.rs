@@ -425,10 +425,7 @@ impl Renderer {
     /// Forget a texture: drop its tiles and tell hosts to delete it and them.
     pub(crate) fn release_texture(&mut self, texture_id: u64) {
         self.released_textures.push(texture_id);
-        if let Some(tiles) = self.tiles.remove(texture_id) {
-            self.released_textures
-                .extend(tiles.tiles.iter().map(|tile| tile.texture_id));
-        }
+        self.tiles.remove(texture_id, &mut self.released_textures);
     }
 
     /// Move the ids of textures freed since the last call into `into`.

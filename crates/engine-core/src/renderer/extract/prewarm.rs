@@ -107,7 +107,8 @@ pub(in crate::renderer) fn append_prewarm_primitives(
                 let rect = SpriteRegionRect {
                     x: 0,
                     y: 0,
-                    ..tile.rect
+                    width: tile.size.x,
+                    height: tile.size.y,
                 };
                 (tile_texture(&texture, tile), rect)
             })

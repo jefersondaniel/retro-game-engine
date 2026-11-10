@@ -52,6 +52,11 @@ pub struct RenderMesh {
     pub transform: Transform2D,
     /// The texture rectangle the geometry's UVs map onto.
     pub uv_rect: UvRect,
+    /// The part of the texture one repeat of a `TextureWrap::Repeat` mesh
+    /// covers, which its UVs wrap within: the whole texture, or the image
+    /// inside a copy bordered with its opposite edges, so linear filtering
+    /// blends across the repeat (ADR 0062).
+    pub repeat_rect: UvRect,
     /// Multiplies every vertex color.
     pub color_mod: Color,
     pub color_transform: ColorTransform,
@@ -69,6 +74,7 @@ impl RenderMesh {
             geometry,
             transform: Transform2D::identity(),
             uv_rect: UvRect::WHOLE,
+            repeat_rect: UvRect::WHOLE,
             color_mod: Color::WHITE,
             color_transform: ColorTransform::identity(),
             state: RenderPrimitiveState::default(),

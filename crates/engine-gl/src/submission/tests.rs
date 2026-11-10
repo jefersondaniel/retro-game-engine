@@ -11,7 +11,7 @@ use engine_core::{
     uvec2, vec2, AlphaMode, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId,
     LayerConfig, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive,
     RenderPrimitiveState, RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit,
-    SpriteRegionRect, SpriteSource, TextureFilter, TextureWrap, ViewportConfig,
+    SpriteRegionRect, SpriteSource, TextureFilter, TextureWrap, UvRect, ViewportConfig,
 };
 
 use super::*;
@@ -384,6 +384,65 @@ fn repeat_selects_its_program_and_state_transitions_are_minimized() {
         plan.draw_commands().len(),
         1,
         "compatible repeat quads batch"
+    );
+}
+
+#[test]
+fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers() {
+    // A copy bordered with its image's opposite edges, then the image again
+    // (ADR 0062), a quad that doesn't repeat, and a mesh of another texture.
+    let bordered = UvRect {
+        x: 0.25,
+        y: 0.25,
+        width: 0.5,
+        height: 0.5,
+    };
+    let repeating = |id, x, repeat_rect| {
+        RenderPrimitive::Mesh(RenderMesh {
+            repeat_rect,
+            ..mesh(id, x, RenderPrimitiveState::default(), TextureWrap::Repeat)
+        })
+    };
+    let frame = frame_for_primitives(vec![
+        repeating(1, 0.0, bordered),
+        repeating(1, 2.0, bordered),
+        RenderPrimitive::Quad(quad(
+            2,
+            4.0,
+            RenderPrimitiveState::default(),
+            TextureWrap::ClampToEdge,
+        )),
+        repeating(3, 6.0, UvRect::WHOLE),
+    ]);
+    assert_eq!(frame.batches()[0].repeat_rect, bordered);
+    let mut scratch = SubmissionScratch::default();
+    let plan = plan(target(), &frame, &mut scratch);
+    let commands = plan
+        .state_commands()
+        .iter()
+        .filter(|command| {
+            matches!(
+                command,
+                StateCommand::Program(_) | StateCommand::RepeatRect(_)
+            )
+        })
+        .copied()
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        commands,
+        [
+            StateCommand::Program(ShaderVariant::new(true, false)),
+            StateCommand::RepeatRect(bordered),
+            StateCommand::Program(ShaderVariant::new(false, false)),
+            StateCommand::Program(ShaderVariant::new(true, false)),
+            StateCommand::RepeatRect(UvRect::WHOLE),
+        ]
+    );
+    assert_eq!(
+        plan.draw_commands().len(),
+        3,
+        "both meshes of the copy batch"
     );
 }
 

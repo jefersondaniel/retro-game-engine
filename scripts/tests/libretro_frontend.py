@@ -11,6 +11,7 @@ import ctypes as C
 import ctypes.util
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 
@@ -403,6 +404,45 @@ class Frontend:
         assert sample(17 + 16 * resets, 121) == (0, 0, 255), "Graphics reset callback/state was not preserved"
         assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
 
+    def assert_sampling(self, pixels):
+        """Premultiplied texels draw as straight ones do, and linear repeats blend across their edges.
+
+        The fixture's quarter-red squares come in pairs, straight above and premultiplied below, under
+        tint alphas 0.5, 1, 2 and 8, a tint alpha of 2 with a green flash, and a layer alpha of 2: the
+        color is the straight color times the combined alpha, which stops at 1. Its strips repeat
+        twice across meshes, with linear filtering; a pixel beside a repeat's edge blends the strip's
+        last texel with its first, as repeating hardware would."""
+        width, height = self.submitted
+        def sample(x, y):
+            offset = ((height - 1 - y) * width + x) * 4
+            return tuple(pixels[offset:offset+3])
+        def near(actual, expected, tolerance):
+            return all(abs(a - e) <= tolerance for a, e in zip(actual, expected))
+        quarter = 64 / 255
+        cases = [(alpha, 0.0) for alpha in (0.5, 1.0, 2.0, 8.0)] + [(2.0, 0.25), (2.0, 0.0)]
+        for index, (alpha, green) in enumerate(cases):
+            combined = min(quarter * alpha, 1.0)
+            expected = (round(255 * combined), round(255 * green * combined), 0)
+            x = 150 + 12 * index + 4
+            straight, premultiplied = sample(x, 150), sample(x, 162)
+            assert near(straight, expected, 1), ("straight", index, straight, expected)
+            assert near(premultiplied, expected, 1), ("premultiplied", index, premultiplied, expected)
+        red, green, blue = (255, 0, 0), (0, 255, 0), (0, 0, 255)
+        for left, strip_width, texels in ((150, 32, [red, blue]), (190, 48, [red, green, blue]),
+                                          (250, 48, [red, green, blue])):
+            count = len(texels)
+            half = strip_width // 2
+            for column in (left, left + 1, left + half - 2, left + half - 1, left + half,
+                           left + half + 1, left + strip_width - 1):
+                u = (column + 0.5 - left) / strip_width * 2
+                position = (u - math.floor(u)) * count - 0.5
+                first = math.floor(position)
+                weight = position - first
+                before, after = texels[first % count], texels[(first + 1) % count]
+                expected = tuple(round(b * (1 - weight) + a * weight) for b, a in zip(before, after))
+                actual = sample(column, 174)
+                assert near(actual, expected, 3), ("repeat", left, column, actual, expected)
+
     def assert_retained_frames(self):
         """ClearMode::Never keeps the sprite's trail across rotating, contaminated frontend FBOs."""
         width, height = self.submitted
@@ -471,6 +511,7 @@ class Frontend:
         assert any(before[i] for i in range(len(before)) if i % 4 != 3), "All-black RGB output"
         if self.args.host_conformance:
             self.assert_fixture(before)
+            self.assert_sampling(before)
         for _ in range(6):
             self.frame(contaminated=True)
         stable = self.capture("contaminated")

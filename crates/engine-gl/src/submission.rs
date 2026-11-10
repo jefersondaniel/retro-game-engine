@@ -432,6 +432,7 @@ fn plan_draws(
     let mut current_color: Option<engine_core::LayerColor> = None;
     let mut current_scissor: Option<GlScissorRect> = None;
     let mut current_shader: Option<crate::ShaderVariant> = None;
+    let mut current_repeat_rect: Option<engine_core::UvRect> = None;
 
     for (batch_index, batch) in batches.iter().enumerate() {
         if batch_index < first_drawn_batch {
@@ -469,6 +470,10 @@ fn plan_draws(
         if current_shader != Some(program) {
             push_state(scratch, StateCommand::Program(program))?;
             current_shader = Some(program);
+        }
+        if program.repeat && current_repeat_rect != Some(batch.repeat_rect) {
+            push_state(scratch, StateCommand::RepeatRect(batch.repeat_rect))?;
+            current_repeat_rect = Some(batch.repeat_rect);
         }
         if current_transform != Some(batch.transform) {
             push_state(scratch, StateCommand::LayerTransform(batch.transform))?;

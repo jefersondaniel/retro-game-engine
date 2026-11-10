@@ -26,8 +26,12 @@ pub enum StateCommand {
     LayerColor(LayerColor),
     /// Use the program compiled for this variant. Uniform values are per
     /// program, so hosts reapply the current source scale, layer transform,
-    /// layer color, and resolution.
+    /// layer color, repeat rectangle, and resolution.
     Program(crate::ShaderVariant),
+    /// The part of the texture one repeat covers for the following repeat
+    /// draws (`u_repeat_rect`, `Batch::repeat_rect`); hosts reapply it when
+    /// the program changes. Only repeat programs have it.
+    RepeatRect(engine_core::UvRect),
 }
 
 /// The affine layer transform the vertex shader applies to positions, as the

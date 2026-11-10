@@ -25,7 +25,8 @@ fn shader_contract_names_match_baseline_layout() {
             "u_layer_y",
             "u_layer_multiply",
             "u_layer_add",
-            "u_layer_fx"
+            "u_layer_fx",
+            "u_repeat_rect"
         ]
     );
     assert_eq!(
@@ -93,7 +94,10 @@ fn only_repeat_variants_compute_the_coordinate_in_the_fragment_shader() {
     }
     // The direct path hands the varying straight to the sampler.
     assert!(FRAGMENT_BODY.contains("TEXTURE(u_texture, v_tex_coord)"));
-    assert!(FRAGMENT_BODY.contains("UV_PRECISION vec2 uv = fract(v_tex_coord)"));
+    // The repeat path wraps within the part of the texture a repeat covers.
+    assert!(FRAGMENT_BODY.contains(
+        "UV_PRECISION vec2 uv = u_repeat_rect.xy + fract(v_tex_coord) * u_repeat_rect.zw"
+    ));
 }
 
 #[test]
@@ -152,14 +156,10 @@ fn premultiplied_variants_read_texels_without_multiplying_them_again() {
             premultiplied += usize::from(variant.premultiplied);
         }
     }
-    // Every straight, non-palette program has a premultiplied twin.
+    // Every straight, non-palette program has a premultiplied twin. What
+    // they draw is checked on a GPU: the host conformance fixture compares
+    // premultiplied images with straight ones under tints and layer colors
+    // whose alpha is below, at and above 1, with and without color effects
+    // (`scripts/tests/libretro_frontend.py`).
     assert_eq!(premultiplied, DIALECTS.len() * 4);
-    // Straight colors are multiplied by the texel's alpha; premultiplied ones
-    // keep it and take only the tint's, and clamp to their own alpha.
-    assert!(FRAGMENT_BODY.contains("source.rgb * (source.a * u_source_scale.x)"));
-    assert!(FRAGMENT_BODY.contains("source.rgb * (clamp(v_color.a, 0.0, 1.0) * u_source_scale.x)"));
-    assert!(FRAGMENT_BODY.contains("clamp(sampled.rgb * v_color.rgb, 0.0, sampled.a)"));
-    // Effects invert against alpha and add in proportion to it.
-    assert!(FRAGMENT_BODY.contains("vec3(sampled.a) - rgb"));
-    assert!(FRAGMENT_BODY.contains("v_color_add * sampled.a"));
 }

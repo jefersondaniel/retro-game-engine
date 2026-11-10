@@ -28,11 +28,11 @@ use glam::vec2;
 
 use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
-use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, Transform2D};
+use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, TextureFilter, Transform2D};
 
 use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
-use super::super::tiles::{intersect, split_quad, Tile, TileSource};
+use super::super::tiles::{intersect, split_quad, Tile, TileBorder, TileSource};
 use super::super::{
     ItemId, LayerColor, LayerId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive,
     RenderQuad, RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect,
@@ -441,11 +441,7 @@ fn extract_sprite_quads(
         primitives.push(RenderPrimitive::Quad(RenderQuad {
             item,
             texture: tile_texture(&quad.texture, tile),
-            source_rect: SpriteRegionRect {
-                x: part.x - tile.rect.x,
-                y: part.y - tile.rect.y,
-                ..part
-            },
+            source_rect: tile.texture_rect(part),
             positions: split_quad(quad.positions, quad.source_rect, part),
             color_mod: quad.color_mod,
             color_transform: quad.color_transform,
@@ -455,15 +451,23 @@ fn extract_sprite_quads(
 }
 
 /// The texels a quad samples, as a tiling source; text pages never need tiles.
+/// A linearly filtered image's tiles hold their neighbors' texels past each
+/// join.
 pub(super) fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
     match texture {
-        RenderTexture::Image { snapshot, .. } => Some(TileSource::whole(
+        RenderTexture::Image {
+            snapshot, filter, ..
+        } => Some(TileSource::whole(
             snapshot.id,
             snapshot.revision,
             snapshot.width,
             snapshot.height,
             4,
             &snapshot.pixels,
+            match filter {
+                TextureFilter::Nearest => TileBorder::None,
+                TextureFilter::Linear => TileBorder::Neighbors,
+            },
         )),
         RenderTexture::Indexed { indices, .. } => Some(TileSource::whole(
             indices.id,
@@ -472,6 +476,7 @@ pub(super) fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
             indices.height,
             1,
             &indices.indices,
+            TileBorder::None,
         )),
         RenderTexture::GlyphAtlas { .. } | RenderTexture::BitmapFontPage { .. } => None,
     }
@@ -484,8 +489,8 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
                 changes: Default::default(),
                 id: tile.texture_id,
                 revision: 0,
-                width: tile.rect.width,
-                height: tile.rect.height,
+                width: tile.size.x,
+                height: tile.size.y,
                 pixels: tile.pixels.clone(),
             },
             filter: *filter,
@@ -500,8 +505,8 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
                 changes: Default::default(),
                 id: tile.texture_id,
                 revision: 0,
-                width: tile.rect.width,
-                height: tile.rect.height,
+                width: tile.size.x,
+                height: tile.size.y,
                 indices: tile.pixels.clone(),
             },
             palette: palette.clone(),
@@ -539,6 +544,18 @@ fn mesh_needs_standalone_source(mesh: &Mesh) -> bool {
     mesh.wrap == TextureWrap::Repeat || !mesh.geometry.uvs_in_unit_range()
 }
 
+/// The copy of an image a mesh samples instead of the image's texture, by
+/// its border, if it needs one. A repeating mesh filtering linearly needs a
+/// copy bordered with the image's opposite edges, packed or not: clamping
+/// hardware would not blend across the repeat, and repeating hardware cannot
+/// sample sizes that aren't powers of two everywhere (GLES 2, WebGL 1).
+fn standalone_image_copy(mesh: &Mesh, packed: bool, filter: TextureFilter) -> Option<TileBorder> {
+    if mesh.wrap == TextureWrap::Repeat && filter == TextureFilter::Linear {
+        return Some(TileBorder::Wrapped);
+    }
+    (packed && mesh_needs_standalone_source(mesh)).then_some(TileBorder::None)
+}
+
 /// Make the standalone copy of a packed image that a mesh needs
 /// (`mesh_needs_standalone_source`), before extraction borrows the renderer.
 fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
@@ -566,27 +583,40 @@ fn prepare_standalone_mesh_source(renderer: &mut Renderer, item: ItemId) {
                 pixels: &source.indices.indices,
                 stride: source.indices.width,
                 origin: glam::uvec2(source.rect.x, source.rect.y),
+                border: TileBorder::None,
             });
         }
         MeshSource::Image(image) => {
             let Some((page, rect)) = renderer.image_ready_texture(image) else {
                 return;
             };
-            if rect.width == page.width && rect.height == page.height {
+            let Some(sampling) = renderer.image_ready_sampling(image) else {
+                return;
+            };
+            let packed = rect.width != page.width || rect.height != page.height;
+            let Some(border) = standalone_image_copy(mesh, packed, sampling.filter) else {
+                return;
+            };
+            // A mesh draws nothing from an image too large for one texture.
+            if renderer.tiles.needs_tiles(rect.width, rect.height) {
                 return;
             }
             let Some(texture_id) = renderer.image_texture_id(image) else {
                 return;
             };
+            // An image on its own is its texture, which changes revision when
+            // its pixels do; a packed one doesn't change.
+            let revision = if packed { 0 } else { page.revision };
             let _ = renderer.tiles.tiles(TileSource {
                 texture_id,
-                revision: 0,
+                revision,
                 width: rect.width,
                 height: rect.height,
                 bytes_per_texel: 4,
                 pixels: &page.pixels,
                 stride: page.width,
                 origin: glam::uvec2(rect.x, rect.y),
+                border,
             });
         }
         // Region meshes must keep their UVs in 0..=1 without repeat.
@@ -612,7 +642,11 @@ fn extract_mesh(
     let mesh = renderer.meshes.get(&item)?;
     let layer = renderer.layers.get(&mesh.layer)?;
     let state = state::mesh_state(renderer, mesh, layer)?;
-    let (texture, uv_rect) = mesh_source_texture(renderer, mesh)?;
+    let MeshTexture {
+        texture,
+        uv_rect,
+        repeat_rect,
+    } = mesh_source_texture(renderer, mesh)?;
     // Mesh UVs may cross tile edges, so meshes cannot draw tiled sources.
     if oversized_source(renderer, &texture).is_some() {
         return None;
@@ -624,6 +658,7 @@ fn extract_mesh(
         geometry: mesh.geometry.clone(),
         transform: mesh_transform(mesh, layer_transform),
         uv_rect,
+        repeat_rect,
         color_mod: mesh.color_mod,
         color_transform: mesh.color_transform,
         state,
@@ -633,7 +668,7 @@ fn extract_mesh(
 /// The size of a ready mesh source too large for one texture, if it is.
 fn oversized_mesh_source(renderer: &Renderer, item: ItemId) -> Option<glam::UVec2> {
     let mesh = renderer.meshes.get(&item)?;
-    let (texture, _) = mesh_source_texture(renderer, mesh)?;
+    let texture = mesh_source_texture(renderer, mesh)?.texture;
     oversized_source(renderer, &texture)
 }
 
@@ -767,16 +802,35 @@ fn image_texture(
     })
 }
 
-fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, UvRect)> {
+/// What a mesh samples: a texture, where its UVs map in it, and the part of
+/// it a repeat covers (`RenderMesh::repeat_rect`).
+struct MeshTexture {
+    texture: RenderTexture,
+    uv_rect: UvRect,
+    repeat_rect: UvRect,
+}
+
+impl MeshTexture {
+    fn new(texture: RenderTexture, uv_rect: UvRect) -> Self {
+        Self {
+            texture,
+            uv_rect,
+            repeat_rect: UvRect::WHOLE,
+        }
+    }
+}
+
+fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<MeshTexture> {
     match mesh.source {
         MeshSource::Image(image) => {
             let (snapshot, rect) = renderer.image_ready_texture(image)?;
             let packed = rect.width != snapshot.width || rect.height != snapshot.height;
-            if packed && mesh_needs_standalone_source(mesh) {
+            let filter = renderer.image_ready_sampling(image)?.filter;
+            if let Some(border) = standalone_image_copy(mesh, packed, filter) {
                 // The copy `prepare_standalone_mesh_source` made.
                 let [tile] = renderer
                     .tiles
-                    .get(renderer.image_texture_id(image)?)?
+                    .get(renderer.image_texture_id(image)?, border)?
                     .tiles
                     .as_slice()
                 else {
@@ -786,14 +840,20 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     changes: Default::default(),
                     id: tile.texture_id,
                     revision: 0,
-                    width: tile.rect.width,
-                    height: tile.rect.height,
+                    width: tile.size.x,
+                    height: tile.size.y,
                     pixels: tile.pixels.clone(),
                 };
-                return Some((image_texture(renderer, image, copy)?, UvRect::WHOLE));
+                return Some(MeshTexture {
+                    repeat_rect: tile.own_uv_rect(),
+                    ..MeshTexture::new(image_texture(renderer, image, copy)?, UvRect::WHOLE)
+                });
             }
             let uv = uv_rect(rect, snapshot.width, snapshot.height);
-            Some((image_texture(renderer, image, snapshot)?, uv))
+            Some(MeshTexture::new(
+                image_texture(renderer, image, snapshot)?,
+                uv,
+            ))
         }
         MeshSource::SpriteRegion(region) => {
             let (image, rect, readiness) = renderer.sprite_region_source(region)?;
@@ -802,7 +862,10 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
             }
             let (snapshot, origin) = renderer.image_ready_texture(image)?;
             let uv = uv_rect(offset_rect(rect, origin), snapshot.width, snapshot.height);
-            Some((image_texture(renderer, image, snapshot)?, uv))
+            Some(MeshTexture::new(
+                image_texture(renderer, image, snapshot)?,
+                uv,
+            ))
         }
         MeshSource::PaletteVariant(variant) => {
             let source = renderer.palette_variant_texture(variant)?;
@@ -818,13 +881,13 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     palette: source.palette,
                     palette_row: source.palette_row,
                 };
-                return Some((texture, whole));
+                return Some(MeshTexture::new(texture, whole));
             }
             if mesh_needs_standalone_source(mesh) {
                 // The copy `prepare_standalone_mesh_source` made.
                 let [tile] = renderer
                     .tiles
-                    .get(source.image_texture_id)?
+                    .get(source.image_texture_id, TileBorder::None)?
                     .tiles
                     .as_slice()
                 else {
@@ -834,8 +897,8 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     changes: Default::default(),
                     id: tile.texture_id,
                     revision: 0,
-                    width: tile.rect.width,
-                    height: tile.rect.height,
+                    width: tile.size.x,
+                    height: tile.size.y,
                     indices: tile.pixels.clone(),
                 };
                 let texture = RenderTexture::Indexed {
@@ -843,7 +906,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     palette: source.palette,
                     palette_row: source.palette_row,
                 };
-                return Some((texture, whole));
+                return Some(MeshTexture::new(texture, whole));
             }
             let (page_width, page_height) =
                 (source.indices.width as f32, source.indices.height as f32);
@@ -858,7 +921,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                 palette: source.palette,
                 palette_row: source.palette_row,
             };
-            Some((texture, uv))
+            Some(MeshTexture::new(texture, uv))
         }
     }
 }

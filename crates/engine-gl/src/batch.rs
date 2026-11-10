@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use engine_core::{
     AlphaMode, LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
-    TextureFilter, TextureWrap,
+    TextureFilter, TextureWrap, UvRect,
 };
 
 use crate::buffer::GeometrySlot;
@@ -67,6 +67,11 @@ pub struct Batch {
     /// The layer color the vertex shader applies to this batch's colors
     /// (`layer_cache.rs`).
     pub color: LayerColor,
+    /// The part of the texture one repeat covers, for a repeat program
+    /// (`RenderMesh::repeat_rect`); the whole texture otherwise. A texture's
+    /// repeat rectangle is the same for every mesh drawing it, so it never
+    /// splits a batch the texture doesn't.
+    pub repeat_rect: UvRect,
 }
 
 impl Batch {
@@ -482,6 +487,7 @@ fn append_primitive(
         frame,
         key,
         render_texture,
+        primitive_repeat_rect(primitive),
         needed_vertices,
         needed_indices,
         capabilities.limits,
@@ -529,11 +535,17 @@ fn ensure_batch_for(
     frame: &mut BatchFrame,
     key: BatchKey,
     render_texture: &RenderTexture,
+    repeat_rect: UvRect,
     needed_vertices: usize,
     needed_indices: usize,
     limits: GlLimits,
 ) -> anyhow::Result<()> {
     if batch_fits(frame, &key, needed_vertices, needed_indices, limits) {
+        debug_assert_eq!(
+            frame.batches.last().map(|batch| batch.repeat_rect),
+            Some(repeat_rect),
+            "meshes repeating one texture repeat the same part of it"
+        );
         return Ok(());
     }
     frame
@@ -551,6 +563,7 @@ fn ensure_batch_for(
         quad_count: 0,
         transform: LayerTransform::IDENTITY,
         color: LayerColor::identity(),
+        repeat_rect,
     });
     Ok(())
 }
@@ -683,6 +696,13 @@ fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
     variant
         .with_palette(palette)
         .with_premultiplied(premultiplied)
+}
+
+fn primitive_repeat_rect(primitive: &RenderPrimitive) -> UvRect {
+    match primitive {
+        RenderPrimitive::Mesh(mesh) if mesh.wrap == TextureWrap::Repeat => mesh.repeat_rect,
+        _ => UvRect::WHOLE,
+    }
 }
 
 fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {

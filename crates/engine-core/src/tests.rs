@@ -19,6 +19,7 @@ mod glyph_preparation;
 mod item_visibility;
 mod layer_dependencies;
 mod layer_runs;
+mod linear_sampling;
 mod mesh_vertices;
 mod output_scale_text;
 mod oversized_textures;

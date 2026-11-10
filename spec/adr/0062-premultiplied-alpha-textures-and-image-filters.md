@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-11-10
-- Amends: [0032](0032-premultiplied-blending-and-color-transforms.md) (what the shader reads from a texture), [0043](0043-explicit-atlases.md) (what an atlas page may hold)
+- Amends: [0032](0032-premultiplied-blending-and-color-transforms.md) (what the shader reads from a texture), [0043](0043-explicit-atlases.md) (what an atlas page may hold), [0030](0030-gpu-palettes-atlases-and-large-images.md) (what a tile holds)
 
 ## Context
 
@@ -34,24 +34,47 @@ filter on the image; Godot sets it per canvas item.
   fields; `ImageData::rgba8` stays straight and nearest,
   `ImageData::premultiplied_rgba8` takes premultiplied pixels, and
   `with_filter(TextureFilter)` chooses how every sprite and mesh of the image
-  samples it. `BitmapFontPageData::premultiplied_rgba` is the same for a font
+  samples it. Linear sampling reads the four texels around a sample, so the
+  seams the engine makes in an image must hold the texels a sample beside
+  them reads; see the tiles and repeats below. `BitmapFontPageData::premultiplied_rgba` is the same for a font
   page. The engine never converts pixels between modes: the game
   premultiplies, once, with the rounding it needs.
 - `RenderTexture::Image` and `RenderTexture::BitmapFontPage` carry `alpha`
   next to `filter`. Index textures and TrueType glyph pages are straight.
 - `ShaderVariant` gains `premultiplied` (never with `palette`): four more
   programs, twelve in all, compiled with the others. With it the shader
-  doesn't multiply the color by the texel's alpha again; it multiplies only by
-  the tint's alpha, clamps color to the texel's alpha, inverts against alpha
-  (`a - c`) and adds in proportion to it (`c + add * a`). For the same picture
-  that is exactly the straight program's result times alpha, so every blend
-  mode, tint, layer color and color transform behaves the same for both
-  modes; only sampling between texels differs. Blend state is unchanged.
+  doesn't multiply the color by the texel's alpha again. It clamps color to
+  the texel's alpha, inverts against alpha (`a - c`) and adds in proportion
+  to it (`c + add * a`), which is the straight program's color before alpha,
+  times the texel's alpha. The straight program then multiplies by the
+  combined alpha, texel times tint (tint and layer alpha are unclamped, ADR
+  0032), clamped to 1; the premultiplied one multiplies by the tint's alpha
+  `t` while the combined alpha `a * t` stays at most 1, and by `1 / a` past
+  that, and outputs `min(a * t, 1)` as alpha. For the same picture that is
+  the straight program's result, so every blend mode, tint, layer color and
+  color transform behaves the same for both modes; only sampling between
+  texels differs. Blend state is unchanged.
 - A batch keeps one alpha mode: draws that differ only in it split.
 - Images of both modes and any filters share atlas pages. A page is a texture
   of texels; each draw tells the shader how to read its own, and the page's
   one-texel gutter of repeated edge texels keeps a linear sample at an image's
   edge inside that image, as clamp-to-edge would.
+- An image larger than the maximum texture size draws as tiles (ADR 0030).
+  A linearly filtered image's tiles also hold the texel past each edge they
+  share with another tile, and have two fewer texels of their own along an
+  axis with joins, so each stays within the size; a sample beside a join
+  blends the texels on both sides, as in the whole image. An edge of the
+  image itself has no border, and clamps as the whole image does. Nearest
+  tiles hold only their own texels, as before.
+- A mesh that repeats (`TextureWrap::Repeat`) a linearly filtered image
+  samples a copy of it bordered with its opposite edges, packed or not, and
+  the repeat programs wrap within `u_repeat_rect`, the part of the texture a
+  repeat covers (`RenderMesh::repeat_rect`, `Batch::repeat_rect`,
+  `StateCommand::RepeatRect`). A sample beside a repeat's edge blends the
+  last texels with the first, as GPU repeat would; GPU repeat itself isn't
+  used, because GLES 2 and WebGL 1 allow it only for sizes that are powers of
+  two. An image too large for the border repeats without it. A nearest image
+  repeats as before, with `u_repeat_rect` covering the whole texture.
 - `ImageData::shrunk_to_fit` keeps both fields, and its `Average` filter
   averages premultiplied pixels as they are.
 
@@ -60,10 +83,23 @@ filter on the image; Godot sets it per canvas item.
 - A game can draw smoothly scaled pictures without fringes, and match a
   format that premultiplies with its own rounding, on every host: the change
   is in the GLSL shared by GL, GL ES 2/3, WebGL 1/2 and libretro.
-- Straight-alpha draws compile to the same shader they did; nothing is added
-  to their per-pixel work, vertices or batches. A premultiplied draw does as
-  much per-pixel work as a straight one.
-- Hosts compile four more small programs at start-up.
+- Straight-alpha draws compile to the same shader they did, but for the
+  repeat programs' `u_repeat_rect`, one multiply and add more per pixel; no
+  vertices are added. A premultiplied draw does about as much per-pixel work
+  as a straight one: a `max`, a `min` and a divide replace a clamp and a
+  multiply. Whether a linear sample costs more than a nearest one depends on
+  the GPU; none was measured here.
+- Extraction looks up each image draw's alpha mode and filter, and batching
+  compares the alpha mode; neither allocates. Programs choose the repeat
+  rectangle once per repeat batch whose rectangle differs from the last.
+- Hosts compile and link four more small programs at start-up, 50% more
+  scene programs, even for games that never draw a premultiplied image.
+  Compiling them on first use instead would move that cost into the first
+  frame that draws one, against the rule that a draw never compiles; how
+  long they take on the slowest GPUs wasn't measured.
+- A linearly filtered oversized image holds one more column and row of
+  texels per join, and a repeating linear mesh one bordered copy of its image
+  (made the first time it draws, kept until the image is unloaded).
 - Breaking for code that builds `ImageData::Rgba8`, `RenderTexture::Image` or
   `RenderTexture::BitmapFontPage` with struct literals or exhaustive patterns:
   add `alpha` (and `filter` for `ImageData`), or use the constructors.

@@ -4,7 +4,7 @@ title = "TextureWrap"
 generated_by = "docs-generator"
 +++
 
-`TextureWrap` controls what mesh sampling does at texture-coordinate edges. ClampToEdge uses the edge texel; Repeat tiles a complete texture for repeated surfaces. This is sampling policy rather than geometry clipping.
+`TextureWrap` controls what mesh sampling does at texture-coordinate edges. ClampToEdge uses the edge texel; Repeat tiles a complete texture for repeated surfaces. This is sampling policy rather than geometry clipping. A linearly filtered image (`ImageData::with_filter`) blends its last texels with its first across each repeat, as repeating hardware would, on every host and at any size: the engine samples a copy bordered with the image's opposite edges rather than relying on GPU repeat, which GLES 2 and WebGL 1 allow only for sizes that are powers of two.
 
 Atlas regions cannot repeat because sampling beyond the region could select neighboring sheet content. The renderer rejects that source/wrap combination instead of presenting it as a portable feature.
 

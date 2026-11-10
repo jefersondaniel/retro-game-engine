@@ -15,7 +15,11 @@
 //!   of a texture wider than about 2048 pixels; it sampled the wrong texels on
 //!   every phone measured (backlog: Sprite Shader Samples the Wrong Texels).
 //!   With `repeat`, the shader needs `fract`, and runs it at `highp` where the
-//!   GPU has it.
+//!   GPU has it. It wraps within `u_repeat_rect`, the part of the texture one
+//!   repeat covers: the whole texture, or a linearly filtered image inside a
+//!   copy bordered with its opposite edges, so its samples blend across the
+//!   repeat (ADR 0062). Hardware repeat would need sizes that are powers of
+//!   two on GLES 2 and WebGL 1.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
@@ -32,8 +36,11 @@
 //! - With `premultiplied`, `u_texture` holds colors already multiplied by
 //!   their alpha (`AlphaMode::Premultiplied`, ADR 0062), so the shader doesn't
 //!   multiply them again; its color effects invert against alpha and add in
-//!   proportion to it, which gives the straight result times alpha. Palette
-//!   pages hold straight colors, so no variant is both.
+//!   proportion to it, which gives the straight result times alpha. The
+//!   tint's alpha then scales color and alpha as the straight variants'
+//!   combined alpha does (ADR 0032): up to an opacity of 1, past which the
+//!   color stops growing. Palette pages hold straight colors, so no variant
+//!   is both.
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.
@@ -150,7 +157,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_palette",
     ],
     // `u_palette` exists only in palette variants, `u_layer_add` and
-    // `u_layer_fx` only in color effects variants.
+    // `u_layer_fx` only in color effects variants, `u_repeat_rect` only in
+    // repeat variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -161,6 +169,7 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "u_layer_multiply",
         "u_layer_add",
         "u_layer_fx",
+        "u_repeat_rect",
     ],
 };
 
@@ -284,10 +293,14 @@ VARYING vec4 v_color_fx;
 uniform sampler2D u_palette;
 VARYING float v_palette;
 #endif
+#ifdef REPEAT
+// The part of the texture one repeat covers: origin, then size.
+uniform UV_PRECISION vec4 u_repeat_rect;
+#endif
 
 void main() {
 #ifdef REPEAT
-    UV_PRECISION vec2 uv = fract(v_tex_coord);
+    UV_PRECISION vec2 uv = u_repeat_rect.xy + fract(v_tex_coord) * u_repeat_rect.zw;
     vec4 sampled = TEXTURE(u_texture, uv);
 #else
     vec4 sampled = TEXTURE(u_texture, v_tex_coord);
@@ -301,10 +314,10 @@ void main() {
     vec3 rgb = mix(sampled.rgb, vec3(dot(sampled.rgb, weights)), desaturate);
 #ifdef PREMULTIPLIED
     // A premultiplied color inverts against its alpha and adds in proportion
-    // to it: the straight result, times alpha.
+    // to it: the straight result, times alpha, clamped to alpha as the
+    // straight result is to 1.
     rgb = mix(rgb, vec3(sampled.a) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
-    rgb = rgb * v_color.rgb + v_color_add * sampled.a;
-    vec4 source = vec4(clamp(rgb, 0.0, sampled.a), clamp(sampled.a * v_color.a, 0.0, 1.0));
+    rgb = clamp(rgb * v_color.rgb + v_color_add * sampled.a, 0.0, sampled.a);
 #else
     rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
     rgb = rgb * v_color.rgb + v_color_add;
@@ -313,16 +326,20 @@ void main() {
 #else
 #ifdef PREMULTIPLIED
     // Clamped to alpha, as a straight color clamped to 1 and then multiplied.
-    vec4 source = vec4(clamp(sampled.rgb * v_color.rgb, 0.0, sampled.a),
-                       clamp(sampled.a * v_color.a, 0.0, 1.0));
+    vec3 rgb = clamp(sampled.rgb * v_color.rgb, 0.0, sampled.a);
 #else
     vec4 source = clamp(sampled * v_color, 0.0, 1.0);
 #endif
 #endif
 #ifdef PREMULTIPLIED
-    // The color already carries the texel's alpha; only the tint's is left.
-    FRAG_COLOR = vec4(source.rgb * (clamp(v_color.a, 0.0, 1.0) * u_source_scale.x),
-                      source.a * u_source_scale.y);
+    // The color already carries the texel's alpha. The straight variants'
+    // color is multiplied by the combined alpha, clamped to 1; here that is
+    // the tint's alpha, until the combined alpha passes 1, and then whatever
+    // brings the color to the texel's color at full opacity.
+    float tint_alpha = max(v_color.a, 0.0);
+    float alpha = sampled.a * tint_alpha;
+    FRAG_COLOR = vec4(rgb * (tint_alpha / max(alpha, 1.0) * u_source_scale.x),
+                      min(alpha, 1.0) * u_source_scale.y);
 #else
     FRAG_COLOR = vec4(source.rgb * (source.a * u_source_scale.x), source.a * u_source_scale.y);
 #endif

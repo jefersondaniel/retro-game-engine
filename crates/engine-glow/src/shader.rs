@@ -5,10 +5,11 @@
 //! locations are bound to the contract order before linking, so the vertex
 //! pointers set once per vertex base serve every program. Uniform values are
 //! program state: each program remembers what it was last given and receives
-//! the frame's resolution, current source scale, current layer transform, and
-//! current layer color when it is selected.
+//! the frame's resolution, current source scale, current layer transform,
+//! current layer color, and (repeat programs) current repeat rectangle when it
+//! is selected.
 
-use engine_core::{LayerColor, UVec2};
+use engine_core::{LayerColor, UVec2, UvRect};
 use engine_gl::{
     shader_source, LayerTransform, ShaderDialect, ShaderVariant, SourceScale, VertexBase,
     VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
@@ -22,6 +23,7 @@ pub(super) struct ShaderPrograms {
     source_scale: SourceScale,
     layer_transform: LayerTransform,
     layer_color: LayerColor,
+    repeat_rect: UvRect,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
@@ -36,10 +38,13 @@ struct VariantProgram {
     /// Only color effects programs declare these.
     layer_add: Option<glow::NativeUniformLocation>,
     layer_fx: Option<glow::NativeUniformLocation>,
+    /// Only repeat programs declare it.
+    repeat_rect: Option<glow::NativeUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
     applied_layer_color: Option<LayerColor>,
+    applied_repeat_rect: Option<UvRect>,
 }
 
 impl ShaderPrograms {
@@ -51,6 +56,7 @@ impl ShaderPrograms {
             source_scale: SourceScale::ONE,
             layer_transform: LayerTransform::IDENTITY,
             layer_color: LayerColor::identity(),
+            repeat_rect: UvRect::WHOLE,
             last_vertex_base: None,
             frame_attribute_applications: 0,
         };
@@ -101,8 +107,18 @@ impl ShaderPrograms {
         program.apply_source_scale(gl, self.source_scale);
         program.apply_layer_transform(gl, self.layer_transform);
         program.apply_layer_color(gl, self.layer_color);
+        program.apply_repeat_rect(gl, self.repeat_rect);
         self.current = Some(variant);
         true
+    }
+
+    /// Returns whether the current program's uniform changed.
+    pub(super) fn set_repeat_rect(&mut self, gl: &glow::Context, rect: UvRect) -> bool {
+        self.repeat_rect = rect;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_repeat_rect(gl, rect),
+            None => false,
+        }
     }
 
     /// Returns whether the current program's uniform changed.
@@ -243,6 +259,11 @@ impl VariantProgram {
             } else {
                 (None, None)
             };
+            let repeat_rect = if variant.repeat {
+                Some(uniform_location(gl, program, "u_repeat_rect")?)
+            } else {
+                None
+            };
             Ok((
                 uniform_location(gl, program, "u_resolution")?,
                 uniform_location(gl, program, "u_source_scale")?,
@@ -251,6 +272,7 @@ impl VariantProgram {
                 uniform_location(gl, program, "u_layer_multiply")?,
                 layer_add,
                 layer_fx,
+                repeat_rect,
             ))
         })();
         match uniforms {
@@ -262,6 +284,7 @@ impl VariantProgram {
                 layer_multiply,
                 layer_add,
                 layer_fx,
+                repeat_rect,
             )) => Ok(Self {
                 program,
                 resolution,
@@ -271,10 +294,12 @@ impl VariantProgram {
                 layer_multiply,
                 layer_add,
                 layer_fx,
+                repeat_rect,
                 applied_resolution: None,
                 applied_source_scale: None,
                 applied_layer_transform: None,
                 applied_layer_color: None,
+                applied_repeat_rect: None,
             }),
             Err(error) => {
                 unsafe { gl.delete_program(program) };
@@ -320,6 +345,18 @@ impl VariantProgram {
             }
         }
         self.applied_layer_color = Some(color);
+        true
+    }
+
+    fn apply_repeat_rect(&mut self, gl: &glow::Context, rect: UvRect) -> bool {
+        let Some(location) = &self.repeat_rect else {
+            return false;
+        };
+        if self.applied_repeat_rect == Some(rect) {
+            return false;
+        }
+        unsafe { gl.uniform_4_f32(Some(location), rect.x, rect.y, rect.width, rect.height) };
+        self.applied_repeat_rect = Some(rect);
         true
     }
 

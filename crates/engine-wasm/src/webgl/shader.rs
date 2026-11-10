@@ -8,9 +8,10 @@
 //! `vertex_base` is folded into those offsets because WebGL1 has no
 //! `drawElementsBaseVertex`. Uniform values are program state, so each program
 //! receives the frame resolution, current source scale, current layer transform,
-//! and current layer color when selected.
+//! current layer color, and (repeat programs) current repeat rectangle when
+//! selected.
 
-use engine_core::{LayerColor, UVec2};
+use engine_core::{LayerColor, UVec2, UvRect};
 use engine_gl::{
     shader_source, LayerTransform, ShaderDialect, ShaderVariant, SourceScale, VertexAttribute,
     VertexBase, VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
@@ -24,6 +25,7 @@ pub(super) struct ShaderPrograms {
     source_scale: SourceScale,
     layer_transform: LayerTransform,
     layer_color: LayerColor,
+    repeat_rect: UvRect,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
@@ -38,10 +40,13 @@ struct VariantProgram {
     /// Only color effects programs declare it.
     layer_add: Option<WebGlUniformLocation>,
     layer_fx: Option<WebGlUniformLocation>,
+    /// Only repeat programs declare it.
+    repeat_rect: Option<WebGlUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
     applied_layer_color: Option<LayerColor>,
+    applied_repeat_rect: Option<UvRect>,
 }
 
 impl ShaderPrograms {
@@ -53,6 +58,7 @@ impl ShaderPrograms {
             source_scale: SourceScale::ONE,
             layer_transform: LayerTransform::IDENTITY,
             layer_color: LayerColor::identity(),
+            repeat_rect: UvRect::WHOLE,
             last_vertex_base: None,
             frame_attribute_applications: 0,
         };
@@ -117,8 +123,18 @@ impl ShaderPrograms {
         program.apply_source_scale(gl, self.source_scale);
         program.apply_layer_transform(gl, self.layer_transform);
         program.apply_layer_color(gl, self.layer_color);
+        program.apply_repeat_rect(gl, self.repeat_rect);
         self.current = Some(variant);
         true
+    }
+
+    /// Returns whether the current program's uniform changed.
+    pub(super) fn set_repeat_rect(&mut self, gl: &WebGlRenderingContext, rect: UvRect) -> bool {
+        self.repeat_rect = rect;
+        match self.current {
+            Some(variant) => self.programs[variant.index()].apply_repeat_rect(gl, rect),
+            None => false,
+        }
     }
 
     /// Returns whether the current program's uniform changed.
@@ -244,10 +260,16 @@ impl VariantProgram {
                 } else {
                     None
                 },
+                repeat_rect: if variant.repeat {
+                    Some(uniform_location(gl, &program, "u_repeat_rect")?)
+                } else {
+                    None
+                },
                 applied_resolution: None,
                 applied_source_scale: None,
                 applied_layer_transform: None,
                 applied_layer_color: None,
+                applied_repeat_rect: None,
             })
         })();
         if result.is_err() {
@@ -293,6 +315,18 @@ impl VariantProgram {
             gl.uniform4f(Some(location), invert, desaturate, red, green);
         }
         self.applied_layer_color = Some(color);
+        true
+    }
+
+    fn apply_repeat_rect(&mut self, gl: &WebGlRenderingContext, rect: UvRect) -> bool {
+        let Some(location) = &self.repeat_rect else {
+            return false;
+        };
+        if self.applied_repeat_rect == Some(rect) {
+            return false;
+        }
+        gl.uniform4f(Some(location), rect.x, rect.y, rect.width, rect.height);
+        self.applied_repeat_rect = Some(rect);
         true
     }
 
