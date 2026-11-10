@@ -18,12 +18,17 @@
 //!   repeats, `translucent-repeated` draws every other frame (two
 //!   presentations a draw) and prewarms a new image while repeating, and
 //!   `translucent-unrepeated` draws every frame, to show the check sees it.
+//! - Present color cases: the frame is cleared to a known color, and shown
+//!   with `Renderer::set_present_color` halving it. `present-color` clears
+//!   every frame; `present-color-kept` clears once, then repeats the kept
+//!   image under the change; `present-color-undone` then shows it with the
+//!   identity again, to show the image itself was never changed.
 
 #[cfg(feature = "smoke")]
 use engine_core::{
     uvec2, vec2, BlendMode, ClearMode, Color, FrameContext, FrameImage, Game, GameConfig,
-    ImageData, ItemId, LayerConfig, RenderResolution, SpriteInit, SpriteMutation, SpriteSource,
-    Vec2,
+    ImageData, ItemId, LayerConfig, PresentColor, RenderResolution, SpriteInit, SpriteMutation,
+    SpriteSource, Vec2,
 };
 
 #[cfg(feature = "smoke")]
@@ -57,6 +62,19 @@ const TRANSLUCENT_ALPHA: f32 = 0.5;
 #[cfg(feature = "smoke")]
 const CHANNEL_TOLERANCE: u8 = 8;
 
+/// The present color cases' clear color, in bytes, and the multiply that
+/// halves it as it is shown.
+#[cfg(feature = "smoke")]
+const PATCH: [u8; 3] = [200, 100, 50];
+#[cfg(feature = "smoke")]
+const PRESENT_MULTIPLY: f32 = 0.5;
+/// The present color cases' capture frame.
+#[cfg(feature = "smoke")]
+const PRESENTED_CAPTURE_FRAME: u64 = 4;
+/// The present color is exact but for the output's rounding.
+#[cfg(feature = "smoke")]
+const PRESENTED_TOLERANCE: u8 = 1;
+
 #[cfg(feature = "smoke")]
 #[derive(Clone, Copy)]
 enum Kind {
@@ -65,6 +83,12 @@ enum Kind {
     Moving(&'static [ClearMode]),
     /// Whether the frame of each index is drawn (`true`) or repeated.
     Translucent(fn(u64) -> bool),
+    /// Whether each frame is cleared (`true`) or repeated, and whether it is
+    /// shown halved.
+    Presented {
+        cleared: fn(u64) -> bool,
+        halved: fn(u64) -> bool,
+    },
 }
 
 #[cfg(feature = "smoke")]
@@ -127,6 +151,30 @@ impl Case {
             "translucent-unrepeated" => {
                 (Kind::Translucent(|_| true), FrameImage::WhenNeeded, false)
             }
+            "present-color" => (
+                Kind::Presented {
+                    cleared: |_| true,
+                    halved: |frame| frame >= 1,
+                },
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "present-color-kept" => (
+                Kind::Presented {
+                    cleared: |frame| frame == 0,
+                    halved: |frame| frame >= 1,
+                },
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "present-color-undone" => (
+                Kind::Presented {
+                    cleared: |frame| frame == 0,
+                    halved: |frame| (1..3).contains(&frame),
+                },
+                FrameImage::WhenNeeded,
+                false,
+            ),
             other => anyhow::bail!("unknown case {other:?}"),
         };
         Ok(Self {
@@ -141,6 +189,7 @@ impl Case {
         match self.kind {
             Kind::Moving(phases) => PHASE_FRAMES * (phases.len() as u64 - 1),
             Kind::Translucent(_) => TRANSLUCENT_CAPTURE_FRAME,
+            Kind::Presented { .. } => PRESENTED_CAPTURE_FRAME,
         }
     }
 
@@ -201,7 +250,9 @@ impl Game for RetainedFrameSmoke {
             .create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
         let (position, color, blend) = match case.kind {
-            Kind::Moving(_) => (PLACES[0], Color::rgb(1.0, 0.0, 0.0), BlendMode::Alpha),
+            Kind::Moving(_) | Kind::Presented { .. } => {
+                (PLACES[0], Color::rgb(1.0, 0.0, 0.0), BlendMode::Alpha)
+            }
             Kind::Translucent(_) => (
                 PLACES[1],
                 Color::rgba(1.0, 0.0, 0.0, TRANSLUCENT_ALPHA),
@@ -248,6 +299,26 @@ impl Game for RetainedFrameSmoke {
                 if ctx.frame == TRANSLUCENT_CAPTURE_FRAME && ctx.renderer.has_pending_work() {
                     anyhow::bail!("the prewarmed upload never happened while frames repeated");
                 }
+            }
+            Kind::Presented { cleared, halved } => {
+                let [red, green, blue] =
+                    PATCH.map(|channel| f32::from(channel) / f32::from(u8::MAX));
+                ctx.renderer.set_clear_color(Color::rgb(red, green, blue));
+                if cleared(ctx.frame) {
+                    ctx.renderer.set_clear_mode(ClearMode::Always);
+                } else {
+                    ctx.renderer.set_clear_mode(ClearMode::Never);
+                    ctx.renderer.repeat_frame();
+                }
+                ctx.renderer.set_present_color(if halved(ctx.frame) {
+                    PresentColor::tint(Color::rgb(
+                        PRESENT_MULTIPLY,
+                        PRESENT_MULTIPLY,
+                        PRESENT_MULTIPLY,
+                    ))
+                } else {
+                    PresentColor::identity()
+                });
             }
         }
         Ok(())
@@ -302,6 +373,23 @@ fn main() -> anyhow::Result<()> {
             );
             if !close(shown, [expected, 0, 0]) {
                 anyhow::bail!("case {value}: the square shows {shown:?}, expected red {expected}");
+            }
+        }
+        Kind::Presented { halved, .. } => {
+            let multiply = if halved(capture_frame) {
+                PRESENT_MULTIPLY
+            } else {
+                1.0
+            };
+            let expected = PATCH.map(|channel| (f32::from(channel) * multiply).round() as u8);
+            let shown = sample(&capture, PLACES[1]);
+            println!("retained frame case {value}: shows {shown:?} (expected {expected:?})");
+            let exact = shown
+                .iter()
+                .zip(expected)
+                .all(|(&shown, expected)| shown.abs_diff(expected) <= PRESENTED_TOLERANCE);
+            if !exact {
+                anyhow::bail!("case {value}: shows {shown:?}, expected {expected:?}");
             }
         }
     }

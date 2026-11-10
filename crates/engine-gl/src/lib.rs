@@ -54,9 +54,9 @@ pub use frame_target::{
 pub use layer_cache::{LayerRunCache, LayerRunStats, RendererRunSource, RunSource};
 pub use layout::{VertexAttribute, VertexComponentType, VertexLayout, VertexSemantic};
 pub use present::{
-    present_quad, present_shader_source, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
-    PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
-    PRESENT_VERTEX_FLOATS,
+    present_quad, present_shader_source, PRESENT_ADD_UNIFORM, PRESENT_MULTIPLY_UNIFORM,
+    PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM,
+    PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
 };
 pub use residency::{
     AppliedTextureActionPrefix, DrawableFrameIndex, ResidentTextureKey, SamplerKey, TextureAction,

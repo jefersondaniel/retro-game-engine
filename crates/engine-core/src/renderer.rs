@@ -66,9 +66,9 @@ pub use texture_budget::TextureBudget;
 pub use texture_changes::TextureChanges;
 pub use viewport::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, ClearMode, FrameImage,
-    InvalidLogicalViewport, PhysicalScissorRect, PointerProjectionInput, PresentFilter,
-    PresentationRect, Projection, ProjectionFit, RenderResolution, ScissorProjectionInput,
-    ViewportConfig,
+    InvalidLogicalViewport, PhysicalScissorRect, PointerProjectionInput, PresentColor,
+    PresentFilter, PresentationRect, Projection, ProjectionFit, RenderResolution,
+    ScissorProjectionInput, ViewportConfig,
 };
 
 fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
@@ -192,6 +192,7 @@ pub struct Renderer {
     frame_image: FrameImage,
     /// Set by `repeat_frame`, taken by the host's next render.
     repeat_requested: bool,
+    present_color: PresentColor,
     next_layer_id: u64,
     next_item_id: u64,
     next_insertion_order: u64,
@@ -237,6 +238,7 @@ impl Renderer {
             clear_mode: ClearMode::Always,
             frame_image: FrameImage::WhenNeeded,
             repeat_requested: false,
+            present_color: PresentColor::identity(),
             next_layer_id: 1,
             next_item_id: 1,
             next_insertion_order: 1,
@@ -319,12 +321,27 @@ impl Renderer {
     }
 
     /// The image hosts draw this frame into: `Kept` while frames aren't
-    /// cleared, whatever `frame_image` says.
+    /// cleared or the picture is shown with a color change, whatever
+    /// `frame_image` says.
     pub fn required_frame_image(&self) -> FrameImage {
-        match self.clear_mode {
-            ClearMode::Never => FrameImage::Kept,
-            ClearMode::Always => self.frame_image,
+        if self.clear_mode == ClearMode::Never || !self.present_color.is_identity() {
+            return FrameImage::Kept;
         }
+        self.frame_image
+    }
+
+    /// The color change applied to the whole picture as it is shown.
+    /// Starts as `PresentColor::identity()`.
+    pub fn present_color(&self) -> PresentColor {
+        self.present_color
+    }
+
+    /// Change the whole picture as it is shown, from the next rendered
+    /// frame, without changing what was drawn; see `PresentColor`. Where the
+    /// render resolution has no offscreen image, anything but the identity
+    /// costs one, and a copy to the output each frame.
+    pub fn set_present_color(&mut self, color: PresentColor) {
+        self.present_color = color;
     }
 
     /// Show the last frame again on the next render instead of drawing it,

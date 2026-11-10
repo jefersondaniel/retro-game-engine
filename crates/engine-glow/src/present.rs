@@ -12,17 +12,20 @@
 //! GL state afterwards: this pass changes the program, texture binding,
 //! viewport, scissor, blend, and vertex attributes 0 and 1.
 
-use engine_core::{Color, PresentFilter, ProjectionFit, UVec2};
+use engine_core::{Color, PresentColor, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
-    present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
-    PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
-    PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
+    present_quad, present_shader_source, ShaderDialect, PRESENT_ADD_UNIFORM,
+    PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
+    PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
+    PRESENT_VERTEX_FLOATS,
 };
 use glow::HasContext;
 
 pub(super) struct LogicalPresenter {
     program: glow::NativeProgram,
     texture_uniform: Option<glow::NativeUniformLocation>,
+    multiply_uniform: Option<glow::NativeUniformLocation>,
+    add_uniform: Option<glow::NativeUniformLocation>,
     quad: glow::NativeBuffer,
     target: Option<Target>,
 }
@@ -79,6 +82,8 @@ impl LogicalPresenter {
             };
             Ok(Self {
                 texture_uniform: gl.get_uniform_location(program, PRESENT_TEXTURE_UNIFORM),
+                multiply_uniform: gl.get_uniform_location(program, PRESENT_MULTIPLY_UNIFORM),
+                add_uniform: gl.get_uniform_location(program, PRESENT_ADD_UNIFORM),
                 program,
                 quad,
                 target: None,
@@ -122,7 +127,8 @@ impl LogicalPresenter {
         }
     }
 
-    /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`.
+    /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`,
+    /// changed by `color` on the way.
     pub(super) fn present(
         &mut self,
         gl: &glow::Context,
@@ -130,6 +136,7 @@ impl LogicalPresenter {
         fit: ProjectionFit,
         clear: [f32; 4],
         filter: PresentFilter,
+        color: PresentColor,
     ) {
         let Some(target) = &mut self.target else {
             return;
@@ -161,6 +168,14 @@ impl LogicalPresenter {
                 target.filter = filter;
             }
             gl.uniform_1_i32(self.texture_uniform.as_ref(), 0);
+            let (multiply, add) = (color.multiply_color(), color.add_color());
+            gl.uniform_3_f32(
+                self.multiply_uniform.as_ref(),
+                multiply.r,
+                multiply.g,
+                multiply.b,
+            );
+            gl.uniform_3_f32(self.add_uniform.as_ref(), add.r, add.g, add.b);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quad));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STREAM_DRAW);
             for (location, offset) in [

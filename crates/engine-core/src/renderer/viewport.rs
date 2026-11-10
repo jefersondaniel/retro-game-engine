@@ -7,7 +7,7 @@
 
 use glam::{ivec2, uvec2, vec2, IVec2, UVec2, Vec2};
 
-use super::RenderClipRect;
+use super::{Color, RenderClipRect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Projection {
@@ -87,6 +87,69 @@ pub enum PresentFilter {
     Nearest,
     /// Even, soft pixels: each output pixel blends the nearest four.
     Linear,
+}
+
+/// A color change applied to the whole picture as hosts show it, after
+/// every layer drew (ADR 0060): each channel of the offscreen image is
+/// multiplied by `multiply`, then `add` is added and the result clamped to
+/// zero through one. It changes only what is shown, never the image itself,
+/// so a frame shown again (`Renderer::repeat_frame`) under the identity shows
+/// the image as it was drawn. Alpha is untouched.
+///
+/// It is applied in the copy that already brings the image to the output, so
+/// it costs no pass. Hosts that would draw straight to the output keep an
+/// image while it is not the identity (`Renderer::required_frame_image`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PresentColor {
+    multiply: Color,
+    add: Color,
+}
+
+impl PresentColor {
+    /// Shows the picture as it was drawn. The default.
+    pub const fn identity() -> Self {
+        Self {
+            multiply: Color::WHITE,
+            add: Color::BLACK,
+        }
+    }
+
+    /// Multiplies every shown channel by `color`'s, its alpha unused.
+    pub const fn tint(color: Color) -> Self {
+        Self {
+            multiply: color,
+            add: Color::BLACK,
+        }
+    }
+
+    /// Adds `color`'s channels after the multiply, its alpha unused.
+    pub const fn add(mut self, color: Color) -> Self {
+        self.add = color;
+        self
+    }
+
+    /// The color every shown channel is multiplied by.
+    pub const fn multiply_color(self) -> Color {
+        self.multiply
+    }
+
+    /// The color added after the multiply.
+    pub const fn add_color(self) -> Color {
+        self.add
+    }
+
+    /// Whether this changes nothing.
+    pub fn is_identity(self) -> bool {
+        let Self { multiply, add } = self;
+        (multiply.r, multiply.g, multiply.b) == (1.0, 1.0, 1.0)
+            && (add.r, add.g, add.b) == (0.0, 0.0, 0.0)
+    }
+}
+
+impl Default for PresentColor {
+    fn default() -> Self {
+        Self::identity()
+    }
 }
 
 /// Singleton logical viewport and host projection intent.

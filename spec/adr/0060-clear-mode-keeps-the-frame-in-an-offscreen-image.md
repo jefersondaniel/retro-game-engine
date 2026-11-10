@@ -80,6 +80,15 @@ picture would be drawn over itself several times per game step.
   (`RenderPrimitiveScratch::drawn`, `prewarm`) and never merges a prewarm
   quad into a drawn batch. `BatchPlanner::build_frame_into` counts every
   primitive as drawn, so a repeat of its frame draws nothing.
+- `Renderer::set_present_color(PresentColor)` changes the whole picture as
+  it is shown: the copy that brings the image to the output multiplies each
+  channel, adds, and clamps. The image itself is never changed, so a kept
+  frame shown again under the identity looks as it was drawn. Some older
+  engines faded the screen this way, on top of fading what each frame drew;
+  a game matching one needs the two roundings that gives, which only a
+  change applied at the copy reproduces. While it isn't the identity,
+  `required_frame_image` is `Kept`, so `Output` and libretro get an image to
+  copy from.
 
 ## Consequences
 
@@ -97,6 +106,9 @@ picture would be drawn over itself several times per game step.
   price of keeping pixels; `Always` keeps the fast path, so only games that
   ask pay it. `FrameImage::Kept` costs a copy per frame where the resolution
   has no image, and only while a game asks for it.
+- A present color costs nothing where the image exists: two uniforms in
+  the copy already made. Where it doesn't, it costs the image and a copy
+  per frame, only while it isn't the identity.
 - A repeated frame draws nothing but its prewarm quads into the image, so a
   game that calls `repeat_frame` when its simulation didn't advance builds up
   translucent pictures once per step at any display rate.

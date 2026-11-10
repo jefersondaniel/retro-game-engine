@@ -110,6 +110,11 @@ display. A game whose simulation runs at a fixed rate calls
 `ctx.renderer.repeat_frame()` on a frame where it advanced nothing: the frame
 before is shown again, not drawn over again. Uploads still go on during it.
 
+`ctx.renderer.set_present_color(..)` changes the whole picture as it is
+shown, a screen-wide fade or flash on top of what the layers drew. It changes
+only the copy to the screen, never the kept image, so going back to
+`PresentColor::identity()` shows the picture as it was drawn.
+
 ## Changing The Game Screen While Running
 
 A settings menu can switch the game screen's size or projection, for

@@ -81,6 +81,17 @@ for frames in which a game changed nothing.
 
 <!-- API: engine::FrameImage -->
 
+## Present color
+
+`Renderer::set_present_color` changes the whole picture as it is shown,
+after every layer drew: each channel is multiplied, then added to, as a
+screen-wide fade. It never changes the image itself, so a kept image shown
+again with `PresentColor::identity()` looks as it was drawn. It is applied in
+the copy that already brings the offscreen image to the screen; `Output` and
+libretro use an image while it is not the identity.
+
+<!-- API: engine::PresentColor -->
+
 ## Continue
 
 Related types: [ViewportConfig](/reference/viewport-config/), [InvalidLogicalViewport](/reference/invalid-logical-viewport/), [Renderer](/reference/renderer/).

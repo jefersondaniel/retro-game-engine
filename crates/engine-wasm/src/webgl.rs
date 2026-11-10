@@ -282,6 +282,7 @@ impl BrowserGl {
                 viewport.fit_to_physical_output(physical_output_size),
                 [color.r, color.g, color.b, color.a],
                 filter,
+                renderer.present_color(),
             );
         // The present pass changed bindings these caches track.
         self.state.invalidate();

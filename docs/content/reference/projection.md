@@ -1024,6 +1024,302 @@ impl<T> core::convert::From<T> for T
 
 
 
+## Present color
+
+`Renderer::set_present_color` changes the whole picture as it is shown,
+after every layer drew: each channel is multiplied, then added to, as a
+screen-wide fade. It never changes the image itself, so a kept image shown
+again with `PresentColor::identity()` looks as it was drawn. It is applied in
+the copy that already brings the offscreen image to the screen; `Output` and
+libretro use an image while it is not the identity.
+
+<a id="api-engine-3a-3aPresentColor"></a>
+
+## API: `engine::PresentColor`
+
+```rust
+struct PresentColor
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L103)
+
+Available in the checked configurations: libretro, native, wasm.
+
+A color change applied to the whole picture as hosts show it, after
+every layer drew (ADR 0060): each channel of the offscreen image is
+multiplied by `multiply`, then `add` is added and the result clamped to
+zero through one. It changes only what is shown, never the image itself,
+so a frame shown again (`Renderer::repeat_frame`) under the identity shows
+the image as it was drawn. Alpha is untouched.
+
+It is applied in the copy that already brings the image to the output, so
+it costs no pass. Hosts that would draw straight to the output keep an
+image while it is not the identity (`Renderer::required_frame_image`).
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::PresentColor::add](#api-engine-3a-3aPresentColor-3a-3aadd) | <code>const fn add(self, color: engine::Color) -&gt; Self</code> | Adds `color`'s channels after the multiply, its alpha unused. |
+| [engine::PresentColor::add_color](#api-engine-3a-3aPresentColor-3a-3aadd-5fcolor) | <code>const fn add_color(self) -&gt; engine::Color</code> | The color added after the multiply. |
+| [engine::PresentColor::identity](#api-engine-3a-3aPresentColor-3a-3aidentity) | <code>const fn identity() -&gt; Self</code> | Shows the picture as it was drawn. The default. |
+| [engine::PresentColor::is_identity](#api-engine-3a-3aPresentColor-3a-3ais-5fidentity) | <code>fn is_identity(self) -&gt; bool</code> | Whether this changes nothing. |
+| [engine::PresentColor::multiply_color](#api-engine-3a-3aPresentColor-3a-3amultiply-5fcolor) | <code>const fn multiply_color(self) -&gt; engine::Color</code> | The color every shown channel is multiplied by. |
+| [engine::PresentColor::tint](#api-engine-3a-3aPresentColor-3a-3atint) | <code>const fn tint(color: engine::Color) -&gt; Self</code> | Multiplies every shown channel by `color`'s, its alpha unused. |
+
+<a id="api-engine-3a-3aPresentColor-3a-3aadd"></a>
+
+#### `engine::PresentColor::add`
+
+```rust
+const fn add(self, color: engine::Color) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Adds `color`'s channels after the multiply, its alpha unused.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L126)
+
+<a id="api-engine-3a-3aPresentColor-3a-3aadd-5fcolor"></a>
+
+#### `engine::PresentColor::add_color`
+
+```rust
+const fn add_color(self) -> engine::Color
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+The color added after the multiply.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L137)
+
+<a id="api-engine-3a-3aPresentColor-3a-3aidentity"></a>
+
+#### `engine::PresentColor::identity`
+
+```rust
+const fn identity() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Shows the picture as it was drawn. The default.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L110)
+
+<a id="api-engine-3a-3aPresentColor-3a-3ais-5fidentity"></a>
+
+#### `engine::PresentColor::is_identity`
+
+```rust
+fn is_identity(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Whether this changes nothing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L142)
+
+<a id="api-engine-3a-3aPresentColor-3a-3amultiply-5fcolor"></a>
+
+#### `engine::PresentColor::multiply_color`
+
+```rust
+const fn multiply_color(self) -> engine::Color
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+The color every shown channel is multiplied by.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L132)
+
+<a id="api-engine-3a-3aPresentColor-3a-3atint"></a>
+
+#### `engine::PresentColor::tint`
+
+```rust
+const fn tint(color: engine::Color) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Multiplies every shown channel by `color`'s, its alpha unused.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L118)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::PresentColor::impl::core::default::Default::default](#api-engine-3a-3aPresentColor-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Implementation of [core::default::Default](https://doc.rust-lang.org/stable/core/default/trait.Default.html). |
+
+<a id="api-engine-3a-3aPresentColor-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault"></a>
+
+#### `engine::PresentColor::impl::core::default::Default::default`
+
+```rust
+fn default() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl core::default::Default for engine::PresentColor
+```
+
+
+
+[Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L150)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
 ## Continue
 
 Related types: [ViewportConfig](/reference/viewport-config/), [InvalidLogicalViewport](/reference/invalid-logical-viewport/), [Renderer](/reference/renderer/).
