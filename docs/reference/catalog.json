@@ -1296,6 +1296,11 @@
       "audience": "game",
       "page": "blend-weight",
       "family": "Draw state"
+    },
+    "engine::AlphaMode": {
+      "audience": "game",
+      "page": "alpha-mode",
+      "family": "Images"
     }
   },
   "members": {

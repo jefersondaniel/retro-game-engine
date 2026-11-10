@@ -66,10 +66,16 @@ fn bitmap_text_uses_native_height_scale_pages_filter_and_missing_advance() -> Re
 
     let quads = renderer.render_quads();
     assert_eq!(quads.len(), 2, "missing glyphs and spaces do not draw");
-    let RenderTexture::BitmapFontPage { page, filter } = &quads[0].texture else {
+    let RenderTexture::BitmapFontPage {
+        page,
+        filter,
+        alpha,
+    } = &quads[0].texture
+    else {
         panic!("bitmap text should render from bitmap font page snapshots");
     };
     assert_eq!(*filter, TextureFilter::Linear);
+    assert_eq!(*alpha, AlphaMode::Straight);
     assert_eq!(page.page_id, 0);
     assert_eq!((page.width, page.height), (4, 2));
     assert_eq!(&page.pixels[0..8], &[255, 0, 0, 255, 255, 0, 0, 255]);

@@ -36,7 +36,7 @@ use super::super::tiles::{intersect, split_quad, Tile, TileSource};
 use super::super::{
     ItemId, LayerColor, LayerId, OrderedItem, OrderedItemKind, RenderMesh, RenderPrimitive,
     RenderQuad, RenderSprite, RenderTexture, Renderer, RendererOutputContext, SpriteRegionRect,
-    TextureFilter, UvRect,
+    UvRect,
 };
 use super::cull::{self, Cull};
 use super::state;
@@ -479,7 +479,7 @@ pub(super) fn tile_source(texture: &RenderTexture) -> Option<TileSource<'_>> {
 
 pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTexture {
     match texture {
-        RenderTexture::Image { filter, .. } => RenderTexture::Image {
+        RenderTexture::Image { filter, alpha, .. } => RenderTexture::Image {
             snapshot: ImageSnapshot {
                 changes: Default::default(),
                 id: tile.texture_id,
@@ -489,6 +489,7 @@ pub(super) fn tile_texture(texture: &RenderTexture, tile: &Tile) -> RenderTextur
                 pixels: tile.pixels.clone(),
             },
             filter: *filter,
+            alpha: *alpha,
         },
         RenderTexture::Indexed {
             palette,
@@ -724,7 +725,7 @@ pub(super) fn render_source_texture(
     match source {
         SpriteSource::Image(image) => {
             let (snapshot, rect) = renderer.image_ready_texture(*image)?;
-            Some((image_texture(snapshot), rect))
+            Some((image_texture(renderer, *image, snapshot)?, rect))
         }
         SpriteSource::SpriteRegion(region) => {
             let (image, rect, readiness) = renderer.sprite_region_source(*region)?;
@@ -732,7 +733,10 @@ pub(super) fn render_source_texture(
                 return None;
             }
             let (snapshot, origin) = renderer.image_ready_texture(image)?;
-            Some((image_texture(snapshot), offset_rect(rect, origin)))
+            Some((
+                image_texture(renderer, image, snapshot)?,
+                offset_rect(rect, origin),
+            ))
         }
         SpriteSource::PaletteVariant(variant) => {
             let source = renderer.palette_variant_texture(*variant)?;
@@ -748,11 +752,19 @@ pub(super) fn render_source_texture(
     }
 }
 
-fn image_texture(snapshot: ImageSnapshot) -> RenderTexture {
-    RenderTexture::Image {
+/// How `image`'s texels in `snapshot` are drawn: with the filter and alpha
+/// mode its `ImageData` chose.
+fn image_texture(
+    renderer: &Renderer,
+    image: Image,
+    snapshot: ImageSnapshot,
+) -> Option<RenderTexture> {
+    let sampling = renderer.image_ready_sampling(image)?;
+    Some(RenderTexture::Image {
         snapshot,
-        filter: TextureFilter::Nearest,
-    }
+        filter: sampling.filter,
+        alpha: sampling.alpha,
+    })
 }
 
 fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTexture, UvRect)> {
@@ -778,10 +790,10 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
                     height: tile.rect.height,
                     pixels: tile.pixels.clone(),
                 };
-                return Some((image_texture(copy), UvRect::WHOLE));
+                return Some((image_texture(renderer, image, copy)?, UvRect::WHOLE));
             }
             let uv = uv_rect(rect, snapshot.width, snapshot.height);
-            Some((image_texture(snapshot), uv))
+            Some((image_texture(renderer, image, snapshot)?, uv))
         }
         MeshSource::SpriteRegion(region) => {
             let (image, rect, readiness) = renderer.sprite_region_source(region)?;
@@ -790,7 +802,7 @@ fn mesh_source_texture(renderer: &Renderer, mesh: &Mesh) -> Option<(RenderTextur
             }
             let (snapshot, origin) = renderer.image_ready_texture(image)?;
             let uv = uv_rect(offset_rect(rect, origin), snapshot.width, snapshot.height);
-            Some((image_texture(snapshot), uv))
+            Some((image_texture(renderer, image, snapshot)?, uv))
         }
         MeshSource::PaletteVariant(variant) => {
             let source = renderer.palette_variant_texture(variant)?;

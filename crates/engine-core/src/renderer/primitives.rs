@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use glam::Vec2;
 
-use crate::{Image, ImageData, ImageSnapshot};
+use crate::{AlphaMode, Image, ImageData, ImageSnapshot};
 
 use super::mesh::{MeshGeometry, MeshVertex, TextureWrap};
 use super::texture_changes::TextureChanges;
@@ -153,6 +153,10 @@ pub enum RenderTexture {
     Image {
         snapshot: ImageSnapshot,
         filter: TextureFilter,
+        /// Whether the texels are straight or premultiplied (ADR 0062): the
+        /// shader multiplies straight colors by their alpha, and draws
+        /// premultiplied ones as they are.
+        alpha: AlphaMode,
     },
     /// A palette variant: an 8-bit index texture drawn through one row of a
     /// palette page (ADR 0030). Always sampled with nearest filtering, since
@@ -169,7 +173,21 @@ pub enum RenderTexture {
     BitmapFontPage {
         page: BitmapFontPageTexture,
         filter: TextureFilter,
+        /// The page's `AlphaMode`, as for `Image`.
+        alpha: AlphaMode,
     },
+}
+
+impl RenderTexture {
+    /// Whether the texture's colors are already multiplied by their alpha.
+    /// Index textures look up straight palette colors, and glyph atlases
+    /// hold straight coverage.
+    pub fn alpha_mode(&self) -> AlphaMode {
+        match self {
+            Self::Image { alpha, .. } | Self::BitmapFontPage { alpha, .. } => *alpha,
+            Self::Indexed { .. } | Self::GlyphAtlas { .. } => AlphaMode::Straight,
+        }
+    }
 }
 
 /// Width and height of a palette page texture: 256 palettes of 256 RGBA8

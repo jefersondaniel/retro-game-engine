@@ -6,7 +6,7 @@ generated_by = "docs-generator"
 
 `TextureFilter` selects nearest-neighbor or linear texture sampling. Nearest keeps pixel-art edges hard, while linear interpolates neighboring texels and can smooth scaled content. Filtering changes sample appearance, not geometry or text layout metrics.
 
-TextOptions carries a filter choice for text pages. Choose it with text snapping and output scaling in mind: filtering alone does not make fractional physical positions align to pixel boundaries.
+TextOptions carries a filter choice for text pages, and `ImageData::with_filter` one for every sprite and mesh of an image; images in one atlas may use different filters. Choose it with text snapping and output scaling in mind: filtering alone does not make fractional physical positions align to pixel boundaries.
 
 ## Use it
 
@@ -51,7 +51,7 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 enum TextureFilter
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L214)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L232)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -72,7 +72,7 @@ Linear
 
 Interpolates neighboring texels for smoother scaling. Choose text snapping separately when physical pixel alignment matters.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L216)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L234)
 
 <a id="api-engine-3a-3aTextureFilter-3a-3aNearest"></a>
 
@@ -84,7 +84,7 @@ Nearest
 
 Samples the nearest texel, preserving hard pixel-art edges. Fractional geometry positions can still move between physical pixels independently of filtering.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L215)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L233)
 
 ### Trait implementation inventory
 

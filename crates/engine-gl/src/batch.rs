@@ -8,8 +8,8 @@
 use std::ops::Range;
 
 use engine_core::{
-    LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter,
-    TextureWrap,
+    AlphaMode, LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
+    TextureFilter, TextureWrap,
 };
 
 use crate::buffer::GeometrySlot;
@@ -43,6 +43,7 @@ impl BatchKey {
         self.texture == next.texture
             && self.filter == next.filter
             && self.shader.repeat == next.shader.repeat
+            && self.shader.premultiplied == next.shader.premultiplied
             && self.path == next.path
             && self.state == next.state
     }
@@ -667,17 +668,21 @@ fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
 }
 
 fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
-    let palette = matches!(primitive_texture(primitive), RenderTexture::Indexed { .. });
-    match primitive {
+    let texture = primitive_texture(primitive);
+    let palette = matches!(texture, RenderTexture::Indexed { .. });
+    let premultiplied = texture.alpha_mode() == AlphaMode::Premultiplied;
+    let variant = match primitive {
         RenderPrimitive::Quad(quad) => {
-            ShaderVariant::new(false, !quad.color_transform.is_identity()).with_palette(palette)
+            ShaderVariant::new(false, !quad.color_transform.is_identity())
         }
         RenderPrimitive::Mesh(mesh) => ShaderVariant::new(
             mesh.wrap == TextureWrap::Repeat,
             !mesh.color_transform.is_identity(),
-        )
-        .with_palette(palette),
-    }
+        ),
+    };
+    variant
+        .with_palette(palette)
+        .with_premultiplied(premultiplied)
 }
 
 fn primitive_state(primitive: &RenderPrimitive) -> RenderPrimitiveState {

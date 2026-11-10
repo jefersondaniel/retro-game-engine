@@ -8,10 +8,10 @@ use engine_core::host::{
     extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext, RuntimeBuilder,
 };
 use engine_core::{
-    uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId, LayerConfig,
-    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit, SpriteRegionRect,
-    SpriteSource, TextureFilter, TextureWrap, ViewportConfig,
+    uvec2, vec2, AlphaMode, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId,
+    LayerConfig, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive,
+    RenderPrimitiveState, RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit,
+    SpriteRegionRect, SpriteSource, TextureFilter, TextureWrap, ViewportConfig,
 };
 
 use super::*;
@@ -56,6 +56,7 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
                 pixels: Arc::from(vec![255; 16].into_boxed_slice()),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
@@ -94,6 +95,7 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),
         },
         filter: TextureFilter::Nearest,
+        alpha: AlphaMode::Straight,
     };
     RenderMesh {
         wrap,

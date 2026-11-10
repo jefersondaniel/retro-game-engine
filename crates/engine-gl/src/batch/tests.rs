@@ -12,9 +12,9 @@ use super::*;
 use std::sync::Arc;
 
 use engine_core::{
-    vec2, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId,
-    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState, RenderTexture,
-    SpriteRegionRect,
+    vec2, AlphaMode, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot,
+    ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState,
+    RenderTexture, SpriteRegionRect,
 };
 
 use crate::{
@@ -55,6 +55,7 @@ fn image_quad_with(
                 pixels: Arc::from(vec![255; 16].into_boxed_slice()),
             },
             filter,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
@@ -89,6 +90,7 @@ fn bitmap_font_quad(
                 pixels: Arc::from(vec![255; 8 * 4 * 4].into_boxed_slice()),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(source_x, 0, 2, 2).expect("rect"),
         positions: [
@@ -192,6 +194,47 @@ fn filter_changes_split_batches() {
     ];
     let frame = build_quads(&quads);
     assert_eq!(frame.batches().len(), 2);
+}
+
+/// `image_quad`, its texels read as `alpha`.
+fn image_quad_of(id_offset: u64, x: f32, alpha: AlphaMode) -> RenderQuad {
+    let mut quad = image_quad(id_offset, x);
+    if let RenderTexture::Image { alpha: mode, .. } = &mut quad.texture {
+        *mode = alpha;
+    }
+    quad
+}
+
+#[test]
+fn premultiplied_textures_draw_with_the_premultiplied_program() {
+    let quads = vec![
+        image_quad_of(1, 0.0, AlphaMode::Premultiplied),
+        image_quad_of(1, 2.0, AlphaMode::Premultiplied),
+    ];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    let program = frame.batches()[0].program();
+    assert!(program.premultiplied && !program.palette, "{program:?}");
+    let straight = build_quads(&[image_quad(1, 0.0)]);
+    assert!(!straight.batches()[0].program().premultiplied);
+}
+
+#[test]
+fn straight_and_premultiplied_images_of_one_page_split_batches() {
+    // Images of both kinds may share an atlas page: the texture is the same,
+    // but the shader reads its texels two ways.
+    let quads = vec![
+        image_quad_of(1, 0.0, AlphaMode::Straight),
+        image_quad_of(1, 2.0, AlphaMode::Premultiplied),
+        image_quad_of(1, 4.0, AlphaMode::Straight),
+    ];
+    let frame = build_quads(&quads);
+    let premultiplied: Vec<bool> = frame
+        .batches()
+        .iter()
+        .map(|batch| batch.program().premultiplied)
+        .collect();
+    assert_eq!(premultiplied, [false, true, false]);
 }
 
 #[test]
@@ -416,6 +459,7 @@ fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),
         },
         filter: TextureFilter::Nearest,
+        alpha: AlphaMode::Straight,
     };
     RenderPrimitive::Mesh(RenderMesh::new(
         ItemId::from_raw_for_tests(id),
@@ -615,6 +659,7 @@ fn scratch_reuses_and_releases_capacity_and_snapshots() {
                 pixels: pixels.clone(),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
@@ -662,6 +707,7 @@ fn same_texture_primitives_retain_one_batch_snapshot() {
                     pixels: pixels.clone(),
                 },
                 filter: TextureFilter::Nearest,
+                alpha: AlphaMode::Straight,
             },
             source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
             positions: [

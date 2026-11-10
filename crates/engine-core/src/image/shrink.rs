@@ -7,9 +7,14 @@
 //! image, off the per-frame path, so clarity wins over speed here.
 //!
 //! `Average` is an area-weighted box filter over premultiplied alpha, so
-//! transparent pixels do not darken the edges of what they surround.
+//! transparent pixels do not darken the edges of what they surround. Straight
+//! pixels are weighted by their alpha on the way in and divided by it on the
+//! way out; premultiplied ones (`AlphaMode::Premultiplied`) already are, and
+//! stay premultiplied.
 //! `Nearest` copies one source pixel per output pixel and is the only option
 //! for palette indices, which cannot be averaged.
+
+use crate::image::AlphaMode;
 
 /// The largest size with the same aspect ratio whose longer side is at most
 /// `max_side`. Sizes that already fit are returned unchanged.
@@ -67,7 +72,9 @@ pub(crate) fn average_rgba8(
     pixels: &[u8],
     (width, height): (u32, u32),
     (target_width, target_height): (u32, u32),
+    alpha_mode: AlphaMode,
 ) -> Vec<u8> {
+    let premultiplied = alpha_mode == AlphaMode::Premultiplied;
     let columns = spans(width, target_width);
     let rows = spans(height, target_height);
     let row_bytes = width as usize * 4;
@@ -83,21 +90,32 @@ pub(crate) fn average_rgba8(
                 for (offset, &column_weight) in column.weights.iter().enumerate() {
                     let pixel = &source_row[(column.first + offset) * 4..][..4];
                     let alpha = f32::from(pixel[3]) * column_weight * row_weight;
-                    sum[0] += f32::from(pixel[0]) * alpha;
-                    sum[1] += f32::from(pixel[1]) * alpha;
-                    sum[2] += f32::from(pixel[2]) * alpha;
+                    // Premultiplied colors already carry their alpha.
+                    let color_weight = if premultiplied {
+                        column_weight * row_weight
+                    } else {
+                        alpha
+                    };
+                    sum[0] += f32::from(pixel[0]) * color_weight;
+                    sum[1] += f32::from(pixel[1]) * color_weight;
+                    sum[2] += f32::from(pixel[2]) * color_weight;
                     sum[3] += alpha;
                 }
             }
         }
         for ((pixel, sum), column) in out_row.chunks_exact_mut(4).zip(&sums).zip(&columns) {
             let alpha_sum = sum[3];
-            if alpha_sum > 0.0 {
+            let area = column.total * row_span.total;
+            if premultiplied {
+                for channel in 0..3 {
+                    pixel[channel] = to_byte(sum[channel] / area);
+                }
+            } else if alpha_sum > 0.0 {
                 for channel in 0..3 {
                     pixel[channel] = to_byte(sum[channel] / alpha_sum);
                 }
             }
-            pixel[3] = to_byte(alpha_sum / (column.total * row_span.total));
+            pixel[3] = to_byte(alpha_sum / area);
         }
     }
     out

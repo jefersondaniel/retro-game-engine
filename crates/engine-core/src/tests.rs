@@ -23,6 +23,7 @@ mod mesh_vertices;
 mod output_scale_text;
 mod oversized_textures;
 mod palette_text;
+mod premultiplied_images;
 mod prewarm;
 mod render_extraction_scratch;
 mod sprite_sheet;

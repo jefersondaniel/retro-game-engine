@@ -136,3 +136,30 @@ fn glsl150_source_uses_core_profile_inputs_and_output() {
         );
     }
 }
+
+#[test]
+fn premultiplied_variants_read_texels_without_multiplying_them_again() {
+    let mut premultiplied = 0;
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            assert!(!(variant.palette && variant.premultiplied), "{variant:?}");
+            let fragment = shader_source(dialect, variant).fragment;
+            assert_eq!(
+                fragment.contains("#define PREMULTIPLIED"),
+                variant.premultiplied,
+                "{dialect:?} {variant:?}"
+            );
+            premultiplied += usize::from(variant.premultiplied);
+        }
+    }
+    // Every straight, non-palette program has a premultiplied twin.
+    assert_eq!(premultiplied, DIALECTS.len() * 4);
+    // Straight colors are multiplied by the texel's alpha; premultiplied ones
+    // keep it and take only the tint's, and clamp to their own alpha.
+    assert!(FRAGMENT_BODY.contains("source.rgb * (source.a * u_source_scale.x)"));
+    assert!(FRAGMENT_BODY.contains("source.rgb * (clamp(v_color.a, 0.0, 1.0) * u_source_scale.x)"));
+    assert!(FRAGMENT_BODY.contains("clamp(sampled.rgb * v_color.rgb, 0.0, sampled.a)"));
+    // Effects invert against alpha and add in proportion to it.
+    assert!(FRAGMENT_BODY.contains("vec3(sampled.a) - rgb"));
+    assert!(FRAGMENT_BODY.contains("v_color_add * sampled.a"));
+}

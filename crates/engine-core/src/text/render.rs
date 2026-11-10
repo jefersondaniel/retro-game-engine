@@ -142,6 +142,7 @@ pub(crate) fn render_text_primitives(
                                             pixels: page.pixels_arc(),
                                         },
                                         filter: text.options.filter,
+                                        alpha: page.alpha_mode(),
                                     }),
                                 };
                                 let Some(texture) = texture else {

@@ -6,8 +6,8 @@
 //! remains idempotent.
 
 use crate::resources::{
-    foreign_handle_error, FontState, ImagePayload, ImageState, ImageStorage, SpriteRegionReadiness,
-    StoreHandle,
+    foreign_handle_error, FontState, ImagePayload, ImageSampling, ImageState, ImageStorage,
+    SpriteRegionReadiness, StoreHandle,
 };
 use crate::{
     BitmapFontData, Font, FontPayload, HandleKind, Image, ImageData, ImageSnapshot, Result,
@@ -397,6 +397,14 @@ impl Renderer {
         image: Image,
     ) -> Option<(ImageSnapshot, SpriteRegionRect)> {
         self.owner.with_store(|stores| stores.image_texture(image))
+    }
+
+    /// How a ready image's texels are read when it is drawn.
+    pub(crate) fn image_ready_sampling(&self, image: Image) -> Option<ImageSampling> {
+        self.owner.with_store(|stores| match stores.image(image) {
+            Some(ImageState::Ready(payload)) => Some(payload.sampling),
+            _ => None,
+        })
     }
 
     #[cfg(test)]

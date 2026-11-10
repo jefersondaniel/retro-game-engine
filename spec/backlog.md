@@ -84,14 +84,13 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0009](adr/0009-retained-mode-renderer.md), [ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)
-- Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, and color transforms; other primitives were not needed yet.
+- Deferred because: The renderer covers sprites, atlases, palette variants, textured meshes, blend modes, rectangular clipping, color transforms, and per-image linear filtering and premultiplied texels ([ADR 0062](adr/0062-premultiplied-alpha-textures-and-image-filters.md)); other primitives were not needed yet.
 - Revisit when: A game or helper needs any of these:
   - binding several atlas pages per draw (OpenGL ES 2 and WebGL 1 guarantee 8 fragment texture units), so sprites of different atlases interleaved in depth can share a batch;
   - reordering non-contiguous state;
   - texture arrays, materials, or custom shaders;
   - general render targets and post-processing (the logical-resolution presentation target is done, [ADR 0040](adr/0040-logical-render-resolution.md), and keeps frames that are not cleared, [ADR 0060](adr/0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md); a smooth upscale filter for it is open);
   - untextured geometry or a solid-color source;
-  - linear filtering on sprites;
   - full color matrices.
 - Notes: Keep CPU mirrors for reset safety and WebGL details out of `engine-core`. Features above the WebGL1/GLES2 baseline must be optional paths ([ADR 0026](adr/0026-gl-family-baseline-with-core-profile.md)).
 

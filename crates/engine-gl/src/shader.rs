@@ -29,6 +29,11 @@
 //!   255) and the color comes from row `v_palette` of the palette page on unit
 //!   1 (ADR 0030). `index * 255/256 + 0.5/256` lands on texel centers, which
 //!   fp16 (`mediump`) resolves exactly for 256 entries.
+//! - With `premultiplied`, `u_texture` holds colors already multiplied by
+//!   their alpha (`AlphaMode::Premultiplied`, ADR 0062), so the shader doesn't
+//!   multiply them again; its color effects invert against alpha and add in
+//!   proportion to it, which gives the straight result times alpha. Palette
+//!   pages hold straight colors, so no variant is both.
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.
@@ -49,10 +54,13 @@ pub struct ShaderVariant {
     pub color_effects: bool,
     /// The texture holds palette indices, looked up in a palette page.
     pub palette: bool,
+    /// The texture's colors are already multiplied by their alpha. Never
+    /// set with `palette`.
+    pub premultiplied: bool,
 }
 
 impl ShaderVariant {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 12;
 
     /// Every variant, in `index` order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -64,13 +72,21 @@ impl ShaderVariant {
         Self::new(true, false).with_palette(true),
         Self::new(false, true).with_palette(true),
         Self::new(true, true).with_palette(true),
+        Self::new(false, false).with_premultiplied(true),
+        Self::new(true, false).with_premultiplied(true),
+        Self::new(false, true).with_premultiplied(true),
+        Self::new(true, true).with_premultiplied(true),
     ];
+
+    /// Programs per kind of texel: straight, palette, premultiplied.
+    const PER_TEXEL_KIND: usize = 4;
 
     pub const fn new(repeat: bool, color_effects: bool) -> Self {
         Self {
             repeat,
             color_effects,
             palette: false,
+            premultiplied: false,
         }
     }
 
@@ -79,9 +95,23 @@ impl ShaderVariant {
         self
     }
 
+    pub const fn with_premultiplied(mut self, premultiplied: bool) -> Self {
+        self.premultiplied = premultiplied;
+        self
+    }
+
     /// Dense index into `ALL`, for host program tables.
     pub const fn index(self) -> usize {
-        self.repeat as usize | (self.color_effects as usize) << 1 | (self.palette as usize) << 2
+        let texel_kind = if self.palette {
+            1
+        } else if self.premultiplied {
+            2
+        } else {
+            0
+        };
+        (self.repeat as usize)
+            + ((self.color_effects as usize) << 1)
+            + texel_kind * Self::PER_TEXEL_KIND
     }
 }
 
@@ -269,13 +299,33 @@ void main() {
     float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
     vec3 weights = vec3(v_color_fx.z, v_color_fx.w, 1.0 - v_color_fx.z - v_color_fx.w);
     vec3 rgb = mix(sampled.rgb, vec3(dot(sampled.rgb, weights)), desaturate);
+#ifdef PREMULTIPLIED
+    // A premultiplied color inverts against its alpha and adds in proportion
+    // to it: the straight result, times alpha.
+    rgb = mix(rgb, vec3(sampled.a) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
+    rgb = rgb * v_color.rgb + v_color_add * sampled.a;
+    vec4 source = vec4(clamp(rgb, 0.0, sampled.a), clamp(sampled.a * v_color.a, 0.0, 1.0));
+#else
     rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
     rgb = rgb * v_color.rgb + v_color_add;
     vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
+#endif
+#else
+#ifdef PREMULTIPLIED
+    // Clamped to alpha, as a straight color clamped to 1 and then multiplied.
+    vec4 source = vec4(clamp(sampled.rgb * v_color.rgb, 0.0, sampled.a),
+                       clamp(sampled.a * v_color.a, 0.0, 1.0));
 #else
     vec4 source = clamp(sampled * v_color, 0.0, 1.0);
 #endif
+#endif
+#ifdef PREMULTIPLIED
+    // The color already carries the texel's alpha; only the tint's is left.
+    FRAG_COLOR = vec4(source.rgb * (clamp(v_color.a, 0.0, 1.0) * u_source_scale.x),
+                      source.a * u_source_scale.y);
+#else
     FRAG_COLOR = vec4(source.rgb * (source.a * u_source_scale.x), source.a * u_source_scale.y);
+#endif
 }
 ";
 
@@ -307,6 +357,9 @@ pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSo
     }
     if variant.palette {
         defines.push_str("#define PALETTE\n");
+    }
+    if variant.premultiplied {
+        defines.push_str("#define PREMULTIPLIED\n");
     }
     ShaderSource {
         dialect,

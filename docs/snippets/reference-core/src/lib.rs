@@ -201,6 +201,30 @@ pub fn mesh_image(
 }
 // ANCHOR_END: reference-shrink-filter
 
+// ANCHOR: reference-alpha-mode
+/// A smoothly scaled sprite from straight RGBA pixels: their colors are
+/// multiplied by alpha once, here, so linear sampling never mixes in the
+/// color a transparent pixel holds.
+pub fn smooth_sprite_image(
+    ctx: &mut FrameContext<'_>,
+    width: u32,
+    height: u32,
+    mut rgba: Vec<u8>,
+) -> anyhow::Result<Image> {
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = u16::from(pixel[3]);
+        for channel in &mut pixel[..3] {
+            // Rounded down; round as the pictures' source expects.
+            *channel = (u16::from(*channel) * alpha / 255) as u8;
+        }
+    }
+    let data =
+        ImageData::premultiplied_rgba8(width, height, rgba)?.with_filter(TextureFilter::Linear);
+    assert_eq!(data.alpha_mode(), AlphaMode::Premultiplied);
+    ctx.renderer.create_image(data)
+}
+// ANCHOR_END: reference-alpha-mode
+
 // ANCHOR: reference-assets
 pub fn inspect_pixels(ctx: &mut FrameContext<'_>, pixels: Handle<ImageData>) -> anyhow::Result<()> {
     match ctx.assets.readiness(pixels)? {

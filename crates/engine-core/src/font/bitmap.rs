@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use glam::{UVec2, Vec2};
 
-use crate::{MaskPolicy, Palette, Result};
+use crate::{AlphaMode, MaskPolicy, Palette, Result};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BitmapFontPageId(u32);
@@ -247,6 +247,8 @@ pub struct BitmapFontPageData {
     dimensions: UVec2,
     /// Empty for a page drawn by palette lookup, which keeps `lookup`.
     rgba: Arc<[u8]>,
+    /// Whether `rgba` is straight or premultiplied (ADR 0062).
+    alpha: AlphaMode,
     lookup: Option<PaletteLookupPage>,
     revision: u64,
 }
@@ -294,6 +296,7 @@ impl BitmapFontPageData {
                 id,
                 dimensions,
                 rgba: Arc::from(Vec::new().into_boxed_slice()),
+                alpha: AlphaMode::Straight,
                 lookup: Some(PaletteLookupPage {
                     indices: Arc::from(indices.into_boxed_slice()),
                     palette,
@@ -317,10 +320,36 @@ impl BitmapFontPageData {
             rgba[base + 2] = color_channel_to_u8(color.b);
             rgba[base + 3] = color_channel_to_u8(color.a);
         }
-        Ok(Self::from_rgba_unchecked(id, dimensions, rgba))
+        Ok(Self::from_rgba_unchecked(
+            id,
+            dimensions,
+            rgba,
+            AlphaMode::Straight,
+        ))
     }
 
+    /// A page of straight-alpha RGBA8 pixels.
     pub fn rgba(id: BitmapFontPageId, dimensions: UVec2, rgba: Vec<u8>) -> Result<Self> {
+        Self::rgba_with_alpha(id, dimensions, rgba, AlphaMode::Straight)
+    }
+
+    /// A page of RGBA8 pixels whose colors are already multiplied by their
+    /// alpha (`AlphaMode::Premultiplied`). Sampled linearly, a glyph's
+    /// transparent texels then add nothing to the colors beside them.
+    pub fn premultiplied_rgba(
+        id: BitmapFontPageId,
+        dimensions: UVec2,
+        rgba: Vec<u8>,
+    ) -> Result<Self> {
+        Self::rgba_with_alpha(id, dimensions, rgba, AlphaMode::Premultiplied)
+    }
+
+    fn rgba_with_alpha(
+        id: BitmapFontPageId,
+        dimensions: UVec2,
+        rgba: Vec<u8>,
+        alpha: AlphaMode,
+    ) -> Result<Self> {
         validate_dimensions(dimensions, "bitmap font page")?;
         let expected = checked_pixel_len(dimensions)?
             .checked_mul(4)
@@ -334,14 +363,20 @@ impl BitmapFontPageData {
                 dimensions.y
             );
         }
-        Ok(Self::from_rgba_unchecked(id, dimensions, rgba))
+        Ok(Self::from_rgba_unchecked(id, dimensions, rgba, alpha))
     }
 
-    fn from_rgba_unchecked(id: BitmapFontPageId, dimensions: UVec2, rgba: Vec<u8>) -> Self {
+    fn from_rgba_unchecked(
+        id: BitmapFontPageId,
+        dimensions: UVec2,
+        rgba: Vec<u8>,
+        alpha: AlphaMode,
+    ) -> Self {
         Self {
             id,
             dimensions,
             rgba: Arc::from(rgba.into_boxed_slice()),
+            alpha,
             lookup: None,
             revision: 1,
         }
@@ -359,6 +394,11 @@ impl BitmapFontPageData {
     /// whose pixels are `indices`.
     pub fn rgba_pixels(&self) -> &[u8] {
         &self.rgba
+    }
+
+    /// Whether the page's RGBA pixels are straight or premultiplied.
+    pub fn alpha_mode(&self) -> AlphaMode {
+        self.alpha
     }
 
     /// The page's palette indices, one byte per pixel, when it is drawn by

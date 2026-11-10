@@ -52,7 +52,7 @@ pub fn tiny_bitmap_font() -> anyhow::Result<BitmapFontData> {
 struct BitmapFontDataBuilder
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L464)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L504)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -83,7 +83,7 @@ impl engine::BitmapFontDataBuilder
 
 Validates native metrics, page identities, glyph bounds/references and spacing before returning immutable font data. Renderer installation still checks active texture caps.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L499)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L539)
 
 <a id="api-engine-3a-3aBitmapFontDataBuilder-3a-3adefault-5fadvance-5fpx"></a>
 
@@ -101,7 +101,7 @@ impl engine::BitmapFontDataBuilder
 
 Specifies fallback horizontal advance in native font pixels for glyph spacing. The finished font validates finite spacing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L474)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L514)
 
 <a id="api-engine-3a-3aBitmapFontDataBuilder-3a-3aduplicate-5fglyphs"></a>
 
@@ -119,7 +119,7 @@ impl engine::BitmapFontDataBuilder
 
 Chooses Reject, KeepFirst or Replace for repeated character definitions. This policy does not affect loader registry collisions.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L494)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L534)
 
 <a id="api-engine-3a-3aBitmapFontDataBuilder-3a-3aglyph"></a>
 
@@ -137,7 +137,7 @@ impl engine::BitmapFontDataBuilder
 
 Adds one character definition. The chosen duplicate policy resolves repeated characters during build.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L489)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L529)
 
 <a id="api-engine-3a-3aBitmapFontDataBuilder-3a-3apage"></a>
 
@@ -155,7 +155,7 @@ impl engine::BitmapFontDataBuilder
 
 Adds a bitmap page for later glyph reference resolution. Validation at build catches duplicate or missing page relationships.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L484)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L524)
 
 <a id="api-engine-3a-3aBitmapFontDataBuilder-3a-3aspace-5fadvance-5fpx"></a>
 
@@ -173,7 +173,7 @@ impl engine::BitmapFontDataBuilder
 
 Sets explicit spacing for the space character independently of visible glyph rectangles.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L479)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/font/bitmap.rs#L519)
 
 ### Trait implementation inventory
 
