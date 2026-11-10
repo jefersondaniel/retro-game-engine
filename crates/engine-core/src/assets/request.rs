@@ -16,6 +16,7 @@ use std::sync::mpsc::{self, Sender, SyncSender};
 use std::sync::Mutex;
 use std::thread::ThreadId;
 
+use super::missing_reports::{FailureReport, MissingFile, MissingReports};
 use crate::generic_assets::{self, GenericAssetStore, GenericHandleKey};
 use crate::loading::{dedup_key, resolve_asset_path, LoadDependencyRequester};
 use crate::loading::{split_source, USER_SOURCE};
@@ -35,6 +36,9 @@ pub(super) struct AssetLoadShared {
     closed: AtomicBool,
     #[cfg(test)]
     reservation_send_count: AtomicUsize,
+    /// Every failure logged as a warning, for tests to count.
+    #[cfg(test)]
+    warnings: Mutex<Vec<String>>,
     registry: DecoderRegistry,
     state: Mutex<AssetLoadState>,
     generic_store: Mutex<GenericAssetStore>,
@@ -92,6 +96,7 @@ struct AssetLoadState {
     next_request_id: u64,
     path_case: AssetPathCase,
     mounts: HashMap<String, Arc<dyn AssetSource>>,
+    missing_reports: MissingReports,
 }
 
 impl std::fmt::Debug for dyn AssetSource {
@@ -129,6 +134,8 @@ impl AssetLoadShared {
             closed: AtomicBool::new(false),
             #[cfg(test)]
             reservation_send_count: AtomicUsize::new(0),
+            #[cfg(test)]
+            warnings: Mutex::new(Vec::new()),
             registry: DecoderRegistry::default(),
             state: Mutex::new(AssetLoadState::new()),
             generic_store: Mutex::new(GenericAssetStore::default()),
@@ -404,16 +411,60 @@ impl AssetLoadShared {
         font
     }
 
-    pub(super) fn load_custom_root<T: Asset>(&self, path: &str) -> Handle<T> {
-        Handle::from_key(self.reserve_generic_type(
+    pub(super) fn load_custom_root<T: Asset>(&self, path: &str, missing: MissingFile) -> Handle<T> {
+        Handle::from_key(self.reserve_generic(
             path,
             TypeId::of::<T>(),
             std::any::type_name::<T>(),
+            LoadOperation::Read,
+            missing,
         ))
     }
 
-    pub(super) fn load_binary_root(&self, path: &str) -> BinaryAsset {
-        BinaryAsset::from_handle(self.load_custom_root::<BinaryAssetData>(path))
+    pub(super) fn load_binary_root(&self, path: &str, missing: MissingFile) -> BinaryAsset {
+        BinaryAsset::from_handle(self.load_custom_root::<BinaryAssetData>(path, missing))
+    }
+
+    /// The load of request `id` failed with `error`: how to log it. Only
+    /// optional generic loads can be quiet.
+    pub(super) fn failure_report(&self, id: u64, error: &Arc<anyhow::Error>) -> FailureReport {
+        let mut state = self.state.lock().expect("asset load state poisoned");
+        match state.generic_by_request.get(&id).map(|request| request.key) {
+            Some(key) => state.missing_reports.failed(key, error),
+            None => FailureReport::Warning,
+        }
+    }
+
+    /// The generic load of `key` succeeded.
+    pub(super) fn note_generic_success(&self, key: GenericHandleKey) {
+        self.state
+            .lock()
+            .expect("asset load state poisoned")
+            .missing_reports
+            .succeeded(key);
+    }
+
+    /// Log a failed load as `report` says: a warning, or at debug level for
+    /// a missing file the game expects.
+    pub(super) fn report_failure(&self, error: &anyhow::Error, report: FailureReport) {
+        match report {
+            FailureReport::Warning => {
+                // A missing or broken file otherwise only shows as an item
+                // that never appears; say why where developers look.
+                log::warn!("{error:#}");
+                #[cfg(test)]
+                self.warnings
+                    .lock()
+                    .expect("warnings poisoned")
+                    .push(format!("{error:#}"));
+            }
+            FailureReport::Quiet => log::debug!("optional asset not found: {error:#}"),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn take_warnings(&self) -> Vec<String> {
+        std::mem::take(&mut *self.warnings.lock().expect("warnings poisoned"))
     }
 
     pub(super) fn resolve_builtin_dependency_on_owner(
@@ -435,7 +486,7 @@ impl AssetLoadShared {
                 BuiltInDependencyHandle::Font(self.load_ttf_root_in(stores, &path))
             }
             BuiltInDependencyKind::Binary => {
-                BuiltInDependencyHandle::Binary(self.load_binary_root(&path))
+                BuiltInDependencyHandle::Binary(self.load_binary_root(&path, MissingFile::Warn))
             }
         })
     }
@@ -609,6 +660,7 @@ impl AssetLoadShared {
 
     pub(super) fn remove_generic_handle(&self, key: GenericHandleKey) {
         let mut state = self.state.lock().expect("asset load state poisoned");
+        state.missing_reports.forget(key);
         state.generic_by_path.retain(|_, existing| *existing != key);
         state
             .generic_by_request

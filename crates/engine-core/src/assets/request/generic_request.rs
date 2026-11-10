@@ -7,7 +7,7 @@
 use std::any::TypeId;
 use std::sync::Arc;
 
-use super::{AssetLoadShared, GenericHandleKey, GenericRequest};
+use super::{AssetLoadShared, GenericHandleKey, GenericRequest, MissingFile};
 use crate::loading::dedup_key;
 use crate::{AssetKind, LoadOperation};
 
@@ -18,18 +18,26 @@ impl AssetLoadShared {
         type_id: TypeId,
         type_name: &'static str,
     ) -> GenericHandleKey {
-        self.reserve_generic(path, type_id, type_name, LoadOperation::Read)
+        self.reserve_generic(
+            path,
+            type_id,
+            type_name,
+            LoadOperation::Read,
+            MissingFile::Warn,
+        )
     }
 
     /// Reads and ranged reads share a handle per (path, range, type);
     /// probes and listings are fresh queries every time. Only whole reads
-    /// take a loader.
+    /// take a loader. `missing` says whether a missing file is worth a
+    /// warning; a required request reusing a quiet miss reports it now.
     pub(in crate::assets) fn reserve_generic(
         &self,
         path: &str,
         type_id: TypeId,
         type_name: &'static str,
         operation: LoadOperation,
+        missing: MissingFile,
     ) -> GenericHandleKey {
         let mut state = self.state.lock().expect("asset load state poisoned");
         let path_key = match &operation {
@@ -46,9 +54,14 @@ impl AssetLoadShared {
             LoadOperation::Probe | LoadOperation::List => None,
         };
         if let Some(path_key) = &path_key {
-            if let Some(key) = state.generic_by_path.get(path_key) {
-                if self.contains_generic_key(*key) {
-                    return *key;
+            if let Some(&key) = state.generic_by_path.get(path_key) {
+                if self.contains_generic_key(key) {
+                    let unreported = state.missing_reports.reused(key, missing);
+                    drop(state);
+                    if let Some(error) = unreported {
+                        self.report_failure(&error, super::FailureReport::Warning);
+                    }
+                    return key;
                 }
                 state.generic_by_path.remove(path_key);
             }
@@ -89,6 +102,7 @@ impl AssetLoadShared {
         state
             .generic_by_request
             .insert(id, GenericRequest { key, type_id });
+        state.missing_reports.requested(key, missing);
         drop(state);
         if let Err(error) = self.request_tx.send(request) {
             self.set_generic_failed_key(key, Arc::new(anyhow::anyhow!(error)));
