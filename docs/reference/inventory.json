@@ -8910,6 +8910,95 @@
         "wasm"
       ]
     },
+    "engine::FrameStageSampling": {
+      "hidden": false,
+      "symbol": "engine::FrameStageSampling",
+      "kind": "enum",
+      "signature": "enum FrameStageSampling",
+      "docs": "What `HostEffect::SampleFrameStages` asks for.",
+      "source": "crates/engine-core/src/effects.rs#L60",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameStageSampling::Start",
+          "kind": "variant",
+          "signature": "Start",
+          "docs": "Start recording, with the next frame. Starting again while recording\nchanges nothing.",
+          "source": "crates/engine-core/src/effects.rs#L63",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::FrameStageSampling::Stop",
+          "kind": "variant",
+          "signature": "Stop",
+          "docs": "Stop after this frame and write the record.",
+          "source": "crates/engine-core/src/effects.rs#L65",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::FrameStageSampling",
+        "impl core::cmp::Eq for engine::FrameStageSampling",
+        "impl core::cmp::PartialEq for engine::FrameStageSampling",
+        "impl core::fmt::Debug for engine::FrameStageSampling",
+        "impl core::marker::Copy for engine::FrameStageSampling",
+        "impl core::marker::Send for engine::FrameStageSampling",
+        "impl core::marker::Sync for engine::FrameStageSampling",
+        "impl core::marker::Unpin for engine::FrameStageSampling",
+        "impl core::panic::RefUnwindSafe for engine::FrameStageSampling",
+        "impl core::panic::UnwindSafe for engine::FrameStageSampling",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::FrameStageSampling": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::FrameStageSampling": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::FrameStageSampling": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::FrameStageSampling": "core::fmt::Debug",
+        "impl core::marker::Copy for engine::FrameStageSampling": "core::marker::Copy",
+        "impl core::marker::Send for engine::FrameStageSampling": "core::marker::Send",
+        "impl core::marker::Sync for engine::FrameStageSampling": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::FrameStageSampling": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::FrameStageSampling": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::FrameStageSampling": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::FrameStageSampling": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::FrameStageSampling": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::FrameStageSampling": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::FrameStageSampling": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::FrameTime": {
       "hidden": false,
       "symbol": "engine::FrameTime",
@@ -10038,6 +10127,26 @@
           "signature": "RequestQuit",
           "docs": "",
           "source": "crates/engine-core/src/effects.rs#L8",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SampleFrameStages",
+          "kind": "variant",
+          "signature": "SampleFrameStages(engine::FrameStageSampling)",
+          "docs": "Start or stop recording how long each stage of the host's frames\ntakes (preparing, the game's frame, audio, the renderer's stages,\npresenting, swapping), for a measurement. Only a native host built\nwith its `frame-stages` feature records; every other host, and a\nnative host built without it, ignores this. Recording starts with the\nnext frame and stops after the frame that asks; the host then writes\nwhat it recorded to a file and logs where. Recording reads clocks\naround every stage, which costs time of its own: compare a build\nwithout the feature to see how much.",
+          "source": "crates/engine-core/src/effects.rs#L55",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::HostEffect::SampleFrameStages::field::0",
+          "kind": "field",
+          "signature": "0: engine::FrameStageSampling",
+          "docs": "",
+          "source": "crates/engine-core/src/effects.rs#L55",
           "links": {}
         },
         {
@@ -27953,7 +28062,7 @@
       "kind": "enum",
       "signature": "enum UserContentImport",
       "docs": "What `HostEffect::ImportUserContent` asks the player to choose. A file\nwith the same path as one already imported replaces it.",
-      "source": "crates/engine-core/src/effects.rs#L51",
+      "source": "crates/engine-core/src/effects.rs#L71",
       "dependency": false,
       "members": [
         {
@@ -27963,7 +28072,7 @@
           "kind": "variant",
           "signature": "Files",
           "docs": "One or more files, copied to the top of `user://` under their own\nnames (`user://castle.pak`).",
-          "source": "crates/engine-core/src/effects.rs#L54",
+          "source": "crates/engine-core/src/effects.rs#L74",
           "links": {}
         },
         {
@@ -27973,7 +28082,7 @@
           "kind": "variant",
           "signature": "Folder",
           "docs": "A folder, copied with its name and subfolders: a chosen `levels`\nfolder arrives as `user://levels/...`.",
-          "source": "crates/engine-core/src/effects.rs#L57",
+          "source": "crates/engine-core/src/effects.rs#L77",
           "links": {}
         }
       ],

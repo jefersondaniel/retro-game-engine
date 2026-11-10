@@ -42,6 +42,11 @@ impl NativeGl {
     pub(crate) fn diagnostics(&self) -> NativeGlDiagnostics {
         self.renderer().diagnostics()
     }
+    /// What the last render spent in each of its stages.
+    #[cfg(feature = "frame-stages")]
+    pub(crate) fn renderer_stages(&self) -> engine_glow::frame_stages::RendererStages {
+        self.renderer().stages()
+    }
     pub(crate) fn render(
         &mut self,
         renderer: &mut Renderer,

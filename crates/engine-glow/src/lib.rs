@@ -22,6 +22,8 @@ use engine_gl::{
 mod buffers;
 mod capture;
 mod context;
+#[cfg(feature = "frame-stages")]
+pub mod frame_stages;
 mod present;
 mod shader;
 mod state;
@@ -48,6 +50,8 @@ enum FrameStart {
     Repeat,
 }
 use context::DriverContext;
+#[cfg(feature = "frame-stages")]
+use frame_stages::{RendererStage, RendererStages, StageClock};
 use submission::{map_render_stats, submit_commands};
 
 pub struct GlowRenderer {
@@ -74,6 +78,9 @@ pub struct GlowRenderer {
     /// The offscreen image and its present pass, made on first use: for the
     /// logical render resolutions, and while frames are not cleared.
     presenter: Option<present::LogicalPresenter>,
+    /// What the last render spent in each stage (`frame-stages` only).
+    #[cfg(feature = "frame-stages")]
+    stages: RendererStages,
     _thread_affinity: std::marker::PhantomData<std::rc::Rc<()>>,
 }
 
@@ -147,6 +154,8 @@ impl GlowRenderer {
             diagnostics: GlDiagnostics::default(),
             driver,
             presenter: None,
+            #[cfg(feature = "frame-stages")]
+            stages: RendererStages::default(),
             _thread_affinity: std::marker::PhantomData,
         })
     }
@@ -169,6 +178,10 @@ impl GlowRenderer {
     ) -> anyhow::Result<RenderStats> {
         // Taken first, so a request never outlives the render it was for.
         let repeat = engine_core::host::take_repeat_request(renderer);
+        #[cfg(feature = "frame-stages")]
+        {
+            self.stages = RendererStages::default();
+        }
         // Unavailable surfaces do not enter the driver, acquire framebuffer
         // handles, or age texture residency. Still release per-frame scratch.
         if physical_output_size.x == 0 || physical_output_size.y == 0 {
@@ -250,6 +263,8 @@ impl GlowRenderer {
                 self.driver.dialect(),
             )?);
         }
+        #[cfg(feature = "frame-stages")]
+        let stage_start = StageClock::now();
         let viewport = renderer.viewport();
         let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
         let color = renderer.clear_color();
@@ -257,6 +272,13 @@ impl GlowRenderer {
         let held = presenter.begin(&self.gl, image.physical_output_size, color)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
+        #[cfg(feature = "frame-stages")]
+        {
+            self.stages.offscreen = true;
+            self.stages
+                .span_mut(RendererStage::Begin)
+                .add_until_now(stage_start);
+        }
         let start = match renderer.clear_mode() {
             ClearMode::Always => FrameStart::Clear(color.into()),
             // Only an image that holds the last frame can show it again.
@@ -271,7 +293,10 @@ impl GlowRenderer {
         );
         self.program.unbind_attributes(&self.gl);
         let filter = renderer.present_filter();
-        self.presenter
+        #[cfg(feature = "frame-stages")]
+        let stage_start = StageClock::now();
+        let _present_pass = self
+            .presenter
             .as_mut()
             .expect("presenter created above")
             .present(
@@ -286,6 +311,13 @@ impl GlowRenderer {
         self.state.invalidate();
         self.textures.invalidate_binding();
         self.program.invalidate_attribute_cache();
+        #[cfg(feature = "frame-stages")]
+        {
+            self.stages.present = _present_pass;
+            self.stages
+                .span_mut(RendererStage::Present)
+                .add_until_now(stage_start);
+        }
         result
     }
 
@@ -306,6 +338,8 @@ impl GlowRenderer {
         framebuffer_intent: FramebufferIntent,
         start: FrameStart,
     ) -> anyhow::Result<RenderStats> {
+        #[cfg(feature = "frame-stages")]
+        let stage_start = StageClock::now();
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
         let Some(frame_target) = GlFrameTarget::drawable(
@@ -329,12 +363,22 @@ impl GlowRenderer {
         self.released_textures.clear();
         let context = RendererOutputContext::from_projection_fit(fit);
         begin_render_frame(renderer, context, &mut self.runs);
+        #[cfg(feature = "frame-stages")]
+        let stage_start = self
+            .stages
+            .span_mut(RendererStage::Begin)
+            .add_until_now(stage_start);
         let batch_frame = self.layer_cache.build_frame(
             &self.runs,
             &mut RendererRunSource::new(renderer, context),
             &self.batch_planner,
             &self.texture_residency,
         )?;
+        #[cfg(feature = "frame-stages")]
+        let stage_start = self
+            .stages
+            .span_mut(RendererStage::Extraction)
+            .add_until_now(stage_start);
         let batch_stats = batch_frame.stats();
         self.diagnostics.render_batches = batch_stats.batches;
 
@@ -370,6 +414,11 @@ impl GlowRenderer {
             )?;
         let deferred_texture_uploads = texture_plan.stats().uploads.deferred_uploads;
         let resident_texture_bytes = texture_plan.stats().resident_bytes;
+        #[cfg(feature = "frame-stages")]
+        let stage_start = self
+            .stages
+            .span_mut(RendererStage::Planning)
+            .add_until_now(stage_start);
 
         let (applied_buffer_actions, buffer_result) = self.buffers.apply_actions(
             &self.gl,
@@ -378,6 +427,11 @@ impl GlowRenderer {
             batch_frame.indices(),
         );
         buffer_result?;
+        #[cfg(feature = "frame-stages")]
+        let stage_start = self
+            .stages
+            .span_mut(RendererStage::GeometryUpload)
+            .add_until_now(stage_start);
         self.diagnostics.buffer_data_calls = self.buffers.diagnostics().buffer_data_calls;
         self.diagnostics.buffer_data_bytes = self.buffers.diagnostics().buffer_data_bytes;
         let public_buffer_uploads = applied_buffer_actions.get() as u32;
@@ -409,6 +463,10 @@ impl GlowRenderer {
         }
         self.texture_residency
             .discard_unapplied_texture_actions(&mut self.texture_scratch);
+        #[cfg(feature = "frame-stages")]
+        self.stages
+            .span_mut(RendererStage::Submission)
+            .add_until_now(stage_start);
         if let Some(error) = outcome.error {
             return Err(error);
         }
@@ -462,6 +520,12 @@ impl GlowRenderer {
         self.diagnostics
     }
 
+    /// What the last `render` spent in each of its stages.
+    #[cfg(feature = "frame-stages")]
+    pub fn stages(&self) -> RendererStages {
+        self.stages
+    }
+
     fn clear_frame_scratch(&mut self) {
         self.texture_scratch.clear();
         self.submission_scratch.clear();
@@ -509,3 +573,5 @@ impl GlowRenderer {
 
 #[cfg(test)]
 mod lifecycle_tests;
+#[cfg(test)]
+mod present_tests;

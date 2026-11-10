@@ -553,6 +553,7 @@ dependencies = [
  "engine-core",
  "engine-gl",
  "glow",
+ "libc",
 ]
 
 [[package]]

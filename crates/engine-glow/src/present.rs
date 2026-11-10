@@ -8,13 +8,16 @@
 //! from the clear color when it is new or resized, as its texels are
 //! undefined, and when a frame went straight to the drawable since it was
 //! last drawn into, as it no longer holds the frame before. The program, quad buffer, and target are created
-//! on first use and resized with the size chosen. Callers invalidate their cached
+//! on first use and resized with the size chosen. The quad buffer keeps its
+//! quad: it is sent again only when the output or the fit changes, or the
+//! buffer is new (`PresentQuadUpload`). Callers invalidate their cached
 //! GL state afterwards: this pass changes the program, texture binding,
-//! viewport, scissor, blend, and vertex attributes 0 and 1.
+//! array buffer binding, viewport, scissor, blend, and vertex attributes 0
+//! and 1.
 
 use engine_core::{Color, PresentColor, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
-    present_quad, present_shader_source, ShaderDialect, PRESENT_ADD_UNIFORM,
+    present_shader_source, PresentPass, PresentQuadUpload, ShaderDialect, PRESENT_ADD_UNIFORM,
     PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
     PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
     PRESENT_VERTEX_FLOATS,
@@ -27,6 +30,8 @@ pub(super) struct LogicalPresenter {
     multiply_uniform: Option<glow::NativeUniformLocation>,
     add_uniform: Option<glow::NativeUniformLocation>,
     quad: glow::NativeBuffer,
+    /// Whether `quad` holds the quad for the last fit presented.
+    quad_upload: PresentQuadUpload,
     target: Option<Target>,
 }
 
@@ -86,6 +91,7 @@ impl LogicalPresenter {
                 add_uniform: gl.get_uniform_location(program, PRESENT_ADD_UNIFORM),
                 program,
                 quad,
+                quad_upload: PresentQuadUpload::default(),
                 target: None,
             })
         }
@@ -128,7 +134,8 @@ impl LogicalPresenter {
     }
 
     /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`,
-    /// changed by `color` on the way.
+    /// changed by `color` on the way. Gives what the pass submitted: nothing
+    /// when there is no target to draw.
     pub(super) fn present(
         &mut self,
         gl: &glow::Context,
@@ -137,16 +144,11 @@ impl LogicalPresenter {
         clear: [f32; 4],
         filter: PresentFilter,
         color: PresentColor,
-    ) {
+    ) -> PresentPass {
         let Some(target) = &mut self.target else {
-            return;
+            return PresentPass::default();
         };
         let output = fit.physical_output_size;
-        let quad = present_quad(fit);
-        let mut bytes = [0u8; 4 * PRESENT_VERTEX_FLOATS * 4];
-        for (chunk, value) in bytes.chunks_exact_mut(4).zip(quad) {
-            chunk.copy_from_slice(&value.to_ne_bytes());
-        }
         let stride = (PRESENT_VERTEX_FLOATS * 4) as i32;
         unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, drawable);
@@ -177,7 +179,13 @@ impl LogicalPresenter {
             );
             gl.uniform_3_f32(self.add_uniform.as_ref(), add.r, add.g, add.b);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quad));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STREAM_DRAW);
+            let uploaded = match self.quad_upload.bytes_to_upload(fit) {
+                Some(bytes) => {
+                    gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STATIC_DRAW);
+                    bytes.len()
+                }
+                None => 0,
+            };
             for (location, offset) in [
                 (PRESENT_POSITION_LOCATION, 0),
                 (PRESENT_TEX_COORD_LOCATION, 8),
@@ -188,6 +196,7 @@ impl LogicalPresenter {
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             gl.disable_vertex_attrib_array(PRESENT_POSITION_LOCATION);
             gl.disable_vertex_attrib_array(PRESENT_TEX_COORD_LOCATION);
+            PresentPass::drawn(uploaded)
         }
     }
 

@@ -11,6 +11,10 @@ engine-core.workspace = true
 [features]
 default = []
 smoke = []
+# Records how long each stage of a frame takes, when the game asks
+# (HostEffect::SampleFrameStages). Off, the frame loop reads no clock and
+# keeps nothing for it.
+frame-stages = ["engine-glow/frame-stages"]
 
 [dev-dependencies]
 clear-color = { path = "../../examples/clear-color" }

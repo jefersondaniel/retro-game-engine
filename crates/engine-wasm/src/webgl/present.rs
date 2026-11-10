@@ -6,7 +6,9 @@
 //! The image is kept between frames, so a frame that isn't cleared
 //! (`ClearMode::Never`) draws over the one before. It starts from the clear
 //! color when it is new or resized, and when a frame went straight to the
-//! canvas since it was last drawn into.
+//! canvas since it was last drawn into. The quad buffer keeps its quad: it
+//! is sent again only when the canvas or the fit changes, or the buffer is
+//! new (`PresentQuadUpload`).
 //! Objects are created on first use, resized with the logical viewport, and
 //! dropped without delete calls after context loss. Callers invalidate their
 //! cached WebGL state and disable the standard vertex attributes first:
@@ -14,7 +16,7 @@
 
 use engine_core::{Color, PresentColor, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
-    present_quad, present_shader_source, ShaderDialect, PRESENT_ADD_UNIFORM,
+    present_shader_source, PresentPass, PresentQuadUpload, ShaderDialect, PRESENT_ADD_UNIFORM,
     PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
     PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
     PRESENT_VERTEX_FLOATS,
@@ -30,6 +32,8 @@ pub(super) struct LogicalPresenter {
     multiply_uniform: Option<WebGlUniformLocation>,
     add_uniform: Option<WebGlUniformLocation>,
     quad: WebGlBuffer,
+    /// Whether `quad` holds the quad for the last fit presented.
+    quad_upload: PresentQuadUpload,
     target: Option<Target>,
 }
 
@@ -91,6 +95,7 @@ impl LogicalPresenter {
             add_uniform: gl.get_uniform_location(&program, PRESENT_ADD_UNIFORM),
             program,
             quad,
+            quad_upload: PresentQuadUpload::default(),
             target: None,
         })
     }
@@ -125,7 +130,8 @@ impl LogicalPresenter {
     }
 
     /// Draw the target onto the canvas at `fit`, changed by `color` on the
-    /// way.
+    /// way. Gives what the pass submitted: nothing when there is no target
+    /// to draw.
     pub(super) fn present(
         &mut self,
         gl: &Gl,
@@ -133,12 +139,11 @@ impl LogicalPresenter {
         clear: [f32; 4],
         filter: PresentFilter,
         color: PresentColor,
-    ) {
+    ) -> PresentPass {
         let Some(target) = &mut self.target else {
-            return;
+            return PresentPass::default();
         };
         let output = fit.physical_output_size;
-        let quad = present_quad(fit);
         let stride = (PRESENT_VERTEX_FLOATS * 4) as i32;
         gl.bind_framebuffer(Gl::FRAMEBUFFER, None);
         gl.viewport(0, 0, output.x as i32, output.y as i32);
@@ -168,12 +173,18 @@ impl LogicalPresenter {
         );
         gl.uniform3f(self.add_uniform.as_ref(), add.r, add.g, add.b);
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.quad));
-        // SAFETY: the view lives only for this call, and nothing allocates
-        // in wasm memory before WebGL copies it.
-        unsafe {
-            let view = js_sys::Float32Array::view(&quad);
-            gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &view, Gl::STREAM_DRAW);
-        }
+        let uploaded = match self.quad_upload.bytes_to_upload(fit) {
+            Some(bytes) => {
+                // SAFETY: the view lives only for this call, and nothing
+                // allocates in wasm memory before WebGL copies it.
+                unsafe {
+                    let view = js_sys::Uint8Array::view(&bytes);
+                    gl.buffer_data_with_array_buffer_view(Gl::ARRAY_BUFFER, &view, Gl::STATIC_DRAW);
+                }
+                bytes.len()
+            }
+            None => 0,
+        };
         for (location, offset) in [
             (PRESENT_POSITION_LOCATION, 0),
             (PRESENT_TEX_COORD_LOCATION, 8),
@@ -184,6 +195,7 @@ impl LogicalPresenter {
         gl.draw_arrays(Gl::TRIANGLE_STRIP, 0, 4);
         gl.disable_vertex_attrib_array(PRESENT_POSITION_LOCATION);
         gl.disable_vertex_attrib_array(PRESENT_TEX_COORD_LOCATION);
+        PresentPass::drawn(uploaded)
     }
 
     fn delete_target(&mut self, gl: &Gl) {

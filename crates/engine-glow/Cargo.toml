@@ -9,3 +9,13 @@ anyhow.workspace = true
 engine-core.workspace = true
 engine-gl.workspace = true
 glow.workspace = true
+
+# Unix hosts read the monotonic and thread CPU clocks with clock_gettime.
+[target.'cfg(unix)'.dependencies]
+libc = { version = "0.2", optional = true }
+
+[features]
+default = []
+# Times the renderer's stages for a host's frame-stage recorder. Off, no
+# clock is read and nothing is stored.
+frame-stages = ["dep:libc"]

@@ -4,12 +4,13 @@
 //! texture of exactly the logical size, then draw that texture once onto the
 //! drawable, over the projection fit's content rect, with nearest
 //! filtering. This module holds the shared, driver-free half: the present
-//! program's sources for each dialect and the quad's vertices. Hosts own the
-//! framebuffer object, texture, and buffer. Framebuffer objects and RGBA8
-//! color attachments are core in GLES2/WebGL1, so this stays on the
-//! baseline.
+//! program's sources for each dialect, the quad's vertices, when the quad
+//! must be sent again ([`PresentQuadUpload`]), and what one present pass
+//! submitted ([`PresentPass`]). Hosts own the framebuffer object, texture,
+//! and buffer. Framebuffer objects and RGBA8 color attachments are core in
+//! GLES2/WebGL1, so this stays on the baseline.
 
-use engine_core::ProjectionFit;
+use engine_core::{PhysicalScissorRect, ProjectionFit, UVec2};
 
 use crate::ShaderDialect;
 
@@ -93,10 +94,154 @@ pub fn present_quad(fit: ProjectionFit) -> [f32; 4 * PRESENT_VERTEX_FLOATS] {
     ]
 }
 
+/// Bytes of the present quad: four vertices of [`PRESENT_VERTEX_FLOATS`]
+/// 32-bit floats.
+pub const PRESENT_QUAD_BYTES: usize = 4 * PRESENT_VERTEX_FLOATS * std::mem::size_of::<f32>();
+
+/// What decides the present quad's vertices: the physical output and the
+/// fitted content rect in it. The present filter and color don't move it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PresentQuadKey {
+    physical_output_size: UVec2,
+    content_rect: PhysicalScissorRect,
+}
+
+impl PresentQuadKey {
+    fn of(fit: ProjectionFit) -> Self {
+        Self {
+            physical_output_size: fit.physical_output_size,
+            content_rect: fit.content_rect_physical(),
+        }
+    }
+}
+
+/// Whether a host's present quad buffer already holds the quad for a fit.
+///
+/// The quad only changes when the output is resized or the fit moves the
+/// content, so a buffer that keeps it is sent again only then, rather than
+/// on every presented frame. A host keeps one of these with the buffer and
+/// calls [`PresentQuadUpload::forget`] whenever the buffer is created again
+/// or its contents are lost.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PresentQuadUpload {
+    uploaded: Option<PresentQuadKey>,
+}
+
+impl PresentQuadUpload {
+    /// The quad's bytes when the buffer doesn't hold the quad for `fit`
+    /// yet; `None` when it does. Giving the bytes counts them as sent, so
+    /// call this only when the upload follows.
+    pub fn bytes_to_upload(&mut self, fit: ProjectionFit) -> Option<[u8; PRESENT_QUAD_BYTES]> {
+        let key = PresentQuadKey::of(fit);
+        if self.uploaded == Some(key) {
+            return None;
+        }
+        self.uploaded = Some(key);
+        let mut bytes = [0u8; PRESENT_QUAD_BYTES];
+        for (chunk, value) in bytes.chunks_exact_mut(4).zip(present_quad(fit)) {
+            chunk.copy_from_slice(&value.to_ne_bytes());
+        }
+        Some(bytes)
+    }
+
+    /// The buffer was created again, or lost what it held: the next present
+    /// sends the quad.
+    pub fn forget(&mut self) {
+        self.uploaded = None;
+    }
+}
+
+/// What one present pass submitted to the driver, apart from the scene's
+/// own draws and uploads (`RenderStats` counts only those).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PresentPass {
+    /// Draw calls: 1 when the kept image was drawn onto the drawable.
+    pub draw_calls: u32,
+    /// Buffer uploads: 1 when the quad was sent, 0 when the buffer kept it.
+    pub buffer_uploads: u32,
+    /// Bytes those uploads sent.
+    pub buffer_upload_bytes: u32,
+}
+
+impl PresentPass {
+    /// A pass that drew the image, having sent `uploaded` quad bytes first
+    /// (0 when the buffer kept the quad).
+    pub fn drawn(uploaded: usize) -> Self {
+        Self {
+            draw_calls: 1,
+            buffer_uploads: u32::from(uploaded > 0),
+            buffer_upload_bytes: uploaded as u32,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use engine_core::{uvec2, Projection, ViewportConfig};
+
+    #[test]
+    fn the_quad_is_sent_once_while_the_fit_stays_and_again_when_it_moves_or_is_forgotten() {
+        let mut upload = PresentQuadUpload::default();
+        let letterboxed = fit(Projection::IntegerScale, uvec2(1280, 800));
+        let first = upload
+            .bytes_to_upload(letterboxed)
+            .expect("a new buffer gets the quad");
+        assert_eq!(first.len(), 64, "four vertices of four floats");
+        for _ in 0..3 {
+            assert_eq!(
+                upload.bytes_to_upload(letterboxed),
+                None,
+                "the buffer holds it"
+            );
+        }
+        // A resize moves the quad, and so does a fit that moves the content
+        // within the same output.
+        let resized = fit(Projection::IntegerScale, uvec2(1920, 1080));
+        assert!(upload.bytes_to_upload(resized).is_some());
+        assert_eq!(upload.bytes_to_upload(resized), None);
+        let stretched = fit(Projection::Stretch, uvec2(1920, 1080));
+        assert!(
+            upload.bytes_to_upload(stretched).is_some(),
+            "the content rect moved"
+        );
+        // A buffer created again, as after a context reset, holds nothing.
+        upload.forget();
+        assert!(upload.bytes_to_upload(stretched).is_some());
+        assert_eq!(upload.bytes_to_upload(stretched), None);
+    }
+
+    #[test]
+    fn the_bytes_sent_are_the_quads_floats() {
+        let fit = fit(Projection::IntegerScale, uvec2(1280, 800));
+        let bytes = PresentQuadUpload::default().bytes_to_upload(fit).unwrap();
+        let floats: Vec<f32> = bytes
+            .chunks_exact(4)
+            .map(|chunk| f32::from_ne_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(floats, present_quad(fit));
+    }
+
+    #[test]
+    fn a_pass_counts_its_draw_and_only_the_upload_it_made() {
+        assert_eq!(
+            PresentPass::drawn(PRESENT_QUAD_BYTES),
+            PresentPass {
+                draw_calls: 1,
+                buffer_uploads: 1,
+                buffer_upload_bytes: 64,
+            }
+        );
+        assert_eq!(
+            PresentPass::drawn(0),
+            PresentPass {
+                draw_calls: 1,
+                buffer_uploads: 0,
+                buffer_upload_bytes: 0,
+            }
+        );
+        assert_eq!(PresentPass::default().draw_calls, 0, "no pass, no draw");
+    }
 
     fn fit(projection: Projection, output: engine_core::UVec2) -> ProjectionFit {
         ViewportConfig {

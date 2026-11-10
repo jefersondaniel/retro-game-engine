@@ -339,7 +339,9 @@ impl<G: Game> Session<G> {
                 | HostEffect::SetFullscreen(_)
                 | HostEffect::SetCursorVisible(_)
                 | HostEffect::SetKeepScreenOn(_)
-                | HostEffect::ImportUserContent(_) => {}
+                | HostEffect::ImportUserContent(_)
+                // Frame stages are recorded only by native hosts.
+                | HostEffect::SampleFrameStages(_) => {}
             }
         }
         if reset {

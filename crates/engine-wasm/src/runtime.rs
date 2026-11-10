@@ -472,6 +472,8 @@ impl<G: Game> WasmRuntime<G> {
                 }
                 HostEffect::SetKeepScreenOn(on) => self.wake_lock.set(on),
                 HostEffect::ImportUserContent(pick) => self.user_content.request(pick),
+                // Frame stages are recorded only by native hosts.
+                HostEffect::SampleFrameStages(_) => {}
                 HostEffect::RequestQuit | HostEffect::RequestOutputSize { .. } => {
                     unreachable!("coordinator consumes quit and output size")
                 }

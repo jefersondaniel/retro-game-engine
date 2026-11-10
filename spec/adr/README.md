@@ -105,3 +105,4 @@ that hold the full history.
 | [0061](0061-optional-loads-for-searches.md) | Optional loads for searches, and a content root that says where it came from | Accepted |
 | [0062](0062-premultiplied-alpha-textures-and-image-filters.md) | Premultiplied-alpha textures, and images that choose their filter | Accepted |
 | [0063](0063-bitmap-fonts-of-both-page-kinds.md) | Bitmap fonts of both page kinds, drawn in letter order | Accepted |
+| [0064](0064-frame-stages-recorded-only-when-compiled-in.md) | Frame stages recorded only when compiled in, and a present quad that stays | Accepted |
