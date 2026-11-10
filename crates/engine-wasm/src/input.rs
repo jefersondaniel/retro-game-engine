@@ -27,9 +27,11 @@ use crate::browser::{js_error, CanvasOutputSnapshot, CanvasOutputState, UserGest
 mod keyboard;
 
 mod gamepad;
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+mod generic_gamepad;
 mod rumble;
 
-use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics};
+use gamepad::{poll_gamepads_for_frame, BrowserGamepadDiagnostics, GenericGamepads};
 #[cfg(test)]
 use gamepad::{poll_synthetic_gamepads_for_frame, SyntheticGamepad};
 use keyboard::{keeps_key_from_browser, keyboard_key_from_code};
@@ -293,6 +295,8 @@ struct BrowserInputState {
     bindings: InputBindings,
     host: HostInput,
     gamepad_diagnostics: BrowserGamepadDiagnostics,
+    /// What each slot learned about a pad without the standard mapping.
+    generic_gamepads: GenericGamepads,
     rumble: GamepadRumble,
     active_pointer_id: Option<i32>,
     pointer_down: bool,
@@ -318,6 +322,7 @@ impl BrowserInputState {
             bindings: InputBindings::for_host_config(input_config),
             host: HostInput::new(input_config),
             gamepad_diagnostics: BrowserGamepadDiagnostics::default(),
+            generic_gamepads: GenericGamepads::default(),
             rumble: GamepadRumble::new(),
             active_pointer_id: None,
             pointer_down: false,
@@ -350,6 +355,7 @@ impl BrowserInputState {
         poll_gamepads_for_frame(
             &mut self.host,
             &mut self.gamepad_diagnostics,
+            &mut self.generic_gamepads,
             &self.rumble,
             now,
         );
@@ -367,6 +373,7 @@ impl BrowserInputState {
             gamepads,
             &mut self.host,
             &mut self.gamepad_diagnostics,
+            &mut self.generic_gamepads,
             now,
         );
         let bindings = self.bindings.clone();

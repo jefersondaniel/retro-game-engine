@@ -894,6 +894,12 @@
     "block": "storage-status"
   },
   {
+    "page": "docs/reference/storage.md",
+    "source": "docs/snippets/reference-core/src/storage.rs",
+    "anchor": "storage-flush-status",
+    "block": "storage-flush-status"
+  },
+  {
     "page": "docs/reference/storage-id.md",
     "source": "docs/snippets/reference-core/src/storage.rs",
     "anchor": "storage-id",

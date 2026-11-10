@@ -1,4 +1,4 @@
-# 0064. Frame stages recorded only when compiled in, and a present quad that stays
+# 0066. Frame stages recorded only when compiled in, and a present quad that stays
 
 - Status: Accepted
 - Date: 2026-11-10

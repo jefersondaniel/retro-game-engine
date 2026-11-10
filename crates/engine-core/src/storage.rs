@@ -9,6 +9,7 @@
 //! - `backend.rs`: the pluggable `StorageBackend` trait and `MemoryStorage`.
 //! - `file.rs`: `FileStorage`, one file per key (native desktop, Android, and
 //!   libretro).
+//! - `flush.rs`: what each `flush` request has come to, for `flush_status`.
 //! - Host-specific defaults (data directories, IndexedDB) live in host crates.
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ mod backend;
 mod driver;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
+mod flush;
 
 #[cfg(test)]
 mod tests;
@@ -28,6 +30,7 @@ pub use driver::StorageDriver;
 pub use driver::{finish_storage_blocking, load_storage_blocking};
 #[cfg(not(target_arch = "wasm32"))]
 pub use file::FileStorage;
+pub use flush::{StorageFlush, StorageFlushStatus};
 
 /// Longest allowed key, in bytes.
 pub const MAX_STORAGE_KEY_LEN: usize = 64;
@@ -122,6 +125,8 @@ pub struct Storage {
     write_in_flight: bool,
     flush_requested: bool,
     failure: Option<String>,
+    /// How far the `flush` requests have come (`flush.rs`).
+    flushes: flush::FlushProgress,
 }
 
 impl Storage {
@@ -183,9 +188,29 @@ impl Storage {
     }
 
     /// Ask the host to write pending changes now, skipping any retry delay
-    /// after a failure. Check `status` to see when they are saved.
-    pub fn flush(&mut self) {
+    /// after a failure. The returned request tells `flush_status` when
+    /// everything set before it is saved, or that writing it failed; keep it
+    /// only to report that outcome, for example as a "Saved" message.
+    pub fn flush(&mut self) -> StorageFlush {
         self.flush_requested = true;
+        self.flushes
+            .request(self.pending.is_empty(), !self.write_in_flight)
+    }
+
+    /// Whether everything set before `flush` was requested is saved, still
+    /// saving, or failed to save. Later changes don't hold it back. A failed
+    /// write is retried, and the request turns `Saved` once a retry succeeds.
+    ///
+    /// Unlike `status`, a failure from before the request doesn't count: the
+    /// request is `Failed` only once a write holding its changes failed, or
+    /// when nothing can be written at all (storage disabled, or saved data
+    /// that never loaded). It doesn't allocate, so it can be asked every
+    /// frame; `status` gives the reason for a failure.
+    pub fn flush_status(&self, flush: StorageFlush) -> StorageFlushStatus {
+        if !self.is_enabled() {
+            return StorageFlushStatus::Failed;
+        }
+        self.flushes.status(flush)
     }
 
     /// Whether changes are saved, still saving, or failed to save.

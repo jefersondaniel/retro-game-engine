@@ -127,6 +127,12 @@ engine retries the write, and `status()` reports `StorageStatus::Failed` with
 a reason until a write succeeds. A game can show a "progress could not be
 saved" warning from that status.
 
+To report one save, such as a "Saved" message on a settings screen, keep
+what `flush` returns and ask `flush_status(request)` each frame. It reads
+`Saving` until a write holding everything set before the request finishes,
+then `Saved` or `Failed`; an older failure doesn't count against it, and a
+failed request turns `Saved` once a retry succeeds.
+
 A failed startup load also leaves the game running, with empty storage and a
 `Failed` status. On the web this includes a browser that does not answer
 within 10 seconds; the game then keeps its changes in memory only, so it

@@ -320,7 +320,7 @@ pub enum HostEffect {
 }
 ```
 
-Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*. `SetFullscreen` switches desktop windows to borderless fullscreen on the current monitor; a browser page enters fullscreen on the player's next key or pointer press, because browsers require a user gesture, and the player can leave with Escape without the game being told. Android and iOS are always fullscreen and libretro leaves it to the frontend, so they ignore it. `SetCursorVisible` hides or shows the mouse cursor over the game on desktop and in browsers. `SetKeepScreenOn` holds the screen on with no player input until the game turns it off; it is off by default, and repeats do nothing ([ADR 0050](../adr/0050-keep-the-screen-on.md)). A browser holds it only while the page is visible, on secure pages of browsers with the Screen Wake Lock API, and libretro leaves it to the frontend. `ImportUserContent(UserContentImport::Files | Folder)` opens a browser file or folder picker on the next user gesture and copies the choice into `user://`; other hosts ignore it. `SampleFrameStages(FrameStageSampling::Start | Stop)` starts recording the host's frame stages with the next frame, or stops after this one and writes the record as CSV (the app's external files directory on Android, the temporary directory elsewhere), logging where; only a native host built with the engine's `frame-stages` feature records, and it reads no clock and stores nothing without that feature ([ADR 0064](../adr/0064-frame-stages-recorded-only-when-compiled-in.md)).
+Host effects are one-shot requests emitted during `frame(ctx)` and applied by the host runner in insertion order after the host renderer draw step, unless a platform requires an immediate resize/reset. `RequestQuit` asks the host to terminate the outer loop after the current frame. `RequestOutputSize` is a host presentation/window sizing request with the renderer-graph preservation described in §3.5; it never mutates the logical viewport. Use `Renderer::set_logical_viewport` for logical coordinate-space changes. `SetWindowTitle` is best-effort and may be ignored by targets without a title surface. `ReportError` forwards a diagnostic to the host log/diagnostic surface and is not fatal unless paired with `RequestQuit`; the wasm reference runtime writes it to the browser developer console with bounded flood limiting. `RequestGraphicsReset` follows the diagnostic reset path in *Graphics Reset Rules*. `SetFullscreen` switches desktop windows to borderless fullscreen on the current monitor; a browser page enters fullscreen on the player's next key or pointer press, because browsers require a user gesture, and the player can leave with Escape without the game being told. Android and iOS are always fullscreen and libretro leaves it to the frontend, so they ignore it. `SetCursorVisible` hides or shows the mouse cursor over the game on desktop and in browsers. `SetKeepScreenOn` holds the screen on with no player input until the game turns it off; it is off by default, and repeats do nothing ([ADR 0050](../adr/0050-keep-the-screen-on.md)). A browser holds it only while the page is visible, on secure pages of browsers with the Screen Wake Lock API, and libretro leaves it to the frontend. `ImportUserContent(UserContentImport::Files | Folder)` opens a browser file or folder picker on the next user gesture and copies the choice into `user://`; other hosts ignore it. `SampleFrameStages(FrameStageSampling::Start | Stop)` starts recording the host's frame stages with the next frame, or stops after this one and writes the record as CSV (the app's external files directory on Android, the temporary directory elsewhere), logging where; only a native host built with the engine's `frame-stages` feature records, and it reads no clock and stores nothing without that feature ([ADR 0066](../adr/0066-frame-stages-recorded-only-when-compiled-in.md)).
 
 For diagnostics that the player should not see, log through `engine::log` (the re-exported `log` 0.4 facade, [ADR 0038](../adr/0038-log-facade-and-window-effects.md)) instead of `ReportError`: `engine::log::warn!("missing sound {name}")`. Each host installs a sink before `Game::new` at `Info` level: stderr on desktop and iOS, logcat with the matching priority on Android, the browser console (pages and engine Web Workers), and the libretro frontend's log, never its on-screen messages. Change the level with `engine::log::set_max_level`; a logger the game installs first is kept.
 
@@ -984,7 +984,7 @@ let high_score = ctx.storage.get("high_score")
     .map(u32::from_le_bytes)
     .unwrap_or(0);
 ctx.storage.set("high_score", new_score.to_le_bytes())?; // Result<(), StorageError>
-ctx.storage.flush();                                     // optional: write now
+let request = ctx.storage.flush();                       // optional: write now
 match ctx.storage.status() {
     StorageStatus::Saved | StorageStatus::Saving => {}
     StorageStatus::Failed(_) => self.show_save_warning = true,
@@ -1000,6 +1000,11 @@ match ctx.storage.status() {
 - A failed load or write never stops the game: data stays in memory, the
   write is retried after a short delay or on `flush`, and `status()` reports
   `Failed(reason)` until a write succeeds.
+- `flush` returns a `StorageFlush` request, and `flush_status(request)`
+  follows that save alone: `Saving` until a write holding everything set
+  before it succeeds (`Saved`) or fails (`Failed`, until a retry succeeds). A
+  failure from before the request doesn't count against it. Disabled storage,
+  or a startup load that was abandoned, fails every request.
 - Keys and ids use `[A-Za-z0-9._-]`, start with a letter or digit, and are not
   Windows device names. Limits are `MAX_STORAGE_KEY_LEN` (64 bytes),
   `MAX_STORAGE_VALUE_BYTES` (1 MiB), and `MAX_STORAGE_TOTAL_BYTES` (16 MiB).
@@ -3086,10 +3091,14 @@ Per host:
   real one connects, and its arrows are also keyboard arrows. Keyboards never
   press a pad. Back and Menu are system buttons, except from a pad, where they
   are `Select` and `Start`.
-- **iOS:** hardware keyboards and touch; no controllers yet.
-- **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; W3C
-  `mapping == "standard"` gamepads polled once per frame, slot N =
-  `getGamepads()[N]`, stamped with `Gamepad.timestamp`. While the canvas has
+- **iOS:** hardware keyboards, touch, and GameController pads with an
+  extended gamepad profile, each in the first free slot, found within a
+  quarter second (ADR 0065).
+- **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; gamepads polled
+  once per frame, slot N = `getGamepads()[N]`, stamped with
+  `Gamepad.timestamp`. `mapping == "standard"` pads use the W3C layout; other
+  pads a generic one (DirectInput button order, left stick, a Chromium hat
+  axis as the D-pad; ADR 0065). While the canvas has
   focus the page keeps bound keys from the browser always, and other keys too
   unless Ctrl, Alt, or Meta is held, or the key is Tab or F1-F12.
 - **Libretro:** one RetroPad per player port, polled per `retro_run` and
@@ -3166,9 +3175,8 @@ API's `vibrationActuator` in browsers that have it, the frontend's rumble
 interface on libretro (ended by the core on the frame clock); nothing on
 macOS and iOS.
 
-Not covered yet: text input, multi-touch, analog trigger values,
-non-standard browser pads, and libretro keyboard
-callbacks (see the backlog).
+Not covered yet: text input, multi-touch, analog trigger values, rumble on
+iOS, and libretro keyboard callbacks (see the backlog).
 
 ### Renderer (selected — full surface to be expanded)
 

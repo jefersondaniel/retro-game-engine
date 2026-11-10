@@ -91,9 +91,9 @@ pub use renderer::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;
 pub use storage::{
-    MemoryStorage, Storage, StorageBackend, StorageChange, StorageChanges, StorageError, StorageId,
-    StorageStatus, StoredEntries, MAX_STORAGE_KEY_LEN, MAX_STORAGE_TOTAL_BYTES,
-    MAX_STORAGE_VALUE_BYTES,
+    MemoryStorage, Storage, StorageBackend, StorageChange, StorageChanges, StorageError,
+    StorageFlush, StorageFlushStatus, StorageId, StorageStatus, StoredEntries, MAX_STORAGE_KEY_LEN,
+    MAX_STORAGE_TOTAL_BYTES, MAX_STORAGE_VALUE_BYTES,
 };
 pub use text::{TextAlign, TextInit, TextMutation, TextOptions, TextSnap};
 pub use time::{FramePacing, FrameTime};

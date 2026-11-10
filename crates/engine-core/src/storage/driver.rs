@@ -12,7 +12,7 @@
 use std::task::Poll;
 use std::time::Duration;
 
-use super::{Storage, StorageBackend, StorageChange, StorageChanges, StorageId};
+use super::{Storage, StorageBackend, StorageChange, StorageChanges, StorageFlush, StorageId};
 
 const RETRY_DELAY: Duration = Duration::from_secs(2);
 
@@ -20,8 +20,14 @@ const RETRY_DELAY: Duration = Duration::from_secs(2);
 pub struct StorageDriver {
     backend: Option<Box<dyn StorageBackend>>,
     loading: bool,
-    in_flight: Option<StorageChanges>,
+    in_flight: Option<InFlightWrite>,
     retry_in: Duration,
+}
+
+/// The write the backend is doing, and the newest `flush` request it covers.
+struct InFlightWrite {
+    changes: StorageChanges,
+    covers: StorageFlush,
 }
 
 impl StorageDriver {
@@ -94,33 +100,43 @@ impl StorageDriver {
             return;
         }
         let Some(backend) = self.backend.as_mut() else {
+            // Nothing can be written: every request so far fails.
             storage.pending.clear();
             storage.flush_requested = false;
+            let requested = storage.flushes.covered_now();
+            storage.flushes.failed(requested);
             return;
         };
 
-        if let Some(changes) = &self.in_flight {
+        if let Some(write) = &self.in_flight {
             match backend.poll_write() {
                 Poll::Pending => {
                     storage.write_in_flight = true;
                     return;
                 }
                 Poll::Ready(Ok(())) => {
+                    let decided = storage.flushes.decided_by_write(write.covers);
+                    storage.flushes.saved(decided);
                     self.in_flight = None;
                     if storage.pending.is_empty() {
                         storage.failure = None;
                     }
                 }
                 Poll::Ready(Err(error)) => {
-                    let changes = changes.clone();
-                    self.in_flight = None;
+                    let InFlightWrite { changes, covers } = self.in_flight.take().expect("polled");
                     requeue(storage, changes);
                     storage.failure = Some(format!("could not save data: {error:#}"));
+                    let decided = storage.flushes.decided_by_write(covers);
+                    storage.flushes.failed(decided);
                     self.retry_in = RETRY_DELAY;
                 }
             }
         }
         storage.write_in_flight = false;
+        // Requests made with nothing to write and nothing in flight are done:
+        // a change set since goes into a write of its own.
+        let written = storage.flushes.already_written();
+        storage.flushes.saved(written);
 
         if self.retry_in > Duration::ZERO && !storage.flush_requested {
             self.retry_in = self.retry_in.saturating_sub(dt);
@@ -129,18 +145,26 @@ impl StorageDriver {
         self.retry_in = Duration::ZERO;
 
         if storage.pending.is_empty() {
+            // Nothing waits and nothing is in flight: every change so far is
+            // written, or was a no-op.
             storage.flush_requested = false;
+            let requested = storage.flushes.covered_now();
+            storage.flushes.saved(requested);
             return;
         }
+        // Every change still waiting goes into this write, those a failed
+        // write gave back too, so it covers every request made so far.
+        let covers = storage.flushes.covered_now();
         let changes = StorageChanges::from_pending(std::mem::take(&mut storage.pending));
         match backend.start_write(changes.clone()) {
             Ok(()) => {
-                self.in_flight = Some(changes);
+                self.in_flight = Some(InFlightWrite { changes, covers });
                 storage.write_in_flight = true;
             }
             Err(error) => {
                 requeue(storage, changes);
                 storage.failure = Some(format!("could not save data: {error:#}"));
+                storage.flushes.failed(covers);
                 self.retry_in = RETRY_DELAY;
             }
         }

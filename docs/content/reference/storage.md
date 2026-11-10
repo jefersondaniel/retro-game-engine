@@ -79,6 +79,40 @@ pub fn save_indicator(storage: &Storage) -> &'static str {
 ```
 <!-- END COMPILED: storage-status -->
 
+`status` covers the whole store, so an older failure keeps it `Failed` until some write succeeds. To tell the player how one save went, keep the request `flush` returns and ask `flush_status`, which allocates nothing and can be asked every frame: it is `Saving` until a write holding everything set before the request succeeds (`Saved`) or fails (`Failed`, until a retry succeeds).
+
+<!-- BEGIN COMPILED: storage-flush-status -->
+
+```rust
+/// A settings screen's Save: the message follows this save alone, so an
+/// older failure that a later write fixes doesn't show here.
+pub struct SaveMessage {
+    pub flush: Option<StorageFlush>,
+}
+
+impl SaveMessage {
+    pub fn save(&mut self, storage: &mut Storage, settings: &[u8]) {
+        self.flush = match storage.set("settings", settings) {
+            Ok(()) => Some(storage.flush()),
+            // Nothing was kept: no request to wait for.
+            Err(_) => None,
+        };
+    }
+
+    pub fn text(&self, storage: &Storage) -> &'static str {
+        let Some(flush) = self.flush else {
+            return "Settings not saved";
+        };
+        match storage.flush_status(flush) {
+            StorageFlushStatus::Saving => "Saving...",
+            StorageFlushStatus::Saved => "Settings saved",
+            StorageFlushStatus::Failed => "Settings not saved",
+        }
+    }
+}
+```
+<!-- END COMPILED: storage-flush-status -->
+
 <a id="api-engine-3a-3aStorage"></a>
 
 ## API: `engine::Storage`
@@ -87,7 +121,7 @@ pub fn save_indicator(storage: &Storage) -> &'static str {
 struct Storage
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L116)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L119)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -102,7 +136,8 @@ to happen now, and `status` reports progress or failure.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::Storage::contains_key](#api-engine-3a-3aStorage-3a-3acontains-5fkey) | <code>fn contains_key(&amp;self, key: &amp;str) -&gt; bool</code> | Whether `key` has a value. |
-| [engine::Storage::flush](#api-engine-3a-3aStorage-3a-3aflush) | <code>fn flush(&amp;mut self)</code> | Ask the host to write pending changes now, skipping any retry delay after a failure. Check `status` to see when they are saved. |
+| [engine::Storage::flush](#api-engine-3a-3aStorage-3a-3aflush) | <code>fn flush(&amp;mut self) -&gt; engine::StorageFlush</code> | Ask the host to write pending changes now, skipping any retry delay after a failure. The returned request tells `flush_status` when everything set before it is saved, or that writing it failed; keep it only to report that outcome, for example as a &quot;Saved&quot; message. |
+| [engine::Storage::flush_status](#api-engine-3a-3aStorage-3a-3aflush-5fstatus) | <code>fn flush_status(&amp;self, flush: engine::StorageFlush) -&gt; engine::StorageFlushStatus</code> | Whether everything set before `flush` was requested is saved, still saving, or failed to save. Later changes don't hold it back. A failed write is retried, and the request turns `Saved` once a retry succeeds. |
 | [engine::Storage::get](#api-engine-3a-3aStorage-3a-3aget) | <code>fn get(&amp;self, key: &amp;str) -&gt; core::option::Option&lt;&amp;[u8]&gt;</code> | The saved bytes for `key`, including values set this session. |
 | [engine::Storage::is_enabled](#api-engine-3a-3aStorage-3a-3ais-5fenabled) | <code>fn is_enabled(&amp;self) -&gt; bool</code> | Whether `GameConfig::storage_id` is set, so data can be saved. |
 | [engine::Storage::keys](#api-engine-3a-3aStorage-3a-3akeys) | <code>fn keys(&amp;self) -&gt; impl core::iter::Iterator&lt;Item = &amp;str&gt;</code> | Saved keys in sorted order. |
@@ -126,14 +161,14 @@ impl engine::Storage
 
 Whether `key` has a value.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L134)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L139)
 
 <a id="api-engine-3a-3aStorage-3a-3aflush"></a>
 
 #### `engine::Storage::flush`
 
 ```rust
-fn flush(&mut self)
+fn flush(&mut self) -> engine::StorageFlush
 ```
 
 Implementation bounds:
@@ -143,9 +178,37 @@ impl engine::Storage
 ```
 
 Ask the host to write pending changes now, skipping any retry delay
-after a failure. Check `status` to see when they are saved.
+after a failure. The returned request tells `flush_status` when
+everything set before it is saved, or that writing it failed; keep it
+only to report that outcome, for example as a "Saved" message.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L187)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L194)
+
+<a id="api-engine-3a-3aStorage-3a-3aflush-5fstatus"></a>
+
+#### `engine::Storage::flush_status`
+
+```rust
+fn flush_status(&self, flush: engine::StorageFlush) -> engine::StorageFlushStatus
+```
+
+Implementation bounds:
+
+```rust
+impl engine::Storage
+```
+
+Whether everything set before `flush` was requested is saved, still
+saving, or failed to save. Later changes don't hold it back. A failed
+write is retried, and the request turns `Saved` once a retry succeeds.
+
+Unlike `status`, a failure from before the request doesn't count: the
+request is `Failed` only once a write holding its changes failed, or
+when nothing can be written at all (storage disabled, or saved data
+that never loaded). It doesn't allocate, so it can be asked every
+frame; `status` gives the reason for a failure.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L209)
 
 <a id="api-engine-3a-3aStorage-3a-3aget"></a>
 
@@ -163,7 +226,7 @@ impl engine::Storage
 
 The saved bytes for `key`, including values set this session.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L129)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L134)
 
 <a id="api-engine-3a-3aStorage-3a-3ais-5fenabled"></a>
 
@@ -181,7 +244,7 @@ impl engine::Storage
 
 Whether `GameConfig::storage_id` is set, so data can be saved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L203)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L228)
 
 <a id="api-engine-3a-3aStorage-3a-3akeys"></a>
 
@@ -199,7 +262,7 @@ impl engine::Storage
 
 Saved keys in sorted order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L139)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L144)
 
 <a id="api-engine-3a-3aStorage-3a-3aremove"></a>
 
@@ -217,7 +280,7 @@ impl engine::Storage
 
 Delete `key`. Removing a missing key is a no-op.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L175)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L180)
 
 <a id="api-engine-3a-3aStorage-3a-3aset"></a>
 
@@ -237,7 +300,7 @@ Store `value` under `key`. Fails if storage is disabled, the key is
 invalid, or a size limit would be exceeded; nothing changes then.
 Setting the same bytes again is a no-op and schedules no write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L146)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L151)
 
 <a id="api-engine-3a-3aStorage-3a-3astatus"></a>
 
@@ -255,7 +318,7 @@ impl engine::Storage
 
 Whether changes are saved, still saving, or failed to save.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L192)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L217)
 
 ### Trait implementation inventory
 
@@ -352,6 +415,354 @@ impl<T> core::convert::From<T> for T
 
 
 
+<a id="api-engine-3a-3aStorageFlush"></a>
+
+## API: `engine::StorageFlush`
+
+```rust
+struct StorageFlush
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L33)
+
+Available in the checked configurations: libretro, native, wasm.
+
+One `Storage::flush` request, to pass to `Storage::flush_status`.
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Ord.html)
+
+```rust
+impl core::cmp::Ord for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialOrd.html)
+
+```rust
+impl core::cmp::PartialOrd for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::StorageFlush
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::StorageFlush
+```
+
+```rust
+impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aStorageFlushStatus"></a>
+
+## API: `engine::StorageFlushStatus`
+
+```rust
+enum StorageFlushStatus
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L37)
+
+Available in the checked configurations: libretro, native, wasm.
+
+What one `flush` request has come to.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::StorageFlushStatus::Failed](#api-engine-3a-3aStorageFlushStatus-3a-3aFailed) | <code>Failed</code> | A write holding its changes failed, or nothing can be written. The data stays in memory and writes are retried; it turns `Saved` once a retry succeeds. `Storage::status` gives the reason. |
+| [engine::StorageFlushStatus::Saved](#api-engine-3a-3aStorageFlushStatus-3a-3aSaved) | <code>Saved</code> | Everything set before the request is persisted. |
+| [engine::StorageFlushStatus::Saving](#api-engine-3a-3aStorageFlushStatus-3a-3aSaving) | <code>Saving</code> | Its changes are waiting to be written or being written. |
+
+<a id="api-engine-3a-3aStorageFlushStatus-3a-3aFailed"></a>
+
+#### `engine::StorageFlushStatus::Failed`
+
+```rust
+Failed
+```
+
+A write holding its changes failed, or nothing can be written. The
+data stays in memory and writes are retried; it turns `Saved` once a
+retry succeeds. `Storage::status` gives the reason.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L45)
+
+<a id="api-engine-3a-3aStorageFlushStatus-3a-3aSaved"></a>
+
+#### `engine::StorageFlushStatus::Saved`
+
+```rust
+Saved
+```
+
+Everything set before the request is persisted.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L41)
+
+<a id="api-engine-3a-3aStorageFlushStatus-3a-3aSaving"></a>
+
+#### `engine::StorageFlushStatus::Saving`
+
+```rust
+Saving
+```
+
+Its changes are waiting to be written or being written.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage/flush.rs#L39)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::StorageFlushStatus
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::StorageFlushStatus
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
 <a id="api-engine-3a-3aStorageStatus"></a>
 
 ## API: `engine::StorageStatus`
@@ -360,7 +771,7 @@ impl<T> core::convert::From<T> for T
 enum StorageStatus
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L81)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -386,7 +797,7 @@ Failed(alloc::string::String)
 The last load or write failed. Data stays in memory and writes are
 retried; the status returns to `Saved` after a successful write.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L88)
 
 <a id="api-engine-3a-3aStorageStatus-3a-3aFailed-3a-3afield-3a-3a0"></a>
 
@@ -398,7 +809,7 @@ retried; the status returns to `Saved` after a successful write.
 
 Human-readable reason for the last failed load or write, suitable for logs; show players a game-specific message instead.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L85)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L88)
 
 <a id="api-engine-3a-3aStorageStatus-3a-3aSaved"></a>
 
@@ -410,7 +821,7 @@ Saved
 
 All changes are persisted (or there were none).
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L83)
 
 <a id="api-engine-3a-3aStorageStatus-3a-3aSaving"></a>
 
@@ -422,7 +833,7 @@ Saving
 
 Changes are waiting to be written or being written.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L82)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L85)
 
 ### Trait implementation inventory
 
@@ -549,7 +960,7 @@ impl<T> core::convert::From<T> for T
 enum StorageError
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L90)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L93)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -581,7 +992,7 @@ Disabled
 
 `GameConfig::storage_id` is unset.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L93)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L96)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidId"></a>
 
@@ -593,7 +1004,7 @@ InvalidId { id: alloc::string::String }
 
 `GameConfig::storage_id` breaks the naming rules; the game fails to start.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L99)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidId-3a-3afield-3a-3aid"></a>
 
@@ -605,7 +1016,7 @@ id: alloc::string::String
 
 The rejected `GameConfig::storage_id` text.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L96)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L99)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidKey"></a>
 
@@ -617,7 +1028,7 @@ InvalidKey { key: alloc::string::String }
 
 The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L99)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L102)
 
 <a id="api-engine-3a-3aStorageError-3a-3aInvalidKey-3a-3afield-3a-3akey"></a>
 
@@ -629,7 +1040,7 @@ key: alloc::string::String
 
 The rejected key.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L99)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L102)
 
 <a id="api-engine-3a-3aStorageError-3a-3aStorageFull"></a>
 
@@ -641,7 +1052,7 @@ StorageFull { key: alloc::string::String, total: usize }
 
 Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L110)
 
 <a id="api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3akey"></a>
 
@@ -653,7 +1064,7 @@ key: alloc::string::String
 
 The key whose value was rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L110)
 
 <a id="api-engine-3a-3aStorageError-3a-3aStorageFull-3a-3afield-3a-3atotal"></a>
 
@@ -665,7 +1076,7 @@ total: usize
 
 Total bytes all values would use if the change were accepted.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L110)
 
 <a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge"></a>
 
@@ -677,7 +1088,7 @@ ValueTooLarge { key: alloc::string::String, len: usize }
 
 The value is larger than `MAX_STORAGE_VALUE_BYTES`.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L104)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
 
 <a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3akey"></a>
 
@@ -689,7 +1100,7 @@ key: alloc::string::String
 
 The key whose value was rejected.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L104)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
 
 <a id="api-engine-3a-3aStorageError-3a-3aValueTooLarge-3a-3afield-3a-3alen"></a>
 
@@ -701,7 +1112,7 @@ len: usize
 
 Size of the rejected value in bytes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L104)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L107)
 
 ### Trait implementation inventory
 
