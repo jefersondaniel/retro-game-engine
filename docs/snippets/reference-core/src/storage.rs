@@ -60,6 +60,35 @@ pub fn save_indicator(storage: &Storage) -> &'static str {
 }
 // ANCHOR_END: storage-status
 
+// ANCHOR: storage-flush-status
+/// A settings screen's Save: the message follows this save alone, so an
+/// older failure that a later write fixes doesn't show here.
+pub struct SaveMessage {
+    pub flush: Option<StorageFlush>,
+}
+
+impl SaveMessage {
+    pub fn save(&mut self, storage: &mut Storage, settings: &[u8]) {
+        self.flush = match storage.set("settings", settings) {
+            Ok(()) => Some(storage.flush()),
+            // Nothing was kept: no request to wait for.
+            Err(_) => None,
+        };
+    }
+
+    pub fn text(&self, storage: &Storage) -> &'static str {
+        let Some(flush) = self.flush else {
+            return "Settings not saved";
+        };
+        match storage.flush_status(flush) {
+            StorageFlushStatus::Saving => "Saving...",
+            StorageFlushStatus::Saved => "Settings saved",
+            StorageFlushStatus::Failed => "Settings not saved",
+        }
+    }
+}
+// ANCHOR_END: storage-flush-status
+
 // ANCHOR: storage-id
 pub const STORAGE_ID: StorageId = StorageId::new("com.example.space-dodge");
 // ANCHOR_END: storage-id

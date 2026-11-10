@@ -983,7 +983,7 @@ let high_score = ctx.storage.get("high_score")
     .map(u32::from_le_bytes)
     .unwrap_or(0);
 ctx.storage.set("high_score", new_score.to_le_bytes())?; // Result<(), StorageError>
-ctx.storage.flush();                                     // optional: write now
+let request = ctx.storage.flush();                       // optional: write now
 match ctx.storage.status() {
     StorageStatus::Saved | StorageStatus::Saving => {}
     StorageStatus::Failed(_) => self.show_save_warning = true,
@@ -999,6 +999,11 @@ match ctx.storage.status() {
 - A failed load or write never stops the game: data stays in memory, the
   write is retried after a short delay or on `flush`, and `status()` reports
   `Failed(reason)` until a write succeeds.
+- `flush` returns a `StorageFlush` request, and `flush_status(request)`
+  follows that save alone: `Saving` until a write holding everything set
+  before it succeeds (`Saved`) or fails (`Failed`, until a retry succeeds). A
+  failure from before the request doesn't count against it. Disabled storage,
+  or a startup load that was abandoned, fails every request.
 - Keys and ids use `[A-Za-z0-9._-]`, start with a letter or digit, and are not
   Windows device names. Limits are `MAX_STORAGE_KEY_LEN` (64 bytes),
   `MAX_STORAGE_VALUE_BYTES` (1 MiB), and `MAX_STORAGE_TOTAL_BYTES` (16 MiB).
