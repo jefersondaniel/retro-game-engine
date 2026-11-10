@@ -106,9 +106,12 @@ picture would be drawn over itself several times per game step.
   price of keeping pixels; `Always` keeps the fast path, so only games that
   ask pay it. `FrameImage::Kept` costs a copy per frame where the resolution
   has no image, and only while a game asks for it.
-- A present color costs nothing where the image exists: two uniforms in
-  the copy already made. Where it doesn't, it costs the image and a copy
-  per frame, only while it isn't the identity.
+- A present color adds no image or pass where the image exists: the copy
+  already made multiplies and adds with two uniforms, under the identity
+  too. Where it doesn't (`Output`, libretro), anything but the identity
+  costs the image and a copy per frame. Back at the identity, frames go
+  straight to the output again; the image stays allocated, as a kept image
+  does after `Never`.
 - A repeated frame draws nothing but its prewarm quads into the image, so a
   game that calls `repeat_frame` when its simulation didn't advance builds up
   translucent pictures once per step at any display rate.

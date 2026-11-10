@@ -9,12 +9,16 @@ use engine::prelude::*;
 const MOVE_RIGHT: &str = "move_right";
 const CHANGE_COLOR: &str = "change_color";
 const TOGGLE_CLEAR: &str = "toggle_clear";
+const TOGGLE_PRESENT_COLOR: &str = "toggle_present_color";
+/// The present color the fixture toggles to: every shown channel halved.
+const HALF_BRIGHTNESS: f32 = 0.5;
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
     ActionBinding::player(MOVE_RIGHT, PlayerId::P1, PlayerButton::Right),
     ActionBinding::player(CHANGE_COLOR, PlayerId::P1, PlayerButton::A),
     ActionBinding::player(TOGGLE_CLEAR, PlayerId::P1, PlayerButton::Y),
+    ActionBinding::player(TOGGLE_PRESENT_COLOR, PlayerId::P1, PlayerButton::X),
 ];
 const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
@@ -118,6 +122,18 @@ impl Game for HostConformance {
                 ClearMode::Never => ClearMode::Always,
             };
             ctx.renderer.set_clear_mode(mode);
+        }
+        if ctx.input.action(TOGGLE_PRESENT_COLOR).pressed() {
+            let color = if ctx.renderer.present_color().is_identity() {
+                PresentColor::tint(Color::rgb(
+                    HALF_BRIGHTNESS,
+                    HALF_BRIGHTNESS,
+                    HALF_BRIGHTNESS,
+                ))
+            } else {
+                PresentColor::identity()
+            };
+            ctx.renderer.set_present_color(color);
         }
         if ctx.input.action(CHANGE_COLOR).pressed() {
             self.green = !self.green;

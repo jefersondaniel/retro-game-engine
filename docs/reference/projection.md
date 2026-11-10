@@ -87,8 +87,11 @@ for frames in which a game changed nothing.
 after every layer drew: each channel is multiplied, then added to, as a
 screen-wide fade. It never changes the image itself, so a kept image shown
 again with `PresentColor::identity()` looks as it was drawn. It is applied in
-the copy that already brings the offscreen image to the screen; `Output` and
-libretro use an image while it is not the identity.
+the copy that already brings the offscreen image to the screen, so it adds
+no image or pass there: two uniforms the copy multiplies and adds with, under
+the identity too. `Output` and libretro use an image, and a copy each frame,
+while it is not the identity; back at the identity they draw straight to the
+output again, and the image stays allocated.
 
 <!-- API: engine::PresentColor -->
 

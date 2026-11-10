@@ -1030,8 +1030,11 @@ impl<T> core::convert::From<T> for T
 after every layer drew: each channel is multiplied, then added to, as a
 screen-wide fade. It never changes the image itself, so a kept image shown
 again with `PresentColor::identity()` looks as it was drawn. It is applied in
-the copy that already brings the offscreen image to the screen; `Output` and
-libretro use an image while it is not the identity.
+the copy that already brings the offscreen image to the screen, so it adds
+no image or pass there: two uniforms the copy multiplies and adds with, under
+the identity too. `Output` and libretro use an image, and a copy each frame,
+while it is not the identity; back at the identity they draw straight to the
+output again, and the image stays allocated.
 
 <a id="api-engine-3a-3aPresentColor"></a>
 
@@ -1041,7 +1044,7 @@ libretro use an image while it is not the identity.
 struct PresentColor
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L103)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L106)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -1053,8 +1056,11 @@ so a frame shown again (`Renderer::repeat_frame`) under the identity shows
 the image as it was drawn. Alpha is untouched.
 
 It is applied in the copy that already brings the image to the output, so
-it costs no pass. Hosts that would draw straight to the output keep an
-image while it is not the identity (`Renderer::required_frame_image`).
+it adds no image or pass there: the copy multiplies and adds with two
+uniforms, under the identity too. Hosts that would draw straight to the
+output keep an image, and copy it each frame, while it is not the
+identity (`Renderer::required_frame_image`); back at the identity they
+draw straight to the output again, and the image stays allocated.
 
 ### Members
 
@@ -1083,7 +1089,7 @@ impl engine::PresentColor
 
 Adds `color`'s channels after the multiply, its alpha unused.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L126)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L129)
 
 <a id="api-engine-3a-3aPresentColor-3a-3aadd-5fcolor"></a>
 
@@ -1101,7 +1107,7 @@ impl engine::PresentColor
 
 The color added after the multiply.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L137)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L140)
 
 <a id="api-engine-3a-3aPresentColor-3a-3aidentity"></a>
 
@@ -1119,7 +1125,7 @@ impl engine::PresentColor
 
 Shows the picture as it was drawn. The default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L110)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L113)
 
 <a id="api-engine-3a-3aPresentColor-3a-3ais-5fidentity"></a>
 
@@ -1137,7 +1143,7 @@ impl engine::PresentColor
 
 Whether this changes nothing.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L142)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L145)
 
 <a id="api-engine-3a-3aPresentColor-3a-3amultiply-5fcolor"></a>
 
@@ -1155,7 +1161,7 @@ impl engine::PresentColor
 
 The color every shown channel is multiplied by.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L132)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L135)
 
 <a id="api-engine-3a-3aPresentColor-3a-3atint"></a>
 
@@ -1173,7 +1179,7 @@ impl engine::PresentColor
 
 Multiplies every shown channel by `color`'s, its alpha unused.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L118)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L121)
 
 ### Engine trait implementations
 
@@ -1199,7 +1205,7 @@ impl core::default::Default for engine::PresentColor
 
 [Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L153)
 
 ### Trait implementation inventory
 

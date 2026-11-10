@@ -97,8 +97,11 @@ pub enum PresentFilter {
 /// the image as it was drawn. Alpha is untouched.
 ///
 /// It is applied in the copy that already brings the image to the output, so
-/// it costs no pass. Hosts that would draw straight to the output keep an
-/// image while it is not the identity (`Renderer::required_frame_image`).
+/// it adds no image or pass there: the copy multiplies and adds with two
+/// uniforms, under the identity too. Hosts that would draw straight to the
+/// output keep an image, and copy it each frame, while it is not the
+/// identity (`Renderer::required_frame_image`); back at the identity they
+/// draw straight to the output again, and the image stays allocated.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PresentColor {
     multiply: Color,

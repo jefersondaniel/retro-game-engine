@@ -41,6 +41,11 @@ until the next `Always` frame, whichever framebuffer the frontend hands over.
 Stopping clearing again after `Always` frames starts from the clear color: the
 old trail never comes back.
 
+Each player-one X press toggles the present color between the identity and
+half brightness. While it is halved, the picture is shown at half brightness,
+also when the frontend's framebuffer changes from frame to frame; back at the
+identity it is shown as drawn.
+
 Select changes the logical viewport to 400×200. Soft reset must restore both the game and frontend geometry to 320×180.
 
 Start requests a live graphics reset through the shared `HostEffect` API. The

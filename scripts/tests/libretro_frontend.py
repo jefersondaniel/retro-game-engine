@@ -440,6 +440,29 @@ class Frontend:
         self.frame()
         self.input_mask = 0
 
+    def assert_present_color(self):
+        """A present color halves what is shown on rotating, contaminated frontend FBOs, then goes away."""
+        width, height = self.submitted
+        def sample(pixels, x, y):
+            offset = ((height - 1 - y) * width + x) * 4
+            return tuple(pixels[offset:offset+3])
+        def near(actual, expected):
+            return all(abs(a - e) <= 1 for a, e in zip(actual, expected))
+        sprite = (46 + 2, 42)  # where assert_retained_frames left the red sprite
+        self.input_mask = 1 << 1  # RetroPad Y is engine PlayerButton::X: halve the shown picture
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        halved = self.capture("present-color")
+        assert near(sample(halved, *sprite), (128, 0, 0)), "Present color did not halve the sprite"
+        assert sample(halved, 250, 100) == (0, 0, 0), "Present color changed the black clear"
+        self.input_mask = 1 << 1  # back to the identity
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        undone = self.capture("present-color-undone")
+        assert sample(undone, *sprite) == (255, 0, 0), "Identity present color did not show the sprite as drawn"
+
     def run(self):
         self.assert_program_released()
         for _ in range(self.args.warmup):
@@ -522,6 +545,7 @@ class Frontend:
             self.assert_fixture(self.capture("game-graphics-reset"), resets=1)
             assert self.deletions > before_deletions, "Game graphics reset leaked live GPU objects"
             self.assert_retained_frames()
+            self.assert_present_color()
         expected_audio = int(self.video_count * self.av.timing.sample_rate / self.av.timing.fps)
         assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
         assert self.poll_count == self.video_count, "Input was not polled once per frame"

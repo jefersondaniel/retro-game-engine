@@ -339,7 +339,8 @@ impl Renderer {
     /// Change the whole picture as it is shown, from the next rendered
     /// frame, without changing what was drawn; see `PresentColor`. Where the
     /// render resolution has no offscreen image, anything but the identity
-    /// costs one, and a copy to the output each frame.
+    /// costs one, and a copy to the output each frame, until the identity
+    /// is back; the image then stays allocated.
     pub fn set_present_color(&mut self, color: PresentColor) {
         self.present_color = color;
     }
