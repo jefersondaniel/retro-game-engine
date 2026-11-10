@@ -100,3 +100,45 @@ fn reset_caps_reject_current_viewport_over_new_limit() -> Result<()> {
     assert_eq!(renderer.max_logical_viewport_size(), uvec2(16_384, 16_384));
     Ok(())
 }
+
+#[test]
+fn a_frame_image_is_kept_while_frames_are_not_cleared_or_when_asked() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    assert_eq!(renderer.clear_mode(), ClearMode::Always);
+    assert_eq!(renderer.required_frame_image(), FrameImage::WhenNeeded);
+    renderer.set_clear_mode(ClearMode::Never);
+    assert_eq!(renderer.required_frame_image(), FrameImage::Kept);
+    renderer.set_clear_mode(ClearMode::Always);
+    renderer.set_frame_image(FrameImage::Kept);
+    assert_eq!(renderer.required_frame_image(), FrameImage::Kept);
+    Ok(())
+}
+
+#[test]
+fn a_repeat_request_holds_for_one_render() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    assert!(!host::take_repeat_request(&mut renderer));
+    renderer.repeat_frame();
+    assert!(host::take_repeat_request(&mut renderer));
+    assert!(!host::take_repeat_request(&mut renderer), "taken once");
+    Ok(())
+}
+
+#[test]
+fn a_present_color_keeps_an_image_while_it_changes_anything() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    assert!(renderer.present_color().is_identity());
+    let halved = PresentColor::tint(Color::rgb(0.5, 0.5, 0.5));
+    renderer.set_present_color(halved);
+    assert_eq!(renderer.present_color(), halved);
+    assert_eq!(renderer.required_frame_image(), FrameImage::Kept);
+    renderer.set_present_color(PresentColor::tint(Color::WHITE).add(Color::rgb(0.1, 0.0, 0.0)));
+    assert_eq!(
+        renderer.required_frame_image(),
+        FrameImage::Kept,
+        "an add alone"
+    );
+    renderer.set_present_color(PresentColor::identity());
+    assert_eq!(renderer.required_frame_image(), FrameImage::WhenNeeded);
+    Ok(())
+}

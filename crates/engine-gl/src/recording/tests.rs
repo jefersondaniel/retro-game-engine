@@ -35,7 +35,7 @@ fn plan_submission<'a>(
     SubmissionPlanner::new()
         .plan_frame_into(
             drawable_target(100, 100),
-            GlClearColor::rgba(0.1, 0.2, 0.3, 1.0),
+            Some(GlClearColor::rgba(0.1, 0.2, 0.3, 1.0)),
             frame,
             scratch,
         )
@@ -50,7 +50,7 @@ fn plan_submission_for_target<'a>(
     SubmissionPlanner::new()
         .plan_frame_into(
             target,
-            GlClearColor::rgba(0.1, 0.2, 0.3, 1.0),
+            Some(GlClearColor::rgba(0.1, 0.2, 0.3, 1.0)),
             frame,
             scratch,
         )

@@ -426,6 +426,27 @@ run_native_example \
 visual_feature_status=$?
 record_visual_result "visual:retained-renderer-features" "$visual_feature_capture" "$visual_feature_log" "$visual_feature_status" "visual feature capture failed"
 
+# ClearMode (ADR 0060): one process per case, as each runs its own event loop.
+for retained_resolution in output logical-capped; do
+    for retained_case in never always never-after-always always-after-never never-always-never \
+        never-after-always-kept translucent translucent-repeated translucent-unrepeated \
+        present-color present-color-kept present-color-undone; do
+        retained_name="$retained_resolution-$retained_case"
+        retained_log="$log_dir/retained_frame_smoke_$retained_name.log"
+        retained_capture="$capture_dir/retro-game-engine-native-retained-frame-$retained_name.ppm"
+        prepare_capture "$retained_capture"
+        run_native_example \
+            "native retained-frame capture: $retained_name" \
+            "$retained_log" \
+            retained_frame_smoke \
+            env NATIVE_RETAINED_FRAME_SMOKE_CASE="$retained_resolution:$retained_case" \
+            NATIVE_RETAINED_FRAME_SMOKE_CAPTURE="$retained_capture" \
+            ${visual_prefix[@]+"${visual_prefix[@]}"}
+        retained_status=$?
+        record_visual_result "visual:retained-frame-$retained_name" "$retained_capture" "$retained_log" "$retained_status" "retained-frame pixels did not match the clear mode"
+    done
+done
+
 shared_clear_log="$log_dir/shared_clear_color_smoke.log"
 shared_clear_capture="$capture_dir/retro-game-engine-native-shared-clear-color-smoke.ppm"
 prepare_capture "$shared_clear_capture"

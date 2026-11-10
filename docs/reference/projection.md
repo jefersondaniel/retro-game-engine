@@ -63,6 +63,38 @@ pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
 
 <!-- API: engine::PresentFilter -->
 
+## Clear mode
+
+`ClearMode::Always`, the default, starts every frame from the clear color.
+`ClearMode::Never` (`Renderer::set_clear_mode`) draws each frame over the one
+before, for trails or pictures painted over several frames. Screens keep
+nothing between frames, so those frames go into the offscreen image, which
+the engine keeps. `Logical` and `LogicalCapped` have it anyway; `Output` and
+libretro use one while clearing stops, starting from the clear color, and
+copy it to the screen each frame. `FrameImage::Kept`
+(`Renderer::set_frame_image`) puts cleared frames in it too, so the first
+`Never` frame draws over the frame before on every host.
+`Renderer::repeat_frame` shows the last frame again instead of drawing it,
+for frames in which a game changed nothing.
+
+<!-- API: engine::ClearMode -->
+
+<!-- API: engine::FrameImage -->
+
+## Present color
+
+`Renderer::set_present_color` changes the whole picture as it is shown,
+after every layer drew: each channel is multiplied, then added to, as a
+screen-wide fade. It never changes the image itself, so a kept image shown
+again with `PresentColor::identity()` looks as it was drawn. It is applied in
+the copy that already brings the offscreen image to the screen, so it adds
+no image or pass there: two uniforms the copy multiplies and adds with, under
+the identity too. `Output` and libretro use an image, and a copy each frame,
+while it is not the identity; back at the identity they draw straight to the
+output again, and the image stays allocated.
+
+<!-- API: engine::PresentColor -->
+
 ## Continue
 
 Related types: [ViewportConfig](/reference/viewport-config/), [InvalidLogicalViewport](/reference/invalid-logical-viewport/), [Renderer](/reference/renderer/).

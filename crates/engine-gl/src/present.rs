@@ -20,6 +20,10 @@ pub const PRESENT_POSITION_ATTRIBUTE: &str = "a_position";
 pub const PRESENT_TEX_COORD_ATTRIBUTE: &str = "a_tex_coord";
 /// The sampler uniform, always texture unit 0.
 pub const PRESENT_TEXTURE_UNIFORM: &str = "u_frame";
+/// The `PresentColor` multiply (RGB) and add (RGB) uniforms. The shown
+/// color is `clamp(texel * multiply + add)`; alpha is the texel's.
+pub const PRESENT_MULTIPLY_UNIFORM: &str = "u_present_multiply";
+pub const PRESENT_ADD_UNIFORM: &str = "u_present_add";
 
 /// Floats per present vertex: clip-space x, y, then u, v.
 pub const PRESENT_VERTEX_FLOATS: usize = 4;
@@ -54,9 +58,13 @@ void main() {{
     let fragment = format!(
         "{fragment_prelude}
 uniform sampler2D {PRESENT_TEXTURE_UNIFORM};
+uniform vec3 {PRESENT_MULTIPLY_UNIFORM};
+uniform vec3 {PRESENT_ADD_UNIFORM};
 VARYING vec2 v_tex_coord;
 void main() {{
-    FRAG_COLOR = TEXTURE({PRESENT_TEXTURE_UNIFORM}, v_tex_coord);
+    vec4 texel = TEXTURE({PRESENT_TEXTURE_UNIFORM}, v_tex_coord);
+    vec3 shown = clamp(texel.rgb * {PRESENT_MULTIPLY_UNIFORM} + {PRESENT_ADD_UNIFORM}, 0.0, 1.0);
+    FRAG_COLOR = vec4(shown, texel.a);
 }}
 "
     );
@@ -133,6 +141,8 @@ mod tests {
             assert!(vertex.contains(PRESENT_POSITION_ATTRIBUTE));
             assert!(vertex.contains(PRESENT_TEX_COORD_ATTRIBUTE));
             assert!(fragment.contains(PRESENT_TEXTURE_UNIFORM));
+            assert!(fragment.contains(PRESENT_MULTIPLY_UNIFORM));
+            assert!(fragment.contains(PRESENT_ADD_UNIFORM));
         }
     }
 }

@@ -1,24 +1,31 @@
-//! The offscreen render resolutions for glow hosts (ADR 0040, ADR 0049).
+//! The offscreen image of glow hosts (ADR 0040, ADR 0049, ADR 0060).
 //!
 //! The scene renders into an RGBA8 framebuffer object of the size the render
 //! resolution chose; `present` then clears the host's drawable to the bars'
 //! color and draws that texture once over the projection fit's content rect
-//! with the present filter. The program, quad buffer, and target are created
+//! with the present filter. The image is kept between frames, so a frame that
+//! isn't cleared (`ClearMode::Never`) draws over the one before. It starts
+//! from the clear color when it is new or resized, as its texels are
+//! undefined, and when a frame went straight to the drawable since it was
+//! last drawn into, as it no longer holds the frame before. The program, quad buffer, and target are created
 //! on first use and resized with the size chosen. Callers invalidate their cached
 //! GL state afterwards: this pass changes the program, texture binding,
 //! viewport, scissor, blend, and vertex attributes 0 and 1.
 
-use engine_core::{PresentFilter, ProjectionFit, UVec2};
+use engine_core::{Color, PresentColor, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
-    present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
-    PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
-    PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
+    present_quad, present_shader_source, ShaderDialect, PRESENT_ADD_UNIFORM,
+    PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
+    PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
+    PRESENT_VERTEX_FLOATS,
 };
 use glow::HasContext;
 
 pub(super) struct LogicalPresenter {
     program: glow::NativeProgram,
     texture_uniform: Option<glow::NativeUniformLocation>,
+    multiply_uniform: Option<glow::NativeUniformLocation>,
+    add_uniform: Option<glow::NativeUniformLocation>,
     quad: glow::NativeBuffer,
     target: Option<Target>,
 }
@@ -28,6 +35,9 @@ struct Target {
     texture: glow::NativeTexture,
     size: UVec2,
     filter: PresentFilter,
+    /// Whether the image holds the last frame shown: false once a frame
+    /// went straight to the drawable.
+    holds_last_frame: bool,
 }
 
 impl LogicalPresenter {
@@ -72,6 +82,8 @@ impl LogicalPresenter {
             };
             Ok(Self {
                 texture_uniform: gl.get_uniform_location(program, PRESENT_TEXTURE_UNIFORM),
+                multiply_uniform: gl.get_uniform_location(program, PRESENT_MULTIPLY_UNIFORM),
+                add_uniform: gl.get_uniform_location(program, PRESENT_ADD_UNIFORM),
                 program,
                 quad,
                 target: None,
@@ -79,18 +91,44 @@ impl LogicalPresenter {
         }
     }
 
-    /// Bind the target for the scene, creating or resizing it.
-    pub(super) fn begin(&mut self, gl: &glow::Context, size: UVec2) -> anyhow::Result<()> {
+    /// Bind the target for the scene, creating or resizing it. Gives whether
+    /// it holds the last frame shown; when it doesn't, it is filled with
+    /// `clear` first. Either way it holds this frame afterwards. Callers
+    /// invalidate their cached clear color, scissor and framebuffer state.
+    pub(super) fn begin(
+        &mut self,
+        gl: &glow::Context,
+        size: UVec2,
+        clear: Color,
+    ) -> anyhow::Result<bool> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
         }
-        let target = self.target.as_ref().expect("target created above");
+        let target = self.target.as_mut().expect("target created above");
         unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer)) };
-        Ok(())
+        let held = target.holds_last_frame;
+        if !held {
+            unsafe {
+                gl.disable(glow::SCISSOR_TEST);
+                gl.clear_color(clear.r, clear.g, clear.b, clear.a);
+                gl.clear(glow::COLOR_BUFFER_BIT);
+            }
+        }
+        target.holds_last_frame = true;
+        Ok(held)
     }
 
-    /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`.
+    /// A frame went straight to the drawable: the image no longer holds the
+    /// last frame shown.
+    pub(super) fn forget_last_frame(&mut self) {
+        if let Some(target) = &mut self.target {
+            target.holds_last_frame = false;
+        }
+    }
+
+    /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`,
+    /// changed by `color` on the way.
     pub(super) fn present(
         &mut self,
         gl: &glow::Context,
@@ -98,6 +136,7 @@ impl LogicalPresenter {
         fit: ProjectionFit,
         clear: [f32; 4],
         filter: PresentFilter,
+        color: PresentColor,
     ) {
         let Some(target) = &mut self.target else {
             return;
@@ -129,6 +168,14 @@ impl LogicalPresenter {
                 target.filter = filter;
             }
             gl.uniform_1_i32(self.texture_uniform.as_ref(), 0);
+            let (multiply, add) = (color.multiply_color(), color.add_color());
+            gl.uniform_3_f32(
+                self.multiply_uniform.as_ref(),
+                multiply.r,
+                multiply.g,
+                multiply.b,
+            );
+            gl.uniform_3_f32(self.add_uniform.as_ref(), add.r, add.g, add.b);
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.quad));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STREAM_DRAW);
             for (location, offset) in [
@@ -215,6 +262,7 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             texture,
             size,
             filter: PresentFilter::Nearest,
+            holds_last_frame: false,
         })
     }
 }

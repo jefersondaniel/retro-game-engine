@@ -1,18 +1,23 @@
-//! The offscreen render resolutions in the browser (ADR 0040, ADR 0049).
+//! The offscreen image in the browser (ADR 0040, ADR 0049, ADR 0060).
 //!
 //! Mirrors `engine-glow`'s presenter on WebGL1: the scene renders into an
 //! RGBA8 framebuffer object of the logical size, then one nearest-filtered
 //! quad draws it over the canvas's content rect after clearing the bars.
+//! The image is kept between frames, so a frame that isn't cleared
+//! (`ClearMode::Never`) draws over the one before. It starts from the clear
+//! color when it is new or resized, and when a frame went straight to the
+//! canvas since it was last drawn into.
 //! Objects are created on first use, resized with the logical viewport, and
 //! dropped without delete calls after context loss. Callers invalidate their
 //! cached WebGL state and disable the standard vertex attributes first:
 //! WebGL rejects draws with enabled attributes that lack data.
 
-use engine_core::{PresentFilter, ProjectionFit, UVec2};
+use engine_core::{Color, PresentColor, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
-    present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
-    PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
-    PRESENT_TEX_COORD_LOCATION, PRESENT_VERTEX_FLOATS,
+    present_quad, present_shader_source, ShaderDialect, PRESENT_ADD_UNIFORM,
+    PRESENT_MULTIPLY_UNIFORM, PRESENT_POSITION_ATTRIBUTE, PRESENT_POSITION_LOCATION,
+    PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE, PRESENT_TEX_COORD_LOCATION,
+    PRESENT_VERTEX_FLOATS,
 };
 use web_sys::{
     WebGlBuffer, WebGlFramebuffer, WebGlProgram, WebGlRenderingContext as Gl, WebGlTexture,
@@ -22,6 +27,8 @@ use web_sys::{
 pub(super) struct LogicalPresenter {
     program: WebGlProgram,
     texture_uniform: Option<WebGlUniformLocation>,
+    multiply_uniform: Option<WebGlUniformLocation>,
+    add_uniform: Option<WebGlUniformLocation>,
     quad: WebGlBuffer,
     target: Option<Target>,
 }
@@ -31,6 +38,9 @@ struct Target {
     texture: WebGlTexture,
     size: UVec2,
     filter: PresentFilter,
+    /// Whether the image holds the last frame shown: false once a frame
+    /// went straight to the canvas.
+    holds_last_frame: bool,
 }
 
 impl LogicalPresenter {
@@ -77,30 +87,52 @@ impl LogicalPresenter {
         };
         Ok(Self {
             texture_uniform: gl.get_uniform_location(&program, PRESENT_TEXTURE_UNIFORM),
+            multiply_uniform: gl.get_uniform_location(&program, PRESENT_MULTIPLY_UNIFORM),
+            add_uniform: gl.get_uniform_location(&program, PRESENT_ADD_UNIFORM),
             program,
             quad,
             target: None,
         })
     }
 
-    /// Bind the target for the scene, creating or resizing it.
-    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2) -> anyhow::Result<()> {
+    /// Bind the target for the scene, creating or resizing it. Gives whether
+    /// it holds the last frame shown; when it doesn't, it is filled with
+    /// `clear` first. Either way it holds this frame afterwards. Callers
+    /// invalidate their cached clear color, scissor and framebuffer state.
+    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2, clear: Color) -> anyhow::Result<bool> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
         }
-        let target = self.target.as_ref().expect("target created above");
+        let target = self.target.as_mut().expect("target created above");
         gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&target.framebuffer));
-        Ok(())
+        let held = target.holds_last_frame;
+        if !held {
+            gl.disable(Gl::SCISSOR_TEST);
+            gl.clear_color(clear.r, clear.g, clear.b, clear.a);
+            gl.clear(Gl::COLOR_BUFFER_BIT);
+        }
+        target.holds_last_frame = true;
+        Ok(held)
     }
 
-    /// Draw the target onto the canvas at `fit`.
+    /// A frame went straight to the canvas: the image no longer holds the
+    /// last frame shown.
+    pub(super) fn forget_last_frame(&mut self) {
+        if let Some(target) = &mut self.target {
+            target.holds_last_frame = false;
+        }
+    }
+
+    /// Draw the target onto the canvas at `fit`, changed by `color` on the
+    /// way.
     pub(super) fn present(
         &mut self,
         gl: &Gl,
         fit: ProjectionFit,
         clear: [f32; 4],
         filter: PresentFilter,
+        color: PresentColor,
     ) {
         let Some(target) = &mut self.target else {
             return;
@@ -127,6 +159,14 @@ impl LogicalPresenter {
             target.filter = filter;
         }
         gl.uniform1i(self.texture_uniform.as_ref(), 0);
+        let (multiply, add) = (color.multiply_color(), color.add_color());
+        gl.uniform3f(
+            self.multiply_uniform.as_ref(),
+            multiply.r,
+            multiply.g,
+            multiply.b,
+        );
+        gl.uniform3f(self.add_uniform.as_ref(), add.r, add.g, add.b);
         gl.bind_buffer(Gl::ARRAY_BUFFER, Some(&self.quad));
         // SAFETY: the view lives only for this call, and nothing allocates
         // in wasm memory before WebGL copies it.
@@ -216,5 +256,6 @@ fn create_target(gl: &Gl, size: UVec2) -> anyhow::Result<Target> {
         texture,
         size,
         filter: PresentFilter::Nearest,
+        holds_last_frame: false,
     })
 }

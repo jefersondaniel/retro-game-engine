@@ -99,4 +99,5 @@ that hold the full history.
 | [0057](0057-palette-text-hard-edged-fonts-and-font-metrics.md) | Palette text, hard-edged TrueType fonts and font metrics | Proposed |
 | [0058](0058-mesh-vertex-homogeneous-weight.md) | A mesh vertex carries a homogeneous weight for perspective | Proposed |
 | [0059](0059-exact-blend-weights.md) | Blend weights are exact floats, not 255ths | Proposed |
+| [0060](0060-clear-mode-keeps-the-frame-in-an-offscreen-image.md) | A clear mode that keeps the frame in an offscreen image | Proposed |
 | [0061](0061-optional-loads-for-searches.md) | Optional loads for searches, and a content root that says where it came from | Proposed |

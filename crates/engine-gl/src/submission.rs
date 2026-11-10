@@ -1,7 +1,7 @@
 //! Retained submission command planning for OpenGL-family host renderers.
 //!
-//! `SubmissionPlanner` combines a drawable frame target, a `BatchFrame`, clear
-//! color, buffer capacity mirrors, and reusable scratch into a borrowed plan of
+//! `SubmissionPlanner` combines a drawable frame target, a `BatchFrame`, the
+//! clear color (or none, to draw over the frame before), buffer capacity mirrors, and reusable scratch into a borrowed plan of
 //! semantic target/state commands, buffer upload actions, drawable batch metadata,
 //! and named-unit draw commands. The plan remains pure Rust; actual GL/WebGL/GLES
 //! calls and resource handles stay in host crates.
@@ -290,15 +290,43 @@ impl SubmissionPlanner {
         SubmissionPlan { scratch }
     }
 
+    /// Plan a frame on `frame_target`. `clear` is the color the frame starts
+    /// from, or `None` to draw over what the target already holds: only an
+    /// offscreen image the host keeps holds the frame before (ADR 0060).
     pub fn plan_frame_into<'a>(
         &self,
         frame_target: GlFrameTarget,
-        clear_color: GlClearColor,
+        clear: Option<GlClearColor>,
         batch_frame: &BatchFrame,
         scratch: &'a mut SubmissionScratch,
     ) -> anyhow::Result<SubmissionPlan<'a>> {
         scratch.clear();
-        if let Err(error) = plan_frame_inner(frame_target, clear_color, batch_frame, scratch) {
+        if let Err(error) = plan_frame_inner(frame_target, clear, batch_frame, 0, scratch) {
+            scratch.clear();
+            return Err(error);
+        }
+        Ok(SubmissionPlan { scratch })
+    }
+
+    /// Plan a frame that leaves the target as it holds the last one
+    /// (`Renderer::repeat_frame`, ADR 0060): no clear, and of `batch_frame`
+    /// only its prewarm batches are drawn, whose zero-area quads draw nothing
+    /// but still upload their textures, so a game waiting for uploads keeps
+    /// progressing. Every frame builder marks where those start: the layer
+    /// run cache and `BatchPlanner::build_frame_with_prewarm_into` keep them
+    /// apart, and a frame from `BatchPlanner::build_frame_into` has none, so
+    /// its repeat draws nothing.
+    pub fn plan_repeat_frame_into<'a>(
+        &self,
+        frame_target: GlFrameTarget,
+        batch_frame: &BatchFrame,
+        scratch: &'a mut SubmissionScratch,
+    ) -> anyhow::Result<SubmissionPlan<'a>> {
+        scratch.clear();
+        let first_drawn_batch = batch_frame.first_prewarm_batch;
+        if let Err(error) =
+            plan_frame_inner(frame_target, None, batch_frame, first_drawn_batch, scratch)
+        {
             scratch.clear();
             return Err(error);
         }
@@ -342,18 +370,24 @@ impl<'a> SubmissionPlan<'a> {
 
 fn plan_frame_inner(
     frame_target: GlFrameTarget,
-    clear_color: GlClearColor,
+    clear: Option<GlClearColor>,
     batch_frame: &BatchFrame,
+    first_drawn_batch: usize,
     scratch: &mut SubmissionScratch,
 ) -> anyhow::Result<()> {
     scratch.reserve(SubmissionScratchCapacities::for_batches(
         batch_frame.batches().len(),
     ))?;
-    begin_frame(frame_target, clear_color, scratch)?;
+    begin_frame(frame_target, clear, scratch)?;
     scratch.stats.buffer_usage =
         plan_buffer_actions_into(batch_frame, &mut scratch.buffer_actions)?;
     if frame_target.has_content() {
-        plan_draws(frame_target, batch_frame.batches(), scratch)?;
+        plan_draws(
+            frame_target,
+            batch_frame.batches(),
+            first_drawn_batch,
+            scratch,
+        )?;
     } else {
         scratch.stats.culled_batches = batch_frame.batches().len() as u32;
     }
@@ -365,7 +399,7 @@ fn plan_frame_inner(
 
 fn begin_frame(
     target: GlFrameTarget,
-    clear_color: GlClearColor,
+    clear: Option<GlClearColor>,
     scratch: &mut SubmissionScratch,
 ) -> anyhow::Result<()> {
     push_state(
@@ -373,11 +407,13 @@ fn begin_frame(
         StateCommand::BindFramebuffer(target.framebuffer_intent()),
     )?;
     push_state(scratch, StateCommand::Scissor(ScissorCommand::Disable))?;
-    push_state(scratch, StateCommand::ClearColor(clear_color))?;
-    push_state(
-        scratch,
-        StateCommand::Clear(ClearCommand::full_target(target)),
-    )?;
+    if let Some(color) = clear {
+        push_state(scratch, StateCommand::ClearColor(color))?;
+        push_state(
+            scratch,
+            StateCommand::Clear(ClearCommand::full_target(target)),
+        )?;
+    }
     push_state(
         scratch,
         StateCommand::Viewport(GlViewport::from_target_content(target)),
@@ -387,6 +423,7 @@ fn begin_frame(
 fn plan_draws(
     target: GlFrameTarget,
     batches: &[Batch],
+    first_drawn_batch: usize,
     scratch: &mut SubmissionScratch,
 ) -> anyhow::Result<()> {
     let mut current_blend: Option<BlendCommand> = None;
@@ -397,6 +434,10 @@ fn plan_draws(
     let mut current_shader: Option<crate::ShaderVariant> = None;
 
     for (batch_index, batch) in batches.iter().enumerate() {
+        if batch_index < first_drawn_batch {
+            scratch.stats.culled_batches += 1;
+            continue;
+        }
         let Some(scissor) = drawable_scissor(target, batch) else {
             scratch.stats.culled_batches += 1;
             continue;

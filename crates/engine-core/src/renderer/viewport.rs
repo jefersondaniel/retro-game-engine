@@ -7,7 +7,7 @@
 
 use glam::{ivec2, uvec2, vec2, IVec2, UVec2, Vec2};
 
-use super::RenderClipRect;
+use super::{Color, RenderClipRect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Projection {
@@ -41,6 +41,43 @@ pub enum RenderResolution {
     LogicalCapped,
 }
 
+/// How each frame starts (ADR 0060). It plays the part of the clear mode
+/// of Godot's `SubViewport`: a game that leaves trails, or builds a picture
+/// over several frames, stops clearing; everything else keeps the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ClearMode {
+    /// Every frame starts from the clear color.
+    #[default]
+    Always,
+    /// Every frame starts from the pixels of the frame before, and draws
+    /// over them. Hosts promise nothing about what a screen keeps between
+    /// frames, so the frame is drawn into an offscreen image the host keeps,
+    /// then copied to the output. The first `Never` frame draws over the
+    /// frame before it when that frame was drawn into the image too: always
+    /// under `RenderResolution::Logical` and `LogicalCapped` on native and
+    /// web hosts, and otherwise (`Output`, and libretro) while the game asks
+    /// for `FrameImage::Kept`. Else the image starts from the clear color.
+    /// The clear color still fills the bars around the image.
+    Never,
+}
+
+/// Whether frames that are cleared are drawn into the offscreen image the
+/// host keeps (ADR 0060). It matters only where the render resolution has no
+/// image of its own (`Output`, and libretro): there, the frames before the
+/// first `ClearMode::Never` frame are kept only under `Kept`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum FrameImage {
+    /// Cleared frames go straight to the output where the render resolution
+    /// allows; only `ClearMode::Never` frames are drawn into the image.
+    #[default]
+    WhenNeeded,
+    /// Every frame is drawn into the image and kept, so a game that is about
+    /// to stop clearing keeps the frames before it on every host. Where the
+    /// render resolution has no image, this costs the image and one copy to
+    /// the output each frame.
+    Kept,
+}
+
 /// How hosts scale the offscreen image onto the output, for the render
 /// resolutions that have one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -50,6 +87,72 @@ pub enum PresentFilter {
     Nearest,
     /// Even, soft pixels: each output pixel blends the nearest four.
     Linear,
+}
+
+/// A color change applied to the whole picture as hosts show it, after
+/// every layer drew (ADR 0060): each channel of the offscreen image is
+/// multiplied by `multiply`, then `add` is added and the result clamped to
+/// zero through one. It changes only what is shown, never the image itself,
+/// so a frame shown again (`Renderer::repeat_frame`) under the identity shows
+/// the image as it was drawn. Alpha is untouched.
+///
+/// It is applied in the copy that already brings the image to the output, so
+/// it adds no image or pass there: the copy multiplies and adds with two
+/// uniforms, under the identity too. Hosts that would draw straight to the
+/// output keep an image, and copy it each frame, while it is not the
+/// identity (`Renderer::required_frame_image`); back at the identity they
+/// draw straight to the output again, and the image stays allocated.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PresentColor {
+    multiply: Color,
+    add: Color,
+}
+
+impl PresentColor {
+    /// Shows the picture as it was drawn. The default.
+    pub const fn identity() -> Self {
+        Self {
+            multiply: Color::WHITE,
+            add: Color::BLACK,
+        }
+    }
+
+    /// Multiplies every shown channel by `color`'s, its alpha unused.
+    pub const fn tint(color: Color) -> Self {
+        Self {
+            multiply: color,
+            add: Color::BLACK,
+        }
+    }
+
+    /// Adds `color`'s channels after the multiply, its alpha unused.
+    pub const fn add(mut self, color: Color) -> Self {
+        self.add = color;
+        self
+    }
+
+    /// The color every shown channel is multiplied by.
+    pub const fn multiply_color(self) -> Color {
+        self.multiply
+    }
+
+    /// The color added after the multiply.
+    pub const fn add_color(self) -> Color {
+        self.add
+    }
+
+    /// Whether this changes nothing.
+    pub fn is_identity(self) -> bool {
+        let Self { multiply, add } = self;
+        (multiply.r, multiply.g, multiply.b) == (1.0, 1.0, 1.0)
+            && (add.r, add.g, add.b) == (0.0, 0.0, 0.0)
+    }
+}
+
+impl Default for PresentColor {
+    fn default() -> Self {
+        Self::identity()
+    }
 }
 
 /// Singleton logical viewport and host projection intent.
@@ -126,17 +229,27 @@ impl ViewportConfig {
         }
     }
 
-    /// The projection fit of the offscreen image `resolution` draws into for
+    /// The projection fit of the offscreen image a frame is drawn into for
     /// this output, whose physical size is the image's size. `None` when the
     /// frame goes straight to the output. It always fills the image: bars
-    /// belong to the output.
+    /// belong to the output. `Output` has an image only under
+    /// `FrameImage::Kept`, which `Renderer::required_frame_image` gives while
+    /// frames aren't cleared: the size the frame covers on the output, copied
+    /// 1:1.
     pub fn offscreen_fit(
         self,
         resolution: RenderResolution,
+        frame_image: FrameImage,
         physical_output_size: UVec2,
     ) -> Option<ProjectionFit> {
         let image_size = match resolution {
-            RenderResolution::Output => return None,
+            RenderResolution::Output => match frame_image {
+                FrameImage::WhenNeeded => return None,
+                FrameImage::Kept => self
+                    .fit_to_physical_output(physical_output_size)
+                    .content_size_physical
+                    .max(UVec2::ONE),
+            },
             RenderResolution::Logical => self.size,
             RenderResolution::LogicalCapped => self
                 .size
@@ -485,9 +598,47 @@ mod tests {
     fn output_resolution_has_no_offscreen_image() {
         let config = viewport(Projection::Letterbox);
         assert_eq!(
-            config.offscreen_fit(RenderResolution::Output, uvec2(1920, 1080)),
+            config.offscreen_fit(
+                RenderResolution::Output,
+                FrameImage::WhenNeeded,
+                uvec2(1920, 1080)
+            ),
             None
         );
+    }
+
+    #[test]
+    fn output_resolution_keeps_an_image_of_what_the_output_shows_when_asked() {
+        let config = ViewportConfig::letterbox(uvec2(320, 240));
+        let fit = config
+            .offscreen_fit(
+                RenderResolution::Output,
+                FrameImage::Kept,
+                uvec2(1920, 1080),
+            )
+            .unwrap();
+        // The letterboxed content is 1440x1080; the bars stay on the output.
+        assert_eq!(fit.physical_output_size, uvec2(1440, 1080));
+        assert_eq!(fit.content_size_physical, uvec2(1440, 1080));
+        assert_eq!(fit.content_origin_physical, IVec2::ZERO);
+        assert_eq!(fit.logical_to_physical_scale, vec2(4.5, 4.5));
+        let empty = config
+            .offscreen_fit(RenderResolution::Output, FrameImage::Kept, uvec2(0, 0))
+            .unwrap();
+        assert_eq!(empty.physical_output_size, uvec2(1, 1));
+    }
+
+    #[test]
+    fn logical_images_do_not_depend_on_the_frame_image() {
+        let config = ViewportConfig::letterbox(uvec2(1280, 720));
+        for resolution in [RenderResolution::Logical, RenderResolution::LogicalCapped] {
+            for output in [uvec2(1920, 1080), uvec2(888, 540)] {
+                assert_eq!(
+                    config.offscreen_fit(resolution, FrameImage::Kept, output),
+                    config.offscreen_fit(resolution, FrameImage::WhenNeeded, output)
+                );
+            }
+        }
     }
 
     #[test]
@@ -495,7 +646,7 @@ mod tests {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         for output in [uvec2(1920, 1080), uvec2(888, 540)] {
             let fit = config
-                .offscreen_fit(RenderResolution::Logical, output)
+                .offscreen_fit(RenderResolution::Logical, FrameImage::WhenNeeded, output)
                 .unwrap();
             assert_eq!(fit.physical_output_size, uvec2(1280, 720));
             assert_eq!(fit.logical_to_physical_scale, vec2(1.0, 1.0));
@@ -506,7 +657,11 @@ mod tests {
     fn capped_image_stops_at_the_logical_size_on_a_larger_output() {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         let fit = config
-            .offscreen_fit(RenderResolution::LogicalCapped, uvec2(1920, 1080))
+            .offscreen_fit(
+                RenderResolution::LogicalCapped,
+                FrameImage::WhenNeeded,
+                uvec2(1920, 1080),
+            )
             .unwrap();
         assert_eq!(fit.physical_output_size, uvec2(1280, 720));
     }
@@ -515,7 +670,11 @@ mod tests {
     fn capped_image_is_what_a_smaller_output_shows_without_its_bars() {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         let fit = config
-            .offscreen_fit(RenderResolution::LogicalCapped, uvec2(888, 540))
+            .offscreen_fit(
+                RenderResolution::LogicalCapped,
+                FrameImage::WhenNeeded,
+                uvec2(888, 540),
+            )
             .unwrap();
         assert_eq!(fit.physical_output_size, uvec2(888, 500));
         assert_eq!(fit.content_size_physical, uvec2(888, 500));
@@ -531,7 +690,11 @@ mod tests {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         let size = |output| {
             config
-                .offscreen_fit(RenderResolution::LogicalCapped, output)
+                .offscreen_fit(
+                    RenderResolution::LogicalCapped,
+                    FrameImage::WhenNeeded,
+                    output,
+                )
                 .unwrap()
                 .physical_output_size
         };
@@ -544,7 +707,11 @@ mod tests {
     fn capped_image_exists_for_an_empty_output() {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         let fit = config
-            .offscreen_fit(RenderResolution::LogicalCapped, uvec2(0, 0))
+            .offscreen_fit(
+                RenderResolution::LogicalCapped,
+                FrameImage::WhenNeeded,
+                uvec2(0, 0),
+            )
             .unwrap();
         assert_eq!(fit.physical_output_size, uvec2(1, 1));
     }

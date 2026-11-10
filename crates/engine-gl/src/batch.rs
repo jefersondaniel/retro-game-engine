@@ -122,6 +122,10 @@ pub struct BatchFrame {
     pub(crate) stats: BatchStats,
     /// What to send to the GPU this frame, out of `vertices` and `indices`.
     pub(crate) uploads: GeometryUploads,
+    /// Where the upload-only prewarm batches start. Every frame builder sets
+    /// it; the batches before it draw, and a repeated frame skips them
+    /// (`SubmissionPlanner::plan_repeat_frame_into`).
+    pub(crate) first_prewarm_batch: usize,
 }
 
 /// One slot's new geometry, as ranges of the frame's `vertices` and `indices`.
@@ -203,6 +207,7 @@ impl BatchFrame {
         self.batches.clear();
         self.stats = BatchStats::default();
         self.uploads.clear();
+        self.first_prewarm_batch = 0;
     }
 
     fn release_capacity(&mut self) {
@@ -211,6 +216,7 @@ impl BatchFrame {
         self.batches = Vec::new();
         self.stats = BatchStats::default();
         self.uploads = GeometryUploads::default();
+        self.first_prewarm_batch = 0;
     }
 
     fn capacities(&self) -> BatchScratchCapacities {
@@ -341,7 +347,8 @@ impl BatchPlanner {
         })
     }
 
-    /// Rebuild a borrowed batch frame into reusable scratch.
+    /// Rebuild a borrowed batch frame into reusable scratch, every primitive
+    /// a drawn one: a repeat of this frame draws none of them.
     ///
     /// The returned `BatchFrame` is backed by `scratch`; hosts must fully consume
     /// it before calling `BatchScratch::clear`, `release_capacity`, or another
@@ -351,7 +358,21 @@ impl BatchPlanner {
         primitives: &[RenderPrimitive],
         scratch: &'a mut BatchScratch,
     ) -> anyhow::Result<&'a BatchFrame> {
-        if let Err(error) = build_frame_into(primitives, self.capabilities, scratch) {
+        self.build_frame_with_prewarm_into(primitives, &[], scratch)
+    }
+
+    /// Like `build_frame_into`, with the frame's upload-only prewarm
+    /// primitives apart from the drawn ones, in batches of their own after
+    /// them, so a repeat of the frame (`Renderer::repeat_frame`, ADR 0060)
+    /// still uploads them and draws nothing visible. Flat extraction gives
+    /// both lists (`RenderPrimitiveScratch::drawn` and `prewarm`).
+    pub fn build_frame_with_prewarm_into<'a>(
+        &self,
+        drawn: &[RenderPrimitive],
+        prewarm: &[RenderPrimitive],
+        scratch: &'a mut BatchScratch,
+    ) -> anyhow::Result<&'a BatchFrame> {
+        if let Err(error) = build_frame_into(drawn, prewarm, self.capabilities, scratch) {
             scratch.clear();
             return Err(error);
         }
@@ -389,18 +410,26 @@ pub fn build_render_batches(
 }
 
 fn build_frame_into(
-    primitives: &[RenderPrimitive],
+    drawn: &[RenderPrimitive],
+    prewarm: &[RenderPrimitive],
     capabilities: ValidatedCapabilities,
     scratch: &mut BatchScratch,
 ) -> anyhow::Result<()> {
     scratch.clear();
-    scratch.reserve(capacity_hint(primitives))?;
+    let primitives = || drawn.iter().chain(prewarm);
+    scratch.reserve(capacity_hint(primitives()))?;
     let frame = &mut scratch.frame;
     frame.stats.path = capabilities.path;
-    frame.stats.extracted_primitives = primitive_stats(primitives);
+    frame.stats.extracted_primitives = primitive_stats(primitives());
     frame.stats.extracted_quads = frame.stats.extracted_primitives.quads;
 
-    for primitive in primitives {
+    for primitive in drawn {
+        append_primitive(frame, primitive, capabilities)?;
+    }
+    // Prewarm primitives never join a drawn batch, so a repeat can skip
+    // every drawn one.
+    frame.first_prewarm_batch = frame.batches.len();
+    for primitive in prewarm {
         append_primitive(frame, primitive, capabilities)?;
     }
 
@@ -583,6 +612,10 @@ fn batch_fits(
     needed_indices: usize,
     limits: GlLimits,
 ) -> bool {
+    if frame.batches.len() <= frame.first_prewarm_batch {
+        // No batch yet past the drawn ones, when prewarm batches start.
+        return false;
+    }
     let Some(batch) = frame.batches.last() else {
         return false;
     };
@@ -598,7 +631,9 @@ fn batch_fits(
     ) <= limits.max_geometry_bytes_per_batch
 }
 
-fn capacity_hint(primitives: &[RenderPrimitive]) -> BatchScratchCapacities {
+fn capacity_hint<'a>(
+    primitives: impl Iterator<Item = &'a RenderPrimitive>,
+) -> BatchScratchCapacities {
     let mut vertex_floats = 0usize;
     let mut indices = 0usize;
     for primitive in primitives {
@@ -612,7 +647,7 @@ fn capacity_hint(primitives: &[RenderPrimitive]) -> BatchScratchCapacities {
     }
 }
 
-fn primitive_stats(primitives: &[RenderPrimitive]) -> PrimitiveStats {
+fn primitive_stats<'a>(primitives: impl Iterator<Item = &'a RenderPrimitive>) -> PrimitiveStats {
     let mut stats = PrimitiveStats::default();
     for primitive in primitives {
         match primitive {

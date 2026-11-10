@@ -85,6 +85,36 @@ current value, and `ctx.renderer.set_render_resolution(..)` switches from the
 next rendered frame. Libretro always draws at the logical size, whatever the
 setting, because the frontend does the enlarging.
 
+## Drawing Over The Last Frame
+
+Every frame starts from the clear color. To leave trails, or to paint a
+picture over several frames, call
+`ctx.renderer.set_clear_mode(ClearMode::Never)`: from the next frame on, each
+frame draws over the one before. `ClearMode::Always` goes back to clearing.
+
+A screen keeps nothing between frames on any host, so `Never` frames are drawn
+into the render resolution's offscreen image, which the engine keeps.
+`Logical` and `LogicalCapped` have that image anyway, so stopping clearing
+costs no extra pass, and the first `Never` frame draws over the frame before
+it. With `Output`, and under libretro, cleared frames go straight to the
+screen: the first `Never` frame starts from the clear color, and every `Never`
+frame pays one copy to the screen. To keep the frames before it there too,
+call `ctx.renderer.set_frame_image(FrameImage::Kept)` before they are drawn;
+it costs the same copy while it is set. On phone GPUs, a frame that isn't
+cleared also reads the old pixels back in, so leave clearing on unless the
+game needs it.
+
+The engine draws once per display refresh. If a game's picture builds up
+from frame to frame, a translucent sprite would build up faster on a faster
+display. A game whose simulation runs at a fixed rate calls
+`ctx.renderer.repeat_frame()` on a frame where it advanced nothing: the frame
+before is shown again, not drawn over again. Uploads still go on during it.
+
+`ctx.renderer.set_present_color(..)` changes the whole picture as it is
+shown, a screen-wide fade or flash on top of what the layers drew. It changes
+only the copy to the screen, never the kept image, so going back to
+`PresentColor::identity()` shows the picture as it was drawn.
+
 ## Changing The Game Screen While Running
 
 A settings menu can switch the game screen's size or projection, for

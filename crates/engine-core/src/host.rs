@@ -213,6 +213,7 @@ pub fn refresh_renderer_backend_caps_for_reset(
 pub struct RenderPrimitiveScratch {
     primitives: Vec<RenderPrimitive>,
     culled_items: u32,
+    first_prewarm_primitive: usize,
 }
 
 impl RenderPrimitiveScratch {
@@ -227,6 +228,7 @@ impl RenderPrimitiveScratch {
     /// snapshots are not retained longer than needed.
     pub fn clear(&mut self) {
         self.primitives.clear();
+        self.first_prewarm_primitive = 0;
     }
 
     /// Items the last extraction culled (ADR 0046).
@@ -236,6 +238,18 @@ impl RenderPrimitiveScratch {
 
     pub fn as_slice(&self) -> &[RenderPrimitive] {
         &self.primitives
+    }
+
+    /// The primitives that draw: every one before the prewarm ones.
+    pub fn drawn(&self) -> &[RenderPrimitive] {
+        &self.primitives[..self.first_prewarm_primitive]
+    }
+
+    /// The upload-only prewarm primitives, last in the slice (ADR 0033);
+    /// keep them apart (`BatchPlanner::build_frame_with_prewarm_into`) so a
+    /// repeated frame still uploads them without drawing the rest (ADR 0060).
+    pub fn prewarm(&self) -> &[RenderPrimitive] {
+        &self.primitives[self.first_prewarm_primitive..]
     }
 
     pub fn len(&self) -> usize {
@@ -258,6 +272,15 @@ impl RenderPrimitiveScratch {
 #[doc(hidden)]
 pub fn take_released_textures(renderer: &mut Renderer, into: &mut Vec<u64>) {
     renderer.take_released_textures(into);
+}
+
+/// Whether the game asked this render to show the last frame again
+/// (`Renderer::repeat_frame`), clearing the request. Hosts honour it only
+/// while frames aren't cleared and their kept image holds the last frame
+/// (ADR 0060); every render takes it, so it never outlives one.
+#[doc(hidden)]
+pub fn take_repeat_request(renderer: &mut Renderer) -> bool {
+    renderer.take_repeat_request()
 }
 
 /// Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order
@@ -309,8 +332,9 @@ pub fn extract_render_primitives_into(
 ) {
     // Extraction may perform bounded TTF glyph preparation before emitting
     // primitives, so host renderers should treat this as render-phase work.
-    scratch.culled_items =
-        renderer.render_primitives_into_for_context(&mut scratch.primitives, context);
+    let extraction = renderer.render_primitives_into_for_context(&mut scratch.primitives, context);
+    scratch.culled_items = extraction.culled_items;
+    scratch.first_prewarm_primitive = extraction.first_prewarm_primitive;
 }
 
 #[doc(hidden)]

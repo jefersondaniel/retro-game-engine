@@ -403,6 +403,66 @@ class Frontend:
         assert sample(17 + 16 * resets, 121) == (0, 0, 255), "Graphics reset callback/state was not preserved"
         assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
 
+    def assert_retained_frames(self):
+        """ClearMode::Never keeps the sprite's trail across rotating, contaminated frontend FBOs."""
+        width, height = self.submitted
+        def sample(pixels, x, y):
+            offset = ((height - 1 - y) * width + x) * 4
+            return tuple(pixels[offset:offset+3])
+        trail_x = 20  # inside the sprite at x=16, left of it once it has moved 30 pixels
+        self.input_mask = 1 << 9  # RetroPad X is engine PlayerButton::Y: stop clearing
+        self.frame()
+        self.input_mask = 1 << 7  # RetroPad Right moves the sprite one pixel a frame
+        for _ in range(30):
+            self.frame(contaminated=True)
+        self.input_mask = 0
+        trail = self.capture("retained-trail")
+        assert sample(trail, trail_x, 42) == (255, 0, 0), "ClearMode::Never lost the frame before"
+        assert sample(trail, 46 + 2, 42) == (255, 0, 0), "Moved sprite is missing"
+        assert sample(trail, 250, 100) == (0, 0, 0), "Uncovered pixels changed while not clearing"
+        self.input_mask = 1 << 9  # clear again
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        cleared = self.capture("retained-cleared")
+        assert sample(cleared, trail_x, 42) == (0, 0, 0), "ClearMode::Always kept the trail"
+        assert sample(cleared, 46 + 2, 42) == (255, 0, 0), "Moved sprite is missing after clearing"
+        # Stop clearing again: the cleared frames went straight to the
+        # frontend, so the kept image must start again, without the old trail.
+        self.input_mask = 1 << 9
+        self.frame(contaminated=True)
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        again = self.capture("retained-again")
+        assert sample(again, trail_x, 42) == (0, 0, 0), "A stale kept image came back after Always frames"
+        assert sample(again, 46 + 2, 42) == (255, 0, 0), "Moved sprite is missing when not clearing again"
+        self.input_mask = 1 << 9  # leave the fixture clearing, as it started
+        self.frame()
+        self.input_mask = 0
+
+    def assert_present_color(self):
+        """A present color halves what is shown on rotating, contaminated frontend FBOs, then goes away."""
+        width, height = self.submitted
+        def sample(pixels, x, y):
+            offset = ((height - 1 - y) * width + x) * 4
+            return tuple(pixels[offset:offset+3])
+        def near(actual, expected):
+            return all(abs(a - e) <= 1 for a, e in zip(actual, expected))
+        sprite = (46 + 2, 42)  # where assert_retained_frames left the red sprite
+        self.input_mask = 1 << 1  # RetroPad Y is engine PlayerButton::X: halve the shown picture
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        halved = self.capture("present-color")
+        assert near(sample(halved, *sprite), (128, 0, 0)), "Present color did not halve the sprite"
+        assert sample(halved, 250, 100) == (0, 0, 0), "Present color changed the black clear"
+        self.input_mask = 1 << 1  # back to the identity
+        self.frame()
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        undone = self.capture("present-color-undone")
+        assert sample(undone, *sprite) == (255, 0, 0), "Identity present color did not show the sprite as drawn"
+
     def run(self):
         self.assert_program_released()
         for _ in range(self.args.warmup):
@@ -484,6 +544,8 @@ class Frontend:
             self.frame(contaminated=True)
             self.assert_fixture(self.capture("game-graphics-reset"), resets=1)
             assert self.deletions > before_deletions, "Game graphics reset leaked live GPU objects"
+            self.assert_retained_frames()
+            self.assert_present_color()
         expected_audio = int(self.video_count * self.av.timing.sample_rate / self.av.timing.fps)
         assert abs(self.audio_frames - expected_audio) <= 1, (self.audio_frames, expected_audio)
         assert self.poll_count == self.video_count, "Input was not polled once per frame"

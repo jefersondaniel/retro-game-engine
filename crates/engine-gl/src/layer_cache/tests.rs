@@ -181,7 +181,7 @@ impl Host {
         let submission = SubmissionPlanner::new()
             .plan_frame_into(
                 drawable_target(100, 100),
-                GlClearColor::rgba(0.0, 0.0, 0.0, 1.0),
+                Some(GlClearColor::rgba(0.0, 0.0, 0.0, 1.0)),
                 batch_frame,
                 &mut self.submission_scratch,
             )

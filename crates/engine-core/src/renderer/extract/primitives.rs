@@ -104,13 +104,20 @@ pub(in crate::renderer) fn render_primitives_for_context(
     primitives
 }
 
+/// What a flat extraction found besides its primitives.
+pub(crate) struct FlatExtraction {
+    pub(crate) culled_items: u32,
+    /// Where the upload-only prewarm primitives, after every drawn one, start.
+    pub(crate) first_prewarm_primitive: usize,
+}
+
 /// Extract every item with layer transforms and layer colors baked in, culled
-/// against the screen; returns how many items were culled.
+/// against the screen, then the prewarm primitives.
 pub(in crate::renderer) fn render_primitives_into_for_context(
     renderer: &mut Renderer,
     primitives: &mut Vec<RenderPrimitive>,
     output_context: RendererOutputContext,
-) -> u32 {
+) -> FlatExtraction {
     primitives.clear();
     renderer.pending.begin_extraction();
     renderer.rebuild_draw_order_if_dirty();
@@ -147,8 +154,12 @@ pub(in crate::renderer) fn render_primitives_into_for_context(
         }
     }
     // After every real draw, so draws get the upload budget first.
+    let first_prewarm_primitive = primitives.len();
     super::prewarm::append_prewarm_primitives(renderer, primitives);
-    culled
+    FlatExtraction {
+        culled_items: culled,
+        first_prewarm_primitive,
+    }
 }
 
 /// Fold a layer color into primitives for this path, which has no per-run

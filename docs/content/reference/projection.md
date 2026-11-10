@@ -460,7 +460,7 @@ impl<T> core::convert::From<T> for T
 enum PresentFilter
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L47)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L84)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -484,7 +484,7 @@ Linear
 
 Even, soft pixels: each output pixel blends the nearest four.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L52)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L89)
 
 <a id="api-engine-3a-3aPresentFilter-3a-3aNearest"></a>
 
@@ -496,7 +496,7 @@ Nearest
 
 Hard pixels. A fractional scale gives uneven pixel sizes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L87)
 
 ### Trait implementation inventory
 
@@ -579,6 +579,699 @@ impl core::panic::UnwindSafe for engine::PresentFilter
 
 ```rust
 impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+## Clear mode
+
+`ClearMode::Always`, the default, starts every frame from the clear color.
+`ClearMode::Never` (`Renderer::set_clear_mode`) draws each frame over the one
+before, for trails or pictures painted over several frames. Screens keep
+nothing between frames, so those frames go into the offscreen image, which
+the engine keeps. `Logical` and `LogicalCapped` have it anyway; `Output` and
+libretro use one while clearing stops, starting from the clear color, and
+copy it to the screen each frame. `FrameImage::Kept`
+(`Renderer::set_frame_image`) puts cleared frames in it too, so the first
+`Never` frame draws over the frame before on every host.
+`Renderer::repeat_frame` shows the last frame again instead of drawing it,
+for frames in which a game changed nothing.
+
+<a id="api-engine-3a-3aClearMode"></a>
+
+## API: `engine::ClearMode`
+
+```rust
+enum ClearMode
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L48)
+
+Available in the checked configurations: libretro, native, wasm.
+
+How each frame starts (ADR 0060). It plays the part of the clear mode
+of Godot's `SubViewport`: a game that leaves trails, or builds a picture
+over several frames, stops clearing; everything else keeps the default.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::ClearMode::Always](#api-engine-3a-3aClearMode-3a-3aAlways) | <code>Always</code> | Every frame starts from the clear color. |
+| [engine::ClearMode::Never](#api-engine-3a-3aClearMode-3a-3aNever) | <code>Never</code> | Every frame starts from the pixels of the frame before, and draws over them. Hosts promise nothing about what a screen keeps between frames, so the frame is drawn into an offscreen image the host keeps, then copied to the output. The first `Never` frame draws over the frame before it when that frame was drawn into the image too: always under `RenderResolution::Logical` and `LogicalCapped` on native and web hosts, and otherwise (`Output`, and libretro) while the game asks for `FrameImage::Kept`. Else the image starts from the clear color. The clear color still fills the bars around the image. |
+
+<a id="api-engine-3a-3aClearMode-3a-3aAlways"></a>
+
+#### `engine::ClearMode::Always`
+
+```rust
+Always
+```
+
+Every frame starts from the clear color.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L51)
+
+<a id="api-engine-3a-3aClearMode-3a-3aNever"></a>
+
+#### `engine::ClearMode::Never`
+
+```rust
+Never
+```
+
+Every frame starts from the pixels of the frame before, and draws
+over them. Hosts promise nothing about what a screen keeps between
+frames, so the frame is drawn into an offscreen image the host keeps,
+then copied to the output. The first `Never` frame draws over the
+frame before it when that frame was drawn into the image too: always
+under `RenderResolution::Logical` and `LogicalCapped` on native and
+web hosts, and otherwise (`Output`, and libretro) while the game asks
+for `FrameImage::Kept`. Else the image starts from the clear color.
+The clear color still fills the bars around the image.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L61)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::ClearMode
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::ClearMode
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aFrameImage"></a>
+
+## API: `engine::FrameImage`
+
+```rust
+enum FrameImage
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L69)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Whether frames that are cleared are drawn into the offscreen image the
+host keeps (ADR 0060). It matters only where the render resolution has no
+image of its own (`Output`, and libretro): there, the frames before the
+first `ClearMode::Never` frame are kept only under `Kept`.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::FrameImage::Kept](#api-engine-3a-3aFrameImage-3a-3aKept) | <code>Kept</code> | Every frame is drawn into the image and kept, so a game that is about to stop clearing keeps the frames before it on every host. Where the render resolution has no image, this costs the image and one copy to the output each frame. |
+| [engine::FrameImage::WhenNeeded](#api-engine-3a-3aFrameImage-3a-3aWhenNeeded) | <code>WhenNeeded</code> | Cleared frames go straight to the output where the render resolution allows; only `ClearMode::Never` frames are drawn into the image. |
+
+<a id="api-engine-3a-3aFrameImage-3a-3aKept"></a>
+
+#### `engine::FrameImage::Kept`
+
+```rust
+Kept
+```
+
+Every frame is drawn into the image and kept, so a game that is about
+to stop clearing keeps the frames before it on every host. Where the
+render resolution has no image, this costs the image and one copy to
+the output each frame.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L78)
+
+<a id="api-engine-3a-3aFrameImage-3a-3aWhenNeeded"></a>
+
+#### `engine::FrameImage::WhenNeeded`
+
+```rust
+WhenNeeded
+```
+
+Cleared frames go straight to the output where the render resolution
+allows; only `ClearMode::Never` frames are drawn into the image.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L73)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::FrameImage
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+## Present color
+
+`Renderer::set_present_color` changes the whole picture as it is shown,
+after every layer drew: each channel is multiplied, then added to, as a
+screen-wide fade. It never changes the image itself, so a kept image shown
+again with `PresentColor::identity()` looks as it was drawn. It is applied in
+the copy that already brings the offscreen image to the screen, so it adds
+no image or pass there: two uniforms the copy multiplies and adds with, under
+the identity too. `Output` and libretro use an image, and a copy each frame,
+while it is not the identity; back at the identity they draw straight to the
+output again, and the image stays allocated.
+
+<a id="api-engine-3a-3aPresentColor"></a>
+
+## API: `engine::PresentColor`
+
+```rust
+struct PresentColor
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L106)
+
+Available in the checked configurations: libretro, native, wasm.
+
+A color change applied to the whole picture as hosts show it, after
+every layer drew (ADR 0060): each channel of the offscreen image is
+multiplied by `multiply`, then `add` is added and the result clamped to
+zero through one. It changes only what is shown, never the image itself,
+so a frame shown again (`Renderer::repeat_frame`) under the identity shows
+the image as it was drawn. Alpha is untouched.
+
+It is applied in the copy that already brings the image to the output, so
+it adds no image or pass there: the copy multiplies and adds with two
+uniforms, under the identity too. Hosts that would draw straight to the
+output keep an image, and copy it each frame, while it is not the
+identity (`Renderer::required_frame_image`); back at the identity they
+draw straight to the output again, and the image stays allocated.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::PresentColor::add](#api-engine-3a-3aPresentColor-3a-3aadd) | <code>const fn add(self, color: engine::Color) -&gt; Self</code> | Adds `color`'s channels after the multiply, its alpha unused. |
+| [engine::PresentColor::add_color](#api-engine-3a-3aPresentColor-3a-3aadd-5fcolor) | <code>const fn add_color(self) -&gt; engine::Color</code> | The color added after the multiply. |
+| [engine::PresentColor::identity](#api-engine-3a-3aPresentColor-3a-3aidentity) | <code>const fn identity() -&gt; Self</code> | Shows the picture as it was drawn. The default. |
+| [engine::PresentColor::is_identity](#api-engine-3a-3aPresentColor-3a-3ais-5fidentity) | <code>fn is_identity(self) -&gt; bool</code> | Whether this changes nothing. |
+| [engine::PresentColor::multiply_color](#api-engine-3a-3aPresentColor-3a-3amultiply-5fcolor) | <code>const fn multiply_color(self) -&gt; engine::Color</code> | The color every shown channel is multiplied by. |
+| [engine::PresentColor::tint](#api-engine-3a-3aPresentColor-3a-3atint) | <code>const fn tint(color: engine::Color) -&gt; Self</code> | Multiplies every shown channel by `color`'s, its alpha unused. |
+
+<a id="api-engine-3a-3aPresentColor-3a-3aadd"></a>
+
+#### `engine::PresentColor::add`
+
+```rust
+const fn add(self, color: engine::Color) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Adds `color`'s channels after the multiply, its alpha unused.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L129)
+
+<a id="api-engine-3a-3aPresentColor-3a-3aadd-5fcolor"></a>
+
+#### `engine::PresentColor::add_color`
+
+```rust
+const fn add_color(self) -> engine::Color
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+The color added after the multiply.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L140)
+
+<a id="api-engine-3a-3aPresentColor-3a-3aidentity"></a>
+
+#### `engine::PresentColor::identity`
+
+```rust
+const fn identity() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Shows the picture as it was drawn. The default.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L113)
+
+<a id="api-engine-3a-3aPresentColor-3a-3ais-5fidentity"></a>
+
+#### `engine::PresentColor::is_identity`
+
+```rust
+fn is_identity(self) -> bool
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Whether this changes nothing.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L145)
+
+<a id="api-engine-3a-3aPresentColor-3a-3amultiply-5fcolor"></a>
+
+#### `engine::PresentColor::multiply_color`
+
+```rust
+const fn multiply_color(self) -> engine::Color
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+The color every shown channel is multiplied by.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L135)
+
+<a id="api-engine-3a-3aPresentColor-3a-3atint"></a>
+
+#### `engine::PresentColor::tint`
+
+```rust
+const fn tint(color: engine::Color) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::PresentColor
+```
+
+Multiplies every shown channel by `color`'s, its alpha unused.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L121)
+
+### Engine trait implementations
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::PresentColor::impl::core::default::Default::default](#api-engine-3a-3aPresentColor-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault) | <code>fn default() -&gt; Self</code> | Implementation of [core::default::Default](https://doc.rust-lang.org/stable/core/default/trait.Default.html). |
+
+<a id="api-engine-3a-3aPresentColor-3a-3aimpl-3a-3acore-3a-3adefault-3a-3aDefault-3a-3adefault"></a>
+
+#### `engine::PresentColor::impl::core::default::Default::default`
+
+```rust
+fn default() -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl core::default::Default for engine::PresentColor
+```
+
+
+
+[Trait documentation: `core::default::Default`](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L153)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::PresentColor
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::PresentColor
 ```
 
 [Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)

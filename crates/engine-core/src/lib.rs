@@ -75,18 +75,18 @@ pub use loading::{
 pub use log;
 pub use renderer::{
     project_logical_clip_to_physical_scissor, project_presentation_pointer, Atlas,
-    BitmapFontPageTexture, BlendMode, BlendWeight, ClipRect, Color, ColorTransform, FontMetrics,
-    GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats, IndexTextureSnapshot,
-    IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId, LayerClip,
-    LayerColor, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation, MeshSource,
-    MeshVertex, Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect,
-    PointerProjectionInput, PresentFilter, PresentationRect, Projection, ProjectionFit,
-    RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState, RenderPrimitiveStats,
-    RenderQuad, RenderResolution, RenderSprite, RenderStats, RenderTexture, RenderVertex, Renderer,
-    RendererBackendCaps, RendererConfig, ResourceStatus, ScissorProjectionInput, SpriteInit,
-    SpriteMutation, SpriteRegion, SpriteRegionRect, SpriteSheet, SpriteSource, StaleHandle,
-    TextureBudget, TextureChanges, TextureFilter, TextureWrap, UvRect, ViewportConfig,
-    PALETTE_PAGE_SIZE,
+    BitmapFontPageTexture, BlendMode, BlendWeight, ClearMode, ClipRect, Color, ColorTransform,
+    FontMetrics, FrameImage, GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats,
+    IndexTextureSnapshot, IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId,
+    LayerClip, LayerColor, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation,
+    MeshSource, MeshVertex, Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect,
+    PointerProjectionInput, PresentColor, PresentFilter, PresentationRect, Projection,
+    ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    RenderPrimitiveStats, RenderQuad, RenderResolution, RenderSprite, RenderStats, RenderTexture,
+    RenderVertex, Renderer, RendererBackendCaps, RendererConfig, ResourceStatus,
+    ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteRegion, SpriteRegionRect,
+    SpriteSheet, SpriteSource, StaleHandle, TextureBudget, TextureChanges, TextureFilter,
+    TextureWrap, UvRect, ViewportConfig, PALETTE_PAGE_SIZE,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use storage::FileStorage;
