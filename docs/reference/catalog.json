@@ -1162,6 +1162,16 @@
       "page": "storage",
       "family": "Storage"
     },
+    "engine::StorageFlush": {
+      "audience": "game",
+      "page": "storage",
+      "family": "Storage"
+    },
+    "engine::StorageFlushStatus": {
+      "audience": "game",
+      "page": "storage",
+      "family": "Storage"
+    },
     "engine::StorageError": {
       "audience": "game",
       "page": "storage",

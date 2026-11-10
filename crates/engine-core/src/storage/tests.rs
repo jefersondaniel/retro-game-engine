@@ -336,3 +336,214 @@ fn file_storage_round_trips_through_the_driver() {
     assert!(reloaded.get("temp").is_none());
     std::fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_flush_is_saving_until_its_write_succeeds() {
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("settings", [1]).unwrap();
+    let flush = storage.flush();
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saving);
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(
+        storage.flush_status(flush),
+        StorageFlushStatus::Saving,
+        "in flight"
+    );
+
+    backend.complete(Ok(()));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saved);
+}
+
+#[test]
+fn a_flush_whose_write_fails_is_failed_until_a_retry_succeeds() {
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("settings", [1]).unwrap();
+    let flush = storage.flush();
+    driver.pump(&mut storage, Duration::ZERO);
+    backend.complete(Err(anyhow::anyhow!("quota exceeded")));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Failed);
+    let StorageStatus::Failed(reason) = storage.status() else {
+        panic!("expected the request to fail");
+    };
+    assert!(reason.contains("quota exceeded"));
+
+    // The retry is in flight: still failed, as nothing is written yet.
+    driver.pump(&mut storage, RETRY_DELAY_FOR_TESTS);
+    assert_eq!(backend.writes().len(), 2);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Failed);
+    backend.complete(Ok(()));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saved);
+}
+
+#[test]
+fn a_failure_from_before_a_flush_does_not_fail_it() {
+    // Loading skipped an entry, so the store as a whole reads failed.
+    let backend = MemoryStorage::with_entries([("bad key".to_owned(), vec![2])]);
+    let (mut driver, mut storage) = started(backend);
+    assert!(matches!(storage.status(), StorageStatus::Failed(_)));
+
+    storage.set("settings", [1]).unwrap();
+    let flush = storage.flush();
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saving);
+    driver.pump(&mut storage, Duration::ZERO);
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saved);
+}
+
+#[test]
+fn a_flush_waits_for_the_write_that_holds_its_changes() {
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("a", [1]).unwrap();
+    let first = storage.flush();
+    driver.pump(&mut storage, Duration::ZERO);
+
+    // Set while the first write is in flight: the second write holds it.
+    storage.set("a", [2]).unwrap();
+    let second = storage.flush();
+    backend.complete(Ok(()));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(first), StorageFlushStatus::Saved);
+    assert_eq!(storage.flush_status(second), StorageFlushStatus::Saving);
+
+    backend.complete(Err(anyhow::anyhow!("io")));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(
+        storage.flush_status(first),
+        StorageFlushStatus::Saved,
+        "stays saved"
+    );
+    assert_eq!(storage.flush_status(second), StorageFlushStatus::Failed);
+}
+
+#[test]
+fn a_flush_with_nothing_new_during_a_write_is_decided_by_that_write_alone() {
+    for later_write_fails in [false, true] {
+        let backend = ScriptedBackend::default();
+        let (mut driver, mut storage) = started(backend.clone());
+        storage.set("settings", [1]).unwrap();
+        let first = storage.flush();
+        driver.pump(&mut storage, Duration::ZERO);
+
+        // Asked while the write is in flight, with nothing changed since.
+        let second = storage.flush();
+        // A later, unrelated change waits for a write of its own.
+        storage.set("progress", [2]).unwrap();
+        backend.complete(Ok(()));
+        driver.pump(&mut storage, Duration::ZERO);
+        assert_eq!(storage.flush_status(first), StorageFlushStatus::Saved);
+        assert_eq!(storage.flush_status(second), StorageFlushStatus::Saved);
+
+        let result = if later_write_fails {
+            Err(anyhow::anyhow!("io"))
+        } else {
+            Ok(())
+        };
+        backend.complete(result);
+        driver.pump(&mut storage, Duration::ZERO);
+        assert_eq!(
+            storage.flush_status(second),
+            StorageFlushStatus::Saved,
+            "the later write can't take it back"
+        );
+    }
+
+    // Asked while nothing waits and nothing is in flight, then a change set
+    // before the next pump: its changes were already written, so the change's
+    // write, failing, can't fail it.
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("settings", [1]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    backend.complete(Ok(()));
+    driver.pump(&mut storage, Duration::ZERO);
+    let idle = storage.flush();
+    storage.set("progress", [2]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    backend.complete(Err(anyhow::anyhow!("io")));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(idle), StorageFlushStatus::Saved);
+
+    // And when the write it waited for fails, so does it.
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("settings", [1]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    let waiting = storage.flush();
+    backend.complete(Err(anyhow::anyhow!("io")));
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(waiting), StorageFlushStatus::Failed);
+}
+
+#[test]
+fn a_flush_with_nothing_to_write_is_saved_by_the_next_pump() {
+    let backend = ScriptedBackend::default();
+    let (mut driver, mut storage) = started(backend.clone());
+    storage.set("a", [1]).unwrap();
+    driver.pump(&mut storage, Duration::ZERO);
+    backend.complete(Ok(()));
+    driver.pump(&mut storage, Duration::ZERO);
+
+    storage.set("a", [1]).unwrap();
+    let flush = storage.flush();
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saving);
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saved);
+    assert_eq!(backend.writes().len(), 1, "nothing new written");
+}
+
+#[test]
+fn a_flush_fails_when_nothing_can_be_written() {
+    let (_, mut disabled) =
+        StorageDriver::start(StorageId::unset(), Box::new(MemoryStorage::new())).unwrap();
+    let flush = disabled.flush();
+    assert_eq!(disabled.flush_status(flush), StorageFlushStatus::Failed);
+
+    let backend = ScriptedBackend::default();
+    backend.state.borrow_mut().load_pending = true;
+    let (mut driver, mut storage) = StorageDriver::start(ID, Box::new(backend)).unwrap();
+    driver.abandon_load(&mut storage, "timed out");
+    storage.set("a", [1]).unwrap();
+    let flush = storage.flush();
+    driver.pump(&mut storage, Duration::ZERO);
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Failed);
+    let StorageStatus::Failed(reason) = storage.status() else {
+        panic!("expected the request to fail");
+    };
+    assert!(reason.contains("timed out"));
+}
+
+#[test]
+fn a_saved_flush_survives_a_restart_through_file_storage() {
+    let root = std::env::temp_dir().join(format!(
+        "engine-storage-test-{}-{}",
+        std::process::id(),
+        line!()
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+
+    let (mut driver, mut storage) = started(FileStorage::new(&root));
+    storage.set("settings", b"volume=3".to_vec()).unwrap();
+    let flush = storage.flush();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while storage.flush_status(flush) == StorageFlushStatus::Saving {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the write never finished"
+        );
+        driver.pump(&mut storage, Duration::ZERO);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(storage.flush_status(flush), StorageFlushStatus::Saved);
+    drop(driver);
+    drop(storage);
+
+    let (_, reloaded) = started(FileStorage::new(&root));
+    assert_eq!(reloaded.get("settings"), Some(&b"volume=3"[..]));
+    std::fs::remove_dir_all(&root).unwrap();
+}

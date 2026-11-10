@@ -983,7 +983,7 @@ let high_score = ctx.storage.get("high_score")
     .map(u32::from_le_bytes)
     .unwrap_or(0);
 ctx.storage.set("high_score", new_score.to_le_bytes())?; // Result<(), StorageError>
-ctx.storage.flush();                                     // optional: write now
+let request = ctx.storage.flush();                       // optional: write now
 match ctx.storage.status() {
     StorageStatus::Saved | StorageStatus::Saving => {}
     StorageStatus::Failed(_) => self.show_save_warning = true,
@@ -999,6 +999,11 @@ match ctx.storage.status() {
 - A failed load or write never stops the game: data stays in memory, the
   write is retried after a short delay or on `flush`, and `status()` reports
   `Failed(reason)` until a write succeeds.
+- `flush` returns a `StorageFlush` request, and `flush_status(request)`
+  follows that save alone: `Saving` until a write holding everything set
+  before it succeeds (`Saved`) or fails (`Failed`, until a retry succeeds). A
+  failure from before the request doesn't count against it. Disabled storage,
+  or a startup load that was abandoned, fails every request.
 - Keys and ids use `[A-Za-z0-9._-]`, start with a letter or digit, and are not
   Windows device names. Limits are `MAX_STORAGE_KEY_LEN` (64 bytes),
   `MAX_STORAGE_VALUE_BYTES` (1 MiB), and `MAX_STORAGE_TOTAL_BYTES` (16 MiB).
@@ -3084,10 +3089,14 @@ Per host:
   real one connects, and its arrows are also keyboard arrows. Keyboards never
   press a pad. Back and Menu are system buttons, except from a pad, where they
   are `Select` and `Start`.
-- **iOS:** hardware keyboards and touch; no controllers yet.
-- **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; W3C
-  `mapping == "standard"` gamepads polled once per frame, slot N =
-  `getGamepads()[N]`, stamped with `Gamepad.timestamp`. While the canvas has
+- **iOS:** hardware keyboards, touch, and GameController pads with an
+  extended gamepad profile, each in the first free slot, found within a
+  quarter second (ADR 0065).
+- **Browser:** DOM `KeyboardEvent.code` with `timeStamp`; gamepads polled
+  once per frame, slot N = `getGamepads()[N]`, stamped with
+  `Gamepad.timestamp`. `mapping == "standard"` pads use the W3C layout; other
+  pads a generic one (DirectInput button order, left stick, a Chromium hat
+  axis as the D-pad; ADR 0065). While the canvas has
   focus the page keeps bound keys from the browser always, and other keys too
   unless Ctrl, Alt, or Meta is held, or the key is Tab or F1-F12.
 - **Libretro:** one RetroPad per player port, polled per `retro_run` and
@@ -3164,9 +3173,8 @@ API's `vibrationActuator` in browsers that have it, the frontend's rumble
 interface on libretro (ended by the core on the frame clock); nothing on
 macOS and iOS.
 
-Not covered yet: text input, multi-touch, analog trigger values,
-non-standard browser pads, and libretro keyboard
-callbacks (see the backlog).
+Not covered yet: text input, multi-touch, analog trigger values, rumble on
+iOS, and libretro keyboard callbacks (see the backlog).
 
 ### Renderer (selected — full surface to be expanded)
 

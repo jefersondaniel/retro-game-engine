@@ -77,7 +77,45 @@ pub fn save_indicator(storage: &Storage) -> &'static str {
 ```
 <!-- END COMPILED: storage-status -->
 
+`status` covers the whole store, so an older failure keeps it `Failed` until some write succeeds. To tell the player how one save went, keep the request `flush` returns and ask `flush_status`, which allocates nothing and can be asked every frame: it is `Saving` until a write holding everything set before the request succeeds (`Saved`) or fails (`Failed`, until a retry succeeds).
+
+<!-- BEGIN COMPILED: storage-flush-status -->
+
+```rust
+/// A settings screen's Save: the message follows this save alone, so an
+/// older failure that a later write fixes doesn't show here.
+pub struct SaveMessage {
+    pub flush: Option<StorageFlush>,
+}
+
+impl SaveMessage {
+    pub fn save(&mut self, storage: &mut Storage, settings: &[u8]) {
+        self.flush = match storage.set("settings", settings) {
+            Ok(()) => Some(storage.flush()),
+            // Nothing was kept: no request to wait for.
+            Err(_) => None,
+        };
+    }
+
+    pub fn text(&self, storage: &Storage) -> &'static str {
+        let Some(flush) = self.flush else {
+            return "Settings not saved";
+        };
+        match storage.flush_status(flush) {
+            StorageFlushStatus::Saving => "Saving...",
+            StorageFlushStatus::Saved => "Settings saved",
+            StorageFlushStatus::Failed => "Settings not saved",
+        }
+    }
+}
+```
+<!-- END COMPILED: storage-flush-status -->
+
 <!-- API: engine::Storage -->
+
+<!-- API: engine::StorageFlush -->
+
+<!-- API: engine::StorageFlushStatus -->
 
 <!-- API: engine::StorageStatus -->
 
