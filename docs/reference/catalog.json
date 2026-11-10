@@ -711,6 +711,11 @@
       "page": "projection",
       "family": "Viewport"
     },
+    "engine::ClearMode": {
+      "audience": "game",
+      "page": "projection",
+      "family": "Viewport"
+    },
     "engine::InvalidLogicalViewport": {
       "audience": "game",
       "page": "invalid-logical-viewport",

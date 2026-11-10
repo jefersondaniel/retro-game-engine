@@ -1,14 +1,16 @@
-//! The offscreen render resolutions for glow hosts (ADR 0040, ADR 0049).
+//! The offscreen image of glow hosts (ADR 0040, ADR 0049, ADR 0060).
 //!
 //! The scene renders into an RGBA8 framebuffer object of the size the render
 //! resolution chose; `present` then clears the host's drawable to the bars'
 //! color and draws that texture once over the projection fit's content rect
-//! with the present filter. The program, quad buffer, and target are created
+//! with the present filter. The image is kept between frames, so a frame that
+//! isn't cleared (`ClearMode::Never`) draws over the one before; a new or
+//! resized image starts from the clear color, as its texels are undefined. The program, quad buffer, and target are created
 //! on first use and resized with the size chosen. Callers invalidate their cached
 //! GL state afterwards: this pass changes the program, texture binding,
 //! viewport, scissor, blend, and vertex attributes 0 and 1.
 
-use engine_core::{PresentFilter, ProjectionFit, UVec2};
+use engine_core::{Color, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
     present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
     PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
@@ -79,11 +81,23 @@ impl LogicalPresenter {
         }
     }
 
-    /// Bind the target for the scene, creating or resizing it.
-    pub(super) fn begin(&mut self, gl: &glow::Context, size: UVec2) -> anyhow::Result<()> {
+    /// Bind the target for the scene, creating or resizing it. A new target
+    /// is filled with `clear`. Callers invalidate their cached clear color,
+    /// scissor and framebuffer state afterwards.
+    pub(super) fn begin(
+        &mut self,
+        gl: &glow::Context,
+        size: UVec2,
+        clear: Color,
+    ) -> anyhow::Result<()> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
+            unsafe {
+                gl.disable(glow::SCISSOR_TEST);
+                gl.clear_color(clear.r, clear.g, clear.b, clear.a);
+                gl.clear(glow::COLOR_BUFFER_BIT);
+            }
         }
         let target = self.target.as_ref().expect("target created above");
         unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer)) };

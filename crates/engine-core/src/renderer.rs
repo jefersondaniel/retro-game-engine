@@ -65,9 +65,10 @@ pub use text_metrics::FontMetrics;
 pub use texture_budget::TextureBudget;
 pub use texture_changes::TextureChanges;
 pub use viewport::{
-    project_logical_clip_to_physical_scissor, project_presentation_pointer, InvalidLogicalViewport,
-    PhysicalScissorRect, PointerProjectionInput, PresentFilter, PresentationRect, Projection,
-    ProjectionFit, RenderResolution, ScissorProjectionInput, ViewportConfig,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, ClearMode,
+    InvalidLogicalViewport, PhysicalScissorRect, PointerProjectionInput, PresentFilter,
+    PresentationRect, Projection, ProjectionFit, RenderResolution, ScissorProjectionInput,
+    ViewportConfig,
 };
 
 fn validate_sprite_source(renderer: &Renderer, source: &SpriteSource) -> Result<()> {
@@ -187,6 +188,7 @@ pub struct Renderer {
     texture_budget: TextureBudget,
     backend_caps: RendererBackendCaps,
     clear_color: Color,
+    clear_mode: ClearMode,
     next_layer_id: u64,
     next_item_id: u64,
     next_insertion_order: u64,
@@ -229,6 +231,7 @@ impl Renderer {
             texture_budget: TextureBudget::default(),
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
+            clear_mode: ClearMode::Always,
             next_layer_id: 1,
             next_item_id: 1,
             next_insertion_order: 1,
@@ -282,6 +285,19 @@ impl Renderer {
 
     pub fn set_clear_color(&mut self, color: Color) {
         self.clear_color = color;
+    }
+
+    /// Whether frames start from the clear color or from the frame before.
+    /// Starts as `ClearMode::Always`.
+    pub fn clear_mode(&self) -> ClearMode {
+        self.clear_mode
+    }
+
+    /// Stop or resume clearing, from the next rendered frame. `Never` costs
+    /// an offscreen image and, where the render resolution has none, a copy
+    /// to the output each frame; see `ClearMode::Never`.
+    pub fn set_clear_mode(&mut self, mode: ClearMode) {
+        self.clear_mode = mode;
     }
 
     /// Where hosts rasterize: at the output's resolution or at the logical

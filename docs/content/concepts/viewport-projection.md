@@ -85,6 +85,22 @@ current value, and `ctx.renderer.set_render_resolution(..)` switches from the
 next rendered frame. Libretro always draws at the logical size, whatever the
 setting, because the frontend does the enlarging.
 
+## Drawing Over The Last Frame
+
+Every frame starts from the clear color. To leave trails, or to paint a
+picture over several frames, call
+`ctx.renderer.set_clear_mode(ClearMode::Never)`: from the next frame on, each
+frame draws over the one before. `ClearMode::Always` goes back to clearing.
+
+A screen keeps nothing between frames on any host, so `Never` frames are drawn
+into the render resolution's offscreen image, which the engine keeps.
+`Logical` and `LogicalCapped` have that image anyway, so stopping clearing
+costs no extra pass, and the first `Never` frame draws over the frame before
+it. With `Output`, and under libretro, the image is made when clearing stops:
+the first `Never` frame starts from the clear color, and every `Never` frame
+pays one copy to the screen. On phone GPUs, a frame that isn't cleared also
+reads the old pixels back in, so leave clearing on unless the game needs it.
+
 ## Changing The Game Screen While Running
 
 A settings menu can switch the game screen's size or projection, for

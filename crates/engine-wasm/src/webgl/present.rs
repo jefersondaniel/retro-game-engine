@@ -1,14 +1,17 @@
-//! The offscreen render resolutions in the browser (ADR 0040, ADR 0049).
+//! The offscreen image in the browser (ADR 0040, ADR 0049, ADR 0060).
 //!
 //! Mirrors `engine-glow`'s presenter on WebGL1: the scene renders into an
 //! RGBA8 framebuffer object of the logical size, then one nearest-filtered
 //! quad draws it over the canvas's content rect after clearing the bars.
+//! The image is kept between frames, so a frame that isn't cleared
+//! (`ClearMode::Never`) draws over the one before; a new or resized image
+//! starts from the clear color.
 //! Objects are created on first use, resized with the logical viewport, and
 //! dropped without delete calls after context loss. Callers invalidate their
 //! cached WebGL state and disable the standard vertex attributes first:
 //! WebGL rejects draws with enabled attributes that lack data.
 
-use engine_core::{PresentFilter, ProjectionFit, UVec2};
+use engine_core::{Color, PresentFilter, ProjectionFit, UVec2};
 use engine_gl::{
     present_quad, present_shader_source, ShaderDialect, PRESENT_POSITION_ATTRIBUTE,
     PRESENT_POSITION_LOCATION, PRESENT_TEXTURE_UNIFORM, PRESENT_TEX_COORD_ATTRIBUTE,
@@ -83,11 +86,16 @@ impl LogicalPresenter {
         })
     }
 
-    /// Bind the target for the scene, creating or resizing it.
-    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2) -> anyhow::Result<()> {
+    /// Bind the target for the scene, creating or resizing it. A new target
+    /// is filled with `clear`. Callers invalidate their cached clear color,
+    /// scissor and framebuffer state afterwards.
+    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2, clear: Color) -> anyhow::Result<()> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
+            gl.disable(Gl::SCISSOR_TEST);
+            gl.clear_color(clear.r, clear.g, clear.b, clear.a);
+            gl.clear(Gl::COLOR_BUFFER_BIT);
         }
         let target = self.target.as_ref().expect("target created above");
         gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&target.framebuffer));

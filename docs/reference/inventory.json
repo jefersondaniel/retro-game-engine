@@ -5637,6 +5637,101 @@
         "wasm"
       ]
     },
+    "engine::ClearMode": {
+      "hidden": false,
+      "symbol": "engine::ClearMode",
+      "kind": "enum",
+      "signature": "enum ClearMode",
+      "docs": "How each frame starts (ADR 0060). It plays the part of the clear mode\nof Godot's `SubViewport`: a game that leaves trails, or builds a picture\nover several frames, stops clearing; everything else keeps the default.",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L48",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ClearMode::Always",
+          "kind": "variant",
+          "signature": "Always",
+          "docs": "Every frame starts from the clear color.",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L51",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::ClearMode::Never",
+          "kind": "variant",
+          "signature": "Never",
+          "docs": "Every frame starts from the pixels of the frame before, and draws\nover them. Hosts promise nothing about what a screen keeps between\nframes, so the frame is drawn into an offscreen image the host keeps,\nthen copied to the output. Under `RenderResolution::Logical` and\n`LogicalCapped`, native and web hosts have that image anyway, so the\nfirst `Never` frame draws over the frame before it. Otherwise\n(`Output`, and libretro) the image is made for the first `Never`\nframe, filled with the clear color. The clear color still fills the\nbars around the image.",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L61",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::ClearMode",
+        "impl core::cmp::Eq for engine::ClearMode",
+        "impl core::cmp::PartialEq for engine::ClearMode",
+        "impl core::default::Default for engine::ClearMode",
+        "impl core::fmt::Debug for engine::ClearMode",
+        "impl core::hash::Hash for engine::ClearMode",
+        "impl core::marker::Copy for engine::ClearMode",
+        "impl core::marker::Send for engine::ClearMode",
+        "impl core::marker::Sync for engine::ClearMode",
+        "impl core::marker::Unpin for engine::ClearMode",
+        "impl core::panic::RefUnwindSafe for engine::ClearMode",
+        "impl core::panic::UnwindSafe for engine::ClearMode",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::ClearMode": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::ClearMode": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::ClearMode": "core::cmp::PartialEq",
+        "impl core::default::Default for engine::ClearMode": "core::default::Default",
+        "impl core::fmt::Debug for engine::ClearMode": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::ClearMode": "core::hash::Hash",
+        "impl core::marker::Copy for engine::ClearMode": "core::marker::Copy",
+        "impl core::marker::Send for engine::ClearMode": "core::marker::Send",
+        "impl core::marker::Sync for engine::ClearMode": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::ClearMode": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::ClearMode": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::ClearMode": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::ClearMode": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::ClearMode": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::ClearMode": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::ClearMode": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::ClearMode"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::ClipRect": {
       "hidden": false,
       "symbol": "engine::ClipRect",
@@ -9375,7 +9470,7 @@
       "kind": "enum",
       "signature": "enum HandleKind",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L165",
+      "source": "crates/engine-core/src/renderer.rs#L166",
       "dependency": false,
       "members": [
         {
@@ -9385,7 +9480,7 @@
           "kind": "variant",
           "signature": "Atlas",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L173",
+          "source": "crates/engine-core/src/renderer.rs#L174",
           "links": {}
         },
         {
@@ -9395,7 +9490,7 @@
           "kind": "variant",
           "signature": "AudioGroup",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L178",
+          "source": "crates/engine-core/src/renderer.rs#L179",
           "links": {}
         },
         {
@@ -9405,7 +9500,7 @@
           "kind": "variant",
           "signature": "BinaryAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L170",
+          "source": "crates/engine-core/src/renderer.rs#L171",
           "links": {}
         },
         {
@@ -9415,7 +9510,7 @@
           "kind": "variant",
           "signature": "Font",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L168",
+          "source": "crates/engine-core/src/renderer.rs#L169",
           "links": {}
         },
         {
@@ -9425,7 +9520,7 @@
           "kind": "variant",
           "signature": "GenericAsset",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L169",
+          "source": "crates/engine-core/src/renderer.rs#L170",
           "links": {}
         },
         {
@@ -9435,7 +9530,7 @@
           "kind": "variant",
           "signature": "Image",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L166",
+          "source": "crates/engine-core/src/renderer.rs#L167",
           "links": {}
         },
         {
@@ -9445,7 +9540,7 @@
           "kind": "variant",
           "signature": "IndexedImage",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L174",
+          "source": "crates/engine-core/src/renderer.rs#L175",
           "links": {}
         },
         {
@@ -9455,7 +9550,7 @@
           "kind": "variant",
           "signature": "Item",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L177",
+          "source": "crates/engine-core/src/renderer.rs#L178",
           "links": {}
         },
         {
@@ -9465,7 +9560,7 @@
           "kind": "variant",
           "signature": "Layer",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L176",
+          "source": "crates/engine-core/src/renderer.rs#L177",
           "links": {}
         },
         {
@@ -9475,7 +9570,7 @@
           "kind": "variant",
           "signature": "PaletteVariant",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L175",
+          "source": "crates/engine-core/src/renderer.rs#L176",
           "links": {}
         },
         {
@@ -9485,7 +9580,7 @@
           "kind": "variant",
           "signature": "Sound",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L167",
+          "source": "crates/engine-core/src/renderer.rs#L168",
           "links": {}
         },
         {
@@ -9495,7 +9590,7 @@
           "kind": "variant",
           "signature": "SpriteRegion",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L172",
+          "source": "crates/engine-core/src/renderer.rs#L173",
           "links": {}
         },
         {
@@ -9505,7 +9600,7 @@
           "kind": "variant",
           "signature": "SpriteSheet",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L171",
+          "source": "crates/engine-core/src/renderer.rs#L172",
           "links": {}
         }
       ],
@@ -11207,7 +11302,7 @@
       "kind": "enum",
       "signature": "enum InvalidLogicalViewport",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L187",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L216",
       "dependency": false,
       "members": [
         {
@@ -11217,7 +11312,7 @@
           "kind": "variant",
           "signature": "ExceedsMaximum { width: u32, height: u32, max_width: u32, max_height: u32 }",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L193",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L222",
           "links": {}
         },
         {
@@ -11227,7 +11322,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L195",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L224",
           "links": {}
         },
         {
@@ -11237,7 +11332,7 @@
           "kind": "field",
           "signature": "max_height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L197",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L226",
           "links": {}
         },
         {
@@ -11247,7 +11342,7 @@
           "kind": "field",
           "signature": "max_width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L196",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L225",
           "links": {}
         },
         {
@@ -11257,7 +11352,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L194",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L223",
           "links": {}
         },
         {
@@ -11267,7 +11362,7 @@
           "kind": "variant",
           "signature": "ZeroSize { width: u32, height: u32 }",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L189",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L218",
           "links": {}
         },
         {
@@ -11277,7 +11372,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L189",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L218",
           "links": {}
         },
         {
@@ -11287,7 +11382,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L189",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L218",
           "links": {}
         }
       ],
@@ -11517,7 +11612,7 @@
       "kind": "struct",
       "signature": "struct ItemId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L117",
+      "source": "crates/engine-core/src/renderer.rs#L118",
       "dependency": false,
       "members": [
         {
@@ -11527,7 +11622,7 @@
           "kind": "function",
           "signature": "fn from_raw_for_tests(id: u64) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L129",
+          "source": "crates/engine-core/src/renderer.rs#L130",
           "links": {}
         },
         {
@@ -11537,7 +11632,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L120",
+          "source": "crates/engine-core/src/renderer.rs#L121",
           "links": {}
         }
       ],
@@ -13680,7 +13775,7 @@
       "kind": "struct",
       "signature": "struct LayerConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L138",
+      "source": "crates/engine-core/src/renderer.rs#L139",
       "dependency": false,
       "members": [
         {
@@ -13690,7 +13785,7 @@
           "kind": "field",
           "signature": "priority: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L139",
+          "source": "crates/engine-core/src/renderer.rs#L140",
           "links": {}
         },
         {
@@ -13700,7 +13795,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L143",
+          "source": "crates/engine-core/src/renderer.rs#L144",
           "links": {}
         }
       ],
@@ -13773,7 +13868,7 @@
       "kind": "struct",
       "signature": "struct LayerId",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L104",
+      "source": "crates/engine-core/src/renderer.rs#L105",
       "dependency": false,
       "members": [
         {
@@ -13783,7 +13878,7 @@
           "kind": "function",
           "signature": "fn raw(self) -> u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L107",
+          "source": "crates/engine-core/src/renderer.rs#L108",
           "links": {}
         }
       ],
@@ -17021,7 +17116,7 @@
       "kind": "struct",
       "signature": "struct PhysicalScissorRect",
       "docs": "Y-down physical output scissor rectangle.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L314",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L343",
       "dependency": false,
       "members": [
         {
@@ -17031,7 +17126,7 @@
           "kind": "function",
           "signature": "const fn bottom(self) -> i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L326",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L355",
           "links": {}
         },
         {
@@ -17041,7 +17136,7 @@
           "kind": "field",
           "signature": "height: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L318",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L347",
           "links": {}
         },
         {
@@ -17051,7 +17146,7 @@
           "kind": "field",
           "signature": "width: u32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L317",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L346",
           "links": {}
         },
         {
@@ -17061,7 +17156,7 @@
           "kind": "field",
           "signature": "x: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L315",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L344",
           "links": {}
         },
         {
@@ -17071,7 +17166,7 @@
           "kind": "field",
           "signature": "y: i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L316",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L345",
           "links": {}
         },
         {
@@ -17081,7 +17176,7 @@
           "kind": "function",
           "signature": "const fn right(self) -> i32",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L322",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L351",
           "links": {}
         }
       ],
@@ -18485,7 +18580,7 @@
       "kind": "struct",
       "signature": "struct PointerProjectionInput",
       "docs": "Host pointer input for projecting presentation coordinates into logical space.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L290",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L319",
       "dependency": false,
       "members": [
         {
@@ -18495,7 +18590,7 @@
           "kind": "field",
           "signature": "physical_output_size: engine::UVec2",
           "docs": "Physical backing-store/output size associated with the presentation rect.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L296",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L325",
           "links": {}
         },
         {
@@ -18505,7 +18600,7 @@
           "kind": "field",
           "signature": "presentation_position: engine::Vec2",
           "docs": "Pointer position in host presentation coordinates.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L292",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L321",
           "links": {}
         },
         {
@@ -18515,7 +18610,7 @@
           "kind": "field",
           "signature": "presentation_rect: engine::PresentationRect",
           "docs": "Current presentation rectangle for the output surface.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L294",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L323",
           "links": {}
         },
         {
@@ -18525,7 +18620,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "Logical viewport and projection policy.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L298",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L327",
           "links": {}
         }
       ],
@@ -18733,7 +18828,7 @@
       "kind": "enum",
       "signature": "enum PresentFilter",
       "docs": "How hosts scale the offscreen image onto the output, for the render\nresolutions that have one.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L47",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L67",
       "dependency": false,
       "members": [
         {
@@ -18743,7 +18838,7 @@
           "kind": "variant",
           "signature": "Linear",
           "docs": "Even, soft pixels: each output pixel blends the nearest four.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L52",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L72",
           "links": {}
         },
         {
@@ -18753,7 +18848,7 @@
           "kind": "variant",
           "signature": "Nearest",
           "docs": "Hard pixels. A fractional scale gives uneven pixel sizes.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L50",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L70",
           "links": {}
         }
       ],
@@ -18828,7 +18923,7 @@
       "kind": "struct",
       "signature": "struct PresentationRect",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L281",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L310",
       "dependency": false,
       "members": [
         {
@@ -18838,7 +18933,7 @@
           "kind": "field",
           "signature": "origin_presentation: engine::Vec2",
           "docs": "Top-left presentation origin in host presentation coordinates.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L283",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L312",
           "links": {}
         },
         {
@@ -18848,7 +18943,7 @@
           "kind": "field",
           "signature": "size_presentation: engine::Vec2",
           "docs": "Presentation size in host presentation units.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L285",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L314",
           "links": {}
         }
       ],
@@ -19018,7 +19113,7 @@
       "kind": "struct",
       "signature": "struct ProjectionFit",
       "docs": "",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L225",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L254",
       "dependency": false,
       "members": [
         {
@@ -19028,7 +19123,7 @@
           "kind": "function",
           "signature": "fn content_rect_physical(self) -> engine::PhysicalScissorRect",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L270",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L299",
           "links": {}
         },
         {
@@ -19038,7 +19133,7 @@
           "kind": "field",
           "signature": "content_origin_physical: glam::i32::ivec2::IVec2",
           "docs": "Top-left content origin in y-down physical output coordinates.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L229",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L258",
           "links": {}
         },
         {
@@ -19048,7 +19143,7 @@
           "kind": "field",
           "signature": "content_size_physical: engine::UVec2",
           "docs": "Content size in physical output pixels.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L231",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L260",
           "links": {}
         },
         {
@@ -19058,7 +19153,7 @@
           "kind": "field",
           "signature": "logical_to_physical_scale: engine::Vec2",
           "docs": "Logical-to-physical scale for X/Y axes.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L233",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L262",
           "links": {}
         },
         {
@@ -19068,7 +19163,7 @@
           "kind": "field",
           "signature": "physical_output_size: engine::UVec2",
           "docs": "Physical output/backing-store size the fit was computed for.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L227",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L256",
           "links": {}
         },
         {
@@ -19078,7 +19173,7 @@
           "kind": "function",
           "signature": "fn is_empty(self) -> bool",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L266",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L295",
           "links": {}
         }
       ],
@@ -20668,7 +20763,7 @@
       "kind": "struct",
       "signature": "struct Renderer",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L182",
+      "source": "crates/engine-core/src/renderer.rs#L183",
       "dependency": false,
       "members": [
         {
@@ -20678,7 +20773,7 @@
           "kind": "function",
           "signature": "fn clear_color(&self) -> engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L255",
+          "source": "crates/engine-core/src/renderer.rs#L258",
           "links": {}
         },
         {
@@ -20688,7 +20783,17 @@
           "kind": "function",
           "signature": "fn clear_layer_clip(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L405",
+          "source": "crates/engine-core/src/renderer.rs#L421",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::clear_mode",
+          "kind": "function",
+          "signature": "fn clear_mode(&self) -> engine::ClearMode",
+          "docs": "Whether frames start from the clear color or from the frame before.\nStarts as `ClearMode::Always`.",
+          "source": "crates/engine-core/src/renderer.rs#L292",
           "links": {}
         },
         {
@@ -20758,7 +20863,7 @@
           "kind": "function",
           "signature": "fn create_layer(&mut self, config: engine::LayerConfig) -> engine::Result<engine::LayerId>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L331",
+          "source": "crates/engine-core/src/renderer.rs#L347",
           "links": {}
         },
         {
@@ -20838,7 +20943,7 @@
           "kind": "function",
           "signature": "fn destroy_layer(&mut self, layer: engine::LayerId) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L418",
+          "source": "crates/engine-core/src/renderer.rs#L434",
           "links": {}
         },
         {
@@ -20960,7 +21065,7 @@
           "kind": "function",
           "signature": "fn max_logical_viewport_size(&self) -> engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L263",
+          "source": "crates/engine-core/src/renderer.rs#L266",
           "links": {}
         },
         {
@@ -20970,7 +21075,7 @@
           "kind": "function",
           "signature": "fn max_texture_size(&self) -> u32",
           "docs": "The largest texture side the host's GPU accepts. Images larger than\nthis still draw, as tiles (ADR 0030); games that pack or split their\nown images can size them from it.",
-          "source": "crates/engine-core/src/renderer.rs#L270",
+          "source": "crates/engine-core/src/renderer.rs#L273",
           "links": {}
         },
         {
@@ -21000,7 +21105,7 @@
           "kind": "function",
           "signature": "fn prepare(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L446",
+          "source": "crates/engine-core/src/renderer.rs#L462",
           "links": {}
         },
         {
@@ -21010,7 +21115,7 @@
           "kind": "function",
           "signature": "fn present_filter(&self) -> engine::PresentFilter",
           "docs": "How hosts scale the offscreen image onto the output. Starts as\n`GameConfig::present_filter`.",
-          "source": "crates/engine-core/src/renderer.rs#L301",
+          "source": "crates/engine-core/src/renderer.rs#L317",
           "links": {}
         },
         {
@@ -21032,7 +21137,7 @@
           "kind": "function",
           "signature": "fn rebuild_gpu_state_from_cpu_mirrors(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L450",
+          "source": "crates/engine-core/src/renderer.rs#L466",
           "links": {}
         },
         {
@@ -21052,7 +21157,7 @@
           "kind": "function",
           "signature": "fn render(&mut self) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L454",
+          "source": "crates/engine-core/src/renderer.rs#L470",
           "links": {}
         },
         {
@@ -21062,7 +21167,7 @@
           "kind": "function",
           "signature": "fn render_primitives(&mut self) -> alloc::vec::Vec<engine::RenderPrimitive>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L476",
+          "source": "crates/engine-core/src/renderer.rs#L492",
           "links": {}
         },
         {
@@ -21072,7 +21177,7 @@
           "kind": "function",
           "signature": "fn render_primitives_into(&mut self, primitives: &mut alloc::vec::Vec<engine::RenderPrimitive>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L490",
+          "source": "crates/engine-core/src/renderer.rs#L506",
           "links": {}
         },
         {
@@ -21082,7 +21187,7 @@
           "kind": "function",
           "signature": "fn render_quads(&mut self) -> alloc::vec::Vec<engine::RenderQuad>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L464",
+          "source": "crates/engine-core/src/renderer.rs#L480",
           "links": {}
         },
         {
@@ -21092,7 +21197,7 @@
           "kind": "function",
           "signature": "fn render_quads_into(&mut self, quads: &mut alloc::vec::Vec<engine::RenderQuad>)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L471",
+          "source": "crates/engine-core/src/renderer.rs#L487",
           "links": {}
         },
         {
@@ -21102,7 +21207,7 @@
           "kind": "function",
           "signature": "fn render_resolution(&self) -> engine::RenderResolution",
           "docs": "Where hosts rasterize: at the output's resolution or at the logical\nsize. Starts as `GameConfig::render_resolution`.",
-          "source": "crates/engine-core/src/renderer.rs#L289",
+          "source": "crates/engine-core/src/renderer.rs#L305",
           "links": {}
         },
         {
@@ -21112,7 +21217,7 @@
           "kind": "function",
           "signature": "fn render_sprites(&self) -> alloc::vec::Vec<engine::RenderSprite>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L459",
+          "source": "crates/engine-core/src/renderer.rs#L475",
           "links": {}
         },
         {
@@ -21122,7 +21227,17 @@
           "kind": "function",
           "signature": "fn set_clear_color(&mut self, color: engine::Color)",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L283",
+          "source": "crates/engine-core/src/renderer.rs#L286",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Renderer",
+          "symbol": "engine::Renderer::set_clear_mode",
+          "kind": "function",
+          "signature": "fn set_clear_mode(&mut self, mode: engine::ClearMode)",
+          "docs": "Stop or resume clearing, from the next rendered frame. `Never` costs\nan offscreen image and, where the render resolution has none, a copy\nto the output each frame; see `ClearMode::Never`.",
+          "source": "crates/engine-core/src/renderer.rs#L299",
           "links": {}
         },
         {
@@ -21132,7 +21247,7 @@
           "kind": "function",
           "signature": "fn set_layer_clip(&mut self, layer: engine::LayerId, clip: engine::LayerClip) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L377",
+          "source": "crates/engine-core/src/renderer.rs#L393",
           "links": {}
         },
         {
@@ -21142,7 +21257,7 @@
           "kind": "function",
           "signature": "fn set_layer_color(&mut self, layer: engine::LayerId, color: engine::LayerColor) -> engine::Result<()>",
           "docs": "Apply a color effect to everything on a layer: fade it to black or\nwhite, tint it, or fade it out. Like `set_layer_transform`, this\nchanges a value the graphics chip reads as it draws, so it never\nrebuilds the layer (ADR 0051).",
-          "source": "crates/engine-core/src/renderer.rs#L367",
+          "source": "crates/engine-core/src/renderer.rs#L383",
           "links": {}
         },
         {
@@ -21152,7 +21267,7 @@
           "kind": "function",
           "signature": "fn set_layer_transform(&mut self, layer: engine::LayerId, transform: engine::Transform2D) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L350",
+          "source": "crates/engine-core/src/renderer.rs#L366",
           "links": {}
         },
         {
@@ -21162,7 +21277,7 @@
           "kind": "function",
           "signature": "fn set_layer_visible(&mut self, layer: engine::LayerId, visible: bool) -> engine::Result<()>",
           "docs": "Show or hide every item on a layer without changing the items' own\n`visible`: an item draws when both it and its layer are visible.",
-          "source": "crates/engine-core/src/renderer.rs#L392",
+          "source": "crates/engine-core/src/renderer.rs#L408",
           "links": {}
         },
         {
@@ -21172,7 +21287,7 @@
           "kind": "function",
           "signature": "fn set_logical_viewport(&mut self, viewport: engine::ViewportConfig) -> engine::Result<()>",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L277",
+          "source": "crates/engine-core/src/renderer.rs#L280",
           "links": {}
         },
         {
@@ -21182,7 +21297,7 @@
           "kind": "function",
           "signature": "fn set_present_filter(&mut self, filter: engine::PresentFilter)",
           "docs": "Switch the filter from the next rendered frame.",
-          "source": "crates/engine-core/src/renderer.rs#L306",
+          "source": "crates/engine-core/src/renderer.rs#L322",
           "links": {}
         },
         {
@@ -21192,7 +21307,7 @@
           "kind": "function",
           "signature": "fn set_render_resolution(&mut self, resolution: engine::RenderResolution)",
           "docs": "Switch rasterization from the next rendered frame. Games can offer\nboth as a display option.",
-          "source": "crates/engine-core/src/renderer.rs#L295",
+          "source": "crates/engine-core/src/renderer.rs#L311",
           "links": {}
         },
         {
@@ -21212,7 +21327,7 @@
           "kind": "function",
           "signature": "fn set_texture_budget(&mut self, budget: engine::TextureBudget)",
           "docs": "Change the texture budget from the next rendered frame, for example\nto upload faster behind a loading screen and return to the usual\nbudget for play.",
-          "source": "crates/engine-core/src/renderer.rs#L327",
+          "source": "crates/engine-core/src/renderer.rs#L343",
           "links": {}
         },
         {
@@ -21294,7 +21409,7 @@
           "kind": "function",
           "signature": "fn texture_budget(&self) -> engine::TextureBudget",
           "docs": "How much texture data the host uploads per frame and keeps on the\nGPU. Starts as `GameConfig::texture_budget`.",
-          "source": "crates/engine-core/src/renderer.rs#L320",
+          "source": "crates/engine-core/src/renderer.rs#L336",
           "links": {}
         },
         {
@@ -21384,7 +21499,7 @@
           "kind": "function",
           "signature": "fn viewport(&self) -> engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L259",
+          "source": "crates/engine-core/src/renderer.rs#L262",
           "links": {}
         }
       ],
@@ -21437,7 +21552,7 @@
       "kind": "struct",
       "signature": "struct RendererBackendCaps",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L602",
+      "source": "crates/engine-core/src/renderer.rs#L618",
       "dependency": false,
       "members": [
         {
@@ -21447,7 +21562,7 @@
           "kind": "field",
           "signature": "max_logical_viewport_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L604",
+          "source": "crates/engine-core/src/renderer.rs#L620",
           "links": {}
         },
         {
@@ -21457,7 +21572,7 @@
           "kind": "field",
           "signature": "max_texture_size: engine::UVec2",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L603",
+          "source": "crates/engine-core/src/renderer.rs#L619",
           "links": {}
         },
         {
@@ -21467,7 +21582,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L608",
+          "source": "crates/engine-core/src/renderer.rs#L624",
           "links": {}
         }
       ],
@@ -21540,7 +21655,7 @@
       "kind": "struct",
       "signature": "struct RendererConfig",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L585",
+      "source": "crates/engine-core/src/renderer.rs#L601",
       "dependency": false,
       "members": [
         {
@@ -21550,7 +21665,7 @@
           "kind": "field",
           "signature": "backend_caps: engine::RendererBackendCaps",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L588",
+          "source": "crates/engine-core/src/renderer.rs#L604",
           "links": {}
         },
         {
@@ -21560,7 +21675,7 @@
           "kind": "field",
           "signature": "clear_color: engine::Color",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L587",
+          "source": "crates/engine-core/src/renderer.rs#L603",
           "links": {}
         },
         {
@@ -21570,7 +21685,7 @@
           "kind": "field",
           "signature": "viewport: engine::ViewportConfig",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L586",
+          "source": "crates/engine-core/src/renderer.rs#L602",
           "links": {}
         },
         {
@@ -21580,7 +21695,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L592",
+          "source": "crates/engine-core/src/renderer.rs#L608",
           "links": {}
         }
       ],
@@ -21755,7 +21870,7 @@
       "kind": "enum",
       "signature": "enum ResourceStatus",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L149",
+      "source": "crates/engine-core/src/renderer.rs#L150",
       "dependency": false,
       "members": [
         {
@@ -21765,7 +21880,7 @@
           "kind": "variant",
           "signature": "Failed",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L153",
+          "source": "crates/engine-core/src/renderer.rs#L154",
           "links": {}
         },
         {
@@ -21775,7 +21890,7 @@
           "kind": "variant",
           "signature": "Installing",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L151",
+          "source": "crates/engine-core/src/renderer.rs#L152",
           "links": {}
         },
         {
@@ -21785,7 +21900,7 @@
           "kind": "variant",
           "signature": "Loading",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L150",
+          "source": "crates/engine-core/src/renderer.rs#L151",
           "links": {}
         },
         {
@@ -21795,7 +21910,7 @@
           "kind": "variant",
           "signature": "Ready",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L152",
+          "source": "crates/engine-core/src/renderer.rs#L153",
           "links": {}
         },
         {
@@ -21805,7 +21920,7 @@
           "kind": "variant",
           "signature": "Stale",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L154",
+          "source": "crates/engine-core/src/renderer.rs#L155",
           "links": {}
         }
       ],
@@ -22340,7 +22455,7 @@
       "kind": "struct",
       "signature": "struct ScissorProjectionInput",
       "docs": "Host scissor input for projecting logical clip rectangles into physical output space.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L303",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L332",
       "dependency": false,
       "members": [
         {
@@ -22350,7 +22465,7 @@
           "kind": "field",
           "signature": "fit: engine::ProjectionFit",
           "docs": "Projection fit for the frame.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L307",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L336",
           "links": {}
         },
         {
@@ -22360,7 +22475,7 @@
           "kind": "field",
           "signature": "logical_clip: engine::RenderClipRect",
           "docs": "Logical y-down clip rectangle resolved by the framework renderer.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L305",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L334",
           "links": {}
         },
         {
@@ -22370,7 +22485,7 @@
           "kind": "field",
           "signature": "physical_output_size: engine::UVec2",
           "docs": "Physical backing-store/output size for bounds clamping.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L309",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L338",
           "links": {}
         }
       ],
@@ -23958,7 +24073,7 @@
       "kind": "struct",
       "signature": "struct StaleHandle",
       "docs": "",
-      "source": "crates/engine-core/src/renderer.rs#L159",
+      "source": "crates/engine-core/src/renderer.rs#L160",
       "dependency": false,
       "members": [
         {
@@ -23968,7 +24083,7 @@
           "kind": "field",
           "signature": "id: u64",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L161",
+          "source": "crates/engine-core/src/renderer.rs#L162",
           "links": {}
         },
         {
@@ -23978,7 +24093,7 @@
           "kind": "field",
           "signature": "kind: engine::HandleKind",
           "docs": "",
-          "source": "crates/engine-core/src/renderer.rs#L160",
+          "source": "crates/engine-core/src/renderer.rs#L161",
           "links": {}
         }
       ],
@@ -27414,7 +27529,7 @@
       "kind": "struct",
       "signature": "struct ViewportConfig",
       "docs": "Singleton logical viewport and host projection intent.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L57",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L77",
       "dependency": false,
       "members": [
         {
@@ -27424,7 +27539,7 @@
           "kind": "field",
           "signature": "projection: engine::Projection",
           "docs": "Host-owned fit policy for presenting the logical scene.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L61",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L81",
           "links": {}
         },
         {
@@ -27434,7 +27549,7 @@
           "kind": "field",
           "signature": "size: engine::UVec2",
           "docs": "Logical game-space size in pixels/units.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L59",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L79",
           "links": {}
         },
         {
@@ -27444,7 +27559,7 @@
           "kind": "function",
           "signature": "fn fit_to_physical_output(self, physical_output_size: engine::UVec2) -> engine::ProjectionFit",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L105",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L125",
           "links": {}
         },
         {
@@ -27454,7 +27569,7 @@
           "kind": "trait_function",
           "signature": "fn default() -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L65",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L85",
           "links": {}
         },
         {
@@ -27464,7 +27579,7 @@
           "kind": "function",
           "signature": "const fn integer_scale(size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L81",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L101",
           "links": {}
         },
         {
@@ -27474,7 +27589,7 @@
           "kind": "function",
           "signature": "const fn letterbox(size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L74",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L94",
           "links": {}
         },
         {
@@ -27482,9 +27597,9 @@
           "impl_context": "impl engine::ViewportConfig",
           "symbol": "engine::ViewportConfig::offscreen_fit",
           "kind": "function",
-          "signature": "fn offscreen_fit(self, resolution: engine::RenderResolution, physical_output_size: engine::UVec2) -> core::option::Option<engine::ProjectionFit>",
-          "docs": "The projection fit of the offscreen image `resolution` draws into for\nthis output, whose physical size is the image's size. `None` when the\nframe goes straight to the output. It always fills the image: bars\nbelong to the output.",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L133",
+          "signature": "fn offscreen_fit(self, resolution: engine::RenderResolution, clear_mode: engine::ClearMode, physical_output_size: engine::UVec2) -> core::option::Option<engine::ProjectionFit>",
+          "docs": "The projection fit of the offscreen image a frame is drawn into for\nthis output, whose physical size is the image's size. `None` when the\nframe goes straight to the output. It always fills the image: bars\nbelong to the output. `Output` has an image only while frames are\nnot cleared (`ClearMode::Never`): the size the frame covers on the\noutput, copied 1:1.",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L155",
           "links": {}
         },
         {
@@ -27494,7 +27609,7 @@
           "kind": "function",
           "signature": "const fn stretch(size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L88",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L108",
           "links": {}
         },
         {
@@ -27504,7 +27619,7 @@
           "kind": "function",
           "signature": "const fn with_projection(self, projection: engine::Projection) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L100",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L120",
           "links": {}
         },
         {
@@ -27514,7 +27629,7 @@
           "kind": "function",
           "signature": "const fn with_size(self, size: engine::UVec2) -> Self",
           "docs": "",
-          "source": "crates/engine-core/src/renderer/viewport.rs#L95",
+          "source": "crates/engine-core/src/renderer/viewport.rs#L115",
           "links": {}
         }
       ],
@@ -31715,7 +31830,7 @@
       "kind": "function",
       "signature": "fn project_logical_clip_to_physical_scissor(input: engine::ScissorProjectionInput) -> core::option::Option<engine::PhysicalScissorRect>",
       "docs": "Projects a logical y-down clip rectangle into a y-down physical scissor rectangle.\n\nThe conversion rounds min edges down, max edges up, clamps to the projected\ncontent rect and physical output bounds, and returns `None` for empty intersections.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L381",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L410",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -31734,7 +31849,7 @@
       "kind": "function",
       "signature": "fn project_presentation_pointer(input: engine::PointerProjectionInput) -> core::option::Option<engine::Vec2>",
       "docs": "Projects a host presentation-space pointer into logical viewport coordinates.\n\nReturns `None` for zero-sized outputs, positions outside the presentation\nrect, and positions that land in projection bars outside the logical scene.",
-      "source": "crates/engine-core/src/renderer/viewport.rs#L335",
+      "source": "crates/engine-core/src/renderer/viewport.rs#L364",
       "dependency": false,
       "members": [],
       "trait_impls": [],

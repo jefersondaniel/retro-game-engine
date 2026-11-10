@@ -12,11 +12,13 @@
 
 use engine_core::{
     host::{begin_render_frame, RenderRun, RendererOutputContext},
-    ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    ClearMode, ProjectionFit, RenderPrimitiveStats, RenderStats, Renderer, RendererBackendCaps,
+    UVec2,
 };
 use engine_gl::{
-    DrawableFrameIndex, LayerRunCache, RendererRunSource, SubmissionCommand, SubmissionPlanner,
-    SubmissionScratch, TextureResidency, TextureResidencyPolicy, TextureResidencyScratch,
+    DrawableFrameIndex, GlClearColor, LayerRunCache, RendererRunSource, SubmissionCommand,
+    SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
+    TextureResidencyScratch,
 };
 use web_sys::HtmlCanvasElement;
 
@@ -64,8 +66,9 @@ pub(crate) struct BrowserGl {
     texture_scratch: TextureResidencyScratch,
     next_drawable_frame: u64,
     diagnostics: BrowserGlDiagnostics,
-    /// The offscreen render resolutions' target and present pass, made on
-    /// first use (ADR 0040, ADR 0049).
+    /// The offscreen image and its present pass, made on first use: for the
+    /// logical render resolutions, and while frames are not cleared (ADR
+    /// 0040, ADR 0049, ADR 0060).
     presenter: Option<present::LogicalPresenter>,
 }
 
@@ -197,12 +200,19 @@ impl BrowserGl {
         // The game may change its texture budget between frames.
         self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
         let viewport = renderer.viewport();
-        let offscreen = viewport.offscreen_fit(renderer.render_resolution(), physical_output_size);
+        // The canvas keeps nothing between frames (`preserveDrawingBuffer`
+        // is false), so frames that aren't cleared go through the image.
+        let offscreen = viewport.offscreen_fit(
+            renderer.render_resolution(),
+            renderer.clear_mode(),
+            physical_output_size,
+        );
         let result = match offscreen {
             Some(image) => self.render_offscreen(renderer, image, physical_output_size),
             None => {
                 let fit = viewport.fit_to_physical_output(physical_output_size);
-                self.render_inner(renderer, fit)
+                let clear = renderer.clear_color().into();
+                self.render_inner(renderer, fit, Some(clear))
             }
         };
         self.clear_frame_scratch();
@@ -219,7 +229,8 @@ impl BrowserGl {
     }
 
     /// Render the scene into the offscreen image, then present it on the
-    /// canvas.
+    /// canvas. The image is kept between frames, so `ClearMode::Never` draws
+    /// over the last one (ADR 0060).
     fn render_offscreen(
         &mut self,
         renderer: &mut Renderer,
@@ -233,13 +244,17 @@ impl BrowserGl {
             self.presenter = Some(present::LogicalPresenter::new(&self.context.gl)?);
         }
         let viewport = renderer.viewport();
+        let color = renderer.clear_color();
         let presenter = self.presenter.as_mut().expect("presenter created above");
-        presenter.begin(&self.context.gl, image.physical_output_size)?;
+        presenter.begin(&self.context.gl, image.physical_output_size, color)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
-        let result = self.render_inner(renderer, image);
+        let clear = match renderer.clear_mode() {
+            ClearMode::Always => Some(color.into()),
+            ClearMode::Never => None,
+        };
+        let result = self.render_inner(renderer, image, clear);
         self.program.unbind_attributes(&self.context.gl);
-        let color = renderer.clear_color();
         let filter = renderer.present_filter();
         self.presenter
             .as_mut()
@@ -265,10 +280,13 @@ impl BrowserGl {
         RenderStats::default()
     }
 
+    /// Draw the frame into the bound framebuffer, starting from `clear`, or
+    /// over what it holds when `None`.
     fn render_inner(
         &mut self,
         renderer: &mut Renderer,
         fit: ProjectionFit,
+        clear: Option<GlClearColor>,
     ) -> anyhow::Result<RenderStats> {
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
@@ -295,7 +313,7 @@ impl BrowserGl {
 
         let submission_plan = self.submission_planner.plan_frame_into(
             frame_target,
-            renderer.clear_color().into(),
+            clear,
             batch_frame,
             &mut self.submission_scratch,
         )?;

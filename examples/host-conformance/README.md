@@ -35,6 +35,10 @@ CARGO_BUILD_JOBS=2 cargo build -p host-conformance --features libretro --lib
 Run the native game with `cargo run -p host-conformance --features native`.
 Generated libraries and capture files belong under ignored build output.
 
+Each player-one Y press toggles `ClearMode` between `Always` and `Never`.
+Under `Never`, moving the sprite leaves a trail: the pixels it covered stay
+until the next `Always` frame, whichever framebuffer the frontend hands over.
+
 Select changes the logical viewport to 400×200. Soft reset must restore both the game and frontend geometry to 320×180.
 
 Start requests a live graphics reset through the shared `HostEffect` API. The

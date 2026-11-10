@@ -10,10 +10,10 @@
 
 use engine_core::{
     host::{begin_render_frame, RenderRun, RendererOutputContext},
-    ProjectionFit, RenderStats, Renderer, RendererBackendCaps, UVec2,
+    ClearMode, ProjectionFit, RenderResolution, RenderStats, Renderer, RendererBackendCaps, UVec2,
 };
 use engine_gl::{
-    DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlFrameTarget, GlLimits,
+    DrawableFrameIndex, FramebufferIntent, GlCapabilities, GlClearColor, GlFrameTarget, GlLimits,
     GlLogicalResolution, LayerRunCache, LibretroGlContext, RendererRunSource, ScissorOrigin,
     SubmissionPlanner, SubmissionScratch, TextureResidency, TextureResidencyPolicy,
     TextureResidencyScratch,
@@ -60,8 +60,8 @@ pub struct GlowRenderer {
     next_drawable_frame: u64,
     diagnostics: GlDiagnostics,
     driver: DriverContext,
-    /// `RenderResolution::Logical`'s target and present pass, made on
-    /// first use.
+    /// The offscreen image and its present pass, made on first use: for the
+    /// logical render resolutions, and while frames are not cleared.
     presenter: Option<present::LogicalPresenter>,
     _thread_affinity: std::marker::PhantomData<std::rc::Rc<()>>,
 }
@@ -162,7 +162,8 @@ impl GlowRenderer {
             let fit = renderer
                 .viewport()
                 .fit_to_physical_output(physical_output_size);
-            let result = self.render_inner(renderer, fit);
+            let clear = renderer.clear_color().into();
+            let result = self.render_inner(renderer, fit, self.drawable_intent(), Some(clear));
             self.clear_frame_scratch();
             return result;
         }
@@ -180,18 +181,27 @@ impl GlowRenderer {
         // The game may change its texture budget between frames.
         self.texture_policy = TextureResidencyPolicy::from(renderer.texture_budget());
         // Libretro already renders at the logical size for the frontend to
-        // scale, so only exclusive hosts take the offscreen path.
-        let offscreen = renderer
-            .viewport()
-            .offscreen_fit(renderer.render_resolution(), physical_output_size)
-            .filter(|_| !self.driver.is_shared());
+        // scale, so it draws as `Output` does: offscreen only while frames
+        // are not cleared, as the frontend's framebuffer may change from one
+        // frame to the next (ADR 0060).
+        let resolution = if self.driver.is_shared() {
+            RenderResolution::Output
+        } else {
+            renderer.render_resolution()
+        };
+        let offscreen = renderer.viewport().offscreen_fit(
+            resolution,
+            renderer.clear_mode(),
+            physical_output_size,
+        );
         let result = match offscreen {
             Some(image) => self.render_offscreen(renderer, image, physical_output_size),
             None => {
                 let fit = renderer
                     .viewport()
                     .fit_to_physical_output(physical_output_size);
-                self.render_inner(renderer, fit)
+                let clear = renderer.clear_color().into();
+                self.render_inner(renderer, fit, self.drawable_intent(), Some(clear))
             }
         };
         // Libretro's video callback resumes the frontend renderer in this same
@@ -208,7 +218,9 @@ impl GlowRenderer {
     }
 
     /// Render the scene into the offscreen image, then present it over the
-    /// drawable that `begin_frame` bound (ADR 0040, ADR 0049).
+    /// drawable that `begin_frame` bound (ADR 0040, ADR 0049). The image is
+    /// kept between frames, so `ClearMode::Never` draws over the last one
+    /// (ADR 0060).
     fn render_offscreen(
         &mut self,
         renderer: &mut Renderer,
@@ -223,13 +235,22 @@ impl GlowRenderer {
         }
         let viewport = renderer.viewport();
         let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
+        let color = renderer.clear_color();
         let presenter = self.presenter.as_mut().expect("presenter created above");
-        presenter.begin(&self.gl, image.physical_output_size)?;
+        presenter.begin(&self.gl, image.physical_output_size, color)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
-        let result = self.render_inner(renderer, image);
+        let clear = match renderer.clear_mode() {
+            ClearMode::Always => Some(color.into()),
+            ClearMode::Never => None,
+        };
+        let result = self.render_inner(
+            renderer,
+            image,
+            FramebufferIntent::UseCurrentDrawable,
+            clear,
+        );
         self.program.unbind_attributes(&self.gl);
-        let color = renderer.clear_color();
         let filter = renderer.present_filter();
         self.presenter
             .as_mut()
@@ -248,21 +269,30 @@ impl GlowRenderer {
         result
     }
 
+    /// The drawable a frame drawn straight to the output goes to.
+    fn drawable_intent(&self) -> FramebufferIntent {
+        if self.driver.is_shared() {
+            FramebufferIntent::FrontendCurrentDrawable
+        } else {
+            FramebufferIntent::UseCurrentDrawable
+        }
+    }
+
+    /// Draw the frame into the bound framebuffer, starting from `clear`, or
+    /// over what it holds when `None`.
     fn render_inner(
         &mut self,
         renderer: &mut Renderer,
         fit: ProjectionFit,
+        framebuffer_intent: FramebufferIntent,
+        clear: Option<GlClearColor>,
     ) -> anyhow::Result<RenderStats> {
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
         let Some(frame_target) = GlFrameTarget::drawable(
             fit,
             GlLogicalResolution::from_uvec2(viewport.size),
-            if self.driver.is_shared() {
-                FramebufferIntent::FrontendCurrentDrawable
-            } else {
-                FramebufferIntent::UseCurrentDrawable
-            },
+            framebuffer_intent,
             ScissorOrigin::UpperLeft,
         ) else {
             self.submission_planner
@@ -291,7 +321,7 @@ impl GlowRenderer {
 
         let submission_plan = self.submission_planner.plan_frame_into(
             frame_target,
-            renderer.clear_color().into(),
+            clear,
             batch_frame,
             &mut self.submission_scratch,
         )?;

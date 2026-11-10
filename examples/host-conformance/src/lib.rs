@@ -8,11 +8,13 @@ use engine::prelude::*;
 
 const MOVE_RIGHT: &str = "move_right";
 const CHANGE_COLOR: &str = "change_color";
+const TOGGLE_CLEAR: &str = "toggle_clear";
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
     ActionBinding::player(MOVE_RIGHT, PlayerId::P1, PlayerButton::Right),
     ActionBinding::player(CHANGE_COLOR, PlayerId::P1, PlayerButton::A),
+    ActionBinding::player(TOGGLE_CLEAR, PlayerId::P1, PlayerButton::Y),
 ];
 const KEYS: &[KeyboardBinding] = &[
     KeyboardBinding::player(KeyboardKey::ArrowRight, PlayerId::P1, PlayerButton::Right),
@@ -109,6 +111,13 @@ impl Game for HostConformance {
                 self.sprite,
                 SpriteMutation::new().position(vec2(self.x, 40.0)),
             )?;
+        }
+        if ctx.input.action(TOGGLE_CLEAR).pressed() {
+            let mode = match ctx.renderer.clear_mode() {
+                ClearMode::Always => ClearMode::Never,
+                ClearMode::Never => ClearMode::Always,
+            };
+            ctx.renderer.set_clear_mode(mode);
         }
         if ctx.input.action(CHANGE_COLOR).pressed() {
             self.green = !self.green;

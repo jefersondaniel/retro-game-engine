@@ -106,7 +106,7 @@ fn plan<'a>(
     SubmissionPlanner::new()
         .plan_frame_into(
             target,
-            Color::rgba(0.1, 0.2, 0.3, 0.4).into(),
+            Some(Color::rgba(0.1, 0.2, 0.3, 0.4).into()),
             frame,
             scratch,
         )
@@ -176,7 +176,7 @@ fn begin_frame_order_binds_intent_disables_scissor_clears_then_viewports() {
     let mut scratch = SubmissionScratch::default();
     let clear = Color::rgba(0.9, 0.8, 0.7, 0.6).into();
     let plan = SubmissionPlanner::new()
-        .plan_frame_into(target(), clear, &frame, &mut scratch)
+        .plan_frame_into(target(), Some(clear), &frame, &mut scratch)
         .expect("plan");
 
     assert!(matches!(
@@ -191,6 +191,24 @@ fn begin_frame_order_binds_intent_disables_scissor_clears_then_viewports() {
     assert!(matches!(plan.state_commands()[3], StateCommand::Clear(_)));
     assert_eq!(
         plan.state_commands()[4],
+        StateCommand::Viewport(GlViewport::new(0, 0, 100, 100))
+    );
+}
+
+#[test]
+fn a_frame_without_a_clear_color_draws_over_the_target() {
+    let frame = frame_for(Vec::new());
+    let mut scratch = SubmissionScratch::default();
+    let plan = SubmissionPlanner::new()
+        .plan_frame_into(target(), None, &frame, &mut scratch)
+        .expect("plan");
+
+    assert!(!plan.state_commands().iter().any(|command| matches!(
+        command,
+        StateCommand::Clear(_) | StateCommand::ClearColor(_)
+    )));
+    assert_eq!(
+        plan.state_commands()[2],
         StateCommand::Viewport(GlViewport::new(0, 0, 100, 100))
     );
 }
