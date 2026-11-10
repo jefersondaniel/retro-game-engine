@@ -27,7 +27,7 @@ pub const STORAGE_ID: StorageId = StorageId::new("com.example.space-dodge");
 struct StorageId
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L44)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L47)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -59,7 +59,7 @@ impl engine::StorageId
 
 The id text, or `None` when unset.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L61)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L64)
 
 <a id="api-engine-3a-3aStorageId-3a-3anew"></a>
 
@@ -79,7 +79,7 @@ impl engine::StorageId
 digit, and is at most 128 bytes, for example `"com.example.space-dodge"`.
 It is validated when the game starts.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L50)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L53)
 
 <a id="api-engine-3a-3aStorageId-3a-3aunset"></a>
 
@@ -98,7 +98,7 @@ impl engine::StorageId
 No id: storage is disabled and `Storage::set` returns
 `StorageError::Disabled`. This is the `GameConfig` default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L56)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/storage.rs#L59)
 
 ### Trait implementation inventory
 

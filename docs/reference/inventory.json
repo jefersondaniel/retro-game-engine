@@ -15426,7 +15426,7 @@
       "kind": "constant",
       "signature": "const MAX_STORAGE_KEY_LEN: usize = 64",
       "docs": "Longest allowed key, in bytes.",
-      "source": "crates/engine-core/src/storage.rs#L33",
+      "source": "crates/engine-core/src/storage.rs#L36",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -15445,7 +15445,7 @@
       "kind": "constant",
       "signature": "const MAX_STORAGE_TOTAL_BYTES: usize = _",
       "docs": "Largest total of all values for one game, in bytes.",
-      "source": "crates/engine-core/src/storage.rs#L37",
+      "source": "crates/engine-core/src/storage.rs#L40",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -15464,7 +15464,7 @@
       "kind": "constant",
       "signature": "const MAX_STORAGE_VALUE_BYTES: usize = _",
       "docs": "Largest allowed value, in bytes.",
-      "source": "crates/engine-core/src/storage.rs#L35",
+      "source": "crates/engine-core/src/storage.rs#L38",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -24872,7 +24872,7 @@
       "kind": "struct",
       "signature": "struct Storage",
       "docs": "Saved game data for one game, available as `ctx.storage`.\n\nReads and writes use memory and return immediately. The host writes\nchanges in the background and before the game exits; `flush` asks for that\nto happen now, and `status` reports progress or failure.",
-      "source": "crates/engine-core/src/storage.rs#L116",
+      "source": "crates/engine-core/src/storage.rs#L119",
       "dependency": false,
       "members": [
         {
@@ -24882,7 +24882,7 @@
           "kind": "function",
           "signature": "fn contains_key(&self, key: &str) -> bool",
           "docs": "Whether `key` has a value.",
-          "source": "crates/engine-core/src/storage.rs#L134",
+          "source": "crates/engine-core/src/storage.rs#L139",
           "links": {}
         },
         {
@@ -24890,9 +24890,19 @@
           "impl_context": "impl engine::Storage",
           "symbol": "engine::Storage::flush",
           "kind": "function",
-          "signature": "fn flush(&mut self)",
-          "docs": "Ask the host to write pending changes now, skipping any retry delay\nafter a failure. Check `status` to see when they are saved.",
-          "source": "crates/engine-core/src/storage.rs#L187",
+          "signature": "fn flush(&mut self) -> engine::StorageFlush",
+          "docs": "Ask the host to write pending changes now, skipping any retry delay\nafter a failure. The returned request tells `flush_status` when\neverything set before it is saved, or that writing it failed; keep it\nonly to report that outcome, for example as a \"Saved\" message.",
+          "source": "crates/engine-core/src/storage.rs#L194",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": "impl engine::Storage",
+          "symbol": "engine::Storage::flush_status",
+          "kind": "function",
+          "signature": "fn flush_status(&self, flush: engine::StorageFlush) -> engine::StorageFlushStatus",
+          "docs": "Whether everything set before `flush` was requested is saved, still\nsaving, or failed to save. Later changes don't hold it back. A failed\nwrite is retried, and the request turns `Saved` once a retry succeeds.\n\nUnlike `status`, a failure from before the request doesn't count: the\nrequest is `Failed` only once a write holding its changes failed, or\nwhen nothing can be written at all (storage disabled, or saved data\nthat never loaded). It doesn't allocate, so it can be asked every\nframe; `status` gives the reason for a failure.",
+          "source": "crates/engine-core/src/storage.rs#L208",
           "links": {}
         },
         {
@@ -24902,7 +24912,7 @@
           "kind": "function",
           "signature": "fn get(&self, key: &str) -> core::option::Option<&[u8]>",
           "docs": "The saved bytes for `key`, including values set this session.",
-          "source": "crates/engine-core/src/storage.rs#L129",
+          "source": "crates/engine-core/src/storage.rs#L134",
           "links": {}
         },
         {
@@ -24912,7 +24922,7 @@
           "kind": "function",
           "signature": "fn is_enabled(&self) -> bool",
           "docs": "Whether `GameConfig::storage_id` is set, so data can be saved.",
-          "source": "crates/engine-core/src/storage.rs#L203",
+          "source": "crates/engine-core/src/storage.rs#L227",
           "links": {}
         },
         {
@@ -24922,7 +24932,7 @@
           "kind": "function",
           "signature": "fn keys(&self) -> impl core::iter::Iterator<Item = &str>",
           "docs": "Saved keys in sorted order.",
-          "source": "crates/engine-core/src/storage.rs#L139",
+          "source": "crates/engine-core/src/storage.rs#L144",
           "links": {}
         },
         {
@@ -24932,7 +24942,7 @@
           "kind": "function",
           "signature": "fn remove(&mut self, key: &str) -> core::result::Result<(), engine::StorageError>",
           "docs": "Delete `key`. Removing a missing key is a no-op.",
-          "source": "crates/engine-core/src/storage.rs#L175",
+          "source": "crates/engine-core/src/storage.rs#L180",
           "links": {}
         },
         {
@@ -24942,7 +24952,7 @@
           "kind": "function",
           "signature": "fn set(&mut self, key: &str, value: impl core::convert::Into<alloc::vec::Vec<u8>>) -> core::result::Result<(), engine::StorageError>",
           "docs": "Store `value` under `key`. Fails if storage is disabled, the key is\ninvalid, or a size limit would be exceeded; nothing changes then.\nSetting the same bytes again is a no-op and schedules no write.",
-          "source": "crates/engine-core/src/storage.rs#L146",
+          "source": "crates/engine-core/src/storage.rs#L151",
           "links": {}
         },
         {
@@ -24952,7 +24962,7 @@
           "kind": "function",
           "signature": "fn status(&self) -> engine::StorageStatus",
           "docs": "Whether changes are saved, still saving, or failed to save.",
-          "source": "crates/engine-core/src/storage.rs#L192",
+          "source": "crates/engine-core/src/storage.rs#L216",
           "links": {}
         }
       ],
@@ -25325,7 +25335,7 @@
       "kind": "enum",
       "signature": "enum StorageError",
       "docs": "Why a storage call or startup was rejected. Rejected calls change nothing.",
-      "source": "crates/engine-core/src/storage.rs#L90",
+      "source": "crates/engine-core/src/storage.rs#L93",
       "dependency": false,
       "members": [
         {
@@ -25335,7 +25345,7 @@
           "kind": "variant",
           "signature": "Disabled",
           "docs": "`GameConfig::storage_id` is unset.",
-          "source": "crates/engine-core/src/storage.rs#L93",
+          "source": "crates/engine-core/src/storage.rs#L96",
           "links": {}
         },
         {
@@ -25345,7 +25355,7 @@
           "kind": "variant",
           "signature": "InvalidId { id: alloc::string::String }",
           "docs": "`GameConfig::storage_id` breaks the naming rules; the game fails to start.",
-          "source": "crates/engine-core/src/storage.rs#L96",
+          "source": "crates/engine-core/src/storage.rs#L99",
           "links": {}
         },
         {
@@ -25355,7 +25365,7 @@
           "kind": "field",
           "signature": "id: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L96",
+          "source": "crates/engine-core/src/storage.rs#L99",
           "links": {}
         },
         {
@@ -25365,7 +25375,7 @@
           "kind": "variant",
           "signature": "InvalidKey { key: alloc::string::String }",
           "docs": "The key breaks the naming rules or is longer than `MAX_STORAGE_KEY_LEN`.",
-          "source": "crates/engine-core/src/storage.rs#L99",
+          "source": "crates/engine-core/src/storage.rs#L102",
           "links": {}
         },
         {
@@ -25375,7 +25385,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L99",
+          "source": "crates/engine-core/src/storage.rs#L102",
           "links": {}
         },
         {
@@ -25385,7 +25395,7 @@
           "kind": "variant",
           "signature": "StorageFull { key: alloc::string::String, total: usize }",
           "docs": "Storing the value would exceed `MAX_STORAGE_TOTAL_BYTES`.",
-          "source": "crates/engine-core/src/storage.rs#L107",
+          "source": "crates/engine-core/src/storage.rs#L110",
           "links": {}
         },
         {
@@ -25395,7 +25405,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L107",
+          "source": "crates/engine-core/src/storage.rs#L110",
           "links": {}
         },
         {
@@ -25405,7 +25415,7 @@
           "kind": "field",
           "signature": "total: usize",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L107",
+          "source": "crates/engine-core/src/storage.rs#L110",
           "links": {}
         },
         {
@@ -25415,7 +25425,7 @@
           "kind": "variant",
           "signature": "ValueTooLarge { key: alloc::string::String, len: usize }",
           "docs": "The value is larger than `MAX_STORAGE_VALUE_BYTES`.",
-          "source": "crates/engine-core/src/storage.rs#L104",
+          "source": "crates/engine-core/src/storage.rs#L107",
           "links": {}
         },
         {
@@ -25425,7 +25435,7 @@
           "kind": "field",
           "signature": "key: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L104",
+          "source": "crates/engine-core/src/storage.rs#L107",
           "links": {}
         },
         {
@@ -25435,7 +25445,7 @@
           "kind": "field",
           "signature": "len: usize",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L104",
+          "source": "crates/engine-core/src/storage.rs#L107",
           "links": {}
         }
       ],
@@ -25508,13 +25518,194 @@
         "wasm"
       ]
     },
+    "engine::StorageFlush": {
+      "hidden": false,
+      "symbol": "engine::StorageFlush",
+      "kind": "struct",
+      "signature": "struct StorageFlush",
+      "docs": "One `Storage::flush` request, to pass to `Storage::flush_status`.",
+      "source": "crates/engine-core/src/storage/flush.rs#L29",
+      "dependency": false,
+      "members": [],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageFlush",
+        "impl core::cmp::Eq for engine::StorageFlush",
+        "impl core::cmp::Ord for engine::StorageFlush",
+        "impl core::cmp::PartialEq for engine::StorageFlush",
+        "impl core::cmp::PartialOrd for engine::StorageFlush",
+        "impl core::fmt::Debug for engine::StorageFlush",
+        "impl core::hash::Hash for engine::StorageFlush",
+        "impl core::marker::Copy for engine::StorageFlush",
+        "impl core::marker::Send for engine::StorageFlush",
+        "impl core::marker::Sync for engine::StorageFlush",
+        "impl core::marker::Unpin for engine::StorageFlush",
+        "impl core::panic::RefUnwindSafe for engine::StorageFlush",
+        "impl core::panic::UnwindSafe for engine::StorageFlush",
+        "impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageFlush": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageFlush": "core::cmp::Eq",
+        "impl core::cmp::Ord for engine::StorageFlush": "core::cmp::Ord",
+        "impl core::cmp::PartialEq for engine::StorageFlush": "core::cmp::PartialEq",
+        "impl core::cmp::PartialOrd for engine::StorageFlush": "core::cmp::PartialOrd",
+        "impl core::fmt::Debug for engine::StorageFlush": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::StorageFlush": "core::hash::Hash",
+        "impl core::marker::Copy for engine::StorageFlush": "core::marker::Copy",
+        "impl core::marker::Send for engine::StorageFlush": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageFlush": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageFlush": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageFlush": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageFlush": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Comparable<K> for Q where Q: core::cmp::Ord + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Comparable",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::StorageFlush": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::StorageFlush": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageFlush": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageFlush": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::StorageFlush"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
+    "engine::StorageFlushStatus": {
+      "hidden": false,
+      "symbol": "engine::StorageFlushStatus",
+      "kind": "enum",
+      "signature": "enum StorageFlushStatus",
+      "docs": "What one `flush` request has come to.",
+      "source": "crates/engine-core/src/storage/flush.rs#L33",
+      "dependency": false,
+      "members": [
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageFlushStatus::Failed",
+          "kind": "variant",
+          "signature": "Failed",
+          "docs": "A write holding its changes failed, or nothing can be written. The\ndata stays in memory and writes are retried; it turns `Saved` once a\nretry succeeds. `Storage::status` gives the reason.",
+          "source": "crates/engine-core/src/storage/flush.rs#L41",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageFlushStatus::Saved",
+          "kind": "variant",
+          "signature": "Saved",
+          "docs": "Everything set before the request is persisted.",
+          "source": "crates/engine-core/src/storage/flush.rs#L37",
+          "links": {}
+        },
+        {
+          "hidden": false,
+          "impl_context": null,
+          "symbol": "engine::StorageFlushStatus::Saving",
+          "kind": "variant",
+          "signature": "Saving",
+          "docs": "Its changes are waiting to be written or being written.",
+          "source": "crates/engine-core/src/storage/flush.rs#L35",
+          "links": {}
+        }
+      ],
+      "trait_impls": [
+        "impl core::clone::Clone for engine::StorageFlushStatus",
+        "impl core::cmp::Eq for engine::StorageFlushStatus",
+        "impl core::cmp::PartialEq for engine::StorageFlushStatus",
+        "impl core::fmt::Debug for engine::StorageFlushStatus",
+        "impl core::hash::Hash for engine::StorageFlushStatus",
+        "impl core::marker::Copy for engine::StorageFlushStatus",
+        "impl core::marker::Send for engine::StorageFlushStatus",
+        "impl core::marker::Sync for engine::StorageFlushStatus",
+        "impl core::marker::Unpin for engine::StorageFlushStatus",
+        "impl core::panic::RefUnwindSafe for engine::StorageFlushStatus",
+        "impl core::panic::UnwindSafe for engine::StorageFlushStatus",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized",
+        "impl<T> core::convert::From<T> for T"
+      ],
+      "trait_symbols": {
+        "impl core::clone::Clone for engine::StorageFlushStatus": "core::clone::Clone",
+        "impl core::cmp::Eq for engine::StorageFlushStatus": "core::cmp::Eq",
+        "impl core::cmp::PartialEq for engine::StorageFlushStatus": "core::cmp::PartialEq",
+        "impl core::fmt::Debug for engine::StorageFlushStatus": "core::fmt::Debug",
+        "impl core::hash::Hash for engine::StorageFlushStatus": "core::hash::Hash",
+        "impl core::marker::Copy for engine::StorageFlushStatus": "core::marker::Copy",
+        "impl core::marker::Send for engine::StorageFlushStatus": "core::marker::Send",
+        "impl core::marker::Sync for engine::StorageFlushStatus": "core::marker::Sync",
+        "impl core::marker::Unpin for engine::StorageFlushStatus": "core::marker::Unpin",
+        "impl core::panic::RefUnwindSafe for engine::StorageFlushStatus": "core::panic::RefUnwindSafe",
+        "impl core::panic::UnwindSafe for engine::StorageFlushStatus": "core::panic::UnwindSafe",
+        "impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized": "equivalent::Equivalent",
+        "impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>": "core::convert::Into",
+        "impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>": "core::convert::TryFrom",
+        "impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>": "core::convert::TryInto",
+        "impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone": "alloc::borrow::ToOwned",
+        "impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized": "core::any::Any",
+        "impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized": "core::borrow::Borrow",
+        "impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized": "core::borrow::BorrowMut",
+        "impl<T> core::convert::From<T> for T": "core::convert::From"
+      },
+      "compiler_trait_exclusions": {
+        "impl core::clone::TrivialClone for engine::StorageFlushStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::Freeze for engine::StorageFlushStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::StructuralPartialEq for engine::StorageFlushStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl core::marker::UnsafeUnpin for engine::StorageFlushStatus": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::asserting::Printable for T where T: core::marker::Copy + core::fmt::Debug": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::clone::CloneToUninit for T where T: core::clone::Clone": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::io::size_hint::SizeHint for T where T: ?core::marker::Sized": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference.",
+        "impl<T> core::mem::SizedTypeProperties for T": "Compiler-internal or nightly-only upstream trait; excluded from the stable game API reference."
+      },
+      "aliases": [
+        "engine::prelude::StorageFlushStatus"
+      ],
+      "availability": [
+        "libretro",
+        "native",
+        "wasm"
+      ]
+    },
     "engine::StorageId": {
       "hidden": false,
       "symbol": "engine::StorageId",
       "kind": "struct",
       "signature": "struct StorageId",
       "docs": "Stable identity that keeps one game's saved data apart from others, set in\n`GameConfig::storage_id`. Choose it once and never change it; a new id\nstarts with empty storage. The default is unset, which disables storage.",
-      "source": "crates/engine-core/src/storage.rs#L44",
+      "source": "crates/engine-core/src/storage.rs#L47",
       "dependency": false,
       "members": [
         {
@@ -25524,7 +25715,7 @@
           "kind": "function",
           "signature": "const fn as_str(self) -> core::option::Option<&'static str>",
           "docs": "The id text, or `None` when unset.",
-          "source": "crates/engine-core/src/storage.rs#L61",
+          "source": "crates/engine-core/src/storage.rs#L64",
           "links": {}
         },
         {
@@ -25534,7 +25725,7 @@
           "kind": "function",
           "signature": "const fn new(id: &'static str) -> Self",
           "docs": "`id` uses letters, digits, `.`, `-`, and `_`, starts with a letter or\ndigit, and is at most 128 bytes, for example `\"com.example.space-dodge\"`.\nIt is validated when the game starts.",
-          "source": "crates/engine-core/src/storage.rs#L50",
+          "source": "crates/engine-core/src/storage.rs#L53",
           "links": {}
         },
         {
@@ -25544,7 +25735,7 @@
           "kind": "function",
           "signature": "const fn unset() -> Self",
           "docs": "No id: storage is disabled and `Storage::set` returns\n`StorageError::Disabled`. This is the `GameConfig` default.",
-          "source": "crates/engine-core/src/storage.rs#L56",
+          "source": "crates/engine-core/src/storage.rs#L59",
           "links": {}
         }
       ],
@@ -25619,7 +25810,7 @@
       "kind": "enum",
       "signature": "enum StorageStatus",
       "docs": "Whether everything set so far has been written by the backend.",
-      "source": "crates/engine-core/src/storage.rs#L78",
+      "source": "crates/engine-core/src/storage.rs#L81",
       "dependency": false,
       "members": [
         {
@@ -25629,7 +25820,7 @@
           "kind": "variant",
           "signature": "Failed(alloc::string::String)",
           "docs": "The last load or write failed. Data stays in memory and writes are\nretried; the status returns to `Saved` after a successful write.",
-          "source": "crates/engine-core/src/storage.rs#L85",
+          "source": "crates/engine-core/src/storage.rs#L88",
           "links": {}
         },
         {
@@ -25639,7 +25830,7 @@
           "kind": "field",
           "signature": "0: alloc::string::String",
           "docs": "",
-          "source": "crates/engine-core/src/storage.rs#L85",
+          "source": "crates/engine-core/src/storage.rs#L88",
           "links": {}
         },
         {
@@ -25649,7 +25840,7 @@
           "kind": "variant",
           "signature": "Saved",
           "docs": "All changes are persisted (or there were none).",
-          "source": "crates/engine-core/src/storage.rs#L80",
+          "source": "crates/engine-core/src/storage.rs#L83",
           "links": {}
         },
         {
@@ -25659,7 +25850,7 @@
           "kind": "variant",
           "signature": "Saving",
           "docs": "Changes are waiting to be written or being written.",
-          "source": "crates/engine-core/src/storage.rs#L82",
+          "source": "crates/engine-core/src/storage.rs#L85",
           "links": {}
         }
       ],
@@ -30705,7 +30896,7 @@
           "kind": "function",
           "signature": "fn abandon_load(&mut self, storage: &mut engine::Storage, reason: &str)",
           "docs": "Give up on a startup load that is taking too long, for hosts that\ncannot block (wasm). The game then runs with empty, unsaved storage and\na failed status; the backend is dropped so nothing saved earlier can be\noverwritten by a session that never saw it.",
-          "source": "crates/engine-core/src/storage/driver.rs#L81",
+          "source": "crates/engine-core/src/storage/driver.rs#L87",
           "links": {}
         },
         {
@@ -30715,7 +30906,7 @@
           "kind": "function",
           "signature": "fn poll_load(&mut self, storage: &mut engine::Storage) -> bool",
           "docs": "Poll the startup load; returns `true` once the game may be constructed.",
-          "source": "crates/engine-core/src/storage/driver.rs#L56",
+          "source": "crates/engine-core/src/storage/driver.rs#L62",
           "links": {}
         },
         {
@@ -30725,7 +30916,7 @@
           "kind": "function",
           "signature": "fn pump(&mut self, storage: &mut engine::Storage, dt: core::time::Duration)",
           "docs": "Advance writes. Call once per frame after `Game::frame`, with that\nframe's `dt` (used only for the retry delay).",
-          "source": "crates/engine-core/src/storage/driver.rs#L92",
+          "source": "crates/engine-core/src/storage/driver.rs#L98",
           "links": {}
         },
         {
@@ -30735,7 +30926,7 @@
           "kind": "function",
           "signature": "fn start(id: engine::StorageId, backend: alloc::boxed::Box<dyn engine::StorageBackend>) -> anyhow::Result<(Self, engine::Storage)>",
           "docs": "Validate the id and begin loading. With an unset id the driver is\ninert and `Storage::set` reports that storage is disabled.",
-          "source": "crates/engine-core/src/storage/driver.rs#L30",
+          "source": "crates/engine-core/src/storage/driver.rs#L36",
           "links": {}
         }
       ],
@@ -31276,7 +31467,7 @@
       "kind": "function",
       "signature": "fn finish_storage_blocking(driver: &mut engine::host::StorageDriver, storage: &mut engine::Storage, timeout: core::time::Duration) -> bool",
       "docs": "Write everything pending and wait for it, up to `timeout`. For host\nshutdown paths where blocking is acceptable (native exit, libretro\nunload). Returns `false` if data may not have been saved.",
-      "source": "crates/engine-core/src/storage/driver.rs#L172",
+      "source": "crates/engine-core/src/storage/driver.rs#L190",
       "dependency": false,
       "members": [],
       "trait_impls": [],
@@ -31491,7 +31682,7 @@
       "kind": "function",
       "signature": "fn load_storage_blocking(driver: &mut engine::host::StorageDriver, storage: &mut engine::Storage, timeout: core::time::Duration) -> anyhow::Result<()>",
       "docs": "Wait for the startup load, up to `timeout`. For hosts that construct the\ngame synchronously (native, libretro); wasm polls from its frame loop.",
-      "source": "crates/engine-core/src/storage/driver.rs#L153",
+      "source": "crates/engine-core/src/storage/driver.rs#L171",
       "dependency": false,
       "members": [],
       "trait_impls": [],
