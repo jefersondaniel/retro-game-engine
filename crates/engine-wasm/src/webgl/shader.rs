@@ -45,6 +45,7 @@ struct VariantProgram {
     /// `repeat_rect`.
     repeat_rect: Option<WebGlUniformLocation>,
     repeat_axes: Option<WebGlUniformLocation>,
+    repeat_seams: Option<WebGlUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
@@ -277,6 +278,11 @@ impl VariantProgram {
                 } else {
                     None
                 },
+                repeat_seams: if variant.repeat {
+                    Some(uniform_location(gl, &program, "u_repeat_seams")?)
+                } else {
+                    None
+                },
                 applied_resolution: None,
                 applied_source_scale: None,
                 applied_layer_transform: None,
@@ -341,6 +347,8 @@ impl VariantProgram {
         let rect = repeat.rect;
         gl.uniform4f(Some(location), rect.x, rect.y, rect.width, rect.height);
         gl.uniform2f(self.repeat_axes.as_ref(), horizontal, vertical);
+        let [across, down] = repeat.seams;
+        gl.uniform2f(self.repeat_seams.as_ref(), across, down);
         self.applied_repeat = Some(repeat);
         true
     }

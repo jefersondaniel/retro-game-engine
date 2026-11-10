@@ -428,7 +428,13 @@ fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers_and_its_axes() 
         .filter(|command| matches!(command, StateCommand::Program(_) | StateCommand::Repeat(_)))
         .copied()
         .collect::<Vec<_>>();
-    let repeat = |rect, wrap| StateCommand::Repeat(RepeatUniforms { rect, wrap });
+    let repeat = |rect, wrap| {
+        StateCommand::Repeat(RepeatUniforms {
+            rect,
+            wrap,
+            seams: [0.0; 2],
+        })
+    };
 
     assert_eq!(
         commands,
@@ -449,7 +455,8 @@ fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers_and_its_axes() 
     assert_eq!(
         RepeatUniforms {
             rect: bordered,
-            wrap: across
+            wrap: across,
+            seams: [0.0; 2],
         }
         .axes(),
         [1.0, 0.0]

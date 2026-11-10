@@ -49,9 +49,8 @@ pub(crate) enum TileBorder {
     /// Around a single tile of the whole source, along each axis that
     /// repeats, the texels of the opposite edge, so a linear sample beside a
     /// repeat's edge blends the last texels with the first, as repeating
-    /// hardware does; along an axis clamped to its edges, the edge texels
-    /// again, so a sample there blends nothing else in, as clamping hardware
-    /// does. A source too large for the border gets none.
+    /// hardware does. An axis clamped to its edges has no border, and
+    /// neither has a repeating axis too large for one (`wrapped_tile`).
     Wrapped(MeshWrap),
 }
 
@@ -285,44 +284,37 @@ fn split_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<Vec<Tile>> {
     Ok(tiles)
 }
 
-/// The whole of `source` as one tile, bordered along each axis with its
-/// opposite edges when `wrap` repeats along it and with its own edges when
-/// it clamps, when the border fits in a texture.
+/// The whole of `source` as one tile, bordered along each axis `wrap`
+/// repeats with its opposite edges, when the border fits in a texture along
+/// that axis. An axis it clamps has no border: clamping hardware samples the
+/// copy's edge as it would the source's. A repeating axis too large for the
+/// border has none, and the shader blends across the repeat's edge itself
+/// (`engine-gl`'s `u_repeat_seams`).
 fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2, wrap: MeshWrap) -> Result<Tile> {
-    let size = uvec2(source.width, source.height);
-    let border = if (size + 2).cmple(tile_size).all() {
-        UVec2::ONE
-    } else {
-        UVec2::ZERO
+    let border_along = |wrap: TextureWrap, size: u32, limit: u32| {
+        (wrap == TextureWrap::Repeat && size + 2 <= limit) as u32
     };
-    let texture_size = size + border * 2;
+    let border = uvec2(
+        border_along(wrap.horizontal, source.width, tile_size.x),
+        border_along(wrap.vertical, source.height, tile_size.y),
+    );
+    let texture_size = uvec2(source.width, source.height) + border * 2;
     let texel = source.bytes_per_texel;
     let mut pixels = Vec::new();
     pixels.try_reserve_exact((texture_size.x * texture_size.y) as usize * texel)?;
-    // Repeating, the row above the first is the last and the row below the
-    // last the first; clamped, each is the edge row again. Columns likewise.
-    let beyond = |index: u32, size: u32, axis: TextureWrap, border: u32| {
-        let inside = index as i64 - border as i64;
-        match axis {
-            TextureWrap::Repeat => inside.rem_euclid(size as i64) as u32,
-            TextureWrap::ClampToEdge => inside.clamp(0, size as i64 - 1) as u32,
-        }
-    };
-    let (before, after) = match wrap.horizontal {
-        TextureWrap::Repeat => (source.width - 1, 0),
-        TextureWrap::ClampToEdge => (0, source.width - 1),
-    };
+    let last_column = (source.width as usize - 1) * texel;
     for texture_row in 0..texture_size.y {
-        let row = beyond(texture_row, source.height, wrap.vertical, border.y);
+        // The row above the first is the last, and the row below the last
+        // the first; the column left of the first is the last, and the
+        // column right of the last the first.
+        let row = (texture_row + source.height - border.y) % source.height;
         let texels = source_row(source, row, 0, source.width);
         if border.x > 0 {
-            let start = before as usize * texel;
-            pixels.extend_from_slice(&texels[start..start + texel]);
+            pixels.extend_from_slice(&texels[last_column..last_column + texel]);
         }
         pixels.extend_from_slice(texels);
         if border.x > 0 {
-            let start = after as usize * texel;
-            pixels.extend_from_slice(&texels[start..start + texel]);
+            pixels.extend_from_slice(&texels[..texel]);
         }
     }
     Ok(Tile {
@@ -602,18 +594,32 @@ mod tests {
                 TileBorder::Wrapped(MeshWrap::REPEAT),
             ))
             .unwrap();
+        // Too wide for a border across, which the shader then blends; down
+        // it still has one.
         assert_eq!(
             (set.tiles[0].inset, set.tiles[0].size),
-            (uvec2(0, 0), uvec2(3, 2))
+            (uvec2(0, 1), uvec2(3, 4))
         );
-        assert_eq!(set.tiles[0].pixels.as_ref(), pixels.as_slice());
-        assert_eq!(set.tiles[0].own_uv_rect(), UvRect::WHOLE);
+        assert_eq!(
+            set.tiles[0].pixels.as_ref(),
+            &[3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2]
+        );
+        assert_eq!(
+            set.tiles[0].own_uv_rect(),
+            UvRect {
+                x: 0.0,
+                y: 0.25,
+                width: 1.0,
+                height: 0.5
+            }
+        );
     }
 
     #[test]
-    fn wrapped_copies_clamp_along_the_axes_that_dont_repeat() {
+    fn wrapped_copies_have_no_border_along_the_axes_that_dont_repeat() {
         // A 3x2 texture numbered by index: rows 0 1 2 and 3 4 5, repeating
-        // across and clamped down, then the other way round.
+        // across and clamped down, then the other way round. Clamping
+        // hardware samples the copy's edge as it would the source's.
         let pixels = (0..6u8).collect::<Vec<_>>();
         let mut cache = TileCache::new(uvec2(8, 8));
         let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
@@ -630,7 +636,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             set.tiles[0].pixels.as_ref(),
-            &[2, 0, 1, 2, 0, 2, 0, 1, 2, 0, 5, 3, 4, 5, 3, 5, 3, 4, 5, 3]
+            &[2, 0, 1, 2, 0, 5, 3, 4, 5, 3]
         );
         let down = MeshWrap::new(TextureWrap::ClampToEdge, TextureWrap::Repeat);
         let set = cache
@@ -646,7 +652,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             set.tiles[0].pixels.as_ref(),
-            &[3, 3, 4, 5, 5, 0, 0, 1, 2, 2, 3, 3, 4, 5, 5, 0, 0, 1, 2, 2]
+            &[3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2]
         );
         assert_eq!(cache.len(), 2, "each wrap has a copy of its own");
     }

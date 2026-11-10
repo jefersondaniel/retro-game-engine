@@ -22,7 +22,11 @@
 //!   along the axes that repeat and its own edges along the others, so its
 //!   samples blend across a repeat and not across a clamped edge (ADR 0062).
 //!   Hardware repeat would need sizes that are powers of two on GLES 2 and
-//!   WebGL 1, and could not repeat a region of a texture.
+//!   WebGL 1, and could not repeat a region of a texture. An image too large
+//!   for the border along a repeating axis has none; there `u_repeat_seams`
+//!   holds its size in texels, and within half a texel of a repeat's edge the
+//!   shader blends the last texel with the first from two (or, at a corner,
+//!   four) samples at texel centres. Only those draws take that branch.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
@@ -160,8 +164,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_palette",
     ],
     // `u_palette` exists only in palette variants, `u_layer_add` and
-    // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
-    // `u_repeat_axes` only in repeat variants.
+    // `u_layer_fx` only in color effects variants, `u_repeat_rect`,
+    // `u_repeat_axes` and `u_repeat_seams` only in repeat variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -174,6 +178,7 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "u_layer_fx",
         "u_repeat_rect",
         "u_repeat_axes",
+        "u_repeat_seams",
     ],
 };
 
@@ -302,6 +307,21 @@ VARYING float v_palette;
 uniform UV_PRECISION vec4 u_repeat_rect;
 // 1 along an axis that repeats, 0 along one clamped to the part's edges.
 uniform vec2 u_repeat_axes;
+// The texture's size in texels along an axis whose repeat edge the shader
+// blends because the texture has no border there; 0 along the others.
+uniform UV_PRECISION vec2 u_repeat_seams;
+
+// The two coordinates to sample along one axis, and the weight of the second:
+// within half a texel of a repeat's edge, the centres of the last texel and
+// the first; elsewhere, the coordinate itself, twice.
+UV_PRECISION vec3 repeat_seam(UV_PRECISION float coordinate, UV_PRECISION float texels) {
+    UV_PRECISION float texel = coordinate * texels;
+    if (texels > 0.0 && (texel < 0.5 || texel > texels - 0.5)) {
+        UV_PRECISION float weight = texel < 0.5 ? texel + 0.5 : texel - (texels - 0.5);
+        return vec3((texels - 0.5) / texels, 0.5 / texels, weight);
+    }
+    return vec3(coordinate, coordinate, 0.0);
+}
 #endif
 
 void main() {
@@ -311,7 +331,18 @@ void main() {
         u_repeat_axes.x > 0.5 ? fract(v_tex_coord.x) : clamp(v_tex_coord.x, 0.0, 1.0),
         u_repeat_axes.y > 0.5 ? fract(v_tex_coord.y) : clamp(v_tex_coord.y, 0.0, 1.0));
     UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw;
-    vec4 sampled = TEXTURE(u_texture, uv);
+    vec4 sampled;
+    if (u_repeat_seams.x > 0.0 || u_repeat_seams.y > 0.0) {
+        UV_PRECISION vec3 across = repeat_seam(uv.x, u_repeat_seams.x);
+        UV_PRECISION vec3 down = repeat_seam(uv.y, u_repeat_seams.y);
+        vec4 top = mix(TEXTURE(u_texture, vec2(across.x, down.x)),
+                       TEXTURE(u_texture, vec2(across.y, down.x)), across.z);
+        vec4 bottom = mix(TEXTURE(u_texture, vec2(across.x, down.y)),
+                          TEXTURE(u_texture, vec2(across.y, down.y)), across.z);
+        sampled = mix(top, bottom, down.z);
+    } else {
+        sampled = TEXTURE(u_texture, uv);
+    }
 #else
     vec4 sampled = TEXTURE(u_texture, v_tex_coord);
 #endif

@@ -27,7 +27,8 @@ fn shader_contract_names_match_baseline_layout() {
             "u_layer_add",
             "u_layer_fx",
             "u_repeat_rect",
-            "u_repeat_axes"
+            "u_repeat_axes",
+            "u_repeat_seams"
         ]
     );
     assert_eq!(

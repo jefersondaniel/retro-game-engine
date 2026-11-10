@@ -411,8 +411,8 @@ class Frontend:
         tint alphas 0.5, 1, 2 and 8, a tint alpha of 2 with a green flash, and a layer alpha of 2: the
         color is the straight color times the combined alpha, which stops at 1. Its strips repeat
         twice across meshes, with linear filtering; a pixel beside a repeat's edge blends the strip's
-        last texel with its first, as repeating hardware would; one that repeats across only keeps its
-        top and bottom rows to themselves."""
+        last texel with its first, as repeating hardware would, even in a strip as wide as the
+        largest texture; one that repeats across only keeps its top and bottom rows to themselves."""
         width, height = self.submitted
         def sample(x, y):
             offset = ((height - 1 - y) * width + x) * 4
@@ -463,6 +463,21 @@ class Frontend:
                     blend(texel(left, top + 1), texel(left + 1, top + 1), weight_across), weight_down))
                 actual = sample(column, row)
                 assert near(actual, expected, 3), ("clamped repeat", column, row, actual, expected)
+        # A strip as wide as the largest texture, its first texel red, its last blue and the rest
+        # green, 32 by 8 pixels at 150,100, showing two texels either side of its repeat's edge.
+        # With no room for a border, the shader blends the last texel with the first, as repeating
+        # hardware would, where clamping would show blue alone, then red alone.
+        def seam_texel(index):
+            return blue if index == -1 else red if index == 0 else green
+        for column in (150, 154, 158, 162, 163, 164, 165, 166, 167, 170, 174, 181):
+            position = -2 + (column + 0.5 - 150) / 32 * 4 - 0.5
+            first = math.floor(position)
+            weight = position - first
+            before, after = seam_texel(first), seam_texel(first + 1)
+            expected = tuple(round(b * (1 - weight) + a * weight) for b, a in zip(before, after))
+            for row in (100, 104, 107):
+                actual = sample(column, row)
+                assert near(actual, expected, 3), ("seam", column, row, actual, expected)
 
     def assert_retained_frames(self):
         """ClearMode::Never keeps the sprite's trail across rotating, contaminated frontend FBOs."""

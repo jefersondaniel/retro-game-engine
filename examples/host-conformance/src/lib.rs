@@ -27,6 +27,13 @@ const PREMULTIPLIED_ROW: f32 = 158.0;
 const REPEAT_ROW: f32 = 170.0;
 const REPEAT_HEIGHT: f32 = 8.0;
 const REPEATS: f32 = 2.0;
+/// Where the strip as wide as the largest texture lies, and how many of its
+/// texels it shows either side of its repeat's edge.
+const SEAM_LEFT: f32 = 150.0;
+const SEAM_ROW: f32 = 100.0;
+const SEAM_WIDTH: f32 = 32.0;
+const SEAM_HEIGHT: f32 = 8.0;
+const SEAM_TEXELS: f32 = 2.0;
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
@@ -41,11 +48,13 @@ const KEYS: &[KeyboardBinding] = &[
 ];
 
 pub struct HostConformance {
+    layer: LayerId,
     sprite: ItemId,
     reset_indicator: ItemId,
     x: f32,
     green: bool,
     resets: u32,
+    seam_sample: bool,
 }
 
 impl Game for HostConformance {
@@ -107,15 +116,22 @@ impl Game for HostConformance {
         let tone = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;
         ctx.audio.play(tone, PlayParams::default().looped())?;
         Ok(Self {
+            layer,
             sprite,
             reset_indicator,
             x: 16.0,
             green: false,
             resets: 0,
+            seam_sample: false,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // The host's largest texture is known once it draws.
+        if !self.seam_sample {
+            create_seam_sample(ctx.renderer, self.layer)?;
+            self.seam_sample = true;
+        }
         if ctx.input.action("graphics_reset").pressed() {
             ctx.host_effects
                 .push(engine::HostEffect::RequestGraphicsReset);
@@ -272,6 +288,48 @@ fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> any
         renderer
             .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(wrap))?;
     }
+    Ok(())
+}
+
+/// A linearly filtered strip as wide as the host's largest texture, so a
+/// repeat has no room for a border: its first texel red, its last blue and
+/// the rest green. It repeats across and is clamped down, and shows the two
+/// texels either side of the repeat's edge, where the last texel must blend
+/// with the first.
+fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+    let width = renderer.max_texture_size();
+    let texels = (0..width)
+        .map(|index| match index {
+            0 => RED,
+            _ if index == width - 1 => BLUE,
+            _ => GREEN,
+        })
+        .collect::<Vec<_>>();
+    let image = renderer.create_image(
+        ImageData::rgba8(width, 1, texels.concat())?.with_filter(TextureFilter::Linear),
+    )?;
+    let reach = SEAM_TEXELS / width as f32;
+    let corner = |x: f32, y: f32| {
+        MeshVertex::new(
+            vec2(SEAM_LEFT + x * SEAM_WIDTH, SEAM_ROW + y * SEAM_HEIGHT),
+            vec2(1.0 - reach + x * 2.0 * reach, y),
+            Color::WHITE,
+        )
+    };
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            corner(0.0, 0.0),
+            corner(1.0, 0.0),
+            corner(0.0, 1.0),
+            corner(1.0, 1.0),
+        ],
+        vec![0, 1, 2, 2, 1, 3],
+    )?;
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    renderer.create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(across))?;
     Ok(())
 }
 

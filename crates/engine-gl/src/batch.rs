@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use engine_core::{
     AlphaMode, LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad,
-    RenderTexture, TextureFilter, UvRect,
+    RenderTexture, TextureFilter, TextureWrap, UvRect,
 };
 
 use crate::buffer::GeometrySlot;
@@ -75,6 +75,12 @@ pub struct Batch {
     /// repeat rectangle is the same for every mesh drawing it, so it never
     /// splits a batch the texture doesn't.
     pub repeat_rect: UvRect,
+    /// The texture's size in texels along an axis a linearly filtered repeat
+    /// covers whole, and 0 along the others (`RepeatUniforms::seams`). With
+    /// no texels of the opposite edge beside the repeat's, the shader blends
+    /// across the edge itself. Like `repeat_rect`, it follows from the
+    /// texture.
+    pub repeat_seams: [f32; 2],
 }
 
 impl Batch {
@@ -556,6 +562,7 @@ fn ensure_batch_for(
         .batches
         .try_reserve(1)
         .map_err(|_| GlPlanError::capacity("batches"))?;
+    let repeat_seams = repeat_seams(&key, render_texture, repeat_rect);
     frame.batches.push(Batch {
         geometry: GeometrySlot::default(),
         key,
@@ -568,6 +575,7 @@ fn ensure_batch_for(
         transform: LayerTransform::IDENTITY,
         color: LayerColor::identity(),
         repeat_rect,
+        repeat_seams,
     });
     Ok(())
 }
@@ -706,6 +714,24 @@ fn primitive_repeat_rect(primitive: &RenderPrimitive) -> UvRect {
         RenderPrimitive::Mesh(mesh) if mesh.wrap.repeats() => mesh.repeat_rect,
         _ => UvRect::WHOLE,
     }
+}
+
+/// Along each axis a linear repeat covers its whole texture, the texture's
+/// size in texels; 0 along the others. Hardware clamps there, so only the
+/// shader can blend the last texel with the first (`u_repeat_seams`).
+fn repeat_seams(key: &BatchKey, texture: &RenderTexture, rect: UvRect) -> [f32; 2] {
+    if !key.shader.repeat || key.filter != TextureFilter::Linear {
+        return [0.0; 2];
+    }
+    let size = texture_size(texture);
+    let seam = |wrap, extent: f32, texels: u32| match wrap {
+        TextureWrap::Repeat if extent >= 1.0 => texels as f32,
+        _ => 0.0,
+    };
+    [
+        seam(key.wrap.horizontal, rect.width, size.width_px()),
+        seam(key.wrap.vertical, rect.height, size.height_px()),
+    ]
 }
 
 fn primitive_wrap(primitive: &RenderPrimitive) -> MeshWrap {

@@ -731,3 +731,67 @@ fn same_texture_primitives_retain_one_batch_snapshot() {
     assert_eq!(scratch.frame().batches().len(), 1);
     assert_eq!(Arc::strong_count(&pixels), 12);
 }
+
+fn repeating_mesh(filter: TextureFilter, wrap: MeshWrap, repeat_rect: UvRect) -> RenderPrimitive {
+    let mut primitive = render_mesh(1, 4);
+    if let RenderPrimitive::Mesh(mesh) = &mut primitive {
+        mesh.wrap = wrap;
+        mesh.repeat_rect = repeat_rect;
+        if let RenderTexture::Image {
+            filter: texture_filter,
+            ..
+        } = &mut mesh.texture
+        {
+            *texture_filter = filter;
+        }
+    }
+    primitive
+}
+
+fn seams_of(primitive: RenderPrimitive) -> [f32; 2] {
+    let frame = build_render_batches(&[primitive], capabilities()).expect("frame");
+    frame.batches()[0].repeat_seams
+}
+
+#[test]
+fn a_linear_repeat_with_no_border_blends_its_seams_in_the_shader() {
+    let texels = 2.0;
+    assert_eq!(
+        seams_of(repeating_mesh(
+            TextureFilter::Linear,
+            MeshWrap::REPEAT,
+            UvRect::WHOLE
+        )),
+        [texels, texels]
+    );
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    assert_eq!(
+        seams_of(repeating_mesh(TextureFilter::Linear, across, UvRect::WHOLE)),
+        [texels, 0.0],
+        "a clamped axis has no seam"
+    );
+    let bordered_across = UvRect {
+        x: 0.25,
+        y: 0.0,
+        width: 0.5,
+        height: 1.0,
+    };
+    assert_eq!(
+        seams_of(repeating_mesh(
+            TextureFilter::Linear,
+            MeshWrap::REPEAT,
+            bordered_across
+        )),
+        [0.0, texels],
+        "the border blends across; nothing does down"
+    );
+    assert_eq!(
+        seams_of(repeating_mesh(
+            TextureFilter::Nearest,
+            MeshWrap::REPEAT,
+            UvRect::WHOLE
+        )),
+        [0.0, 0.0],
+        "nearest sampling never reads two texels"
+    );
+}

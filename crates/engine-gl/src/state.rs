@@ -35,19 +35,25 @@ pub enum StateCommand {
 }
 
 /// What a repeat program wraps: the part of the texture one repeat covers
-/// (`u_repeat_rect`, `Batch::repeat_rect`), and which axes repeat rather
-/// than clamp to its edges (`u_repeat_axes`, `BatchKey::wrap`).
+/// (`u_repeat_rect`, `Batch::repeat_rect`), which axes repeat rather than
+/// clamp to its edges (`u_repeat_axes`, `BatchKey::wrap`), and along which
+/// the shader blends across a repeat's edge itself (`u_repeat_seams`,
+/// `Batch::repeat_seams`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RepeatUniforms {
     pub rect: engine_core::UvRect,
     pub wrap: engine_core::MeshWrap,
+    /// The texture's size in texels along an axis whose repeat edge the
+    /// shader blends, 0 along the others.
+    pub seams: [f32; 2],
 }
 
 impl RepeatUniforms {
-    /// The whole texture, repeating both ways.
+    /// The whole texture, repeating both ways, blended by nothing.
     pub const WHOLE: Self = Self {
         rect: engine_core::UvRect::WHOLE,
         wrap: engine_core::MeshWrap::REPEAT,
+        seams: [0.0; 2],
     };
 
     /// `u_repeat_axes`: 1 along an axis that repeats, 0 along one that clamps.

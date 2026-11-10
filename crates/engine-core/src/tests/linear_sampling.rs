@@ -244,9 +244,36 @@ fn a_nearest_image_is_tiled_without_borders() -> Result<()> {
     Ok(())
 }
 
+/// Along an axis a linear repeat covers whole (its copy has no border
+/// there), the texture's size in texels; 0 along the others. The GL backend
+/// hands the shader this as `u_repeat_seams`.
+fn seam(wrap: TextureWrap, extent: f32, texels: u32) -> f32 {
+    match wrap {
+        TextureWrap::Repeat if extent >= 1.0 => texels as f32,
+        _ => 0.0,
+    }
+}
+
+/// The shader's two coordinates along one axis and the weight of the second:
+/// within half a texel of a seam, the centres of the last texel and the
+/// first; elsewhere, the coordinate twice.
+fn seam_coordinates(coordinate: f32, texels: f32) -> (f32, f32, f32) {
+    let texel = coordinate * texels;
+    if texels > 0.0 && (texel < 0.5 || texel > texels - 0.5) {
+        let weight = if texel < 0.5 {
+            texel + 0.5
+        } else {
+            texel - (texels - 0.5)
+        };
+        return ((texels - 0.5) / texels, 0.5 / texels, weight);
+    }
+    (coordinate, coordinate, 0.0)
+}
+
 /// What a repeating mesh shows at `uv`: the sample of its texture at the
 /// point one repeat maps `uv` to, as the shader's repeat does: wrapped along
-/// an axis that repeats, clamped to the repeat along one that doesn't.
+/// an axis that repeats, clamped to the repeat along one that doesn't, and
+/// blended by the shader across a seam with no border.
 fn repeat_sample(mesh: &RenderMesh, uv: Vec2) -> Vec4 {
     let texture = snapshot(&mesh.texture);
     let rect = mesh.repeat_rect;
@@ -260,7 +287,101 @@ fn repeat_sample(mesh: &RenderMesh, uv: Vec2) -> Vec4 {
     );
     let at = vec2(rect.x, rect.y) + repeated * vec2(rect.width, rect.height);
     let size = vec2(texture.width as f32, texture.height as f32);
-    bilinear(texture, at * size, clamped, clamped)
+    let hardware = |at: Vec2| bilinear(texture, at * size, clamped, clamped);
+    let (across, down) = (
+        seam(mesh.wrap.horizontal, rect.width, texture.width),
+        seam(mesh.wrap.vertical, rect.height, texture.height),
+    );
+    if across == 0.0 && down == 0.0 {
+        return hardware(at);
+    }
+    let (left, right, across_weight) = seam_coordinates(at.x, across);
+    let (top, bottom, down_weight) = seam_coordinates(at.y, down);
+    let above = hardware(vec2(left, top)).lerp(hardware(vec2(right, top)), across_weight);
+    let below = hardware(vec2(left, bottom)).lerp(hardware(vec2(right, bottom)), across_weight);
+    above.lerp(below, down_weight)
+}
+
+/// A mesh drawing `data` once, repeating as `wrap` says, made by `renderer`.
+fn repeating_mesh(mut renderer: Renderer, data: ImageData, wrap: MeshWrap) -> Result<RenderMesh> {
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let image = renderer.create_image(data)?;
+    renderer.create_mesh(
+        MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?).wrap(wrap),
+    )?;
+    let primitives = renderer.render_primitives();
+    let [RenderPrimitive::Mesh(mesh)] = primitives.as_slice() else {
+        panic!("expected one mesh");
+    };
+    Ok(mesh.clone())
+}
+
+/// `width` by `height` texels of [`distinct_image`], as a snapshot to sample.
+fn original(width: u32, height: u32) -> Result<ImageSnapshot> {
+    Ok(ImageSnapshot {
+        changes: Default::default(),
+        id: 0,
+        revision: 0,
+        width,
+        height,
+        pixels: distinct_image(width, height)?.pixels().into(),
+    })
+}
+
+/// Checks `mesh` against a bilinear sample of the image that wraps or clamps
+/// as `wrap` says, beside each edge of a repeat and inside it, in several
+/// repeats.
+fn assert_repeats(case: &str, mesh: &RenderMesh, image: &ImageSnapshot, wrap: MeshWrap) {
+    let size = vec2(image.width as f32, image.height as f32);
+    for u in [0.01, 0.2, 0.5, 0.99, 1.0, 1.03, -0.02, 2.97] {
+        for v in [0.03, 0.5, 0.98, 1.01, -0.04] {
+            let uv = vec2(u, v);
+            let expected = bilinear(
+                image,
+                uv * size,
+                along(wrap.horizontal),
+                along(wrap.vertical),
+            );
+            let actual = repeat_sample(mesh, uv);
+            assert!(
+                (actual - expected).abs().max_element() < 1e-2,
+                "{case}, {wrap:?}, at {uv}: {actual} for {expected}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_repeating_linear_mesh_blends_its_seams_at_the_texture_size_limit() -> Result<()> {
+    const LIMIT: u32 = 8;
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    let down = MeshWrap::new(TextureWrap::ClampToEdge, TextureWrap::Repeat);
+    // Room for a border both ways, only one way, or neither; and a repeating
+    // axis beside a clamped one that fills the limit.
+    for (width, height) in [
+        (LIMIT - 2, LIMIT - 2),
+        (LIMIT - 1, LIMIT - 1),
+        (LIMIT, LIMIT),
+        (LIMIT - 2, LIMIT),
+        (LIMIT, LIMIT - 1),
+        (LIMIT - 1, 3),
+    ] {
+        for wrap in [MeshWrap::REPEAT, across, down] {
+            let case = format!("{width}x{height} under {LIMIT}");
+            let mesh = repeating_mesh(
+                capped_renderer(LIMIT)?,
+                distinct_image(width, height)?,
+                wrap,
+            )?;
+            let texture = snapshot(&mesh.texture);
+            assert!(
+                texture.width <= LIMIT && texture.height <= LIMIT,
+                "{case}: a copy within the limit"
+            );
+            assert_repeats(&case, &mesh, &original(width, height)?, wrap);
+        }
+    }
+    Ok(())
 }
 
 #[test]
@@ -294,34 +415,8 @@ fn a_repeating_linear_mesh_blends_across_the_repeat_and_not_across_a_clamped_edg
             let [RenderPrimitive::Mesh(mesh)] = primitives.as_slice() else {
                 panic!("expected one mesh");
             };
-            let original = distinct_image(width, height)?;
-            let original = ImageSnapshot {
-                changes: Default::default(),
-                id: 0,
-                revision: 0,
-                width,
-                height,
-                pixels: original.pixels().into(),
-            };
-            let size = vec2(width as f32, height as f32);
-            // Beside each edge of a repeat, and inside it, in several repeats.
-            for u in [0.01, 0.2, 0.5, 0.99, 1.0, 1.03, -0.02, 2.97] {
-                for v in [0.03, 0.5, 0.98, 1.01, -0.04] {
-                    let uv = vec2(u, v);
-                    let expected = bilinear(
-                        &original,
-                        uv * size,
-                        along(wrap.horizontal),
-                        along(wrap.vertical),
-                    );
-                    let actual = repeat_sample(mesh, uv);
-                    assert!(
-                        (actual - expected).abs().max_element() < 1e-2,
-                        "{width}x{height}, packed {packed}, {wrap:?}, at {uv}: {actual} for \
-                         {expected}"
-                    );
-                }
-            }
+            let case = format!("{width}x{height}, packed {packed}");
+            assert_repeats(&case, mesh, &original(width, height)?, wrap);
         }
     }
     Ok(())

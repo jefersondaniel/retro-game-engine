@@ -474,6 +474,7 @@ fn plan_draws(
         let repeat = RepeatUniforms {
             rect: batch.repeat_rect,
             wrap: batch.key.wrap,
+            seams: batch.repeat_seams,
         };
         if program.repeat && current_repeat != Some(repeat) {
             push_state(scratch, StateCommand::Repeat(repeat))?;

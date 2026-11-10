@@ -124,6 +124,7 @@ fn batch(texture: BatchTexture, filter: TextureFilter) -> Batch {
         transform: crate::LayerTransform::IDENTITY,
         color: engine_core::LayerColor::identity(),
         repeat_rect: engine_core::UvRect::WHOLE,
+        repeat_seams: [0.0; 2],
         quad_count: 1,
     }
 }
