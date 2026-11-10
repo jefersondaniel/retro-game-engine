@@ -85,7 +85,7 @@ impl Assets {
     }
 
     /// Load `path` as one place a search looks in, when the game reports
-    /// what the search found itself (ADR 0060). It loads and shares its
+    /// what the search found itself (ADR 0061). It loads and shares its
     /// handle like [`load`](Self::load), and a missing file still fails it
     /// with `AssetNotFound`, but that miss is logged at debug level instead
     /// of as a warning. Any other failure is still a warning, and so is a

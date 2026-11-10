@@ -1817,7 +1817,7 @@
           "symbol": "engine::Assets::load_optional",
           "kind": "function",
           "signature": "fn load_optional<T: engine::Asset>(&mut self, path: &str) -> engine::Handle<T>",
-          "docs": "Load `path` as one place a search looks in, when the game reports\nwhat the search found itself (ADR 0060). It loads and shares its\nhandle like [`load`](Self::load), and a missing file still fails it\nwith `AssetNotFound`, but that miss is logged at debug level instead\nof as a warning. Any other failure is still a warning, and so is a\nmiss that a later `load` of the same path reuses.",
+          "docs": "Load `path` as one place a search looks in, when the game reports\nwhat the search found itself (ADR 0061). It loads and shares its\nhandle like [`load`](Self::load), and a missing file still fails it\nwith `AssetNotFound`, but that miss is logged at debug level instead\nof as a warning. Any other failure is still a warning, and so is a\nmiss that a later `load` of the same path reuses.",
           "source": "crates/engine-core/src/assets.rs#L93",
           "links": {
             "Self::load": "engine::Assets::load"

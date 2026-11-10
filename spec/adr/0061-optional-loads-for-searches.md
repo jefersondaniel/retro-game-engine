@@ -1,4 +1,4 @@
-# 0060. Optional loads for searches, and a content root that says where it came from
+# 0061. Optional loads for searches, and a content root that says where it came from
 
 - Status: Proposed
 - Date: 2026-11-09

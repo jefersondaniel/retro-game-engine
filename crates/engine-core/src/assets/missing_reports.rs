@@ -1,4 +1,4 @@
-//! Which failed loads are worth a warning (ADR 0060).
+//! Which failed loads are worth a warning (ADR 0061).
 //!
 //! A load is *required* unless the game asked for it with one of the
 //! `Assets::load_optional*` methods. Every failure of a required load is

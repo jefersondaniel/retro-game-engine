@@ -1,4 +1,4 @@
-//! Optional loads (ADR 0060): a missing file asked for as one place of a
+//! Optional loads (ADR 0061): a missing file asked for as one place of a
 //! search is not a warning, while required loads, other failures, and a
 //! required load reusing a quiet miss still are.
 
