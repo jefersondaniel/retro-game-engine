@@ -1,6 +1,6 @@
 # 0062. Premultiplied-alpha textures, and images that choose their filter
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-10
 - Amends: [0032](0032-premultiplied-blending-and-color-transforms.md) (what the shader reads from a texture), [0043](0043-explicit-atlases.md) (what an atlas page may hold), [0030](0030-gpu-palettes-atlases-and-large-images.md) (what a tile holds)
 

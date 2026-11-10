@@ -1,6 +1,6 @@
 # 0058. A mesh vertex carries a homogeneous weight for perspective
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-07
 
 ## Context

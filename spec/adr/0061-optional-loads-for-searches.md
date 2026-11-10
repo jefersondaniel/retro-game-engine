@@ -1,6 +1,6 @@
 # 0061. Optional loads for searches, and a content root that says where it came from
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-09
 - Amends: [0047](0047-missing-assets-fail-with-asset-not-found.md) (its consequence that every miss logs a warning)
 

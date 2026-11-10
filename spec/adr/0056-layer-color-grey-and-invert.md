@@ -1,6 +1,6 @@
 # 0056. A layer color can grey and invert, folded into each item's own
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-06
 
 ## Context

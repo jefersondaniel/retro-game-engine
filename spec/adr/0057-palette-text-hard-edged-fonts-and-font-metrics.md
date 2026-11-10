@@ -1,6 +1,6 @@
 # 0057. Palette text, hard-edged TrueType fonts and font metrics
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-11-06
 
 ## Context
