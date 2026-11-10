@@ -12,7 +12,8 @@
 //!
 //! Rumble requests from `ctx.rumble` go back out through the same controller
 //! adapter: gilrs force feedback on desktop, each pad's vibrator on Android,
-//! nothing on iOS (ADR 0055).
+//! nothing on iOS yet (ADR 0055). iOS reads pads from Apple's GameController
+//! framework (`controller_ios.rs`).
 
 use std::time::{Duration, Instant, SystemTime};
 
@@ -28,13 +29,15 @@ mod android_devices;
 mod android_pads;
 #[cfg(target_os = "android")]
 mod android_rumble;
+#[cfg(any(target_os = "ios", test))]
+mod apple_pads;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod controller;
 #[cfg(target_os = "android")]
 #[path = "controller_android.rs"]
 mod controller;
 #[cfg(target_os = "ios")]
-#[path = "controller_none.rs"]
+#[path = "controller_ios.rs"]
 mod controller;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod gilrs_buttons;

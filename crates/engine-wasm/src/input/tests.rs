@@ -482,11 +482,60 @@ mod gamepad {
         assert!(!sample.players().p2().unwrap().b().is_down());
 
         let sample = state.sample_with_synthetic_gamepads(&[
-            Some(SyntheticGamepad::non_standard().with_button(0, true)),
+            Some(SyntheticGamepad::non_standard().with_button(1, true)),
             None,
         ]);
-        assert!(!sample.players().p1().a().is_down());
+        assert!(
+            sample.players().p1().a().pressed(),
+            "connected, generic layout"
+        );
+        assert!(!sample.players().p2().unwrap().a().is_down(), "slot 1 left");
         assert!(state.gamepad_diagnostics.non_standard_logged());
+    }
+
+    #[test]
+    fn a_pad_without_the_standard_mapping_reads_with_the_generic_layout() {
+        /// Chromium's released hat value, above 1.
+        const RELEASED_HAT: f32 = 9.0 / 7.0;
+        /// The hat pressed right: its third step from up.
+        const HAT_RIGHT: f32 = -1.0 + 2.0 * 2.0 / 7.0;
+        let config = fighter_config();
+        let mut state = BrowserInputState::new(&config);
+        let arcade_stick = SyntheticGamepad::non_standard().with_axis(9, RELEASED_HAT);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(arcade_stick)]);
+        let pad = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(pad.is_connected());
+
+        // Cross (button 1) is South, Square (button 0) West, as most such
+        // pads number them.
+        let sample = state.sample_with_synthetic_gamepads(&[Some(
+            arcade_stick
+                .with_button(0, true)
+                .with_button(1, true)
+                .with_axis(9, HAT_RIGHT),
+        )]);
+        let pad = sample
+            .controllers()
+            .slot(engine_core::ControllerSlot::from_index(0));
+        assert!(pad.button(engine_core::ControllerButton::South).pressed());
+        assert!(pad.button(engine_core::ControllerButton::West).pressed());
+        assert!(pad
+            .button(engine_core::ControllerButton::DpadRight)
+            .pressed());
+        assert!(
+            sample.players().p1().right().pressed(),
+            "the hat moves the player"
+        );
+        assert!(sample.players().p1().a().pressed());
+
+        // Unplugged, then another pad in the slot: it learns its own hats.
+        state.sample_with_synthetic_gamepads(&[]);
+        let sample = state.sample_with_synthetic_gamepads(&[Some(
+            SyntheticGamepad::non_standard().with_axis(9, HAT_RIGHT),
+        )]);
+        assert!(!sample.players().p1().right().is_down());
     }
 
     #[test]
@@ -649,6 +698,7 @@ mod allocation {
             &pads,
             &mut state.host,
             &mut state.gamepad_diagnostics,
+            &mut state.generic_gamepads,
             Duration::ZERO,
         );
         let bindings = InputBindings::for_host_config(&config);
@@ -663,6 +713,7 @@ mod allocation {
                     &pads,
                     &mut state.host,
                     &mut state.gamepad_diagnostics,
+                    &mut state.generic_gamepads,
                     time,
                 );
                 state.finish_sample(time, &bindings, &mut inputs);

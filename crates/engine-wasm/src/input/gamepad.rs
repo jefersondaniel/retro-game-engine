@@ -6,18 +6,24 @@
 //! indices into `HostControllerFrame`, and hands frames to
 //! `engine_core::host::input`, which owns mapping, edges, and events. Each
 //! pad's `Gamepad.timestamp` (same clock as DOM event times) stamps its
-//! changes. Slot N is `getGamepads()[N]`; non-standard pads read as
-//! disconnected. Whether a pad can rumble comes from `rumble.rs`.
+//! changes. Slot N is `getGamepads()[N]`. Pads without the standard
+//! mapping are read with the generic layout in `generic_gamepad.rs`. Whether
+//! a pad can rumble comes from `rumble.rs`.
 
 use std::time::Duration;
 
+use super::generic_gamepad::GenericGamepad;
 use super::GamepadRumble;
 use engine_core::host::input::HostInput;
+use engine_core::MAX_CONTROLLERS;
 #[cfg(any(test, target_arch = "wasm32"))]
 use engine_core::{
     host::controller::HostControllerFrame, ControllerAxis, ControllerButton, ControllerSlot,
-    MAX_CONTROLLERS,
 };
+
+/// What each slot learned about a pad without the standard mapping, cleared
+/// when its pad leaves.
+pub(super) type GenericGamepads = [GenericGamepad; MAX_CONTROLLERS];
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::{JsCast, JsValue};
 #[cfg(target_arch = "wasm32")]
@@ -66,7 +72,9 @@ impl BrowserGamepadDiagnostics {
     fn log_non_standard(&mut self) {
         if !self.non_standard_logged {
             self.non_standard_logged = true;
-            log_warning("ignoring browser gamepad without standard mapping");
+            log_warning(
+                "a browser gamepad has no standard mapping; it is read with the generic layout",
+            );
         }
     }
 
@@ -95,6 +103,7 @@ impl BrowserGamepadDiagnostics {
 pub(super) fn poll_gamepads_for_frame(
     host: &mut HostInput,
     diagnostics: &mut BrowserGamepadDiagnostics,
+    generic_gamepads: &mut GenericGamepads,
     rumble: &GamepadRumble,
     now: Duration,
 ) {
@@ -111,7 +120,7 @@ pub(super) fn poll_gamepads_for_frame(
         }
     };
 
-    for slot_index in 0..MAX_CONTROLLERS {
+    for (slot_index, generic) in generic_gamepads.iter_mut().enumerate() {
         let slot = ControllerSlot::from_index(slot_index);
         let gamepad = (slot_index < gamepads.length() as usize)
             .then(|| gamepads.get(slot_index as u32))
@@ -119,25 +128,26 @@ pub(super) fn poll_gamepads_for_frame(
             .filter(Gamepad::connected);
         let Some(gamepad) = gamepad else {
             host.disconnect_controller(slot, now);
+            generic.forget();
             continue;
         };
-        if gamepad.mapping() != GamepadMappingType::Standard {
-            diagnostics.log_non_standard();
-            host.disconnect_controller(slot, now);
-            continue;
-        }
 
         let time = Duration::from_secs_f64((gamepad.timestamp() / 1000.0).max(0.0)).min(now);
         if !host.is_controller_connected(slot) {
+            generic.forget();
             host.connect_controller(slot, &gamepad.id(), time);
             host.set_controller_rumble(slot, rumble.supports(&gamepad));
         }
         let buttons = gamepad.buttons();
         let axes = gamepad.axes();
-        let frame = standard_gamepad_frame(
-            |index| standard_button_pressed(&buttons, index),
-            |index| standard_axis_value(&axes, index),
-        );
+        let read_button = |index| button_pressed(&buttons, index);
+        let read_axis = |index| axis_value(&axes, index);
+        let frame = if gamepad.mapping() == GamepadMappingType::Standard {
+            standard_gamepad_frame(read_button, read_axis)
+        } else {
+            diagnostics.log_non_standard();
+            generic.frame(read_button, read_axis, axes.length())
+        };
         host.controller(slot, frame, time);
     }
 }
@@ -146,6 +156,7 @@ pub(super) fn poll_gamepads_for_frame(
 pub(super) fn poll_gamepads_for_frame(
     _host: &mut HostInput,
     _diagnostics: &mut BrowserGamepadDiagnostics,
+    _generic_gamepads: &mut GenericGamepads,
     _rumble: &GamepadRumble,
     _now: Duration,
 ) {
@@ -168,7 +179,7 @@ fn standard_gamepad_frame(
 }
 
 #[cfg(target_arch = "wasm32")]
-fn standard_button_pressed(buttons: &js_sys::Array, index: u32) -> bool {
+fn button_pressed(buttons: &js_sys::Array, index: u32) -> bool {
     buttons
         .get(index)
         .dyn_ref::<GamepadButton>()
@@ -177,7 +188,7 @@ fn standard_button_pressed(buttons: &js_sys::Array, index: u32) -> bool {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn standard_axis_value(axes: &js_sys::Array, index: u32) -> f32 {
+fn axis_value(axes: &js_sys::Array, index: u32) -> f32 {
     axes.get(index).as_f64().unwrap_or(0.0) as f32
 }
 
@@ -224,8 +235,12 @@ const STANDARD_BUTTONS: [(u32, ControllerButton); 16] = [
 pub(super) struct SyntheticGamepad {
     standard: bool,
     buttons: [bool; 16],
-    axes: [f32; 4],
+    /// Room for a hat at index 9, where Chromium puts one.
+    axes: [f32; SYNTHETIC_AXES],
 }
+
+#[cfg(test)]
+const SYNTHETIC_AXES: usize = 10;
 
 #[cfg(test)]
 impl SyntheticGamepad {
@@ -233,7 +248,7 @@ impl SyntheticGamepad {
         Self {
             standard: true,
             buttons: [false; 16],
-            axes: [0.0; 4],
+            axes: [0.0; SYNTHETIC_AXES],
         }
     }
 
@@ -241,7 +256,7 @@ impl SyntheticGamepad {
         Self {
             standard: false,
             buttons: [false; 16],
-            axes: [0.0; 4],
+            axes: [0.0; SYNTHETIC_AXES],
         }
     }
 
@@ -261,23 +276,27 @@ pub(super) fn poll_synthetic_gamepads_for_frame(
     gamepads: &[Option<SyntheticGamepad>],
     host: &mut HostInput,
     diagnostics: &mut BrowserGamepadDiagnostics,
+    generic_gamepads: &mut GenericGamepads,
     now: Duration,
 ) {
-    for slot_index in 0..MAX_CONTROLLERS {
+    for (slot_index, generic) in generic_gamepads.iter_mut().enumerate() {
         let slot = ControllerSlot::from_index(slot_index);
         let Some(gamepad) = gamepads.get(slot_index).copied().flatten() else {
             host.disconnect_controller(slot, now);
+            generic.forget();
             continue;
         };
-        if !gamepad.standard {
-            diagnostics.log_non_standard();
-            host.disconnect_controller(slot, now);
-            continue;
+        if !host.is_controller_connected(slot) {
+            generic.forget();
         }
-        let frame = standard_gamepad_frame(
-            |index| gamepad.buttons[index as usize],
-            |index| gamepad.axes[index as usize],
-        );
+        let read_button = |index: u32| gamepad.buttons.get(index as usize) == Some(&true);
+        let read_axis = |index: u32| gamepad.axes.get(index as usize).copied().unwrap_or(0.0);
+        let frame = if gamepad.standard {
+            standard_gamepad_frame(read_button, read_axis)
+        } else {
+            diagnostics.log_non_standard();
+            generic.frame(read_button, read_axis, SYNTHETIC_AXES as u32)
+        };
         host.controller(slot, frame, now);
     }
 }

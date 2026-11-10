@@ -244,7 +244,7 @@ these come next.
 
 - Status: Open
 - Source: [ADR 0036](adr/0036-input-events-raw-devices-and-runtime-bindings.md)
-- Deferred because: Games can rebind keys, reassign pads, and read raw keys and pads, but the engine has no layout-aware key names, no stable controller identity across sessions, no analog trigger values, and drops browser pads without the standard mapping.
+- Deferred because: Games can rebind keys, reassign pads, and read raw keys and pads, but the engine has no layout-aware key names, no stable controller identity across sessions, and no analog trigger values. Browser pads without the standard mapping use a generic layout (ADR 0065) that a game can only improve on by mapping raw slots itself.
 - Revisit when: A controls screen needs to show the character a key types, remember a specific pad, read trigger pressure, or support arcade sticks that browsers do not map.
 - Notes:
   - Key labels: winit logical keys; on the web `navigator.keyboard.getLayoutMap()` where available.
@@ -312,13 +312,13 @@ these come next.
 ### iOS App Host Follow-ups
 
 - Status: Open
-- Source: [ADR 0027](adr/0027-ios-app-host.md), `crates/engine-native/src/app/gl/context_ios.rs`, `crates/engine-native/src/app/input/controller_none.rs`, `scripts/ios/build_app.sh`
-- Deferred because: The first iOS slice runs games as app bundles with one touch pointer and no controllers. That covers the examples in the Simulator and `platform-scene` on an iPhone 8, not a store release.
-- Revisit when: A game needs controllers or multi-touch on iOS, ships to the App Store, or more device coverage is needed.
+- Source: [ADR 0027](adr/0027-ios-app-host.md), `crates/engine-native/src/app/gl/context_ios.rs`, `crates/engine-native/src/app/input/controller_ios.rs`, `scripts/ios/build_app.sh`
+- Deferred because: The first iOS slice runs games as app bundles with one touch pointer; controllers came later (ADR 0065). That covers the examples in the Simulator and `platform-scene` on an iPhone 8, not a store release.
+- Revisit when: A game needs multi-touch or rumble on iOS, ships to the App Store, or more device coverage is needed.
 - Notes:
   - Evidence: every example ran in the iOS 26.4 Simulator (iPhone 17) on an M1 Mac, including background and return. `platform-scene` ran on a physical iPhone 8 (A11, iOS 16.7); the other examples, touch, background and return, and audio on the device are not yet checked one by one. CI only compiles and links, and it did not run on the change that broke the iOS build in v0.3.0 (fixed by the iOS context's window-effect methods).
   - Device signing and install: `build_app.sh --device` signs with the profile's entitlements, and `--run` installs and launches with ios-deploy, which also serves iOS 16 (`devicectl` needs iOS 17). Both worked on the iPhone 8. Signing must run in the Mac's desktop session: over SSH, codesign fails with errSecInternalComponent even after `security unlock-keychain`, while ios-deploy installs and launches fine over SSH.
-  - Controllers: read `GameController.framework` (`GCController`) into the portable controller snapshot, and rumble them through `GCController.haptics` (see Rumble Follow-ups).
+  - Controllers: `GCController` pads with an extended profile are read into the portable snapshot (ADR 0065), type-checked for `aarch64-apple-ios` only: no Simulator or device run yet, and no link. Still to do: run it with a physical pad, rumble through `GCController.haptics` (see Rumble Follow-ups), and check whether hardware keyboards reach the game (a 2026 report said they did not while `has_keyboard()` reads true).
   - Logging: host reports go to stderr, which only the Simulator console or an attached Xcode shows. A device log sink (`os_log`) would make them visible in Console.app.
   - Saved data on suspend: iOS may kill a background app without notice, so pending storage writes should flush when the app leaves the foreground. Android has the same gap.
   - GL deprecation: Apple may remove OpenGL ES in a future iOS; a Metal backend would need its own ADR.
