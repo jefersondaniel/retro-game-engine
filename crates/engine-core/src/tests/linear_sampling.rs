@@ -46,16 +46,20 @@ fn snapshot(texture: &RenderTexture) -> &ImageSnapshot {
     snapshot
 }
 
-/// A bilinear sample at texel coordinate `at` of an RGBA texture, which
-/// `texel` turns a column or row index past an edge back into one inside it.
-fn bilinear(texture: &ImageSnapshot, at: Vec2, texel: impl Fn(i64, u32) -> u32) -> Vec4 {
+/// A bilinear sample at texel coordinate `at` of an RGBA texture, where
+/// `column` and `row` turn an index past an edge back into one inside it.
+fn bilinear(
+    texture: &ImageSnapshot,
+    at: Vec2,
+    column: impl Fn(i64, u32) -> u32,
+    row: impl Fn(i64, u32) -> u32,
+) -> Vec4 {
     let centre = at - Vec2::splat(0.5);
     let (left, top) = (centre.x.floor(), centre.y.floor());
     let fraction = centre - vec2(left, top);
     let value = |x: i64, y: i64| {
-        let column = texel(x, texture.width);
-        let row = texel(y, texture.height);
-        let start = ((row * texture.width + column) * 4) as usize;
+        let start =
+            ((row(y, texture.height) * texture.width + column(x, texture.width)) * 4) as usize;
         let channels = &texture.pixels[start..start + 4];
         Vec4::new(
             channels[0] as f32,
@@ -80,6 +84,15 @@ fn wrapped(index: i64, size: u32) -> u32 {
     index.rem_euclid(size as i64) as u32
 }
 
+/// How an axis that `wrap` repeats or clamps turns an index past its edge
+/// back into one inside it.
+fn along(wrap: TextureWrap) -> fn(i64, u32) -> u32 {
+    match wrap {
+        TextureWrap::Repeat => wrapped,
+        TextureWrap::ClampToEdge => clamped,
+    }
+}
+
 /// What `quad` shows at `point`, if it covers it: the sample at the texel
 /// coordinate its corners map there.
 fn quad_sample(quad: &RenderQuad, point: Vec2) -> Option<Vec4> {
@@ -96,7 +109,7 @@ fn quad_sample(quad: &RenderQuad, point: Vec2) -> Option<Vec4> {
         rect.x as f32 + u * rect.width as f32,
         rect.y as f32 + v * rect.height as f32,
     );
-    Some(bilinear(snapshot(&quad.texture), at, clamped))
+    Some(bilinear(snapshot(&quad.texture), at, clamped, clamped))
 }
 
 /// What a frame's quads show at each pixel centre of a `size` screen, in
@@ -232,22 +245,38 @@ fn a_nearest_image_is_tiled_without_borders() -> Result<()> {
 }
 
 /// What a repeating mesh shows at `uv`: the sample of its texture at the
-/// point one repeat maps `uv` to, as the shader's repeat does.
+/// point one repeat maps `uv` to, as the shader's repeat does: wrapped along
+/// an axis that repeats, clamped to the repeat along one that doesn't.
 fn repeat_sample(mesh: &RenderMesh, uv: Vec2) -> Vec4 {
     let texture = snapshot(&mesh.texture);
     let rect = mesh.repeat_rect;
-    let repeated = uv - uv.floor();
+    let axis = |wrap, coordinate: f32| match wrap {
+        TextureWrap::Repeat => coordinate - coordinate.floor(),
+        TextureWrap::ClampToEdge => coordinate.clamp(0.0, 1.0),
+    };
+    let repeated = vec2(
+        axis(mesh.wrap.horizontal, uv.x),
+        axis(mesh.wrap.vertical, uv.y),
+    );
     let at = vec2(rect.x, rect.y) + repeated * vec2(rect.width, rect.height);
     let size = vec2(texture.width as f32, texture.height as f32);
-    bilinear(texture, at * size, clamped)
+    bilinear(texture, at * size, clamped, clamped)
 }
 
 #[test]
-fn a_repeating_linear_mesh_blends_across_the_repeat() -> Result<()> {
+fn a_repeating_linear_mesh_blends_across_the_repeat_and_not_across_a_clamped_edge() -> Result<()> {
+    let wraps = [
+        MeshWrap::REPEAT,
+        MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge),
+        MeshWrap::new(TextureWrap::ClampToEdge, TextureWrap::Repeat),
+    ];
     // Sizes that are powers of two and sizes that aren't, packed in an atlas
-    // page with other images and on their own.
+    // page with other images and on their own, repeating both ways or one.
     for (width, height) in [(2, 2), (3, 5), (4, 1)] {
-        for packed in [false, true] {
+        for (packed, wrap) in [false, true]
+            .into_iter()
+            .flat_map(|packed| wraps.map(|wrap| (packed, wrap)))
+        {
             let mut renderer = test_renderer(RendererConfig::default())?;
             let layer = renderer.create_layer(LayerConfig::default())?;
             let data = distinct_image(width, height)?;
@@ -259,8 +288,7 @@ fn a_repeating_linear_mesh_blends_across_the_repeat() -> Result<()> {
                 renderer.create_image(data)?
             };
             renderer.create_mesh(
-                MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?)
-                    .wrap(TextureWrap::Repeat),
+                MeshInit::new(layer, MeshSource::Image(image), unit_quad_geometry()?).wrap(wrap),
             )?;
             let primitives = renderer.render_primitives();
             let [RenderPrimitive::Mesh(mesh)] = primitives.as_slice() else {
@@ -280,11 +308,17 @@ fn a_repeating_linear_mesh_blends_across_the_repeat() -> Result<()> {
             for u in [0.01, 0.2, 0.5, 0.99, 1.0, 1.03, -0.02, 2.97] {
                 for v in [0.03, 0.5, 0.98, 1.01, -0.04] {
                     let uv = vec2(u, v);
-                    let expected = bilinear(&original, uv * size, wrapped);
+                    let expected = bilinear(
+                        &original,
+                        uv * size,
+                        along(wrap.horizontal),
+                        along(wrap.vertical),
+                    );
                     let actual = repeat_sample(mesh, uv);
                     assert!(
                         (actual - expected).abs().max_element() < 1e-2,
-                        "{width}x{height}, packed {packed}, at {uv}: {actual} for {expected}"
+                        "{width}x{height}, packed {packed}, {wrap:?}, at {uv}: {actual} for \
+                         {expected}"
                     );
                 }
             }

@@ -411,7 +411,8 @@ class Frontend:
         tint alphas 0.5, 1, 2 and 8, a tint alpha of 2 with a green flash, and a layer alpha of 2: the
         color is the straight color times the combined alpha, which stops at 1. Its strips repeat
         twice across meshes, with linear filtering; a pixel beside a repeat's edge blends the strip's
-        last texel with its first, as repeating hardware would."""
+        last texel with its first, as repeating hardware would; one that repeats across only keeps its
+        top and bottom rows to themselves."""
         width, height = self.submitted
         def sample(x, y):
             offset = ((height - 1 - y) * width + x) * 4
@@ -442,6 +443,26 @@ class Frontend:
                 expected = tuple(round(b * (1 - weight) + a * weight) for b, a in zip(before, after))
                 actual = sample(column, 174)
                 assert near(actual, expected, 3), ("repeat", left, column, actual, expected)
+        # Red and blue over green and green, repeating across and clamped down, 16 by 8 pixels at
+        # 300,170: the top and bottom rows show their own texels alone, as clamping does, where
+        # repeating down would blend each with the other.
+        texels = [[red, blue], [green, green]]
+        for column in (300, 303, 307, 308, 315):
+            for row in (170, 171, 173, 174, 176, 177):
+                u = (column + 0.5 - 300) / 16 * 2
+                across = (u - math.floor(u)) * 2 - 0.5
+                down = min(max((row + 0.5 - 170) / 8, 0.0), 1.0) * 2 - 0.5
+                left, top = math.floor(across), math.floor(down)
+                weight_across, weight_down = across - left, down - top
+                def texel(x, y):
+                    return texels[min(max(y, 0), 1)][x % 2]
+                def blend(a, b, weight):
+                    return tuple(p * (1 - weight) + q * weight for p, q in zip(a, b))
+                expected = tuple(round(channel) for channel in blend(
+                    blend(texel(left, top), texel(left + 1, top), weight_across),
+                    blend(texel(left, top + 1), texel(left + 1, top + 1), weight_across), weight_down))
+                actual = sample(column, row)
+                assert near(actual, expected, 3), ("clamped repeat", column, row, actual, expected)
 
     def assert_retained_frames(self):
         """ClearMode::Never keeps the sprite's trail across rotating, contaminated frontend FBOs."""

@@ -44,6 +44,7 @@ fn batch(texture: BatchTexture) -> Batch {
             texture: texture.key(),
             filter: TextureFilter::Nearest,
             shader: crate::ShaderVariant::default(),
+            wrap: engine_core::MeshWrap::CLAMP_TO_EDGE,
             path: SubmissionPath::DynamicVertex,
             state: RenderPrimitiveState::default(),
         },

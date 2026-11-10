@@ -11,7 +11,7 @@ use glam::Vec2;
 
 use crate::{AlphaMode, Image, ImageData, ImageSnapshot};
 
-use super::mesh::{MeshGeometry, MeshVertex, TextureWrap};
+use super::mesh::{MeshGeometry, MeshVertex, MeshWrap};
 use super::texture_changes::TextureChanges;
 use super::{Color, ColorTransform, ItemId, RenderPrimitiveState, SpriteRegionRect};
 use crate::Transform2D;
@@ -43,7 +43,7 @@ pub struct RenderQuad {
 pub struct RenderMesh {
     pub item: ItemId,
     pub texture: RenderTexture,
-    pub wrap: TextureWrap,
+    pub wrap: MeshWrap,
     /// The item's retained local geometry, shared with it rather than copied
     /// each frame. Hosts expand it with `vertices()` while writing their
     /// vertex buffers, so extracting a mesh allocates nothing.
@@ -52,10 +52,12 @@ pub struct RenderMesh {
     pub transform: Transform2D,
     /// The texture rectangle the geometry's UVs map onto.
     pub uv_rect: UvRect,
-    /// The part of the texture one repeat of a `TextureWrap::Repeat` mesh
-    /// covers, which its UVs wrap within: the whole texture, or the image
-    /// inside a copy bordered with its opposite edges, so linear filtering
-    /// blends across the repeat (ADR 0062).
+    /// The part of the texture one repeat of a repeating mesh covers, which
+    /// its UVs wrap within along the axes that repeat and clamp to along the
+    /// others: the whole texture, or the image inside a copy bordered with
+    /// its opposite edges along the axes that repeat and its own edges along
+    /// the others, so linear filtering blends across a repeat and not across
+    /// a clamped edge (ADR 0062).
     pub repeat_rect: UvRect,
     /// Multiplies every vertex color.
     pub color_mod: Color,
@@ -70,7 +72,7 @@ impl RenderMesh {
         Self {
             item,
             texture,
-            wrap: TextureWrap::ClampToEdge,
+            wrap: MeshWrap::CLAMP_TO_EDGE,
             geometry,
             transform: Transform2D::identity(),
             uv_rect: UvRect::WHOLE,

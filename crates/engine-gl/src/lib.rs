@@ -71,7 +71,8 @@ pub use shader::{
 };
 pub use state::{
     lower_blend, BlendCommand, BlendEquation, BlendFactor, ClearCommand, GlClearColor,
-    GlScissorRect, GlViewport, LayerTransform, ScissorCommand, SourceScale, StateCommand,
+    GlScissorRect, GlViewport, LayerTransform, RepeatUniforms, ScissorCommand, SourceScale,
+    StateCommand,
 };
 pub use submission::{
     BatchIndex, DrawCommand, DrawOrdinal, DrawableBatch, IndexBufferByteOffset, IndexCount,

@@ -30,7 +30,7 @@ use crate::resources::FontState;
 use crate::text::{prepare_text_glyphs, render_text_primitives, TextRenderContext};
 use crate::{Image, ImageData, ImageSnapshot, IndexTextureSnapshot, TextureFilter, Transform2D};
 
-use super::super::mesh::{mesh_transform, Mesh, MeshSource, TextureWrap};
+use super::super::mesh::{mesh_transform, Mesh, MeshSource};
 use super::super::sprite::{sprite_quad_positions, SpriteSource};
 use super::super::tiles::{intersect, split_quad, Tile, TileBorder, TileSource};
 use super::super::{
@@ -541,17 +541,18 @@ fn extract_sprite_quad(
 /// atlas page holds other images around it, which repeating or clamping
 /// outside the image's UV range would show.
 fn mesh_needs_standalone_source(mesh: &Mesh) -> bool {
-    mesh.wrap == TextureWrap::Repeat || !mesh.geometry.uvs_in_unit_range()
+    mesh.wrap.repeats() || !mesh.geometry.uvs_in_unit_range()
 }
 
 /// The copy of an image a mesh samples instead of the image's texture, by
 /// its border, if it needs one. A repeating mesh filtering linearly needs a
-/// copy bordered with the image's opposite edges, packed or not: clamping
-/// hardware would not blend across the repeat, and repeating hardware cannot
-/// sample sizes that aren't powers of two everywhere (GLES 2, WebGL 1).
+/// copy bordered with the image's opposite edges along the axes that repeat,
+/// packed or not: clamping hardware would not blend across the repeat, and
+/// repeating hardware cannot sample sizes that aren't powers of two
+/// everywhere (GLES 2, WebGL 1).
 fn standalone_image_copy(mesh: &Mesh, packed: bool, filter: TextureFilter) -> Option<TileBorder> {
-    if mesh.wrap == TextureWrap::Repeat && filter == TextureFilter::Linear {
-        return Some(TileBorder::Wrapped);
+    if mesh.wrap.repeats() && filter == TextureFilter::Linear {
+        return Some(TileBorder::Wrapped(mesh.wrap));
     }
     (packed && mesh_needs_standalone_source(mesh)).then_some(TileBorder::None)
 }

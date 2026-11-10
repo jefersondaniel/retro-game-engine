@@ -12,7 +12,8 @@
 //! page, for meshes that must sample it on its own (`atlas_pages.rs`): the
 //! copy is a single tile of a region of the page, keyed by the image's own
 //! texture id. A linearly filtered image that a mesh repeats gets a copy too,
-//! bordered with its opposite edges ([`TileBorder::Wrapped`]).
+//! bordered with its opposite edges along the axes that repeat
+//! ([`TileBorder::Wrapped`]).
 //!
 //! The extra CPU copy exists only for oversized sources and those copies.
 //! Tiles meet without gaps because adjacent tile quads compute their shared
@@ -30,6 +31,7 @@ use glam::{uvec2, UVec2, Vec2};
 
 use crate::Result;
 
+use super::mesh::{MeshWrap, TextureWrap};
 use super::primitives::UvRect;
 use super::texture_id::allocate_texture_id;
 use super::SpriteRegionRect;
@@ -44,16 +46,14 @@ pub(crate) enum TileBorder {
     /// it, as it would in the whole source. An edge of the source itself has
     /// no border; the GPU clamps there as it does for the whole source.
     Neighbors,
-    /// Around a single tile of the whole source, the texels of the opposite
-    /// edge, so a linear sample beside a repeat's edge blends the last texels
-    /// with the first, as repeating hardware does. A source too large for the
-    /// border gets none.
-    Wrapped,
+    /// Around a single tile of the whole source, along each axis that
+    /// repeats, the texels of the opposite edge, so a linear sample beside a
+    /// repeat's edge blends the last texels with the first, as repeating
+    /// hardware does; along an axis clamped to its edges, the edge texels
+    /// again, so a sample there blends nothing else in, as clamping hardware
+    /// does. A source too large for the border gets none.
+    Wrapped(MeshWrap),
 }
-
-/// Every border a source's tiles may have; a released source drops each.
-const TILE_BORDERS: [TileBorder; 3] =
-    [TileBorder::None, TileBorder::Neighbors, TileBorder::Wrapped];
 
 #[derive(Debug, Default)]
 pub(crate) struct TileCache {
@@ -189,11 +189,13 @@ impl TileCache {
     /// Drop every tile of a source, adding their texture ids to `released`
     /// so the caller can release their textures.
     pub(crate) fn remove(&mut self, texture_id: u64, released: &mut Vec<u64>) {
-        for border in TILE_BORDERS {
-            if let Some(set) = self.sets.remove(&(texture_id, border)) {
+        self.sets.retain(|(source, _), set| {
+            let kept = *source != texture_id;
+            if !kept {
                 released.extend(set.tiles.iter().map(|tile| tile.texture_id));
             }
-        }
+            kept
+        });
     }
 
     #[cfg(test)]
@@ -219,7 +221,7 @@ fn build_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<TileSet> {
         source.stride
     );
     let tiles = match source.border {
-        TileBorder::Wrapped => vec![wrapped_tile(source, tile_size)?],
+        TileBorder::Wrapped(wrap) => vec![wrapped_tile(source, tile_size, wrap)?],
         TileBorder::None | TileBorder::Neighbors => split_tiles(source, tile_size)?,
     };
     Ok(TileSet {
@@ -283,9 +285,10 @@ fn split_tiles(source: &TileSource<'_>, tile_size: UVec2) -> Result<Vec<Tile>> {
     Ok(tiles)
 }
 
-/// The whole of `source` as one tile, bordered with its opposite edges when
-/// the border fits in a texture.
-fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2) -> Result<Tile> {
+/// The whole of `source` as one tile, bordered along each axis with its
+/// opposite edges when `wrap` repeats along it and with its own edges when
+/// it clamps, when the border fits in a texture.
+fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2, wrap: MeshWrap) -> Result<Tile> {
     let size = uvec2(source.width, source.height);
     let border = if (size + 2).cmple(tile_size).all() {
         UVec2::ONE
@@ -296,17 +299,30 @@ fn wrapped_tile(source: &TileSource<'_>, tile_size: UVec2) -> Result<Tile> {
     let texel = source.bytes_per_texel;
     let mut pixels = Vec::new();
     pixels.try_reserve_exact((texture_size.x * texture_size.y) as usize * texel)?;
+    // Repeating, the row above the first is the last and the row below the
+    // last the first; clamped, each is the edge row again. Columns likewise.
+    let beyond = |index: u32, size: u32, axis: TextureWrap, border: u32| {
+        let inside = index as i64 - border as i64;
+        match axis {
+            TextureWrap::Repeat => inside.rem_euclid(size as i64) as u32,
+            TextureWrap::ClampToEdge => inside.clamp(0, size as i64 - 1) as u32,
+        }
+    };
+    let (before, after) = match wrap.horizontal {
+        TextureWrap::Repeat => (source.width - 1, 0),
+        TextureWrap::ClampToEdge => (0, source.width - 1),
+    };
     for texture_row in 0..texture_size.y {
-        // The row above the first is the last, and the row below the last
-        // the first.
-        let row = (texture_row + source.height - border.y) % source.height;
+        let row = beyond(texture_row, source.height, wrap.vertical, border.y);
         let texels = source_row(source, row, 0, source.width);
         if border.x > 0 {
-            pixels.extend_from_slice(&texels[texels.len() - texel..]);
+            let start = before as usize * texel;
+            pixels.extend_from_slice(&texels[start..start + texel]);
         }
         pixels.extend_from_slice(texels);
         if border.x > 0 {
-            pixels.extend_from_slice(&texels[..texel]);
+            let start = after as usize * texel;
+            pixels.extend_from_slice(&texels[start..start + texel]);
         }
     }
     Ok(Tile {
@@ -449,7 +465,7 @@ mod tests {
                 3,
                 4,
                 &pixels,
-                TileBorder::Wrapped,
+                TileBorder::Wrapped(MeshWrap::REPEAT),
             ))
             .unwrap();
         assert_eq!(cache.len(), 2);
@@ -482,7 +498,9 @@ mod tests {
         assert_eq!(cache.tiles(region(0)).unwrap().tiles[0].texture_id, id);
         assert_ne!(cache.tiles(region(1)).unwrap().tiles[0].texture_id, id);
         assert!(cache.get(3, TileBorder::None).is_some());
-        assert!(cache.get(3, TileBorder::Wrapped).is_none());
+        assert!(cache
+            .get(3, TileBorder::Wrapped(MeshWrap::REPEAT))
+            .is_none());
     }
 
     #[test]
@@ -551,7 +569,7 @@ mod tests {
                 2,
                 1,
                 &pixels,
-                TileBorder::Wrapped,
+                TileBorder::Wrapped(MeshWrap::REPEAT),
             ))
             .unwrap();
         let [tile] = set.tiles.as_slice() else {
@@ -581,7 +599,7 @@ mod tests {
                 2,
                 1,
                 &pixels,
-                TileBorder::Wrapped,
+                TileBorder::Wrapped(MeshWrap::REPEAT),
             ))
             .unwrap();
         assert_eq!(
@@ -590,6 +608,47 @@ mod tests {
         );
         assert_eq!(set.tiles[0].pixels.as_ref(), pixels.as_slice());
         assert_eq!(set.tiles[0].own_uv_rect(), UvRect::WHOLE);
+    }
+
+    #[test]
+    fn wrapped_copies_clamp_along_the_axes_that_dont_repeat() {
+        // A 3x2 texture numbered by index: rows 0 1 2 and 3 4 5, repeating
+        // across and clamped down, then the other way round.
+        let pixels = (0..6u8).collect::<Vec<_>>();
+        let mut cache = TileCache::new(uvec2(8, 8));
+        let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+        let set = cache
+            .tiles(TileSource::whole(
+                4,
+                0,
+                3,
+                2,
+                1,
+                &pixels,
+                TileBorder::Wrapped(across),
+            ))
+            .unwrap();
+        assert_eq!(
+            set.tiles[0].pixels.as_ref(),
+            &[2, 0, 1, 2, 0, 2, 0, 1, 2, 0, 5, 3, 4, 5, 3, 5, 3, 4, 5, 3]
+        );
+        let down = MeshWrap::new(TextureWrap::ClampToEdge, TextureWrap::Repeat);
+        let set = cache
+            .tiles(TileSource::whole(
+                4,
+                0,
+                3,
+                2,
+                1,
+                &pixels,
+                TileBorder::Wrapped(down),
+            ))
+            .unwrap();
+        assert_eq!(
+            set.tiles[0].pixels.as_ref(),
+            &[3, 3, 4, 5, 5, 0, 0, 1, 2, 2, 3, 3, 4, 5, 5, 0, 0, 1, 2, 2]
+        );
+        assert_eq!(cache.len(), 2, "each wrap has a copy of its own");
     }
 
     #[test]

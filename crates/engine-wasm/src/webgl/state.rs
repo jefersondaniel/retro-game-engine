@@ -79,8 +79,8 @@ impl WebGlState {
                 }
                 Ok(())
             }
-            StateCommand::RepeatRect(rect) => {
-                if programs.set_repeat_rect(gl, rect) {
+            StateCommand::Repeat(repeat) => {
+                if programs.set_repeat(gl, repeat) {
                     self.effective_changes += 1;
                 }
                 Ok(())

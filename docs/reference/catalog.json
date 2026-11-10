@@ -1301,6 +1301,11 @@
       "audience": "game",
       "page": "alpha-mode",
       "family": "Images"
+    },
+    "engine::MeshWrap": {
+      "audience": "game",
+      "page": "texture-wrap",
+      "family": "Geometry"
     }
   },
   "members": {

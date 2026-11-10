@@ -26,7 +26,8 @@ fn shader_contract_names_match_baseline_layout() {
             "u_layer_multiply",
             "u_layer_add",
             "u_layer_fx",
-            "u_repeat_rect"
+            "u_repeat_rect",
+            "u_repeat_axes"
         ]
     );
     assert_eq!(
@@ -95,9 +96,8 @@ fn only_repeat_variants_compute_the_coordinate_in_the_fragment_shader() {
     // The direct path hands the varying straight to the sampler.
     assert!(FRAGMENT_BODY.contains("TEXTURE(u_texture, v_tex_coord)"));
     // The repeat path wraps within the part of the texture a repeat covers.
-    assert!(FRAGMENT_BODY.contains(
-        "UV_PRECISION vec2 uv = u_repeat_rect.xy + fract(v_tex_coord) * u_repeat_rect.zw"
-    ));
+    assert!(FRAGMENT_BODY
+        .contains("UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw"));
 }
 
 #[test]

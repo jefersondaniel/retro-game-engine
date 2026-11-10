@@ -11,10 +11,11 @@
 //! current layer color, and (repeat programs) current repeat rectangle when
 //! selected.
 
-use engine_core::{LayerColor, UVec2, UvRect};
+use engine_core::{LayerColor, UVec2};
 use engine_gl::{
-    shader_source, LayerTransform, ShaderDialect, ShaderVariant, SourceScale, VertexAttribute,
-    VertexBase, VertexComponentType, STANDARD_SHADER_CONTRACT, STANDARD_VERTEX_LAYOUT,
+    shader_source, LayerTransform, RepeatUniforms, ShaderDialect, ShaderVariant, SourceScale,
+    VertexAttribute, VertexBase, VertexComponentType, STANDARD_SHADER_CONTRACT,
+    STANDARD_VERTEX_LAYOUT,
 };
 use web_sys::{WebGlProgram, WebGlRenderingContext, WebGlShader, WebGlUniformLocation};
 
@@ -25,7 +26,7 @@ pub(super) struct ShaderPrograms {
     source_scale: SourceScale,
     layer_transform: LayerTransform,
     layer_color: LayerColor,
-    repeat_rect: UvRect,
+    repeat: RepeatUniforms,
     last_vertex_base: Option<VertexBase>,
     frame_attribute_applications: u32,
 }
@@ -40,13 +41,15 @@ struct VariantProgram {
     /// Only color effects programs declare it.
     layer_add: Option<WebGlUniformLocation>,
     layer_fx: Option<WebGlUniformLocation>,
-    /// Only repeat programs declare it.
+    /// Only repeat programs declare them; `repeat_axes` is set with
+    /// `repeat_rect`.
     repeat_rect: Option<WebGlUniformLocation>,
+    repeat_axes: Option<WebGlUniformLocation>,
     applied_resolution: Option<UVec2>,
     applied_source_scale: Option<SourceScale>,
     applied_layer_transform: Option<LayerTransform>,
     applied_layer_color: Option<LayerColor>,
-    applied_repeat_rect: Option<UvRect>,
+    applied_repeat: Option<RepeatUniforms>,
 }
 
 impl ShaderPrograms {
@@ -58,7 +61,7 @@ impl ShaderPrograms {
             source_scale: SourceScale::ONE,
             layer_transform: LayerTransform::IDENTITY,
             layer_color: LayerColor::identity(),
-            repeat_rect: UvRect::WHOLE,
+            repeat: RepeatUniforms::WHOLE,
             last_vertex_base: None,
             frame_attribute_applications: 0,
         };
@@ -123,16 +126,20 @@ impl ShaderPrograms {
         program.apply_source_scale(gl, self.source_scale);
         program.apply_layer_transform(gl, self.layer_transform);
         program.apply_layer_color(gl, self.layer_color);
-        program.apply_repeat_rect(gl, self.repeat_rect);
+        program.apply_repeat(gl, self.repeat);
         self.current = Some(variant);
         true
     }
 
     /// Returns whether the current program's uniform changed.
-    pub(super) fn set_repeat_rect(&mut self, gl: &WebGlRenderingContext, rect: UvRect) -> bool {
-        self.repeat_rect = rect;
+    pub(super) fn set_repeat(
+        &mut self,
+        gl: &WebGlRenderingContext,
+        repeat: RepeatUniforms,
+    ) -> bool {
+        self.repeat = repeat;
         match self.current {
-            Some(variant) => self.programs[variant.index()].apply_repeat_rect(gl, rect),
+            Some(variant) => self.programs[variant.index()].apply_repeat(gl, repeat),
             None => false,
         }
     }
@@ -265,11 +272,16 @@ impl VariantProgram {
                 } else {
                     None
                 },
+                repeat_axes: if variant.repeat {
+                    Some(uniform_location(gl, &program, "u_repeat_axes")?)
+                } else {
+                    None
+                },
                 applied_resolution: None,
                 applied_source_scale: None,
                 applied_layer_transform: None,
                 applied_layer_color: None,
-                applied_repeat_rect: None,
+                applied_repeat: None,
             })
         })();
         if result.is_err() {
@@ -318,15 +330,18 @@ impl VariantProgram {
         true
     }
 
-    fn apply_repeat_rect(&mut self, gl: &WebGlRenderingContext, rect: UvRect) -> bool {
+    fn apply_repeat(&mut self, gl: &WebGlRenderingContext, repeat: RepeatUniforms) -> bool {
         let Some(location) = &self.repeat_rect else {
             return false;
         };
-        if self.applied_repeat_rect == Some(rect) {
+        if self.applied_repeat == Some(repeat) {
             return false;
         }
+        let [horizontal, vertical] = repeat.axes();
+        let rect = repeat.rect;
         gl.uniform4f(Some(location), rect.x, rect.y, rect.width, rect.height);
-        self.applied_repeat_rect = Some(rect);
+        gl.uniform2f(self.repeat_axes.as_ref(), horizontal, vertical);
+        self.applied_repeat = Some(repeat);
         true
     }
 

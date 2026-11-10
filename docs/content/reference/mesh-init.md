@@ -50,7 +50,7 @@ pub fn triangle(
 struct MeshInit
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L177)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L221)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -77,7 +77,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshInit::field::scale](#api-engine-3a-3aMeshInit-3a-3afield-3a-3ascale) | <code>scale: engine::Vec2</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. |
 | [engine::MeshInit::field::source](#api-engine-3a-3aMeshInit-3a-3afield-3a-3asource) | <code>source: engine::MeshSource</code> | Texture source retained by the item; pending sources can remain invisible until ready. |
 | [engine::MeshInit::field::visible](#api-engine-3a-3aMeshInit-3a-3afield-3a-3avisible) | <code>visible: bool</code> | Whether the item draws. A hidden item keeps its place in the draw order and costs nothing to draw; showing it draws it there again. |
-| [engine::MeshInit::field::wrap](#api-engine-3a-3aMeshInit-3a-3afield-3a-3awrap) | <code>wrap: engine::TextureWrap</code> | Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. |
+| [engine::MeshInit::field::wrap](#api-engine-3a-3aMeshInit-3a-3afield-3a-3awrap) | <code>wrap: engine::MeshWrap</code> | Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. |
 | [engine::MeshInit::field::z](#api-engine-3a-3aMeshInit-3a-3afield-3a-3az) | <code>z: i32</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. |
 | [engine::MeshInit::local_transform](#api-engine-3a-3aMeshInit-3a-3alocal-5ftransform) | <code>fn local_transform(self, transform: engine::Transform2D) -&gt; Self</code> | An extra transform applied to the item's local coordinates after the origin offset and before scale, flips, rotation, and position: for example `Transform2D::skew` for a leaning shadow, or a first scale and flip stage under the item's own. Identity by default. |
 | [engine::MeshInit::new](#api-engine-3a-3aMeshInit-3a-3anew) | <code>fn new(layer: engine::LayerId, source: engine::MeshSource, geometry: engine::MeshGeometry) -&gt; Self</code> | Starts complete mesh initialization with a layer, source and validated geometry. Defaults include clamped wrap, unit scale and alpha blending. |
@@ -87,7 +87,7 @@ Available in the checked configurations: libretro, native, wasm.
 | [engine::MeshInit::scale](#api-engine-3a-3aMeshInit-3a-3ascale) | <code>fn scale(self, scale: engine::Vec2) -&gt; Self</code> | Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::scale_uniform](#api-engine-3a-3aMeshInit-3a-3ascale-5funiform) | <code>fn scale_uniform(self, scale: f32) -&gt; Self</code> | Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining. |
 | [engine::MeshInit::visible](#api-engine-3a-3aMeshInit-3a-3avisible) | <code>fn visible(self, visible: bool) -&gt; Self</code> | Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining. |
-| [engine::MeshInit::wrap](#api-engine-3a-3aMeshInit-3a-3awrap) | <code>fn wrap(self, wrap: engine::TextureWrap) -&gt; Self</code> | Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining. |
+| [engine::MeshInit::wrap](#api-engine-3a-3aMeshInit-3a-3awrap) | <code>fn wrap(self, wrap: impl core::convert::Into&lt;engine::MeshWrap&gt;) -&gt; Self</code> | How the mesh samples past its texture's edges: a `TextureWrap` for both axes, or a `MeshWrap` for each. |
 | [engine::MeshInit::z](#api-engine-3a-3aMeshInit-3a-3az) | <code>fn z(self, z: i32) -&gt; Self</code> | Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining. |
 
 <a id="api-engine-3a-3aMeshInit-3a-3ablend"></a>
@@ -106,7 +106,7 @@ impl engine::MeshInit
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L277)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L323)
 
 <a id="api-engine-3a-3aMeshInit-3a-3aclear-5fclip"></a>
 
@@ -124,7 +124,7 @@ impl engine::MeshInit
 
 Removes this item’s clip. A layer-level clip still applies if configured. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L292)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L338)
 
 <a id="api-engine-3a-3aMeshInit-3a-3aclear-5fcolor-5ftransform"></a>
 
@@ -142,7 +142,7 @@ impl engine::MeshInit
 
 Restores identity color-transform behavior while retaining ordinary color modulation and other draw settings. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L272)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L318)
 
 <a id="api-engine-3a-3aMeshInit-3a-3aclip"></a>
 
@@ -160,7 +160,7 @@ impl engine::MeshInit
 
 Assigns an item-local or logical screen-space clipping rectangle. It combines with layer clipping during final scissor resolution. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L282)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L328)
 
 <a id="api-engine-3a-3aMeshInit-3a-3acolor-5fmod"></a>
 
@@ -178,7 +178,7 @@ impl engine::MeshInit
 
 Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L262)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L308)
 
 <a id="api-engine-3a-3aMeshInit-3a-3acolor-5ftransform"></a>
 
@@ -196,7 +196,7 @@ impl engine::MeshInit
 
 Applies desaturation, additive RGB and inversion in the renderer’s defined order. It changes draw state rather than mutating the source image. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L267)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L313)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3ablend"></a>
 
@@ -208,7 +208,7 @@ blend: engine::BlendMode
 
 Chooses source/destination pixel composition. Blend compatibility can split adjacent batches; retained item ordering is preserved.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L190)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L234)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3aclip"></a>
 
@@ -220,7 +220,7 @@ clip: core::option::Option<engine::ItemClip>
 
 Optional item-local or screen-space clip. None disables only the item clip, not a layer clip.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L191)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L235)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3acolor-5fmod"></a>
 
@@ -232,7 +232,7 @@ color_mod: engine::Color
 
 Applies straight-alpha per-item multiplication to sampled color. White preserves original colors; alpha changes opacity before blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L188)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L232)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3acolor-5ftransform"></a>
 
@@ -244,7 +244,7 @@ color_transform: engine::ColorTransform
 
 Per-item color-transform data. Identity leaves sampled RGB unchanged apart from ordinary modulation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L189)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L233)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3ageometry"></a>
 
@@ -256,7 +256,7 @@ geometry: engine::MeshGeometry
 
 Validated triangle geometry retained by the mesh. Source-specific UV constraints are checked during creation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L180)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L224)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3alayer"></a>
 
@@ -268,7 +268,7 @@ layer: engine::LayerId
 
 The LayerId owning this item. Creation validates that it belongs to the current renderer.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L178)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L222)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3alocal-5ftransform"></a>
 
@@ -280,7 +280,7 @@ local_transform: engine::Transform2D
 
 Extra affine transform applied after the origin offset and before scale, flips, rotation and position, such as a skew for a leaning shadow. Identity by default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L187)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L231)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3aorigin"></a>
 
@@ -292,7 +292,7 @@ origin: engine::Vec2
 
 Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L186)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L230)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3aposition"></a>
 
@@ -304,7 +304,7 @@ position: engine::Vec2
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L183)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L227)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3arotation"></a>
 
@@ -316,7 +316,7 @@ rotation: f32
 
 Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L185)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L229)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3ascale"></a>
 
@@ -328,7 +328,7 @@ scale: engine::Vec2
 
 Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L184)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L228)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3asource"></a>
 
@@ -340,7 +340,7 @@ source: engine::MeshSource
 
 Texture source retained by the item; pending sources can remain invisible until ready.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L179)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L223)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3avisible"></a>
 
@@ -353,19 +353,19 @@ visible: bool
 Whether the item draws. A hidden item keeps its place in the draw
 order and costs nothing to draw; showing it draws it there again.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L194)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L238)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3awrap"></a>
 
 #### `engine::MeshInit::field::wrap`
 
 ```rust
-wrap: engine::TextureWrap
+wrap: engine::MeshWrap
 ```
 
 Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L181)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L225)
 
 <a id="api-engine-3a-3aMeshInit-3a-3afield-3a-3az"></a>
 
@@ -377,7 +377,7 @@ z: i32
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L182)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L226)
 
 <a id="api-engine-3a-3aMeshInit-3a-3alocal-5ftransform"></a>
 
@@ -398,7 +398,7 @@ origin offset and before scale, flips, rotation, and position: for
 example `Transform2D::skew` for a leaning shadow, or a first scale and
 flip stage under the item's own. Identity by default.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L257)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L303)
 
 <a id="api-engine-3a-3aMeshInit-3a-3anew"></a>
 
@@ -416,7 +416,7 @@ impl engine::MeshInit
 
 Starts complete mesh initialization with a layer, source and validated geometry. Defaults include clamped wrap, unit scale and alpha blending.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L198)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L242)
 
 <a id="api-engine-3a-3aMeshInit-3a-3aorigin"></a>
 
@@ -434,7 +434,7 @@ impl engine::MeshInit
 
 Sets the local pivot subtracted from geometry before scale/rotation. This changes rotation/scaling behavior without moving source pixels. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L248)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L294)
 
 <a id="api-engine-3a-3aMeshInit-3a-3aposition"></a>
 
@@ -452,7 +452,7 @@ impl engine::MeshInit
 
 Places the item in logical layer coordinates before the layer transform. The value is not a physical window-pixel location. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L228)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L274)
 
 <a id="api-engine-3a-3aMeshInit-3a-3arotation"></a>
 
@@ -470,7 +470,7 @@ impl engine::MeshInit
 
 Sets local rotation in radians in the engine’s y-down coordinate system. The origin is the pivot before rotation and translation. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L243)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L289)
 
 <a id="api-engine-3a-3aMeshInit-3a-3ascale"></a>
 
@@ -488,7 +488,7 @@ impl engine::MeshInit
 
 Sets independent local x/y scale factors. The origin is subtracted before scaling; negative scale is valid transform math. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L233)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L279)
 
 <a id="api-engine-3a-3aMeshInit-3a-3ascale-5funiform"></a>
 
@@ -506,7 +506,7 @@ impl engine::MeshInit
 
 Sets the same local scale factor on both axes while preserving the other transform components. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L238)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L284)
 
 <a id="api-engine-3a-3aMeshInit-3a-3avisible"></a>
 
@@ -524,14 +524,14 @@ impl engine::MeshInit
 
 Shows or hides the item. A hidden item draws nothing and costs nothing to draw, keeps its place in the draw order, and draws there again when shown; prewarm its source if it must appear without a frame's delay. Defaults to true. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L287)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L333)
 
 <a id="api-engine-3a-3aMeshInit-3a-3awrap"></a>
 
 #### `engine::MeshInit::wrap`
 
 ```rust
-fn wrap(self, wrap: engine::TextureWrap) -> Self
+fn wrap(self, wrap: impl core::convert::Into<engine::MeshWrap>) -> Self
 ```
 
 Implementation bounds:
@@ -540,9 +540,12 @@ Implementation bounds:
 impl engine::MeshInit
 ```
 
+How the mesh samples past its texture's edges: a `TextureWrap` for
+both axes, or a `MeshWrap` for each.
+
 Selects edge clamping or repeat sampling. Sprite-region meshes reject repeat; the resulting source/wrap combination is validated before mutation. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L218)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L264)
 
 <a id="api-engine-3a-3aMeshInit-3a-3az"></a>
 
@@ -560,7 +563,7 @@ impl engine::MeshInit
 
 Chooses item depth within its layer. Ordering uses layer priority first, then z and insertion order; changing z can require rebuilding render order. The builder returns the updated initialization value for chaining.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L223)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/mesh.rs#L269)
 
 ### Trait implementation inventory
 

@@ -223,7 +223,7 @@ pub(crate) fn mesh(id: u64, x: f32, vertices: usize, wrap: TextureWrap) -> Rende
         alpha: AlphaMode::Straight,
     };
     RenderPrimitive::Mesh(RenderMesh {
-        wrap,
+        wrap: wrap.into(),
         ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     })
 }

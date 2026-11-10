@@ -9,7 +9,7 @@ use engine_core::host::{
 };
 use engine_core::{
     uvec2, vec2, AlphaMode, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId,
-    LayerConfig, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive,
+    LayerConfig, MeshGeometry, MeshVertex, MeshWrap, RenderClipRect, RenderMesh, RenderPrimitive,
     RenderPrimitiveState, RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit,
     SpriteRegionRect, SpriteSource, TextureFilter, TextureWrap, UvRect, ViewportConfig,
 };
@@ -98,7 +98,7 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
         alpha: AlphaMode::Straight,
     };
     RenderMesh {
-        wrap,
+        wrap: wrap.into(),
         state,
         ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     }
@@ -388,31 +388,36 @@ fn repeat_selects_its_program_and_state_transitions_are_minimized() {
 }
 
 #[test]
-fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers() {
-    // A copy bordered with its image's opposite edges, then the image again
-    // (ADR 0062), a quad that doesn't repeat, and a mesh of another texture.
+fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers_and_its_axes() {
+    // A copy bordered with its image's opposite edges across and its own
+    // edges down, twice (ADR 0062); a quad that doesn't repeat; a mesh of
+    // another texture repeating both ways, then the same texture repeating
+    // across only, which can't share the batch.
     let bordered = UvRect {
         x: 0.25,
         y: 0.25,
         width: 0.5,
         height: 0.5,
     };
-    let repeating = |id, x, repeat_rect| {
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    let repeating = |id, x, repeat_rect, wrap| {
         RenderPrimitive::Mesh(RenderMesh {
             repeat_rect,
+            wrap,
             ..mesh(id, x, RenderPrimitiveState::default(), TextureWrap::Repeat)
         })
     };
     let frame = frame_for_primitives(vec![
-        repeating(1, 0.0, bordered),
-        repeating(1, 2.0, bordered),
+        repeating(1, 0.0, bordered, across),
+        repeating(1, 2.0, bordered, across),
         RenderPrimitive::Quad(quad(
             2,
             4.0,
             RenderPrimitiveState::default(),
             TextureWrap::ClampToEdge,
         )),
-        repeating(3, 6.0, UvRect::WHOLE),
+        repeating(3, 6.0, UvRect::WHOLE, MeshWrap::REPEAT),
+        repeating(3, 8.0, UvRect::WHOLE, across),
     ]);
     assert_eq!(frame.batches()[0].repeat_rect, bordered);
     let mut scratch = SubmissionScratch::default();
@@ -420,29 +425,34 @@ fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers() {
     let commands = plan
         .state_commands()
         .iter()
-        .filter(|command| {
-            matches!(
-                command,
-                StateCommand::Program(_) | StateCommand::RepeatRect(_)
-            )
-        })
+        .filter(|command| matches!(command, StateCommand::Program(_) | StateCommand::Repeat(_)))
         .copied()
         .collect::<Vec<_>>();
+    let repeat = |rect, wrap| StateCommand::Repeat(RepeatUniforms { rect, wrap });
 
     assert_eq!(
         commands,
         [
             StateCommand::Program(ShaderVariant::new(true, false)),
-            StateCommand::RepeatRect(bordered),
+            repeat(bordered, across),
             StateCommand::Program(ShaderVariant::new(false, false)),
             StateCommand::Program(ShaderVariant::new(true, false)),
-            StateCommand::RepeatRect(UvRect::WHOLE),
+            repeat(UvRect::WHOLE, MeshWrap::REPEAT),
+            repeat(UvRect::WHOLE, across),
         ]
     );
     assert_eq!(
         plan.draw_commands().len(),
-        3,
-        "both meshes of the copy batch"
+        4,
+        "both meshes of the copy batch; the other texture's wraps don't"
+    );
+    assert_eq!(
+        RepeatUniforms {
+            rect: bordered,
+            wrap: across
+        }
+        .axes(),
+        [1.0, 0.0]
     );
 }
 

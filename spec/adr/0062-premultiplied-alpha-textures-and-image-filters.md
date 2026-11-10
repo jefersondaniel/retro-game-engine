@@ -66,15 +66,25 @@ filter on the image; Godot sets it per canvas item.
   blends the texels on both sides, as in the whole image. An edge of the
   image itself has no border, and clamps as the whole image does. Nearest
   tiles hold only their own texels, as before.
-- A mesh that repeats (`TextureWrap::Repeat`) a linearly filtered image
-  samples a copy of it bordered with its opposite edges, packed or not, and
-  the repeat programs wrap within `u_repeat_rect`, the part of the texture a
+- A mesh chooses its wrap per axis: `MeshWrap { horizontal, vertical }`,
+  each a `TextureWrap`, as GL's `S` and `T` wrap modes and Bevy's
+  `address_mode_u` and `address_mode_v` are. `MeshInit::wrap` and
+  `MeshMutation::wrap` take a `TextureWrap` for both axes, as before, or a
+  `MeshWrap`. A mesh that repeats along either axis draws with the repeat
+  programs, which wrap along the axes that repeat and clamp to the texture's
+  edges along the others (`u_repeat_axes`).
+- A mesh that repeats a linearly filtered image samples a copy of it,
+  packed or not, bordered along each axis that repeats with the image's
+  opposite edges and along each that clamps with its own edges again; the
+  repeat programs wrap within `u_repeat_rect`, the part of the texture a
   repeat covers (`RenderMesh::repeat_rect`, `Batch::repeat_rect`,
-  `StateCommand::RepeatRect`). A sample beside a repeat's edge blends the
-  last texels with the first, as GPU repeat would; GPU repeat itself isn't
+  `StateCommand::Repeat`). A sample beside a repeat's edge blends the last
+  texels with the first, as GPU repeat would, and one beside a clamped edge
+  blends nothing past it, as GPU clamping would. GPU repeat itself isn't
   used, because GLES 2 and WebGL 1 allow it only for sizes that are powers of
   two. An image too large for the border repeats without it. A nearest image
-  repeats as before, with `u_repeat_rect` covering the whole texture.
+  repeats from its own texture, with `u_repeat_rect` covering it whole; along
+  an axis that repeats it samples exactly as before.
 - `ImageData::shrunk_to_fit` keeps both fields, and its `Average` filter
   averages premultiplied pixels as they are.
 
@@ -102,6 +112,9 @@ filter on the image; Godot sets it per canvas item.
   (made the first time it draws, kept until the image is unloaded).
 - Breaking for code that builds `ImageData::Rgba8`, `RenderTexture::Image` or
   `RenderTexture::BitmapFontPage` with struct literals or exhaustive patterns:
-  add `alpha` (and `filter` for `ImageData`), or use the constructors.
+  add `alpha` (and `filter` for `ImageData`), or use the constructors. The
+  `wrap` fields of `MeshInit` and `RenderMesh` are `MeshWrap`s; code that
+  compared them with a `TextureWrap` compares with `MeshWrap::both(wrap)`.
+  Hosts set `u_repeat_rect` and `u_repeat_axes` from `StateCommand::Repeat`.
 - One bitmap font still draws a text through one filter (`TextOptions`), so a
   font mixing palette-lookup and premultiplied pages draws them as two texts.

@@ -160,10 +160,54 @@ fn uvs_in_unit_range(vertices: &[MeshVertex]) -> bool {
     vertices.iter().all(|vertex| uv_in_unit_range(vertex.uv))
 }
 
+/// What sampling does past a texture's edge along one axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextureWrap {
     ClampToEdge,
     Repeat,
+}
+
+/// How a mesh samples past its texture's edges, along each axis: across
+/// (`u`) and down (`v`), as GL's `S` and `T` wrap modes and Bevy's
+/// `address_mode_u` and `address_mode_v` do. A `TextureWrap` converts into
+/// one that wraps both ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MeshWrap {
+    /// Along `u`, across the texture: a floor strip repeats this way.
+    pub horizontal: TextureWrap,
+    /// Along `v`, down the texture.
+    pub vertical: TextureWrap,
+}
+
+impl MeshWrap {
+    /// Clamped both ways, the default.
+    pub const CLAMP_TO_EDGE: Self = Self::both(TextureWrap::ClampToEdge);
+    /// Repeating both ways.
+    pub const REPEAT: Self = Self::both(TextureWrap::Repeat);
+
+    /// A wrap across (`horizontal`) and one down (`vertical`).
+    pub const fn new(horizontal: TextureWrap, vertical: TextureWrap) -> Self {
+        Self {
+            horizontal,
+            vertical,
+        }
+    }
+
+    /// The same along both axes.
+    pub const fn both(wrap: TextureWrap) -> Self {
+        Self::new(wrap, wrap)
+    }
+
+    /// Whether either axis repeats.
+    pub fn repeats(self) -> bool {
+        self.horizontal == TextureWrap::Repeat || self.vertical == TextureWrap::Repeat
+    }
+}
+
+impl From<TextureWrap> for MeshWrap {
+    fn from(wrap: TextureWrap) -> Self {
+        Self::both(wrap)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -178,7 +222,7 @@ pub struct MeshInit {
     pub layer: LayerId,
     pub source: MeshSource,
     pub geometry: MeshGeometry,
-    pub wrap: TextureWrap,
+    pub wrap: MeshWrap,
     pub z: i32,
     pub position: Vec2,
     pub scale: Vec2,
@@ -200,7 +244,7 @@ impl MeshInit {
             layer,
             source,
             geometry,
-            wrap: TextureWrap::ClampToEdge,
+            wrap: MeshWrap::CLAMP_TO_EDGE,
             z: 0,
             position: Vec2::ZERO,
             scale: Vec2::ONE,
@@ -215,8 +259,10 @@ impl MeshInit {
         }
     }
 
-    pub fn wrap(mut self, wrap: TextureWrap) -> Self {
-        self.wrap = wrap;
+    /// How the mesh samples past its texture's edges: a `TextureWrap` for
+    /// both axes, or a `MeshWrap` for each.
+    pub fn wrap(mut self, wrap: impl Into<MeshWrap>) -> Self {
+        self.wrap = wrap.into();
         self
     }
 
@@ -299,7 +345,7 @@ impl MeshInit {
 pub struct MeshMutation {
     pub(super) source: Option<MeshSource>,
     pub(super) geometry: Option<MeshGeometry>,
-    pub(super) wrap: Option<TextureWrap>,
+    pub(super) wrap: Option<MeshWrap>,
     pub(super) z: Option<i32>,
     pub(super) position: Option<Vec2>,
     pub(super) scale: Option<Vec2>,
@@ -328,8 +374,8 @@ impl MeshMutation {
         self
     }
 
-    pub fn wrap(mut self, wrap: TextureWrap) -> Self {
-        self.wrap = Some(wrap);
+    pub fn wrap(mut self, wrap: impl Into<MeshWrap>) -> Self {
+        self.wrap = Some(wrap.into());
         self
     }
 
@@ -412,7 +458,7 @@ impl MeshMutation {
 pub(super) struct Mesh {
     pub(super) source: MeshSource,
     pub(super) geometry: MeshGeometry,
-    pub(super) wrap: TextureWrap,
+    pub(super) wrap: MeshWrap,
     pub(super) layer: LayerId,
     pub(super) z: i32,
     pub(super) position: Vec2,

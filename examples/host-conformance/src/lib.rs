@@ -215,6 +215,9 @@ fn create_alpha_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyh
 /// Linearly filtered strips that repeat twice across a mesh: red and blue (a
 /// power of two wide), red, green and blue (not), and the same packed in an
 /// atlas page. Beside each repeat's edge the last texel blends with the first.
+/// Then a square of red and blue over green and green that repeats across
+/// and is clamped down: its top and bottom rows blend with nothing past
+/// them.
 fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
     const RED: [u8; 4] = [255, 0, 0, 255];
     const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -225,20 +228,31 @@ fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> any
     };
     let atlas = renderer.create_atlas()?;
     renderer.create_image_in(atlas, ImageData::rgba8(4, 4, GREEN.repeat(16))?)?;
+    let square = ImageData::rgba8(2, 2, [RED, BLUE, GREEN, GREEN].concat())?
+        .with_filter(TextureFilter::Linear);
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
     let strips = [
-        (150.0, 32.0, renderer.create_image(strip(&[RED, BLUE])?)?),
+        (
+            150.0,
+            32.0,
+            renderer.create_image(strip(&[RED, BLUE])?)?,
+            MeshWrap::REPEAT,
+        ),
         (
             190.0,
             48.0,
             renderer.create_image(strip(&[RED, GREEN, BLUE])?)?,
+            MeshWrap::REPEAT,
         ),
         (
             250.0,
             48.0,
             renderer.create_image_in(atlas, strip(&[RED, GREEN, BLUE])?)?,
+            MeshWrap::REPEAT,
         ),
+        (300.0, 16.0, renderer.create_image(square)?, across),
     ];
-    for (left, width, image) in strips {
+    for (left, width, image, wrap) in strips {
         let corner = |x: f32, y: f32| {
             MeshVertex::new(
                 vec2(left + x * width, REPEAT_ROW + y * REPEAT_HEIGHT),
@@ -255,9 +269,8 @@ fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> any
             ],
             vec![0, 1, 2, 2, 1, 3],
         )?;
-        renderer.create_mesh(
-            MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(TextureWrap::Repeat),
-        )?;
+        renderer
+            .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(wrap))?;
     }
     Ok(())
 }

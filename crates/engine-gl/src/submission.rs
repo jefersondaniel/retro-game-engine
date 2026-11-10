@@ -11,7 +11,7 @@ use engine_core::{project_logical_clip_to_physical_scissor, ScissorProjectionInp
 use crate::buffer::{plan_buffer_actions_into, BufferAction, BufferUsageStats, GeometrySlot};
 use crate::state::{
     gl_scissor_from_y_down, lower_blend, BlendCommand, ClearCommand, GlClearColor, GlScissorRect,
-    GlViewport, LayerTransform, ScissorCommand, SourceScale, StateCommand,
+    GlViewport, LayerTransform, RepeatUniforms, ScissorCommand, SourceScale, StateCommand,
 };
 use crate::{
     Batch, BatchFrame, BufferUploadPlan, GlFrameTarget, GlPlanError, TextureUseOrdinal,
@@ -432,7 +432,7 @@ fn plan_draws(
     let mut current_color: Option<engine_core::LayerColor> = None;
     let mut current_scissor: Option<GlScissorRect> = None;
     let mut current_shader: Option<crate::ShaderVariant> = None;
-    let mut current_repeat_rect: Option<engine_core::UvRect> = None;
+    let mut current_repeat: Option<RepeatUniforms> = None;
 
     for (batch_index, batch) in batches.iter().enumerate() {
         if batch_index < first_drawn_batch {
@@ -471,9 +471,13 @@ fn plan_draws(
             push_state(scratch, StateCommand::Program(program))?;
             current_shader = Some(program);
         }
-        if program.repeat && current_repeat_rect != Some(batch.repeat_rect) {
-            push_state(scratch, StateCommand::RepeatRect(batch.repeat_rect))?;
-            current_repeat_rect = Some(batch.repeat_rect);
+        let repeat = RepeatUniforms {
+            rect: batch.repeat_rect,
+            wrap: batch.key.wrap,
+        };
+        if program.repeat && current_repeat != Some(repeat) {
+            push_state(scratch, StateCommand::Repeat(repeat))?;
+            current_repeat = Some(repeat);
         }
         if current_transform != Some(batch.transform) {
             push_state(scratch, StateCommand::LayerTransform(batch.transform))?;

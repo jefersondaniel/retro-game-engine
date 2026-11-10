@@ -8,8 +8,8 @@
 use std::ops::Range;
 
 use engine_core::{
-    AlphaMode, LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture,
-    TextureFilter, TextureWrap, UvRect,
+    AlphaMode, LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad,
+    RenderTexture, TextureFilter, UvRect,
 };
 
 use crate::buffer::GeometrySlot;
@@ -32,6 +32,8 @@ pub struct BatchKey {
     pub texture: BatchTextureKey,
     pub filter: TextureFilter,
     pub shader: ShaderVariant,
+    /// How a repeat program wraps each axis; clamped both ways for quads.
+    pub wrap: MeshWrap,
     pub path: SubmissionPath,
     pub state: RenderPrimitiveState,
 }
@@ -43,6 +45,7 @@ impl BatchKey {
         self.texture == next.texture
             && self.filter == next.filter
             && self.shader.repeat == next.shader.repeat
+            && self.wrap == next.wrap
             && self.shader.premultiplied == next.shader.premultiplied
             && self.path == next.path
             && self.state == next.state
@@ -471,6 +474,7 @@ fn append_primitive(
         texture: batch_texture_key(render_texture),
         filter: texture_filter(render_texture),
         shader: primitive_shader(primitive),
+        wrap: primitive_wrap(primitive),
         path: capabilities.path,
         state: primitive_state(primitive),
     };
@@ -688,10 +692,9 @@ fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
         RenderPrimitive::Quad(quad) => {
             ShaderVariant::new(false, !quad.color_transform.is_identity())
         }
-        RenderPrimitive::Mesh(mesh) => ShaderVariant::new(
-            mesh.wrap == TextureWrap::Repeat,
-            !mesh.color_transform.is_identity(),
-        ),
+        RenderPrimitive::Mesh(mesh) => {
+            ShaderVariant::new(mesh.wrap.repeats(), !mesh.color_transform.is_identity())
+        }
     };
     variant
         .with_palette(palette)
@@ -700,8 +703,15 @@ fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
 
 fn primitive_repeat_rect(primitive: &RenderPrimitive) -> UvRect {
     match primitive {
-        RenderPrimitive::Mesh(mesh) if mesh.wrap == TextureWrap::Repeat => mesh.repeat_rect,
+        RenderPrimitive::Mesh(mesh) if mesh.wrap.repeats() => mesh.repeat_rect,
         _ => UvRect::WHOLE,
+    }
+}
+
+fn primitive_wrap(primitive: &RenderPrimitive) -> MeshWrap {
+    match primitive {
+        RenderPrimitive::Mesh(mesh) => mesh.wrap,
+        RenderPrimitive::Quad(_) => MeshWrap::CLAMP_TO_EDGE,
     }
 }
 

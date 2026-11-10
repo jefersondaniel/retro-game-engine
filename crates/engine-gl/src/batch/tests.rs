@@ -621,7 +621,7 @@ fn wrap_state_splits_batches() {
     let first = render_mesh(1, 4);
     let mut second = render_mesh(2, 4);
     if let RenderPrimitive::Mesh(mesh) = &mut second {
-        mesh.wrap = TextureWrap::Repeat;
+        mesh.wrap = engine_core::MeshWrap::REPEAT;
     }
     let frame = build_render_batches(&[first, second], capabilities()).expect("frame");
     assert_eq!(frame.batches().len(), 2);

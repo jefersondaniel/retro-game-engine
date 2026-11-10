@@ -51,7 +51,7 @@ pub fn label(ctx: &mut FrameContext<'_>, layer: LayerId) -> anyhow::Result<Label
 enum TextureFilter
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L238)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L240)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -72,7 +72,7 @@ Linear
 
 Interpolates neighboring texels for smoother scaling. Choose text snapping separately when physical pixel alignment matters.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L240)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L242)
 
 <a id="api-engine-3a-3aTextureFilter-3a-3aNearest"></a>
 
@@ -84,7 +84,7 @@ Nearest
 
 Samples the nearest texel, preserving hard pixel-art edges. Fractional geometry positions can still move between physical pixels independently of filtering.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L239)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/primitives.rs#L241)
 
 ### Trait implementation inventory
 

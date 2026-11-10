@@ -16,10 +16,13 @@
 //!   every phone measured (backlog: Sprite Shader Samples the Wrong Texels).
 //!   With `repeat`, the shader needs `fract`, and runs it at `highp` where the
 //!   GPU has it. It wraps within `u_repeat_rect`, the part of the texture one
-//!   repeat covers: the whole texture, or a linearly filtered image inside a
-//!   copy bordered with its opposite edges, so its samples blend across the
-//!   repeat (ADR 0062). Hardware repeat would need sizes that are powers of
-//!   two on GLES 2 and WebGL 1.
+//!   repeat covers, along the axes `u_repeat_axes` says repeat, and clamps to
+//!   it along the others (`MeshWrap`). The part is the whole texture, or a
+//!   linearly filtered image inside a copy bordered with its opposite edges
+//!   along the axes that repeat and its own edges along the others, so its
+//!   samples blend across a repeat and not across a clamped edge (ADR 0062).
+//!   Hardware repeat would need sizes that are powers of two on GLES 2 and
+//!   WebGL 1, and could not repeat a region of a texture.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
@@ -157,8 +160,8 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_palette",
     ],
     // `u_palette` exists only in palette variants, `u_layer_add` and
-    // `u_layer_fx` only in color effects variants, `u_repeat_rect` only in
-    // repeat variants.
+    // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
+    // `u_repeat_axes` only in repeat variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -170,6 +173,7 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "u_layer_add",
         "u_layer_fx",
         "u_repeat_rect",
+        "u_repeat_axes",
     ],
 };
 
@@ -296,11 +300,17 @@ VARYING float v_palette;
 #ifdef REPEAT
 // The part of the texture one repeat covers: origin, then size.
 uniform UV_PRECISION vec4 u_repeat_rect;
+// 1 along an axis that repeats, 0 along one clamped to the part's edges.
+uniform vec2 u_repeat_axes;
 #endif
 
 void main() {
 #ifdef REPEAT
-    UV_PRECISION vec2 uv = u_repeat_rect.xy + fract(v_tex_coord) * u_repeat_rect.zw;
+    // Chosen, not mixed: a repeating axis gets exactly `fract`.
+    UV_PRECISION vec2 repeated = vec2(
+        u_repeat_axes.x > 0.5 ? fract(v_tex_coord.x) : clamp(v_tex_coord.x, 0.0, 1.0),
+        u_repeat_axes.y > 0.5 ? fract(v_tex_coord.y) : clamp(v_tex_coord.y, 0.0, 1.0));
+    UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw;
     vec4 sampled = TEXTURE(u_texture, uv);
 #else
     vec4 sampled = TEXTURE(u_texture, v_tex_coord);
