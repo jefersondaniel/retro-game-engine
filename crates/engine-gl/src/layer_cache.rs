@@ -205,6 +205,7 @@ impl LayerRunCache {
         }
 
         self.prewarm_start = self.frame.batches.len();
+        self.frame.first_prewarm_batch = self.prewarm_start;
         self.primitives.clear();
         source.extract_prewarm(&mut self.primitives);
         if self.primitives.is_empty() {

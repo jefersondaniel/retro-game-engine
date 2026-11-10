@@ -260,6 +260,15 @@ pub fn take_released_textures(renderer: &mut Renderer, into: &mut Vec<u64>) {
     renderer.take_released_textures(into);
 }
 
+/// Whether the game asked this render to show the last frame again
+/// (`Renderer::repeat_frame`), clearing the request. Hosts honour it only
+/// while frames aren't cleared and their kept image holds the last frame
+/// (ADR 0060); every render takes it, so it never outlives one.
+#[doc(hidden)]
+pub fn take_repeat_request(renderer: &mut Renderer) -> bool {
+    renderer.take_repeat_request()
+}
+
 /// Start a frame of run-by-run extraction (ADR 0044): rebuild the draw order
 /// if needed, prepare text glyphs, and list the frame's runs in draw order.
 /// Hosts compare each run's key and stamp with what they cached, call

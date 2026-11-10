@@ -65,7 +65,7 @@ pub use text_metrics::FontMetrics;
 pub use texture_budget::TextureBudget;
 pub use texture_changes::TextureChanges;
 pub use viewport::{
-    project_logical_clip_to_physical_scissor, project_presentation_pointer, ClearMode,
+    project_logical_clip_to_physical_scissor, project_presentation_pointer, ClearMode, FrameImage,
     InvalidLogicalViewport, PhysicalScissorRect, PointerProjectionInput, PresentFilter,
     PresentationRect, Projection, ProjectionFit, RenderResolution, ScissorProjectionInput,
     ViewportConfig,
@@ -189,6 +189,9 @@ pub struct Renderer {
     backend_caps: RendererBackendCaps,
     clear_color: Color,
     clear_mode: ClearMode,
+    frame_image: FrameImage,
+    /// Set by `repeat_frame`, taken by the host's next render.
+    repeat_requested: bool,
     next_layer_id: u64,
     next_item_id: u64,
     next_insertion_order: u64,
@@ -232,6 +235,8 @@ impl Renderer {
             backend_caps: config.backend_caps,
             clear_color: config.clear_color,
             clear_mode: ClearMode::Always,
+            frame_image: FrameImage::WhenNeeded,
+            repeat_requested: false,
             next_layer_id: 1,
             next_item_id: 1,
             next_insertion_order: 1,
@@ -298,6 +303,46 @@ impl Renderer {
     /// to the output each frame; see `ClearMode::Never`.
     pub fn set_clear_mode(&mut self, mode: ClearMode) {
         self.clear_mode = mode;
+    }
+
+    /// Whether cleared frames are drawn into the kept offscreen image too.
+    /// Starts as `FrameImage::WhenNeeded`.
+    pub fn frame_image(&self) -> FrameImage {
+        self.frame_image
+    }
+
+    /// Ask for every frame to be drawn into the kept image (`Kept`), from
+    /// the next rendered frame, before a game stops clearing; see
+    /// `FrameImage::Kept` for its cost.
+    pub fn set_frame_image(&mut self, image: FrameImage) {
+        self.frame_image = image;
+    }
+
+    /// The image hosts draw this frame into: `Kept` while frames aren't
+    /// cleared, whatever `frame_image` says.
+    pub fn required_frame_image(&self) -> FrameImage {
+        match self.clear_mode {
+            ClearMode::Never => FrameImage::Kept,
+            ClearMode::Always => self.frame_image,
+        }
+    }
+
+    /// Show the last frame again on the next render instead of drawing it,
+    /// for a frame in which the game changed nothing: its simulation didn't
+    /// advance, or it is waiting for uploads. Under `ClearMode::Never`
+    /// drawing it again would draw over the kept image twice, so translucent
+    /// pictures would build up with the display's rate; hosts present the
+    /// kept image as it is, and still upload what was prewarmed. Under
+    /// `ClearMode::Always` hosts draw as usual, which shows the same. It
+    /// holds for one render.
+    pub fn repeat_frame(&mut self) {
+        self.repeat_requested = true;
+    }
+
+    /// Whether the next render was asked to show the last frame again,
+    /// clearing the request.
+    pub(crate) fn take_repeat_request(&mut self) -> bool {
+        std::mem::take(&mut self.repeat_requested)
     }
 
     /// Where hosts rasterize: at the output's resolution or at the logical

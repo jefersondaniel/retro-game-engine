@@ -1,45 +1,81 @@
-//! Private native desktop smoke executable for `ClearMode` (ADR 0060).
+//! Private native desktop smoke executable for `ClearMode`, `FrameImage` and
+//! `Renderer::repeat_frame` (ADR 0060).
 //!
-//! An opaque red square sits on the left until the capture frame, when it
-//! moves to the right. Whether the left square is still in the capture
-//! depends on the clear mode before and at that frame, and on whether the
-//! render resolution keeps an offscreen image anyway. One process checks one
-//! case, named by `NATIVE_RETAINED_FRAME_SMOKE_CASE` as
-//! `<resolution>:<case>`: `output` or `logical-capped`, then `never`,
-//! `always`, `never-after-always` or `always-after-never`.
+//! One process checks one case, named by `NATIVE_RETAINED_FRAME_SMOKE_CASE`
+//! as `<resolution>:<case>`, the resolution being `output` or
+//! `logical-capped`. Two kinds of case:
+//!
+//! - Moving cases: an opaque red square sits at one place per phase, and each
+//!   phase has a clear mode. The capture shows which earlier places kept
+//!   their red: `never`, `always`, `never-after-always`,
+//!   `always-after-never`, `never-always-never` (an image left behind by a
+//!   direct frame must not come back) and `never-after-always-kept` (the
+//!   frames before stay under `FrameImage::Kept` on every resolution).
+//! - Translucent cases: a half-transparent red square drawn over black,
+//!   without clearing, on some frames, and shown again unchanged with
+//!   `repeat_frame` on the others. What builds up must follow the frames
+//!   drawn, not the frames shown: `translucent` draws three frames then
+//!   repeats, `translucent-repeated` draws every other frame (two
+//!   presentations a draw) and prewarms a new image while repeating, and
+//!   `translucent-unrepeated` draws every frame, to show the check sees it.
 
 #[cfg(feature = "smoke")]
 use engine_core::{
-    uvec2, vec2, ClearMode, Color, FrameContext, Game, GameConfig, ImageData, ItemId, LayerConfig,
-    RenderResolution, SpriteInit, SpriteMutation, SpriteSource, Vec2,
+    uvec2, vec2, BlendMode, ClearMode, Color, FrameContext, FrameImage, Game, GameConfig,
+    ImageData, ItemId, LayerConfig, RenderResolution, SpriteInit, SpriteMutation, SpriteSource,
+    Vec2,
 };
 
 #[cfg(feature = "smoke")]
 const CASE_VARIABLE: &str = "NATIVE_RETAINED_FRAME_SMOKE_CASE";
-/// The frame the square moves on, and the one captured.
-#[cfg(feature = "smoke")]
-const CAPTURE_FRAME: u64 = 4;
 #[cfg(feature = "smoke")]
 const LOGICAL_WIDTH: u32 = 320;
 #[cfg(feature = "smoke")]
 const LOGICAL_HEIGHT: u32 = 180;
 #[cfg(feature = "smoke")]
 const SQUARE_SIZE: f32 = 40.0;
+/// Where the square sits in each phase of a moving case.
 #[cfg(feature = "smoke")]
-const FIRST_POSITION: Vec2 = Vec2::new(40.0, 70.0);
+const PLACES: [Vec2; 3] = [
+    Vec2::new(20.0, 70.0),
+    Vec2::new(120.0, 70.0),
+    Vec2::new(220.0, 70.0),
+];
+/// Frames each phase of a moving case lasts, but the last, which is the
+/// captured frame.
 #[cfg(feature = "smoke")]
-const SECOND_POSITION: Vec2 = Vec2::new(200.0, 70.0);
+const PHASE_FRAMES: u64 = 2;
+/// The translucent cases' capture frame.
+#[cfg(feature = "smoke")]
+const TRANSLUCENT_CAPTURE_FRAME: u64 = 6;
+/// The translucent square's alpha: each draw covers half of what is there.
+#[cfg(feature = "smoke")]
+const TRANSLUCENT_ALPHA: f32 = 0.5;
 /// A channel this far from its expected value fails the check; the present
-/// pass may filter edges, never the middle of a square.
+/// pass may filter edges, never the middle of a square, and blending rounds
+/// once a draw.
 #[cfg(feature = "smoke")]
 const CHANNEL_TOLERANCE: u8 = 8;
 
 #[cfg(feature = "smoke")]
 #[derive(Clone, Copy)]
+enum Kind {
+    /// The clear mode of each phase; the square moves to the next place as
+    /// each phase starts.
+    Moving(&'static [ClearMode]),
+    /// Whether the frame of each index is drawn (`true`) or repeated.
+    Translucent(fn(u64) -> bool),
+}
+
+#[cfg(feature = "smoke")]
+#[derive(Clone, Copy)]
 struct Case {
     resolution: RenderResolution,
-    before_capture: ClearMode,
-    at_capture: ClearMode,
+    frame_image: FrameImage,
+    kind: Kind,
+    /// Prewarm a new image on the first repeated frame, and require its upload
+    /// done by the capture.
+    prewarms_while_repeating: bool,
 }
 
 #[cfg(feature = "smoke")]
@@ -54,29 +90,86 @@ impl Case {
             "logical-capped" => RenderResolution::LogicalCapped,
             other => anyhow::bail!("unknown resolution {other:?}"),
         };
-        let (before_capture, at_capture) = match case {
-            "never" => (ClearMode::Never, ClearMode::Never),
-            "always" => (ClearMode::Always, ClearMode::Always),
-            "never-after-always" => (ClearMode::Always, ClearMode::Never),
-            "always-after-never" => (ClearMode::Never, ClearMode::Always),
+        use ClearMode::{Always, Never};
+        let (kind, frame_image, prewarms_while_repeating) = match case {
+            "never" => (Kind::Moving(&[Never, Never]), FrameImage::WhenNeeded, false),
+            "always" => (
+                Kind::Moving(&[Always, Always]),
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "never-after-always" => (
+                Kind::Moving(&[Always, Never]),
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "always-after-never" => (
+                Kind::Moving(&[Never, Always]),
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "never-always-never" => (
+                Kind::Moving(&[Never, Always, Never]),
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "never-after-always-kept" => (Kind::Moving(&[Always, Never]), FrameImage::Kept, false),
+            "translucent" => (
+                Kind::Translucent(|frame| frame < 3),
+                FrameImage::WhenNeeded,
+                false,
+            ),
+            "translucent-repeated" => (
+                Kind::Translucent(|frame| frame.is_multiple_of(2) && frame < 6),
+                FrameImage::WhenNeeded,
+                true,
+            ),
+            "translucent-unrepeated" => {
+                (Kind::Translucent(|_| true), FrameImage::WhenNeeded, false)
+            }
             other => anyhow::bail!("unknown case {other:?}"),
         };
         Ok(Self {
             resolution,
-            before_capture,
-            at_capture,
+            frame_image,
+            kind,
+            prewarms_while_repeating,
         })
     }
 
-    /// Whether the square of the frames before the capture is still shown.
-    fn keeps_first_square(self) -> bool {
-        match (self.before_capture, self.at_capture) {
-            (_, ClearMode::Always) => false,
-            (ClearMode::Never, ClearMode::Never) => true,
-            // Only a render resolution that has an image anyway kept the
-            // cleared frame before the first `Never` one.
-            (ClearMode::Always, ClearMode::Never) => self.resolution != RenderResolution::Output,
+    fn capture_frame(self) -> u64 {
+        match self.kind {
+            Kind::Moving(phases) => PHASE_FRAMES * (phases.len() as u64 - 1),
+            Kind::Translucent(_) => TRANSLUCENT_CAPTURE_FRAME,
         }
+    }
+
+    /// The red each earlier place shows in a moving case, the captured
+    /// place being red.
+    fn expected_places(self, phases: &[ClearMode]) -> Vec<u8> {
+        let last = phases.len() - 1;
+        (0..last)
+            .map(|phase| {
+                // A place keeps its red while no later frame cleared, and the
+                // frames since it was drawn all went into a kept image.
+                let cleared_later = phases[phase + 1..].contains(&ClearMode::Always);
+                let kept = phases[phase] == ClearMode::Never
+                    || self.frame_image == FrameImage::Kept
+                    || self.resolution != RenderResolution::Output;
+                if !cleared_later && kept {
+                    u8::MAX
+                } else {
+                    0
+                }
+            })
+            .collect()
+    }
+
+    /// The red of the translucent square after the frames drawn by the
+    /// capture: each draw covers half of what was there with full red.
+    fn expected_translucent_red(draws: u32) -> u8 {
+        let uncovered = (1.0 - TRANSLUCENT_ALPHA).powi(draws as i32);
+        ((1.0 - uncovered) * f32::from(u8::MAX)).round() as u8
     }
 }
 
@@ -102,26 +195,60 @@ impl Game for RetainedFrameSmoke {
     fn new(ctx: &mut FrameContext<'_>) -> anyhow::Result<Self> {
         let case = Case::from_environment()?;
         ctx.renderer.set_clear_color(Color::BLACK);
-        ctx.renderer.set_clear_mode(case.before_capture);
+        ctx.renderer.set_frame_image(case.frame_image);
         let pixel = ctx
             .renderer
             .create_image(ImageData::rgba8(1, 1, vec![255, 255, 255, 255])?)?;
         let layer = ctx.renderer.create_layer(LayerConfig { priority: 0 })?;
+        let (position, color, blend) = match case.kind {
+            Kind::Moving(_) => (PLACES[0], Color::rgb(1.0, 0.0, 0.0), BlendMode::Alpha),
+            Kind::Translucent(_) => (
+                PLACES[1],
+                Color::rgba(1.0, 0.0, 0.0, TRANSLUCENT_ALPHA),
+                BlendMode::Alpha,
+            ),
+        };
         let square = ctx.renderer.create_sprite(
             SpriteSource::Image(pixel),
             SpriteInit::new(layer)
-                .position(FIRST_POSITION)
+                .position(position)
                 .scale(vec2(SQUARE_SIZE, SQUARE_SIZE))
-                .color_mod(Color::rgb(1.0, 0.0, 0.0)),
+                .color_mod(color)
+                .blend(blend),
         )?;
         Ok(Self { case, square })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
-        if ctx.frame == CAPTURE_FRAME {
-            ctx.renderer.set_clear_mode(self.case.at_capture);
-            ctx.renderer
-                .update_sprite(self.square, SpriteMutation::new().position(SECOND_POSITION))?;
+        match self.case.kind {
+            Kind::Moving(phases) => {
+                let phase = ((ctx.frame / PHASE_FRAMES) as usize).min(phases.len() - 1);
+                ctx.renderer.set_clear_mode(phases[phase]);
+                if ctx.frame.is_multiple_of(PHASE_FRAMES) {
+                    ctx.renderer.update_sprite(
+                        self.square,
+                        SpriteMutation::new().position(PLACES[phase]),
+                    )?;
+                }
+            }
+            Kind::Translucent(draws) => {
+                ctx.renderer.set_clear_mode(ClearMode::Never);
+                if !draws(ctx.frame) {
+                    ctx.renderer.repeat_frame();
+                    if self.case.prewarms_while_repeating && ctx.frame == 1 {
+                        // An upload the game waits for while nothing changes.
+                        let waited = ctx.renderer.create_image(ImageData::rgba8(
+                            2,
+                            2,
+                            vec![255; 2 * 2 * 4],
+                        )?)?;
+                        ctx.renderer.prewarm(&SpriteSource::Image(waited));
+                    }
+                }
+                if ctx.frame == TRANSLUCENT_CAPTURE_FRAME && ctx.renderer.has_pending_work() {
+                    anyhow::bail!("the prewarmed upload never happened while frames repeated");
+                }
+            }
         }
         Ok(())
     }
@@ -130,37 +257,53 @@ impl Game for RetainedFrameSmoke {
 #[cfg(feature = "smoke")]
 fn main() -> anyhow::Result<()> {
     let case = Case::from_environment()?;
+    let capture_frame = case.capture_frame();
     let capture = engine_native::smoke::run_capture::<RetainedFrameSmoke>(
         engine_native::smoke::SmokeOptions {
-            capture_frame: CAPTURE_FRAME,
-            max_frames: CAPTURE_FRAME + 1,
+            capture_frame,
+            max_frames: capture_frame + 1,
         },
     )?;
     capture.validate_rgba8_len()?;
     if let Ok(path) = std::env::var("NATIVE_RETAINED_FRAME_SMOKE_CAPTURE") {
         engine_native::smoke::write_capture_ppm(&path, &capture)?;
     }
-    let red = [255, 0, 0];
-    let black = [0, 0, 0];
-    let first = sample(&capture, FIRST_POSITION);
-    let second = sample(&capture, SECOND_POSITION);
-    let expected_first = if case.keeps_first_square() {
-        red
-    } else {
-        black
-    };
     let value = std::env::var(CASE_VARIABLE).unwrap_or_default();
-    println!(
-        "retained frame case {value}: frame {} at {}x{}, first square {first:?} (expected {expected_first:?}), second {second:?}",
-        capture.frame, capture.size.x, capture.size.y
-    );
-    if !close(second, red) {
-        anyhow::bail!("the square of the captured frame is missing: {second:?}");
-    }
-    if !close(first, expected_first) {
-        anyhow::bail!(
-            "case {value}: the first square's place shows {first:?}, expected {expected_first:?}"
-        );
+    match case.kind {
+        Kind::Moving(phases) => {
+            let last = sample(&capture, PLACES[phases.len() - 1]);
+            if !close(last, [u8::MAX, 0, 0]) {
+                anyhow::bail!("case {value}: the captured frame's square is missing: {last:?}");
+            }
+            let expected = case.expected_places(phases);
+            let shown: Vec<[u8; 3]> = PLACES[..phases.len() - 1]
+                .iter()
+                .map(|&place| sample(&capture, place))
+                .collect();
+            println!(
+                "retained frame case {value}: earlier places {shown:?}, expected red {expected:?}"
+            );
+            for (place, (shown, red)) in shown.iter().zip(&expected).enumerate() {
+                if !close(*shown, [*red, 0, 0]) {
+                    anyhow::bail!(
+                        "case {value}: place {place} shows {shown:?}, expected red {red}"
+                    );
+                }
+            }
+        }
+        Kind::Translucent(draws) => {
+            let drawn = (0..=capture_frame).filter(|&frame| draws(frame)).count() as u32;
+            let expected = Case::expected_translucent_red(drawn);
+            let shown = sample(&capture, PLACES[1]);
+            println!(
+                "retained frame case {value}: {drawn} frames drawn of {}, red {} (expected {expected})",
+                capture_frame + 1,
+                shown[0]
+            );
+            if !close(shown, [expected, 0, 0]) {
+                anyhow::bail!("case {value}: the square shows {shown:?}, expected red {expected}");
+            }
+        }
     }
     Ok(())
 }

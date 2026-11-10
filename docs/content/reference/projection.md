@@ -460,7 +460,7 @@ impl<T> core::convert::From<T> for T
 enum PresentFilter
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L67)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L84)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -484,7 +484,7 @@ Linear
 
 Even, soft pixels: each output pixel blends the nearest four.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L72)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L89)
 
 <a id="api-engine-3a-3aPresentFilter-3a-3aNearest"></a>
 
@@ -496,7 +496,7 @@ Nearest
 
 Hard pixels. A fractional scale gives uneven pixel sizes.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L70)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L87)
 
 ### Trait implementation inventory
 
@@ -640,8 +640,12 @@ impl<T> core::convert::From<T> for T
 before, for trails or pictures painted over several frames. Screens keep
 nothing between frames, so those frames go into the offscreen image, which
 the engine keeps. `Logical` and `LogicalCapped` have it anyway; `Output` and
-libretro make one when clearing stops, filled with the clear color, and copy
-it to the screen each frame until clearing resumes.
+libretro use one while clearing stops, starting from the clear color, and
+copy it to the screen each frame. `FrameImage::Kept`
+(`Renderer::set_frame_image`) puts cleared frames in it too, so the first
+`Never` frame draws over the frame before on every host.
+`Renderer::repeat_frame` shows the last frame again instead of drawing it,
+for frames in which a game changed nothing.
 
 <a id="api-engine-3a-3aClearMode"></a>
 
@@ -664,7 +668,7 @@ over several frames, stops clearing; everything else keeps the default.
 | Member | Signature | Description |
 | --- | --- | --- |
 | [engine::ClearMode::Always](#api-engine-3a-3aClearMode-3a-3aAlways) | <code>Always</code> | Every frame starts from the clear color. |
-| [engine::ClearMode::Never](#api-engine-3a-3aClearMode-3a-3aNever) | <code>Never</code> | Every frame starts from the pixels of the frame before, and draws over them. Hosts promise nothing about what a screen keeps between frames, so the frame is drawn into an offscreen image the host keeps, then copied to the output. Under `RenderResolution::Logical` and `LogicalCapped`, native and web hosts have that image anyway, so the first `Never` frame draws over the frame before it. Otherwise (`Output`, and libretro) the image is made for the first `Never` frame, filled with the clear color. The clear color still fills the bars around the image. |
+| [engine::ClearMode::Never](#api-engine-3a-3aClearMode-3a-3aNever) | <code>Never</code> | Every frame starts from the pixels of the frame before, and draws over them. Hosts promise nothing about what a screen keeps between frames, so the frame is drawn into an offscreen image the host keeps, then copied to the output. The first `Never` frame draws over the frame before it when that frame was drawn into the image too: always under `RenderResolution::Logical` and `LogicalCapped` on native and web hosts, and otherwise (`Output`, and libretro) while the game asks for `FrameImage::Kept`. Else the image starts from the clear color. The clear color still fills the bars around the image. |
 
 <a id="api-engine-3a-3aClearMode-3a-3aAlways"></a>
 
@@ -689,12 +693,12 @@ Never
 Every frame starts from the pixels of the frame before, and draws
 over them. Hosts promise nothing about what a screen keeps between
 frames, so the frame is drawn into an offscreen image the host keeps,
-then copied to the output. Under `RenderResolution::Logical` and
-`LogicalCapped`, native and web hosts have that image anyway, so the
-first `Never` frame draws over the frame before it. Otherwise
-(`Output`, and libretro) the image is made for the first `Never`
-frame, filled with the clear color. The clear color still fills the
-bars around the image.
+then copied to the output. The first `Never` frame draws over the
+frame before it when that frame was drawn into the image too: always
+under `RenderResolution::Logical` and `LogicalCapped` on native and
+web hosts, and otherwise (`Output`, and libretro) while the game asks
+for `FrameImage::Kept`. Else the image starts from the clear color.
+The clear color still fills the bars around the image.
 
 [Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L61)
 
@@ -775,6 +779,193 @@ impl core::panic::RefUnwindSafe for engine::ClearMode
 
 ```rust
 impl core::panic::UnwindSafe for engine::ClearMode
+```
+
+```rust
+impl<Q, K> equivalent::Equivalent<K> for Q where Q: core::cmp::Eq + ?core::marker::Sized, K: core::borrow::Borrow<Q> + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.Into.html)
+
+```rust
+impl<T, U> core::convert::Into<U> for T where U: core::convert::From<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryFrom.html)
+
+```rust
+impl<T, U> core::convert::TryFrom<U> for T where U: core::convert::Into<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.TryInto.html)
+
+```rust
+impl<T, U> core::convert::TryInto<U> for T where U: core::convert::TryFrom<T>
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/alloc/borrow/trait.ToOwned.html)
+
+```rust
+impl<T> alloc::borrow::ToOwned for T where T: core::clone::Clone
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/any/trait.Any.html)
+
+```rust
+impl<T> core::any::Any for T where T: 'static + ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.Borrow.html)
+
+```rust
+impl<T> core::borrow::Borrow<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/borrow/trait.BorrowMut.html)
+
+```rust
+impl<T> core::borrow::BorrowMut<T> for T where T: ?core::marker::Sized
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/convert/trait.From.html)
+
+```rust
+impl<T> core::convert::From<T> for T
+```
+
+</details>
+
+
+
+<a id="api-engine-3a-3aFrameImage"></a>
+
+## API: `engine::FrameImage`
+
+```rust
+enum FrameImage
+```
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L69)
+
+Available in the checked configurations: libretro, native, wasm.
+
+Whether frames that are cleared are drawn into the offscreen image the
+host keeps (ADR 0060). It matters only where the render resolution has no
+image of its own (`Output`, and libretro): there, the frames before the
+first `ClearMode::Never` frame are kept only under `Kept`.
+
+### Members
+
+| Member | Signature | Description |
+| --- | --- | --- |
+| [engine::FrameImage::Kept](#api-engine-3a-3aFrameImage-3a-3aKept) | <code>Kept</code> | Every frame is drawn into the image and kept, so a game that is about to stop clearing keeps the frames before it on every host. Where the render resolution has no image, this costs the image and one copy to the output each frame. |
+| [engine::FrameImage::WhenNeeded](#api-engine-3a-3aFrameImage-3a-3aWhenNeeded) | <code>WhenNeeded</code> | Cleared frames go straight to the output where the render resolution allows; only `ClearMode::Never` frames are drawn into the image. |
+
+<a id="api-engine-3a-3aFrameImage-3a-3aKept"></a>
+
+#### `engine::FrameImage::Kept`
+
+```rust
+Kept
+```
+
+Every frame is drawn into the image and kept, so a game that is about
+to stop clearing keeps the frames before it on every host. Where the
+render resolution has no image, this costs the image and one copy to
+the output each frame.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L78)
+
+<a id="api-engine-3a-3aFrameImage-3a-3aWhenNeeded"></a>
+
+#### `engine::FrameImage::WhenNeeded`
+
+```rust
+WhenNeeded
+```
+
+Cleared frames go straight to the output where the render resolution
+allows; only `ClearMode::Never` frames are drawn into the image.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/renderer/viewport.rs#L73)
+
+### Trait implementation inventory
+
+<details>
+<summary>Standard, derived and blanket trait implementations</summary>
+
+Concrete trait arguments are preserved below. Standard and blanket trait semantics are documented in the [Rust standard library](https://doc.rust-lang.org/std/).
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/clone/trait.Clone.html)
+
+```rust
+impl core::clone::Clone for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.Eq.html)
+
+```rust
+impl core::cmp::Eq for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/cmp/trait.PartialEq.html)
+
+```rust
+impl core::cmp::PartialEq for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/default/trait.Default.html)
+
+```rust
+impl core::default::Default for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/fmt/trait.Debug.html)
+
+```rust
+impl core::fmt::Debug for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/hash/trait.Hash.html)
+
+```rust
+impl core::hash::Hash for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Copy.html)
+
+```rust
+impl core::marker::Copy for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Send.html)
+
+```rust
+impl core::marker::Send for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Sync.html)
+
+```rust
+impl core::marker::Sync for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/marker/trait.Unpin.html)
+
+```rust
+impl core::marker::Unpin for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.RefUnwindSafe.html)
+
+```rust
+impl core::panic::RefUnwindSafe for engine::FrameImage
+```
+
+[Trait documentation](https://doc.rust-lang.org/stable/core/panic/trait.UnwindSafe.html)
+
+```rust
+impl core::panic::UnwindSafe for engine::FrameImage
 ```
 
 ```rust

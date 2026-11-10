@@ -52,13 +52,30 @@ pub enum ClearMode {
     /// Every frame starts from the pixels of the frame before, and draws
     /// over them. Hosts promise nothing about what a screen keeps between
     /// frames, so the frame is drawn into an offscreen image the host keeps,
-    /// then copied to the output. Under `RenderResolution::Logical` and
-    /// `LogicalCapped`, native and web hosts have that image anyway, so the
-    /// first `Never` frame draws over the frame before it. Otherwise
-    /// (`Output`, and libretro) the image is made for the first `Never`
-    /// frame, filled with the clear color. The clear color still fills the
-    /// bars around the image.
+    /// then copied to the output. The first `Never` frame draws over the
+    /// frame before it when that frame was drawn into the image too: always
+    /// under `RenderResolution::Logical` and `LogicalCapped` on native and
+    /// web hosts, and otherwise (`Output`, and libretro) while the game asks
+    /// for `FrameImage::Kept`. Else the image starts from the clear color.
+    /// The clear color still fills the bars around the image.
     Never,
+}
+
+/// Whether frames that are cleared are drawn into the offscreen image the
+/// host keeps (ADR 0060). It matters only where the render resolution has no
+/// image of its own (`Output`, and libretro): there, the frames before the
+/// first `ClearMode::Never` frame are kept only under `Kept`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum FrameImage {
+    /// Cleared frames go straight to the output where the render resolution
+    /// allows; only `ClearMode::Never` frames are drawn into the image.
+    #[default]
+    WhenNeeded,
+    /// Every frame is drawn into the image and kept, so a game that is about
+    /// to stop clearing keeps the frames before it on every host. Where the
+    /// render resolution has no image, this costs the image and one copy to
+    /// the output each frame.
+    Kept,
 }
 
 /// How hosts scale the offscreen image onto the output, for the render
@@ -149,19 +166,20 @@ impl ViewportConfig {
     /// The projection fit of the offscreen image a frame is drawn into for
     /// this output, whose physical size is the image's size. `None` when the
     /// frame goes straight to the output. It always fills the image: bars
-    /// belong to the output. `Output` has an image only while frames are
-    /// not cleared (`ClearMode::Never`): the size the frame covers on the
-    /// output, copied 1:1.
+    /// belong to the output. `Output` has an image only under
+    /// `FrameImage::Kept`, which `Renderer::required_frame_image` gives while
+    /// frames aren't cleared: the size the frame covers on the output, copied
+    /// 1:1.
     pub fn offscreen_fit(
         self,
         resolution: RenderResolution,
-        clear_mode: ClearMode,
+        frame_image: FrameImage,
         physical_output_size: UVec2,
     ) -> Option<ProjectionFit> {
         let image_size = match resolution {
-            RenderResolution::Output => match clear_mode {
-                ClearMode::Always => return None,
-                ClearMode::Never => self
+            RenderResolution::Output => match frame_image {
+                FrameImage::WhenNeeded => return None,
+                FrameImage::Kept => self
                     .fit_to_physical_output(physical_output_size)
                     .content_size_physical
                     .max(UVec2::ONE),
@@ -516,7 +534,7 @@ mod tests {
         assert_eq!(
             config.offscreen_fit(
                 RenderResolution::Output,
-                ClearMode::Always,
+                FrameImage::WhenNeeded,
                 uvec2(1920, 1080)
             ),
             None
@@ -524,12 +542,12 @@ mod tests {
     }
 
     #[test]
-    fn output_resolution_keeps_an_image_of_what_the_output_shows_while_frames_are_not_cleared() {
+    fn output_resolution_keeps_an_image_of_what_the_output_shows_when_asked() {
         let config = ViewportConfig::letterbox(uvec2(320, 240));
         let fit = config
             .offscreen_fit(
                 RenderResolution::Output,
-                ClearMode::Never,
+                FrameImage::Kept,
                 uvec2(1920, 1080),
             )
             .unwrap();
@@ -539,19 +557,19 @@ mod tests {
         assert_eq!(fit.content_origin_physical, IVec2::ZERO);
         assert_eq!(fit.logical_to_physical_scale, vec2(4.5, 4.5));
         let empty = config
-            .offscreen_fit(RenderResolution::Output, ClearMode::Never, uvec2(0, 0))
+            .offscreen_fit(RenderResolution::Output, FrameImage::Kept, uvec2(0, 0))
             .unwrap();
         assert_eq!(empty.physical_output_size, uvec2(1, 1));
     }
 
     #[test]
-    fn logical_images_do_not_depend_on_the_clear_mode() {
+    fn logical_images_do_not_depend_on_the_frame_image() {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         for resolution in [RenderResolution::Logical, RenderResolution::LogicalCapped] {
             for output in [uvec2(1920, 1080), uvec2(888, 540)] {
                 assert_eq!(
-                    config.offscreen_fit(resolution, ClearMode::Never, output),
-                    config.offscreen_fit(resolution, ClearMode::Always, output)
+                    config.offscreen_fit(resolution, FrameImage::Kept, output),
+                    config.offscreen_fit(resolution, FrameImage::WhenNeeded, output)
                 );
             }
         }
@@ -562,7 +580,7 @@ mod tests {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         for output in [uvec2(1920, 1080), uvec2(888, 540)] {
             let fit = config
-                .offscreen_fit(RenderResolution::Logical, ClearMode::Always, output)
+                .offscreen_fit(RenderResolution::Logical, FrameImage::WhenNeeded, output)
                 .unwrap();
             assert_eq!(fit.physical_output_size, uvec2(1280, 720));
             assert_eq!(fit.logical_to_physical_scale, vec2(1.0, 1.0));
@@ -575,7 +593,7 @@ mod tests {
         let fit = config
             .offscreen_fit(
                 RenderResolution::LogicalCapped,
-                ClearMode::Always,
+                FrameImage::WhenNeeded,
                 uvec2(1920, 1080),
             )
             .unwrap();
@@ -588,7 +606,7 @@ mod tests {
         let fit = config
             .offscreen_fit(
                 RenderResolution::LogicalCapped,
-                ClearMode::Always,
+                FrameImage::WhenNeeded,
                 uvec2(888, 540),
             )
             .unwrap();
@@ -606,7 +624,11 @@ mod tests {
         let config = ViewportConfig::letterbox(uvec2(1280, 720));
         let size = |output| {
             config
-                .offscreen_fit(RenderResolution::LogicalCapped, ClearMode::Always, output)
+                .offscreen_fit(
+                    RenderResolution::LogicalCapped,
+                    FrameImage::WhenNeeded,
+                    output,
+                )
                 .unwrap()
                 .physical_output_size
         };
@@ -621,7 +643,7 @@ mod tests {
         let fit = config
             .offscreen_fit(
                 RenderResolution::LogicalCapped,
-                ClearMode::Always,
+                FrameImage::WhenNeeded,
                 uvec2(0, 0),
             )
             .unwrap();

@@ -36,6 +36,17 @@ use state::GlState;
 use textures::GlTextures;
 
 pub use context::ContextOwnership;
+
+/// What a frame's drawing starts from.
+#[derive(Clone, Copy)]
+enum FrameStart {
+    Clear(GlClearColor),
+    /// Over what the framebuffer holds (`ClearMode::Never`).
+    DrawOver,
+    /// Nothing drawn, prewarm uploads only: the kept image already shows
+    /// this frame (`Renderer::repeat_frame`).
+    Repeat,
+}
 use context::DriverContext;
 use submission::{map_render_stats, submit_commands};
 
@@ -156,14 +167,16 @@ impl GlowRenderer {
         physical_output_size: UVec2,
         framebuffer: Option<u32>,
     ) -> anyhow::Result<RenderStats> {
+        // Taken first, so a request never outlives the render it was for.
+        let repeat = engine_core::host::take_repeat_request(renderer);
         // Unavailable surfaces do not enter the driver, acquire framebuffer
         // handles, or age texture residency. Still release per-frame scratch.
         if physical_output_size.x == 0 || physical_output_size.y == 0 {
             let fit = renderer
                 .viewport()
                 .fit_to_physical_output(physical_output_size);
-            let clear = renderer.clear_color().into();
-            let result = self.render_inner(renderer, fit, self.drawable_intent(), Some(clear));
+            let start = FrameStart::Clear(renderer.clear_color().into());
+            let result = self.render_inner(renderer, fit, self.drawable_intent(), start);
             self.clear_frame_scratch();
             return result;
         }
@@ -191,17 +204,20 @@ impl GlowRenderer {
         };
         let offscreen = renderer.viewport().offscreen_fit(
             resolution,
-            renderer.clear_mode(),
+            renderer.required_frame_image(),
             physical_output_size,
         );
         let result = match offscreen {
-            Some(image) => self.render_offscreen(renderer, image, physical_output_size),
+            Some(image) => self.render_offscreen(renderer, image, physical_output_size, repeat),
             None => {
+                if let Some(presenter) = &mut self.presenter {
+                    presenter.forget_last_frame();
+                }
                 let fit = renderer
                     .viewport()
                     .fit_to_physical_output(physical_output_size);
-                let clear = renderer.clear_color().into();
-                self.render_inner(renderer, fit, self.drawable_intent(), Some(clear))
+                let start = FrameStart::Clear(renderer.clear_color().into());
+                self.render_inner(renderer, fit, self.drawable_intent(), start)
             }
         };
         // Libretro's video callback resumes the frontend renderer in this same
@@ -226,6 +242,7 @@ impl GlowRenderer {
         renderer: &mut Renderer,
         image: ProjectionFit,
         physical_output_size: UVec2,
+        repeat: bool,
     ) -> anyhow::Result<RenderStats> {
         if self.presenter.is_none() {
             self.presenter = Some(present::LogicalPresenter::new(
@@ -237,18 +254,20 @@ impl GlowRenderer {
         let drawable = unsafe { self.gl.get_parameter_framebuffer(glow::FRAMEBUFFER_BINDING) };
         let color = renderer.clear_color();
         let presenter = self.presenter.as_mut().expect("presenter created above");
-        presenter.begin(&self.gl, image.physical_output_size, color)?;
+        let held = presenter.begin(&self.gl, image.physical_output_size, color)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
-        let clear = match renderer.clear_mode() {
-            ClearMode::Always => Some(color.into()),
-            ClearMode::Never => None,
+        let start = match renderer.clear_mode() {
+            ClearMode::Always => FrameStart::Clear(color.into()),
+            // Only an image that holds the last frame can show it again.
+            ClearMode::Never if repeat && held => FrameStart::Repeat,
+            ClearMode::Never => FrameStart::DrawOver,
         };
         let result = self.render_inner(
             renderer,
             image,
             FramebufferIntent::UseCurrentDrawable,
-            clear,
+            start,
         );
         self.program.unbind_attributes(&self.gl);
         let filter = renderer.present_filter();
@@ -278,14 +297,13 @@ impl GlowRenderer {
         }
     }
 
-    /// Draw the frame into the bound framebuffer, starting from `clear`, or
-    /// over what it holds when `None`.
+    /// Draw the frame into the bound framebuffer from `start`.
     fn render_inner(
         &mut self,
         renderer: &mut Renderer,
         fit: ProjectionFit,
         framebuffer_intent: FramebufferIntent,
-        clear: Option<GlClearColor>,
+        start: FrameStart,
     ) -> anyhow::Result<RenderStats> {
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
@@ -319,12 +337,25 @@ impl GlowRenderer {
         let batch_stats = batch_frame.stats();
         self.diagnostics.render_batches = batch_stats.batches;
 
-        let submission_plan = self.submission_planner.plan_frame_into(
-            frame_target,
-            clear,
-            batch_frame,
-            &mut self.submission_scratch,
-        )?;
+        let submission_plan = match start {
+            FrameStart::Clear(color) => self.submission_planner.plan_frame_into(
+                frame_target,
+                Some(color),
+                batch_frame,
+                &mut self.submission_scratch,
+            )?,
+            FrameStart::DrawOver => self.submission_planner.plan_frame_into(
+                frame_target,
+                None,
+                batch_frame,
+                &mut self.submission_scratch,
+            )?,
+            FrameStart::Repeat => self.submission_planner.plan_repeat_frame_into(
+                frame_target,
+                batch_frame,
+                &mut self.submission_scratch,
+            )?,
+        };
         let buffer_plan = submission_plan.buffer_upload_plan();
         let drawable_frame = DrawableFrameIndex::new(self.next_drawable_frame);
         let texture_plan = self

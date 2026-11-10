@@ -38,6 +38,8 @@ Generated libraries and capture files belong under ignored build output.
 Each player-one Y press toggles `ClearMode` between `Always` and `Never`.
 Under `Never`, moving the sprite leaves a trail: the pixels it covered stay
 until the next `Always` frame, whichever framebuffer the frontend hands over.
+Stopping clearing again after `Always` frames starts from the clear color: the
+old trail never comes back.
 
 Select changes the logical viewport to 400×200. Soft reset must restore both the game and frontend geometry to 320×180.
 

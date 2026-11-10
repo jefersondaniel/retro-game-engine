@@ -4,8 +4,9 @@
 //! RGBA8 framebuffer object of the logical size, then one nearest-filtered
 //! quad draws it over the canvas's content rect after clearing the bars.
 //! The image is kept between frames, so a frame that isn't cleared
-//! (`ClearMode::Never`) draws over the one before; a new or resized image
-//! starts from the clear color.
+//! (`ClearMode::Never`) draws over the one before. It starts from the clear
+//! color when it is new or resized, and when a frame went straight to the
+//! canvas since it was last drawn into.
 //! Objects are created on first use, resized with the logical viewport, and
 //! dropped without delete calls after context loss. Callers invalidate their
 //! cached WebGL state and disable the standard vertex attributes first:
@@ -34,6 +35,9 @@ struct Target {
     texture: WebGlTexture,
     size: UVec2,
     filter: PresentFilter,
+    /// Whether the image holds the last frame shown: false once a frame
+    /// went straight to the canvas.
+    holds_last_frame: bool,
 }
 
 impl LogicalPresenter {
@@ -86,20 +90,33 @@ impl LogicalPresenter {
         })
     }
 
-    /// Bind the target for the scene, creating or resizing it. A new target
-    /// is filled with `clear`. Callers invalidate their cached clear color,
-    /// scissor and framebuffer state afterwards.
-    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2, clear: Color) -> anyhow::Result<()> {
+    /// Bind the target for the scene, creating or resizing it. Gives whether
+    /// it holds the last frame shown; when it doesn't, it is filled with
+    /// `clear` first. Either way it holds this frame afterwards. Callers
+    /// invalidate their cached clear color, scissor and framebuffer state.
+    pub(super) fn begin(&mut self, gl: &Gl, size: UVec2, clear: Color) -> anyhow::Result<bool> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
+        }
+        let target = self.target.as_mut().expect("target created above");
+        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&target.framebuffer));
+        let held = target.holds_last_frame;
+        if !held {
             gl.disable(Gl::SCISSOR_TEST);
             gl.clear_color(clear.r, clear.g, clear.b, clear.a);
             gl.clear(Gl::COLOR_BUFFER_BIT);
         }
-        let target = self.target.as_ref().expect("target created above");
-        gl.bind_framebuffer(Gl::FRAMEBUFFER, Some(&target.framebuffer));
-        Ok(())
+        target.holds_last_frame = true;
+        Ok(held)
+    }
+
+    /// A frame went straight to the canvas: the image no longer holds the
+    /// last frame shown.
+    pub(super) fn forget_last_frame(&mut self) {
+        if let Some(target) = &mut self.target {
+            target.holds_last_frame = false;
+        }
     }
 
     /// Draw the target onto the canvas at `fit`.
@@ -224,5 +241,6 @@ fn create_target(gl: &Gl, size: UVec2) -> anyhow::Result<Target> {
         texture,
         size,
         filter: PresentFilter::Nearest,
+        holds_last_frame: false,
     })
 }

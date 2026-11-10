@@ -4,8 +4,10 @@
 //! resolution chose; `present` then clears the host's drawable to the bars'
 //! color and draws that texture once over the projection fit's content rect
 //! with the present filter. The image is kept between frames, so a frame that
-//! isn't cleared (`ClearMode::Never`) draws over the one before; a new or
-//! resized image starts from the clear color, as its texels are undefined. The program, quad buffer, and target are created
+//! isn't cleared (`ClearMode::Never`) draws over the one before. It starts
+//! from the clear color when it is new or resized, as its texels are
+//! undefined, and when a frame went straight to the drawable since it was
+//! last drawn into, as it no longer holds the frame before. The program, quad buffer, and target are created
 //! on first use and resized with the size chosen. Callers invalidate their cached
 //! GL state afterwards: this pass changes the program, texture binding,
 //! viewport, scissor, blend, and vertex attributes 0 and 1.
@@ -30,6 +32,9 @@ struct Target {
     texture: glow::NativeTexture,
     size: UVec2,
     filter: PresentFilter,
+    /// Whether the image holds the last frame shown: false once a frame
+    /// went straight to the drawable.
+    holds_last_frame: bool,
 }
 
 impl LogicalPresenter {
@@ -81,27 +86,40 @@ impl LogicalPresenter {
         }
     }
 
-    /// Bind the target for the scene, creating or resizing it. A new target
-    /// is filled with `clear`. Callers invalidate their cached clear color,
-    /// scissor and framebuffer state afterwards.
+    /// Bind the target for the scene, creating or resizing it. Gives whether
+    /// it holds the last frame shown; when it doesn't, it is filled with
+    /// `clear` first. Either way it holds this frame afterwards. Callers
+    /// invalidate their cached clear color, scissor and framebuffer state.
     pub(super) fn begin(
         &mut self,
         gl: &glow::Context,
         size: UVec2,
         clear: Color,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<bool> {
         if self.target.as_ref().map(|target| target.size) != Some(size) {
             self.delete_target(gl);
             self.target = Some(create_target(gl, size)?);
+        }
+        let target = self.target.as_mut().expect("target created above");
+        unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer)) };
+        let held = target.holds_last_frame;
+        if !held {
             unsafe {
                 gl.disable(glow::SCISSOR_TEST);
                 gl.clear_color(clear.r, clear.g, clear.b, clear.a);
                 gl.clear(glow::COLOR_BUFFER_BIT);
             }
         }
-        let target = self.target.as_ref().expect("target created above");
-        unsafe { gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer)) };
-        Ok(())
+        target.holds_last_frame = true;
+        Ok(held)
+    }
+
+    /// A frame went straight to the drawable: the image no longer holds the
+    /// last frame shown.
+    pub(super) fn forget_last_frame(&mut self) {
+        if let Some(target) = &mut self.target {
+            target.holds_last_frame = false;
+        }
     }
 
     /// Draw the target onto `drawable` (`None` is framebuffer zero) at `fit`.
@@ -229,6 +247,7 @@ fn create_target(gl: &glow::Context, size: UVec2) -> anyhow::Result<Target> {
             texture,
             size,
             filter: PresentFilter::Nearest,
+            holds_last_frame: false,
         })
     }
 }

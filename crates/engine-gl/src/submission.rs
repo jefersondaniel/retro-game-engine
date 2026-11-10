@@ -301,7 +301,29 @@ impl SubmissionPlanner {
         scratch: &'a mut SubmissionScratch,
     ) -> anyhow::Result<SubmissionPlan<'a>> {
         scratch.clear();
-        if let Err(error) = plan_frame_inner(frame_target, clear, batch_frame, scratch) {
+        if let Err(error) = plan_frame_inner(frame_target, clear, batch_frame, 0, scratch) {
+            scratch.clear();
+            return Err(error);
+        }
+        Ok(SubmissionPlan { scratch })
+    }
+
+    /// Plan a frame that leaves the target as it holds the last one
+    /// (`Renderer::repeat_frame`, ADR 0060): no clear, and of `batch_frame`
+    /// only its prewarm batches are drawn, whose zero-area quads draw nothing
+    /// but still upload their textures, so a game waiting for uploads keeps
+    /// progressing.
+    pub fn plan_repeat_frame_into<'a>(
+        &self,
+        frame_target: GlFrameTarget,
+        batch_frame: &BatchFrame,
+        scratch: &'a mut SubmissionScratch,
+    ) -> anyhow::Result<SubmissionPlan<'a>> {
+        scratch.clear();
+        let first_drawn_batch = batch_frame.first_prewarm_batch;
+        if let Err(error) =
+            plan_frame_inner(frame_target, None, batch_frame, first_drawn_batch, scratch)
+        {
             scratch.clear();
             return Err(error);
         }
@@ -347,6 +369,7 @@ fn plan_frame_inner(
     frame_target: GlFrameTarget,
     clear: Option<GlClearColor>,
     batch_frame: &BatchFrame,
+    first_drawn_batch: usize,
     scratch: &mut SubmissionScratch,
 ) -> anyhow::Result<()> {
     scratch.reserve(SubmissionScratchCapacities::for_batches(
@@ -356,7 +379,12 @@ fn plan_frame_inner(
     scratch.stats.buffer_usage =
         plan_buffer_actions_into(batch_frame, &mut scratch.buffer_actions)?;
     if frame_target.has_content() {
-        plan_draws(frame_target, batch_frame.batches(), scratch)?;
+        plan_draws(
+            frame_target,
+            batch_frame.batches(),
+            first_drawn_batch,
+            scratch,
+        )?;
     } else {
         scratch.stats.culled_batches = batch_frame.batches().len() as u32;
     }
@@ -392,6 +420,7 @@ fn begin_frame(
 fn plan_draws(
     target: GlFrameTarget,
     batches: &[Batch],
+    first_drawn_batch: usize,
     scratch: &mut SubmissionScratch,
 ) -> anyhow::Result<()> {
     let mut current_blend: Option<BlendCommand> = None;
@@ -402,6 +431,10 @@ fn plan_draws(
     let mut current_shader: Option<crate::ShaderVariant> = None;
 
     for (batch_index, batch) in batches.iter().enumerate() {
+        if batch_index < first_drawn_batch {
+            scratch.stats.culled_batches += 1;
+            continue;
+        }
         let Some(scissor) = drawable_scissor(target, batch) else {
             scratch.stats.culled_batches += 1;
             continue;

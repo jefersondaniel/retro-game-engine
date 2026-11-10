@@ -35,6 +35,11 @@ LÖVE's default `love.run` clears the screen every frame
 `Canvas`, which keeps its contents until cleared. macroquad's render targets
 do the same.
 
+Drawing over a kept picture also makes the number of times a frame is drawn
+visible: hosts render once per display refresh, so on a 120 Hz display, or
+while a game waits for uploads and changes nothing, the same translucent
+picture would be drawn over itself several times per game step.
+
 ## Decision
 
 - `ClearMode::{Always (default), Never}`, read and set with
@@ -46,24 +51,35 @@ do the same.
   [ADR 0049](0049-capped-offscreen-image-and-present-filter.md), without
   clearing it, and copied to the output as before. That image is the one
   place frames are kept; the engine never relies on a screen's contents.
-- `ViewportConfig::offscreen_fit` takes the clear mode and stays the one
-  place that chooses the image. `Logical` and `LogicalCapped` keep their
-  image. `Output` gets one only while frames aren't cleared: the size the
-  frame covers on the output, copied 1:1. Libretro draws as `Output` does,
-  so it has an image only while frames aren't cleared.
-- A new or resized image is filled with the clear color, as a new texture's
-  texels are undefined. So the first `Never` frame draws over the frame
-  before when the image existed already (`Logical` and `LogicalCapped` on
-  native and web hosts), and over the clear color otherwise (`Output`, and
-  libretro). A resize, a graphics reset or a lost context also starts the
-  image from the clear color.
+- `FrameImage::{WhenNeeded (default), Kept}`, read and set with
+  `Renderer::frame_image` and `Renderer::set_frame_image`, decides whether
+  cleared frames go into the image too. `Renderer::required_frame_image` is
+  `Kept` while frames aren't cleared, whatever the game set.
+- `ViewportConfig::offscreen_fit(resolution, frame_image, output)` stays the
+  one place that chooses the image. `Logical` and `LogicalCapped` keep their
+  image. `Output` gets one only under `FrameImage::Kept`: the size the frame
+  covers on the output, copied 1:1. Libretro draws as `Output` does.
+- The image remembers whether it holds the last frame shown. It doesn't when
+  it is new or resized (its texels are undefined), or once a frame went
+  straight to the output. Then it is filled with the clear color before it is
+  drawn into, so a `Never` frame never shows pixels older than the frame
+  before. The first `Never` frame therefore draws over the frame before when
+  that frame went into the image (`Logical`, `LogicalCapped` on native and
+  web hosts, or `FrameImage::Kept`), and over the clear color otherwise.
+- `Renderer::repeat_frame` asks the next render to show the last frame again
+  rather than draw it. Under `Never`, with an image that holds the last
+  frame, hosts draw none of the frame's layers into it and present it as it
+  is; the frame's prewarm quads still draw, so uploads go on. Otherwise hosts
+  draw as usual. The request lasts one render.
 - `SubmissionPlanner::plan_frame_into` takes the clear color as an
-  `Option`; `None` plans no clear.
+  `Option`; `None` plans no clear. `plan_repeat_frame_into` plans no clear
+  and only the frame's prewarm batches.
 
 ## Consequences
 
-- `Always` frames are unchanged on every host: the same passes, the same
-  clear, no new copy or image.
+- `Always` frames under `FrameImage::WhenNeeded` take the same passes as
+  before on every host. Leaving the image for a direct frame only sets a
+  flag; going back to it costs one clear command, not a pass.
 - A `Never` frame skips the clear of the image. Where the image exists
   anyway, it adds no pass; where it doesn't, it adds the image's memory and
   one full-frame copy, as `Logical` does. On tile-based GPUs (Mali, Adreno,
@@ -71,10 +87,13 @@ do the same.
   from memory into tile memory first, a read of the whole image per frame
   (see `spec/references/gpu-mali.md` and `gpu-adreno-powervr.md`). That is the
   price of keeping pixels; `Always` keeps the fast path, so only games that
-  ask pay it.
+  ask pay it. `FrameImage::Kept` costs a copy per frame where the resolution
+  has no image, and only while a game asks for it.
+- A repeated frame draws nothing but its prewarm quads into the image, so a
+  game that calls `repeat_frame` when its simulation didn't advance builds up
+  translucent pictures once per step at any display rate.
 - The engine must never invalidate or discard the image's color, which it
   doesn't today.
-- A game that needs the frame before its first `Never` frame on every host
-  uses `Logical` or `LogicalCapped`, or stops clearing early. A `ONCE` mode
-  and general render targets stay out of scope; general render targets
-  remain in `spec/backlog.md`.
+- A `ONCE` mode and general render targets stay out of scope; a game gets
+  "clear once, then keep" by setting `Always` for one frame, then `Never`.
+  General render targets remain in `spec/backlog.md`.

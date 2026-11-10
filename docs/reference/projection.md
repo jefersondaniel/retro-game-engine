@@ -70,10 +70,16 @@ pub fn set_pixel_perfect(ctx: &mut FrameContext<'_>, pixel_perfect: bool) {
 before, for trails or pictures painted over several frames. Screens keep
 nothing between frames, so those frames go into the offscreen image, which
 the engine keeps. `Logical` and `LogicalCapped` have it anyway; `Output` and
-libretro make one when clearing stops, filled with the clear color, and copy
-it to the screen each frame until clearing resumes.
+libretro use one while clearing stops, starting from the clear color, and
+copy it to the screen each frame. `FrameImage::Kept`
+(`Renderer::set_frame_image`) puts cleared frames in it too, so the first
+`Never` frame draws over the frame before on every host.
+`Renderer::repeat_frame` shows the last frame again instead of drawing it,
+for frames in which a game changed nothing.
 
 <!-- API: engine::ClearMode -->
+
+<!-- API: engine::FrameImage -->
 
 ## Continue
 

@@ -122,6 +122,9 @@ pub struct BatchFrame {
     pub(crate) stats: BatchStats,
     /// What to send to the GPU this frame, out of `vertices` and `indices`.
     pub(crate) uploads: GeometryUploads,
+    /// Where the upload-only prewarm batches start; the layer run cache sets
+    /// it, and a frame built otherwise counts all its batches as prewarm.
+    pub(crate) first_prewarm_batch: usize,
 }
 
 /// One slot's new geometry, as ranges of the frame's `vertices` and `indices`.

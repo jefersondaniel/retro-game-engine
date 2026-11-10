@@ -100,3 +100,26 @@ fn reset_caps_reject_current_viewport_over_new_limit() -> Result<()> {
     assert_eq!(renderer.max_logical_viewport_size(), uvec2(16_384, 16_384));
     Ok(())
 }
+
+#[test]
+fn a_frame_image_is_kept_while_frames_are_not_cleared_or_when_asked() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    assert_eq!(renderer.clear_mode(), ClearMode::Always);
+    assert_eq!(renderer.required_frame_image(), FrameImage::WhenNeeded);
+    renderer.set_clear_mode(ClearMode::Never);
+    assert_eq!(renderer.required_frame_image(), FrameImage::Kept);
+    renderer.set_clear_mode(ClearMode::Always);
+    renderer.set_frame_image(FrameImage::Kept);
+    assert_eq!(renderer.required_frame_image(), FrameImage::Kept);
+    Ok(())
+}
+
+#[test]
+fn a_repeat_request_holds_for_one_render() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    assert!(!host::take_repeat_request(&mut renderer));
+    renderer.repeat_frame();
+    assert!(host::take_repeat_request(&mut renderer));
+    assert!(!host::take_repeat_request(&mut renderer), "taken once");
+    Ok(())
+}

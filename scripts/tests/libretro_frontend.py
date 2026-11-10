@@ -427,6 +427,18 @@ class Frontend:
         cleared = self.capture("retained-cleared")
         assert sample(cleared, trail_x, 42) == (0, 0, 0), "ClearMode::Always kept the trail"
         assert sample(cleared, 46 + 2, 42) == (255, 0, 0), "Moved sprite is missing after clearing"
+        # Stop clearing again: the cleared frames went straight to the
+        # frontend, so the kept image must start again, without the old trail.
+        self.input_mask = 1 << 9
+        self.frame(contaminated=True)
+        self.input_mask = 0
+        self.frame(contaminated=True)
+        again = self.capture("retained-again")
+        assert sample(again, trail_x, 42) == (0, 0, 0), "A stale kept image came back after Always frames"
+        assert sample(again, 46 + 2, 42) == (255, 0, 0), "Moved sprite is missing when not clearing again"
+        self.input_mask = 1 << 9  # leave the fixture clearing, as it started
+        self.frame()
+        self.input_mask = 0
 
     def run(self):
         self.assert_program_released()

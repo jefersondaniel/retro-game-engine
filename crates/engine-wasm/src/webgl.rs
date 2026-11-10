@@ -22,6 +22,17 @@ use engine_gl::{
 };
 use web_sys::HtmlCanvasElement;
 
+/// What a frame's drawing starts from.
+#[derive(Clone, Copy)]
+enum FrameStart {
+    Clear(GlClearColor),
+    /// Over what the framebuffer holds (`ClearMode::Never`).
+    DrawOver,
+    /// Nothing drawn, prewarm uploads only: the kept image already shows
+    /// this frame (`Renderer::repeat_frame`).
+    Repeat,
+}
+
 use crate::browser::CanvasOutputLimits;
 
 mod buffers;
@@ -194,6 +205,7 @@ impl BrowserGl {
         renderer: &mut Renderer,
         physical_output_size: UVec2,
     ) -> anyhow::Result<RenderStats> {
+        let repeat = engine_core::host::take_repeat_request(renderer);
         if self.is_context_lost() {
             return Ok(self.skip_unavailable_surface());
         }
@@ -204,15 +216,18 @@ impl BrowserGl {
         // is false), so frames that aren't cleared go through the image.
         let offscreen = viewport.offscreen_fit(
             renderer.render_resolution(),
-            renderer.clear_mode(),
+            renderer.required_frame_image(),
             physical_output_size,
         );
         let result = match offscreen {
-            Some(image) => self.render_offscreen(renderer, image, physical_output_size),
+            Some(image) => self.render_offscreen(renderer, image, physical_output_size, repeat),
             None => {
+                if let Some(presenter) = &mut self.presenter {
+                    presenter.forget_last_frame();
+                }
                 let fit = viewport.fit_to_physical_output(physical_output_size);
-                let clear = renderer.clear_color().into();
-                self.render_inner(renderer, fit, Some(clear))
+                let start = FrameStart::Clear(renderer.clear_color().into());
+                self.render_inner(renderer, fit, start)
             }
         };
         self.clear_frame_scratch();
@@ -236,6 +251,7 @@ impl BrowserGl {
         renderer: &mut Renderer,
         image: ProjectionFit,
         physical_output_size: UVec2,
+        repeat: bool,
     ) -> anyhow::Result<RenderStats> {
         if physical_output_size.x == 0 || physical_output_size.y == 0 {
             return Ok(self.skip_unavailable_surface());
@@ -246,14 +262,16 @@ impl BrowserGl {
         let viewport = renderer.viewport();
         let color = renderer.clear_color();
         let presenter = self.presenter.as_mut().expect("presenter created above");
-        presenter.begin(&self.context.gl, image.physical_output_size, color)?;
+        let held = presenter.begin(&self.context.gl, image.physical_output_size, color)?;
         self.textures.invalidate_binding();
         self.state.invalidate();
-        let clear = match renderer.clear_mode() {
-            ClearMode::Always => Some(color.into()),
-            ClearMode::Never => None,
+        let start = match renderer.clear_mode() {
+            ClearMode::Always => FrameStart::Clear(color.into()),
+            // Only an image that holds the last frame can show it again.
+            ClearMode::Never if repeat && held => FrameStart::Repeat,
+            ClearMode::Never => FrameStart::DrawOver,
         };
-        let result = self.render_inner(renderer, image, clear);
+        let result = self.render_inner(renderer, image, start);
         self.program.unbind_attributes(&self.context.gl);
         let filter = renderer.present_filter();
         self.presenter
@@ -280,13 +298,12 @@ impl BrowserGl {
         RenderStats::default()
     }
 
-    /// Draw the frame into the bound framebuffer, starting from `clear`, or
-    /// over what it holds when `None`.
+    /// Draw the frame into the bound framebuffer from `start`.
     fn render_inner(
         &mut self,
         renderer: &mut Renderer,
         fit: ProjectionFit,
-        clear: Option<GlClearColor>,
+        start: FrameStart,
     ) -> anyhow::Result<RenderStats> {
         self.reset_frame_diagnostics();
         let viewport = renderer.viewport();
@@ -311,12 +328,25 @@ impl BrowserGl {
         let batch_stats = batch_frame.stats();
         self.diagnostics.render_batches = batch_stats.batches;
 
-        let submission_plan = self.submission_planner.plan_frame_into(
-            frame_target,
-            clear,
-            batch_frame,
-            &mut self.submission_scratch,
-        )?;
+        let submission_plan = match start {
+            FrameStart::Clear(color) => self.submission_planner.plan_frame_into(
+                frame_target,
+                Some(color),
+                batch_frame,
+                &mut self.submission_scratch,
+            )?,
+            FrameStart::DrawOver => self.submission_planner.plan_frame_into(
+                frame_target,
+                None,
+                batch_frame,
+                &mut self.submission_scratch,
+            )?,
+            FrameStart::Repeat => self.submission_planner.plan_repeat_frame_into(
+                frame_target,
+                batch_frame,
+                &mut self.submission_scratch,
+            )?,
+        };
         let buffer_plan = submission_plan.buffer_upload_plan();
         let drawable_frame = DrawableFrameIndex::new(self.next_drawable_frame);
         let texture_plan = self

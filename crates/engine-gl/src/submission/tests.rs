@@ -576,3 +576,27 @@ fn submission_scratch_reuses_capacity_without_allocating_after_warmup() {
     scratch.release_capacity();
     assert_eq!(scratch.capacities(), SubmissionScratchCapacities::default());
 }
+
+#[test]
+fn a_repeated_frame_draws_only_its_prewarm_batches_without_a_clear() {
+    let state = RenderPrimitiveState::default();
+    let mut frame = frame_for(vec![
+        quad(1, 0.0, state, TextureWrap::ClampToEdge),
+        quad(2, 10.0, state, TextureWrap::ClampToEdge),
+    ]);
+    assert_eq!(frame.batches().len(), 2, "two textures, two batches");
+    // The second batch stands for the upload-only prewarm quads.
+    frame.first_prewarm_batch = 1;
+    let mut scratch = SubmissionScratch::default();
+    let plan = SubmissionPlanner::new()
+        .plan_repeat_frame_into(target(), &frame, &mut scratch)
+        .expect("plan");
+
+    assert!(!plan.state_commands().iter().any(|command| matches!(
+        command,
+        StateCommand::Clear(_) | StateCommand::ClearColor(_)
+    )));
+    assert_eq!(plan.drawable_batches().len(), 1);
+    assert_eq!(plan.drawable_batches()[0].batch_index(), BatchIndex::new(1));
+    assert_eq!(plan.stats().culled_batches, 1);
+}

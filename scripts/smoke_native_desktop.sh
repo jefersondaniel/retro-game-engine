@@ -428,7 +428,8 @@ record_visual_result "visual:retained-renderer-features" "$visual_feature_captur
 
 # ClearMode (ADR 0060): one process per case, as each runs its own event loop.
 for retained_resolution in output logical-capped; do
-    for retained_case in never always never-after-always always-after-never; do
+    for retained_case in never always never-after-always always-after-never never-always-never \
+        never-after-always-kept translucent translucent-repeated translucent-unrepeated; do
         retained_name="$retained_resolution-$retained_case"
         retained_log="$log_dir/retained_frame_smoke_$retained_name.log"
         retained_capture="$capture_dir/retro-game-engine-native-retained-frame-$retained_name.ppm"
