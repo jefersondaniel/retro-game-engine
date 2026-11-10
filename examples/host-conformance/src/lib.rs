@@ -12,6 +12,28 @@ const TOGGLE_CLEAR: &str = "toggle_clear";
 const TOGGLE_PRESENT_COLOR: &str = "toggle_present_color";
 /// The present color the fixture toggles to: every shown channel halved.
 const HALF_BRIGHTNESS: f32 = 0.5;
+/// Red at a quarter of full opacity (64 of 255), as straight and as
+/// premultiplied texels: the same color, so they must draw alike.
+const QUARTER_RED: [u8; 4] = [255, 0, 0, 64];
+const QUARTER_RED_PREMULTIPLIED: [u8; 4] = [64, 0, 0, 64];
+/// Tint alphas below, at and above 1, the last past what saturates.
+const TINT_ALPHAS: [f32; 4] = [0.5, 1.0, 2.0, 8.0];
+/// Where the alpha samples start: straight above, premultiplied below.
+const ALPHA_SAMPLES_LEFT: f32 = 150.0;
+const ALPHA_SAMPLES_STEP: f32 = 12.0;
+const STRAIGHT_ROW: f32 = 146.0;
+const PREMULTIPLIED_ROW: f32 = 158.0;
+/// Where the repeating meshes lie, and how many times each repeats.
+const REPEAT_ROW: f32 = 170.0;
+const REPEAT_HEIGHT: f32 = 8.0;
+const REPEATS: f32 = 2.0;
+/// Where the strip as wide as the largest texture lies, and how many of its
+/// texels it shows either side of its repeat's edge.
+const SEAM_LEFT: f32 = 150.0;
+const SEAM_ROW: f32 = 100.0;
+const SEAM_WIDTH: f32 = 32.0;
+const SEAM_HEIGHT: f32 = 8.0;
+const SEAM_TEXELS: f32 = 2.0;
 const ACTIONS: &[ActionBinding] = &[
     ActionBinding::player("graphics_reset", PlayerId::P1, PlayerButton::Start),
     ActionBinding::player("resize", PlayerId::P1, PlayerButton::Select),
@@ -26,11 +48,13 @@ const KEYS: &[KeyboardBinding] = &[
 ];
 
 pub struct HostConformance {
+    layer: LayerId,
     sprite: ItemId,
     reset_indicator: ItemId,
     x: f32,
     green: bool,
     resets: u32,
+    seam_sample: bool,
 }
 
 impl Game for HostConformance {
@@ -75,6 +99,8 @@ impl Game for HostConformance {
         )?;
         ctx.renderer
             .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry))?;
+        create_alpha_samples(ctx.renderer, layer)?;
+        create_repeat_samples(ctx.renderer, layer)?;
         let reset_indicator = ctx.renderer.create_sprite(
             SpriteSource::Image(image),
             SpriteInit::new(layer)
@@ -90,15 +116,22 @@ impl Game for HostConformance {
         let tone = ctx.audio.create_sound(SoundPayload::Pcm(pcm))?;
         ctx.audio.play(tone, PlayParams::default().looped())?;
         Ok(Self {
+            layer,
             sprite,
             reset_indicator,
             x: 16.0,
             green: false,
             resets: 0,
+            seam_sample: false,
         })
     }
 
     fn frame(&mut self, ctx: &mut FrameContext<'_>) -> anyhow::Result<()> {
+        // The host's largest texture is known once it draws.
+        if !self.seam_sample {
+            create_seam_sample(ctx.renderer, self.layer)?;
+            self.seam_sample = true;
+        }
         if ctx.input.action("graphics_reset").pressed() {
             ctx.host_effects
                 .push(engine::HostEffect::RequestGraphicsReset);
@@ -159,6 +192,145 @@ impl Game for HostConformance {
 
 fn vertex(position: Vec2, uv: Vec2) -> MeshVertex {
     MeshVertex::new(position, uv, Color::rgb(0.0, 1.0, 0.0))
+}
+
+/// Pairs of straight and premultiplied quarter-red squares that must draw
+/// alike: under each tint alpha, then a tint alpha of 2 with a color effect,
+/// then a layer alpha of 2 (`libretro_frontend.py` reads them back).
+fn create_alpha_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
+    let straight = renderer.create_image(ImageData::rgba8(2, 2, QUARTER_RED.repeat(4))?)?;
+    let premultiplied = renderer.create_image(ImageData::premultiplied_rgba8(
+        2,
+        2,
+        QUARTER_RED_PREMULTIPLIED.repeat(4),
+    )?)?;
+    let doubled = renderer.create_layer(LayerConfig { priority: 1 })?;
+    renderer.set_layer_color(doubled, LayerColor::tint(Color::rgba(1.0, 1.0, 1.0, 2.0)))?;
+    let green_flash = ColorTransform::flash(Color::rgb(0.0, 0.25, 0.0));
+    let mut samples = TINT_ALPHAS
+        .map(|alpha| (layer, alpha, ColorTransform::identity()))
+        .to_vec();
+    samples.push((layer, 2.0, green_flash));
+    samples.push((doubled, 1.0, ColorTransform::identity()));
+    for (index, (layer, alpha, transform)) in samples.into_iter().enumerate() {
+        let x = ALPHA_SAMPLES_LEFT + ALPHA_SAMPLES_STEP * index as f32;
+        for (image, y) in [(straight, STRAIGHT_ROW), (premultiplied, PREMULTIPLIED_ROW)] {
+            renderer.create_sprite(
+                SpriteSource::Image(image),
+                SpriteInit::new(layer)
+                    .position(vec2(x, y))
+                    .scale_uniform(4.0)
+                    .color_mod(Color::rgba(1.0, 1.0, 1.0, alpha))
+                    .color_transform(transform),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// Linearly filtered strips that repeat twice across a mesh: red and blue (a
+/// power of two wide), red, green and blue (not), and the same packed in an
+/// atlas page. Beside each repeat's edge the last texel blends with the first.
+/// Then a square of red and blue over green and green that repeats across
+/// and is clamped down: its top and bottom rows blend with nothing past
+/// them.
+fn create_repeat_samples(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+    let strip = |texels: &[[u8; 4]]| {
+        ImageData::rgba8(texels.len() as u32, 1, texels.concat())
+            .map(|image| image.with_filter(TextureFilter::Linear))
+    };
+    let atlas = renderer.create_atlas()?;
+    renderer.create_image_in(atlas, ImageData::rgba8(4, 4, GREEN.repeat(16))?)?;
+    let square = ImageData::rgba8(2, 2, [RED, BLUE, GREEN, GREEN].concat())?
+        .with_filter(TextureFilter::Linear);
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    let strips = [
+        (
+            150.0,
+            32.0,
+            renderer.create_image(strip(&[RED, BLUE])?)?,
+            MeshWrap::REPEAT,
+        ),
+        (
+            190.0,
+            48.0,
+            renderer.create_image(strip(&[RED, GREEN, BLUE])?)?,
+            MeshWrap::REPEAT,
+        ),
+        (
+            250.0,
+            48.0,
+            renderer.create_image_in(atlas, strip(&[RED, GREEN, BLUE])?)?,
+            MeshWrap::REPEAT,
+        ),
+        (300.0, 16.0, renderer.create_image(square)?, across),
+    ];
+    for (left, width, image, wrap) in strips {
+        let corner = |x: f32, y: f32| {
+            MeshVertex::new(
+                vec2(left + x * width, REPEAT_ROW + y * REPEAT_HEIGHT),
+                vec2(x * REPEATS, y),
+                Color::WHITE,
+            )
+        };
+        let geometry = MeshGeometry::indexed_triangles(
+            vec![
+                corner(0.0, 0.0),
+                corner(1.0, 0.0),
+                corner(0.0, 1.0),
+                corner(1.0, 1.0),
+            ],
+            vec![0, 1, 2, 2, 1, 3],
+        )?;
+        renderer
+            .create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(wrap))?;
+    }
+    Ok(())
+}
+
+/// A linearly filtered strip as wide as the host's largest texture, so a
+/// repeat has no room for a border: its first texel red, its last blue and
+/// the rest green. It repeats across and is clamped down, and shows the two
+/// texels either side of the repeat's edge, where the last texel must blend
+/// with the first.
+fn create_seam_sample(renderer: &mut engine::Renderer, layer: LayerId) -> anyhow::Result<()> {
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+    let width = renderer.max_texture_size();
+    let texels = (0..width)
+        .map(|index| match index {
+            0 => RED,
+            _ if index == width - 1 => BLUE,
+            _ => GREEN,
+        })
+        .collect::<Vec<_>>();
+    let image = renderer.create_image(
+        ImageData::rgba8(width, 1, texels.concat())?.with_filter(TextureFilter::Linear),
+    )?;
+    let reach = SEAM_TEXELS / width as f32;
+    let corner = |x: f32, y: f32| {
+        MeshVertex::new(
+            vec2(SEAM_LEFT + x * SEAM_WIDTH, SEAM_ROW + y * SEAM_HEIGHT),
+            vec2(1.0 - reach + x * 2.0 * reach, y),
+            Color::WHITE,
+        )
+    };
+    let geometry = MeshGeometry::indexed_triangles(
+        vec![
+            corner(0.0, 0.0),
+            corner(1.0, 0.0),
+            corner(0.0, 1.0),
+            corner(1.0, 1.0),
+        ],
+        vec![0, 1, 2, 2, 1, 3],
+    )?;
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    renderer.create_mesh(MeshInit::new(layer, MeshSource::Image(image), geometry).wrap(across))?;
+    Ok(())
 }
 
 engine::run!(HostConformance);

@@ -19,10 +19,12 @@ mod glyph_preparation;
 mod item_visibility;
 mod layer_dependencies;
 mod layer_runs;
+mod linear_sampling;
 mod mesh_vertices;
 mod output_scale_text;
 mod oversized_textures;
 mod palette_text;
+mod premultiplied_images;
 mod prewarm;
 mod render_extraction_scratch;
 mod sprite_sheet;
@@ -980,7 +982,7 @@ fn mesh_sources_remap_atlas_uvs_and_allow_repeat_for_full_textures() -> Result<(
     let RenderPrimitive::Mesh(image_mesh) = &primitives[0] else {
         panic!("expected image mesh");
     };
-    assert_eq!(image_mesh.wrap, TextureWrap::Repeat);
+    assert_eq!(image_mesh.wrap, MeshWrap::REPEAT);
     assert_eq!(image_mesh.vertex(0).uv, vec2(-1.0, -0.5));
     let RenderPrimitive::Mesh(variant_mesh) = &primitives[1] else {
         panic!("expected palette-variant mesh");
@@ -1034,7 +1036,7 @@ fn mesh_mutation_updates_source_geometry_wrap_transform_color_and_order() -> Res
         panic!("expected mesh primitive");
     };
     assert_eq!(mesh.item, item);
-    assert_eq!(mesh.wrap, TextureWrap::Repeat);
+    assert_eq!(mesh.wrap, MeshWrap::REPEAT);
     assert_eq!(mesh.indices(), [0, 1, 2]);
     assert_eq!(mesh.vertex(0).position, vec2(3.0, 4.0));
     assert_eq!(mesh.vertex(1).position, vec2(7.0, 4.0));

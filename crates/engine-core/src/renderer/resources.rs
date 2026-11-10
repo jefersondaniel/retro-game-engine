@@ -6,8 +6,8 @@
 //! remains idempotent.
 
 use crate::resources::{
-    foreign_handle_error, FontState, ImagePayload, ImageState, ImageStorage, SpriteRegionReadiness,
-    StoreHandle,
+    foreign_handle_error, FontState, ImagePayload, ImageSampling, ImageState, ImageStorage,
+    SpriteRegionReadiness, StoreHandle,
 };
 use crate::{
     BitmapFontData, Font, FontPayload, HandleKind, Image, ImageData, ImageSnapshot, Result,
@@ -399,6 +399,14 @@ impl Renderer {
         self.owner.with_store(|stores| stores.image_texture(image))
     }
 
+    /// How a ready image's texels are read when it is drawn.
+    pub(crate) fn image_ready_sampling(&self, image: Image) -> Option<ImageSampling> {
+        self.owner.with_store(|stores| match stores.image(image) {
+            Some(ImageState::Ready(payload)) => Some(payload.sampling),
+            _ => None,
+        })
+    }
+
     #[cfg(test)]
     pub(crate) fn image_ready_snapshot(&self, image: Image) -> Option<ImageSnapshot> {
         self.image_ready_texture(image)
@@ -417,10 +425,7 @@ impl Renderer {
     /// Forget a texture: drop its tiles and tell hosts to delete it and them.
     pub(crate) fn release_texture(&mut self, texture_id: u64) {
         self.released_textures.push(texture_id);
-        if let Some(tiles) = self.tiles.remove(texture_id) {
-            self.released_textures
-                .extend(tiles.tiles.iter().map(|tile| tile.texture_id));
-        }
+        self.tiles.remove(texture_id, &mut self.released_textures);
     }
 
     /// Move the ids of textures freed since the last call into `into`.

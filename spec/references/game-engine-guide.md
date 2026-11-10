@@ -1124,13 +1124,15 @@ let image: Image = ctx.renderer.create_image(ImageData::rgba8(64, 64, pixels)?)?
 
 ```rust
 pub enum ImageData {
-    Rgba8 { width: u32, height: u32, pixels: Arc<[u8]> },
+    Rgba8 { width: u32, height: u32, pixels: Arc<[u8]>, alpha: AlphaMode, filter: TextureFilter },
     A8    { width: u32, height: u32, pixels: Arc<[u8]> },
     // future: more variants
 }
 ```
 
 `ImageData::rgba8(width, height, pixels: Vec<u8>)?` is the usual constructor; the stored pixel backing is shared with render snapshots so readiness install does not clone full image buffers.
+
+Pixels carry how they are drawn ([ADR 0062](../adr/0062-premultiplied-alpha-textures-and-image-filters.md)). `ImageData::premultiplied_rgba8` takes colors already multiplied by their alpha (`AlphaMode::Premultiplied`); `rgba8` takes straight ones. The renderer blends premultiplied color either way (ADR 0032), so blend modes, tints and color transforms give the same result for both; what differs is linear sampling, where premultiplied pixels keep a transparent pixel's color out of its neighbours. The engine never converts between the two: the game multiplies once, rounding as its pictures expect. `.with_filter(TextureFilter::Linear)` makes every sprite and mesh of the image sample it linearly (the default is `Nearest`); images of both modes and filters share atlas pages. `BitmapFontPageData::premultiplied_rgba` is the same for a bitmap font page.
 
 `create_image` returns a `Ready` handle directly (the data is already decoded and accepted by the renderer resource store). `Image` readiness does not guarantee that a backend texture has already been uploaded this frame; host renderers may still upload lazily on first draw and report backend diagnostics through render/host logs. Same shape applies to `create_indexed_image(IndexedImageData::new(width, height, indices)?) -> IndexedImage`, used by helper crates that parse game-specific formats (SFF, sprite sheets) themselves. Both give the image a texture of its own; `create_image_in(atlas, data)`, `create_indexed_image_in(atlas, data)` and `Assets::load_image_in(atlas, path)` pack it into a game-created `Atlas` instead (§3.3).
 

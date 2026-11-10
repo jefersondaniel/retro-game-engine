@@ -168,6 +168,8 @@ fn public_rgba_variant_is_validated_at_direct_and_async_acceptance() -> Result<(
             width,
             height,
             pixels: Arc::from(vec![0; bytes]),
+            alpha: AlphaMode::Straight,
+            filter: TextureFilter::Nearest,
         };
         let mut runtime = host::RuntimeBuilder::new()?;
         let mut assets = runtime.take_assets()?;

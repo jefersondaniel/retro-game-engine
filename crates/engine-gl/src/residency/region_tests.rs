@@ -48,6 +48,7 @@ fn batch(texture: BatchTexture) -> Batch {
             texture: texture.key(),
             filter: TextureFilter::Nearest,
             shader: crate::ShaderVariant::default(),
+            wrap: engine_core::MeshWrap::CLAMP_TO_EDGE,
             path: SubmissionPath::DynamicVertex,
             state: RenderPrimitiveState::default(),
         },
@@ -59,6 +60,8 @@ fn batch(texture: BatchTexture) -> Batch {
         index_count: 6,
         transform: crate::LayerTransform::IDENTITY,
         color: engine_core::LayerColor::identity(),
+        repeat_rect: engine_core::UvRect::WHOLE,
+        repeat_seams: [0.0; 2],
         quad_count: 1,
     }
 }

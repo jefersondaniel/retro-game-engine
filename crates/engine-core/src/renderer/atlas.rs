@@ -20,7 +20,8 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::resources::{
-    AtlasState, ImagePayload, ImageState, ImageStorage, OwnedIndex, ResourceOwnerId, StoreHandle,
+    AtlasState, ImagePayload, ImageSampling, ImageState, ImageStorage, OwnedIndex, ResourceOwnerId,
+    StoreHandle,
 };
 use crate::{HandleKind, Image, ImageData, Result, StaleHandle};
 
@@ -217,6 +218,7 @@ impl Renderer {
                     width,
                     height,
                     storage: ImageStorage::Packed { atlas, slot },
+                    sampling: ImageSampling::of(&data),
                 })
             })
             .inspect(|_| self.pages_grew_in(atlas))

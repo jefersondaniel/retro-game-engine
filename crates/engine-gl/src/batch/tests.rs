@@ -12,9 +12,9 @@ use super::*;
 use std::sync::Arc;
 
 use engine_core::{
-    vec2, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot, ItemId,
-    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState, RenderTexture,
-    SpriteRegionRect,
+    vec2, AlphaMode, BitmapFontPageTexture, BlendMode, Color, ColorTransform, ImageSnapshot,
+    ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitiveState,
+    RenderTexture, SpriteRegionRect,
 };
 
 use crate::{
@@ -55,6 +55,7 @@ fn image_quad_with(
                 pixels: Arc::from(vec![255; 16].into_boxed_slice()),
             },
             filter,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
@@ -89,6 +90,7 @@ fn bitmap_font_quad(
                 pixels: Arc::from(vec![255; 8 * 4 * 4].into_boxed_slice()),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(source_x, 0, 2, 2).expect("rect"),
         positions: [
@@ -192,6 +194,47 @@ fn filter_changes_split_batches() {
     ];
     let frame = build_quads(&quads);
     assert_eq!(frame.batches().len(), 2);
+}
+
+/// `image_quad`, its texels read as `alpha`.
+fn image_quad_of(id_offset: u64, x: f32, alpha: AlphaMode) -> RenderQuad {
+    let mut quad = image_quad(id_offset, x);
+    if let RenderTexture::Image { alpha: mode, .. } = &mut quad.texture {
+        *mode = alpha;
+    }
+    quad
+}
+
+#[test]
+fn premultiplied_textures_draw_with_the_premultiplied_program() {
+    let quads = vec![
+        image_quad_of(1, 0.0, AlphaMode::Premultiplied),
+        image_quad_of(1, 2.0, AlphaMode::Premultiplied),
+    ];
+    let frame = build_quads(&quads);
+    assert_eq!(frame.batches().len(), 1);
+    let program = frame.batches()[0].program();
+    assert!(program.premultiplied && !program.palette, "{program:?}");
+    let straight = build_quads(&[image_quad(1, 0.0)]);
+    assert!(!straight.batches()[0].program().premultiplied);
+}
+
+#[test]
+fn straight_and_premultiplied_images_of_one_page_split_batches() {
+    // Images of both kinds may share an atlas page: the texture is the same,
+    // but the shader reads its texels two ways.
+    let quads = vec![
+        image_quad_of(1, 0.0, AlphaMode::Straight),
+        image_quad_of(1, 2.0, AlphaMode::Premultiplied),
+        image_quad_of(1, 4.0, AlphaMode::Straight),
+    ];
+    let frame = build_quads(&quads);
+    let premultiplied: Vec<bool> = frame
+        .batches()
+        .iter()
+        .map(|batch| batch.program().premultiplied)
+        .collect();
+    assert_eq!(premultiplied, [false, true, false]);
 }
 
 #[test]
@@ -416,6 +459,7 @@ fn render_mesh(id: u64, vertex_count: usize) -> RenderPrimitive {
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),
         },
         filter: TextureFilter::Nearest,
+        alpha: AlphaMode::Straight,
     };
     RenderPrimitive::Mesh(RenderMesh::new(
         ItemId::from_raw_for_tests(id),
@@ -577,7 +621,7 @@ fn wrap_state_splits_batches() {
     let first = render_mesh(1, 4);
     let mut second = render_mesh(2, 4);
     if let RenderPrimitive::Mesh(mesh) = &mut second {
-        mesh.wrap = TextureWrap::Repeat;
+        mesh.wrap = engine_core::MeshWrap::REPEAT;
     }
     let frame = build_render_batches(&[first, second], capabilities()).expect("frame");
     assert_eq!(frame.batches().len(), 2);
@@ -615,6 +659,7 @@ fn scratch_reuses_and_releases_capacity_and_snapshots() {
                 pixels: pixels.clone(),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
@@ -662,6 +707,7 @@ fn same_texture_primitives_retain_one_batch_snapshot() {
                     pixels: pixels.clone(),
                 },
                 filter: TextureFilter::Nearest,
+                alpha: AlphaMode::Straight,
             },
             source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
             positions: [
@@ -684,4 +730,72 @@ fn same_texture_primitives_retain_one_batch_snapshot() {
 
     assert_eq!(scratch.frame().batches().len(), 1);
     assert_eq!(Arc::strong_count(&pixels), 12);
+}
+
+fn repeating_mesh(filter: TextureFilter, wrap: MeshWrap, repeat_rect: UvRect) -> RenderPrimitive {
+    let mut primitive = render_mesh(1, 4);
+    if let RenderPrimitive::Mesh(mesh) = &mut primitive {
+        mesh.wrap = wrap;
+        mesh.repeat_rect = repeat_rect;
+        if let RenderTexture::Image {
+            filter: texture_filter,
+            ..
+        } = &mut mesh.texture
+        {
+            *texture_filter = filter;
+        }
+    }
+    primitive
+}
+
+/// A batch's seams, after checking it draws with the seam program exactly
+/// when it has one.
+fn seams_of(primitive: RenderPrimitive) -> [f32; 2] {
+    let frame = build_render_batches(&[primitive], capabilities()).expect("frame");
+    let batch = &frame.batches()[0];
+    assert_eq!(batch.program().seams, batch.repeat_seams != [0.0; 2]);
+    batch.repeat_seams
+}
+
+#[test]
+fn a_linear_repeat_with_no_border_blends_its_seams_in_the_shader() {
+    let texels = 2.0;
+    assert_eq!(
+        seams_of(repeating_mesh(
+            TextureFilter::Linear,
+            MeshWrap::REPEAT,
+            UvRect::WHOLE
+        )),
+        [texels, texels]
+    );
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    assert_eq!(
+        seams_of(repeating_mesh(TextureFilter::Linear, across, UvRect::WHOLE)),
+        [texels, 0.0],
+        "a clamped axis has no seam"
+    );
+    let bordered_across = UvRect {
+        x: 0.25,
+        y: 0.0,
+        width: 0.5,
+        height: 1.0,
+    };
+    assert_eq!(
+        seams_of(repeating_mesh(
+            TextureFilter::Linear,
+            MeshWrap::REPEAT,
+            bordered_across
+        )),
+        [0.0, texels],
+        "the border blends across; nothing does down"
+    );
+    assert_eq!(
+        seams_of(repeating_mesh(
+            TextureFilter::Nearest,
+            MeshWrap::REPEAT,
+            UvRect::WHOLE
+        )),
+        [0.0, 0.0],
+        "nearest sampling never reads two texels"
+    );
 }

@@ -26,8 +26,44 @@ pub enum StateCommand {
     LayerColor(LayerColor),
     /// Use the program compiled for this variant. Uniform values are per
     /// program, so hosts reapply the current source scale, layer transform,
-    /// layer color, and resolution.
+    /// layer color, repeat rectangle, and resolution.
     Program(crate::ShaderVariant),
+    /// What the following repeat draws wrap (`u_repeat_rect`,
+    /// `u_repeat_axes`); hosts reapply it when the program changes. Only
+    /// repeat programs have it.
+    Repeat(RepeatUniforms),
+}
+
+/// What a repeat program wraps: the part of the texture one repeat covers
+/// (`u_repeat_rect`, `Batch::repeat_rect`), which axes repeat rather than
+/// clamp to its edges (`u_repeat_axes`, `BatchKey::wrap`), and along which
+/// the shader blends across a repeat's edge itself (`u_repeat_seams`,
+/// `Batch::repeat_seams`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RepeatUniforms {
+    pub rect: engine_core::UvRect,
+    pub wrap: engine_core::MeshWrap,
+    /// The texture's size in texels along an axis whose repeat edge the
+    /// shader blends, 0 along the others.
+    pub seams: [f32; 2],
+}
+
+impl RepeatUniforms {
+    /// The whole texture, repeating both ways, blended by nothing.
+    pub const WHOLE: Self = Self {
+        rect: engine_core::UvRect::WHOLE,
+        wrap: engine_core::MeshWrap::REPEAT,
+        seams: [0.0; 2],
+    };
+
+    /// `u_repeat_axes`: 1 along an axis that repeats, 0 along one that clamps.
+    pub fn axes(self) -> [f32; 2] {
+        let axis = |wrap| match wrap {
+            engine_core::TextureWrap::Repeat => 1.0,
+            engine_core::TextureWrap::ClampToEdge => 0.0,
+        };
+        [axis(self.wrap.horizontal), axis(self.wrap.vertical)]
+    }
 }
 
 /// The affine layer transform the vertex shader applies to positions, as the

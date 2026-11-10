@@ -11,6 +11,7 @@ import ctypes as C
 import ctypes.util
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 
@@ -403,6 +404,81 @@ class Frontend:
         assert sample(17 + 16 * resets, 121) == (0, 0, 255), "Graphics reset callback/state was not preserved"
         assert sample(250, 100) == (0, 0, 0), "Unexpected background/clear output"
 
+    def assert_sampling(self, pixels):
+        """Premultiplied texels draw as straight ones do, and linear repeats blend across their edges.
+
+        The fixture's quarter-red squares come in pairs, straight above and premultiplied below, under
+        tint alphas 0.5, 1, 2 and 8, a tint alpha of 2 with a green flash, and a layer alpha of 2: the
+        color is the straight color times the combined alpha, which stops at 1. Its strips repeat
+        twice across meshes, with linear filtering; a pixel beside a repeat's edge blends the strip's
+        last texel with its first, as repeating hardware would, even in a strip as wide as the
+        largest texture; one that repeats across only keeps its top and bottom rows to themselves."""
+        width, height = self.submitted
+        def sample(x, y):
+            offset = ((height - 1 - y) * width + x) * 4
+            return tuple(pixels[offset:offset+3])
+        def near(actual, expected, tolerance):
+            return all(abs(a - e) <= tolerance for a, e in zip(actual, expected))
+        quarter = 64 / 255
+        cases = [(alpha, 0.0) for alpha in (0.5, 1.0, 2.0, 8.0)] + [(2.0, 0.25), (2.0, 0.0)]
+        for index, (alpha, green) in enumerate(cases):
+            combined = min(quarter * alpha, 1.0)
+            expected = (round(255 * combined), round(255 * green * combined), 0)
+            x = 150 + 12 * index + 4
+            straight, premultiplied = sample(x, 150), sample(x, 162)
+            assert near(straight, expected, 1), ("straight", index, straight, expected)
+            assert near(premultiplied, expected, 1), ("premultiplied", index, premultiplied, expected)
+        red, green, blue = (255, 0, 0), (0, 255, 0), (0, 0, 255)
+        for left, strip_width, texels in ((150, 32, [red, blue]), (190, 48, [red, green, blue]),
+                                          (250, 48, [red, green, blue])):
+            count = len(texels)
+            half = strip_width // 2
+            for column in (left, left + 1, left + half - 2, left + half - 1, left + half,
+                           left + half + 1, left + strip_width - 1):
+                u = (column + 0.5 - left) / strip_width * 2
+                position = (u - math.floor(u)) * count - 0.5
+                first = math.floor(position)
+                weight = position - first
+                before, after = texels[first % count], texels[(first + 1) % count]
+                expected = tuple(round(b * (1 - weight) + a * weight) for b, a in zip(before, after))
+                actual = sample(column, 174)
+                assert near(actual, expected, 3), ("repeat", left, column, actual, expected)
+        # Red and blue over green and green, repeating across and clamped down, 16 by 8 pixels at
+        # 300,170: the top and bottom rows show their own texels alone, as clamping does, where
+        # repeating down would blend each with the other.
+        texels = [[red, blue], [green, green]]
+        for column in (300, 303, 307, 308, 315):
+            for row in (170, 171, 173, 174, 176, 177):
+                u = (column + 0.5 - 300) / 16 * 2
+                across = (u - math.floor(u)) * 2 - 0.5
+                down = min(max((row + 0.5 - 170) / 8, 0.0), 1.0) * 2 - 0.5
+                left, top = math.floor(across), math.floor(down)
+                weight_across, weight_down = across - left, down - top
+                def texel(x, y):
+                    return texels[min(max(y, 0), 1)][x % 2]
+                def blend(a, b, weight):
+                    return tuple(p * (1 - weight) + q * weight for p, q in zip(a, b))
+                expected = tuple(round(channel) for channel in blend(
+                    blend(texel(left, top), texel(left + 1, top), weight_across),
+                    blend(texel(left, top + 1), texel(left + 1, top + 1), weight_across), weight_down))
+                actual = sample(column, row)
+                assert near(actual, expected, 3), ("clamped repeat", column, row, actual, expected)
+        # A strip as wide as the largest texture, its first texel red, its last blue and the rest
+        # green, 32 by 8 pixels at 150,100, showing two texels either side of its repeat's edge.
+        # With no room for a border, the shader blends the last texel with the first, as repeating
+        # hardware would, where clamping would show blue alone, then red alone.
+        def seam_texel(index):
+            return blue if index == -1 else red if index == 0 else green
+        for column in (150, 154, 158, 162, 163, 164, 165, 166, 167, 170, 174, 181):
+            position = -2 + (column + 0.5 - 150) / 32 * 4 - 0.5
+            first = math.floor(position)
+            weight = position - first
+            before, after = seam_texel(first), seam_texel(first + 1)
+            expected = tuple(round(b * (1 - weight) + a * weight) for b, a in zip(before, after))
+            for row in (100, 104, 107):
+                actual = sample(column, row)
+                assert near(actual, expected, 3), ("seam", column, row, actual, expected)
+
     def assert_retained_frames(self):
         """ClearMode::Never keeps the sprite's trail across rotating, contaminated frontend FBOs."""
         width, height = self.submitted
@@ -471,6 +547,7 @@ class Frontend:
         assert any(before[i] for i in range(len(before)) if i % 4 != 3), "All-black RGB output"
         if self.args.host_conformance:
             self.assert_fixture(before)
+            self.assert_sampling(before)
         for _ in range(6):
             self.frame(contaminated=True)
         stable = self.capture("contaminated")

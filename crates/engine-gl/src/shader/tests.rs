@@ -25,7 +25,10 @@ fn shader_contract_names_match_baseline_layout() {
             "u_layer_y",
             "u_layer_multiply",
             "u_layer_add",
-            "u_layer_fx"
+            "u_layer_fx",
+            "u_repeat_rect",
+            "u_repeat_axes",
+            "u_repeat_seams"
         ]
     );
     assert_eq!(
@@ -93,7 +96,9 @@ fn only_repeat_variants_compute_the_coordinate_in_the_fragment_shader() {
     }
     // The direct path hands the varying straight to the sampler.
     assert!(FRAGMENT_BODY.contains("TEXTURE(u_texture, v_tex_coord)"));
-    assert!(FRAGMENT_BODY.contains("UV_PRECISION vec2 uv = fract(v_tex_coord)"));
+    // The repeat path wraps within the part of the texture a repeat covers.
+    assert!(FRAGMENT_BODY
+        .contains("UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw"));
 }
 
 #[test]
@@ -135,4 +140,58 @@ fn glsl150_source_uses_core_profile_inputs_and_output() {
             "fragment uses {removed}"
         );
     }
+}
+
+#[test]
+fn premultiplied_variants_read_texels_without_multiplying_them_again() {
+    let mut premultiplied = 0;
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            assert!(!(variant.palette && variant.premultiplied), "{variant:?}");
+            let fragment = shader_source(dialect, variant).fragment;
+            assert_eq!(
+                fragment.contains("#define PREMULTIPLIED"),
+                variant.premultiplied,
+                "{dialect:?} {variant:?}"
+            );
+            premultiplied += usize::from(variant.premultiplied);
+        }
+    }
+    // Every straight, non-palette program has a premultiplied twin, seam
+    // ones included. What they draw is checked on a GPU: the host
+    // conformance fixture compares premultiplied images with straight ones
+    // under tints and layer colors whose alpha is below, at and above 1,
+    // with and without color effects (`scripts/tests/libretro_frontend.py`).
+    assert_eq!(premultiplied, DIALECTS.len() * 6);
+}
+
+#[test]
+fn only_seam_variants_hold_the_seam_code() {
+    for dialect in DIALECTS {
+        for variant in ShaderVariant::ALL {
+            assert!(
+                !variant.seams || (variant.repeat && !variant.palette),
+                "{variant:?}"
+            );
+            let fragment = shader_source(dialect, variant).fragment;
+            assert_eq!(
+                fragment.contains("#define REPEAT_SEAMS"),
+                variant.seams,
+                "{dialect:?} {variant:?}"
+            );
+            // Its twin without seams: the code every other repeat runs.
+            if variant.seams {
+                let twin = shader_source(dialect, variant.with_seams(false)).fragment;
+                assert_eq!(fragment.replace("#define REPEAT_SEAMS\n", ""), twin);
+            }
+        }
+    }
+    let seams = ShaderVariant::ALL
+        .iter()
+        .filter(|variant| variant.seams)
+        .count();
+    assert_eq!(
+        seams, 4,
+        "straight and premultiplied, with and without effects"
+    );
 }

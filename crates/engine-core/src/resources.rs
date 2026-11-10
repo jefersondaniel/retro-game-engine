@@ -16,8 +16,8 @@ use crate::renderer::indexed::{
     PaletteVariantState,
 };
 use crate::{
-    Atlas, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound, SoundData, SpriteRegion,
-    SpriteRegionRect, SpriteSheet,
+    AlphaMode, Atlas, Font, FontPayload, Image, ImageData, ImageSnapshot, Sound, SoundData,
+    SpriteRegion, SpriteRegionRect, SpriteSheet, TextureFilter,
 };
 
 mod handle;
@@ -167,7 +167,14 @@ impl ResourceStores {
             ImageStorage::Own(data) => Some(data.clone()),
             ImageStorage::Packed { atlas, slot } => {
                 let pixels = self.atlas(*atlas)?.color.copy_out(*slot)?;
-                ImageData::rgba8(payload.width, payload.height, pixels).ok()
+                let data = match payload.sampling.alpha {
+                    AlphaMode::Straight => ImageData::rgba8(payload.width, payload.height, pixels),
+                    AlphaMode::Premultiplied => {
+                        ImageData::premultiplied_rgba8(payload.width, payload.height, pixels)
+                    }
+                };
+                data.ok()
+                    .map(|data| data.with_filter(payload.sampling.filter))
             }
         }
     }
@@ -594,6 +601,26 @@ pub(crate) struct ImagePayload {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) storage: ImageStorage,
+    /// How the image is drawn, kept from its `ImageData` because a packed
+    /// image's page holds only texels. Images of either `AlphaMode` share
+    /// atlas pages: each draw tells the shader how to read its texels.
+    pub(crate) sampling: ImageSampling,
+}
+
+/// How a full-color image's texels are read when it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImageSampling {
+    pub(crate) alpha: AlphaMode,
+    pub(crate) filter: TextureFilter,
+}
+
+impl ImageSampling {
+    pub(crate) fn of(data: &ImageData) -> Self {
+        Self {
+            alpha: data.alpha_mode(),
+            filter: data.filter(),
+        }
+    }
 }
 
 /// Where a ready full-color image's pixels live.
@@ -612,6 +639,7 @@ impl ImagePayload {
             texture_id,
             width,
             height,
+            sampling: ImageSampling::of(&data),
             storage: ImageStorage::Own(data),
         }
     }

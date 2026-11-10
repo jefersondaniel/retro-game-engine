@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use glam::Vec2;
 
-use crate::{Image, ImageData, ImageSnapshot};
+use crate::{AlphaMode, Image, ImageData, ImageSnapshot};
 
-use super::mesh::{MeshGeometry, MeshVertex, TextureWrap};
+use super::mesh::{MeshGeometry, MeshVertex, MeshWrap};
 use super::texture_changes::TextureChanges;
 use super::{Color, ColorTransform, ItemId, RenderPrimitiveState, SpriteRegionRect};
 use crate::Transform2D;
@@ -43,7 +43,7 @@ pub struct RenderQuad {
 pub struct RenderMesh {
     pub item: ItemId,
     pub texture: RenderTexture,
-    pub wrap: TextureWrap,
+    pub wrap: MeshWrap,
     /// The item's retained local geometry, shared with it rather than copied
     /// each frame. Hosts expand it with `vertices()` while writing their
     /// vertex buffers, so extracting a mesh allocates nothing.
@@ -52,6 +52,13 @@ pub struct RenderMesh {
     pub transform: Transform2D,
     /// The texture rectangle the geometry's UVs map onto.
     pub uv_rect: UvRect,
+    /// The part of the texture one repeat of a repeating mesh covers, which
+    /// its UVs wrap within along the axes that repeat and clamp to along the
+    /// others: the whole texture, or the image inside a copy bordered with
+    /// its opposite edges along the axes that repeat and its own edges along
+    /// the others, so linear filtering blends across a repeat and not across
+    /// a clamped edge (ADR 0062).
+    pub repeat_rect: UvRect,
     /// Multiplies every vertex color.
     pub color_mod: Color,
     pub color_transform: ColorTransform,
@@ -65,10 +72,11 @@ impl RenderMesh {
         Self {
             item,
             texture,
-            wrap: TextureWrap::ClampToEdge,
+            wrap: MeshWrap::CLAMP_TO_EDGE,
             geometry,
             transform: Transform2D::identity(),
             uv_rect: UvRect::WHOLE,
+            repeat_rect: UvRect::WHOLE,
             color_mod: Color::WHITE,
             color_transform: ColorTransform::identity(),
             state: RenderPrimitiveState::default(),
@@ -153,6 +161,10 @@ pub enum RenderTexture {
     Image {
         snapshot: ImageSnapshot,
         filter: TextureFilter,
+        /// Whether the texels are straight or premultiplied (ADR 0062): the
+        /// shader multiplies straight colors by their alpha, and draws
+        /// premultiplied ones as they are.
+        alpha: AlphaMode,
     },
     /// A palette variant: an 8-bit index texture drawn through one row of a
     /// palette page (ADR 0030). Always sampled with nearest filtering, since
@@ -169,7 +181,21 @@ pub enum RenderTexture {
     BitmapFontPage {
         page: BitmapFontPageTexture,
         filter: TextureFilter,
+        /// The page's `AlphaMode`, as for `Image`.
+        alpha: AlphaMode,
     },
+}
+
+impl RenderTexture {
+    /// Whether the texture's colors are already multiplied by their alpha.
+    /// Index textures look up straight palette colors, and glyph atlases
+    /// hold straight coverage.
+    pub fn alpha_mode(&self) -> AlphaMode {
+        match self {
+            Self::Image { alpha, .. } | Self::BitmapFontPage { alpha, .. } => *alpha,
+            Self::Indexed { .. } | Self::GlyphAtlas { .. } => AlphaMode::Straight,
+        }
+    }
 }
 
 /// Width and height of a palette page texture: 256 palettes of 256 RGBA8

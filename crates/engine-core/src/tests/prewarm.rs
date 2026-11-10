@@ -173,3 +173,67 @@ fn pending_work_waits_for_loading_images_and_ignores_failed_ones() -> Result<()>
     assert!(!renderer.has_pending_work());
     Ok(())
 }
+
+/// The texture id and size of a quad's or mesh's image texture.
+fn image_texture(texture: &RenderTexture) -> (u64, u32, u32) {
+    let RenderTexture::Image { snapshot, .. } = texture else {
+        panic!("expected an image texture: {texture:?}");
+    };
+    (snapshot.id, snapshot.width, snapshot.height)
+}
+
+#[test]
+fn prewarming_a_mesh_wrap_uploads_the_copy_a_mesh_wrapping_so_later_samples() -> Result<()> {
+    let mut renderer = test_renderer(RendererConfig::default())?;
+    let atlas = renderer.create_atlas()?;
+    renderer.create_image_in(atlas, ImageData::rgba8(4, 4, vec![255; 64])?)?;
+    let image = renderer.create_image_in(
+        atlas,
+        ImageData::rgba8(3, 2, vec![200; 24])?.with_filter(TextureFilter::Linear),
+    )?;
+    let source = MeshSource::Image(image);
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+
+    // A loading screen: the copy is made and uploaded before anything draws.
+    renderer.prewarm_mesh(source, across);
+    assert!(renderer.has_pending_work(), "the copy isn't made yet");
+    let quads = renderer.render_quads();
+    let [prewarm] = quads.as_slice() else {
+        panic!("one prewarm quad: {quads:?}");
+    };
+    assert!(is_prewarm(prewarm));
+    let (copy, width, height) = image_texture(&prewarm.texture);
+    assert_eq!((width, height), (5, 2), "bordered across only");
+    renderer.record_render(&rendered(0));
+    renderer.prewarm_mesh(source, across);
+    assert!(!renderer.has_pending_work(), "the copy was uploaded");
+    renderer.render_quads();
+    renderer.record_render(&rendered(0));
+
+    // A mesh that switches to that wrap while the game runs draws from the
+    // same copy: nothing new to make or upload.
+    let layer = renderer.create_layer(LayerConfig::default())?;
+    let mesh = renderer.create_mesh(MeshInit::new(layer, source, unit_quad_geometry()?))?;
+    renderer.update_mesh(mesh, MeshMutation::new().wrap(across))?;
+    let primitives = renderer.render_primitives();
+    let [RenderPrimitive::Mesh(drawn)] = primitives.as_slice() else {
+        panic!("one mesh: {primitives:?}");
+    };
+    assert_eq!(image_texture(&drawn.texture).0, copy);
+
+    // A wrap that clamps samples the image's own page, as a sprite would.
+    let prewarmed = |renderer: &mut Renderer| {
+        let quads = renderer.render_quads();
+        let quad = quads
+            .iter()
+            .find(|quad| is_prewarm(quad))
+            .expect("a prewarm quad");
+        image_texture(&quad.texture).0
+    };
+    renderer.prewarm_mesh(source, MeshWrap::CLAMP_TO_EDGE);
+    let clamped = prewarmed(&mut renderer);
+    renderer.prewarm(&SpriteSource::Image(image));
+    assert_eq!(clamped, prewarmed(&mut renderer));
+    assert_ne!(clamped, copy);
+    Ok(())
+}

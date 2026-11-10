@@ -8,10 +8,10 @@ use engine_core::host::{
     extract_render_primitives_into, RenderPrimitiveScratch, RendererOutputContext, RuntimeBuilder,
 };
 use engine_core::{
-    uvec2, vec2, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId, LayerConfig,
-    MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
-    RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit, SpriteRegionRect,
-    SpriteSource, TextureFilter, TextureWrap, ViewportConfig,
+    uvec2, vec2, AlphaMode, BlendMode, Color, ColorTransform, ImageData, ImageSnapshot, ItemId,
+    LayerConfig, MeshGeometry, MeshVertex, MeshWrap, RenderClipRect, RenderMesh, RenderPrimitive,
+    RenderPrimitiveState, RenderQuad, RenderTexture, Renderer, RendererConfig, SpriteInit,
+    SpriteRegionRect, SpriteSource, TextureFilter, TextureWrap, UvRect, ViewportConfig,
 };
 
 use super::*;
@@ -56,6 +56,7 @@ fn quad(id: u64, x: f32, state: RenderPrimitiveState, _wrap: TextureWrap) -> Ren
                 pixels: Arc::from(vec![255; 16].into_boxed_slice()),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("rect"),
         positions: [
@@ -94,9 +95,10 @@ fn mesh(id: u64, x: f32, state: RenderPrimitiveState, wrap: TextureWrap) -> Rend
             pixels: Arc::from(vec![255; 16].into_boxed_slice()),
         },
         filter: TextureFilter::Nearest,
+        alpha: AlphaMode::Straight,
     };
     RenderMesh {
-        wrap,
+        wrap: wrap.into(),
         state,
         ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     }
@@ -382,6 +384,82 @@ fn repeat_selects_its_program_and_state_transitions_are_minimized() {
         plan.draw_commands().len(),
         1,
         "compatible repeat quads batch"
+    );
+}
+
+#[test]
+fn repeat_programs_get_the_part_of_their_texture_a_repeat_covers_and_its_axes() {
+    // A copy bordered with its image's opposite edges across and its own
+    // edges down, twice (ADR 0062); a quad that doesn't repeat; a mesh of
+    // another texture repeating both ways, then the same texture repeating
+    // across only, which can't share the batch.
+    let bordered = UvRect {
+        x: 0.25,
+        y: 0.25,
+        width: 0.5,
+        height: 0.5,
+    };
+    let across = MeshWrap::new(TextureWrap::Repeat, TextureWrap::ClampToEdge);
+    let repeating = |id, x, repeat_rect, wrap| {
+        RenderPrimitive::Mesh(RenderMesh {
+            repeat_rect,
+            wrap,
+            ..mesh(id, x, RenderPrimitiveState::default(), TextureWrap::Repeat)
+        })
+    };
+    let frame = frame_for_primitives(vec![
+        repeating(1, 0.0, bordered, across),
+        repeating(1, 2.0, bordered, across),
+        RenderPrimitive::Quad(quad(
+            2,
+            4.0,
+            RenderPrimitiveState::default(),
+            TextureWrap::ClampToEdge,
+        )),
+        repeating(3, 6.0, UvRect::WHOLE, MeshWrap::REPEAT),
+        repeating(3, 8.0, UvRect::WHOLE, across),
+    ]);
+    assert_eq!(frame.batches()[0].repeat_rect, bordered);
+    let mut scratch = SubmissionScratch::default();
+    let plan = plan(target(), &frame, &mut scratch);
+    let commands = plan
+        .state_commands()
+        .iter()
+        .filter(|command| matches!(command, StateCommand::Program(_) | StateCommand::Repeat(_)))
+        .copied()
+        .collect::<Vec<_>>();
+    let repeat = |rect, wrap| {
+        StateCommand::Repeat(RepeatUniforms {
+            rect,
+            wrap,
+            seams: [0.0; 2],
+        })
+    };
+
+    assert_eq!(
+        commands,
+        [
+            StateCommand::Program(ShaderVariant::new(true, false)),
+            repeat(bordered, across),
+            StateCommand::Program(ShaderVariant::new(false, false)),
+            StateCommand::Program(ShaderVariant::new(true, false)),
+            repeat(UvRect::WHOLE, MeshWrap::REPEAT),
+            repeat(UvRect::WHOLE, across),
+        ]
+    );
+    assert_eq!(
+        plan.draw_commands().len(),
+        4,
+        "both meshes of the copy batch; the other texture's wraps don't"
+    );
+    assert_eq!(
+        RepeatUniforms {
+            rect: bordered,
+            wrap: across,
+            seams: [0.0; 2],
+        }
+        .axes(),
+        [1.0, 0.0]
     );
 }
 

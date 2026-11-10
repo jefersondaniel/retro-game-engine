@@ -4,6 +4,7 @@
 //!   indexed-sprite-bench [DUMP]
 //!   indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP
 //!   indexed-sprite-bench engine CHARACTER_DUMP [STAGE_DUMP HUD_DUMP]
+//!   indexed-sprite-bench seam [FRAMES] [LAYERS]
 //! With no dump it uses a synthetic set shaped like a 720p fighter. The scene
 //! mode (`scene.rs`) mixes big and small sprites in one frame.
 //!
@@ -15,6 +16,7 @@ mod atlas;
 mod engine;
 mod gl;
 mod scene;
+mod seam;
 mod sim;
 mod sprites;
 
@@ -83,6 +85,15 @@ fn texture_bytes(sprite: &Sprite, format: PixelFormat, palette: &[sprites::Color
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("seam") {
+        let number = |index: usize, default: u32| {
+            args.get(index)
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        seam::run(number(1, 60), number(2, 4) as usize);
+        return;
+    }
     if args.first().map(String::as_str) == Some("scene") {
         let [stage, hud, character] = &args[1..] else {
             panic!("usage: indexed-sprite-bench scene STAGE_DUMP HUD_DUMP CHARACTER_DUMP");

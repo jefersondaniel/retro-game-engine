@@ -15,7 +15,20 @@
 //!   of a texture wider than about 2048 pixels; it sampled the wrong texels on
 //!   every phone measured (backlog: Sprite Shader Samples the Wrong Texels).
 //!   With `repeat`, the shader needs `fract`, and runs it at `highp` where the
-//!   GPU has it.
+//!   GPU has it. It wraps within `u_repeat_rect`, the part of the texture one
+//!   repeat covers, along the axes `u_repeat_axes` says repeat, and clamps to
+//!   it along the others (`MeshWrap`). The part is the whole texture, or a
+//!   linearly filtered image inside a copy bordered with its opposite edges
+//!   along the axes that repeat and its own edges along the others, so its
+//!   samples blend across a repeat and not across a clamped edge (ADR 0062).
+//!   Hardware repeat would need sizes that are powers of two on GLES 2 and
+//!   WebGL 1, and could not repeat a region of a texture. An image too large
+//!   for the border along a repeating axis has none; there `u_repeat_seams`
+//!   holds its size in texels, and within half a texel of a repeat's edge the
+//!   shader blends the last texel with the first from two (or, at a corner,
+//!   four) samples at texel centres; elsewhere it samples once. Only the
+//!   `seams` variants hold that code: on GPUs without real branching (Mali
+//!   Utgard) even an untaken branch costs every pixel.
 //! - Without `color_effects`, the shader only modulates by the vertex color.
 //!   The ColorTransform math (desaturate, invert, then multiply and add, ADR
 //!   0032) was the largest per-pixel cost on every GPU measured, and most
@@ -29,6 +42,14 @@
 //!   255) and the color comes from row `v_palette` of the palette page on unit
 //!   1 (ADR 0030). `index * 255/256 + 0.5/256` lands on texel centers, which
 //!   fp16 (`mediump`) resolves exactly for 256 entries.
+//! - With `premultiplied`, `u_texture` holds colors already multiplied by
+//!   their alpha (`AlphaMode::Premultiplied`, ADR 0062), so the shader doesn't
+//!   multiply them again; its color effects invert against alpha and add in
+//!   proportion to it, which gives the straight result times alpha. The
+//!   tint's alpha then scales color and alpha as the straight variants'
+//!   combined alpha does (ADR 0032): up to an opacity of 1, past which the
+//!   color stops growing. Palette pages hold straight colors, so no variant
+//!   is both.
 //!
 //! Attribute locations are fixed by the contract order (`a_position` is 0, and
 //! so on), so every program shares one vertex attribute setup.
@@ -49,10 +70,19 @@ pub struct ShaderVariant {
     pub color_effects: bool,
     /// The texture holds palette indices, looked up in a palette page.
     pub palette: bool,
+    /// The texture's colors are already multiplied by their alpha. Never
+    /// set with `palette`.
+    pub premultiplied: bool,
+    /// A repeat whose texture has no border along a repeating axis: the
+    /// shader blends across the repeat's edge itself (`u_repeat_seams`).
+    /// Only with `repeat` and a linearly filtered image, so never with
+    /// `palette`. A program of its own, so every other repeat runs exactly
+    /// the code it ran without seams.
+    pub seams: bool,
 }
 
 impl ShaderVariant {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 16;
 
     /// Every variant, in `index` order.
     pub const ALL: [Self; Self::COUNT] = [
@@ -64,13 +94,30 @@ impl ShaderVariant {
         Self::new(true, false).with_palette(true),
         Self::new(false, true).with_palette(true),
         Self::new(true, true).with_palette(true),
+        Self::new(false, false).with_premultiplied(true),
+        Self::new(true, false).with_premultiplied(true),
+        Self::new(false, true).with_premultiplied(true),
+        Self::new(true, true).with_premultiplied(true),
+        Self::new(true, false).with_seams(true),
+        Self::new(true, true).with_seams(true),
+        Self::new(true, false)
+            .with_premultiplied(true)
+            .with_seams(true),
+        Self::new(true, true)
+            .with_premultiplied(true)
+            .with_seams(true),
     ];
+
+    /// Programs per kind of texel: straight, palette, premultiplied.
+    const PER_TEXEL_KIND: usize = 4;
 
     pub const fn new(repeat: bool, color_effects: bool) -> Self {
         Self {
             repeat,
             color_effects,
             palette: false,
+            premultiplied: false,
+            seams: false,
         }
     }
 
@@ -79,9 +126,35 @@ impl ShaderVariant {
         self
     }
 
+    pub const fn with_premultiplied(mut self, premultiplied: bool) -> Self {
+        self.premultiplied = premultiplied;
+        self
+    }
+
+    pub const fn with_seams(mut self, seams: bool) -> Self {
+        self.seams = seams;
+        self
+    }
+
     /// Dense index into `ALL`, for host program tables.
     pub const fn index(self) -> usize {
-        self.repeat as usize | (self.color_effects as usize) << 1 | (self.palette as usize) << 2
+        // After the twelve without seams: straight then premultiplied, each
+        // without and with color effects.
+        if self.seams {
+            return 3 * Self::PER_TEXEL_KIND
+                + (self.color_effects as usize)
+                + ((self.premultiplied as usize) << 1);
+        }
+        let texel_kind = if self.palette {
+            1
+        } else if self.premultiplied {
+            2
+        } else {
+            0
+        };
+        (self.repeat as usize)
+            + ((self.color_effects as usize) << 1)
+            + texel_kind * Self::PER_TEXEL_KIND
     }
 }
 
@@ -120,7 +193,9 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "a_palette",
     ],
     // `u_palette` exists only in palette variants, `u_layer_add` and
-    // `u_layer_fx` only in color effects variants.
+    // `u_layer_fx` only in color effects variants, `u_repeat_rect` and
+    // `u_repeat_axes` only in repeat variants, `u_repeat_seams` only in seam
+    // variants.
     uniforms: &[
         "u_texture",
         "u_resolution",
@@ -131,6 +206,9 @@ pub const STANDARD_SHADER_CONTRACT: ShaderContract = ShaderContract {
         "u_layer_multiply",
         "u_layer_add",
         "u_layer_fx",
+        "u_repeat_rect",
+        "u_repeat_axes",
+        "u_repeat_seams",
     ],
 };
 
@@ -254,11 +332,57 @@ VARYING vec4 v_color_fx;
 uniform sampler2D u_palette;
 VARYING float v_palette;
 #endif
+#ifdef REPEAT
+// The part of the texture one repeat covers: origin, then size.
+uniform UV_PRECISION vec4 u_repeat_rect;
+// 1 along an axis that repeats, 0 along one clamped to the part's edges.
+uniform vec2 u_repeat_axes;
+#endif
+#ifdef REPEAT_SEAMS
+// The texture's size in texels along an axis whose repeat edge the shader
+// blends because the texture has no border there; 0 along the others.
+uniform UV_PRECISION vec2 u_repeat_seams;
+
+// The two coordinates to sample along one axis, and the weight of the second:
+// within half a texel of a repeat's edge, the centres of the last texel and
+// the first; elsewhere, the coordinate itself, twice.
+UV_PRECISION vec3 repeat_seam(UV_PRECISION float coordinate, UV_PRECISION float texels) {
+    UV_PRECISION float texel = coordinate * texels;
+    if (texels > 0.0 && (texel < 0.5 || texel > texels - 0.5)) {
+        UV_PRECISION float weight = texel < 0.5 ? texel + 0.5 : texel - (texels - 0.5);
+        return vec3((texels - 0.5) / texels, 0.5 / texels, weight);
+    }
+    return vec3(coordinate, coordinate, 0.0);
+}
+#endif
 
 void main() {
 #ifdef REPEAT
-    UV_PRECISION vec2 uv = fract(v_tex_coord);
+    // Chosen, not mixed: a repeating axis gets exactly `fract`.
+    UV_PRECISION vec2 repeated = vec2(
+        u_repeat_axes.x > 0.5 ? fract(v_tex_coord.x) : clamp(v_tex_coord.x, 0.0, 1.0),
+        u_repeat_axes.y > 0.5 ? fract(v_tex_coord.y) : clamp(v_tex_coord.y, 0.0, 1.0));
+    UV_PRECISION vec2 uv = u_repeat_rect.xy + repeated * u_repeat_rect.zw;
+#ifdef REPEAT_SEAMS
+    // One sample away from a join, two beside one, four at a corner. Scene
+    // textures have no mipmaps and minify as they magnify, so a sample in a
+    // branch reads what it would outside one.
+    UV_PRECISION vec3 across = repeat_seam(uv.x, u_repeat_seams.x);
+    UV_PRECISION vec3 down = repeat_seam(uv.y, u_repeat_seams.y);
+    vec4 sampled = TEXTURE(u_texture, vec2(across.x, down.x));
+    if (across.z > 0.0) {
+        sampled = mix(sampled, TEXTURE(u_texture, vec2(across.y, down.x)), across.z);
+    }
+    if (down.z > 0.0) {
+        vec4 below = TEXTURE(u_texture, vec2(across.x, down.y));
+        if (across.z > 0.0) {
+            below = mix(below, TEXTURE(u_texture, vec2(across.y, down.y)), across.z);
+        }
+        sampled = mix(sampled, below, down.z);
+    }
+#else
     vec4 sampled = TEXTURE(u_texture, uv);
+#endif
 #else
     vec4 sampled = TEXTURE(u_texture, v_tex_coord);
 #endif
@@ -269,13 +393,37 @@ void main() {
     float desaturate = clamp(v_color_fx.y, 0.0, 1.0);
     vec3 weights = vec3(v_color_fx.z, v_color_fx.w, 1.0 - v_color_fx.z - v_color_fx.w);
     vec3 rgb = mix(sampled.rgb, vec3(dot(sampled.rgb, weights)), desaturate);
+#ifdef PREMULTIPLIED
+    // A premultiplied color inverts against its alpha and adds in proportion
+    // to it: the straight result, times alpha, clamped to alpha as the
+    // straight result is to 1.
+    rgb = mix(rgb, vec3(sampled.a) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
+    rgb = clamp(rgb * v_color.rgb + v_color_add * sampled.a, 0.0, sampled.a);
+#else
     rgb = mix(rgb, vec3(1.0) - rgb, clamp(v_color_fx.x, 0.0, 1.0));
     rgb = rgb * v_color.rgb + v_color_add;
     vec4 source = clamp(vec4(rgb, sampled.a * v_color.a), 0.0, 1.0);
+#endif
+#else
+#ifdef PREMULTIPLIED
+    // Clamped to alpha, as a straight color clamped to 1 and then multiplied.
+    vec3 rgb = clamp(sampled.rgb * v_color.rgb, 0.0, sampled.a);
 #else
     vec4 source = clamp(sampled * v_color, 0.0, 1.0);
 #endif
+#endif
+#ifdef PREMULTIPLIED
+    // The color already carries the texel's alpha. The straight variants'
+    // color is multiplied by the combined alpha, clamped to 1; here that is
+    // the tint's alpha, until the combined alpha passes 1, and then whatever
+    // brings the color to the texel's color at full opacity.
+    float tint_alpha = max(v_color.a, 0.0);
+    float alpha = sampled.a * tint_alpha;
+    FRAG_COLOR = vec4(rgb * (tint_alpha / max(alpha, 1.0) * u_source_scale.x),
+                      min(alpha, 1.0) * u_source_scale.y);
+#else
     FRAG_COLOR = vec4(source.rgb * (source.a * u_source_scale.x), source.a * u_source_scale.y);
+#endif
 }
 ";
 
@@ -307,6 +455,12 @@ pub fn shader_source(dialect: ShaderDialect, variant: ShaderVariant) -> ShaderSo
     }
     if variant.palette {
         defines.push_str("#define PALETTE\n");
+    }
+    if variant.premultiplied {
+        defines.push_str("#define PREMULTIPLIED\n");
+    }
+    if variant.seams {
+        defines.push_str("#define REPEAT_SEAMS\n");
     }
     ShaderSource {
         dialect,

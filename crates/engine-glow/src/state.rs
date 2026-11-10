@@ -90,6 +90,12 @@ impl GlState {
                 }
                 Ok(())
             }
+            StateCommand::Repeat(repeat) => {
+                if programs.set_repeat(gl, repeat) {
+                    self.effective_changes += 1;
+                }
+                Ok(())
+            }
         }
     }
 

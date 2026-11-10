@@ -54,7 +54,7 @@ pub fn mesh_image(
 enum ShrinkFilter
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L144)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L235)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -78,7 +78,7 @@ Average
 Each new pixel is the average of the pixels it covers. Smooth, and
 best for painted or photographic pictures.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L147)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L238)
 
 <a id="api-engine-3a-3aShrinkFilter-3a-3aNearest"></a>
 
@@ -91,7 +91,7 @@ Nearest
 Each new pixel copies the original pixel at its center. Keeps hard
 pixel-art edges and exact colors, but drops whole rows and columns.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L150)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L241)
 
 ### Trait implementation inventory
 

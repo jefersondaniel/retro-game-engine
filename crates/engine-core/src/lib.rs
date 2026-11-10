@@ -50,7 +50,7 @@ pub use generic_assets::{
     Asset, AssetRead, AssetReadiness, BinaryAsset, BinaryAssetData, BinaryAssetTaken, Handle,
 };
 pub use glam::{uvec2, vec2, UVec2, Vec2};
-pub use image::{Image, ImageData, ImageSnapshot, ShrinkFilter};
+pub use image::{AlphaMode, Image, ImageData, ImageSnapshot, ShrinkFilter};
 pub use input::{
     ActionBinding, ActionInputSnapshot, ButtonState, ControlEvent, ControlEventKind,
     ControllerAxis, ControllerButton, ControllerSet, ControllerSlot, ControllerSnapshot,
@@ -79,9 +79,9 @@ pub use renderer::{
     FontMetrics, FrameImage, GlyphAtlasTexture, GrayscaleWeights, HandleKind, ImageInstallStats,
     IndexTextureSnapshot, IndexedImage, IndexedImageData, InvalidLogicalViewport, ItemClip, ItemId,
     LayerClip, LayerColor, LayerConfig, LayerId, MaskPolicy, MeshGeometry, MeshInit, MeshMutation,
-    MeshSource, MeshVertex, Palette, PalettePageTexture, PaletteVariant, PhysicalScissorRect,
-    PointerProjectionInput, PresentColor, PresentFilter, PresentationRect, Projection,
-    ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
+    MeshSource, MeshVertex, MeshWrap, Palette, PalettePageTexture, PaletteVariant,
+    PhysicalScissorRect, PointerProjectionInput, PresentColor, PresentFilter, PresentationRect,
+    Projection, ProjectionFit, RenderClipRect, RenderMesh, RenderPrimitive, RenderPrimitiveState,
     RenderPrimitiveStats, RenderQuad, RenderResolution, RenderSprite, RenderStats, RenderTexture,
     RenderVertex, Renderer, RendererBackendCaps, RendererConfig, ResourceStatus,
     ScissorProjectionInput, SpriteInit, SpriteMutation, SpriteRegion, SpriteRegionRect,

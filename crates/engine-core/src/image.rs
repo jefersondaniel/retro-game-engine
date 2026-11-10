@@ -8,11 +8,16 @@
 //! `ImageData::shrunk_to_fit` lets a game shrink pixels before creating an
 //! image, for example to fit the GPU's maximum texture size; the resampling
 //! lives in `image/shrink.rs`.
+//!
+//! An image's pixels carry how they are drawn: whether their colors are
+//! already multiplied by their alpha (`AlphaMode`, ADR 0062), and how they
+//! are sampled between texels (`TextureFilter`). Both default to what a
+//! decoded picture is: straight colors, sampled nearest.
 
 use std::fmt;
 use std::sync::Arc;
 
-use crate::TextureChanges;
+use crate::{TextureChanges, TextureFilter};
 
 use crate::resources::{OwnedIndex, ResourceOwnerId, StoreHandle};
 use crate::Result;
@@ -73,23 +78,104 @@ pub struct ImageSnapshot {
     pub changes: TextureChanges,
 }
 
+/// How a full-color texture's red, green and blue relate to its alpha (ADR
+/// 0062).
+///
+/// The renderer blends premultiplied color whatever the texture holds (ADR
+/// 0032): a straight texel is multiplied by its alpha as it is drawn, and a
+/// premultiplied one is drawn as it is. Every blend mode, tint and color
+/// transform gives the same result for either, where the colors agree.
+///
+/// What differs is sampling between texels. A linear sample of
+/// premultiplied texels weighs each texel's color by its alpha, so a
+/// transparent texel adds nothing; a sample of straight texels mixes in the
+/// color a transparent texel happens to hold, and a fringe of it shows
+/// around a smoothly scaled sprite. Godot's premultiplied-alpha import and
+/// blend mode, Bevy's `AlphaMode::Premultiplied` and SDL's
+/// `SDL_BLENDMODE_BLEND_PREMULTIPLIED` are the same idea.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AlphaMode {
+    /// Colors as they are seen, independent of alpha: what PNG and most
+    /// image files hold.
+    #[default]
+    Straight,
+    /// Colors already multiplied by their alpha, so no channel exceeds its
+    /// alpha and a fully transparent texel is all zero.
+    Premultiplied,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImageData {
     Rgba8 {
         width: u32,
         height: u32,
         pixels: Arc<[u8]>,
+        /// Whether `pixels` are straight or premultiplied.
+        alpha: AlphaMode,
+        /// How sprites and meshes of the image sample it.
+        filter: TextureFilter,
     },
 }
 
 impl ImageData {
+    /// Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is.
     pub fn rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self> {
+        Self::with_alpha(width, height, pixels, AlphaMode::Straight)
+    }
+
+    /// RGBA8 pixels whose colors are already multiplied by their alpha
+    /// (`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't
+    /// convert them: the game multiplies, rounding as it needs.
+    pub fn premultiplied_rgba8(width: u32, height: u32, pixels: Vec<u8>) -> Result<Self> {
+        Self::with_alpha(width, height, pixels, AlphaMode::Premultiplied)
+    }
+
+    fn with_alpha(width: u32, height: u32, pixels: Vec<u8>, alpha: AlphaMode) -> Result<Self> {
         validate_rgba8(width, height, pixels.len())?;
         Ok(Self::Rgba8 {
             width,
             height,
             pixels: Arc::from(pixels.into_boxed_slice()),
+            alpha,
+            filter: TextureFilter::Nearest,
         })
+    }
+
+    /// The same pixels, sampled with `filter` wherever the image is drawn.
+    /// `TextureFilter::Linear` smooths a scaled or fractionally placed
+    /// sprite; images in one atlas may use different filters.
+    pub fn with_filter(self, filter: TextureFilter) -> Self {
+        match self {
+            Self::Rgba8 {
+                width,
+                height,
+                pixels,
+                alpha,
+                ..
+            } => Self::Rgba8 {
+                width,
+                height,
+                pixels,
+                alpha,
+                filter,
+            },
+        }
+    }
+
+    /// Whether the pixels' colors are straight or already multiplied by
+    /// their alpha. Every sprite and mesh of the image reads them so.
+    pub fn alpha_mode(&self) -> AlphaMode {
+        match self {
+            Self::Rgba8 { alpha, .. } => *alpha,
+        }
+    }
+
+    /// How sprites and meshes of the image sample it between texels:
+    /// `TextureFilter::Nearest` unless `with_filter` chose otherwise.
+    pub fn filter(&self) -> TextureFilter {
+        match self {
+            Self::Rgba8 { filter, .. } => *filter,
+        }
     }
 
     pub(crate) fn validate(&self) -> Result<()> {
@@ -132,10 +218,15 @@ impl ImageData {
             return Ok(self.clone());
         }
         let pixels = match filter {
-            ShrinkFilter::Average => shrink::average_rgba8(self.pixels(), size, target),
+            ShrinkFilter::Average => {
+                shrink::average_rgba8(self.pixels(), size, target, self.alpha_mode())
+            }
             ShrinkFilter::Nearest => shrink::nearest(self.pixels(), 4, size, target),
         };
-        Self::rgba8(target.0, target.1, pixels)
+        Ok(
+            Self::with_alpha(target.0, target.1, pixels, self.alpha_mode())?
+                .with_filter(self.filter()),
+        )
     }
 }
 

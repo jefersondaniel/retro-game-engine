@@ -35,7 +35,7 @@ pub fn solid_pixel(ctx: &mut FrameContext<'_>) -> anyhow::Result<Image> {
 enum ImageData
 ```
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L77)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L108)
 
 Available in the checked configurations: libretro, native, wasm.
 
@@ -43,26 +43,56 @@ Available in the checked configurations: libretro, native, wasm.
 
 | Member | Signature | Description |
 | --- | --- | --- |
-| [engine::ImageData::Rgba8](#api-engine-3a-3aImageData-3a-3aRgba8) | <code>Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc&lt;[u8]&gt; }</code> | Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data. |
+| [engine::ImageData::Rgba8](#api-engine-3a-3aImageData-3a-3aRgba8) | <code>Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc&lt;[u8]&gt;, alpha: engine::AlphaMode, filter: engine::TextureFilter }</code> | Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data. |
+| [engine::ImageData::Rgba8::field::alpha](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aalpha) | <code>alpha: engine::AlphaMode</code> | Whether `pixels` are straight or premultiplied. |
+| [engine::ImageData::Rgba8::field::filter](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3afilter) | <code>filter: engine::TextureFilter</code> | How sprites and meshes of the image sample it. |
 | [engine::ImageData::Rgba8::field::height](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aheight) | <code>height: u32</code> | Source-pixel height; a zero dimension is rejected by validated construction or installation. |
 | [engine::ImageData::Rgba8::field::pixels](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3apixels) | <code>pixels: alloc::sync::Arc&lt;[u8]&gt;</code> | Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle. |
 | [engine::ImageData::Rgba8::field::width](#api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth) | <code>width: u32</code> | Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent. |
+| [engine::ImageData::alpha_mode](#api-engine-3a-3aImageData-3a-3aalpha-5fmode) | <code>fn alpha_mode(&amp;self) -&gt; engine::AlphaMode</code> | Whether the pixels' colors are straight or already multiplied by their alpha. Every sprite and mesh of the image reads them so. |
 | [engine::ImageData::dimensions](#api-engine-3a-3aImageData-3a-3adimensions) | <code>fn dimensions(&amp;self) -&gt; (u32, u32)</code> | Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size. |
+| [engine::ImageData::filter](#api-engine-3a-3aImageData-3a-3afilter) | <code>fn filter(&amp;self) -&gt; engine::TextureFilter</code> | How sprites and meshes of the image sample it between texels: `TextureFilter::Nearest` unless `with_filter` chose otherwise. |
 | [engine::ImageData::pixels](#api-engine-3a-3aImageData-3a-3apixels) | <code>fn pixels(&amp;self) -&gt; &amp;[u8]</code> | Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image. |
-| [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles, but meshes draw nothing from them. |
+| [engine::ImageData::premultiplied_rgba8](#api-engine-3a-3aImageData-3a-3apremultiplied-5frgba8) | <code>fn premultiplied_rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | RGBA8 pixels whose colors are already multiplied by their alpha (`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't convert them: the game multiplies, rounding as it needs. |
+| [engine::ImageData::rgba8](#api-engine-3a-3aImageData-3a-3argba8) | <code>fn rgba8(width: u32, height: u32, pixels: alloc::vec::Vec&lt;u8&gt;) -&gt; engine::Result&lt;Self&gt;</code> | Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is. |
 | [engine::ImageData::shrunk_to_fit](#api-engine-3a-3aImageData-3a-3ashrunk-5fto-5ffit) | <code>fn shrunk_to_fit(&amp;self, max_side: u32, filter: engine::ShrinkFilter) -&gt; engine::Result&lt;Self&gt;</code> | A copy no wider or taller than `max_side`, keeping the aspect ratio. |
+| [engine::ImageData::with_filter](#api-engine-3a-3aImageData-3a-3awith-5ffilter) | <code>fn with_filter(self, filter: engine::TextureFilter) -&gt; Self</code> | The same pixels, sampled with `filter` wherever the image is drawn. `TextureFilter::Linear` smooths a scaled or fractionally placed sprite; images in one atlas may use different filters. |
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8"></a>
 
 #### `engine::ImageData::Rgba8`
 
 ```rust
-Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]> }
+Rgba8 { width: u32, height: u32, pixels: alloc::sync::Arc<[u8]>, alpha: engine::AlphaMode, filter: engine::TextureFilter }
 ```
 
 Straight RGBA pixels with source dimensions and a shared immutable byte allocation. Prefer rgba8 to validate shape before constructing resource data.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L78)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L109)
+
+<a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aalpha"></a>
+
+#### `engine::ImageData::Rgba8::field::alpha`
+
+```rust
+alpha: engine::AlphaMode
+```
+
+Whether `pixels` are straight or premultiplied.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L114)
+
+<a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3afilter"></a>
+
+#### `engine::ImageData::Rgba8::field::filter`
+
+```rust
+filter: engine::TextureFilter
+```
+
+How sprites and meshes of the image sample it.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L116)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3aheight"></a>
 
@@ -74,7 +104,7 @@ height: u32
 
 Source-pixel height; a zero dimension is rejected by validated construction or installation.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L80)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L111)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3apixels"></a>
 
@@ -86,7 +116,7 @@ pixels: alloc::sync::Arc<[u8]>
 
 Shared immutable straight RGBA8 bytes, four per pixel in row-major order. The data remains CPU-owned rather than a GPU texture handle.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L81)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L112)
 
 <a id="api-engine-3a-3aImageData-3a-3aRgba8-3a-3afield-3a-3awidth"></a>
 
@@ -98,7 +128,26 @@ width: u32
 
 Source-pixel width; use the checked rgba8 constructor so width, height and byte count remain consistent.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L79)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L110)
+
+<a id="api-engine-3a-3aImageData-3a-3aalpha-5fmode"></a>
+
+#### `engine::ImageData::alpha_mode`
+
+```rust
+fn alpha_mode(&self) -> engine::AlphaMode
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ImageData
+```
+
+Whether the pixels' colors are straight or already multiplied by
+their alpha. Every sprite and mesh of the image reads them so.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L167)
 
 <a id="api-engine-3a-3aImageData-3a-3adimensions"></a>
 
@@ -116,7 +165,26 @@ impl engine::ImageData
 
 Returns CPU width and height in source pixels. This is independent of a sprite's scale or projected output size.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L100)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L186)
+
+<a id="api-engine-3a-3aImageData-3a-3afilter"></a>
+
+#### `engine::ImageData::filter`
+
+```rust
+fn filter(&self) -> engine::TextureFilter
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ImageData
+```
+
+How sprites and meshes of the image sample it between texels:
+`TextureFilter::Nearest` unless `with_filter` chose otherwise.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L175)
 
 <a id="api-engine-3a-3aImageData-3a-3apixels"></a>
 
@@ -134,7 +202,27 @@ impl engine::ImageData
 
 Borrows tightly packed RGBA8 bytes from the retained CPU payload without allocating a new image.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L106)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L192)
+
+<a id="api-engine-3a-3aImageData-3a-3apremultiplied-5frgba8"></a>
+
+#### `engine::ImageData::premultiplied_rgba8`
+
+```rust
+fn premultiplied_rgba8(width: u32, height: u32, pixels: alloc::vec::Vec<u8>) -> engine::Result<Self>
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ImageData
+```
+
+RGBA8 pixels whose colors are already multiplied by their alpha
+(`AlphaMode::Premultiplied`), sampled nearest. The engine doesn't
+convert them: the game multiplies, rounding as it needs.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L129)
 
 <a id="api-engine-3a-3aImageData-3a-3argba8"></a>
 
@@ -150,9 +238,11 @@ Implementation bounds:
 impl engine::ImageData
 ```
 
+Straight-alpha RGBA8 pixels, sampled nearest: what a decoded PNG is.
+
 Validates nonzero dimensions and exactly four bytes per pixel, then retains the owned RGBA buffer. Any size installs: sprites draw images larger than the GPU texture limit as tiles, but meshes draw nothing from them.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L86)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L122)
 
 <a id="api-engine-3a-3aImageData-3a-3ashrunk-5fto-5ffit"></a>
 
@@ -176,7 +266,27 @@ must fit a size, such as `ctx.renderer.max_texture_size()` for an
 image a mesh draws, then pass the result to `create_image`. Shrinking
 a large image takes a moment; do it on a loading screen.
 
-[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L125)
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L211)
+
+<a id="api-engine-3a-3aImageData-3a-3awith-5ffilter"></a>
+
+#### `engine::ImageData::with_filter`
+
+```rust
+fn with_filter(self, filter: engine::TextureFilter) -> Self
+```
+
+Implementation bounds:
+
+```rust
+impl engine::ImageData
+```
+
+The same pixels, sampled with `filter` wherever the image is drawn.
+`TextureFilter::Linear` smooths a scaled or fractionally placed
+sprite; images in one atlas may use different filters.
+
+[Source](https://github.com/jefersondaniel/retro-game-engine/blob/__SOURCE_REVISION__/crates/engine-core/src/image.rs#L147)
 
 ### Trait implementation inventory
 

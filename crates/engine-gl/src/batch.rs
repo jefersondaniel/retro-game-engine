@@ -8,8 +8,8 @@
 use std::ops::Range;
 
 use engine_core::{
-    LayerColor, RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, TextureFilter,
-    TextureWrap,
+    AlphaMode, LayerColor, MeshWrap, RenderPrimitive, RenderPrimitiveState, RenderQuad,
+    RenderTexture, TextureFilter, TextureWrap, UvRect,
 };
 
 use crate::buffer::GeometrySlot;
@@ -32,6 +32,8 @@ pub struct BatchKey {
     pub texture: BatchTextureKey,
     pub filter: TextureFilter,
     pub shader: ShaderVariant,
+    /// How a repeat program wraps each axis; clamped both ways for quads.
+    pub wrap: MeshWrap,
     pub path: SubmissionPath,
     pub state: RenderPrimitiveState,
 }
@@ -43,6 +45,9 @@ impl BatchKey {
         self.texture == next.texture
             && self.filter == next.filter
             && self.shader.repeat == next.shader.repeat
+            && self.wrap == next.wrap
+            && self.shader.premultiplied == next.shader.premultiplied
+            && self.shader.seams == next.shader.seams
             && self.path == next.path
             && self.state == next.state
     }
@@ -66,6 +71,17 @@ pub struct Batch {
     /// The layer color the vertex shader applies to this batch's colors
     /// (`layer_cache.rs`).
     pub color: LayerColor,
+    /// The part of the texture one repeat covers, for a repeat program
+    /// (`RenderMesh::repeat_rect`); the whole texture otherwise. A texture's
+    /// repeat rectangle is the same for every mesh drawing it, so it never
+    /// splits a batch the texture doesn't.
+    pub repeat_rect: UvRect,
+    /// The texture's size in texels along an axis a linearly filtered repeat
+    /// covers whole, and 0 along the others (`RepeatUniforms::seams`). With
+    /// no texels of the opposite edge beside the repeat's, the shader blends
+    /// across the edge itself. Like `repeat_rect`, it follows from the
+    /// texture.
+    pub repeat_seams: [f32; 2],
 }
 
 impl Batch {
@@ -461,13 +477,16 @@ fn append_primitive(
     capabilities: ValidatedCapabilities,
 ) -> anyhow::Result<()> {
     let render_texture = primitive_texture(primitive);
-    let key = BatchKey {
+    let mut key = BatchKey {
         texture: batch_texture_key(render_texture),
         filter: texture_filter(render_texture),
         shader: primitive_shader(primitive),
+        wrap: primitive_wrap(primitive),
         path: capabilities.path,
         state: primitive_state(primitive),
     };
+    key.shader.seams =
+        repeat_seams(&key, render_texture, primitive_repeat_rect(primitive)) != [0.0; 2];
     let key_color_effects = key.shader.color_effects;
     let needed_vertices = primitive_vertex_count(primitive);
     let needed_indices = primitive_index_count(primitive);
@@ -481,6 +500,7 @@ fn append_primitive(
         frame,
         key,
         render_texture,
+        primitive_repeat_rect(primitive),
         needed_vertices,
         needed_indices,
         capabilities.limits,
@@ -528,17 +548,24 @@ fn ensure_batch_for(
     frame: &mut BatchFrame,
     key: BatchKey,
     render_texture: &RenderTexture,
+    repeat_rect: UvRect,
     needed_vertices: usize,
     needed_indices: usize,
     limits: GlLimits,
 ) -> anyhow::Result<()> {
     if batch_fits(frame, &key, needed_vertices, needed_indices, limits) {
+        debug_assert_eq!(
+            frame.batches.last().map(|batch| batch.repeat_rect),
+            Some(repeat_rect),
+            "meshes repeating one texture repeat the same part of it"
+        );
         return Ok(());
     }
     frame
         .batches
         .try_reserve(1)
         .map_err(|_| GlPlanError::capacity("batches"))?;
+    let repeat_seams = repeat_seams(&key, render_texture, repeat_rect);
     frame.batches.push(Batch {
         geometry: GeometrySlot::default(),
         key,
@@ -550,6 +577,8 @@ fn ensure_batch_for(
         quad_count: 0,
         transform: LayerTransform::IDENTITY,
         color: LayerColor::identity(),
+        repeat_rect,
+        repeat_seams,
     });
     Ok(())
 }
@@ -667,16 +696,51 @@ fn primitive_texture(primitive: &RenderPrimitive) -> &RenderTexture {
 }
 
 fn primitive_shader(primitive: &RenderPrimitive) -> ShaderVariant {
-    let palette = matches!(primitive_texture(primitive), RenderTexture::Indexed { .. });
-    match primitive {
+    let texture = primitive_texture(primitive);
+    let palette = matches!(texture, RenderTexture::Indexed { .. });
+    let premultiplied = texture.alpha_mode() == AlphaMode::Premultiplied;
+    let variant = match primitive {
         RenderPrimitive::Quad(quad) => {
-            ShaderVariant::new(false, !quad.color_transform.is_identity()).with_palette(palette)
+            ShaderVariant::new(false, !quad.color_transform.is_identity())
         }
-        RenderPrimitive::Mesh(mesh) => ShaderVariant::new(
-            mesh.wrap == TextureWrap::Repeat,
-            !mesh.color_transform.is_identity(),
-        )
-        .with_palette(palette),
+        RenderPrimitive::Mesh(mesh) => {
+            ShaderVariant::new(mesh.wrap.repeats(), !mesh.color_transform.is_identity())
+        }
+    };
+    variant
+        .with_palette(palette)
+        .with_premultiplied(premultiplied)
+}
+
+fn primitive_repeat_rect(primitive: &RenderPrimitive) -> UvRect {
+    match primitive {
+        RenderPrimitive::Mesh(mesh) if mesh.wrap.repeats() => mesh.repeat_rect,
+        _ => UvRect::WHOLE,
+    }
+}
+
+/// Along each axis a linear repeat covers its whole texture, the texture's
+/// size in texels; 0 along the others. Hardware clamps there, so only the
+/// shader can blend the last texel with the first (`u_repeat_seams`).
+fn repeat_seams(key: &BatchKey, texture: &RenderTexture, rect: UvRect) -> [f32; 2] {
+    if !key.shader.repeat || key.filter != TextureFilter::Linear {
+        return [0.0; 2];
+    }
+    let size = texture_size(texture);
+    let seam = |wrap, extent: f32, texels: u32| match wrap {
+        TextureWrap::Repeat if extent >= 1.0 => texels as f32,
+        _ => 0.0,
+    };
+    [
+        seam(key.wrap.horizontal, rect.width, size.width_px()),
+        seam(key.wrap.vertical, rect.height, size.height_px()),
+    ]
+}
+
+fn primitive_wrap(primitive: &RenderPrimitive) -> MeshWrap {
+    match primitive {
+        RenderPrimitive::Mesh(mesh) => mesh.wrap,
+        RenderPrimitive::Quad(_) => MeshWrap::CLAMP_TO_EDGE,
     }
 }
 

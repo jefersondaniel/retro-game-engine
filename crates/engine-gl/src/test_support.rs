@@ -11,10 +11,10 @@
 use std::sync::Arc;
 
 use engine_core::{
-    uvec2, vec2, BitmapFontPageTexture, BlendMode, Color, ColorTransform, GlyphAtlasTexture,
-    ImageSnapshot, ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh, RenderPrimitive,
-    RenderPrimitiveState, RenderQuad, RenderTexture, SpriteRegionRect, TextureFilter, TextureWrap,
-    ViewportConfig,
+    uvec2, vec2, AlphaMode, BitmapFontPageTexture, BlendMode, Color, ColorTransform,
+    GlyphAtlasTexture, ImageSnapshot, ItemId, MeshGeometry, MeshVertex, RenderClipRect, RenderMesh,
+    RenderPrimitive, RenderPrimitiveState, RenderQuad, RenderTexture, SpriteRegionRect,
+    TextureFilter, TextureWrap, ViewportConfig,
 };
 
 use crate::{
@@ -95,6 +95,7 @@ pub(crate) fn image_quad_with(
                 pixels: Arc::from(vec![id as u8; 16].into_boxed_slice()),
             },
             filter,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
@@ -117,6 +118,7 @@ pub(crate) fn image_quad_with_pixels(id: u64, x: f32, pixels: Arc<[u8]>) -> Rend
                 pixels,
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
@@ -189,6 +191,7 @@ pub(crate) fn bitmap_quad(font_id: u64, page_id: u32, revision: u64, x: f32) -> 
                 pixels: Arc::from(vec![revision as u8; 16].into_boxed_slice()),
             },
             filter: TextureFilter::Nearest,
+            alpha: AlphaMode::Straight,
         },
         source_rect: SpriteRegionRect::new(0, 0, 2, 2).expect("source rect"),
         positions: quad_positions(x),
@@ -217,9 +220,10 @@ pub(crate) fn mesh(id: u64, x: f32, vertices: usize, wrap: TextureWrap) -> Rende
             pixels: Arc::from(vec![id as u8; 16].into_boxed_slice()),
         },
         filter: TextureFilter::Nearest,
+        alpha: AlphaMode::Straight,
     };
     RenderPrimitive::Mesh(RenderMesh {
-        wrap,
+        wrap: wrap.into(),
         ..RenderMesh::new(ItemId::from_raw_for_tests(id), texture, geometry)
     })
 }

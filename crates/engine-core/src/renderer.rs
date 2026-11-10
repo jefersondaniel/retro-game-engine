@@ -49,7 +49,9 @@ pub use draw_state::{
 };
 pub use indexed::{IndexedImage, IndexedImageData, MaskPolicy, Palette, PaletteVariant};
 pub use layer_runs::{RenderRun, RunExtraction, RunKey, RunStamp};
-pub use mesh::{MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, TextureWrap};
+pub use mesh::{
+    MeshGeometry, MeshInit, MeshMutation, MeshSource, MeshVertex, MeshWrap, TextureWrap,
+};
 pub use output_scale::RendererOutputContext;
 pub(crate) use palette_text::PaletteTextSource;
 pub use primitives::{
@@ -83,12 +85,12 @@ fn validate_mesh_source(
     renderer: &Renderer,
     source: MeshSource,
     geometry: &MeshGeometry,
-    wrap: TextureWrap,
+    wrap: MeshWrap,
 ) -> Result<()> {
     match source {
         MeshSource::SpriteRegion(region) => {
             renderer.ensure_region_live(region)?;
-            if wrap == TextureWrap::Repeat {
+            if wrap.repeats() {
                 anyhow::bail!("sprite-region mesh sources do not support repeat wrap");
             }
             if !geometry.uvs_in_unit_range() {

@@ -960,6 +960,12 @@
     "block": "worker-limits"
   },
   {
+    "page": "docs/reference/alpha-mode.md",
+    "source": "docs/snippets/reference-core/src/lib.rs",
+    "anchor": "reference-alpha-mode",
+    "block": "reference-alpha-mode"
+  },
+  {
     "page": "docs/reference/shrink-filter.md",
     "source": "docs/snippets/reference-core/src/lib.rs",
     "anchor": "reference-shrink-filter",
