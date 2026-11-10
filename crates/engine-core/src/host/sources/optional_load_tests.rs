@@ -191,3 +191,43 @@ fn a_required_load_after_unloading_a_quiet_miss_asks_again_and_warns() -> Result
     assert_eq!(host.assets.take_warnings().len(), 1);
     Ok(())
 }
+
+/// A format whose every file fails to decode.
+struct Unreadable;
+impl crate::Asset for Unreadable {}
+
+struct UnreadableLoader;
+
+impl crate::Loader for UnreadableLoader {
+    type Output = Unreadable;
+
+    fn extensions(&self) -> &'static [&'static str] {
+        &["def"]
+    }
+
+    fn load(&self, _: crate::StreamPayload, _: &LoadDeps) -> Result<Unreadable> {
+        anyhow::bail!("the definition does not parse")
+    }
+}
+
+#[test]
+fn an_optional_load_that_does_not_decode_or_reads_past_the_end_warns() -> Result<()> {
+    let mut host = Host::new("decode")?;
+    host.assets.register_loader(UnreadableLoader)?;
+    let unreadable = host.assets.load_optional::<Unreadable>("data/fight.def");
+    host.pump();
+    assert!(!host
+        .assets
+        .error(unreadable)?
+        .unwrap()
+        .is::<AssetNotFound>());
+    assert_eq!(host.assets.take_warnings().len(), 1, "a decode failure");
+    let past_end = host
+        .assets
+        .load_optional_binary_range("data/fight.def", 4096..4100);
+    host.pump();
+    let error = host.assets.binary_error(past_end)?.unwrap();
+    assert!(error.is::<crate::AssetRangePastEnd>(), "{error:#}");
+    assert_eq!(host.assets.take_warnings().len(), 1, "a range past the end");
+    Ok(())
+}
